@@ -1,0 +1,35 @@
+# Keeps private plans, secrets, data and build output out of git. Session 00 made it.
+# The forbidden-path list is enforced by .githooks/pre-commit; keep both in step.
+docs/plans/
+docs/graph/
+docs/design/
+docs/DESIGN_RULES.md
+graphify-out/
+.superpowers/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+data/
+workspace/
+sbom/
+node_modules/
+*.parquet
+*.gdb
+*.shp
+*.zip
+*.gpkg
+*.geojson
+*.csv
+*.duckdb
+*.fgb
+*.tif
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+playwright-report/
+test-results/
+.DS_Store

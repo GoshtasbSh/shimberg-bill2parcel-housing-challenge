@@ -1,0 +1,6 @@
+#!/bin/sh
+# Refreshes the local graphify knowledge graph after a commit when graphify is installed.
+# Session 00 made it. It always exits 0 so CI and fresh machines are never blocked.
+command -v graphify >/dev/null 2>&1 || exit 0
+graphify update . >/dev/null 2>&1 || true
+exit 0
