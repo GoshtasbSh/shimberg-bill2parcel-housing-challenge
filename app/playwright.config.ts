@@ -1,8 +1,9 @@
-// Playwright config: builds the app, serves it with vite preview on a fixed port, and runs Chromium at desktop and phone sizes.
+// Playwright config: builds the app, serves it with vite preview on fixed port 4391 (strictPort, so a busy port fails clearly), and runs Chromium at desktop and phone sizes.
 // Session 00 made it.
 import { defineConfig, devices } from "@playwright/test";
 
-const port = 4173;
+// 4391 avoids the vite preview default (4173) that other local projects often hold.
+const port = 4391;
 const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
