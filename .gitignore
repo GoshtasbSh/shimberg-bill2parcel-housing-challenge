@@ -45,3 +45,6 @@ dist/
 playwright-report/
 test-results/
 .DS_Store
+
+# Session 00 (WP5): local Claude Code settings, untracked to keep config-file budget
+.claude/
