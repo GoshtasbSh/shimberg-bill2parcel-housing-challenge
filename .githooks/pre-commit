@@ -4,10 +4,10 @@
 # This is the single place the forbidden-path list lives.
 
 if [ "$1" = "--tracked" ]; then
-  files=$(git ls-files)
+  files=$(git -c core.quotePath=false ls-files)
   mode=tracked
 else
-  files=$(git diff --cached --name-only --diff-filter=ACMR)
+  files=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR)
   mode=staged
 fi
 
