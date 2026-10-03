@@ -1,0 +1,17 @@
+# This is the manifest of the b2p-api package, which will serve the engine over HTTP.
+# Session 00 made it as an empty scaffold that depends on the engine through the workspace.
+[project]
+name = "b2p-api"
+version = "0.0.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["b2p"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["b2p_api"]
+
+[tool.uv.sources]
+b2p = { workspace = true }
