@@ -10,6 +10,12 @@ updates:
     directory: /app
     schedule:
       interval: weekly
+    # TypeScript stays on 5.9.x (controller ruling R4) and @types/node follows the Node 22 runtime, so skip their majors.
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
