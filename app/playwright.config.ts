@@ -1,0 +1,30 @@
+// Playwright config: builds the app, serves it with vite preview on a fixed port, and runs Chromium at desktop and phone sizes.
+// Session 00 made it.
+import { defineConfig, devices } from "@playwright/test";
+
+const port = 4173;
+const baseURL = `http://127.0.0.1:${port}`;
+
+export default defineConfig({
+  testDir: "./e2e",
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? "github" : "list",
+  use: { baseURL },
+  projects: [
+    {
+      name: "desktop-1440x900",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
+    {
+      name: "phone-390x844",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 390, height: 844 } },
+    },
+  ],
+  webServer: {
+    command: `pnpm build && pnpm preview --host 127.0.0.1 --port ${port} --strictPort`,
+    url: baseURL,
+    reuseExistingServer: !process.env.CI,
+    timeout: 120_000,
+  },
+});
