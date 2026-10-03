@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: setup test lint guard sbom public-gates fetch run reproduce report up
+.PHONY: setup test guard-tests lint guard sbom public-gates fetch run reproduce report up
 
 NODE_MIN := 22.22.2
 PW_DEPS := $(if $(CI),--with-deps,)
@@ -17,11 +17,15 @@ setup:
 	pnpm -C app install --frozen-lockfile
 	pnpm -C app exec playwright install $(PW_DEPS) chromium
 	@if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git config core.hooksPath .githooks && echo "setup: git hooks path set to .githooks"; fi
+	@command -v gitleaks >/dev/null 2>&1 || echo "setup: WARNING gitleaks is not installed; the pre-commit hook will refuse commits until you install it (brew install gitleaks) or set SKIP_GITLEAKS=1." >&2
 
-test:
+test: guard-tests
 	uv run pytest -q
 	pnpm -C app test
 	pnpm -C app e2e
+
+guard-tests:
+	@for t in tests/guard-*.sh; do [ "$$t" = tests/guard-lib.sh ] && continue; echo "guard-tests: $$t"; sh "$$t" || exit 1; done
 
 lint: guard
 	uv run ruff check .

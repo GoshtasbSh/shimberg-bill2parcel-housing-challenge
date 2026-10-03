@@ -1,13 +1,12 @@
 #!/bin/sh
-# Regression test: secret and data file names must be refused by the pre-commit hook and ignored by .gitignore.
-# Session 00 made it after the final review found names such as id_rsa and creds.json slipping through.
+# Session 00 guard test: secret and data file names must be refused by the pre-commit hook and ignored by .gitignore.
+# Added after the final review found names such as id_rsa and creds.json slipping through; runs in a temporary git repo.
 set -u
-root=$(git rev-parse --show-toplevel); cd "$root" || exit 1
+. "$(dirname "$0")/guard-lib.sh"
+export SKIP_GITLEAKS=1
 names="id_rsa id_ed25519 creds.json credentials secrets.yaml k.p12 k.pfx k.jks x.env .envrc .netrc a.sqlite a.sqlite3 a.db d.xls d.xlsx f.feather m.pkl a.npy p.kml s.tfstate s.tfstate.backup E.XLSX sub/ID_RSA"
 fail=0
-tmp=tests/.guard-names-tmp
-cleanup() { git reset -q -- "$tmp" 2>/dev/null; rm -rf "$tmp"; }
-trap cleanup EXIT
+tmp=tests/guard-names
 for n in $names; do
   f="$tmp/$n"; mkdir -p "$(dirname "$f")"; printf 'a\n' > "$f"
   if git check-ignore -q -- "$f"; then :; else echo "FAIL: $n not ignored"; fail=1; fi
