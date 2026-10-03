@@ -1,0 +1,36 @@
+#!/bin/sh
+# Refuses commits that touch private paths, secrets or data files, then runs gitleaks on staged changes.
+# Session 00 made it. With --tracked it checks every tracked file instead (used by make guard and CI).
+# This is the single place the forbidden-path list lives.
+
+if [ "$1" = "--tracked" ]; then
+  files=$(git ls-files)
+  mode=tracked
+else
+  files=$(git diff --cached --name-only --diff-filter=ACMR)
+  mode=staged
+fi
+
+bad=$(printf '%s\n' "$files" | grep -E \
+  -e '^docs/plans/' -e '^docs/graph/' -e '^docs/design/' -e '^docs/DESIGN_RULES\.md$' \
+  -e '^graphify-out/' -e '^\.superpowers/' \
+  -e '(^|/)\.env$' -e '(^|/)\.env\.' \
+  -e '\.pem$' -e '\.key$' \
+  -e '^data/' -e '^workspace/' -e '^sbom/' -e '(^|/)node_modules/' \
+  -e '\.(parquet|gdb|shp|zip|gpkg|geojson|csv|duckdb|fgb|tif)$' \
+  | grep -v -E '(^|/)\.env\.example$')
+
+if [ -n "$bad" ]; then
+  echo "guard: forbidden path(s) in $mode files:" >&2
+  printf '  %s\n' $bad >&2
+  exit 1
+fi
+
+if [ "$mode" = "staged" ]; then
+  if command -v gitleaks >/dev/null 2>&1; then
+    gitleaks protect --staged --redact || { echo "guard: gitleaks found a possible secret" >&2; exit 1; }
+  else
+    echo "guard: warning, gitleaks is not installed, secret scan skipped" >&2
+  fi
+fi
+exit 0
