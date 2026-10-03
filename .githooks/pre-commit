@@ -22,10 +22,11 @@ bad=$(printf '%s\n' "$files" | while IFS= read -r f; do
   if printf '%s\n' "$t" | grep -q -i -E \
     -e '^docs/plans/' -e '^docs/graph/' -e '^docs/design/' -e '^docs/DESIGN_RULES\.md$' \
     -e '^graphify-out/' -e '^\.superpowers/' \
-    -e '(^|/)\.env$' -e '(^|/)\.env\.' \
-    -e '\.pem$' -e '\.key$' \
+    -e '(^|/)\.env$' -e '(^|/)\.env\.' -e '\.env$' -e '(^|/)\.envrc$' -e '(^|/)\.netrc$' \
+    -e '\.pem$' -e '\.key$' -e '\.(p12|pfx|jks|keystore)$' -e '(^|/)id_(rsa|dsa|ecdsa|ed25519)' \
+    -e '(^|/)(credentials|creds|secrets?)(\.[^/]*)?$' -e '\.tfstate(\.[^/]*)?$' \
     -e '^data/' -e '^workspace/' -e '^sbom/' -e '(^|/)node_modules/' \
-    -e '\.(parquet|gdb|shp|zip|gpkg|geojson|csv|duckdb|fgb|tif)$'; then
+    -e '\.(parquet|gdb|shp|zip|gpkg|geojson|csv|duckdb|fgb|tif|db|sqlite|sqlite3|xls|xlsx|feather|pkl|pickle|npy|npz|kml|kmz)$'; then
     printf '%s\n' "$f"
   fi
 done)
