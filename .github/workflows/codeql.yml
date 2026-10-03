@@ -1,0 +1,36 @@
+# Runs CodeQL analysis for Python and JavaScript/TypeScript on pushes, pull requests and a weekly schedule.
+# Session 00 made it. CodeQL on a private repo needs a paid GitHub Code Security license, so every job is skipped while
+# the repo is private; the `if` reads the repo's visibility at run time, so it activates on the public flip with no edit.
+name: codeql
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"

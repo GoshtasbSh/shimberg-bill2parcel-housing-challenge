@@ -1,0 +1,58 @@
+# One entry point for setting up, testing, linting, guarding and SBOM output of the Bill2Parcel repo.
+# Session 00 made it; targets for later sessions print the session that will provide them.
+# CI runs `make setup test lint`, so a green local run means the same commands passed.
+
+.PHONY: setup test lint guard sbom public-gates fetch run reproduce report up
+
+NODE_MIN := 22.22.2
+PW_DEPS := $(if $(CI),--with-deps,)
+
+setup:
+	@command -v node >/dev/null 2>&1 || { echo "setup: Node.js is not installed; install Node $(NODE_MIN) or newer (see .nvmrc)." >&2; exit 1; }
+	@node -e 'const m="$(NODE_MIN)".split(".").map(Number),v=process.versions.node.split(".").map(Number);for(let i=0;i<3;i++){if(v[i]>m[i])process.exit(0);if(v[i]<m[i])process.exit(1)}' \
+		|| { echo "setup: Node $(NODE_MIN) or newer is required, found $$(node -v); run 'nvm use 22' or install Node 22." >&2; exit 1; }
+	@command -v uv >/dev/null 2>&1 || { echo "setup: uv is not installed; see https://docs.astral.sh/uv/ to install it." >&2; exit 1; }
+	@command -v pnpm >/dev/null 2>&1 || { echo "setup: pnpm is not on PATH; run 'corepack enable' under Node 22." >&2; exit 1; }
+	uv sync
+	pnpm -C app install --frozen-lockfile
+	pnpm -C app exec playwright install $(PW_DEPS) chromium
+	@if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git config core.hooksPath .githooks && echo "setup: git hooks path set to .githooks"; fi
+
+test:
+	uv run pytest -q
+	pnpm -C app test
+	pnpm -C app e2e
+
+lint: guard
+	uv run ruff check .
+	uv run ruff format --check .
+	uv run mypy engine api
+	pnpm -C app typecheck
+
+guard:
+	sh .githooks/pre-commit --tracked
+
+sbom:
+	mkdir -p sbom
+	uv export --quiet --frozen --all-packages --format cyclonedx1.5 -o sbom/python.cdx.json
+	npx -y @cdxgen/cdxgen@13.3.0 -t js --no-install-deps --spec-version 1.6 -o sbom/app.cdx.json app
+	uv run python -c 'import json,sys; [sys.exit(f"sbom: {p} is not CycloneDX") for p in ("sbom/python.cdx.json","sbom/app.cdx.json") if json.load(open(p)).get("bomFormat")!="CycloneDX"]; print("sbom: python.cdx.json and app.cdx.json are CycloneDX")'
+
+public-gates:
+	@vis=$$(gh repo view --json visibility -q .visibility) || exit 1; \
+	if [ "$$vis" != "PUBLIC" ]; then echo "public-gates: repo is $$vis; secret scanning and push protection need it public (or paid Secret Protection). Refusing." >&2; exit 1; fi
+	gh api -X PATCH 'repos/{owner}/{repo}' \
+		-f 'security_and_analysis[secret_scanning][status]=enabled' \
+		-f 'security_and_analysis[secret_scanning_push_protection][status]=enabled' \
+		--jq '.security_and_analysis'
+
+fetch:
+	@echo "make fetch is available from Session 02"
+run:
+	@echo "make run is available from Session 05"
+reproduce:
+	@echo "make reproduce is available from Session 05"
+report:
+	@echo "make report is available from Session 12"
+up:
+	@echo "make up is available from Session 14"
