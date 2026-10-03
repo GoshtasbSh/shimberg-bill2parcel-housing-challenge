@@ -11,14 +11,24 @@ else
   mode=staged
 fi
 
-bad=$(printf '%s\n' "$files" | grep -E \
-  -e '^docs/plans/' -e '^docs/graph/' -e '^docs/design/' -e '^docs/DESIGN_RULES\.md$' \
-  -e '^graphify-out/' -e '^\.superpowers/' \
-  -e '(^|/)\.env$' -e '(^|/)\.env\.' \
-  -e '\.pem$' -e '\.key$' \
-  -e '^data/' -e '^workspace/' -e '^sbom/' -e '(^|/)node_modules/' \
-  -e '\.(parquet|gdb|shp|zip|gpkg|geojson|csv|duckdb|fgb|tif)$' \
-  | grep -v -E '(^|/)\.env\.example$')
+# A file named .env.example is exempt from the .env rules only; every other rule still applies to it.
+# Matching is case-insensitive because macOS filesystems are.
+bad=$(printf '%s\n' "$files" | while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  t=$f
+  if [ "$f" = ".env.example" ] || [ "${f%/.env.example}" != "$f" ]; then
+    t="${f%.env.example}example-env-template"
+  fi
+  if printf '%s\n' "$t" | grep -q -i -E \
+    -e '^docs/plans/' -e '^docs/graph/' -e '^docs/design/' -e '^docs/DESIGN_RULES\.md$' \
+    -e '^graphify-out/' -e '^\.superpowers/' \
+    -e '(^|/)\.env$' -e '(^|/)\.env\.' \
+    -e '\.pem$' -e '\.key$' \
+    -e '^data/' -e '^workspace/' -e '^sbom/' -e '(^|/)node_modules/' \
+    -e '\.(parquet|gdb|shp|zip|gpkg|geojson|csv|duckdb|fgb|tif)$'; then
+    printf '%s\n' "$f"
+  fi
+done)
 
 if [ -n "$bad" ]; then
   echo "guard: forbidden path(s) in $mode files:" >&2
