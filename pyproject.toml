@@ -1,0 +1,38 @@
+# This is the root of the Python uv workspace, holding shared tool settings for pytest, ruff and mypy.
+# Session 00 made it; the engine and api members carry their own manifests.
+[project]
+name = "bill2parcel-workspace"
+version = "0.0.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["b2p", "b2p-api"]
+
+[dependency-groups]
+dev = ["pytest", "ruff", "mypy"]
+
+[tool.uv.sources]
+b2p = { workspace = true }
+b2p-api = { workspace = true }
+
+[tool.uv.workspace]
+members = ["engine", "api"]
+
+[tool.pytest.ini_options]
+testpaths = ["engine/tests", "api/tests"]
+addopts = "--import-mode=importlib"
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+explicit_package_bases = true
+mypy_path = ["engine", "api"]
+# Both packages keep a tests/test_smoke.py, which mypy would see as one duplicate module.
+exclude = ["/tests/"]
