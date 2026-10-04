@@ -190,6 +190,14 @@ describe("charts follow the accepted prototype", () => {
     expect(container.querySelector("svg")?.innerHTML).not.toMatch(/font-size/);
   });
 
+  it("dot and whisker median circle keeps the accent-dark edge at width 2 with no surface ring", () => {
+    const { container } = render(<DotWhisker rows={dw} />);
+    const dot = container.querySelector("[data-mark='median']");
+    expect(dot?.getAttribute("stroke")).toBe("var(--accent-dark)");
+    expect(dot?.getAttribute("stroke-width")).toBe("2");
+    expect(dot?.getAttribute("r")).toBe("6");
+  });
+
   it("funnel uses ramp-5 bars, an accent-dark last stage, inside values and a log scale", () => {
     const { container } = render(<Funnel stages={[{ label: "A", value: 1000000 }, { label: "B", value: 1000 }, { label: "C", value: 10 }]} />);
     const bars = Array.from(container.querySelectorAll("[data-mark='stage']"));
@@ -201,11 +209,11 @@ describe("charts follow the accepted prototype", () => {
     expect(container.textContent).toContain("log scale");
   });
 
-  it("tornado draws two halves in ramp-4 and ramp-5 around a dashed accent-dark base line", () => {
+  it("tornado draws two halves in ramp-3 and ramp-5 around a dashed accent-dark base line", () => {
     const { container } = render(<Tornado bars={bars} />);
     const g = container.querySelector("[data-mark='swing']");
     const fills = Array.from(g?.querySelectorAll("rect") ?? []).map((r) => r.getAttribute("fill"));
-    expect(fills).toEqual(["var(--ramp-4)", "var(--ramp-5)"]);
+    expect(fills).toEqual(["var(--ramp-3)", "var(--ramp-5)"]);
     const base = container.querySelector("line[stroke-dasharray]");
     expect(base?.getAttribute("stroke")).toBe("var(--accent-dark)");
     expect(base?.getAttribute("stroke-width")).toBe("1.5");
