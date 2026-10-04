@@ -300,3 +300,12 @@ def test_a_pdf_path_with_spaces_and_shell_characters_is_passed_as_one_argument(
     path = blank_pdf(tmp_path / "my bill; rm -rf $HOME.pdf", 1)
     ingest.ocr_pdf(path)
     assert str(path) in calls[0]
+
+
+def test_every_name_the_compiler_package_exports_can_be_imported() -> None:
+    import importlib
+
+    import b2p.compiler
+
+    for name in b2p.compiler.__all__:
+        importlib.import_module(f"b2p.compiler.{name}")

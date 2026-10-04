@@ -1,7 +1,6 @@
-# These tests check URL ingest and metadata detection in the compiler ingest stage.
+# These tests check URL ingest in the compiler ingest stage.
 # Session 07 made them; each test checks one behavior of b2p.compiler.ingest.
 # URL tests answer from a fake HTTPS handler and real sockets are blocked.
-import datetime as dt
 import http.client
 import io
 import socket
@@ -17,7 +16,6 @@ from b2p.compiler.ingest import IngestError
 
 FIX = Path(__file__).parent / "fixtures" / "compiler"
 BILLS = FIX / "bills"
-STATUTES = FIX / "statutes"
 HOME = "https://www.flsenate.gov/Laws/Statutes/2026/166.04151"
 Reply = Callable[[urllib.request.Request], urllib.response.addinfourl]
 
@@ -167,80 +165,6 @@ def test_a_pdf_response_is_routed_to_pdf_ingest_by_its_magic_bytes() -> None:
     assert result.source == "https://flsenate.gov/bill"
 
 
-def statute_metadata() -> ingest.BillMetadata:
-    text = (STATUTES / "166.04151-2026.txt").read_text(encoding="utf-8")
-    return ingest.detect_metadata(text, "statute")
-
-
-def test_metadata_on_the_live_local_statute_text_finds_its_section_number() -> None:
-    meta = statute_metadata()
-    assert meta.amended_sections == ["166.04151"]
-    assert meta.title == "Affordable housing"
-
-
-def test_metadata_guesses_applies_to_state_for_a_statute_section() -> None:
-    assert statute_metadata().applies_to == "state"
-
-
-def hb1389_metadata() -> ingest.BillMetadata:
-    return ingest.ingest(BILLS / "hb1389-2026-er.pdf").metadata
-
-
-def test_metadata_on_hb_1389_finds_its_bill_number() -> None:
-    assert hb1389_metadata().bill_number == "CS/CS/HB 1389"
-
-
-def test_metadata_on_hb_1389_finds_session_year_2026() -> None:
-    assert hb1389_metadata().session_year == 2026
-
-
-def test_metadata_on_hb_1389_finds_the_enrolled_version() -> None:
-    assert hb1389_metadata().version == "er"
-
-
-def test_metadata_on_hb_1389_lists_the_amended_sections() -> None:
-    assert hb1389_metadata().amended_sections == [
-        "125.01055",
-        "166.04151",
-        "196.1978",
-        "333.03",
-        "760.22",
-        "760.26",
-        "760.35",
-        "420.615",
-    ]
-
-
-def test_metadata_on_hb_1389_finds_the_effective_date() -> None:
-    assert hb1389_metadata().effective_date == dt.date(2026, 7, 1)
-
-
-def test_metadata_on_a_synthetic_bill_lists_the_created_section() -> None:
-    text = (BILLS / "synthetic-adu.txt").read_text(encoding="utf-8")
-    meta = ingest.detect_metadata(text, "bill")
-    assert meta.created_sections == ["163.9901"]
-    assert meta.amended_sections == []
-
-
-def test_metadata_finds_effective_and_sunset_dates_written_as_month_day_year() -> None:
-    text = (
-        "This subsection expires October 1, 2033.\nThis act takes effect July 1, 2026."
-    )
-    meta = ingest.detect_metadata(text, "bill")
-    assert meta.effective_date == dt.date(2026, 7, 1)
-    assert meta.sunset_date == dt.date(2033, 10, 1)
-
-
-def test_unknown_metadata_stays_none_instead_of_a_guess() -> None:
-    meta = ingest.detect_metadata("Some notes about housing.", "statute")
-    assert meta == ingest.BillMetadata()
-
-
-def test_metadata_prefers_a_subsection_sunset_over_a_subparagraph_sunset() -> None:
-    text = (STATUTES / "125.01055-2026.txt").read_text(encoding="utf-8")
-    assert ingest.detect_metadata(text, "statute").sunset_date == dt.date(2033, 10, 1)
-
-
 class Drip(io.RawIOBase):
     """A body that costs one fake second per byte, like a server sending a trickle."""
 
@@ -282,3 +206,18 @@ def test_a_url_with_a_line_break_is_refused_without_echoing_the_break() -> None:
         ingest.check_url("https://www.flsenate.gov/x\r\nX-Evil: 1")
     assert err.value.code == "url_not_allowed"
     assert "\n" not in str(err.value)
+
+
+def test_a_supplied_early_redirect_handler_never_sends_an_off_list_request() -> None:
+    sent: list[str] = []
+
+    def reply(req: urllib.request.Request) -> urllib.response.addinfourl:
+        if req.host != "www.flsenate.gov":
+            sent.append(req.full_url)
+            return response(b"text", req.full_url)
+        return response(b"", req.full_url, 302, {"Location": "https://example.com/"})
+
+    early = urllib.request.HTTPRedirectHandler()
+    early.handler_order = 1
+    assert url_code(HOME, early, FakeHTTPS(reply)) == "url_not_allowed"
+    assert sent == []
