@@ -3,6 +3,7 @@
 # Session 07 made them for the second WP1 fix pass; no test runs a real OCR tool.
 import hashlib
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -197,3 +198,14 @@ def test_pdf_text_reads_its_file_through_the_ingest_read_file(
     monkeypatch.setattr(ingest, "read_file", lambda p: reads.append(p) or real(p))
     pdf.pdf_text(path)
     assert reads == [path]
+
+
+@pytest.mark.parametrize("first", ["b2p.compiler.pdf", "b2p.compiler.ingest"])
+def test_either_compiler_module_imports_first_in_a_fresh_interpreter(
+    first: str,
+) -> None:
+    code = f"import {first}; import b2p.compiler.ingest as i; i._pdf_bill"
+    result = subprocess.run(  # noqa: S603 (fixed argument list)
+        [sys.executable, "-c", code], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
