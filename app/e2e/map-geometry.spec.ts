@@ -1,10 +1,17 @@
 // Geometry checks for the Florida map in /gallery against the accepted prototype: all 67 counties inside the container and viewport, four callouts, Map/List control, same aspect and position.
 // Session 09; the prototype is opened from docs/design by file URL so the reference numbers are measured, never typed in.
+import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
-const PROTOTYPE = pathToFileURL(resolve(process.cwd(), "../docs/design/3-projects.html")).href;
+// docs/design is gitignored, so it is absent on a fresh clone and in CI; prototype-relative checks skip there, as in visual.spec.ts.
+// B2P_PROTOTYPE_FILE overrides the path (point it at a missing file to rehearse the CI case).
+const PROTOTYPE_PATH = resolve(process.cwd(), process.env.B2P_PROTOTYPE_FILE ?? "../docs/design/3-projects.html");
+const HAS_PROTOTYPE = existsSync(PROTOTYPE_PATH);
+const PROTOTYPE = pathToFileURL(PROTOTYPE_PATH).href;
+const NO_PROTOTYPE = "the accepted prototype (docs/design/3-projects.html, gitignored) is not present, so prototype-relative checks are skipped";
+if (!HAS_PROTOTYPE) console.log(`map-geometry: ${NO_PROTOTYPE}`);
 type Box = { x: number; y: number; w: number; h: number };
 type Geometry = { container: Box; counties: Box[]; union: Box; pills: Box[] };
 
@@ -22,9 +29,8 @@ async function measure(page: Page, svgSelector: string, pillSelector: string): P
   }, [svgSelector, pillSelector]);
 }
 
-test("the 67 counties, four callouts and Map/List control match the accepted prototype", async ({ page }) => {
+test("the 67 counties, four callouts and Map/List control fit the container and viewport", async ({ page }) => {
   const phone = (page.viewportSize()?.width ?? 0) <= 480;
-  const tolerance = phone ? 4 : 6;
   await page.goto("/gallery");
   await expect(page.getByRole("heading", { level: 1, name: "Gallery" })).toBeVisible();
   const gallery = await measure(page, "svg.flmap", "[data-callout-pill]");
@@ -46,6 +52,15 @@ test("the 67 counties, four callouts and Map/List control match the accepted pro
     expect(Math.abs(c.bottom - (s!.y + s!.height) - 16)).toBeLessThanOrEqual(2);
   }
 
+});
+
+test("the county union has the prototype's aspect and position", async ({ page }) => {
+  test.skip(!HAS_PROTOTYPE, NO_PROTOTYPE);
+  const phone = (page.viewportSize()?.width ?? 0) <= 480;
+  const tolerance = phone ? 4 : 6;
+  await page.goto("/gallery");
+  await expect(page.getByRole("heading", { level: 1, name: "Gallery" })).toBeVisible();
+  const gallery = await measure(page, "svg.flmap", "[data-callout-pill]");
   await page.goto(PROTOTYPE, { waitUntil: "load" });
   const proto = await measure(page, "#s-overview svg.flmap", "g[transform*='scale']");
   expect(Math.abs(gallery.union.w / gallery.union.h / (proto.union.w / proto.union.h) - 1)).toBeLessThan(0.02);
@@ -53,6 +68,7 @@ test("the 67 counties, four callouts and Map/List control match the accepted pro
   expect(Math.abs(rel(gallery).x - rel(proto).x)).toBeLessThanOrEqual(tolerance);
   expect(Math.abs(rel(gallery).y - rel(proto).y)).toBeLessThanOrEqual(tolerance);
 });
+
 
 type BarGeometry = { bar: Box; card: Box; ticks: { text: string; box: Box }[]; n: Box | null };
 
@@ -67,7 +83,7 @@ async function measureBar(page: Page, barSel: string, cardSel: string): Promise<
   }, [barSel, cardSel]);
 }
 
-test("the scale bar and north arrow are complete, clear of the impact card, and the size of the prototype's", async ({ page }) => {
+test("the scale bar and north arrow are complete and clear of the impact card", async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) <= 480, "the prototype hides the scale bar on phones");
   await page.goto("/gallery");
   await expect(page.getByTestId("scale-bar")).toBeVisible();
@@ -75,6 +91,14 @@ test("the scale bar and north arrow are complete, clear of the impact card, and 
   expect(g.ticks.map((t) => t.text)).toEqual(["0", "50", "100", "200 Miles"]);
   expect(g.n).not.toBeNull();
   expect(g.bar.x).toBeGreaterThanOrEqual(g.card.x + g.card.w);
+});
+
+test("the scale bar is the size of the prototype's", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) <= 480, "the prototype hides the scale bar on phones");
+  test.skip(!HAS_PROTOTYPE, NO_PROTOTYPE);
+  await page.goto("/gallery");
+  await expect(page.getByTestId("scale-bar")).toBeVisible();
+  const g = await measureBar(page, "[data-testid='scale-bar']", ".g-impact");
   await page.goto(PROTOTYPE, { waitUntil: "load" });
   const p = await measureBar(page, "#s-overview .scale", "#s-overview .impact");
   expect(Math.abs(g.bar.w - p.bar.w)).toBeLessThanOrEqual(6);
@@ -82,6 +106,7 @@ test("the scale bar and north arrow are complete, clear of the impact card, and 
   const gl = g.ticks[3].box.x + g.ticks[3].box.w, pl = p.ticks[3].box.x + p.ticks[3].box.w;
   expect(Math.abs(pl - p.bar.x - (gl - g.bar.x))).toBeLessThanOrEqual(6);
 });
+
 
 test("on phones the map carries no scale bar, so nothing collides at the lower left", async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) > 480, "phone only");
