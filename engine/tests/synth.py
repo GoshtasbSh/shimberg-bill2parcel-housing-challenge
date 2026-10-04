@@ -1,8 +1,8 @@
 """This module writes clearly synthetic test fixtures into a temporary folder.
 
 No fixture is committed as a data file; every helper builds one when a test runs.
-Session 02 made it for the registry tests and added zipped TIGER-like shapefiles and a
-local HTTP server for the layer fetch tests.
+Session 02 made it for the registry tests and added zipped TIGER-like shapefiles, a
+local HTTP server and a small FGIO-like parcels File Geodatabase for the layer tests.
 """
 
 import io
@@ -253,3 +253,61 @@ def local_server(routes: dict[str, bytes]) -> Iterator[str]:
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def _syn_parcels() -> list[tuple[int, str, shapely.Geometry | None]]:
+    """Return 30 parcels in county 11 and 20 in county 12, in EPSG:6439 metres.
+
+    Parcel i is a (20 + i) by 30 metre box; the first ids look numeric with leading
+    zeros, and the last county 11 parcel is a U whose centroid falls in its notch.
+    """
+    odd_ids = {0: "00042", 1: "0000000001", 2: "12E3"}
+    rows: list[tuple[int, str, shapely.Geometry | None]] = []
+    for co_no, count, y in ((11, 30, 640_000.0), (12, 20, 700_000.0)):
+        for i in range(count):
+            x = 560_000.0 + 100 * i
+            pid = f"SYN-{co_no}{i:03d}"
+            if co_no == 11:
+                pid = odd_ids.get(i, pid)
+            rows.append((co_no, pid, shapely.box(x, y, x + 20 + i, y + 30)))
+    u = [(0, 0), (30, 0), (30, 30), (20, 30), (20, 10), (10, 10), (10, 30), (0, 30)]
+    notch = shapely.Polygon([(565_000 + a, 640_000 + b) for a, b in u])
+    rows[29] = (11, "SYN-U", notch)
+    return rows
+
+
+# Synthetic FGIO parcels: (CO_NO, PARCEL_ID, polygon in EPSG:6439 or None).
+SYN_PARCELS = _syn_parcels()
+
+
+def parcels_gdb(
+    path: Path,
+    parcels: list[tuple[int, Any, shapely.Geometry | None]] = SYN_PARCELS,
+    layer: str = "CADASTRAL_DOR",
+    crs: str = "EPSG:6439",
+) -> Path:
+    """Write a File Geodatabase shaped like the FGIO cadastral and return its path.
+
+    As in the real file, CO_NO is a double and the shapes are MultiPolygon Z (z 5 m).
+    """
+    shapes = [
+        None if g is None else shapely.force_3d(shapely.MultiPolygon([g]), 5.0)
+        for _, _, g in parcels
+    ]
+    table = pa.table(
+        {
+            "CO_NO": pa.array([float(p[0]) for p in parcels], pa.float64()),
+            "PARCEL_ID": pa.array([p[1] for p in parcels]),
+            "geometry": pa.array(shapely.to_wkb(shapes), pa.binary()),
+        }
+    )
+    pyogrio.write_arrow(
+        table,
+        path,
+        layer=layer,
+        driver="OpenFileGDB",
+        geometry_name="geometry",
+        geometry_type="MultiPolygon Z",
+        crs=crs,
+    )
+    return path
