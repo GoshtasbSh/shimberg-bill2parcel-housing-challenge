@@ -1,14 +1,29 @@
 // The phone bottom sheet with a keyboard-operable handle that cycles three snaps, and the bottom nav of 64 px plus the safe area.
 // Session 09; the snap height transition is removed when the user prefers reduced motion.
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./Icons";
 
 export type Snap = "collapsed" | "half" | "full";
 const NEXT: Record<Snap, Snap> = { collapsed: "half", half: "full", full: "collapsed" };
 const HEIGHT: Record<Snap, string> = { collapsed: "72px", half: "50vh", full: "80vh" };
 
-function reducedMotion(): boolean {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const QUERY = "(prefers-reduced-motion: reduce)";
+
+function reducedNow(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(QUERY).matches;
+}
+
+/** Follows the live reduced motion preference, not just its value at first render. */
+function useReducedMotion(): boolean {
+  const [reduce, setReduce] = useState(reducedNow);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia(QUERY);
+    const update = (): void => setReduce(window.matchMedia(QUERY).matches);
+    mq.addEventListener?.("change", update);
+    return () => mq.removeEventListener?.("change", update);
+  }, []);
+  return reduce;
 }
 
 type SheetProps = { snap: Snap; onSnap: (s: Snap) => void; children: React.ReactNode };
@@ -16,6 +31,7 @@ type SheetProps = { snap: Snap; onSnap: (s: Snap) => void; children: React.React
 /** Enter or Space on the handle moves to the next snap; Escape anywhere inside collapses it. */
 export function Sheet({ snap, onSnap, children }: SheetProps): React.JSX.Element {
   const handle = useRef<HTMLButtonElement>(null);
+  const reduce = useReducedMotion();
   return (
     <section
       data-testid="sheet"
@@ -27,7 +43,7 @@ export function Sheet({ snap, onSnap, children }: SheetProps): React.JSX.Element
           handle.current?.focus();
         }
       }}
-      style={{ position: "fixed", left: 0, right: 0, bottom: "calc(64px + env(safe-area-inset-bottom))", zIndex: 20, height: HEIGHT[snap], maxHeight: "80vh", background: "var(--surface)", borderRadius: "20px 20px 0 0", boxShadow: "var(--shadow)", display: "flex", flexDirection: "column", transition: reducedMotion() ? "none" : "height .25s ease" }}
+      style={{ position: "fixed", left: 0, right: 0, bottom: "calc(64px + env(safe-area-inset-bottom))", zIndex: 20, height: HEIGHT[snap], maxHeight: "80vh", background: "var(--surface)", borderRadius: "20px 20px 0 0", boxShadow: "var(--shadow)", display: "flex", flexDirection: "column", transition: reduce ? "none" : "height .25s ease" }}
     >
       <button
         ref={handle}
@@ -35,9 +51,11 @@ export function Sheet({ snap, onSnap, children }: SheetProps): React.JSX.Element
         aria-label={`Resize sheet, now ${snap}`}
         aria-expanded={snap !== "collapsed"}
         onClick={() => onSnap(NEXT[snap])}
-        style={{ flex: "none", display: "block", width: 40, height: 4, minHeight: 0, padding: 0, border: 0, borderRadius: 2, background: "var(--line-2)", margin: "4px auto 12px" }}
-      />
-      <div style={{ flex: 1, overflow: "auto", padding: "0 16px calc(16px + env(safe-area-inset-bottom))", fontSize: 16 }}>{children}</div>
+        style={{ flex: "none", display: "flex", alignItems: "center", justifyContent: "center", width: "100%", minHeight: 44, padding: 0, border: 0, background: "none", cursor: "pointer" }}
+      >
+        <span aria-hidden="true" style={{ display: "block", width: 40, height: 4, borderRadius: 2, background: "var(--line-2)" }} />
+      </button>
+      <div inert={snap === "collapsed"} style={{ flex: 1, overflow: "auto", padding: "0 16px calc(16px + env(safe-area-inset-bottom))", fontSize: 16 }}>{children}</div>
     </section>
   );
 }

@@ -26,7 +26,7 @@ type RailProps = { project: string; scope: string; sections: RailSection[]; acti
 export function Rail({ project, scope, sections, active, manifest, fixture = false }: RailProps): React.JSX.Element {
   const top = fixture ? 93 : 64;
   return (
-    <aside aria-label="Project sections" style={{ width: 240, flex: "none", boxSizing: "border-box", position: "sticky", top, alignSelf: "flex-start", height: `calc(100vh - ${top}px)`, overflowY: "auto", padding: "16px 12px", display: "flex", flexDirection: "column", background: "var(--surface)", borderRight: "1px solid var(--line)" }}>
+    <aside aria-label="Project summary" style={{ width: 240, flex: "none", boxSizing: "border-box", position: "sticky", top, alignSelf: "flex-start", height: `calc(100vh - ${top}px)`, overflowY: "auto", padding: "16px 12px", display: "flex", flexDirection: "column", background: "var(--surface)", borderRight: "1px solid var(--line)" }}>
       <style>{HOVER_CSS}</style>
       <div style={{ padding: "8px 10px 14px" }}>
         <div style={{ fontWeight: 600, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={project}>{project}</div>
