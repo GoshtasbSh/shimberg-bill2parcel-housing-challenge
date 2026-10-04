@@ -24,7 +24,7 @@ const CSS = `${fx.SCOPED_THEME_CSS}
 .g-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .g-head p{color:var(--text-2);margin-top:4px}
 .g-sec>h2{margin-bottom:12px;display:flex;align-items:center;gap:12px}
-.g-note{color:var(--text-2);font-size:13px;margin-bottom:12px}
+.g-note{color:var(--text-2);font-size:13px;line-height:18px;margin-bottom:12px}
 .g-atlas{position:relative}
 .g-map{position:relative;background:var(--water);border-radius:var(--radius);overflow:hidden;height:700px;box-shadow:var(--shadow)}
 .g-map svg.flmap{position:absolute;inset:0;right:230px;width:calc(100% - 230px);height:100%}
@@ -35,13 +35,16 @@ const CSS = `${fx.SCOPED_THEME_CSS}
 .g-lg .panel,.g-cl .panel{padding:14px 16px}
 .g-cl h4{font-size:13px;margin-bottom:4px}
 .g-impact .panel{max-height:calc(700px - 32px);overflow:auto}
-.g-small{font-size:13px}.g-plain{font-size:13.5px;color:var(--text-2);margin:10px 0;padding-top:10px;border-top:1px solid var(--line)}
+.g-small{font-size:13px}.g-int{font-size:15px;color:var(--text-2);margin-top:10px}
+.g-plain{font-size:13.5px;color:var(--text-2);margin:10px 0;padding-top:10px;border-top:1px solid var(--line)}
+.g-plain small{display:block;font-size:11px;color:var(--text-3);margin-top:6px;letter-spacing:.02em}
+.g-cl h4 span{font-weight:400;color:var(--text-2)}
 .g-btn-sm{height:44px;padding:0 14px;font-size:14px}.g-block{width:100%}
 .g-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 .g-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .g-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .g-runs h2{display:flex;align-items:center;gap:12px;margin-bottom:12px}
-.g-runs h2 .btn{margin-left:auto;height:44px}
+.g-runs h2 .link{margin-left:auto}
 .g-big{font-size:28px;font-weight:700;color:var(--accent-dark);font-variant-numeric:tabular-nums;margin:8px 0}
 .g-demo{padding:16px;border-radius:var(--radius);display:flex;flex-direction:column;gap:12px}
 .g-handle{display:none;width:40px;height:4px;border-radius:2px;background:var(--line-2);margin:0 auto 14px}
@@ -86,10 +89,10 @@ function ImpactCard({ phone }: { phone: boolean }): React.JSX.Element {
       <Panel>
         {phone ? <div className="g-handle" /> : null}
         <Headline label="Statewide impact" context="Florida · Live Local 4.0 · 5 years" value={31000} caption="Extra homes authorized over 5 years" p10={14000} p90={58000} comparison="Compared with current rules." />
-        <div className="muted g-small" style={{ marginTop: 10 }}>If this bill passes as written · HB 1389 (2026) · Enacted · illustrative</div>
-        <p className="g-plain">Letting apartments be built by right on commercial, industrial, and mixed-use land could lead to about 31,000 more homes, a made-up figure for design review.</p>
+        <div className="g-int">{"If this bill passes as written \u00b7 HB 1389 (2026) \u00b7 Enacted"}</div>
+        <p className="g-plain">{fx.PLAIN_SENTENCE}<small>Sentence written by the model from the run results. Numbers computed by the engine.</small></p>
         <Button variant="primary" className="g-block">Compare scenarios<Icon name="arrow" /></Button>
-        <Button variant="tertiary" icon="chart">Why this result?</Button>
+        <button type="button" className="link circ" style={{ marginTop: 8 }}><Icon name="chart" />Why this result?</button>
       </Panel>
     </div>
   );
@@ -103,12 +106,12 @@ function Atlas({ phone, selected, onSelect }: { phone: boolean; selected: string
       <ImpactCard phone={phone} />
       <div className="g-float g-lg" data-testid="g-legend">
         <Panel>
-          <Legend title="Extra homes by county · illustrative" classes={fx.LEGEND_CLASSES} noEstimate proxyCount={fx.PROXY.size} />
+          <Legend title={<>Extra homes by county <span>{"\u00b7 illustrative"}</span></>} classes={fx.LEGEND_CLASSES} noEstimate proxyCount={fx.PROXY.size} />
         </Panel>
       </div>
       <div className="g-float g-cl">
         <Panel>
-          <h4>Counties with the largest gains <span className="muted" style={{ fontWeight: 400 }}>(illustrative)</span></h4>
+          <h4>Counties with the largest gains <span>(illustrative)</span></h4>
           <div data-testid="g-county-list">
             <List>
               {fx.TOP_COUNTIES.map((c) => (
@@ -125,7 +128,7 @@ function Atlas({ phone, selected, onSelect }: { phone: boolean; selected: string
 function Runs(): React.JSX.Element {
   return (
     <div className="g-runs">
-      <h2 data-testid="g-runs-header">Runs <span className="g-small muted" style={{ fontWeight: 400 }}>3 runs · this project</span><Button variant="tertiary">All runs<Icon name="right" size={16} /></Button></h2>
+      <h2 data-testid="g-runs-header">Runs <span className="small muted" style={{ fontWeight: 400 }}>{"3 runs \u00b7 this project"}</span><button type="button" className="link">All runs<Icon name="right" size={16} /></button></h2>
       <div className="g-grid3">
         {fx.RUNS.map((r) => (
           <Panel key={r.id}>
@@ -235,11 +238,12 @@ export default function Gallery(): React.JSX.Element {
   );
   const crumbs = <Breadcrumb items={[{ label: "Projects" }, { label: "HB 1389 Live Local 4.0" }, { label: "rules v1.2.0", mono: true }, { label: "run 0418", mono: true }]} />;
   const top = (
-    <div data-testid="g-topbar" style={phone ? { position: "relative", zIndex: 0 } : undefined}>
+    <div data-testid="g-topbar">
       <TopBar fixture selectors={selectors} crumbs={crumbs} onMenu={phone ? () => setSnap("half") : undefined} />
     </div>
   );
   if (phone) {
+    const navItems = fx.NAV_ITEMS.map((it) => (it.id === "more" ? { ...it, onClick: () => setSnap("half") } : it));
     const map = <div className="g-map" style={{ height: "100%", borderRadius: 0, boxShadow: "none" }}><FloridaMap values={fx.COUNTY_VALUES} proxy={fx.PROXY} /></div>;
     const sheet = (
       <>
@@ -250,7 +254,7 @@ export default function Gallery(): React.JSX.Element {
         <div style={{ padding: 16 }}><Content phone /></div>
       </>
     );
-    const nav = <div data-testid="g-phone-chrome" style={{ position: "fixed", left: 0, right: 0, bottom: 0, height: 64, zIndex: 40 }}><BottomNav items={fx.NAV_ITEMS} active="map" /></div>;
+    const nav = <div data-testid="g-phone-chrome" style={{ position: "fixed", left: 0, right: 0, bottom: 0, height: 64, zIndex: 40 }}><BottomNav items={navItems} active="overview" /></div>;
     return <PhoneShell top={top} map={map} sheet={sheet} nav={nav} />;
   }
   const rail = (

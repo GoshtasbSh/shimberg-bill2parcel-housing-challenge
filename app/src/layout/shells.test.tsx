@@ -285,4 +285,11 @@ describe("shells and chrome", () => {
     const { container } = render(<PhoneShell top={<div>top</div>} map={<div>map</div>} sheet={<div>sheet</div>} nav={<div>nav</div>} />);
     expect((container.firstElementChild as HTMLElement).getAttribute("style")).toContain("calc(96px + env(safe-area-inset-bottom))");
   });
+  it("sheet stacks above the sticky top bar and below the bottom nav so its handle stays visible", () => {
+    mockMedia(() => false);
+    const { container } = render(<><TopBar fixture selectors={null} /><Sheet snap="full" onSnap={() => {}}>b</Sheet><BottomNav items={[{ id: "a", label: "A", icon: "map" }]} active="a" /></>);
+    const z = (el: Element | null): number => Number((el as HTMLElement).style.zIndex);
+    expect(z(screen.getByTestId("sheet"))).toBeGreaterThan(z(container.querySelector("header")));
+    expect(z(screen.getByTestId("sheet"))).toBeLessThan(z(container.querySelector("nav")));
+  });
 });
