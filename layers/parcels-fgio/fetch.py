@@ -1,8 +1,9 @@
 """This script reads Florida parcel polygons from the FGIO statewide File Geodatabase.
 
-It reads one county at a time (CO_NO and PARCEL_ID only), drops Z and M, computes the
-lot area in the file's projection and a lon, lat point inside each parcel, and writes
-co_no=NN/part.parquet. Session 02 made it; b2p data fetch parcels-fgio runs it.
+It reads one county at a time (CO_NO and PARCEL_ID only), drops Z and M, merges rows
+that share a parcel id into one parcel, computes the lot area in the file's projection
+and a lon, lat point inside each parcel, and writes co_no=NN/part.parquet. Session 02
+made it; b2p data fetch parcels-fgio runs it.
 """
 
 import datetime as dt
@@ -13,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 import pyarrow as pa  # type: ignore[import-untyped]
+import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pyogrio  # type: ignore[import-untyped]
 import pyproj
@@ -106,21 +108,59 @@ def _geo_metadata(crs: pyproj.CRS, shapes: np.ndarray) -> bytes:
     return json.dumps(geo).encode("utf-8")
 
 
-def _parcels(co_no: int, raw: pa.Table, name: str, crs: pyproj.CRS) -> pa.Table:
-    """Turn one county's source rows into the output table.
+def _groups(ids: pa.ChunkedArray) -> tuple[np.ndarray, np.ndarray]:
+    """Return the source rows ordered parcel by parcel, and each parcel's row count.
 
-    Invalid shapes are repaired with make_valid only for the area and the point; the
-    stored geometry is the source shape without Z and M. A missing or empty shape
-    keeps its row with null area, point and geometry.
+    Parcels come in order of first appearance; a row without a parcel id stays alone.
+    """
+    rows = np.arange(len(ids))
+    if ids.null_count:
+        alone = pa.array([f"\0{i}" for i in rows])  # cannot equal a real id
+        ids = pc.coalesce(ids, alone)
+    table = pa.table({"parcel_id": ids, "i": rows})
+    lists = table.group_by("parcel_id", use_threads=False).aggregate([("i", "list")])
+    members = lists["i_list"].combine_chunks()
+    return members.flatten().to_numpy(), pc.list_value_length(members).to_numpy()
+
+
+def _merge(
+    shapes: np.ndarray, fixed: np.ndarray, order: np.ndarray, counts: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return each parcel's first source row, stored shape and repaired shape.
+
+    A one-row parcel keeps its source shape. A parcel of several rows gets the union
+    of its repaired pieces for both, so a stacked copy adds no area.
+    """
+    starts = np.concatenate(([0], np.cumsum(counts)[:-1])).astype(np.int64)
+    first = order[starts]
+    stored, repaired = shapes[first], fixed[first]
+    for g in np.flatnonzero(counts > 1):
+        union = shapely.union_all(fixed[order[starts[g] : starts[g] + counts[g]]])
+        if shapely.get_type_id(union) == 3:  # keep polygons as MultiPolygon
+            union = shapely.multipolygons([union])
+        stored[g] = repaired[g] = union
+    return first, stored, repaired
+
+
+def _parcels(co_no: int, raw: pa.Table, name: str, crs: pyproj.CRS) -> pa.Table:
+    """Turn one county's source rows into the output table, one row per parcel id.
+
+    Invalid shapes are repaired with make_valid for the area, the point and any union;
+    a one-row parcel stores its source shape without Z and M. A parcel without any
+    shape keeps its row with null area, point and geometry.
     """
     shapes = shapely.force_2d(
         shapely.from_wkb(raw[name].to_numpy(zero_copy_only=False))
     )
-    none = shapely.is_missing(shapes) | shapely.is_empty(shapes)
-    shapes[none] = None
+    shapes[shapely.is_missing(shapes) | shapely.is_empty(shapes)] = None
     fixed = shapes.copy()
-    bad = ~none & ~shapely.is_valid(shapes)
+    bad = ~shapely.is_missing(shapes) & ~shapely.is_valid(shapes)
     fixed[bad] = shapely.make_valid(shapes[bad])
+    ids = raw["PARCEL_ID"].cast(pa.string())
+    order, counts = _groups(ids)
+    first, shapes, fixed = _merge(shapes, fixed, order, counts)
+    none = shapely.is_missing(shapes) | shapely.is_empty(shapes)
+    shapes[none], fixed[none] = None, None
     metre = crs.axis_info[0].unit_conversion_factor
     area = shapely.area(fixed) * metre**2
     points = shapely.centroid(fixed)
@@ -134,10 +174,11 @@ def _parcels(co_no: int, raw: pa.Table, name: str, crs: pyproj.CRS) -> pa.Table:
     table = pa.table(
         {
             "co_no": pa.array(np.full(len(shapes), co_no, np.int16)),
-            "parcel_id": raw["PARCEL_ID"].cast(pa.string()),
+            "parcel_id": ids.take(first),
             "lot_area_m2": pa.array(area, pa.float64(), mask=none),
             "lon": pa.array(lon, pa.float64(), mask=lost),
             "lat": pa.array(lat, pa.float64(), mask=lost),
+            "polygon_rows": pa.array(counts, pa.int32()),
             "geometry": pa.array(shapely.to_wkb(shapes), pa.binary()),
         }
     )
@@ -162,7 +203,9 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
         pq.write_table(table, part, compression="zstd")
         wrote += 1
         print(
-            f"parcels-fgio: CO_NO {co_no}, {table.num_rows:,} parcels", file=sys.stderr
+            f"parcels-fgio: CO_NO {co_no}, {table.num_rows:,} parcels "
+            f"from {raw.num_rows:,} polygon rows",
+            file=sys.stderr,
         )
     if empty:
         print(

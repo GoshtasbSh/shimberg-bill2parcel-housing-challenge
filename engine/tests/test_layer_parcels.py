@@ -25,8 +25,15 @@ COLUMNS = {
     "lot_area_m2": pa.float64(),
     "lon": pa.float64(),
     "lat": pa.float64(),
+    "polygon_rows": pa.int32(),
     "geometry": pa.binary(),
 }
+WEST = shapely.box(566_000, 640_000, 566_020, 640_030)
+EAST = shapely.box(566_100, 640_000, 566_120, 640_030)
+OVERLAP = shapely.box(566_010, 640_000, 566_030, 640_030)  # half on WEST
+# Pieces of one parcel: two apart, and two stacked copies plus an overlapping piece.
+PIECES = [(11, "SYN-PAIR", WEST), (11, "SYN-PAIR", EAST)]
+PIECES += [(11, "SYN-STACK", WEST), (11, "SYN-STACK", WEST), (11, "SYN-STACK", OVERLAP)]
 
 
 @pytest.fixture(autouse=True)
@@ -43,6 +50,12 @@ def gdb(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path = parcels_gdb(tmp_path / "Parcels.gdb")
     monkeypatch.setenv("B2P_FGIO_GDB", str(path))
     return path
+
+
+@pytest.fixture
+def pieces_gdb(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = parcels_gdb(tmp_path / "Pieces.gdb", SYN_PARCELS + PIECES)
+    return use_gdb(monkeypatch, path)
 
 
 def use_gdb(monkeypatch: pytest.MonkeyPatch, path: Path) -> Path:
@@ -118,6 +131,38 @@ def test_parcels_fetch_puts_centroid_inside_the_parcel_in_lon_lat(
             assert -88 < row["lon"] < -79 and 24 < row["lat"] < 32
             point = shapely.Point(back.transform(row["lon"], row["lat"]))
             assert shapely.from_wkb(row["geometry"]).contains(point), row["parcel_id"]
+
+
+def test_parcels_fetch_merges_rows_that_share_a_parcel_id_into_one_parcel(
+    pieces_gdb: Path, tmp_path: Path
+) -> None:
+    out, snap = run(tmp_path, [11])
+    ids = part(out, 11)["parcel_id"].to_pylist()
+    assert len(ids) == len(set(ids)) == snap.rows == 32
+    row = by_id(part(out, 11))["SYN-PAIR"]
+    merged = shapely.from_wkb(row["geometry"])
+    assert merged.equals(shapely.union(WEST, EAST))
+    back = pyproj.Transformer.from_crs("EPSG:4269", "EPSG:6439", always_xy=True)
+    assert merged.contains(shapely.Point(back.transform(row["lon"], row["lat"])))
+
+
+def test_merged_parcel_area_is_the_area_of_the_union_not_the_sum_of_copies(
+    pieces_gdb: Path, tmp_path: Path
+) -> None:
+    out, _ = run(tmp_path, [11])
+    rows = by_id(part(out, 11))
+    assert rows["SYN-STACK"]["lot_area_m2"] == pytest.approx(30 * 30)
+    assert rows["SYN-PAIR"]["lot_area_m2"] == pytest.approx(2 * 20 * 30)
+
+
+def test_merged_parcel_records_how_many_rows_were_merged(
+    pieces_gdb: Path, tmp_path: Path
+) -> None:
+    out, _ = run(tmp_path, [11])
+    rows = by_id(part(out, 11))
+    counts = {pid: rows[pid]["polygon_rows"] for pid in ("SYN-STACK", "SYN-PAIR")}
+    assert counts == {"SYN-STACK": 3, "SYN-PAIR": 2}
+    assert rows["SYN-11003"]["polygon_rows"] == 1
 
 
 def test_parcels_fetch_keeps_parcel_ids_as_strings_with_leading_zeros(

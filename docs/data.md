@@ -27,7 +27,7 @@ A layer is `connected` when it is statewide or holds all 67 county partitions, `
 
 - Raw downloads (zips) are deleted after conversion to Parquet. The parcel File Geodatabase is read in place and never copied.
 - Session 02 fetched real data for Alachua only (DOR county 11, FIPS 12001). No statewide parcel or NAL fetch was run, to keep disk use small.
-- After the Alachua sample run the data folder used 28 MB (`du -sh`): parcels-fgio 16 MB, places-census 6.6 MB, counties-census 3.1 MB, nal-dor 2.1 MB, the parcel to place lookup 460 KB and `b2p.duckdb` 268 KB.
+- After the Alachua sample run and the parcels-fgio re-fetch with the merge rule (2025 polygons / 2026 preliminary roll, Alachua sample) the data folder used 29 MB (`du -sh`): parcels-fgio 17 MB, places-census 6.6 MB, counties-census 3.1 MB, nal-dor 2.1 MB, the parcel to place lookup 460 KB and `b2p.duckdb` 268 KB.
 
 ## counties-census
 
@@ -59,8 +59,9 @@ Parcel polygons from the Florida Geographic Information Office (FGIO) statewide 
 - License: public record (public records disclaimer; the data is owned and maintained by each Florida county property appraiser)
 - Fetch: download the statewide parcels as a File Geodatabase from the source page, unzip it outside the repo (for example to `~/Desktop/Parcels.gdb`), set `B2P_FGIO_GDB` to the `.gdb` folder, then run `b2p data fetch parcels-fgio`. Set `B2P_FGIO_LAYER` when the layer is not named `CADASTRAL_DOR`. Without `B2P_FGIO_GDB` the fetch prints these steps and the layer stays without data.
 - Refresh: yearly, when FGIO publishes a new statewide cadastral File Geodatabase
-- Output: `co_no=NN/part.parquet` with `co_no`, `parcel_id` (text, verbatim), `lot_area_m2`, `lon`, `lat` and `geometry` (WKB 2D in the native projection).
-- Known limits: the native projection is EPSG:6439 (NAD83(2011) / Florida GDL Albers, metres) and `lot_area_m2` is computed in it, in square metres; the store's `lot_sqft` converts with the international foot (0.3048 m). `lon` and `lat` are the centroid (or a point inside the parcel when the centroid falls outside it) reprojected to EPSG:4269; without the NADCON5 grid PROJ uses a null shift between NAD83(2011) and NAD83 (stated accuracy 1 m). Each county read scans the whole layer, because the File Geodatabase has no index on CO_NO. A parcel id can repeat across polygon rows and every row is kept. The FGIO FeatureServer layer `CADASTRAL_DOR` held 10,950,718 features, 118,535 of them in Alachua, when opened on 2026-10-03; the 2025 File Geodatabase is a different vintage and its counts differ (see the sample run below). The snapshot date is the modification date of the `.gdb` folder.
+- Output: `co_no=NN/part.parquet`, one row per parcel id, with `co_no`, `parcel_id` (text, verbatim), `lot_area_m2`, `lon`, `lat`, `polygon_rows` and `geometry` (WKB 2D in the native projection).
+- Merge rule: the source stores some parcels as several polygon rows with the same `PARCEL_ID` (pieces with different shapes, sometimes stacked copies). The fetch groups rows by `CO_NO` and `PARCEL_ID`: the stored geometry is the union of the pieces (repaired with GEOS make_valid first), `lot_area_m2` is the area of that union so a stacked copy is not counted twice, `lon` and `lat` come from the union, and `polygon_rows` says how many source rows were merged (1 when nothing was merged). A one-row parcel keeps its source shape; a row without a parcel id is never merged.
+- Known limits: the native projection is EPSG:6439 (NAD83(2011) / Florida GDL Albers, metres) and `lot_area_m2` is computed in it, in square metres; the store's `lot_sqft` converts with the international foot (0.3048 m). `lon` and `lat` are the centroid (or a point inside the parcel when the centroid falls outside it) reprojected to EPSG:4269; without the NADCON5 grid PROJ uses a null shift between NAD83(2011) and NAD83 (stated accuracy 1 m). Each county read scans the whole layer, because the File Geodatabase has no index on CO_NO. In the 2025 File Geodatabase 7,906 Alachua parcel ids repeat across 17,515 polygon rows (at most 51 rows for one id); the merge rule turns them into one parcel each. The FGIO FeatureServer layer `CADASTRAL_DOR` held 10,950,718 features, 118,535 of them in Alachua, when opened on 2026-10-03; the 2025 File Geodatabase is a different vintage and its counts differ (see the sample run below). The snapshot date is the modification date of the `.gdb` folder.
 
 ## nal-dor
 
@@ -92,30 +93,31 @@ Run on 2026-10-03 on the project machine with `B2P_DATA_DIR=~/code/b2p-data` and
 B2P_DATA_DIR=~/code/b2p-data B2P_FGIO_GDB=~/Desktop/Parcels.gdb make fetch-sample
 ```
 
-`make fetch-sample` exited 0 in 131.20 s wall time (`/usr/bin/time -p`), including the store build. `b2p data status` afterwards:
+`make fetch-sample` exited 0 in 131.20 s wall time (`/usr/bin/time -p`), including the store build. After the merge rule was added, `b2p data fetch parcels-fgio --counties 11` was run again on 2026-10-03 and exited 0 in 91.15 s wall time, including the store build. The figures below are from that re-run (2025 polygons / 2026 preliminary roll, Alachua sample). `b2p data status` afterwards:
 
 ```
 id                  status     snapshot    rows     coverage               used by
 counties-census     connected  2025-09-23  67       statewide              map, scope, eligibility
 places-census       connected  2025-09-22  411      statewide              scope, eligibility
-parcels-fgio        partial    2025-12-30  117,543  1 of 67 counties (11)  map, scope, eligibility, envelope
+parcels-fgio        partial    2025-12-30  107,934  1 of 67 counties (11)  map, scope, eligibility, envelope
 nal-dor             partial    2026-07-27  109,378  1 of 67 counties (11)  eligibility, pro_forma
 property-insurance  proposed   -           -        none                   pro_forma
 ```
 
-Join report from `b2p data build-store` (counts of rows):
+Join report printed by the store build (counts of rows; one polygon row per parcel id after the merge):
 
 ```
-polygons: 117,543
+polygons: 107,934
 attributes: 109,378
-joined: 117,398
+joined: 107,789
 polygons_without_attributes: 145
 attributes_without_polygon: 1,589
-outside_any_place: 53,862
+outside_any_place: 50,224
 ```
 
-- The `parcels` view has 117,543 rows (one per polygon row) with 107,934 distinct parcel ids; 7,906 parcel ids repeat across polygon rows.
+- The `parcels` view has 107,934 rows, one per parcel id, made from 117,543 polygon rows; 7,906 parcels were merged from 17,515 rows (at most 51 rows for one parcel) and 100,028 came from a single row.
+- `lot_area_m2` over the 107,934 parcels: median 1,580.8, minimum 1.04, maximum 8,896,587.2 square metres; no parcel lacks an area.
 - All Alachua NAL rows came from the 2026 Preliminary roll (`2026P`); Alachua had no `2026F` file on 2026-10-03.
-- 63,681 parcel rows lie in one of 9 municipalities (Gainesville 44,854, Alachua 6,291, Newberry 4,952, High Springs 4,168, Hawthorne 1,238, Archer 791, Waldo 651, Micanopy 470, La Crosse 266); 53,862 are outside every municipality.
+- 57,710 parcels lie in one of 9 municipalities (Gainesville 39,021, Alachua 6,240, Newberry 4,916, High Springs 4,147, Hawthorne 1,224, Archer 783, Waldo 646, Micanopy 470, La Crosse 263); 50,224 are outside every municipality.
 - The 67 county names in the TIGER/Line 2025 file match the DOR county number to FIPS rule used by the store (`b2p.store.COUNTY_FIPS`: FIPS = 12000 + 2 * (co_no - 10) - 1, except Miami-Dade, county 23, which is 12086).
 - The zips were deleted after conversion; `tmp/` was empty after the run.
