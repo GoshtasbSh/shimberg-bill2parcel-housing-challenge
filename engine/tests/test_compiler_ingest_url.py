@@ -221,3 +221,13 @@ def test_a_supplied_early_redirect_handler_never_sends_an_off_list_request() -> 
     early.handler_order = 1
     assert url_code(HOME, early, FakeHTTPS(reply)) == "url_not_allowed"
     assert sent == []
+
+
+def test_a_redirect_to_a_file_url_is_refused_with_code_url_not_allowed() -> None:
+    assert url_code(HOME, redirect_to("file:///etc/passwd")) == "url_not_allowed"
+
+
+def test_a_url_missing_its_slashes_is_refused_with_code_url_not_allowed() -> None:
+    with pytest.raises(IngestError) as err:
+        ingest.ingest("https:www.flsenate.gov/x")
+    assert err.value.code == "url_not_allowed"
