@@ -1,5 +1,5 @@
 // Playwright config: builds the app, serves it with vite preview on fixed port 4391 (strictPort, so a busy port fails clearly), and runs Chromium at desktop and phone sizes.
-// Session 00 made it.
+// Session 00 made it; Session 09 added the snapshot path so baselines sit in e2e/__screenshots__ per project.
 import { defineConfig, devices } from "@playwright/test";
 
 // 4391 avoids the vite preview default (4173) that other local projects often hold.
@@ -11,6 +11,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",
+  snapshotPathTemplate: "{testDir}/__screenshots__/{projectName}/{arg}{ext}",
   use: { baseURL },
   projects: [
     {
