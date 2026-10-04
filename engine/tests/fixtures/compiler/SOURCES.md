@@ -71,6 +71,7 @@ All five are hand-made or derived test fixtures, not fetched. Commands ran on ma
 - bills/scanned-page.pdf: `pdftoppm -r 300 -png -f 1 -l 1 bills/hb1389-2026-er.pdf <scratch>/scanned` (pdftoppm 26.06.0, which wrote `<scratch>/scanned-01.png`), then `sips -s format pdf <scratch>/scanned-01.png --out bills/scanned-page.pdf`. One page, letter size, no text layer (pypdf extracts an empty string). sha256 f267807a1df5773991abd6387b2bec8ea2421f96b5fa3183ab2485b27a1f79e3, 803496 bytes.
 - bills/broken.pdf: `head -c 2000 bills/hb1389-2026-er.pdf > bills/broken.pdf`. pypdf warns "EOF marker not found" and raises PdfStreamError ("Stream has ended unexpectedly") on reading page 1. sha256 79d033c2c418cea5a53d4f7f1741ff5ce00b8613799e7a085a20c5e5c0fc0eca, 2000 bytes.
 - bills/empty.txt: `printf '   \n\t\n  \n' > bills/empty.txt` (whitespace only). sha256 d3fc4500327202de9fd3571f7d1ac8c62570d53903d87aba481e6b95f1ef3444, 9 bytes.
+- gold/synthetic-hallucination.gold.yaml: hand-written alongside the bill, `rules: []`. sha256 78e9788b71db1b604bd0fba623ff8f8cf2e819311bc427b6d5ee93d55c723051, 746 bytes.
 
 ### Gold labels re-checked (Step 0.7)
 
@@ -105,3 +106,10 @@ Counted by reading the files; a scratch parse agreed.
   - synthetic-contradiction.txt: 5 (163.9906: (1), (2), (3), (4), Section 2)
   - synthetic-hallucination.txt: 4 (163.9907: (1), (2), (3), Section 2)
 - bills/hb1389-2026-er.pdf, pypdf text: 13 bill sections. 8 sections are "amended to read:" sections: Section 1 (s. 125.01055, paragraphs (a), (d), (n), (o) of subsection (7)), Section 2 (s. 166.04151, paragraphs (a), (d), (n), (o) of subsection (7)), Section 5 (s. 196.1978, paragraphs (a) and (o) of subsection (3)), Section 7 (s. 333.03, subsection (5)), Section 8 (s. 760.22, subsection (8)), Section 9 (s. 760.26, whole section), Section 10 (s. 760.35, subsection (4)), Section 11 (s. 420.615, subsection (1)). Sections 3, 4, 6, 12 and 13 amend no statute; Section 13 reads "This act shall take effect July 1, 2026."
+
+### Corrections to the layout notes (Task 0 fix, 2026-10-04)
+
+Appended after independent checks of the Step 0.2 notes; the text above is unchanged.
+
+- HB 1389 pypdf text: blank bill lines appear as a line holding only the line number, not only on page 1. pypdf 6.10.2 gives three such lines: ` 1 ` padded with spaces on page 1, and ` 52 ` and ` 54 ` on page 3 around `Be It Enacted by the Legislature of the State of Florida:`. A text line can begin with a numeral that belongs to the text, for example `10 feet from finished floor to the top plate. 294 ` on page 12, wrapped lines such as `373.4592(2). 201 ` and `2026, and are intended ... 204 `, catchlines such as ` 125.01055  Affordable housing.` and markers such as ` 2.  `. So only the trailing number on a line is the bill line number; a leading number is never one.
+- Synthetic bills: in the note above, `Line 1` means file line 1, the `SYNTHETIC TEST BILL` header, which has no printed number. Every other line number in that note (lines 1 to 6 title, 8, 10, 11, 12, synthetic-adu.txt lines 14 to 15, synthetic-missing-middle.txt line 16) is the printed bill line number. File line = printed number + 1, because of the header line.
