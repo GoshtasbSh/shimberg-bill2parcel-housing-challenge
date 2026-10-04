@@ -12,6 +12,7 @@ import shutil
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from itertools import takewhile
 from pathlib import Path
 from typing import Literal, cast
 
@@ -19,6 +20,7 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import yaml
 from pydantic import ValidationError
 
+from b2p.assumptions import keys_citing
 from b2p.download import ManualStepsNeeded, safe_child, snapshot_of
 from b2p.manifests import (
     IndexEntry,
@@ -26,29 +28,20 @@ from b2p.manifests import (
     LayerIndex,
     LayerManifest,
     Snapshot,
+    error_lines,
+    form_manifest,
+    license_problem,
     load_layer,
+    read_index,
 )
 from b2p.rules import YamlError, read_yaml
 
+__all__ = ["IndexEntry", "LayerForm", "error_lines", "license_problem", "read_index"]
 REPO = Path(__file__).resolve().parents[2]
-_SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
-_PERMISSIVE = re.compile(
-    r"\b(public domain|u\.?s\.? government work|public records?|cc0|cc-by|odbl"
-    r"|apache|mit|bsd|open government)\b",
-    re.IGNORECASE,
-)
-_RESTRICTED = re.compile(
-    r"\b(proprietary|all rights reserved|non-?commercial|cc-by-nc)", re.IGNORECASE
-)
-_HEADER = "# Layer manifest for {name}, written by the b2p layer registry.\n" + (
-    "# Session 02 made the registry; edit by hand or with the b2p data commands.\n"
-)
-
 COUNTY_COUNT = 67  # DOR county numbers run 11 to 77
 MANUAL = "manual steps needed: "
+_SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
 _PARTITION = re.compile(r"co_no=(\d{2})")
-
-__all__ = ["IndexEntry", "LayerForm", "LayerIndex"]
 Status = Literal["connected", "partial", "proposed", "stale", "missing", "invalid"]
 
 
@@ -82,33 +75,20 @@ def layers_dir() -> Path:
     return Path(value).expanduser() if value else REPO / "layers"
 
 
-def read_index(layers: Path) -> list[IndexEntry]:
-    """Return the entries of layers/index.yaml, or [] when the file does not exist."""
-    path = layers / "index.yaml"
-    if not path.exists():
-        return []
-    return LayerIndex.model_validate(read_yaml(path)).layers
-
-
 def _has_data(layer_id: str) -> bool:
     folder = data_dir() / layer_id
     return _SLUG.fullmatch(layer_id) is not None and any(folder.rglob("*.parquet"))
 
 
-def error_lines(err: ValidationError) -> list[str]:
-    """Return one short line per validation error, led by its dotted location."""
-    lines = []
-    for item in err.errors():
-        loc = ".".join(str(part) for part in item["loc"])
-        lines.append(f"{loc}: {item['msg']}" if loc else item["msg"])
-    return lines
-
-
 def _folder_state(folder: Path, entry: IndexEntry | None) -> LayerState:
-    """Return the state of one layer folder from its manifest, or invalid with why."""
+    """Return one layer's state from its manifest, or missing or invalid with why."""
     layer_id = folder.name
     name = entry.name if entry else layer_id
     steps = tuple(entry.consumer_steps) if entry else ()
+    if not folder.is_dir():
+        why = f"layers/{layer_id}/ is missing; restore it from git or remove it"
+        has = _has_data(layer_id)
+        return LayerState(layer_id, name, "missing", None, why, has, steps)
     try:
         m = load_layer(folder / "manifest.yaml")
     except FileNotFoundError:
@@ -119,10 +99,8 @@ def _folder_state(folder: Path, entry: IndexEntry | None) -> LayerState:
         problem = " ".join(str(exc).split())
     else:
         if m.id == layer_id:
-            steps = tuple(m.consumer_steps)
-            return LayerState(
-                layer_id, m.name, m.status, m, None, _has_data(m.id), steps
-            )
+            has, steps = _has_data(m.id), tuple(m.consumer_steps)
+            return LayerState(layer_id, m.name, m.status, m, None, has, steps)
         problem = f"manifest id {m.id!r} does not match folder name {layer_id!r}"
     return LayerState(layer_id, name, "invalid", None, problem, False, steps)
 
@@ -131,23 +109,13 @@ def scan(layers: Path | None = None) -> list[LayerState]:
     """Return every layer in index order, then unindexed folders by name."""
     root = layers or layers_dir()
     entries = {e.id: e for e in read_index(root)}
-    folders = {
-        p.name: p
+    found = {
+        p.name
         for p in (root.iterdir() if root.is_dir() else [])
         if p.is_dir() and not p.name.startswith((".", "_"))
     }
-    states = []
-    for layer_id in [*entries, *sorted(set(folders) - set(entries))]:
-        entry = entries.get(layer_id)
-        if layer_id in folders:
-            states.append(_folder_state(folders[layer_id], entry))
-        elif entry is not None:
-            why = f"layers/{layer_id}/ is missing; restore it from git or remove it"
-            steps, has = tuple(entry.consumer_steps), _has_data(layer_id)
-            states.append(
-                LayerState(layer_id, entry.name, "missing", None, why, has, steps)
-            )
-    return states
+    ids = [*entries, *sorted(found - set(entries))]
+    return [_folder_state(root / i, entries.get(i)) for i in ids]
 
 
 def active_layers(layers: Path | None = None) -> list[str]:
@@ -156,91 +124,51 @@ def active_layers(layers: Path | None = None) -> list[str]:
     return [s.id for s in scan(layers) if s.status not in inactive]
 
 
-def _citing_keys(layer_id: str, folder: Path) -> list[str]:
-    """Return the keys in folder/*.yaml whose source is this layer, in file order."""
-    keys: list[str] = []
-    for path in sorted(folder.glob("*.yaml")):
-        items = read_yaml(path).get("assumptions")
-        for item in items if isinstance(items, list) else []:
-            source = item.get("source") if isinstance(item, dict) else None
-            if (
-                isinstance(source, dict)
-                and source.get("kind") == "layer"
-                and source.get("ref") == layer_id
-                and item.get("key") not in keys
-            ):
-                keys.append(str(item.get("key")))
-    return keys
-
-
 def dependents(
     layer_id: str, layers: Path | None = None, assumptions_dir: Path | None = None
 ) -> Dependents:
     """Return the steps that use a layer and the assumption keys that cite it."""
     state = {s.id: s for s in scan(layers)}.get(layer_id)
     steps = list(state.steps) if state else []
-    keys = _citing_keys(layer_id, assumptions_dir or REPO / "assumptions")
+    keys = keys_citing(layer_id, assumptions_dir or REPO / "assumptions")
     return Dependents(layer_id, steps, keys)
 
 
-def license_problem(license: str, free_path: str | None) -> str | None:
-    """Return why a license is refused, or None if permissive or with a free path."""
-    if (free_path or "").strip():
-        return None
-    restricted = _RESTRICTED.search(license)
-    if _PERMISSIVE.search(license) and not restricted:
-        return None
-    why = "restricted" if restricted else "not a known permissive license"
-    return (
-        f"refused: license {license!r} is {why} and the form has no free_path; "
-        "add free_path with one sentence saying how anyone can get this data for free"
-    )
-
-
-def _comment_header(path: Path) -> str:
-    """Return the leading # comment lines of a file, or '' when it has none."""
-    if not path.exists():
-        return ""
-    lines = []
-    for line in path.read_text(encoding="utf-8").splitlines(keepends=True):
-        if not line.startswith("#"):
-            break
-        lines.append(line.rstrip("\r\n") + "\n")
-    return "".join(lines)
-
-
 def _write_yaml(path: Path, data: object, header: str) -> None:
-    """Write header plus data as YAML through a temp file renamed into place."""
+    """Write YAML atomically under the file's leading # lines, else under header."""
+    old = path.read_text(encoding="utf-8") if path.exists() else ""
+    lines = takewhile(lambda ln: ln.startswith("#"), old.splitlines(keepends=True))
+    kept = "".join(ln.rstrip("\r\n") + "\n" for ln in lines)
     body = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=1000)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(header + body, encoding="utf-8")
+    tmp.write_text((kept or header) + body, encoding="utf-8")
     os.replace(tmp, path)
 
 
 def write_manifest(path: Path, manifest: LayerManifest) -> None:
     """Write a manifest, keeping the file's leading # comment lines."""
     name = " ".join(manifest.name.split())
-    header = _comment_header(path) or _HEADER.format(name=name)
+    header = f"# Layer manifest for {name}, written by the b2p layer registry.\n" + (
+        "# Session 02 made the registry; edit by hand or with the b2p data commands.\n"
+    )
     _write_yaml(path, manifest.model_dump(mode="json"), header)
 
 
 def _write_index(layers: Path, entries: list[IndexEntry]) -> None:
-    path = layers / "index.yaml"
-    header = _comment_header(path) or "# The list of every known data layer.\n"
     data = LayerIndex(layers=entries).model_dump(mode="json")
-    _write_yaml(path, data, header)
+    _write_yaml(layers / "index.yaml", data, "# The list of every known data layer.\n")
 
 
 def _layer_folder(layer_id: str, layers: Path) -> Path:
-    """Return layers/<id> after checking the id is a slug naming a direct child."""
+    """Return layers/<id> after checking the id is a slug and not a symbolic link.
+
+    A slug has no / or .. part, so without a link the folder is a direct child.
+    """
     if _SLUG.fullmatch(layer_id) is None:
         raise ValueError(f"{layer_id!r} is not a layer id (lowercase slug)")
-    root = layers.resolve()
-    folder = root / layer_id
+    folder = layers.resolve() / layer_id
     if folder.is_symlink():
         raise ValueError(f"layers/{layer_id} is a symbolic link; refusing to touch it")
-    if folder.resolve().parent != root:
-        raise ValueError(f"{layer_id!r} is not a layer id inside {root}")
     return folder
 
 
@@ -255,17 +183,8 @@ def add_layer(form_path: Path, layers: Path | None = None) -> LayerState:
     problem = license_problem(form.license, form.free_path)
     if problem:
         raise ValueError(problem)
-    free_path = (form.free_path or "").strip()
-    limits = [f"Free path: {free_path}"] if free_path else []
-    manifest = LayerManifest(
-        **form.model_dump(exclude={"free_path"}),
-        status="proposed" if form.fetch_command is None else "stale",
-        coverage="none",
-        snapshot=None,
-        known_limits=limits,
-    )
     folder.mkdir(parents=True)
-    write_manifest(folder / "manifest.yaml", manifest)
+    write_manifest(folder / "manifest.yaml", form_manifest(form))
     entry = IndexEntry(id=form.id, name=form.name, consumer_steps=form.consumer_steps)
     _write_index(root, [*entries, entry])
     return _folder_state(folder, entry)
@@ -300,9 +219,7 @@ def status_table(states: list[LayerState]) -> str:
     head: tuple[str, ...] = ("id", "status", "snapshot", "rows", "coverage", "used by")
     rows = [head, *(_row(s) for s in states)]
     widths = [max(len(r[i]) for r in rows) for i in range(5)]
-    lines = [
-        "  ".join([*(r[i].ljust(widths[i]) for i in range(5)), r[5]]) for r in rows
-    ]
+    lines = ["  ".join([*map(str.ljust, r[:5], widths), r[5]]) for r in rows]
     lines += [f"{s.id}: {s.problem}" for s in states if s.problem]
     return "\n".join(lines)
 

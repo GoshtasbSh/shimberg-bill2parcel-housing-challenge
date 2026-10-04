@@ -43,8 +43,7 @@ def layer_manifest(layer_id: str, **changes: Any) -> dict[str, Any]:
         "snapshot": None,
         "known_limits": [],
     }
-    data.update(changes)
-    return data
+    return data | changes
 
 
 def write_yaml(path: Path, data: object, header: str = "") -> Path:
@@ -62,12 +61,7 @@ def add_layer_folder(layers: Path, manifest: dict[str, Any]) -> Path:
     index: dict[str, Any] = {"layers": []}
     if index_path.exists():
         index = yaml.safe_load(index_path.read_text(encoding="utf-8"))
-    entry = {
-        "id": layer_id,
-        "name": manifest["name"],
-        "consumer_steps": manifest["consumer_steps"],
-    }
-    index["layers"].append(entry)
+    index["layers"].append({k: manifest[k] for k in ("id", "name", "consumer_steps")})
     write_yaml(index_path, index, "# Synthetic layer index.\n")
     return path
 
@@ -133,8 +127,7 @@ def layer_form(layer_id: str = "syn-rents", **changes: Any) -> dict[str, Any]:
         "consumer_steps": ["pro_forma"],
         "refresh_cadence": "yearly",
     }
-    data.update(changes)
-    return data
+    return data | changes
 
 
 # The .prj text of the Census TIGER/Line shapefiles (ESRI WKT for NAD83 degrees).
@@ -169,23 +162,22 @@ SYN_PLACES = [
 ]
 
 
+def _write_geo(path: Path, table: pa.Table, kind: str, crs: str, **opts: Any) -> None:
+    """Write a table whose geometry column holds WKB to path with pyogrio."""
+    pyogrio.write_arrow(
+        table, path, geometry_name="geometry", geometry_type=kind, crs=crs, **opts
+    )
+
+
 def _zipped_shapefile(folder: Path, name: str, columns: dict[str, list[str]]) -> bytes:
     """Write one square per row as a shapefile with the TIGER .prj; return it zipped."""
     count = len(next(iter(columns.values())))
     boxes = [shapely.box(-82.0 + i, 29.0, -81.5 + i, 29.5) for i in range(count)]
-    table = pa.table(
-        {**columns, "geometry": pa.array(shapely.to_wkb(boxes), pa.binary())}
-    )
+    wkb = pa.array(shapely.to_wkb(boxes), pa.binary())
+    table = pa.table({**columns, "geometry": wkb})
     folder.mkdir(parents=True, exist_ok=True)
     shp = folder / f"{name}.shp"
-    pyogrio.write_arrow(
-        table,
-        shp,
-        driver="ESRI Shapefile",
-        geometry_name="geometry",
-        geometry_type="Polygon",
-        crs="EPSG:4269",
-    )
+    _write_geo(shp, table, "Polygon", "EPSG:4269", driver="ESRI Shapefile")
     shp.with_suffix(".prj").write_text(TIGER_PRJ, encoding="utf-8")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -198,34 +190,28 @@ def counties_zip(
     folder: Path, counties: list[tuple[str, str, str]] = SYN_COUNTIES
 ) -> bytes:
     """Return a zipped synthetic copy of the TIGER/Line national county shapefile."""
-    return _zipped_shapefile(
-        folder,
-        "tl_2025_us_county",
-        {
-            "STATEFP": [c[0] for c in counties],
-            "COUNTYFP": [c[1] for c in counties],
-            "GEOID": [c[0] + c[1] for c in counties],
-            "NAME": [c[2] for c in counties],
-        },
-    )
+    columns = {
+        "STATEFP": [c[0] for c in counties],
+        "COUNTYFP": [c[1] for c in counties],
+        "GEOID": [c[0] + c[1] for c in counties],
+        "NAME": [c[2] for c in counties],
+    }
+    return _zipped_shapefile(folder, "tl_2025_us_county", columns)
 
 
 def places_zip(
     folder: Path, places: list[tuple[str, str, str, str]] = SYN_PLACES
 ) -> bytes:
     """Return a zipped synthetic copy of the TIGER/Line Florida place shapefile."""
-    return _zipped_shapefile(
-        folder,
-        "tl_2025_12_place",
-        {
-            "STATEFP": ["12"] * len(places),
-            "PLACEFP": [p[0] for p in places],
-            "GEOID": ["12" + p[0] for p in places],
-            "NAME": [p[1] for p in places],
-            "CLASSFP": [p[2] for p in places],
-            "FUNCSTAT": [p[3] for p in places],
-        },
-    )
+    columns = {
+        "STATEFP": ["12"] * len(places),
+        "PLACEFP": [p[0] for p in places],
+        "GEOID": ["12" + p[0] for p in places],
+        "NAME": [p[1] for p in places],
+        "CLASSFP": [p[2] for p in places],
+        "FUNCSTAT": [p[3] for p in places],
+    }
+    return _zipped_shapefile(folder, "tl_2025_12_place", columns)
 
 
 class _Routes(BaseHTTPRequestHandler):
@@ -257,8 +243,7 @@ def local_server(
     """
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     httpd.routes = routes  # type: ignore[attr-defined]
-    thread = threading.Thread(target=httpd.serve_forever, args=(0.05,), daemon=True)
-    thread.start()
+    threading.Thread(target=httpd.serve_forever, args=(0.05,), daemon=True).start()
     try:
         yield f"http://127.0.0.1:{httpd.server_address[1]}"
     finally:
@@ -278,8 +263,7 @@ def _syn_parcels() -> list[tuple[int, str, shapely.Geometry | None]]:
         for i in range(count):
             x = 560_000.0 + 100 * i
             pid = f"SYN-{co_no}{i:03d}"
-            if co_no == 11:
-                pid = odd_ids.get(i, pid)
+            pid = odd_ids.get(i, pid) if co_no == 11 else pid
             rows.append((co_no, pid, shapely.box(x, y, x + 20 + i, y + 30)))
     u = [(0, 0), (30, 0), (30, 30), (20, 30), (20, 10), (10, 10), (10, 30), (0, 30)]
     notch = shapely.Polygon([(565_000 + a, 640_000 + b) for a, b in u])
@@ -312,13 +296,5 @@ def parcels_gdb(
             "geometry": pa.array(shapely.to_wkb(shapes), pa.binary()),
         }
     )
-    pyogrio.write_arrow(
-        table,
-        path,
-        layer=layer,
-        driver="OpenFileGDB",
-        geometry_name="geometry",
-        geometry_type="MultiPolygon Z",
-        crs=crs,
-    )
+    _write_geo(path, table, "MultiPolygon Z", crs, layer=layer, driver="OpenFileGDB")
     return path
