@@ -6,22 +6,37 @@ source_url: https://geodata.floridagio.gov/datasets/FGIO::florida-statewide-parc
 license: public record (public records disclaimer; the data is owned and maintained by each Florida county property appraiser)
 fetch_command: b2p data fetch parcels-fgio
 join_key: co_no + parcel_id
-fields: [co_no, parcel_id, lot_area_m2, lon, lat, geometry]
-consumer_steps: [map, scope, eligibility, envelope]
+fields:
+- co_no
+- parcel_id
+- lot_area_m2
+- lon
+- lat
+- geometry
+consumer_steps:
+- map
+- scope
+- eligibility
+- envelope
 refresh_cadence: yearly, when FGIO publishes a new statewide cadastral File Geodatabase
-status: stale
-coverage: none
-snapshot: null
+status: partial
+coverage: 1 of 67 counties (11)
+snapshot:
+  date: '2025-12-30'
+  sha256: ca9a372cd94188c18e223e1a41ceb0e856624a57571ce20b885f55c7cd0860a0
+  rows: 117543
 known_limits:
-  - Read only from a File Geodatabase downloaded by hand; set B2P_FGIO_GDB to its path and B2P_FGIO_LAYER to the layer name (default CADASTRAL_DOR).
-  - The native projection is EPSG:6439 (NAD83(2011) / Florida GDL Albers, metres); lot_area_m2 is computed in that projection, in square metres.
-  - The centroid lon and lat are reprojected to EPSG:4269 (NAD83 geographic degrees); the polygon geometry stays in the native projection.
-  - The FGIO FeatureServer layer CADASTRAL_DOR held 10,950,718 features, 118,535 of them in Alachua (CO_NO 11), when opened on 2026-10-03.
-  - The license text is a public records disclaimer; the Department does not generate or maintain the data, which each county property appraiser owns and maintains.
-  - lon and lat are the polygon centroid, or a point inside the polygon (GEOS point on surface) when the centroid falls outside it, as for U-shaped or multipart parcels.
-  - Without the NADCON5 grid file, PROJ converts NAD83(2011) to NAD83 with a null shift (EPSG operation NAD83 to NAD83(2011) (1), stated accuracy 1 m), so lon and lat are NAD83(2011) values labelled EPSG:4269.
-  - Invalid polygons are repaired with GEOS make_valid only to compute lot_area_m2 and the point; the stored geometry is the source shape without Z and M. A row without a shape keeps null area, point and geometry.
-  - In the 2025 File Geodatabase CO_NO is a double, PARCEL_ID is text and the shapes are Measured 3D MultiPolygons; Z and M are dropped. A non-text PARCEL_ID field is refused so leading zeros are never lost.
-  - The 2025 File Geodatabase read on 2026-10-03 held 117,543 Alachua (CO_NO 11) rows with 107,934 distinct PARCEL_ID values; a parcel id can repeat across polygon rows and every row is kept.
-  - Each county is read with a CO_NO filter; the File Geodatabase has no index on CO_NO, so every county read scans the whole layer.
-  - Each part.parquet carries GeoParquet 1.1 metadata naming the native CRS as PROJJSON; the files are zstd compressed.
+- Read only from a File Geodatabase downloaded by hand; set B2P_FGIO_GDB to its path and B2P_FGIO_LAYER to the layer name (default CADASTRAL_DOR).
+- The native projection is EPSG:6439 (NAD83(2011) / Florida GDL Albers, metres); lot_area_m2 is computed in that projection, in square metres.
+- The centroid lon and lat are reprojected to EPSG:4269 (NAD83 geographic degrees); the polygon geometry stays in the native projection.
+- The FGIO FeatureServer layer CADASTRAL_DOR held 10,950,718 features, 118,535 of them in Alachua (CO_NO 11), when opened on 2026-10-03.
+- The license text is a public records disclaimer; the Department does not generate or maintain the data, which each county property appraiser owns and maintains.
+- lon and lat are the polygon centroid, or a point inside the polygon (GEOS point on surface) when the centroid falls outside it, as for U-shaped or multipart parcels.
+- Without the NADCON5 grid file, PROJ converts NAD83(2011) to NAD83 with a null shift (EPSG operation NAD83 to NAD83(2011) (1), stated accuracy 1 m), so lon and lat are NAD83(2011) values labelled EPSG:4269.
+- Invalid polygons are repaired with GEOS make_valid only to compute lot_area_m2 and the point; the stored geometry is the source shape without Z and M. A row without a shape keeps null area, point and geometry.
+- In the 2025 File Geodatabase CO_NO is a double, PARCEL_ID is text and the shapes are Measured 3D MultiPolygons; Z and M are dropped. A non-text PARCEL_ID field is refused so leading zeros are never lost.
+- The 2025 File Geodatabase read on 2026-10-03 held 117,543 Alachua (CO_NO 11) rows with 107,934 distinct PARCEL_ID values; a parcel id can repeat across polygon rows and every row is kept.
+- Each county is read with a CO_NO filter; the File Geodatabase has no index on CO_NO, so every county read scans the whole layer.
+- Each part.parquet carries GeoParquet 1.1 metadata naming the native CRS as PROJJSON; the files are zstd compressed.
+- The snapshot date is the modification date of the .gdb folder (2025-12-30 for the copy read on 2026-10-03), not a publication date stated by FGIO.
+- Reading the 2025 File Geodatabase, GDAL warns that Measured shapes are read as MultiPolygon Z and that a polygon with more than 100 parts is slow to organize; neither changes the output.

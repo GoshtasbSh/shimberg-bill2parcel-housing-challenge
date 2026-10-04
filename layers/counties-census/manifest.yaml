@@ -6,13 +6,23 @@ source_url: https://www2.census.gov/geo/tiger/TIGER2025/COUNTY/tl_2025_us_county
 license: public domain (US government work)
 fetch_command: b2p data fetch counties-census
 join_key: county_fips
-fields: [county_fips, name, geometry]
-consumer_steps: [map, scope, eligibility]
+fields:
+- county_fips
+- name
+- geometry
+consumer_steps:
+- map
+- scope
+- eligibility
 refresh_cadence: yearly, when the Census Bureau publishes a new TIGER/Line vintage
-status: stale
-coverage: none
-snapshot: null
+status: connected
+coverage: statewide
+snapshot:
+  date: '2025-09-23'
+  sha256: 52d3330e2c72926f65634ce147f53ff214b6cdf2b0f7290095281513c8cbb1d9
+  rows: 67
 known_limits:
-  - The source zip covers the whole United States (83,989,800 bytes, Last-Modified 2025-09-23 when checked on 2026-10-03); only Florida rows (STATEFP 12) are kept and the zip is deleted after conversion.
-  - Geometry is in EPSG:4269 (NAD83 geographic degrees), so areas need a projected CRS.
-  - The snapshot date is the server Last-Modified date of the zip, not the date of the fetch.
+- The source zip covers the whole United States (83,989,800 bytes, Last-Modified 2025-09-23 when checked on 2026-10-03); only Florida rows (STATEFP 12) are kept and the zip is deleted after conversion.
+- Geometry is in EPSG:4269 (NAD83 geographic degrees), so areas need a projected CRS.
+- The snapshot date is the server Last-Modified date of the zip, not the date of the fetch.
+- The 67 county names in the 2025 file were checked on 2026-10-03 against the DOR county number to FIPS rule in b2p.store.COUNTY_FIPS (12000 + 2 * (co_no - 10) - 1, Miami-Dade 12086); all 67 match, St. Johns and St. Lucie being spelled Saint in the DOR list.

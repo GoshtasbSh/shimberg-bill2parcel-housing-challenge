@@ -6,14 +6,23 @@ source_url: https://www2.census.gov/geo/tiger/TIGER2025/PLACE/tl_2025_12_place.z
 license: public domain (US government work)
 fetch_command: b2p data fetch places-census
 join_key: place_geoid
-fields: [place_geoid, name, geometry]
-consumer_steps: [scope, eligibility]
+fields:
+- place_geoid
+- name
+- geometry
+consumer_steps:
+- scope
+- eligibility
 refresh_cadence: yearly, when the Census Bureau publishes a new TIGER/Line vintage
-status: stale
-coverage: none
-snapshot: null
+status: connected
+coverage: statewide
+snapshot:
+  date: '2025-09-22'
+  sha256: 811ae84c5138d59b0e2394354dc49de5b6f5423836f5f0cec6ffc1030820d0bf
+  rows: 411
 known_limits:
-  - The source zip covers Florida places (7,068,141 bytes, Last-Modified 2025-09-22 when checked on 2026-10-03); it is deleted after conversion.
-  - Only incorporated municipalities are kept, by the rule CLASSFP starts with C and is not C9. Census class codes (https://www.census.gov/library/reference/code-lists/class-codes.html, read 2026-10-03) mark incorporated places with C codes, C9 as an inactive or nonfunctioning incorporated place, census designated places with U codes and military installations with M2; C8, the balance of a consolidated city, is kept.
-  - Geometry is in EPSG:4269 (NAD83 geographic degrees).
-  - A parcel whose centroid lies outside every municipality gets an empty place code (unincorporated).
+- The source zip covers Florida places (7,068,141 bytes, Last-Modified 2025-09-22 when checked on 2026-10-03); it is deleted after conversion.
+- Only incorporated municipalities are kept, by the rule CLASSFP starts with C and is not C9. Census class codes (https://www.census.gov/library/reference/code-lists/class-codes.html, read 2026-10-03) mark incorporated places with C codes, C9 as an inactive or nonfunctioning incorporated place, census designated places with U codes and military installations with M2; C8, the balance of a consolidated city, is kept.
+- Geometry is in EPSG:4269 (NAD83 geographic degrees).
+- A parcel whose centroid lies outside every municipality gets an empty place code (unincorporated).
+- The 2025 file fetched on 2026-10-03 kept 411 incorporated places. In the Alachua sample run 9 of them (Gainesville, Alachua, Newberry, High Springs, Hawthorne, Archer, Waldo, Micanopy, La Crosse) hold parcel points and 53,862 of 117,543 parcel rows lie outside every place.

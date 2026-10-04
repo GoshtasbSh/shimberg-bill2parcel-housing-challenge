@@ -239,8 +239,10 @@ def test_cli_data_status_prints_four_layers_and_proposed_insurance(
 ) -> None:
     assert main(["data", "status"]) == 0
     lines = capsys.readouterr().out.splitlines()
+    fetchable = ("stale", "partial", "connected")  # the real manifests may be fetched
+    rows = {ln.split()[0]: ln.split()[1] for ln in lines if len(ln.split()) > 1}
     for layer_id in ("counties-census", "places-census", "parcels-fgio", "nal-dor"):
-        assert any(ln.split()[:2] == [layer_id, "stale"] for ln in lines)
+        assert rows.get(layer_id) in fetchable, layer_id
     assert any(ln.split()[:2] == ["property-insurance", "proposed"] for ln in lines)
 
 
