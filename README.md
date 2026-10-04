@@ -27,6 +27,7 @@ make test    # runs the engine, api, app and end-to-end tests
 - Role of the model: it only proposes rules together with verbatim quotes from the bill, and a human approves each rule. The model never computes a number or a result.
 - Tests: tests use a fake provider with recorded answers, so they need no key and make no network calls to a model.
 - External services: GitHub Actions, Dependabot, CodeQL once the repository is public, the UF NaviGator or Anthropic endpoint, and public data sources that scripts will fetch in later sessions.
+- Fonts: Albert Sans and JetBrains Mono are bundled with the app through the @fontsource packages, so no Google Fonts call or other font request is made at runtime.
 - AI coding assistants: Claude Code was used to write code in this repository, under human review.
 
 ## Security
