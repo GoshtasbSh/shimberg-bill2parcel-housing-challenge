@@ -11,7 +11,7 @@ import pyarrow as pa
 import pytest
 import shapely
 from b2p.arcgis import count, features_to_table, layer_info, query_features
-from synth import _Routes, local_server
+from synth import Routes, local_server
 
 LAYER = "/arcgis/rest/services/Syn/MapServer/7"
 # 2026-08-26 00:00:00 UTC in epoch milliseconds, as ArcGIS writes lastEditDate.
@@ -46,7 +46,7 @@ def syn_info(**changes: Any) -> dict[str, Any]:
     return info | changes
 
 
-class ArcgisLike(_Routes):
+class ArcgisLike(Routes):
     """Answers like an ArcGIS layer from the state dict the test passes as routes."""
 
     def do_GET(self) -> None:
@@ -65,8 +65,10 @@ class ArcgisLike(_Routes):
             body = {"count": state.get("count", len(state["features"]))}
         else:
             start, size = int(query["resultOffset"]), int(query["resultRecordCount"])
-            page = state["features"][start : start + size]
             more = start + size < len(state["features"])
+            if state.get("ignore_offset"):
+                start = 0
+            page = state["features"][start : start + size]
             body = {"type": "FeatureCollection", "features": page}
             if more or state.get("always_exceeded"):
                 body["properties"] = {"exceededTransferLimit": True}
@@ -104,7 +106,40 @@ def test_query_orders_by_the_object_id_field_and_asks_for_geojson_in_4326(
     query_features(base, "1=1", ["ZONE"], root=tmp_path, allow_local_http=True)
     page = next(r for r in state["requests"] if "resultOffset" in r)
     assert page["orderByFields"] == "OBJECTID ASC"
-    assert (page["f"], page["outSR"], page["outFields"]) == ("geojson", "4326", "ZONE")
+    assert (page["f"], page["outSR"]) == ("geojson", "4326")
+
+
+def test_query_asks_for_the_object_id_field_even_when_the_caller_did_not(
+    base: str, state: dict[str, Any], tmp_path: Path
+) -> None:
+    query_features(base, "1=1", ["ZONE"], root=tmp_path, allow_local_http=True)
+    page = next(r for r in state["requests"] if "resultOffset" in r)
+    assert page["outFields"] == "ZONE,OBJECTID"
+
+
+def test_query_raises_when_the_server_ignores_the_offset_and_repeats_a_page(
+    base: str, state: dict[str, Any], tmp_path: Path
+) -> None:
+    state["features"], state["ignore_offset"] = syn_features(12), True
+    with pytest.raises(ValueError, match="distinct"):
+        query_features(base, "1=1", ["ZONE"], root=tmp_path, allow_local_http=True)
+
+
+def test_query_raises_when_a_feature_has_no_object_id(
+    base: str, state: dict[str, Any], tmp_path: Path
+) -> None:
+    del state["features"][5]["properties"]["OBJECTID"]
+    with pytest.raises(ValueError, match="OBJECTID"):
+        query_features(base, "1=1", ["ZONE"], root=tmp_path, allow_local_http=True)
+
+
+def test_query_reads_a_layer_url_that_ends_with_a_slash(
+    base: str, tmp_path: Path
+) -> None:
+    got = query_features(
+        base + "/", "1=1", ["ZONE"], root=tmp_path, allow_local_http=True
+    )
+    assert len(got) == 10
 
 
 def test_query_sends_the_where_clause_percent_encoded_and_unchanged(
@@ -137,6 +172,14 @@ def test_query_raises_when_the_server_answers_an_html_page(
     base: str, state: dict[str, Any], tmp_path: Path
 ) -> None:
     state["raw"] = b"<html><body>Service unavailable</body></html>"
+    with pytest.raises(ValueError, match="JSON"):
+        query_features(base, "1=1", ["ZONE"], root=tmp_path, allow_local_http=True)
+
+
+def test_query_raises_value_error_when_the_server_answers_deeply_nested_json(
+    base: str, state: dict[str, Any], tmp_path: Path
+) -> None:
+    state["raw"] = b"[" * 200_000
     with pytest.raises(ValueError, match="JSON"):
         query_features(base, "1=1", ["ZONE"], root=tmp_path, allow_local_http=True)
 
@@ -240,3 +283,14 @@ def test_features_to_table_writes_wkb_points_and_polygons() -> None:
     shapes = shapely.from_wkb(table["geometry"].to_pylist())
     assert shapes[0].equals(square) and shapes[1].equals(shapely.Point(1, 2))
     assert shapes[2] is None and table["ZONE"].to_pylist() == ["AE", "X", None]
+
+
+def test_features_to_table_raises_value_error_naming_a_column_with_mixed_types() -> (
+    None
+):
+    features = [
+        {"properties": {"ZONE": 1}, "geometry": None},
+        {"properties": {"ZONE": "x"}, "geometry": None},
+    ]
+    with pytest.raises(ValueError, match="ZONE"):
+        features_to_table(features, ["ZONE"])

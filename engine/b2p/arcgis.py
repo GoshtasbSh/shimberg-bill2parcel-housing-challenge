@@ -1,8 +1,7 @@
 """This module reads features from one ArcGIS REST layer, page by page, into memory.
 
-It reads the layer page size and object id field, counts the matching features, pages
-with resultOffset and resultRecordCount as GeoJSON, and refuses error bodies, short or
-long reads and plain http. Session 03 made it for the map layer fetchers.
+It counts the matching features, pages them as GeoJSON ordered by object id, and refuses
+error bodies, short, long or repeated reads and plain http. Session 03 made it.
 """
 
 import datetime as dt
@@ -23,13 +22,14 @@ _FIELD = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 KEPT = "; the old data is kept"
 
 
-def _check_layer_url(layer_url: str, allow_local_http: bool) -> None:
-    """Refuse a layer URL with its own query or fragment, or http without the flag."""
+def _check_layer_url(layer_url: str, allow_local_http: bool) -> str:
+    """Refuse a layer URL with a query, fragment or plain http; drop a trailing /."""
     parts = urlsplit(layer_url)
     if parts.query or parts.fragment:
         raise ValueError(f"refusing {layer_url!r}: give the layer URL without a query")
     if parts.scheme.lower() != "https" and not allow_local_http:
         raise ValueError(f"refusing {layer_url!r}: an ArcGIS layer must use https")
+    return layer_url.rstrip("/")
 
 
 def _get_json(
@@ -47,7 +47,7 @@ def _get_json(
     )
     try:
         body = json.loads(got.path.read_bytes())
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise ValueError(f"{url} did not answer JSON (an HTML page?){KEPT}") from exc
     finally:
         got.path.unlink(missing_ok=True)
@@ -66,12 +66,8 @@ def _wkid(info: dict[str, Any]) -> int | None:
 def layer_info(
     layer_url: str, *, root: Path, allow_local_http: bool = False
 ) -> dict[str, Any]:
-    """Return name, maxRecordCount, fields, spatialReference, lastEditDate and more.
-
-    lastEditDate is editingInfo.lastEditDate (epoch milliseconds) as a UTC date, or
-    None when the layer does not state one. objectIdField falls back to the OID field.
-    """
-    _check_layer_url(layer_url, allow_local_http)
+    """Return name, maxRecordCount, fields, wkid, objectIdField, lastEditDate (UTC)."""
+    layer_url = _check_layer_url(layer_url, allow_local_http)
     body = _get_json(layer_url, {"f": "json"}, root, allow_local_http)
     fields = [f for f in body.get("fields") or [] if isinstance(f, dict)]
     oid = body.get("objectIdField") or next(
@@ -98,18 +94,13 @@ def count(
     layer_url: str, where: str, *, root: Path, allow_local_http: bool = False
 ) -> int:
     """Return how many features match where, from a returnCountOnly query."""
-    _check_layer_url(layer_url, allow_local_http)
+    layer_url = _check_layer_url(layer_url, allow_local_http)
     params = {"where": where, "returnCountOnly": "true", "f": "json"}
     body = _get_json(layer_url + "/query", params, root, allow_local_http)
     value = body.get("count")
     if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-        raise ValueError(f"{layer_url} gave no usable count: {value!r}; old data kept")
+        raise ValueError(f"{layer_url} gave no usable count: {value!r}{KEPT}")
     return value
-
-
-def _exceeded(body: dict[str, Any]) -> bool:
-    nested = (body.get("properties") or {}).get("exceededTransferLimit")
-    return bool(body.get("exceededTransferLimit") or nested)
 
 
 def query_features(
@@ -126,12 +117,13 @@ def query_features(
     """Return every feature matching where as GeoJSON-like dicts, ordered by object id.
 
     Pages hold page_size features (default: the layer maxRecordCount). It raises
-    ValueError on an error body, a non-JSON answer, more than max_features, or when
-    the pages hold a different number of features than the count query reported.
+    ValueError on an error body, a non-JSON answer, over max_features, or unless the
+    pages hold exactly count distinct object ids (a server ignoring resultOffset
+    repeats ids). A count of 0 returns []; the caller must refuse an empty layer.
     """
-    bad = [name for name in out_fields if not _FIELD.fullmatch(name)]
-    if bad or not out_fields:
-        raise ValueError(f"refusing field names {bad or out_fields!r}: plain only")
+    if not out_fields or not all(_FIELD.fullmatch(name) for name in out_fields):
+        raise ValueError(f"refusing field names {out_fields!r}: plain only")
+    layer_url = _check_layer_url(layer_url, allow_local_http)
     info = layer_info(layer_url, root=root, allow_local_http=allow_local_http)
     oid, size = info["objectIdField"], page_size or info["maxRecordCount"]
     if not isinstance(oid, str) or not _FIELD.fullmatch(oid):
@@ -148,7 +140,7 @@ def query_features(
     while len(features) < total:
         params = {
             "where": where,
-            "outFields": ",".join(out_fields),
+            "outFields": ",".join(dict.fromkeys([*out_fields, oid])),
             "orderByFields": f"{oid} ASC",
             "resultOffset": str(len(features)),
             "resultRecordCount": str(size),
@@ -163,29 +155,43 @@ def query_features(
         if not page:
             break
         features.extend(page)
-    if len(features) != total:
-        raise ValueError(
-            f"{layer_url}: pages held {len(features):,} of {total:,}{KEPT}"
-        )
-    if total and _exceeded(body):
-        raise ValueError(f"{layer_url}: exceededTransferLimit after {total:,}{KEPT}")
+    _check_complete(layer_url, features, body, oid, total)
     return features
 
 
-def features_to_table(features: list[dict[str, Any]], columns: list[str]) -> pa.Table:
-    """Return a table of the given property columns plus geometry as WKB.
+def _check_complete(
+    url: str, features: list[dict[str, Any]], body: dict[str, Any], oid: str, total: int
+) -> None:
+    """Raise unless the pages hold total features with total distinct object ids."""
+    if len(features) != total:
+        raise ValueError(f"{url}: pages held {len(features):,} of {total:,}{KEPT}")
+    nested = (body.get("properties") or {}).get("exceededTransferLimit")
+    if total and (body.get("exceededTransferLimit") or nested):
+        raise ValueError(f"{url}: exceededTransferLimit after {total:,}{KEPT}")
+    ids = [(f.get("properties") or {}).get(oid) for f in features]
+    if any(not isinstance(i, int) or isinstance(i, bool) for i in ids):
+        raise ValueError(f"{url}: a feature has no integer {oid}{KEPT}")
+    if len(set(ids)) != total:
+        raise ValueError(f"{url}: {len(set(ids)):,} distinct {oid} of {total:,}{KEPT}")
 
-    A missing property is NULL; a feature without geometry gets a NULL geometry.
+
+def features_to_table(features: list[dict[str, Any]], columns: list[str]) -> pa.Table:
+    """Return the property columns plus geometry as WKB; anything missing is NULL.
+
     Coordinates are kept as given (query_features asks for EPSG:4326 lon/lat).
     """
     if "geometry" in columns:
         raise ValueError("geometry is added by features_to_table; do not list it")
     props = [f.get("properties") or {} for f in features]
-    data = {name: pa.array([p.get(name) for p in props]) for name in columns}
-    shapes = [
-        None if f.get("geometry") is None else shapely.geometry.shape(f["geometry"])
-        for f in features
+    data = {}
+    for name in columns:
+        try:
+            data[name] = pa.array([p.get(name) for p in props])
+        except (pa.ArrowInvalid, pa.ArrowTypeError) as exc:
+            raise ValueError(f"column {name} mixes value types: {exc}") from exc
+    geoms = [f.get("geometry") for f in features]
+    wkb = [
+        None if g is None else shapely.to_wkb(shapely.geometry.shape(g)) for g in geoms
     ]
-    wkb = [None if s is None else shapely.to_wkb(s) for s in shapes]
     data["geometry"] = pa.array(wkb, pa.binary())
     return pa.table(data)

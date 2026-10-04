@@ -12,7 +12,7 @@ import zipfile
 from typing import Any
 from urllib.parse import unquote
 
-from synth import SYN_PARCELS, _Routes
+from synth import SYN_PARCELS, Routes
 
 NAL = "/property/dataportal/Documents/PTO Data Portal/Tax Roll Data Files/NAL"
 API = "/property/dataportal/_api/web/GetFolderByServerRelativeUrl('{}')/{}"
@@ -147,7 +147,7 @@ def portal_routes(
     return routes
 
 
-class Portal(_Routes):
+class Portal(Routes):
     """Decodes the path, and answers listings with XML unless JSON is asked for."""
 
     def do_GET(self) -> None:
