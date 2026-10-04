@@ -6,9 +6,11 @@ version = "0.0.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "duckdb>=1.5.6",
+    "openpyxl>=3.1.5",
     "pyarrow>=25.0.1",
     "pydantic>=2.8",
     "pyogrio>=0.13.0",
+    "pypdf>=6.19",
     "pyproj>=3.8.0",
     "pyyaml>=6",
     "shapely>=2.1.2",

@@ -170,3 +170,10 @@ def test_missing_core_key_is_listed() -> None:
     data = default_data()
     data["assumptions"] = [a for a in data["assumptions"] if a["key"] != "cap_rate"]
     assert missing_core_keys(AssumptionSet.model_validate(data)) == ["cap_rate"]
+
+
+def test_assumption_with_calibration_as_its_step_is_refused(tmp_path: Path) -> None:
+    data = default_data()
+    data["assumptions"][0]["step"] = "calibration"
+    with pytest.raises(ValidationError, match="step"):
+        load_assumptions(write_yaml(tmp_path, data))

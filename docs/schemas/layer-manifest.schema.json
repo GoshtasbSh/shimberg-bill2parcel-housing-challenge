@@ -44,7 +44,10 @@
             "type": "string"
           },
           {
-            "const": "map",
+            "enum": [
+              "map",
+              "calibration"
+            ],
             "type": "string"
           }
         ]

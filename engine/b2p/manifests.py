@@ -1,7 +1,8 @@
 """This module defines the layer manifest, the run manifest and the results models.
 
 A layer manifest says where one data layer comes from and whether it is usable.
-Session 01 made it; Session 02 added the layer index, the add-layer form and its checks.
+Session 01 made it; Session 02 added the layer index, the add-layer form and its checks;
+Session 03 added the calibration consumer step.
 """
 
 import datetime as dt
@@ -21,7 +22,7 @@ CountyFips = Annotated[str, StringConstraints(pattern=r"^12\d{3}$")]
 GitCommit = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{7,40}$")]
 RunId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$")]
 HttpsUrl = Annotated[str, StringConstraints(pattern=r"^https://\S+$")]
-ConsumerStep = Step | Literal["map"]
+ConsumerStep = Step | Literal["map", "calibration"]
 _PERMISSIVE = re.compile(
     r"\b(public domain|u\.?s\.? government work|public records?|cc0|cc-by|odbl"
     r"|apache|mit|bsd|open government)\b",
