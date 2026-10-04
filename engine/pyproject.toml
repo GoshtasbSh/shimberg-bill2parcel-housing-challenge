@@ -4,7 +4,11 @@
 name = "b2p"
 version = "0.0.0"
 requires-python = ">=3.12,<3.13"
-dependencies = ["pydantic>=2.8", "pyyaml>=6"]
+dependencies = [
+    "pydantic>=2.8",
+    "pypdf>=5",
+    "pyyaml>=6",
+]
 
 [project.scripts]
 b2p = "b2p.cli:main"
