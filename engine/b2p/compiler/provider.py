@@ -7,6 +7,7 @@ Session 07 made it, the provider stage of the bill compiler.
 
 import datetime as dt
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -15,7 +16,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
+from email.message import Message
 from pathlib import Path
+from typing import IO
 
 from pydantic import BaseModel, SecretStr
 
@@ -63,7 +66,8 @@ def read_env_file(path: Path) -> dict[str, str]:
         value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
-        values[name.strip()] = value
+        name = name.strip()
+        values[name.removeprefix("export ").strip()] = value
     return values
 
 
@@ -72,10 +76,15 @@ def load_config(
 ) -> ProviderConfig:
     """Build the config from the process environment, then the env file if given."""
     merged = read_env_file(env_file) if env_file and env_file.is_file() else {}
-    merged.update({k: v for k, v in (os.environ if env is None else env).items()})
+    merged.update(os.environ if env is None else env)
     missing = [name for name in ENV_NAMES if not merged.get(name)]
     if missing:
         raise ProviderError(f"provider not configured: set {', '.join(missing)}")
+    key = merged["B2P_LLM_API_KEY"]
+    if not (key.isascii() and key.isprintable()):
+        raise ProviderError(
+            "B2P_LLM_API_KEY holds characters that cannot be sent in a header"
+        )
     check_base_url(merged["B2P_LLM_BASE_URL"])
     return ProviderConfig(
         base_url=merged["B2P_LLM_BASE_URL"],
@@ -91,6 +100,10 @@ def _host(url: str) -> str:
 def check_base_url(url: str) -> None:
     """Allow https to any host, or http only to this machine."""
     parts = urllib.parse.urlsplit(url)
+    try:
+        _ = parts.port
+    except ValueError:
+        raise ProviderError(f"provider base url has a bad port: {_host(url)}") from None
     if parts.scheme == "https" and parts.hostname:
         return
     if parts.scheme == "http" and parts.hostname in LOCAL_HOSTS:
@@ -104,7 +117,7 @@ def check_base_url(url: str) -> None:
 def _content(body: bytes, host: str) -> str:
     try:
         content = json.loads(body)["choices"][0]["message"]["content"]
-    except (ValueError, KeyError, IndexError, TypeError):
+    except (ValueError, RecursionError, KeyError, IndexError, TypeError):
         raise ProviderError(f"unexpected response shape from {host}") from None
     if not isinstance(content, str):
         raise ProviderError(f"unexpected response shape from {host}")
@@ -119,11 +132,27 @@ def parse_content(content: str) -> dict[str, object]:
         text = fenced.group(1).strip()
     try:
         answer = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return {"parse_error": "answer is not JSON"}
     if not isinstance(answer, dict):
         return {"parse_error": "answer is not a JSON object"}
     return answer
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect, so the key never travels to another url."""
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: Message,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        host = _host(req.full_url)
+        raise ProviderError(f"provider at {host} redirected; redirects are refused")
 
 
 def openai_provider(
@@ -136,7 +165,7 @@ def openai_provider(
     check_base_url(config.base_url)
     url = config.base_url.rstrip("/") + "/chat/completions"
     host = _host(url)
-    opener = urllib.request.build_opener(*handlers)
+    opener = urllib.request.build_opener(_NoRedirect(), *handlers)
 
     def ask(request: ChatRequest) -> dict[str, object]:
         body = {
@@ -151,11 +180,10 @@ def openai_provider(
             url,
             data=json.dumps(body).encode("utf-8"),
             method="POST",
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": "Bearer " + config.api_key.get_secret_value(),
-            },
+            headers={"Content-Type": "application/json"},
         )
+        secret = config.api_key.get_secret_value()
+        req.add_unredirected_header("Authorization", "Bearer " + secret)
         try:
             with opener.open(req, timeout=timeout_s) as resp:
                 raw = resp.read(MAX_RESPONSE_BYTES + 1)
@@ -180,6 +208,11 @@ def openai_provider(
             reason = type(error).__name__
             raise ProviderError(
                 f"could not reach provider at {host} ({reason})"
+            ) from None
+        except (http.client.HTTPException, ValueError) as error:
+            reason = type(error).__name__
+            raise ProviderError(
+                f"bad request or response for provider at {host} ({reason})"
             ) from None
         if len(raw) > MAX_RESPONSE_BYTES:
             raise ProviderError(f"response from {host} is larger than the limit")
@@ -211,6 +244,7 @@ def recording_provider(ask: Ask, out_dir: Path, *, produced_by: str) -> Ask:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     def record(request: ChatRequest) -> dict[str, object]:
+        _check_key(request)
         answer = ask(request)
         _write_json_atomic(
             out_dir / f"{request.key}.json",
@@ -233,11 +267,20 @@ _RECORDING_KEYS = ("key", "prompt_version", "clause_id", "clause_sha256", "answe
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 
 
+def _check_key(request: ChatRequest) -> None:
+    if not _HEX64.fullmatch(request.key):
+        raise ProviderError(f"request key for clause {request.clause_id} is invalid")
+
+
 def _load_recording(path: Path, request: ChatRequest) -> dict[str, object]:
     where = f"recording for clause {request.clause_id}"
+    if path.is_symlink():
+        raise ProviderError(f"{where} is a symbolic link")
+    if path.stat().st_size > MAX_RESPONSE_BYTES:
+        raise ProviderError(f"{where} is larger than the limit")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         raise ProviderError(f"{where} is unreadable") from None
     if not isinstance(data, dict):
         raise ProviderError(f"{where} is not a JSON object")
@@ -257,10 +300,7 @@ def fake_provider(recordings_dir: Path) -> Ask:
     """Return an ask function that replays recordings named <key>.json."""
 
     def ask(request: ChatRequest) -> dict[str, object]:
-        if not _HEX64.fullmatch(request.key):
-            raise ProviderError(
-                f"request key for clause {request.clause_id} is invalid"
-            )
+        _check_key(request)
         path = recordings_dir / f"{request.key}.json"
         if not path.is_file():
             raise ProviderError(
