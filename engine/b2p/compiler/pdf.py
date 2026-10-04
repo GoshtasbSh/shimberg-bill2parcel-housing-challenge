@@ -15,7 +15,7 @@ from pathlib import Path
 from pypdf import PageObject, PdfReader
 from pypdf.generic import RectangleObject
 
-from b2p.compiler.ingest import IngestError, _check_size, read_file
+from b2p.compiler.ingest import IngestError, check_size, read_file
 
 MAX_PAGES = 400
 # OCR limits are design limits chosen in Session 07, not sourced figures.
@@ -33,7 +33,7 @@ _clock = time.monotonic
 
 def _pdf_reader(data: bytes, name: str) -> tuple[PdfReader, int]:
     """Open PDF bytes after a size check, then check the page count before any page."""
-    _check_size(len(data), name)
+    check_size(len(data), name)
     try:
         reader = PdfReader(io.BytesIO(data))
         pages = len(reader.pages)
@@ -98,7 +98,7 @@ def _extract(reader: PdfReader, name: str) -> str:
             raise IngestError("unreadable", f"{name} took over {PDF_BUDGET_S} s")
         texts.append(_page_text(page, name, start))
         total += len(texts[-1].encode("utf-8"))
-        _check_size(total, f"the text of {name}")
+        check_size(total, f"the text of {name}")
     return "\n".join(texts)
 
 
@@ -167,7 +167,7 @@ def ocr_pdf(path: Path) -> str:
                 text = _run([tesseract, str(png), "stdout"], _ocr_timeout(start))
                 texts.append(text.decode("utf-8", "replace"))
                 png.unlink()
-            _check_size(sum(len(t.encode("utf-8")) for t in texts), "the OCR text")
+            check_size(sum(len(t.encode("utf-8")) for t in texts), "the OCR text")
     return "\n".join(texts)
 
 
