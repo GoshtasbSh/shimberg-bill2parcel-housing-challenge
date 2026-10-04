@@ -97,6 +97,7 @@ Lead rulings:
 - Raw zips are deleted after conversion. Owner and fiduciary columns are dropped.
 - Correction to the research note: DOR NAL is not browser-only any more. The SharePoint REST API lists and serves the files without login.
 - Multi-row parcels are merged into one parcel (union geometry).
+- Fixture deviation: the session file asks for a 3-county boundary fixture. The synthetic county file has the 67 Florida county codes (three named A to C, out of order) plus 2 out-of-state counties, because the counties fetch refuses any Florida count other than 67 (WP3 fix). The 3-county intent (filtering, ordering, naming) is still tested.
 - Approved: S02 edits to `manifests.py` (306 lines) and `assumptions.py` (`keys_citing`). `rules.py` at 312 lines is carried over from S01. The registry waiver is no longer needed (300 lines).
 - Known low items left: `cli.py` coverage 84%; `remove` prints a relative path; any https host is accepted when the base URL env vars are overridden (by design for operators); a slow server can hold a download open (timeout is per read).
 
