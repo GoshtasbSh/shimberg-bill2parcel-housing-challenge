@@ -70,7 +70,7 @@ Master plan section 5:
 - [x] Screens: none touched.
 - [x] No unlabeled fixture numbers. The docs figures are the real Alachua sample, labeled sample, 2025 polygons and 2026 preliminary roll.
 - [x] No dataset committed (`git ls-files` data-extension check empty; guard green).
-- [ ] CI on pushed commit: see push below; CodeQL off while the repo is private (same as S00 and S01); Dependabot on.
+- [x] CI on pushed commit: ci success https://github.com/GoshtasbSh/bill2parcel/actions/runs/37176760822 ; CodeQL off while the repo is private (same as S00 and S01); Dependabot on.
 - [x] Graph updated (`graphify update .` -> 871 nodes, 2424 edges, 86 communities; mirrored to `docs/graph/`).
 - [x] Report written.
 
