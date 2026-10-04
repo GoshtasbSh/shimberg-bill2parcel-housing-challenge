@@ -47,7 +47,7 @@ export function Tornado({ bars }: { bars: TornadoBar[] }): React.JSX.Element {
               <g key={i} data-mark="swing" data-label={b.label}>
                 <title>{`${b.label}: ${fmt(b.low)} to ${fmt(b.high)}, base ${fmt(b.base)}`}</title>
                 {label}
-                <rect x={Math.min(x0, xb)} y={y + 5} width={Math.abs(xb - x0)} height={22} fill="var(--ramp-4)" />
+                <rect x={Math.min(x0, xb)} y={y + 5} width={Math.abs(xb - x0)} height={22} fill="var(--ramp-3)" />
                 <rect x={Math.min(x1, xb)} y={y + 5} width={Math.abs(x1 - xb)} height={22} fill="var(--ramp-5)" />
                 <text className="val" x={Math.min(x0, x1) - 6} y={y + 20} textAnchor="end">{fmt(Math.min(b.low, b.high))}</text>
                 <text className="val" x={Math.max(x0, x1) + 6} y={y + 20}>{fmt(Math.max(b.low, b.high))}</text>

@@ -46,7 +46,7 @@ export function DotWhisker({ rows }: { rows: DotRow[] }): React.JSX.Element {
                   <line data-mark="whisker" x1={x(r.p10)} x2={x(r.p90)} y1={y} y2={y} stroke="var(--accent-dark)" strokeWidth="2" strokeLinecap="round">
                     <title>{`${r.label}: 10th to 90th percentile ${fmt(r.p10)} to ${fmt(r.p90)}`}</title>
                   </line>
-                  <circle data-mark="median" cx={x(r.median)} cy={y} r="6" fill="var(--accent-dark)" stroke="var(--surface)" strokeWidth="2">
+                  <circle data-mark="median" cx={x(r.median)} cy={y} r="6" fill="var(--accent-dark)" stroke="var(--accent-dark)" strokeWidth="2">
                     <title>{`${r.label}: median ${fmt(r.median)}`}</title>
                   </circle>
                   <text className="val" x={x(r.p90) + 8} y={y + 4}>{fmt(r.median)}</text>
