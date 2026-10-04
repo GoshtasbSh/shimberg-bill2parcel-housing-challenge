@@ -18,8 +18,7 @@ import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import shapely  # type: ignore[import-untyped]
 
-from b2p.download import safe_child
-from b2p.registry import data_dir
+from b2p.download import data_dir, safe_child
 
 STORE = "b2p.duckdb"
 LOOKUP = "store/parcel_place"
@@ -72,30 +71,41 @@ _PLACE_JOIN = (
 )
 
 
-def _partitions(folder: Path) -> list[Path]:
+def partitions(folder: Path) -> list[Path]:
     """Return folder/co_no=NN/part.parquet for DOR county numbers 11 to 77, in order."""
     found = folder.glob("co_no=*/part.parquet") if folder.is_dir() else []
-    return sorted(
-        p
-        for p in found
-        if (m := _PARTITION.fullmatch(p.parent.name)) and 11 <= int(m[1]) <= 77
-    )
+    matches = ((p, _PARTITION.fullmatch(p.parent.name)) for p in found)
+    return sorted(p for p, m in matches if m and 11 <= int(m[1]) <= 77)
 
 
 def _layer_files(root: Path, layer_id: str) -> list[Path]:
     """Return the layer's statewide Parquet file, else its county partitions."""
     statewide = root / layer_id / f"{layer_id}.parquet"
-    return [statewide] if statewide.is_file() else _partitions(root / layer_id)
+    return [statewide] if statewide.is_file() else partitions(root / layer_id)
 
 
-def _replace(new: Path, final: Path) -> None:
-    """Put the folder new in the place of final by renames, then drop the old one."""
-    old = final.with_name(final.name + "-old")
-    shutil.rmtree(old, ignore_errors=True)
+def scratch_folder(data: Path, prefix: str) -> Path:
+    """Return a new empty folder under data/tmp for work that is swapped in later."""
+    scratch = safe_child(data, "tmp")
+    scratch.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix=prefix, dir=scratch))
+
+
+def swap_in(new: Path, final: Path, merge: bool = False) -> None:
+    """Put folder new in final's place by renames; merge keeps final's partitions."""
+    for part in final.glob("co_no=*") if merge else []:
+        if not (new / part.name).exists():
+            shutil.copytree(part, new / part.name, copy_function=os.link)
+    old = new.with_name(new.name + "-old")
     final.parent.mkdir(parents=True, exist_ok=True)
     if final.exists():
         os.replace(final, old)
-    os.replace(new, final)
+    try:
+        os.replace(new, final)
+    except OSError:
+        if old.exists():
+            os.replace(old, final)
+        raise
     shutil.rmtree(old, ignore_errors=True)
 
 
@@ -150,14 +160,12 @@ def build_place_lookup(data: Path) -> int:
 
     The whole lookup is written to a temp folder first, then swapped in; returns rows.
     """
-    polygons = _partitions(data / LAYER_VIEWS["parcel_polygons"])
+    polygons = partitions(data / LAYER_VIEWS["parcel_polygons"])
     places = _layer_files(data, LAYER_VIEWS["places"])
     if not polygons or not places:
         raise ValueError("the place lookup needs parcels-fgio and places-census data")
     tree, geoids = _place_tree(places[0])
-    scratch = safe_child(data, "tmp")
-    scratch.mkdir(parents=True, exist_ok=True)
-    new = Path(tempfile.mkdtemp(prefix="parcel-place-", dir=scratch))
+    new = scratch_folder(data, "parcel-place-")
     rows = 0
     try:
         for path in polygons:
@@ -167,7 +175,7 @@ def build_place_lookup(data: Path) -> int:
             part.parent.mkdir()
             pq.write_table(out, part, compression="zstd")
             rows += out.num_rows
-        _replace(new, safe_child(data, LOOKUP))
+        swap_in(new, safe_child(data, LOOKUP))
     finally:
         shutil.rmtree(new, ignore_errors=True)
     return rows
@@ -219,12 +227,10 @@ def build_store(data: Path | None = None) -> Path:
     sources = {v: f for v, i in LAYER_VIEWS.items() if (f := _layer_files(root, i))}
     if "parcel_polygons" in sources and "places" in sources:
         build_place_lookup(root)
-        sources["parcel_place"] = _partitions(safe_child(root, LOOKUP))
+        sources["parcel_place"] = partitions(safe_child(root, LOOKUP))
     else:
         shutil.rmtree(safe_child(root, LOOKUP), ignore_errors=True)
-    scratch = safe_child(root, "tmp")
-    scratch.mkdir(parents=True, exist_ok=True)
-    folder = Path(tempfile.mkdtemp(prefix="store-", dir=scratch))
+    folder = scratch_folder(root, "store-")
     final = root / STORE
     try:
         new = folder / STORE
@@ -271,10 +277,7 @@ def _match(con: duckdb.DuckDBPyConnection, left: str, kind: str, right: str) -> 
 
 
 def join_report(data: Path | None = None) -> dict[str, int]:
-    """Return the polygon and attribute counts behind the parcels view.
-
-    Raises ValueError when the store has no parcel polygons.
-    """
+    """Return the counts behind the parcels view; raise ValueError without polygons."""
     views = view_names(data)
     if "parcels" not in views:
         raise ValueError("the store has no parcels view; fetch parcels-fgio first")

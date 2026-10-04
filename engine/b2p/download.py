@@ -2,7 +2,7 @@
 
 It refuses unsafe URLs and destinations, resumes partial files, retries, and checks
 sizes and hashes. Session 02 made it with the standard library urllib; no shell. It
-also holds what every layer fetch.py shares: ManualStepsNeeded and the zip check.
+also holds what the layer fetch.py files share: ManualStepsNeeded, data_dir, check_zip.
 """
 
 import datetime as dt
@@ -34,6 +34,7 @@ _REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
 _RETRY_CODES = frozenset({408, 429})
 _CONTENT_RANGE = re.compile(r"bytes (\d+)-(\d+)/(\d+|\*)")
 _HEADERS = {"User-Agent": "bill2parcel-b2p", "Accept-Encoding": "identity"}
+REPO = Path(__file__).resolve().parents[2]
 
 
 class DownloadError(Exception):
@@ -53,6 +54,12 @@ class Downloaded:
     sha256: str
     bytes: int
     last_modified: dt.date | None = None
+
+
+def data_dir() -> Path:
+    """Return the data folder: B2P_DATA_DIR with ~ expanded, else <repo>/data."""
+    value = os.environ.get("B2P_DATA_DIR", "").strip()
+    return Path(value).expanduser() if value else REPO / "data"
 
 
 def safe_child(root: Path, name: str) -> Path:
