@@ -30,6 +30,8 @@ MIN_TEXT_CHARS_PER_PAGE = 20
 # PDF text limits are design limits too: a real bill page holds about 20 KB of content.
 PDF_BUDGET_S = 60
 PDF_MAX_PAGE_CONTENT = 512 * 1024
+# PDF and OCR budgets use this clock, separate from ingest._clock, so a test that
+# fakes time for PDF or OCR patches b2p.compiler.pdf._clock.
 _clock = time.monotonic
 
 

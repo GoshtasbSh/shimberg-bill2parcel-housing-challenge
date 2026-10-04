@@ -35,6 +35,8 @@ FETCH_TOTAL_S = 120
 _CHUNK = 65536
 # A scheme of two or more letters, so a Windows drive letter is not a URL.
 _SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]+:")
+# HTML and URL budgets use this clock; PDF and OCR budgets use pdf._clock, so a test
+# that fakes time patches the module whose budget it drives.
 _clock = time.monotonic
 
 
