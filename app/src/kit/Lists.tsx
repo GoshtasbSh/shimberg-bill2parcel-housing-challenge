@@ -3,6 +3,11 @@
 import { Icon } from "./Icons";
 import { formatSigned } from "./Panel";
 
+/** Wrapper that scopes the row styles, as the prototype's .list does. */
+export function List({ children }: { children: React.ReactNode }): React.JSX.Element {
+  return <div className="list">{children}</div>;
+}
+
 export interface ListRowProps {
   color: string;
   label: string;
