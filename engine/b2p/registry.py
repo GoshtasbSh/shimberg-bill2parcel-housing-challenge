@@ -1,20 +1,32 @@
 """This module finds, validates, adds and removes data layers and names what uses them.
 
-A layer is a folder layers/<id>/ with a manifest.yaml; layers/index.yaml lists the ids.
-Session 02 made it so a layer deleted by hand shows as missing with its dependents.
+A layer is a folder layers/<id>/ with a manifest.yaml and a fetch.py; index.yaml lists
+the ids. Session 02 made it so a layer deleted by hand shows as missing with its
+dependents, and so a fetch swaps new data in only when it fully succeeded.
 """
 
+import importlib.util
 import os
 import re
 import shutil
-from dataclasses import dataclass
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 import yaml
 from pydantic import ValidationError
 
-from b2p.manifests import IndexEntry, LayerForm, LayerIndex, LayerManifest, load_layer
+from b2p.download import ManualStepsNeeded, safe_child, snapshot_of
+from b2p.manifests import (
+    IndexEntry,
+    LayerForm,
+    LayerIndex,
+    LayerManifest,
+    Snapshot,
+    load_layer,
+)
 from b2p.rules import YamlError, read_yaml
 
 REPO = Path(__file__).resolve().parents[2]
@@ -30,6 +42,10 @@ _RESTRICTED = re.compile(
 _HEADER = "# Layer manifest for {name}, written by the b2p layer registry.\n" + (
     "# Session 02 made the registry; edit by hand or with the b2p data commands.\n"
 )
+
+COUNTY_COUNT = 67  # DOR county numbers run 11 to 77
+MANUAL = "manual steps needed: "
+_PARTITION = re.compile(r"co_no=(\d{2})")
 
 __all__ = ["IndexEntry", "LayerForm", "LayerIndex"]
 Status = Literal["connected", "partial", "proposed", "stale", "missing", "invalid"]
@@ -288,3 +304,109 @@ def status_table(states: list[LayerState]) -> str:
     ]
     lines += [f"{s.id}: {s.problem}" for s in states if s.problem]
     return "\n".join(lines)
+
+
+FetchFunction = Callable[[Path, list[int] | None], Snapshot]
+
+
+def fetch_function(layer_id: str, layers: Path | None = None) -> FetchFunction:
+    """Load layers/<id>/fetch.py by its file path and return its fetch function."""
+    script = _layer_folder(layer_id, layers or layers_dir()) / "fetch.py"
+    name = "b2p_layer_" + layer_id.replace("-", "_")
+    spec = importlib.util.spec_from_file_location(name, script)
+    if script.is_symlink() or not script.is_file() or spec is None or not spec.loader:
+        raise ValueError(f"layers/{layer_id}/fetch.py not found; nothing to fetch")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    if not callable(getattr(module, "fetch", None)):
+        raise ValueError(f"layers/{layer_id}/fetch.py has no fetch function")
+    return cast(FetchFunction, module.fetch)
+
+
+def _coverage(folder: Path, layer_id: str) -> tuple[Status, str]:
+    """Return connected or partial and the coverage text for a fetched folder."""
+    if (folder / f"{layer_id}.parquet").is_file():
+        return "connected", "statewide"
+    found = [(_PARTITION.fullmatch(p.name), p) for p in folder.iterdir()]
+    numbers = sorted(
+        n
+        for m, p in found
+        if m and 11 <= (n := int(m[1])) <= 77 and (p / "part.parquet").is_file()
+    )
+    if not numbers:
+        raise ValueError(f"the {layer_id} fetch wrote no Parquet file")
+    text = f"{len(numbers)} of {COUNTY_COUNT} counties"
+    if len(numbers) == COUNTY_COUNT:
+        return "connected", text
+    return "partial", f"{text} ({', '.join(map(str, numbers))})"
+
+
+def _swap_in(new: Path, final: Path, merge: bool) -> None:
+    """Replace final with new by two renames; with merge, old partitions are kept."""
+    for part in final.glob("co_no=*") if merge else []:
+        if not (new / part.name).exists():
+            shutil.copytree(part, new / part.name, copy_function=os.link)
+    old = new.with_name(new.name + "-old")
+    if final.exists():
+        os.replace(final, old)
+    try:
+        os.replace(new, final)
+    except OSError:
+        if old.exists():
+            os.replace(old, final)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def fetch_layer(
+    layer_id: str, counties: list[int] | None = None, layers: Path | None = None
+) -> LayerState:
+    """Run one layer's fetch into a temp folder, swap it in and record the snapshot.
+
+    Any failure, ManualStepsNeeded included, leaves the old data and manifest as they
+    were. With counties given, partitions of other counties already present are kept.
+    """
+    root = layers or layers_dir()
+    state = {s.id: s for s in scan(root)}.get(layer_id)
+    if state is None or state.manifest is None or state.status == "proposed":
+        why = state.status if state else "not a known layer"
+        raise ValueError(f"cannot fetch {layer_id!r}: {why}")
+    fetch = fetch_function(layer_id, root)
+    final, scratch = safe_child(data_dir(), layer_id), safe_child(data_dir(), "tmp")
+    scratch.mkdir(parents=True, exist_ok=True)
+    new = Path(tempfile.mkdtemp(prefix=f"{layer_id}-", dir=scratch))
+    try:
+        snap = fetch(new, counties)
+        if not isinstance(snap, Snapshot):
+            raise ValueError(f"the {layer_id} fetch did not return a Snapshot")
+        _coverage(new, layer_id)  # raises when the fetch wrote no Parquet
+        _swap_in(new, final, merge=counties is not None)
+    finally:
+        shutil.rmtree(new, ignore_errors=True)
+    status, coverage = _coverage(final, layer_id)
+    snapshot = snapshot_of(final, snap.date)
+    fields = {"status": status, "coverage": coverage, "snapshot": snapshot}
+    manifest = LayerManifest(**(state.manifest.model_dump() | fields))
+    write_manifest(root / layer_id / "manifest.yaml", manifest)
+    return _folder_state(root / layer_id, None)
+
+
+def fetch_all(
+    counties: list[int] | None = None, layers: Path | None = None
+) -> list[LayerState]:
+    """Fetch every layer with a fetch.py in index order, going on after a failure.
+
+    A failed layer comes back unchanged with problem set; manual steps start MANUAL.
+    """
+    root = layers or layers_dir()
+    results = []
+    for state in scan(root):
+        if state.status == "proposed" or not (root / state.id / "fetch.py").is_file():
+            continue
+        try:
+            results.append(fetch_layer(state.id, counties, root))
+        except ManualStepsNeeded as exc:
+            results.append(replace(state, problem=MANUAL + str(exc)))
+        except Exception as exc:  # one broken layer must not stop the others
+            results.append(replace(state, problem=f"fetch failed: {exc}"))
+    return results

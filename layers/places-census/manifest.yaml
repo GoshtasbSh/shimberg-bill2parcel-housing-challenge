@@ -14,6 +14,6 @@ coverage: none
 snapshot: null
 known_limits:
   - The source zip covers Florida places (7,068,141 bytes, Last-Modified 2025-09-22 when checked on 2026-10-03); it is deleted after conversion.
-  - Only incorporated municipalities are kept; census designated places are dropped. The exact TIGER field rule is recorded here when the fetch is built.
+  - Only incorporated municipalities are kept, by the rule CLASSFP starts with C and is not C9. Census class codes (https://www.census.gov/library/reference/code-lists/class-codes.html, read 2026-10-03) mark incorporated places with C codes, C9 as an inactive or nonfunctioning incorporated place, census designated places with U codes and military installations with M2; C8, the balance of a consolidated city, is kept.
   - Geometry is in EPSG:4269 (NAD83 geographic degrees).
   - A parcel whose centroid lies outside every municipality gets an empty place code (unincorporated).

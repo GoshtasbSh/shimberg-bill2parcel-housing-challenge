@@ -1,7 +1,7 @@
 """This module is the b2p command line: validate, schemas export and the data commands.
 
 Validate checks one rules file, assumption set, layer manifest or run manifest.
-Session 01 made it; Session 02 added data status, validate, add and remove for layers.
+Session 01 made it; Session 02 added data status, validate, add, remove and fetch.
 """
 
 import argparse
@@ -13,11 +13,16 @@ from typing import Literal
 from pydantic import BaseModel, ValidationError
 
 from b2p.assumptions import AssumptionSet, assumptions_hash, missing_core_keys
+from b2p.download import ManualStepsNeeded
 from b2p.manifests import LayerManifest, RunManifest
 from b2p.registry import (
+    MANUAL,
+    LayerState,
     add_layer,
     data_dir,
     error_lines,
+    fetch_all,
+    fetch_layer,
     layers_dir,
     remove_layer,
     scan,
@@ -146,6 +151,49 @@ def _data_remove(layer_id: str) -> int:
     return 0
 
 
+def _county_list(text: str) -> list[int]:
+    """Parse --counties 11,1 style text into sorted DOR county numbers 11 to 77."""
+    try:
+        numbers = sorted({int(part) for part in text.split(",")})
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"not a list of numbers: {text!r}") from exc
+    if not all(11 <= n <= 77 for n in numbers):
+        raise argparse.ArgumentTypeError("DOR county numbers run from 11 to 77")
+    return numbers
+
+
+def _fetched(s: LayerState) -> str:
+    snap = s.manifest.snapshot if s.manifest else None
+    detail = f", {snap.rows:,} rows, snapshot {snap.date}" if snap else ""
+    coverage = s.manifest.coverage if s.manifest else "-"
+    return f"fetched {s.id}: {s.status}, {coverage}{detail}"
+
+
+def _data_fetch(args: argparse.Namespace) -> int:
+    """Fetch one layer or all; exit 2 when only manual steps are missing, else 1."""
+    if args.all == (args.id is not None):
+        print("b2p data fetch: give one layer id or --all", file=sys.stderr)
+        return 1
+    if not args.all:
+        try:
+            print(_fetched(fetch_layer(args.id, args.counties)))
+        except ManualStepsNeeded as exc:
+            print(f"{args.id}: {MANUAL}{exc}", file=sys.stderr)
+            return 2
+        except Exception as exc:  # one line, not a traceback, for any fetch failure
+            print(f"b2p data fetch {args.id}: {exc}", file=sys.stderr)
+            return 1
+        return 0
+    code = 0
+    for s in fetch_all(args.counties):
+        if s.problem is None:
+            print(_fetched(s))
+            continue
+        print(f"{s.id}: {s.problem}", file=sys.stderr)
+        code = 2 if s.problem.startswith(MANUAL) and code != 1 else 1
+    return code
+
+
 def _data(action: str, args: argparse.Namespace) -> int:
     """Run one b2p data action and turn refusals into exit code 1."""
     try:
@@ -154,6 +202,8 @@ def _data(action: str, args: argparse.Namespace) -> int:
             return 0
         if action == "validate":
             return _data_validate()
+        if action == "fetch":
+            return _data_fetch(args)
         if action == "add":
             state = add_layer(args.form)
             print(f"added {state.id} as {state.status} in {layers_dir() / state.id}")
@@ -186,6 +236,10 @@ def main(argv: list[str] | None = None) -> int:
     add.add_argument("--from", dest="form", type=Path, required=True)
     remove = data_sub.add_parser("remove", help="remove a layer folder")
     remove.add_argument("id")
+    fetch = data_sub.add_parser("fetch", help="download and convert layer data")
+    fetch.add_argument("id", nargs="?")
+    fetch.add_argument("--all", action="store_true", help="every layer with a fetch")
+    fetch.add_argument("--counties", type=_county_list, help="DOR numbers, e.g. 11,12")
     args = parser.parse_args(argv)
     if args.command == "validate":
         return _validate(args.file)
