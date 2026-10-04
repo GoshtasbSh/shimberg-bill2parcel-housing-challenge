@@ -14,8 +14,9 @@ coverage: none
 snapshot: null
 known_limits:
   - Owner and fiduciary name and address columns (OWN_*, FIDU_*) are never written; the physical address (PHY_ADDR1, PHY_CITY, PHY_ZIPCD) is kept.
-  - On 2026-10-03 the NAL folder held 2026F (8 files) and 2026P (59 files); Seminole (CO_NO 69) was in neither, so its file must be placed by hand in the incoming/nal-dor folder under the data dir.
+  - On 2026-10-03 the NAL folder held 2026F (8 files) and 2026P (59 files), one zip per county for all 67. Seminole's file is named Seminole 58 Preliminary NAL 2026.zip although Seminole is county 69 (58 is Orange); its CSV NAL69P202601.csv holds CO_NO 69 on all 179,705 rows, so a known county name wins over the number in a file name. The 2026F St. Lucie file is spelled Saint Licie 66 Final NAL 2026.zip and is mapped by its number 66. Every file's CO_NO column must equal the county it was taken for.
+  - A county missing from the portal is read from a CSV or zip placed in the incoming/nal-dor folder under the data dir (matched by the CO_NO of its first row); otherwise the fetch prints the manual steps and keeps any earlier partition of that county.
   - The 2026 Broward file name has no county number (Broward Preliminary NAL 2026.zip); it is mapped to county 16 by name.
   - The Alachua 2026P zip was 8,621,291 bytes and held one CSV with 165 columns and 109,378 data rows when opened on 2026-10-03.
-  - homestead is true when EXMPT_01 is above 0; reading EXMPT_01 as the homestead exemption amount is to be confirmed against the DOR NAL user guide, with the citation added here.
+  - homestead is true when EXMPT_01 is above 0. The Florida DOR 2026 NAL, SDF, NAP Users Guide (Fields 110 to 160, NAL Exemptions table, opened 2026-10-03) defines EXMPT_01 as the value of the homestead exemption, the first $25,000, s. 196.031(1)(a). In the Alachua 2026P file 54,593 of 109,378 rows have EXMPT_01 above 0.
   - PARCEL_ID and DOR_UC are kept as text so leading zeros survive the join.

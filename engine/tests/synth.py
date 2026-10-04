@@ -239,12 +239,14 @@ class _Routes(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def local_server(routes: dict[str, bytes]) -> Iterator[str]:
+def local_server(
+    routes: dict[str, bytes], handler: type[_Routes] = _Routes
+) -> Iterator[str]:
     """Serve routes on 127.0.0.1 while the block runs and yield the base URL.
 
     The dict is read on every request, so a test may change it between fetches.
     """
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), _Routes)
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     httpd.routes = routes  # type: ignore[attr-defined]
     thread = threading.Thread(target=httpd.serve_forever, args=(0.05,), daemon=True)
     thread.start()
