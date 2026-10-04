@@ -1,0 +1,110 @@
+# These tests check that answer parsing survives hostile model answers without crashing.
+# Session 07 made them after the WP3 checks; a bad rule is skipped and logged.
+# Each test checks one behavior of b2p.compiler.extract.parse_answer or extract_all.
+from b2p.compiler.extract import extract_all, parse_answer
+from b2p.compiler.provider import ChatRequest, parse_content
+from b2p.compiler.split import Clause
+
+
+def clause() -> Clause:
+    return Clause(
+        id="166.04151(7)(b)",
+        text="A municipality may not restrict the density below the highest density.",
+        line_start=None,
+        line_end=None,
+        parent_context="(7) Live Local intro text",
+        section="166.04151",
+    )
+
+
+def rule(**changes: object) -> dict[str, object]:
+    base: dict[str, object] = {
+        "kind": "parameter",
+        "field": "max_density_du_per_acre",
+        "value": 24,
+        "unit": "du per acre",
+        "evidence_quote": "the highest density",
+        "confidence": 0.9,
+    }
+    base.update(changes)
+    return base
+
+
+def skipped(**changes: object) -> list[str]:
+    proposals, errors = parse_answer({"rules": [rule(**changes)]}, clause())
+    assert proposals == []
+    return errors
+
+
+def test_a_rule_whose_kind_is_a_list_is_skipped_with_an_error() -> None:
+    assert len(skipped(kind=[])) == 1
+
+
+def test_a_rule_whose_kind_is_an_object_is_skipped_with_an_error() -> None:
+    assert len(skipped(kind={"a": 1})) == 1
+
+
+def test_a_nan_confidence_is_skipped_with_an_error() -> None:
+    assert "finite" in skipped(confidence=float("nan"))[0]
+
+
+def test_an_infinite_confidence_is_skipped_with_an_error() -> None:
+    assert "finite" in skipped(confidence=float("inf"))[0]
+
+
+def test_a_huge_integer_confidence_is_skipped_with_an_error() -> None:
+    assert "finite" in skipped(confidence=10**400)[0]
+
+
+def test_a_quote_longer_than_the_clause_text_is_skipped_with_an_error() -> None:
+    assert "longer than the clause" in skipped(evidence_quote="x" * 500)[0]
+
+
+def test_a_valid_narrowing_is_kept_in_the_proposal() -> None:
+    narrowing = {"use_codes": ["0100"], "zoning_classes": []}
+    proposal = parse_answer({"rules": [rule(narrowing=narrowing)]}, clause())[0][0]
+    assert proposal.narrowing is not None
+    assert proposal.narrowing.use_codes == ["0100"]
+
+
+def test_a_malformed_narrowing_is_dropped_with_a_note() -> None:
+    answer = {"rules": [rule(narrowing={"use_codes": "0100"})]}
+    proposal = parse_answer(answer, clause())[0][0]
+    assert proposal.narrowing is None
+    assert proposal.note is not None
+    assert "narrowing dropped" in proposal.note
+
+
+def test_a_very_long_note_is_truncated_and_says_so() -> None:
+    proposal = parse_answer({"rules": [rule(note="n" * 5_000_000)]}, clause())[0][0]
+    assert proposal.note is not None
+    assert len(proposal.note) < 1000
+    assert "note truncated" in proposal.note
+
+
+def test_a_very_long_lookup_table_name_is_dropped_with_a_note() -> None:
+    answer = {"rules": [rule(lookup_table="t" * 5_000_000)]}
+    proposal = parse_answer(answer, clause())[0][0]
+    assert proposal.lookup_table is None
+    assert proposal.note is not None
+    assert "lookup_table dropped" in proposal.note
+
+
+def test_a_null_rule_is_skipped_with_an_error() -> None:
+    proposals, errors = parse_answer({"rules": [None]}, clause())
+    assert (proposals, len(errors)) == ([], 1)
+
+
+def test_a_null_rules_list_yields_one_error() -> None:
+    proposals, errors = parse_answer({"rules": None}, clause())
+    assert (proposals, len(errors)) == ([], 1)
+
+
+def test_a_five_megabyte_answer_that_is_not_json_is_logged_and_the_job_goes_on() -> (
+    None
+):
+    def ask(req: ChatRequest) -> dict[str, object]:
+        return parse_content("x" * 5_000_000)
+
+    proposals, errors = extract_all([clause()], ask)
+    assert (proposals, len(errors)) == ([], 1)
