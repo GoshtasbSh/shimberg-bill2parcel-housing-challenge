@@ -1,0 +1,183 @@
+# These tests check the layer manifest, run manifest and results models.
+# Session 01 made them; each test checks one behavior of b2p.manifests.
+import copy
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from b2p.manifests import (
+    CountyResult,
+    LayerManifest,
+    ParcelResult,
+    RunManifest,
+    StateResult,
+    footer_line,
+    is_active,
+    load_layer,
+    load_run_manifest,
+)
+from pydantic import ValidationError
+
+INSURANCE = (
+    Path(__file__).parents[2] / "layers" / "property-insurance" / "manifest.yaml"
+)
+HASH_A = "a" * 64
+HASH_B = "b" * 64
+
+
+def connected_layer(**changes: Any) -> dict[str, Any]:
+    data: dict[str, Any] = {
+        "id": "parcels",
+        "name": "Statewide parcels",
+        "source_url": "https://example.org/parcels",
+        "license": "public record",
+        "fetch_command": "make fetch",
+        "join_key": "parcel_id",
+        "fields": ["parcel_id"],
+        "consumer_steps": ["scope"],
+        "refresh_cadence": "yearly",
+        "status": "connected",
+        "coverage": "statewide",
+        "snapshot": {"date": "2026-09-01", "sha256": HASH_A, "rows": 3},
+        "known_limits": [],
+    }
+    data.update(changes)
+    return data
+
+
+def run_data(**changes: Any) -> dict[str, Any]:
+    data: dict[str, Any] = {
+        "run_id": "run_001",
+        "engine_version": "0.1.0",
+        "git_commit": "317bf83",
+        "rules": {"id": "sb-1234", "version": "1.0.0", "hash": HASH_A},
+        "assumptions": {"id": "fl-2026q3", "version": "1.0.0", "hash": HASH_B},
+        "layer_snapshots": [{"id": "parcels", "date": "2026-09-01", "sha256": HASH_A}],
+        "data_snapshot_date": "2026-09-01",
+        "scenarios": ["sb-1234"],
+        "geography": "florida",
+        "horizon_years": 10,
+        "draws": 10000,
+        "seed": 42,
+        "outcome_metric": "net new units",
+        "started_at": "2026-10-03T12:00:00Z",
+        "duration_s": 1.5,
+        "status": "unpublished",
+    }
+    data.update(changes)
+    return data
+
+
+def county(**changes: Any) -> dict[str, Any]:
+    data: dict[str, Any] = {
+        "scenario": "sb-1234",
+        "county_fips": "12001",
+        "median": 10.0,
+        "p10": 5.0,
+        "p90": 20.0,
+        "parcels_affected": 100,
+        "newly_feasible": 7,
+        "proxy_zoning": False,
+        "no_estimate_reason": None,
+    }
+    data.update(changes)
+    return data
+
+
+def test_proposed_insurance_layer_loads_and_is_inactive() -> None:
+    layer = load_layer(INSURANCE)
+    assert layer.status == "proposed"
+    assert is_active(layer) is False
+
+
+def test_connected_layer_without_snapshot_is_refused() -> None:
+    with pytest.raises(ValidationError, match="snapshot"):
+        LayerManifest.model_validate(connected_layer(snapshot=None))
+
+
+def test_connected_layer_with_snapshot_is_active() -> None:
+    assert is_active(LayerManifest.model_validate(connected_layer())) is True
+
+
+def test_proposed_layer_with_fetch_command_is_refused() -> None:
+    data = yaml.safe_load(INSURANCE.read_text(encoding="utf-8"))
+    data["fetch_command"] = "make fetch"
+    with pytest.raises(ValidationError, match="fetch_command"):
+        LayerManifest.model_validate(data)
+
+
+def test_bad_snapshot_hash_is_refused() -> None:
+    bad = {"date": "2026-09-01", "sha256": "XYZ", "rows": 3}
+    with pytest.raises(ValidationError, match="sha256"):
+        LayerManifest.model_validate(connected_layer(snapshot=bad))
+
+
+def test_footer_contains_seed_draws_with_thousands_separator_and_run_id() -> None:
+    line = footer_line(RunManifest.model_validate(run_data()))
+    assert "seed 42 · 10,000 draws · run run_001" in line
+
+
+def test_footer_contains_engine_rules_assumptions_and_data_date() -> None:
+    line = footer_line(RunManifest.model_validate(run_data()))
+    assert line.startswith(
+        "engine 0.1.0 · rules sb-1234 1.0.0 (aaaaaaa) · "
+        "assumptions fl-2026q3 1.0.0 (bbbbbbb) · data 2026-09-01 · "
+    )
+
+
+def test_run_manifest_rejects_zero_draws() -> None:
+    with pytest.raises(ValidationError, match="draws"):
+        RunManifest.model_validate(run_data(draws=0))
+
+
+def test_run_manifest_rejects_horizon_other_than_five_or_ten(tmp_path: Path) -> None:
+    path = tmp_path / "run.yaml"
+    path.write_text(yaml.safe_dump(run_data(horizon_years=7)), encoding="utf-8")
+    with pytest.raises(ValidationError, match="horizon_years"):
+        load_run_manifest(path)
+
+
+def test_county_result_with_no_estimate_reason_has_no_numbers() -> None:
+    data = county(no_estimate_reason="no zoning data")
+    with pytest.raises(ValidationError, match="no_estimate_reason"):
+        CountyResult.model_validate(data)
+    blank = county(no_estimate_reason="no zoning data", median=None, p10=None, p90=None)
+    assert CountyResult.model_validate(blank).median is None
+
+
+def test_county_result_without_reason_needs_ordered_interval() -> None:
+    with pytest.raises(ValidationError, match="p10 <= median <= p90"):
+        CountyResult.model_validate(county(p10=15.0))
+
+
+def test_state_result_rejects_p10_above_median() -> None:
+    data = {
+        "scenario": "sb-1234",
+        "median": 10.0,
+        "p10": 11.0,
+        "p90": 20.0,
+        "funnel": [{"name": "in scope", "count": 5}],
+        "buildout": [{"year": 1, "median": 1.0, "p10": 0.0, "p90": 2.0}],
+        "tornado": [{"assumption_key": "cap_rate", "low": 8.0, "high": 12.0}],
+        "top_driver": "cap_rate",
+    }
+    with pytest.raises(ValidationError, match="p10 <= median <= p90"):
+        StateResult.model_validate(copy.deepcopy(data))
+
+
+def test_parcel_result_rejects_probability_above_one() -> None:
+    data = {
+        "parcel_id": "12001-0001",
+        "option": "adu",
+        "allowed_today": False,
+        "allowed_under_bill": True,
+        "feasible_today": False,
+        "feasible_under_bill": True,
+        "p_profit": 1.2,
+        "breakeven_rent_multiplier": 1.1,
+        "breakeven_cost_multiplier": 0.9,
+        "causing_rules": ["adu_allowed"],
+    }
+    with pytest.raises(ValidationError, match="p_profit"):
+        ParcelResult.model_validate(data)
