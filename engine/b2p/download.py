@@ -17,7 +17,7 @@ import zipfile
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 from http.client import HTTPException, HTTPResponse
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import cast
 from urllib.parse import urljoin, urlsplit
 
@@ -256,7 +256,7 @@ def download(
 def check_zip(path: Path, max_unzipped: int) -> list[str]:
     """Return the member names of a zip; raise DownloadError when it is not a safe zip.
 
-    It is refused when it cannot be read, a member name is absolute or has a .. part,
+    It is refused when unreadable, when a member name is absolute or has a drive or ..
     or the members would unpack to more than max_unzipped bytes (a zip bomb guard).
     """
     try:
@@ -267,7 +267,7 @@ def check_zip(path: Path, max_unzipped: int) -> list[str]:
     names = [m.filename for m in members]
     for name in names:
         rel = PurePosixPath(name.replace("\\", "/"))
-        if rel.is_absolute() or ".." in rel.parts:
+        if rel.is_absolute() or ".." in rel.parts or PureWindowsPath(name).drive:
             raise DownloadError(f"{path.name} has an unsafe member name {name!r}")
     total = sum(m.file_size for m in members)
     if total > max_unzipped:

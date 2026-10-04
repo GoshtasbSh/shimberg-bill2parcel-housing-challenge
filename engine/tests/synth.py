@@ -214,7 +214,7 @@ def places_zip(
     return _zipped_shapefile(folder, "tl_2025_12_place", columns)
 
 
-class _Routes(BaseHTTPRequestHandler):
+class Routes(BaseHTTPRequestHandler):
     """Answers GET with the bytes stored under the path, else 404."""
 
     def do_GET(self) -> None:
@@ -235,7 +235,7 @@ class _Routes(BaseHTTPRequestHandler):
 
 @contextmanager
 def local_server(
-    routes: dict[str, bytes], handler: type[_Routes] = _Routes
+    routes: dict[str, bytes], handler: type[Routes] = Routes
 ) -> Iterator[str]:
     """Serve routes on 127.0.0.1 while the block runs and yield the base URL.
 
