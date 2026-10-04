@@ -1,7 +1,8 @@
 """This module is the b2p command line: validate, schemas export and the data commands.
 
 Validate checks one rules file, assumption set, layer manifest or run manifest.
-Session 01 made it; Session 02 added data status, validate, add, remove and fetch.
+Session 01 made it; Session 02 added data status, validate, add, remove, fetch and
+build-store, and made a fetch that succeeded rebuild the store.
 """
 
 import argparse
@@ -10,6 +11,7 @@ import sys
 from pathlib import Path
 from typing import Literal
 
+import duckdb
 from pydantic import BaseModel, ValidationError
 
 from b2p.assumptions import AssumptionSet, assumptions_hash, missing_core_keys
@@ -37,6 +39,7 @@ from b2p.rules import (
     runnable_problems,
     unconsumed_fields,
 )
+from b2p.store import build_store, join_report, view_names
 
 Kind = Literal["rules", "assumptions", "layer", "run"]
 
@@ -169,8 +172,26 @@ def _fetched(s: LayerState) -> str:
     return f"fetched {s.id}: {s.status}, {coverage}{detail}"
 
 
+def _build_store() -> int:
+    """Rebuild the store, print its views and join report, and return the exit code."""
+    try:
+        path = build_store()
+        views = view_names()
+        print(f"built {path} with views: {', '.join(views) or 'none'}")
+        if "parcels" in views:
+            for key, value in join_report().items():
+                print(f"  {key}: {value:,}")
+    except (ValueError, OSError, duckdb.Error) as exc:
+        print(f"b2p data build-store: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def _data_fetch(args: argparse.Namespace) -> int:
-    """Fetch one layer or all; exit 2 when only manual steps are missing, else 1."""
+    """Fetch one layer or all, then rebuild the store when any fetch succeeded.
+
+    Exit 2 when only manual steps are missing, else 1 for any failure.
+    """
     if args.all == (args.id is not None):
         print("b2p data fetch: give one layer id or --all", file=sys.stderr)
         return 1
@@ -183,14 +204,17 @@ def _data_fetch(args: argparse.Namespace) -> int:
         except Exception as exc:  # one line, not a traceback, for any fetch failure
             print(f"b2p data fetch {args.id}: {exc}", file=sys.stderr)
             return 1
-        return 0
-    code = 0
+        return _build_store()
+    code, fetched = 0, False
     for s in fetch_all(args.counties):
         if s.problem is None:
             print(_fetched(s))
+            fetched = True
             continue
         print(f"{s.id}: {s.problem}", file=sys.stderr)
         code = 2 if s.problem.startswith(MANUAL) and code != 1 else 1
+    if fetched and _build_store() != 0:
+        return 1
     return code
 
 
@@ -202,6 +226,8 @@ def _data(action: str, args: argparse.Namespace) -> int:
             return 0
         if action == "validate":
             return _data_validate()
+        if action == "build-store":
+            return _build_store()
         if action == "fetch":
             return _data_fetch(args)
         if action == "add":
@@ -232,6 +258,7 @@ def main(argv: list[str] | None = None) -> int:
     data_sub = data.add_subparsers(dest="action", required=True)
     data_sub.add_parser("status", help="list every layer with its status")
     data_sub.add_parser("validate", help="check every layer manifest")
+    data_sub.add_parser("build-store", help="rebuild the DuckDB store and its views")
     add = data_sub.add_parser("add", help="add a layer from a form")
     add.add_argument("--from", dest="form", type=Path, required=True)
     remove = data_sub.add_parser("remove", help="remove a layer folder")
