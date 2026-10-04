@@ -6,6 +6,7 @@ Session 07 made it as the first stage of the bill compiler.
 
 import datetime as dt
 import hashlib
+import io
 import re
 import shutil
 import stat
@@ -22,7 +23,7 @@ from pathlib import Path
 from typing import IO, Literal
 
 from pydantic import BaseModel
-from pypdf import PdfReader
+from pypdf import PageObject, PdfReader
 
 Format = Literal["bill", "statute"]
 
@@ -35,6 +36,9 @@ OCR_PAGE_TIMEOUT_S = 60
 OCR_BUDGET_S = 600
 OCR_MAX_PIXELS = 40_000_000
 MIN_TEXT_CHARS_PER_PAGE = 20
+# PDF text limits are design limits too: a real bill page holds about 20 KB of content.
+PDF_BUDGET_S = 60
+PDF_MAX_PAGE_CONTENT = 512 * 1024
 STRUCK_WARNING = "struck_text_undetectable"
 ALLOWED_HOSTS = frozenset(
     {"www.flsenate.gov", "flsenate.gov", "www.leg.state.fl.us", "leg.state.fl.us"}
@@ -55,6 +59,8 @@ class IngestError(Exception):
 
 
 class BillMetadata(BaseModel):
+    """What a bill or statute says about itself; fields not found stay None or empty."""
+
     title: str | None = None
     bill_number: str | None = None
     session_year: int | None = None
@@ -68,6 +74,8 @@ class BillMetadata(BaseModel):
 
 
 class BillText(BaseModel):
+    """The text read from one input, with its format, source, hash and metadata."""
+
     text: str
     format: Format
     source: str
@@ -156,7 +164,7 @@ def ingest_bytes(data: bytes, source: str) -> BillText:
         with tempfile.TemporaryDirectory(prefix="b2p-pdf-") as tmp:
             path = Path(tmp) / "input.pdf"
             path.write_bytes(data)
-            return ingest_pdf(path).model_copy(update={"source": source})
+            return _pdf_bill(data, path).model_copy(update={"source": source})
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
@@ -190,37 +198,56 @@ def _read_file(path: Path) -> bytes:
     return data
 
 
-def _pdf_reader(path: Path) -> tuple[PdfReader, int]:
-    """Open a PDF after a size check, then check its page count before reading pages."""
-    _file_size(path)
+def _pdf_reader(data: bytes, name: str) -> tuple[PdfReader, int]:
+    """Open PDF bytes after a size check, then check the page count before any page."""
+    _check_size(len(data), name)
     try:
-        reader = PdfReader(path)
+        reader = PdfReader(io.BytesIO(data))
         pages = len(reader.pages)
     except Exception as exc:  # pypdf raises many types on damaged files
-        raise IngestError("unreadable", f"{path.name} is not a readable PDF") from exc
+        raise IngestError("unreadable", f"{name} is not a readable PDF") from exc
     if pages > MAX_PAGES:
-        raise IngestError("too_many_pages", f"{path.name} is over {MAX_PAGES} pages")
+        raise IngestError("too_many_pages", f"{name} is over {MAX_PAGES} pages")
     return reader, pages
 
 
 def pdf_text(path: Path) -> str:
     """Extract the text layer of a PDF after checking its size and page count."""
-    return _extract(_pdf_reader(path)[0], path)
+    return _extract(_pdf_reader(_read_file(path), path.name)[0], path.name)
 
 
-def _extract(reader: PdfReader, path: Path) -> str:
+def _page_text(page: PageObject, name: str) -> str:
+    """Extract one page, refusing a page whose decoded content is over the cap."""
     try:
-        return "\n".join(page.extract_text() for page in reader.pages)
+        contents = page.get_contents()
+        size = len(contents.get_data()) if contents is not None else 0
+        if size > PDF_MAX_PAGE_CONTENT:
+            raise IngestError("too_large", f"a page of {name} holds too much content")
+        return page.extract_text()
+    except IngestError:
+        raise
     except Exception as exc:  # pypdf raises many types on damaged files
-        raise IngestError("unreadable", f"{path.name} is not a readable PDF") from exc
+        raise IngestError("unreadable", f"{name} is not a readable PDF") from exc
 
 
-def _run(args: list[str]) -> bytes:
+def _extract(reader: PdfReader, name: str) -> str:
+    """Extract page by page under a time budget and the size cap on the text."""
+    start, total, texts = _clock(), 0, []
+    for page in reader.pages:
+        if _clock() - start > PDF_BUDGET_S:
+            raise IngestError("unreadable", f"{name} took over {PDF_BUDGET_S} s")
+        texts.append(_page_text(page, name))
+        total += len(texts[-1])
+        _check_size(total, f"the text of {name}")
+    return "\n".join(texts)
+
+
+def _run(args: list[str], timeout: float) -> bytes:
     try:
         done = subprocess.run(  # noqa: S603 - absolute tool path, list args, no shell
             args,
             shell=False,
-            timeout=OCR_PAGE_TIMEOUT_S,
+            timeout=timeout,
             check=True,
             capture_output=True,
         )
@@ -229,23 +256,28 @@ def _run(args: list[str]) -> bytes:
     return done.stdout
 
 
-def _check_render_size(reader: PdfReader, path: Path) -> None:
+def _check_render_size(reader: PdfReader, name: str) -> None:
     """Refuse a page whose raster at OCR_DPI would pass OCR_MAX_PIXELS."""
     try:
         boxes = [page.mediabox for page in reader.pages]
         pixels = max(float(b.width) * float(b.height) for b in boxes) / 72**2
     except Exception as exc:  # pypdf raises many types on damaged files
-        raise IngestError("unreadable", f"{path.name} is not a readable PDF") from exc
+        raise IngestError("unreadable", f"{name} is not a readable PDF") from exc
     if pixels * OCR_DPI**2 > OCR_MAX_PIXELS:
-        raise IngestError("too_large", f"a page of {path.name} is too large for OCR")
+        raise IngestError("too_large", f"a page of {name} is too large for OCR")
+
+
+def _ocr_timeout(start: float) -> float:
+    """Give one OCR call its own limit or what is left of the OCR budget, if less."""
+    return max(0.0, min(OCR_PAGE_TIMEOUT_S, OCR_BUDGET_S - (_clock() - start)))
 
 
 def ocr_pdf(path: Path) -> str:
     """Read a scanned PDF one page at a time with pdftoppm and tesseract."""
-    reader, pages = _pdf_reader(path)
+    reader, pages = _pdf_reader(_read_file(path), path.name)
     if pages > OCR_MAX_PAGES:
         raise IngestError("too_many_pages", f"OCR reads at most {OCR_MAX_PAGES} pages")
-    _check_render_size(reader, path)
+    _check_render_size(reader, path.name)
     pdftoppm, tesseract = shutil.which("pdftoppm"), shutil.which("tesseract")
     if not pdftoppm or not tesseract:
         raise IngestError("ocr_unavailable", "no text layer and no OCR tools")
@@ -259,9 +291,10 @@ def ocr_pdf(path: Path) -> str:
             page = ["-f", str(n), "-l", str(n)]
             # An absolute path never starts with "-", so it cannot read as an option.
             source = str(path.resolve())
-            _run([pdftoppm, "-r", str(OCR_DPI), "-png", *page, source, str(prefix)])
+            args = [pdftoppm, "-r", str(OCR_DPI), "-png", *page, source, str(prefix)]
+            _run(args, _ocr_timeout(start))
             for png in sorted(Path(tmp).glob("page*.png")):
-                text = _run([tesseract, str(png), "stdout"])
+                text = _run([tesseract, str(png), "stdout"], _ocr_timeout(start))
                 texts.append(text.decode("utf-8", "replace"))
                 png.unlink()
     return "\n".join(texts)
@@ -269,11 +302,16 @@ def ocr_pdf(path: Path) -> str:
 
 def ingest_pdf(path: Path) -> BillText:
     """Read a PDF bill through its text layer, falling back to OCR when it has none."""
-    reader, pages = _pdf_reader(path)
-    text = _extract(reader, path)
+    return _pdf_bill(_read_file(path), path)
+
+
+def _pdf_bill(data: bytes, path: Path) -> BillText:
+    """Parse and hash the same bytes; OCR, when needed, reads the file at path."""
+    reader, pages = _pdf_reader(data, path.name)
+    text = _extract(reader, path.name)
     if len(text.strip()) < MIN_TEXT_CHARS_PER_PAGE * pages:
         text = ocr_pdf(path)
-    result = _bill_text(text, str(path), _sha(_read_file(path)))
+    result = _bill_text(text, str(path), _sha(data))
     if result.format == "bill" and result.metadata.amended_sections:
         result.warnings.append(STRUCK_WARNING)
     return result
@@ -288,19 +326,20 @@ def ingest(
     path = Path(source)
     data = _read_file(path)
     if data.startswith(b"%PDF-"):
-        return ingest_pdf(path)
+        return _pdf_bill(data, path)
     return ingest_bytes(data, str(path))
 
 
 def check_url(url: str) -> None:
     """Allow only https URLs on the Florida legislative hosts, with no port or user."""
-    try:
-        parts = urllib.parse.urlsplit(url)
-        bad = parts.port is not None or parts.username or parts.password
-    except ValueError:
+    parts = urllib.parse.urlsplit(url) if url.isprintable() and " " not in url else None
+    # No ":" or "@" in the host part rules out any port, even an empty one, and users.
+    if parts is None or ":" in parts.netloc or "@" in parts.netloc:
         bad = True
-    if bad or parts.scheme != "https" or parts.hostname not in ALLOWED_HOSTS:
-        raise IngestError("url_not_allowed", f"{url} is not an allowed Florida URL")
+    else:
+        bad = parts.scheme != "https" or parts.hostname not in ALLOWED_HOSTS
+    if bad:
+        raise IngestError("url_not_allowed", f"{url!r} is not an allowed Florida URL")
 
 
 class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
@@ -336,12 +375,14 @@ def ingest_url(
     try:
         with build_opener(handlers).open(url, timeout=FETCH_TIMEOUT_S) as resp:
             check_url(resp.geturl())
-            while len(data) <= MAX_BYTES and (chunk := resp.read(_CHUNK)):
+            # read1 returns as soon as any bytes arrive, so a slow drip still
+            # reaches the deadline check after every packet.
+            while len(data) <= MAX_BYTES and _clock() <= deadline:
+                if not (chunk := resp.read1(_CHUNK)):
+                    break
                 data += chunk
-                if _clock() > deadline:
-                    raise IngestError(
-                        "fetch_failed", f"{url} took over {FETCH_TOTAL_S} s"
-                    )
+            if _clock() > deadline:
+                raise IngestError("fetch_failed", f"{url} took over {FETCH_TOTAL_S} s")
     except (urllib.error.URLError, HTTPException, OSError, ValueError) as exc:
         status = getattr(exc, "code", None)
         why = f"HTTP {status}" if status else type(exc).__name__
@@ -362,7 +403,10 @@ _SUNSET = re.compile(
     r"(?:expires|is repealed)|(?<!is )expires)(?: on| effective)? " + _MONTH
 )
 _UNIT_RANK = ["act", "section", "subsection", "paragraph", "subparagraph", None]
-_HEADER = re.compile(r"^\s*(\d{1,3}\.\d{2,5})\s+(.+?)\.\s*(?:-|\u2014)", re.MULTILINE)
+# Line-anchored patterns use [ \t]* so they cannot run across newlines and backtrack.
+_HEADER = re.compile(
+    r"^[ \t]*(\d{1,3}\.\d{2,5})[ \t]+(.+?)\.\s*(?:-|\u2014)", re.MULTILINE
+)
 _PAGE_LINE = re.compile(
     r"^\s*(ENROLLED|CODING:.*|Page \d+ of \d+|[a-z]{2}\d+ -\d+-\w+|F L O R I D A.*"
     r"|.*\d{4} Legislature)\s*$"
@@ -370,7 +414,7 @@ _PAGE_LINE = re.compile(
 _SECTION_NUM = re.compile(r"\b\d{1,3}\.\d{2,5}\b")
 _INSTRUCTION = r"Section \d+\.(?!\d)\s+((?:(?!Section \d+\.(?!\d)).){0,600}?)"
 _BILL_MARK = re.compile(
-    r"Be It Enacted|^\s*\d*\s*Section \d+\.(?!\d)|\b(?:CS/)*(?:HB|SB) \d+\b"
+    r"Be It Enacted|^[ \t]*\d*[ \t]*Section \d+\.(?!\d)|\b(?:CS/)*(?:HB|SB) \d+\b"
     r"|A bill to be entitled|An act relating to",
     re.MULTILINE,
 )
@@ -391,10 +435,17 @@ def _content_lines(text: str) -> list[str]:
 
 
 def detect_format(text: str) -> Format:
-    """Call text a bill when it has a line-number column or any bill marker."""
-    if _number_column(_content_lines(text)) or _BILL_MARK.search(text):
+    """Call text a bill when it has a line-number column or any bill marker.
+
+    A text whose first line is a statute header stays a statute even when its
+    body or History cites a bill number.
+    """
+    lines = _content_lines(text)
+    if _number_column(lines):
         return "bill"
-    return "statute"
+    if lines and _HEADER.match(lines[0]):
+        return "statute"
+    return "bill" if _BILL_MARK.search(text) else "statute"
 
 
 def _flat_bill(text: str) -> str:
@@ -447,6 +498,7 @@ def detect_metadata(text: str, fmt: Format) -> BillMetadata:
     if fmt == "statute":
         header = _HEADER.search(text)
         if header:
+            # A statute lists its own section number here, the one the text changes.
             meta.title, meta.amended_sections = header.group(2), [header.group(1)]
             meta.applies_to = "state"
         return meta
