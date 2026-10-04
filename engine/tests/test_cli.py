@@ -122,6 +122,17 @@ def test_validate_exits_one_on_yaml_alias(
     assert f"INVALID {path}" in text
 
 
+def test_validate_exits_one_on_deeply_nested_yaml(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "deep.yaml"
+    path.write_text("a: " + "[" * 5000 + "]" * 5000 + "\n", encoding="utf-8")
+    code, text = run_validate(path, capsys)
+    assert code == 1
+    assert f"INVALID {path}" in text
+    assert "Traceback" not in text
+
+
 def test_validate_accepts_default_assumption_set(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

@@ -25,6 +25,7 @@ from pydantic import (
 from b2p.fields import REGISTRY, ValueType, is_known_field
 
 MAX_YAML_BYTES = 1_048_576
+MAX_YAML_DEPTH = 100
 
 _STRICT = ConfigDict(extra="forbid", allow_inf_nan=False, frozen=True)
 _JURISDICTION_PATTERNS = {
@@ -43,13 +44,28 @@ class YamlError(ValueError):
 
 
 class _NoAliasLoader(yaml.SafeLoader):
-    """Safe loader that refuses anchors and aliases, so no node is shared."""
+    """Safe loader that refuses anchors, aliases, duplicate keys and deep nesting."""
+
+    depth = 0
 
     def compose_node(self, parent: yaml.Node | None, index: int) -> yaml.Node | None:
         event: object = self.peek_event()  # type: ignore[no-untyped-call]
         if isinstance(event, yaml.AliasEvent) or getattr(event, "anchor", None):
             raise YamlError("YAML anchors and aliases are not allowed")
-        return super().compose_node(parent, index)
+        if self.depth >= MAX_YAML_DEPTH:
+            raise YamlError(f"YAML is nested too deeply (over {MAX_YAML_DEPTH} levels)")
+        self.depth += 1
+        try:
+            return super().compose_node(parent, index)
+        finally:
+            self.depth -= 1
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict:  # type: ignore[type-arg]
+        keys = [self.construct_object(k, deep=deep) for k, _ in node.value]
+        for i, key in enumerate(keys):
+            if key in keys[:i]:
+                raise YamlError(f"duplicate key {key!r}")
+        return super().construct_mapping(node, deep=deep)
 
 
 def read_yaml(path: Path) -> dict[str, object]:
@@ -282,9 +298,7 @@ def _value_problems(rule: Rule) -> list[str]:
 def runnable_problems(rf: RulesFile) -> list[str]:
     """Return one line per reason the rules file cannot run yet."""
     problems = [
-        f"rule {rule.id} is pending review"
-        for rule in rf.rules
-        if rule.status == "pending"
+        f"rule {r.id} is pending review" for r in rf.rules if r.status == "pending"
     ]
     for rule in rf.rules:
         problems.extend(_value_problems(rule))

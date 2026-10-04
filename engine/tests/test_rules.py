@@ -205,6 +205,24 @@ def test_yaml_alias_is_refused(tmp_path: Path) -> None:
         load_rules(path)
 
 
+def test_duplicate_top_level_key_is_refused(tmp_path: Path) -> None:
+    path = write_text(tmp_path, "id: one\ntitle: t\nid: two\n")
+    with pytest.raises(YamlError, match="duplicate key 'id'"):
+        load_rules(path)
+
+
+def test_duplicate_nested_key_is_refused(tmp_path: Path) -> None:
+    path = write_text(tmp_path, "rules:\n  - value: 1\n    value: 2\n")
+    with pytest.raises(YamlError, match="duplicate key 'value'"):
+        load_rules(path)
+
+
+def test_deeply_nested_yaml_is_refused_without_traceback(tmp_path: Path) -> None:
+    path = write_text(tmp_path, "a: " + "[" * 5000 + "]" * 5000 + "\n")
+    with pytest.raises(YamlError, match="nested too deeply"):
+        load_rules(path)
+
+
 def test_top_level_list_is_refused(tmp_path: Path) -> None:
     path = write_text(tmp_path, "- one\n- two\n")
     with pytest.raises(YamlError, match="mapping"):
