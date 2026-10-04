@@ -239,3 +239,46 @@ def test_unknown_metadata_stays_none_instead_of_a_guess() -> None:
 def test_metadata_prefers_a_subsection_sunset_over_a_subparagraph_sunset() -> None:
     text = (STATUTES / "125.01055-2026.txt").read_text(encoding="utf-8")
     assert ingest.detect_metadata(text, "statute").sunset_date == dt.date(2033, 10, 1)
+
+
+class Drip(io.RawIOBase):
+    """A body that costs one fake second per byte, like a server sending a trickle."""
+
+    def __init__(self, clock: list[float], size: int) -> None:
+        self.clock, self.left, self.sent = clock, size, 0
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buf: "memoryview | bytearray") -> int:  # type: ignore[override]
+        if not self.left:
+            return 0
+        self.clock[0] += 1
+        self.left, self.sent = self.left - 1, self.sent + 1
+        buf[0] = ord("x")
+        return 1
+
+
+def test_a_slow_drip_download_is_stopped_near_the_total_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [0.0]
+    drip = Drip(clock, 1000)
+    monkeypatch.setattr(ingest, "_clock", lambda: clock[0])
+    monkeypatch.setattr(ingest, "FETCH_TOTAL_S", 5)
+    resp = response(b"", HOME)
+    resp.fp = resp.file = io.BufferedReader(drip)  # type: ignore[attr-defined]
+    slow = FakeHTTPS(lambda req: resp)
+    assert url_code(HOME, slow) == "fetch_failed"
+    assert drip.sent <= 10
+
+
+def test_a_url_with_an_empty_port_is_refused() -> None:
+    assert url_code("https://www.flsenate.gov:/x") == "url_not_allowed"
+
+
+def test_a_url_with_a_line_break_is_refused_without_echoing_the_break() -> None:
+    with pytest.raises(IngestError) as err:
+        ingest.check_url("https://www.flsenate.gov/x\r\nX-Evil: 1")
+    assert err.value.code == "url_not_allowed"
+    assert "\n" not in str(err.value)

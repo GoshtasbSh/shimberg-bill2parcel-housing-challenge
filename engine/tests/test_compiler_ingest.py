@@ -191,7 +191,7 @@ def fake_tools(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     ) -> subprocess.CompletedProcess[bytes]:
         calls.append(args)
         assert kwargs["shell"] is False
-        assert kwargs["timeout"] == ingest.OCR_PAGE_TIMEOUT_S
+        assert 0 <= kwargs["timeout"] <= ingest.OCR_PAGE_TIMEOUT_S  # type: ignore[operator]
         if args[0].endswith("pdftoppm"):
             Path(f"{args[-1]}-{args[args.index('-f') + 1]}.png").write_bytes(b"png")
             return subprocess.CompletedProcess(args, 0, b"", b"")

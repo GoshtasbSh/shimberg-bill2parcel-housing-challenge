@@ -83,3 +83,8 @@ def test_a_pdf_bill_that_amends_no_law_carries_no_struck_warning(
     with path.open("wb") as handle:
         writer.write(handle)
     assert ingest.ingest_pdf(path).warnings == []
+
+
+def test_a_statute_that_cites_a_bill_number_is_still_a_statute() -> None:
+    text = "166.04151 Foo bar. - Text (1) see SB 102 passed.\nHistory. - s. 1, HB 7."
+    assert ingest.detect_format(text) == "statute"

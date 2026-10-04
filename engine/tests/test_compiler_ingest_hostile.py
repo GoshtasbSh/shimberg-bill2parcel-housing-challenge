@@ -11,6 +11,7 @@ import pytest
 from b2p.compiler import ingest
 from b2p.compiler.ingest import IngestError
 from pypdf import PdfWriter
+from pypdf.generic import DictionaryObject, NameObject, StreamObject
 
 BILLS = Path(__file__).parent / "fixtures" / "compiler" / "bills"
 
@@ -159,3 +160,94 @@ def test_a_scanned_pdf_reaches_ocr_through_a_relative_path_unchanged(
     with pytest.raises(IngestError):
         ingest.ingest(Path("scan.pdf"))
     assert calls[0][-2].startswith("/")
+
+
+def test_a_text_of_many_blank_lines_is_classified_quickly() -> None:
+    start = time.monotonic()
+    assert ingest.ingest_text("x" + "\n" * 200_000 + "y").format == "statute"
+    assert time.monotonic() - start < 5
+
+
+def test_a_statute_of_many_blank_lines_without_a_header_is_read_quickly() -> None:
+    text = "\n" * 200_000 + "166.04151 Affordable housing (1) Words."
+    start = time.monotonic()
+    assert ingest.detect_metadata(text, "statute").title is None
+    assert time.monotonic() - start < 5
+
+
+def shared_stream_pdf(path: Path, pages: int, ops: int) -> Path:
+    """Write a PDF whose pages all point at one content stream of ops text operators."""
+    writer = PdfWriter()
+    for _ in range(pages):
+        writer.add_blank_page(width=612, height=792)
+    stream = StreamObject()
+    stream.set_data(b"BT /F1 12 Tf " + b"(ab) Tj " * ops + b"ET")
+    ref = writer._add_object(stream.flate_encode())
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        }
+    )
+    fonts = DictionaryObject({NameObject("/F1"): writer._add_object(font)})
+    for page in writer.pages:
+        page[NameObject("/Contents")] = ref
+        page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): fonts})
+    with path.open("wb") as handle:
+        writer.write(handle)
+    return path
+
+
+def test_a_pdf_whose_pages_share_one_huge_content_stream_is_refused_quickly(
+    tmp_path: Path,
+) -> None:
+    path = shared_stream_pdf(tmp_path / "bomb.pdf", pages=3, ops=300_000)
+    assert path.stat().st_size < 100_000
+    start = time.monotonic()
+    assert code_of(ingest.ingest_pdf, path) == "too_large"
+    assert time.monotonic() - start < 5
+
+
+def test_pdf_text_extraction_stops_when_the_time_budget_runs_out(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    ticks = iter(range(0, 10_000, 100))
+    monkeypatch.setattr(ingest, "_clock", lambda: float(next(ticks)))
+    monkeypatch.setattr(ingest, "PDF_BUDGET_S", 150)
+    path = shared_stream_pdf(tmp_path / "slow.pdf", pages=5, ops=100)
+    assert code_of(ingest.pdf_text, path) == "unreadable"
+
+
+def test_pdf_text_extraction_stops_when_the_text_passes_the_size_cap(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = shared_stream_pdf(tmp_path / "long.pdf", pages=3, ops=2000)
+    monkeypatch.setattr(ingest, "MAX_BYTES", 5000)
+    assert code_of(ingest.pdf_text, path) == "too_large"
+
+
+def test_a_local_pdf_is_read_from_disk_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    reads: list[Path] = []
+    real = ingest._read_file
+    monkeypatch.setattr(ingest, "_read_file", lambda p: reads.append(p) or real(p))
+    ingest.ingest(BILLS / "hb1389-2026-er.pdf")
+    assert len(reads) == 1
+
+
+def test_an_ocr_call_gets_no_more_time_than_the_budget_has_left(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    timeouts: list[object] = []
+    monkeypatch.setattr(ingest.shutil, "which", lambda name: f"/opt/tools/{name}")
+
+    def fake_run(args: list[str], **kwargs: object) -> None:
+        timeouts.append(kwargs["timeout"])
+        raise subprocess.CalledProcessError(1, "pdftoppm")
+
+    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    starts = iter([0.0])
+    monkeypatch.setattr(ingest, "_clock", lambda: next(starts, 590.0))
+    with pytest.raises(IngestError):
+        ingest.ocr_pdf(blank_pdf(tmp_path / "s.pdf"))
+    assert timeouts == [10.0]
