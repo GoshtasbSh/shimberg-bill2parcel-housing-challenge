@@ -44,9 +44,9 @@ export function TopBar({ fixture, selectors, crumbs, onMenu }: TopBarProps): Rea
       </div>
       {compact && selectors ? <div data-testid="phone-selectors" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, padding: "0 16px 12px" }}>{selectors}</div> : null}
       {fixture ? (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: compact ? "8px 16px" : "8px 24px", background: "var(--warn-soft)", color: "var(--warn)", fontSize: 13, borderTop: "1px solid var(--line)" }}>
-          <b>Illustrative numbers for design review</b>
-          <span>All values on this page are fixtures, not model output.</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, height: 28, padding: compact ? "0 16px" : "0 24px", background: "var(--surface-2)", color: "var(--text-2)", fontSize: 12, borderTop: "1px solid var(--line)", overflow: "hidden", whiteSpace: "nowrap" }}>
+          <b style={{ fontWeight: 600, color: "var(--text)" }}>Illustrative numbers for design review</b>
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>All values on this page are fixtures, not model output.</span>
         </div>
       ) : null}
     </header>

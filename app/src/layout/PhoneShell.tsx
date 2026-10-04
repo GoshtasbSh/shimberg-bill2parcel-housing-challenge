@@ -4,7 +4,7 @@ type PhoneShellProps = { top: React.ReactNode; map: React.ReactNode; sheet: Reac
 
 export function PhoneShell({ top, map, sheet, nav }: PhoneShellProps): React.JSX.Element {
   return (
-    <div style={{ minHeight: "100vh", background: "var(--bg)", paddingBottom: 64 }}>
+    <div style={{ minHeight: "100vh", background: "var(--bg)", paddingBottom: "calc(96px + env(safe-area-inset-bottom))" }}>
       {top}
       <main>
         <div data-testid="phone-map" style={{ height: "46vh", background: "var(--water)", overflow: "hidden", position: "relative" }}>
