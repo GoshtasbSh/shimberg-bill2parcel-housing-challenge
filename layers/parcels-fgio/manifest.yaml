@@ -1,0 +1,20 @@
+# Layer manifest for parcel polygons from the Florida Geographic Information Office statewide parcels.
+# Session 02 made it; the File Geodatabase is downloaded by hand and read from B2P_FGIO_GDB.
+id: parcels-fgio
+name: FGIO statewide parcel polygons
+source_url: https://geodata.floridagio.gov/datasets/FGIO::florida-statewide-parcels/about
+license: public record (public records disclaimer; the data is owned and maintained by each Florida county property appraiser)
+fetch_command: b2p data fetch parcels-fgio
+join_key: co_no + parcel_id
+fields: [co_no, parcel_id, lot_area_m2, lon, lat, geometry]
+consumer_steps: [map, scope, eligibility, envelope]
+refresh_cadence: yearly, when FGIO publishes a new statewide cadastral File Geodatabase
+status: stale
+coverage: none
+snapshot: null
+known_limits:
+  - Read only from a File Geodatabase downloaded by hand; set B2P_FGIO_GDB to its path and B2P_FGIO_LAYER to the layer name (default CADASTRAL_DOR).
+  - The native projection is EPSG:6439 (NAD83(2011) / Florida GDL Albers, metres); lot_area_m2 is computed in that projection, in square metres.
+  - The centroid lon and lat are reprojected to EPSG:4269 (NAD83 geographic degrees); the polygon geometry stays in the native projection.
+  - The FGIO FeatureServer layer CADASTRAL_DOR held 10,950,718 features, 118,535 of them in Alachua (CO_NO 11), when opened on 2026-10-03.
+  - The license text is a public records disclaimer; the Department does not generate or maintain the data, which each county property appraiser owns and maintains.

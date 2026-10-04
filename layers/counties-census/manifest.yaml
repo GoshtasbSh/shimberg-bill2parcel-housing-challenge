@@ -1,0 +1,18 @@
+# Layer manifest for Florida county boundaries from the Census TIGER/Line 2025 county file.
+# Session 02 made it; status stays stale until b2p data fetch counties-census writes a snapshot.
+id: counties-census
+name: Census county boundaries, TIGER/Line 2025
+source_url: https://www2.census.gov/geo/tiger/TIGER2025/COUNTY/tl_2025_us_county.zip
+license: public domain (US government work)
+fetch_command: b2p data fetch counties-census
+join_key: county_fips
+fields: [county_fips, name, geometry]
+consumer_steps: [map, scope, eligibility]
+refresh_cadence: yearly, when the Census Bureau publishes a new TIGER/Line vintage
+status: stale
+coverage: none
+snapshot: null
+known_limits:
+  - The source zip covers the whole United States (83,989,800 bytes, Last-Modified 2025-09-23 when checked on 2026-10-03); only Florida rows (STATEFP 12) are kept and the zip is deleted after conversion.
+  - Geometry is in EPSG:4269 (NAD83 geographic degrees), so areas need a projected CRS.
+  - The snapshot date is the server Last-Modified date of the zip, not the date of the fetch.

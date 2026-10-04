@@ -1,7 +1,7 @@
 """This module defines the layer manifest, the run manifest and the results models.
 
 A layer manifest says where one data layer comes from and whether it is usable.
-Session 01 made it so each run records its inputs and each result has one shape.
+Session 01 made it; Session 02 added the layer index and the add-layer form models.
 """
 
 import datetime as dt
@@ -19,6 +19,7 @@ CountyFips = Annotated[str, StringConstraints(pattern=r"^12\d{3}$")]
 GitCommit = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{7,40}$")]
 RunId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$")]
 HttpsUrl = Annotated[str, StringConstraints(pattern=r"^https://\S+$")]
+ConsumerStep = Step | Literal["map"]
 
 
 def _check_interval(p10: float, median: float, p90: float) -> None:
@@ -44,7 +45,7 @@ class LayerManifest(BaseModel):
     fetch_command: str | None
     join_key: str
     fields: list[str]
-    consumer_steps: list[Step]
+    consumer_steps: list[ConsumerStep]
     refresh_cadence: str
     status: Literal["connected", "partial", "proposed", "stale"]
     coverage: str
@@ -58,6 +59,47 @@ class LayerManifest(BaseModel):
         if self.status == "proposed" and self.fetch_command is not None:
             raise ValueError("a proposed layer must have fetch_command null")
         return self
+
+
+class IndexEntry(BaseModel):
+    """One entry of layers/index.yaml, so a deleted layer folder shows as missing."""
+
+    model_config = _STRICT
+
+    id: Slug
+    name: str
+    consumer_steps: list[ConsumerStep]
+
+
+class LayerIndex(BaseModel):
+    model_config = _STRICT
+
+    layers: list[IndexEntry]
+
+    @model_validator(mode="after")
+    def _ids_unique(self) -> "LayerIndex":
+        ids = [entry.id for entry in self.layers]
+        dupes = sorted({i for i in ids if ids.count(i) > 1})
+        if dupes:
+            raise ValueError(f"duplicate layer ids in index: {dupes}")
+        return self
+
+
+class LayerForm(BaseModel):
+    """The form b2p data add reads; free_path says how anyone gets the data for free."""
+
+    model_config = _STRICT
+
+    name: str = Field(min_length=1, pattern=r"^[^\r\n]+$")
+    id: Slug
+    source_url: HttpsUrl | None
+    license: str = Field(min_length=1)
+    free_path: str | None = None
+    fetch_command: str | None = None
+    join_key: str
+    fields: list[str]
+    consumer_steps: list[ConsumerStep] = Field(min_length=1)
+    refresh_cadence: str
 
 
 def load_layer(path: Path) -> LayerManifest:

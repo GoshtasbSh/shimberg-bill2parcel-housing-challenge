@@ -4,7 +4,15 @@
 name = "b2p"
 version = "0.0.0"
 requires-python = ">=3.12,<3.13"
-dependencies = ["pydantic>=2.8", "pyyaml>=6"]
+dependencies = [
+    "duckdb>=1.5.6",
+    "pyarrow>=25.0.1",
+    "pydantic>=2.8",
+    "pyogrio>=0.13.0",
+    "pyproj>=3.8.0",
+    "pyyaml>=6",
+    "shapely>=2.1.2",
+]
 
 [project.scripts]
 b2p = "b2p.cli:main"

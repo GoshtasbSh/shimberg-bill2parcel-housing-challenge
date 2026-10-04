@@ -32,14 +32,22 @@
   "properties": {
     "consumer_steps": {
       "items": {
-        "enum": [
-          "scope",
-          "eligibility",
-          "envelope",
-          "pro_forma",
-          "take_up"
-        ],
-        "type": "string"
+        "anyOf": [
+          {
+            "enum": [
+              "scope",
+              "eligibility",
+              "envelope",
+              "pro_forma",
+              "take_up"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "map",
+            "type": "string"
+          }
+        ]
       },
       "title": "Consumer Steps",
       "type": "array"
