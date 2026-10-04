@@ -113,3 +113,22 @@ Appended after independent checks of the Step 0.2 notes; the text above is uncha
 
 - HB 1389 pypdf text: blank bill lines appear as a line holding only the line number, not only on page 1. pypdf 6.10.2 gives three such lines: ` 1 ` padded with spaces on page 1, and ` 52 ` and ` 54 ` on page 3 around `Be It Enacted by the Legislature of the State of Florida:`. A text line can begin with a numeral that belongs to the text, for example `10 feet from finished floor to the top plate. 294 ` on page 12, wrapped lines such as `373.4592(2). 201 ` and `2026, and are intended ... 204 `, catchlines such as ` 125.01055  Affordable housing.` and markers such as ` 2.  `. So only the trailing number on a line is the bill line number; a leading number is never one.
 - Synthetic bills: in the note above, `Line 1` means file line 1, the `SYNTHETIC TEST BILL` header, which has no printed number. Every other line number in that note (lines 1 to 6 title, 8, 10, 11, 12, synthetic-adu.txt lines 14 to 15, synthetic-missing-middle.txt line 16) is the printed bill line number. File line = printed number + 1, because of the header line.
+
+## Session 07 WP2 fix: Florida Senate bill fixtures (2026-10-04)
+
+Appended by the Session 07 WP2 fix builder. Nothing above this line was changed. Each file was downloaded with curl on 2026-10-04 and saved as raw bytes; a WP2 checker had fetched the two SB 1730 files the same day and its copies have the same sha256.
+
+- bills/sb1730-2025-er.pdf is the enrolled version of CS/CS/SB 1730 (2025), fetched from https://www.flsenate.gov/Session/Bill/2025/1730/BillText/er/PDF . Its sha256 is 4d05df896d574c474aa66d74280181f5b64f5db8970baa5aaa2faf198ec9aaa6 and it is 200840 bytes, 26 pages (pypdf).
+- bills/sb1730-2025-er.html is the same enrolled version as HTML, fetched from https://www.flsenate.gov/Session/Bill/2025/1730/BillText/er/HTML . Its sha256 is 4d30afa6ce2ebb37591d9a05bb9220566807c1d95addffc7fbfb98d616c73680 and it is 63175 bytes. It is a byte copy of the page, so the em dashes the page prints are kept.
+- bills/sb962-2026-filed.pdf is the filed version of SB 962 (2026), fetched from https://www.flsenate.gov/Session/Bill/2026/962/BillText/Filed/PDF . Its sha256 is a5967b7ad59244033af3f34913be04bf5a028e1833a1a509c4216a1e38c4d38f and it is 108285 bytes, 5 pages (pypdf). It was chosen over the 117 page SB 104 (2026) filed PDF because it shows the same filed Senate page header in far fewer bytes.
+
+Observed layout (pypdf 6.10.2 text and the html_to_text output, read in a scratch shell):
+
+- Senate PDF text puts the bill line number at the end of each line, like the House PDF, but every line, unit lines and `Section N.` lines included, starts flush with no leading space.
+- Enrolled Senate page header lines: `ENROLLED`, `2025 Legislature CS for CS for SB 1730, 2nd Engrossed`, `20251730er`, `Page N of 26`, the CODING line. In the HTML text the line numbers lead each line and the `2025 Legislature ...` header is kept once at the top.
+- Filed Senate page header lines: `Florida Senate - 2026 SB 962`, `By Senator Bradley` (page 1 only), `6-01401A-26 2026962__`, `Page N of 5`, the CODING line.
+
+Hand counts, read from the files:
+
+- SB 1730 enrolled (PDF and HTML): 5 bill sections. Section 1 amends s. 125.01055 (its instruction ends "are added to that section, to read:"), Section 2 amends s. 166.04151 the same way, Section 3 amends no statute, Section 4 creates s. 420.5098, Section 5 reads "This act shall take effect July 1, 2025." The `(7)(a)` unit of Section 1 starts on bill line 99.
+- SB 962 filed: 3 bill sections and 11 clauses. Section 1 amends paragraph (n) of subsection (7) of s. 125.01055: `(7)(n)` and its subparagraphs `1.` to `4.` (5 clauses; the `(7)` line has no own text). Section 2 does the same for s. 166.04151 (5 clauses). Section 3 reads "This act shall take effect July 1, 2026."
