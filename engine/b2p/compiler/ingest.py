@@ -523,7 +523,7 @@ STATUTE_HEADER = re.compile(
 PAGE_LINE = re.compile(
     r"ENROLLED|CODING:.*|Page \d+ of \d+|[a-z]{2}\d+ -\d+-\w+|F L O R I D A.*"
     r"|.*\d{4} Legislature|\d{4} Legislature (?:CS for )*[HS]B \d+.*"
-    r"|Florida Senate - \d{4} .*|\d{1,3}-\d{5}[A-Z]?-\d{2} \d+_*"
+    r"|Florida Senate - \d{4} .*|\d{1,3}-\d{5}[A-Z]?-\d{2} \d+_*|\d{8}er"
 )
 _SECTION_NUM = re.compile(r"\b\d{1,3}\.\d{2,5}\b")
 _INSTRUCTION = r"Section \d+\.(?!\d)\s+((?:(?!Section \d+\.(?!\d)).){0,600}?)"
@@ -661,7 +661,9 @@ def detect_metadata(text: str, fmt: Format) -> BillMetadata:
     elif number:
         meta.version = ("filed", "c1", "c2")[min(number.group(1).count("CS/"), 2)]
         meta.status = "filed" if meta.version == "filed" else None
-    meta.amended_sections = _sections(flat, "(?:reenacted and )?amended")
+    meta.amended_sections = _sections(
+        flat, "(?:(?:reenacted and )?amended|added to that section)"
+    )
     meta.created_sections = _sections(flat, "created")
     if meta.amended_sections or meta.created_sections:
         meta.applies_to = "state"

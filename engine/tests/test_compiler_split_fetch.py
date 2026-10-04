@@ -197,3 +197,19 @@ def test_a_fetched_page_without_the_requested_statute_header_is_not_cached(
     page = b"<html><body><p>Site maintenance. Please try again later.</p></body></html>"
     fetch_code("166.04151", 2026, cache_dir=tmp_path, handlers=[serve(page)])
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_corrupt_cached_statute_is_fetched_again_and_replaced_when_online(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "166.04151-2026.html").write_bytes(b"<html><p>Maintenance</p></html>")
+    text = fetch_statute("166.04151", 2026, cache_dir=tmp_path, handlers=[serve(PAGE)])
+    assert "(7)(a)1." in text
+    assert (tmp_path / "166.04151-2026.html").read_bytes() == PAGE
+
+
+def test_a_corrupt_cached_statute_offline_raises_fetch_failed(tmp_path: Path) -> None:
+    (tmp_path / "166.04151-2026.html").write_bytes(b"<html><p>Maintenance</p></html>")
+    assert fetch_code("166.04151", 2026, cache_dir=tmp_path, offline=True) == (
+        "fetch_failed"
+    )

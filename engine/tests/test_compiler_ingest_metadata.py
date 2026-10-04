@@ -171,3 +171,18 @@ def test_unknown_metadata_stays_none_instead_of_a_guess() -> None:
 def test_metadata_prefers_a_subsection_sunset_over_a_subparagraph_sunset() -> None:
     text = (STATUTES / "125.01055-2026.txt").read_text(encoding="utf-8")
     assert ingest.detect_metadata(text, "statute").sunset_date == dt.date(2033, 10, 1)
+
+
+def test_an_instruction_ending_added_to_that_section_lists_its_amended_section() -> (
+    None
+):
+    text = (
+        "Section 1. Paragraph (k) of subsection (7) of section 125.01055, Florida "
+        "Statutes, is amended, and subsection (9) is added to that section, to read:"
+    )
+    assert ingest.detect_metadata(text, "bill").amended_sections == ["125.01055"]
+
+
+def test_the_senate_1730_pdf_lists_its_two_amended_sections() -> None:
+    meta = ingest.ingest(BILLS / "sb1730-2025-er.pdf").metadata
+    assert meta.amended_sections == ["125.01055", "166.04151"]
