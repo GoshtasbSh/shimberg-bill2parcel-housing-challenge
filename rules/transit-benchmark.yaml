@@ -2,11 +2,14 @@
 # Session 01 made it; the source is synthetic because it restates the competition handbook, not a bill.
 id: transit-benchmark
 title: "Handbook benchmark 3: transit-oriented density"
-version: "1.0.0"
+version: "1.0.1"
 changelog:
   - version: "1.0.0"
     date: "2026-10-03"
     note: "First version from handbook benchmark 3"
+  - version: "1.0.1"
+    date: "2026-10-04"
+    note: "Add verbatim handbook quotes from https://housingchallenge.turnout.rocks/handbook.html fetched 2026-10-04"
 source:
   kind: synthetic
   bill_number: null
@@ -31,10 +34,10 @@ rules:
       use_codes: []
       zoning_classes: [residential]
     citation:
-      clause: "Competition handbook, Scenarios, Benchmark 3 (transit-oriented density)"
+      clause: "Housing Challenge handbook, Benchmark Policy Scenarios, 3. Transit-Oriented Density"
       line_start: null
       line_end: null
-    evidence_quote: null
+    evidence_quote: "Teams should define major transit stops and justify their transit proximity threshold."
     confidence: 1.0
     status: approved
     reviewer: "session-01 lead"
@@ -51,10 +54,10 @@ rules:
       use_codes: []
       zoning_classes: [residential]
     citation:
-      clause: "Competition handbook, Scenarios, Benchmark 3 (transit-oriented density)"
+      clause: "Housing Challenge handbook, Benchmark Policy Scenarios, 3. Transit-Oriented Density"
       line_start: null
       line_end: null
-    evidence_quote: null
+    evidence_quote: "Teams should define major transit stops and justify their transit proximity threshold."
     confidence: 1.0
     status: approved
     reviewer: "session-01 lead"
@@ -71,10 +74,10 @@ rules:
       use_codes: []
       zoning_classes: [residential]
     citation:
-      clause: "Competition handbook, Scenarios, Benchmark 3 (transit-oriented density)"
+      clause: "Housing Challenge handbook, Benchmark Policy Scenarios, 3. Transit-Oriented Density"
       line_start: null
       line_end: null
-    evidence_quote: null
+    evidence_quote: "Teams should define major transit stops and justify their transit proximity threshold."
     confidence: 1.0
     status: approved
     reviewer: "session-01 lead"

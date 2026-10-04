@@ -2,11 +2,14 @@
 # Session 01 made it; the source is synthetic because it restates the competition handbook, not a bill.
 id: fees-benchmark
 title: "Handbook benchmark 5: per-unit fees halved"
-version: "1.0.0"
+version: "1.0.1"
 changelog:
   - version: "1.0.0"
     date: "2026-10-03"
     note: "First version from handbook benchmark 5"
+  - version: "1.0.1"
+    date: "2026-10-04"
+    note: "Add verbatim handbook quotes from https://housingchallenge.turnout.rocks/handbook.html fetched 2026-10-04"
 source:
   kind: synthetic
   bill_number: null
@@ -29,10 +32,10 @@ rules:
     unit: "USD per unit"
     narrowing: null
     citation:
-      clause: "Competition handbook, Scenarios, Benchmark 5 (fees)"
+      clause: "Housing Challenge handbook, Benchmark Policy Scenarios, 5. Development Fee Reduction"
       line_start: null
       line_end: null
-    evidence_quote: null
+    evidence_quote: "For comparability across submissions, Teams should assume development fees total $50,000 per unit across all major fee categories."
     confidence: 1.0
     status: approved
     reviewer: "session-01 lead"
@@ -47,10 +50,10 @@ rules:
     unit: "ratio"
     narrowing: null
     citation:
-      clause: "Competition handbook, Scenarios, Benchmark 5 (fees)"
+      clause: "Housing Challenge handbook, Benchmark Policy Scenarios, 5. Development Fee Reduction"
       line_start: null
       line_end: null
-    evidence_quote: null
+    evidence_quote: "Model the effect of reducing total development fees (planning, environmental review, building, and impact fees) by 50% across all major fee categories."
     confidence: 1.0
     status: approved
     reviewer: "session-01 lead"

@@ -2,11 +2,14 @@
 # Session 01 made it; the source is synthetic because it restates the competition handbook, not a bill.
 id: adu-benchmark
 title: "Handbook benchmark 1: accessory dwelling units by right"
-version: "1.0.0"
+version: "1.0.1"
 changelog:
   - version: "1.0.0"
     date: "2026-10-03"
     note: "First version from handbook benchmark 1"
+  - version: "1.0.1"
+    date: "2026-10-04"
+    note: "Add verbatim handbook quotes from https://housingchallenge.turnout.rocks/handbook.html fetched 2026-10-04"
 source:
   kind: synthetic
   bill_number: null
@@ -31,10 +34,10 @@ rules:
       use_codes: []
       zoning_classes: [single_family]
     citation:
-      clause: "Competition handbook, Scenarios, Benchmark 1 (ADU)"
+      clause: "Housing Challenge handbook, Benchmark Policy Scenarios, 1. Accessory Dwelling Units (ADUs)"
       line_start: null
       line_end: null
-    evidence_quote: null
+    evidence_quote: "Assume detached and semi-detached ADUs of at least 600 square feet are allowed, and no additional parking is required."
     confidence: 1.0
     status: approved
     reviewer: "session-01 lead"
@@ -49,10 +52,10 @@ rules:
     unit: "sqft"
     narrowing: null
     citation:
-      clause: "Competition handbook, Scenarios, Benchmark 1 (ADU)"
+      clause: "Housing Challenge handbook, Benchmark Policy Scenarios, 1. Accessory Dwelling Units (ADUs)"
       line_start: null
       line_end: null
-    evidence_quote: null
+    evidence_quote: "Assume detached and semi-detached ADUs of at least 600 square feet are allowed, and no additional parking is required."
     confidence: 1.0
     status: approved
     reviewer: "session-01 lead"
@@ -67,10 +70,10 @@ rules:
     unit: "spaces per ADU"
     narrowing: null
     citation:
-      clause: "Competition handbook, Scenarios, Benchmark 1 (ADU)"
+      clause: "Housing Challenge handbook, Benchmark Policy Scenarios, 1. Accessory Dwelling Units (ADUs)"
       line_start: null
       line_end: null
-    evidence_quote: null
+    evidence_quote: "Assume detached and semi-detached ADUs of at least 600 square feet are allowed, and no additional parking is required."
     confidence: 1.0
     status: approved
     reviewer: "session-01 lead"

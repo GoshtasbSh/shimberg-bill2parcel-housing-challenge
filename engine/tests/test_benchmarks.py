@@ -5,6 +5,7 @@ from pathlib import Path
 from b2p.rules import RulesFile, is_runnable, load_rules, unconsumed_fields
 
 RULES_DIR = Path(__file__).resolve().parents[2] / "rules"
+HANDBOOK = Path(__file__).parent / "fixtures" / "handbook-benchmarks.txt"
 NAMES = {
     1: "adu-benchmark",
     2: "missing-middle-benchmark",
@@ -12,12 +13,12 @@ NAMES = {
     4: "parking-benchmark",
     5: "fees-benchmark",
 }
-TITLES = {
-    1: "ADU",
-    2: "missing middle",
-    3: "transit-oriented density",
-    4: "parking",
-    5: "fees",
+HEADINGS = {
+    1: "Accessory Dwelling Units (ADUs)",
+    2: "Missing Middle/Gentle Density",
+    3: "Transit-Oriented Density",
+    4: "Parking Requirement Reduction",
+    5: "Development Fee Reduction",
 }
 
 
@@ -90,8 +91,23 @@ def test_only_transit_rules_are_labeled_assumptions() -> None:
 def test_every_benchmark_rule_cites_the_handbook() -> None:
     for number, name in NAMES.items():
         expected = (
-            f"Competition handbook, Scenarios, Benchmark {number} ({TITLES[number]})"
+            "Housing Challenge handbook, Benchmark Policy Scenarios,"
+            f" {number}. {HEADINGS[number]}"
         )
-        assert [r.citation.clause for r in load(name).rules] == [expected] * len(
-            load(name).rules
-        )
+        rules = load(name).rules
+        assert [r.citation.clause for r in rules] == [expected] * len(rules)
+
+
+def test_every_benchmark_rule_quote_appears_verbatim_in_the_handbook_excerpt() -> None:
+    handbook = HANDBOOK.read_text(encoding="utf-8")
+    for name in NAMES.values():
+        for rule in load(name).rules:
+            assert rule.evidence_quote, f"{name} {rule.id} has no evidence_quote"
+            assert rule.evidence_quote in handbook, f"{name} {rule.id}"
+
+
+def test_benchmarks_are_version_1_0_1_with_changelog() -> None:
+    for name in NAMES.values():
+        rf = load(name)
+        assert rf.version == "1.0.1"
+        assert [entry.version for entry in rf.changelog] == ["1.0.0", "1.0.1"]
