@@ -43,6 +43,11 @@ class Clause(BaseModel):
 
 
 class _Line(NamedTuple):
+    """A bill line and its printed number; can_start says a marker may open a unit.
+
+    glued says the line ends in a word broken by a hyphen.
+    """
+
     number: int
     text: str
     can_start: bool = True
@@ -54,6 +59,8 @@ _Where = tuple[str | None, int | None]
 
 
 class _Open(NamedTuple):
+    """An open ancestor on the stack: its level, its printed token, its clause."""
+
     level: int
     token: str
     clause: Clause | None
@@ -113,13 +120,17 @@ def _marker(line: _Line, stack: list[_Open]) -> tuple[list[tuple[int, str]], str
     """Read the marker run that opens a line, or none for a continuation line.
 
     A run whose first level skips a level below the deepest open one, such as
-    s. under (2), is a wrapped citation, not a new unit.
+    s. under (2), is a wrapped citation, not a new unit. So is a lone letter
+    such as s. followed by a statute number, as in s. 420.0004.
     """
     found = _MARKER.fullmatch(line.text) if line.can_start else None
     if not found or found.group(1) in ("", *_NOT_MARKERS):
         return [], ""
     tokens = _tokens(found.group(1))
     if stack and tokens[0][0] > stack[-1].level + 1:
+        return [], ""
+    lone_letter = len(tokens) == 1 and tokens[0][0] == 3
+    if lone_letter and _SECTION_NUMBER.match(found.group(2)):
         return [], ""
     return tokens, found.group(2)
 
@@ -162,6 +173,8 @@ def _units(
     # Levels rise strictly from the bottom of the stack; each entry is an open ancestor.
     stack: list[_Open] = []
     own: list[_Line] = []
+    # Deliberate: each clause is made empty, then its text and line_end are set
+    # in place as its lines arrive, so the stack can hold it as a parent.
     for line in lines:
         tokens, rest = _marker(line, stack)
         if tokens:
@@ -412,5 +425,8 @@ def fetch_statute(
         raise IngestError("fetch_failed", f"{path.name} is not cached (offline)")
     data = fetch_url(STATUTE_URL.format(year=year, section=section), handlers=handlers)
     text = _statute_text(data, path.name, section)
-    _write_atomic(path, data)
+    try:
+        _write_atomic(path, data)
+    except OSError as exc:
+        raise IngestError("fetch_failed", f"could not cache {path.name}") from exc
     return text

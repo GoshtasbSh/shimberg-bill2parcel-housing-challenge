@@ -100,3 +100,35 @@ def test_split_refuses_a_subsection_that_holds_no_clauses_with_empty() -> None:
     with pytest.raises(IngestError) as err:
         split(bill, subsection="9")
     assert err.value.code == "empty"
+
+
+def test_an_s_citation_wrapped_under_a_subparagraph_joins_it_in_leading_layout() -> (
+    None
+):
+    text = (
+        "    1  Section 1. Section 125.01055, Florida Statutes, is amended to read:\n"
+        "    2         125.01055 Affordable housing.-\n"
+        "    3         (7)(a)1. A thing as defined in\n"
+        "    4         s. 420.0004 applies here, with a height of 10 feet.\n"
+    )
+    assert [(c.id, c.text) for c in split_bill(text)] == [
+        (
+            "Section 1, 125.01055(7)(a)1.",
+            "A thing as defined in s. 420.0004 applies here, with a height of 10 feet.",
+        )
+    ]
+
+
+def test_an_s_citation_wrapped_under_a_subparagraph_joins_it_in_flush_layout() -> None:
+    text = (
+        "Section 1. Section 125.01055, Florida Statutes, is amended to read: 1\n"
+        "125.01055 Affordable housing.- 2\n"
+        "(7)(a)1. A thing as defined in 3\n"
+        "s. 420.0004 applies here, with a height of 10 feet. 4\n"
+    )
+    assert [(c.id, c.text) for c in split_bill(text)] == [
+        (
+            "Section 1, 125.01055(7)(a)1.",
+            "A thing as defined in s. 420.0004 applies here, with a height of 10 feet.",
+        )
+    ]
