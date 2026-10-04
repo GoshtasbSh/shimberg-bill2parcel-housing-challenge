@@ -15,6 +15,7 @@ from pathlib import Path
 from pypdf import PageObject, PdfReader
 from pypdf.generic import RectangleObject
 
+# Imported as a module so a test that patches ingest.read_file covers pdf.py too.
 from b2p.compiler import ingest as _ingest
 from b2p.compiler.ingest import IngestError, check_size
 
