@@ -194,7 +194,9 @@ def test_a_proposal_is_tied_to_the_asked_clause_even_if_the_answer_names_another
 
 
 def test_extract_all_continues_after_one_clause_fails_to_parse_and_reports_it() -> None:
-    other = clause().model_copy(update={"id": "166.04151(7)(c)", "text": "Other."})
+    other = clause().model_copy(
+        update={"id": "166.04151(7)(c)", "text": "Other text with the highest density."}
+    )
 
     def ask(req: ChatRequest) -> dict[str, object]:
         if req.clause_id == "166.04151(7)(b)":

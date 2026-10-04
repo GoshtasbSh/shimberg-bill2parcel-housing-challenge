@@ -5,7 +5,8 @@ Session 07 made it, the extract stage of the bill compiler.
 """
 
 import hashlib
-from typing import Literal
+import math
+from typing import Literal, cast, get_args
 
 from pydantic import BaseModel
 
@@ -167,7 +168,10 @@ def build_request(clause: Clause) -> ChatRequest:
 
 
 _REQUIRED = ("kind", "field", "value", "unit", "evidence_quote", "confidence")
-_KINDS = frozenset({"parameter", "exemption", "principle", "scope", "date"})
+_KINDS = frozenset(get_args(Kind))
+# Design limits: a note is one short sentence and a table name a few words.
+MAX_NOTE_CHARS = 500
+MAX_LOOKUP_CHARS = 100
 
 
 def _optional_text(item: dict[str, object], name: str) -> str | None:
@@ -182,20 +186,34 @@ def _proposal(item: object, clause: Clause) -> tuple[Proposal | None, str | None
     missing = [name for name in _REQUIRED if name not in item]
     if missing:
         return None, f"rule lacks {', '.join(missing)}"
-    if item["kind"] not in _KINDS:
+    if not isinstance(item["kind"], str) or item["kind"] not in _KINDS:
         return None, "rule kind is not one of the five kinds"
     for name in ("field", "unit", "evidence_quote"):
         if not isinstance(item[name], str):
             return None, f"rule {name} is not text"
+    if len(str(item["evidence_quote"])) > len(clause.text):
+        return None, "rule quote is longer than the clause text"
     confidence = item["confidence"]
     if isinstance(confidence, bool) or not isinstance(confidence, int | float):
         return None, "rule confidence is not a number"
+    try:
+        confidence = float(confidence)
+    except OverflowError:
+        confidence = math.inf
+    if not math.isfinite(confidence):
+        return None, "rule confidence is not a finite number"
     threshold = item.get("threshold", False)
     if not isinstance(threshold, bool):
         return None, "rule threshold is not true or false"
     notes = [text] if (text := _optional_text(item, "note")) else []
+    if notes and len(notes[0]) > MAX_NOTE_CHARS:
+        notes[0] = notes[0][:MAX_NOTE_CHARS] + " (note truncated)"
+    lookup_table = _optional_text(item, "lookup_table")
+    if lookup_table is not None and len(lookup_table) > MAX_LOOKUP_CHARS:
+        lookup_table = None
+        notes.append("lookup_table dropped: name too long")
     if not 0 <= confidence <= 1:
-        clamped = min(max(float(confidence), 0.0), 1.0)
+        clamped = min(max(confidence, 0.0), 1.0)
         notes.append(f"confidence {confidence} clamped to {clamped}")
         confidence = clamped
     narrowing = item.get("narrowing")
@@ -207,14 +225,14 @@ def _proposal(item: object, clause: Clause) -> tuple[Proposal | None, str | None
             notes.append("narrowing dropped: not use_codes and zoning_classes lists")
     proposal = Proposal(
         clause_id=clause.id,
-        kind=item["kind"],
+        kind=cast(Kind, item["kind"]),
         field=item["field"],
         value=item["value"],
         unit=item["unit"],
         evidence_quote=item["evidence_quote"],
-        confidence=float(confidence),
+        confidence=confidence,
         threshold=threshold,
-        lookup_table=_optional_text(item, "lookup_table"),
+        lookup_table=lookup_table,
         narrowing=narrowing,
         note="; ".join(notes) or None,
     )
