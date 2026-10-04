@@ -1,0 +1,67 @@
+# This rules file encodes handbook benchmark 2, small multi-unit buildings on single-family lots.
+# Session 01 made it; the source is synthetic because it restates the competition handbook, not a bill.
+id: missing-middle-benchmark
+title: "Handbook benchmark 2: missing middle housing"
+version: "1.0.1"
+changelog:
+  - version: "1.0.0"
+    date: "2026-10-03"
+    note: "First version from handbook benchmark 2"
+  - version: "1.0.1"
+    date: "2026-10-04"
+    note: "Add verbatim handbook quotes from https://housingchallenge.turnout.rocks/handbook.html fetched 2026-10-04"
+source:
+  kind: synthetic
+  bill_number: null
+  session_year: null
+  status: synthetic
+  effective_date: null
+  sunset_date: null
+  text_hash: null
+scope:
+  applies_to: state
+  jurisdictions: ["12"]
+  thresholds: {}
+scenario_type: benchmark
+baseline: local_zoning
+rules:
+  - id: mm-max-units
+    kind: parameter
+    field: mm_max_units
+    value: 6
+    unit: "units per lot"
+    narrowing:
+      use_codes: []
+      zoning_classes: [single_family]
+    citation:
+      clause: "Housing Challenge handbook, Benchmark Policy Scenarios, 2. Missing Middle/Gentle Density"
+      line_start: null
+      line_end: null
+    evidence_quote: "Model the effect of allowing 2–6 dwelling units on parcels currently restricted to single-family use, with building heights up to three stories."
+    confidence: 1.0
+    status: approved
+    reviewer: "session-01 lead"
+    reviewed_at: "2026-10-03T00:00:00Z"
+    lookup_table: null
+    basis: source
+    note: null
+  - id: mm-max-stories
+    kind: parameter
+    field: mm_max_stories
+    value: 3
+    unit: "stories"
+    narrowing:
+      use_codes: []
+      zoning_classes: [single_family]
+    citation:
+      clause: "Housing Challenge handbook, Benchmark Policy Scenarios, 2. Missing Middle/Gentle Density"
+      line_start: null
+      line_end: null
+    evidence_quote: "Model the effect of allowing 2–6 dwelling units on parcels currently restricted to single-family use, with building heights up to three stories."
+    confidence: 1.0
+    status: approved
+    reviewer: "session-01 lead"
+    reviewed_at: "2026-10-03T00:00:00Z"
+    lookup_table: null
+    basis: source
+    note: null

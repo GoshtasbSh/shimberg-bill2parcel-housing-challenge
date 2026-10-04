@@ -1,0 +1,218 @@
+"""This module defines the layer manifest, the run manifest and the results models.
+
+A layer manifest says where one data layer comes from and whether it is usable.
+Session 01 made it so each run records its inputs and each result has one shape.
+"""
+
+import datetime as dt
+from pathlib import Path
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+from b2p.fields import Step
+from b2p.rules import Hex64, Semver, Slug, read_yaml
+
+_STRICT = ConfigDict(extra="forbid", allow_inf_nan=False, frozen=True)
+
+CountyFips = Annotated[str, StringConstraints(pattern=r"^12\d{3}$")]
+GitCommit = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{7,40}$")]
+RunId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$")]
+HttpsUrl = Annotated[str, StringConstraints(pattern=r"^https://\S+$")]
+
+
+def _check_interval(p10: float, median: float, p90: float) -> None:
+    if not p10 <= median <= p90:
+        raise ValueError(f"need p10 <= median <= p90, got {p10}, {median}, {p90}")
+
+
+class Snapshot(BaseModel):
+    model_config = _STRICT
+
+    date: dt.date
+    sha256: Hex64
+    rows: int = Field(ge=0)
+
+
+class LayerManifest(BaseModel):
+    model_config = _STRICT
+
+    id: Slug
+    name: str
+    source_url: HttpsUrl | None
+    license: str
+    fetch_command: str | None
+    join_key: str
+    fields: list[str]
+    consumer_steps: list[Step]
+    refresh_cadence: str
+    status: Literal["connected", "partial", "proposed", "stale"]
+    coverage: str
+    snapshot: Snapshot | None
+    known_limits: list[str]
+
+    @model_validator(mode="after")
+    def _status_fits(self) -> "LayerManifest":
+        if self.status == "connected" and self.snapshot is None:
+            raise ValueError("a connected layer needs a snapshot")
+        if self.status == "proposed" and self.fetch_command is not None:
+            raise ValueError("a proposed layer must have fetch_command null")
+        return self
+
+
+def load_layer(path: Path) -> LayerManifest:
+    """Read and validate one layer manifest; raise YamlError or ValidationError."""
+    return LayerManifest.model_validate(read_yaml(path))
+
+
+def is_active(m: LayerManifest) -> bool:
+    """Return True when the layer may feed a run, that is, it is not proposed."""
+    return m.status != "proposed"
+
+
+class InputRef(BaseModel):
+    model_config = _STRICT
+
+    id: Slug
+    version: Semver
+    hash: Hex64
+
+
+class LayerSnapshotRef(BaseModel):
+    model_config = _STRICT
+
+    id: Slug
+    date: dt.date
+    sha256: Hex64
+
+
+class RunManifest(BaseModel):
+    model_config = _STRICT
+
+    run_id: RunId
+    engine_version: str
+    git_commit: GitCommit
+    rules: InputRef
+    assumptions: InputRef
+    layer_snapshots: list[LayerSnapshotRef]
+    data_snapshot_date: dt.date
+    scenarios: list[str] = Field(min_length=1)
+    geography: str
+    horizon_years: Literal[5, 10]
+    draws: int = Field(gt=0)
+    seed: int = Field(ge=0)
+    outcome_metric: str
+    started_at: dt.datetime
+    duration_s: float = Field(ge=0)
+    status: Literal["unpublished", "published", "archived"]
+
+
+def load_run_manifest(path: Path) -> RunManifest:
+    """Read and validate one run manifest; raise YamlError or ValidationError."""
+    return RunManifest.model_validate(read_yaml(path))
+
+
+def footer_line(m: RunManifest) -> str:
+    """Return the one-line provenance footer printed under every published result."""
+    r, a = m.rules, m.assumptions
+    return (
+        f"engine {m.engine_version} · rules {r.id} {r.version} ({r.hash[:7]}) · "
+        f"assumptions {a.id} {a.version} ({a.hash[:7]}) · "
+        f"data {m.data_snapshot_date.isoformat()} · seed {m.seed} · "
+        f"{m.draws:,} draws · run {m.run_id}"
+    )
+
+
+class CountyResult(BaseModel):
+    model_config = _STRICT
+
+    scenario: str
+    county_fips: CountyFips
+    median: float | None
+    p10: float | None
+    p90: float | None
+    parcels_affected: int = Field(ge=0)
+    newly_feasible: int = Field(ge=0)
+    proxy_zoning: bool
+    no_estimate_reason: str | None
+
+    @model_validator(mode="after")
+    def _numbers_fit_reason(self) -> "CountyResult":
+        numbers = (self.median, self.p10, self.p90)
+        if self.no_estimate_reason is not None:
+            if any(n is not None for n in numbers):
+                raise ValueError("with no_estimate_reason, median, p10, p90 are None")
+            return self
+        if self.median is None or self.p10 is None or self.p90 is None:
+            raise ValueError("without no_estimate_reason, median, p10, p90 are set")
+        _check_interval(self.p10, self.median, self.p90)
+        return self
+
+
+class FunnelStage(BaseModel):
+    model_config = _STRICT
+
+    name: str
+    count: int = Field(ge=0)
+
+
+class YearBand(BaseModel):
+    model_config = _STRICT
+
+    year: int = Field(ge=1)
+    median: float
+    p10: float
+    p90: float
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "YearBand":
+        _check_interval(self.p10, self.median, self.p90)
+        return self
+
+
+class TornadoBar(BaseModel):
+    model_config = _STRICT
+
+    assumption_key: str
+    low: float
+    high: float
+
+
+class StateResult(BaseModel):
+    model_config = _STRICT
+
+    scenario: str
+    median: float
+    p10: float
+    p90: float
+    funnel: list[FunnelStage]
+    buildout: list[YearBand]
+    tornado: list[TornadoBar]
+    top_driver: str | None
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "StateResult":
+        _check_interval(self.p10, self.median, self.p90)
+        return self
+
+
+class ParcelResult(BaseModel):
+    model_config = _STRICT
+
+    parcel_id: str
+    option: Literal[
+        "keep",
+        "adu",
+        "duplex",
+        "triplex_fourplex",
+        "small_apartments",
+        "transit_multifamily",
+    ]
+    allowed_today: bool
+    allowed_under_bill: bool
+    feasible_today: bool
+    feasible_under_bill: bool
+    p_profit: float = Field(ge=0, le=1)
+    breakeven_rent_multiplier: float = Field(gt=0)
+    breakeven_cost_multiplier: float = Field(gt=0)
+    causing_rules: list[str]

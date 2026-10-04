@@ -1,0 +1,250 @@
+{
+  "$defs": {
+    "Assumption": {
+      "additionalProperties": false,
+      "properties": {
+        "distribution": {
+          "default": {
+            "kind": "fixed"
+          },
+          "discriminator": {
+            "mapping": {
+              "fixed": "#/$defs/Fixed",
+              "lognormal_pct": "#/$defs/LognormalPct",
+              "normal_abs": "#/$defs/NormalAbs",
+              "uniform": "#/$defs/Uniform"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Fixed"
+            },
+            {
+              "$ref": "#/$defs/LognormalPct"
+            },
+            {
+              "$ref": "#/$defs/NormalAbs"
+            },
+            {
+              "$ref": "#/$defs/Uniform"
+            }
+          ],
+          "title": "Distribution"
+        },
+        "key": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Key",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "source": {
+          "$ref": "#/$defs/AssumptionSource"
+        },
+        "step": {
+          "enum": [
+            "scope",
+            "eligibility",
+            "envelope",
+            "pro_forma",
+            "take_up"
+          ],
+          "title": "Step",
+          "type": "string"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "key",
+        "value",
+        "unit",
+        "step",
+        "source"
+      ],
+      "title": "Assumption",
+      "type": "object"
+    },
+    "AssumptionSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "layer",
+            "citation",
+            "estimate"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ref"
+        },
+        "verified": {
+          "default": false,
+          "title": "Verified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "AssumptionSource",
+      "type": "object"
+    },
+    "Fixed": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "fixed",
+          "default": "fixed",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "title": "Fixed",
+      "type": "object"
+    },
+    "LognormalPct": {
+      "additionalProperties": false,
+      "description": "Log-space standard deviation, times 100.",
+      "properties": {
+        "kind": {
+          "const": "lognormal_pct",
+          "title": "Kind",
+          "type": "string"
+        },
+        "spread_pct": {
+          "exclusiveMinimum": 0,
+          "title": "Spread Pct",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "spread_pct"
+      ],
+      "title": "LognormalPct",
+      "type": "object"
+    },
+    "NormalAbs": {
+      "additionalProperties": false,
+      "description": "Absolute standard deviation, in the value's own unit.",
+      "properties": {
+        "kind": {
+          "const": "normal_abs",
+          "title": "Kind",
+          "type": "string"
+        },
+        "spread": {
+          "exclusiveMinimum": 0,
+          "title": "Spread",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "spread"
+      ],
+      "title": "NormalAbs",
+      "type": "object"
+    },
+    "Uniform": {
+      "additionalProperties": false,
+      "properties": {
+        "high": {
+          "title": "High",
+          "type": "number"
+        },
+        "kind": {
+          "const": "uniform",
+          "title": "Kind",
+          "type": "string"
+        },
+        "low": {
+          "title": "Low",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "low",
+        "high"
+      ],
+      "title": "Uniform",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "assumptions": {
+      "items": {
+        "$ref": "#/$defs/Assumption"
+      },
+      "minItems": 1,
+      "title": "Assumptions",
+      "type": "array"
+    },
+    "id": {
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "title",
+    "assumptions"
+  ],
+  "title": "AssumptionSet",
+  "type": "object"
+}

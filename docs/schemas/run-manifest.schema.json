@@ -1,0 +1,166 @@
+{
+  "$defs": {
+    "InputRef": {
+      "additionalProperties": false,
+      "properties": {
+        "hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Hash",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^\\d+\\.\\d+\\.\\d+$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "hash"
+      ],
+      "title": "InputRef",
+      "type": "object"
+    },
+    "LayerSnapshotRef": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "date",
+        "sha256"
+      ],
+      "title": "LayerSnapshotRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "assumptions": {
+      "$ref": "#/$defs/InputRef"
+    },
+    "data_snapshot_date": {
+      "format": "date",
+      "title": "Data Snapshot Date",
+      "type": "string"
+    },
+    "draws": {
+      "exclusiveMinimum": 0,
+      "title": "Draws",
+      "type": "integer"
+    },
+    "duration_s": {
+      "minimum": 0,
+      "title": "Duration S",
+      "type": "number"
+    },
+    "engine_version": {
+      "title": "Engine Version",
+      "type": "string"
+    },
+    "geography": {
+      "title": "Geography",
+      "type": "string"
+    },
+    "git_commit": {
+      "pattern": "^[0-9a-f]{7,40}$",
+      "title": "Git Commit",
+      "type": "string"
+    },
+    "horizon_years": {
+      "enum": [
+        5,
+        10
+      ],
+      "title": "Horizon Years",
+      "type": "integer"
+    },
+    "layer_snapshots": {
+      "items": {
+        "$ref": "#/$defs/LayerSnapshotRef"
+      },
+      "title": "Layer Snapshots",
+      "type": "array"
+    },
+    "outcome_metric": {
+      "title": "Outcome Metric",
+      "type": "string"
+    },
+    "rules": {
+      "$ref": "#/$defs/InputRef"
+    },
+    "run_id": {
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "scenarios": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Scenarios",
+      "type": "array"
+    },
+    "seed": {
+      "minimum": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "unpublished",
+        "published",
+        "archived"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "engine_version",
+    "git_commit",
+    "rules",
+    "assumptions",
+    "layer_snapshots",
+    "data_snapshot_date",
+    "scenarios",
+    "geography",
+    "horizon_years",
+    "draws",
+    "seed",
+    "outcome_metric",
+    "started_at",
+    "duration_s",
+    "status"
+  ],
+  "title": "RunManifest",
+  "type": "object"
+}

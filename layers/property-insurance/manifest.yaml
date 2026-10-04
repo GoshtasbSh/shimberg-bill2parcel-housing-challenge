@@ -1,0 +1,16 @@
+# Layer manifest for property insurance cost, a proposed input to the pro forma step.
+# Session 01 made it; no source, license or snapshot is chosen yet, so it is not active.
+id: property-insurance
+name: Property insurance cost
+source_url: null
+license: "not chosen"
+fetch_command: null
+join_key: "parcel_id"
+fields: []
+consumer_steps: [pro_forma]
+refresh_cadence: "not set"
+status: proposed
+coverage: "none"
+snapshot: null
+known_limits:
+  - "No statewide parcel-level insurance source chosen yet."
