@@ -15,7 +15,8 @@ from pathlib import Path
 from pypdf import PageObject, PdfReader
 from pypdf.generic import RectangleObject
 
-from b2p.compiler.ingest import IngestError, check_size, read_file
+from b2p.compiler import ingest as _ingest
+from b2p.compiler.ingest import IngestError, check_size
 
 MAX_PAGES = 400
 # OCR limits are design limits chosen in Session 07, not sourced figures.
@@ -46,7 +47,7 @@ def _pdf_reader(data: bytes, name: str) -> tuple[PdfReader, int]:
 
 def pdf_text(path: Path) -> str:
     """Extract the text layer of a PDF after checking its size and page count."""
-    return _extract(_pdf_reader(read_file(path), path.name)[0], path.name)
+    return _extract(_pdf_reader(_ingest.read_file(path), path.name)[0], path.name)
 
 
 def _forms_size(page: PageObject, allowance: int, start: float) -> int:
@@ -143,7 +144,7 @@ def _ocr_timeout(start: float) -> float:
 
 def ocr_pdf(path: Path) -> str:
     """Read a scanned PDF one page at a time with pdftoppm and tesseract."""
-    reader, pages = _pdf_reader(read_file(path), path.name)
+    reader, pages = _pdf_reader(_ingest.read_file(path), path.name)
     if pages > OCR_MAX_PAGES:
         raise IngestError("too_many_pages", f"OCR reads at most {OCR_MAX_PAGES} pages")
     _check_render_size(reader, path.name)
