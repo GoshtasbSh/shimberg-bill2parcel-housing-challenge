@@ -1,7 +1,7 @@
-"""This module is the b2p command line, with the validate and schemas export commands.
+"""This module is the b2p command line: validate, schemas export and the data commands.
 
 Validate checks one rules file, assumption set, layer manifest or run manifest.
-Session 01 made it so authors can check a file and export the JSON Schemas.
+Session 01 made it; Session 02 added data status, validate, add and remove for layers.
 """
 
 import argparse
@@ -14,6 +14,15 @@ from pydantic import BaseModel, ValidationError
 
 from b2p.assumptions import AssumptionSet, assumptions_hash, missing_core_keys
 from b2p.manifests import LayerManifest, RunManifest
+from b2p.registry import (
+    add_layer,
+    data_dir,
+    error_lines,
+    layers_dir,
+    remove_layer,
+    scan,
+    status_table,
+)
 from b2p.rules import (
     RulesFile,
     YamlError,
@@ -46,15 +55,6 @@ def detect_kind(data: dict[str, object]) -> Kind | None:
     if "join_key" in data:
         return "layer"
     return None
-
-
-def format_errors(err: ValidationError) -> list[str]:
-    """Return one line per error, led by its dotted location when it has one."""
-    lines = []
-    for item in err.errors():
-        loc = ".".join(str(part) for part in item["loc"])
-        lines.append(f"{loc}: {item['msg']}" if loc else item["msg"])
-    return lines
 
 
 def export_schemas(out_dir: Path) -> list[Path]:
@@ -116,11 +116,56 @@ def _validate(path: Path) -> int:
         lines = _report(kind, data)
     except ValidationError as err:
         print(f"INVALID {path}", file=sys.stderr)
-        for line in format_errors(err):
+        for line in error_lines(err):
             print(line, file=sys.stderr)
         return 1
     print("\n".join(lines))
     return 0
+
+
+def _data_validate() -> int:
+    """Print one line per layer and return 1 when any manifest is invalid."""
+    invalid = 0
+    for s in scan():
+        if s.status == "invalid":
+            invalid += 1
+            print(f"INVALID {s.id}: {s.problem}", file=sys.stderr)
+        elif s.status == "missing":
+            print(f"MISSING {s.id}: {s.problem}")
+        else:
+            print(f"OK {s.id} {s.status}")
+    return 1 if invalid else 0
+
+
+def _data_remove(layer_id: str) -> int:
+    deps = remove_layer(layer_id)
+    print(f"removed layers/{deps.layer_id}/ and its index entry")
+    print(f"steps that used it: {', '.join(deps.steps) or 'none'}")
+    print(f"assumption keys that cite it: {', '.join(deps.assumption_keys) or 'none'}")
+    print(f"data in {data_dir() / deps.layer_id} is kept; delete it by hand if unused")
+    return 0
+
+
+def _data(action: str, args: argparse.Namespace) -> int:
+    """Run one b2p data action and turn refusals into exit code 1."""
+    try:
+        if action == "status":
+            print(status_table(scan()))
+            return 0
+        if action == "validate":
+            return _data_validate()
+        if action == "add":
+            state = add_layer(args.form)
+            print(f"added {state.id} as {state.status} in {layers_dir() / state.id}")
+            return 0
+        return _data_remove(args.id)
+    except ValidationError as err:
+        print(f"b2p data {action}: refused", file=sys.stderr)
+        for line in error_lines(err):
+            print(line, file=sys.stderr)
+    except (ValueError, OSError) as exc:
+        print(f"b2p data {action}: {exc}", file=sys.stderr)
+    return 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -133,9 +178,19 @@ def main(argv: list[str] | None = None) -> int:
     schemas_sub = schemas.add_subparsers(dest="action", required=True)
     export = schemas_sub.add_parser("export", help="write the JSON Schemas")
     export.add_argument("dir", type=Path)
+    data = sub.add_parser("data", help="layer registry commands")
+    data_sub = data.add_subparsers(dest="action", required=True)
+    data_sub.add_parser("status", help="list every layer with its status")
+    data_sub.add_parser("validate", help="check every layer manifest")
+    add = data_sub.add_parser("add", help="add a layer from a form")
+    add.add_argument("--from", dest="form", type=Path, required=True)
+    remove = data_sub.add_parser("remove", help="remove a layer folder")
+    remove.add_argument("id")
     args = parser.parse_args(argv)
     if args.command == "validate":
         return _validate(args.file)
+    if args.command == "data":
+        return _data(args.action, args)
     for path in export_schemas(args.dir):
         print(path)
     return 0
