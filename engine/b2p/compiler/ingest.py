@@ -470,6 +470,13 @@ def ingest_url(
     url: str, *, handlers: Sequence[urllib.request.BaseHandler] = ()
 ) -> BillText:
     """Fetch an allowed URL with a timeout and a size cap, then read it by content."""
+    return ingest_bytes(fetch_url(url, handlers=handlers), url)
+
+
+def fetch_url(
+    url: str, *, handlers: Sequence[urllib.request.BaseHandler] = ()
+) -> bytes:
+    """Fetch the raw body of an allowed URL with a timeout and a size cap."""
     check_url(url)
     deadline = _clock() + FETCH_TOTAL_S
     data = bytearray()
@@ -488,7 +495,8 @@ def ingest_url(
         status = getattr(exc, "code", None)
         why = f"HTTP {status}" if status else type(exc).__name__
         raise IngestError("fetch_failed", f"could not fetch {url} ({why})") from exc
-    return ingest_bytes(bytes(data), url)
+    _check_size(len(data), url)
+    return bytes(data)
 
 
 _MONTH = (
