@@ -1,0 +1,728 @@
+# Gold labels for the Live Local statute: subsection (7) of s. 166.04151 (municipalities) and s. 125.01055 (counties), 2026 text.
+# Labeled independently from the statute text before any model output existed; values use registry units where a registry field fits.
+id: livelocal
+source_fixture: statutes/166.04151-2026.txt
+also_source_fixture: statutes/125.01055-2026.txt
+labeler: independent Claude subagent (gold labeler), 2026-10-04, before any model output
+notes: '(1) Scope: only subsection (7) of each section was labeled; subsections (1) to (6), (8), (9) and (10) are outside the Live Local rules file and carry no gold rules. (2) Both sections are labeled separately with the same field names, so a compile of either file can be scored; 166.04151(7)(d)2. story_max_height_ft has no county twin because 125.01055(7)(d)2. does not contain the story definition. (3) Registry fields used: affordability_share, affordability_term_years, max_density_du_per_acre, height_max_stories, approval_by_right, exempt_critical_state_concern, sunset_date. Every other field name is not in registry and was invented here with a stated unit. (4) Percents are stored as ratios (40 percent -> 0.4, 65 percent -> 0.65, 10 percent -> 0.1, 15 percent -> 0.15, 20 percent -> 0.2, 150 percent -> 1.5) to match the registry unit ratio; distances are kept in the statute''s own unit (mi or ft) and not converted to m, so transit_distance_m (registry) was not used. (5) Affordable is defined only by reference to s. 420.0004; recorded as affordability_definition_ref text. No income cap appears in subsection (7), so income_cap_ami_pct is not labeled. (6) Principle rules carry value null (or the multiplier for FAR) plus an extra lookup_table key: livelocal-max-density (given by the lead), livelocal-max-far and livelocal-max-height (names invented here; these tables do not exist yet). lookup_table is an extension to the fixed gold format. (7) Height principle: the floor is the highest currently allowed, or allowed on July 1, 2023, height for a commercial or residential building within 1 mile or three stories, whichever is higher; split into the principle rule, height_lookup_radius_mi 1 mi and height_min_stories 3. (8) livelocal_baseline_reference_date 2023-07-01 is labeled once at (7)(b); the same alternative date repeats in (7)(c), (7)(d)1., (7)(d)2. and (7)(d)3. but is not labeled again there. (9) Exemption kind is used for full carve-outs in (7)(o) and for two partial carve-outs: (7)(e)1. military installation (admin approval only) and (7)(g) the under-20-percent commercial or industrial land share rule (mixed-use only). In 125.01055(7)(g) that rule applies only inside a multicounty independent special district that provides municipal services and cannot levy ad valorem taxes; the field name is shared with 166.04151(7)(g) even though the condition differs. (10) Historic parcels are not exempt: (7)(d)3. lets the local government cap height using a three-fourths mile radius and (7)(e)3. allows architectural design rules, so exempt_historic (registry) is deliberately not labeled. (11) story_max_height_ft 10 in 166.04151(7)(d)2.: the text does not say clearly whether the 10 foot story limit applies only within an area of critical state concern or to every story under (7)(d)2.; labeled as a plain parameter, scope ambiguous. (12) Not labeled (no parcel-level rule or only permissive): (7)(i) general compliance, (7)(j)1. bonuses not precluded, (7)(k) adjacent parcel may be included, (7)(l) court priority, (7)(m) attorney fee cap, the website policy and allowable density definition in (7)(e)1., the major transportation hub definition in (7)(f)3., the public land boundary and party-to-application conditions and the religious institution co-applicant and continued worship conditions in (7)(a)1., the setback and stepback rule in (7)(d)1., the adjacent-to definition in (7)(d)2., and the PUD cross-reference in (7)(n)4. (13) No effective date appears inside subsection (7), so effective_date is not labeled. The note on the 2026-179 retroactivity of paragraph (n) sits outside subsection (7) and is not labeled. (14) source_fixture names the municipal file; also_source_fixture (an extension to the fixed gold format) names the county file; clause ids carry the section number, so rules for each file are told apart by clause. (15) Quotes copy the statute''s curly apostrophes and quotation marks exactly as in the .txt fixture.'
+rules:
+- clause: 166.04151(7)(a)1.
+  kind: scope
+  field: applies_to
+  value: municipality
+  unit: none
+  evidence_quote: A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use
+- clause: 166.04151(7)(a)1.
+  kind: scope
+  field: eligible_zoning_commercial
+  value: true
+  unit: none
+  evidence_quote: A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use
+- clause: 166.04151(7)(a)1.
+  kind: scope
+  field: eligible_zoning_industrial
+  value: true
+  unit: none
+  evidence_quote: A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use
+- clause: 166.04151(7)(a)1.
+  kind: scope
+  field: eligible_zoning_mixed_use
+  value: true
+  unit: none
+  evidence_quote: A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use
+- clause: 166.04151(7)(a)1.
+  kind: scope
+  field: eligible_flexibly_zoned_area
+  value: true
+  unit: none
+  evidence_quote: in portions of any flexibly zoned area such as a planned unit development permitted for commercial, industrial, or mixed use
+- clause: 166.04151(7)(a)1.
+  kind: scope
+  field: eligible_public_owned_land
+  value: true
+  unit: none
+  evidence_quote: on property owned by a county, municipality, or school district
+- clause: 166.04151(7)(a)1.
+  kind: scope
+  field: eligible_religious_institution_land
+  value: true
+  unit: none
+  evidence_quote: on property that is more than 3 acres in size and owned by a religious institution, as defined in s. 170.201(2), which has contained a house of public worship for at least 10 years before the proposed development, regardless of the underlying zoning
+- clause: 166.04151(7)(a)1.
+  kind: parameter
+  field: religious_site_min_acres
+  value: 3
+  unit: acres
+  evidence_quote: on property that is more than 3 acres in size and owned by a religious institution, as defined in s. 170.201(2), which has contained a house of public worship for at least 10 years before the proposed development, regardless of the underlying zoning
+- clause: 166.04151(7)(a)1.
+  kind: parameter
+  field: religious_worship_min_years
+  value: 10
+  unit: years
+  evidence_quote: on property that is more than 3 acres in size and owned by a religious institution, as defined in s. 170.201(2), which has contained a house of public worship for at least 10 years before the proposed development, regardless of the underlying zoning
+- clause: 166.04151(7)(a)1.
+  kind: parameter
+  field: affordability_share
+  value: 0.4
+  unit: ratio
+  evidence_quote: if at least 40 percent of the residential units in a proposed multifamily development are rental units that, for a period of at least 30 years, are affordable as defined in s. 420.0004
+- clause: 166.04151(7)(a)1.
+  kind: parameter
+  field: affordability_term_years
+  value: 30
+  unit: years
+  evidence_quote: if at least 40 percent of the residential units in a proposed multifamily development are rental units that, for a period of at least 30 years, are affordable as defined in s. 420.0004
+- clause: 166.04151(7)(a)1.
+  kind: parameter
+  field: affordable_unit_tenure
+  value: rental
+  unit: none
+  evidence_quote: if at least 40 percent of the residential units in a proposed multifamily development are rental units that, for a period of at least 30 years, are affordable as defined in s. 420.0004
+- clause: 166.04151(7)(a)1.
+  kind: parameter
+  field: affordability_definition_ref
+  value: s. 420.0004
+  unit: none
+  evidence_quote: if at least 40 percent of the residential units in a proposed multifamily development are rental units that, for a period of at least 30 years, are affordable as defined in s. 420.0004
+- clause: 166.04151(7)(a)1.
+  kind: parameter
+  field: zoning_change_not_required
+  value: true
+  unit: none
+  evidence_quote: a municipality may not require a proposed multifamily development to obtain a zoning or land use change, special exception, conditional use approval, variance
+- clause: 166.04151(7)(a)1.
+  kind: parameter
+  field: mixed_use_min_residential_share
+  value: 0.65
+  unit: ratio
+  evidence_quote: For mixed-use residential projects, at least 65 percent of the total square footage must be used for residential purposes.
+- clause: 166.04151(7)(a)1.
+  kind: parameter
+  field: mixed_use_max_required_nonresidential_share
+  value: 0.1
+  unit: ratio
+  evidence_quote: The municipality may not require that more than 10 percent of the total square footage of such mixed-use residential projects be used for nonresidential purposes.
+- clause: 166.04151(7)(a)2.
+  kind: parameter
+  field: assemblage_max_separation_ft
+  value: 15
+  unit: ft
+  evidence_quote: shall not exclude an assemblage of parcels under common ownership or control separated by no more than 15 feet of land and limited to public pedestrian access
+- clause: 166.04151(7)(a)2.
+  kind: date
+  field: assemblage_rule_expiration_date
+  value: '2030-07-01'
+  unit: none
+  evidence_quote: This subparagraph expires July 1, 2030.
+- clause: 166.04151(7)(b)
+  kind: principle
+  field: max_density_du_per_acre
+  value: null
+  unit: du per acre
+  lookup_table: livelocal-max-density
+  evidence_quote: A municipality may not restrict the density of a proposed development authorized under this subsection below the highest currently allowed, or allowed on July 1, 2023, density on any land in the municipality where residential development is allowed under the municipality’s land development regulations.
+- clause: 166.04151(7)(b)
+  kind: date
+  field: livelocal_baseline_reference_date
+  value: '2023-07-01'
+  unit: none
+  evidence_quote: A municipality may not restrict the density of a proposed development authorized under this subsection below the highest currently allowed, or allowed on July 1, 2023, density on any land in the municipality where residential development is allowed under the municipality’s land development regulations.
+- clause: 166.04151(7)(c)
+  kind: principle
+  field: far_floor_multiplier
+  value: 1.5
+  unit: ratio
+  lookup_table: livelocal-max-far
+  evidence_quote: A municipality may not restrict the floor area ratio of a proposed development authorized under this subsection below 150 percent of the highest currently allowed, or allowed on July 1, 2023, floor area ratio on any land in the municipality where development is allowed
+- clause: 166.04151(7)(c)
+  kind: parameter
+  field: far_includes_lot_coverage
+  value: true
+  unit: none
+  evidence_quote: the term “floor area ratio” includes floor lot ratio and lot coverage.
+- clause: 166.04151(7)(d)1.
+  kind: principle
+  field: height_max_stories
+  value: null
+  unit: stories
+  lookup_table: livelocal-max-height
+  evidence_quote: A municipality may not restrict the height of a proposed development authorized under this subsection below the highest currently allowed, or allowed on July 1, 2023, height for a commercial or residential building located in its jurisdiction within 1 mile of the proposed development or three stories, whichever is higher.
+- clause: 166.04151(7)(d)1.
+  kind: parameter
+  field: height_lookup_radius_mi
+  value: 1
+  unit: mi
+  evidence_quote: A municipality may not restrict the height of a proposed development authorized under this subsection below the highest currently allowed, or allowed on July 1, 2023, height for a commercial or residential building located in its jurisdiction within 1 mile of the proposed development or three stories, whichever is higher.
+- clause: 166.04151(7)(d)1.
+  kind: parameter
+  field: height_min_stories
+  value: 3
+  unit: stories
+  evidence_quote: A municipality may not restrict the height of a proposed development authorized under this subsection below the highest currently allowed, or allowed on July 1, 2023, height for a commercial or residential building located in its jurisdiction within 1 mile of the proposed development or three stories, whichever is higher.
+- clause: 166.04151(7)(d)2.
+  kind: parameter
+  field: adjacent_sf_min_contiguous_homes
+  value: 25
+  unit: homes
+  evidence_quote: a parcel zoned for single-family residential use that is within a single-family residential development with at least 25 contiguous single-family homes
+- clause: 166.04151(7)(d)2.
+  kind: parameter
+  field: height_adjacent_sf_tallest_multiplier
+  value: 1.5
+  unit: ratio
+  evidence_quote: may restrict the height of the proposed development to 150 percent of the tallest building on any property adjacent to the proposed development
+- clause: 166.04151(7)(d)2.
+  kind: parameter
+  field: height_adjacent_sf_cap_stories
+  value: 10
+  unit: stories
+  evidence_quote: or three stories, whichever is higher, not to exceed 10 stories
+- clause: 166.04151(7)(d)2.
+  kind: parameter
+  field: story_max_height_ft
+  value: 10
+  unit: ft
+  evidence_quote: A story may not exceed 10 feet in height measured from finished floor to finished floor, including space for mechanical equipment.
+- clause: 166.04151(7)(d)3.
+  kind: parameter
+  field: historic_height_lookup_radius_mi
+  value: 0.75
+  unit: mi
+  evidence_quote: height for a commercial or residential building located in its jurisdiction within three-fourths of a mile of the proposed development or three stories, whichever is higher
+- clause: 166.04151(7)(d)3.
+  kind: date
+  field: historic_district_listed_before_date
+  value: '2000-01-01'
+  unit: none
+  evidence_quote: within a historic district which was listed in the National Register of Historic Places before January 1, 2000
+- clause: 166.04151(7)(e)1.
+  kind: parameter
+  field: approval_by_right
+  value: true
+  unit: none
+  evidence_quote: A proposed development authorized under this subsection must be administratively approved without further action by the governing body of the municipality or any quasi-judicial or administrative board or reviewing body
+- clause: 166.04151(7)(e)1.
+  kind: exemption
+  field: exempt_admin_approval_military_distance_mi
+  value: 0.25
+  unit: mi
+  evidence_quote: A proposed development located within one-quarter mile of a military installation identified in s. 163.3175(2) may not be administratively approved.
+- clause: 166.04151(7)(e)2.
+  kind: parameter
+  field: demolition_approval_by_right
+  value: true
+  unit: none
+  evidence_quote: The municipality must administratively approve the demolition of an existing structure associated with a proposed development under this subsection
+- clause: 166.04151(7)(e)3.
+  kind: parameter
+  field: historic_architectural_design_rules_allowed
+  value: true
+  unit: none
+  evidence_quote: may administratively require the proposed development to comply with local regulations relating to architectural design, such as facade replication, provided it does not affect height, floor area ratio, or density of the proposed development
+- clause: 166.04151(7)(f)1.
+  kind: parameter
+  field: parking_reduction_share
+  value: 0.15
+  unit: ratio
+  evidence_quote: reduce parking requirements for a proposed development authorized under this subsection by 15 percent
+- clause: 166.04151(7)(f)1.a.
+  kind: parameter
+  field: parking_reduction_transit_stop_distance_mi
+  value: 0.25
+  unit: mi
+  evidence_quote: Is located within one-quarter mile of a transit stop, as defined in the municipality’s land development code, and the transit stop is accessible from the development
+- clause: 166.04151(7)(f)1.b.
+  kind: parameter
+  field: parking_reduction_transit_hub_distance_mi
+  value: 0.5
+  unit: mi
+  evidence_quote: Is located within one-half mile of a major transportation hub that is accessible from the proposed development by safe, pedestrian-friendly means
+- clause: 166.04151(7)(f)1.c.
+  kind: parameter
+  field: parking_reduction_available_parking_distance_ft
+  value: 600
+  unit: ft
+  evidence_quote: Has available parking within 600 feet of the proposed development
+- clause: 166.04151(7)(f)2.
+  kind: parameter
+  field: parking_eliminated_tod_mixed_use
+  value: true
+  unit: none
+  evidence_quote: A municipality must eliminate parking requirements for a proposed mixed-use residential development authorized under this subsection within an area recognized by the municipality as a transit-oriented development or area
+- clause: 166.04151(7)(g)
+  kind: exemption
+  field: mixed_use_only_below_commercial_industrial_land_share
+  value: 0.2
+  unit: ratio
+  evidence_quote: A municipality that designates less than 20 percent of the land area within its jurisdiction for commercial or industrial use must authorize a proposed multifamily development as provided in this subsection in areas zoned for commercial or industrial use only if the proposed multifamily development is mixed-use residential.
+- clause: 166.04151(7)(h)
+  kind: parameter
+  field: tod_requires_mixed_use
+  value: true
+  unit: none
+  evidence_quote: which is located within a transit-oriented development or area, as recognized by the municipality, must be mixed-use residential
+- clause: 166.04151(7)(j)2.
+  kind: parameter
+  field: bonus_approval_by_right
+  value: true
+  unit: none
+  evidence_quote: If a proposed development qualifies for such bonus, the bonus must be administratively approved by the municipality
+- clause: 166.04151(7)(n)1.
+  kind: scope
+  field: commercial_use_by_right_zoning_counts
+  value: true
+  unit: none
+  evidence_quote: A parcel zoned to permit such uses by right without the requirement to obtain a variance or waiver is considered commercial use for the purposes of this section, irrespective of the local land development regulation’s listed category or title.
+- clause: 166.04151(7)(n)1.
+  kind: scope
+  field: farms_not_commercial_use
+  value: true
+  unit: none
+  evidence_quote: Farms and farm operations as those terms are defined in s. 823.14(3) and uses associated therewith, including the packaging and sale of products raised on the premises, are not commercial use.
+- clause: 166.04151(7)(n)1.
+  kind: scope
+  field: residential_recreational_not_commercial_use
+  value: true
+  unit: none
+  evidence_quote: Recreational uses, such as golf courses, tennis courts, swimming pools, and clubhouses, within an area designated for residential use are not commercial use, irrespective of how they are operated.
+- clause: 166.04151(7)(n)2.
+  kind: scope
+  field: industrial_use_by_right_zoning_counts
+  value: true
+  unit: none
+  evidence_quote: A parcel zoned to permit such uses by right without the requirement to obtain a variance or waiver is considered industrial use for the purposes of this section, irrespective of the local land development regulation’s listed category or title.
+- clause: 166.04151(7)(n)2.
+  kind: scope
+  field: farms_not_industrial_use
+  value: true
+  unit: none
+  evidence_quote: Farms and farm operations as those terms are defined in s. 823.14(3) and uses associated therewith, including the packaging and sale of products raised on the premises, are not industrial use.
+- clause: 166.04151(7)(n)2.
+  kind: scope
+  field: residential_recreational_not_industrial_use
+  value: true
+  unit: none
+  evidence_quote: Recreational uses, such as golf courses, tennis courts, swimming pools, and clubhouses, within an area designated for residential use are not industrial use, irrespective of how they are operated.
+- clause: 166.04151(7)(n)3.
+  kind: scope
+  field: farms_not_mixed_use
+  value: true
+  unit: none
+  evidence_quote: The term does not include farms or farm operations as defined in s. 823.14(3)
+- clause: 166.04151(7)(n)3.
+  kind: scope
+  field: residential_recreational_not_mixed_use
+  value: true
+  unit: none
+  evidence_quote: Recreational uses, such as golf courses, tennis courts, swimming pools, and clubhouses, within an area designated for residential use are not mixed use, irrespective of how they are operated.
+- clause: 166.04151(7)(o)1.
+  kind: exemption
+  field: exempt_airport_impacted_area
+  value: true
+  unit: none
+  evidence_quote: Airport-impacted areas as provided in s. 333.03.
+- clause: 166.04151(7)(o)2.
+  kind: exemption
+  field: exempt_working_waterfront_industrial
+  value: true
+  unit: none
+  evidence_quote: Property defined as recreational and commercial working waterfront in s. 342.201(2)(b) in any area zoned as industrial.
+- clause: 166.04151(7)(o)3.
+  kind: exemption
+  field: exempt_wekiva_study_area
+  value: true
+  unit: none
+  evidence_quote: The Wekiva Study Area, as described in s. 369.316.
+- clause: 166.04151(7)(o)4.
+  kind: exemption
+  field: exempt_everglades_protection_area
+  value: true
+  unit: none
+  evidence_quote: The Everglades Protection Area, as defined in s. 373.4592(2).
+- clause: 166.04151(7)(o)5.
+  kind: exemption
+  field: exempt_open_space_districts
+  value: true
+  unit: none
+  evidence_quote: Areas subject to land development regulations, as defined in s. 163.3164, which are in existence before July 1, 2026, and are intended to retain the open character of land, including, but not limited to, open space districts, open space recreation districts, open use estate districts, open use rural districts, and park and open space districts.
+- clause: 166.04151(7)(o)5.
+  kind: date
+  field: open_space_ldr_in_existence_before_date
+  value: '2026-07-01'
+  unit: none
+  evidence_quote: Areas subject to land development regulations, as defined in s. 163.3164, which are in existence before July 1, 2026, and are intended to retain the open character of land, including, but not limited to, open space districts, open space recreation districts, open use estate districts, open use rural districts, and park and open space districts.
+- clause: 166.04151(7)(o)6.
+  kind: exemption
+  field: exempt_critical_state_concern
+  value: true
+  unit: none
+  evidence_quote: Any area of critical state concern, as designated in ss. 380.055, 380.0551, 380.0552, 380.0553, and 380.0555.
+- clause: 166.04151(7)(o)7.
+  kind: exemption
+  field: exempt_conservation_easement
+  value: true
+  unit: none
+  evidence_quote: Any portion of a property encumbered by a recorded conservation easement, as defined in s. 704.06(1).
+- clause: 166.04151(7)(p)
+  kind: date
+  field: sunset_date
+  value: '2033-10-01'
+  unit: none
+  evidence_quote: This subsection expires October 1, 2033.
+- clause: 125.01055(7)(a)1.
+  kind: scope
+  field: applies_to
+  value: county
+  unit: none
+  evidence_quote: A county must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use
+- clause: 125.01055(7)(a)1.
+  kind: scope
+  field: eligible_zoning_commercial
+  value: true
+  unit: none
+  evidence_quote: A county must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use
+- clause: 125.01055(7)(a)1.
+  kind: scope
+  field: eligible_zoning_industrial
+  value: true
+  unit: none
+  evidence_quote: A county must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use
+- clause: 125.01055(7)(a)1.
+  kind: scope
+  field: eligible_zoning_mixed_use
+  value: true
+  unit: none
+  evidence_quote: A county must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use
+- clause: 125.01055(7)(a)1.
+  kind: scope
+  field: eligible_flexibly_zoned_area
+  value: true
+  unit: none
+  evidence_quote: in portions of any flexibly zoned area such as a planned unit development permitted for commercial, industrial, or mixed use
+- clause: 125.01055(7)(a)1.
+  kind: scope
+  field: eligible_public_owned_land
+  value: true
+  unit: none
+  evidence_quote: on property owned by a county, municipality, or school district
+- clause: 125.01055(7)(a)1.
+  kind: scope
+  field: eligible_religious_institution_land
+  value: true
+  unit: none
+  evidence_quote: on property that is more than 3 acres in size and owned by a religious institution, as defined in s. 170.201(2), which has contained a house of public worship for at least 10 years before the proposed development, regardless of the underlying zoning
+- clause: 125.01055(7)(a)1.
+  kind: parameter
+  field: religious_site_min_acres
+  value: 3
+  unit: acres
+  evidence_quote: on property that is more than 3 acres in size and owned by a religious institution, as defined in s. 170.201(2), which has contained a house of public worship for at least 10 years before the proposed development, regardless of the underlying zoning
+- clause: 125.01055(7)(a)1.
+  kind: parameter
+  field: religious_worship_min_years
+  value: 10
+  unit: years
+  evidence_quote: on property that is more than 3 acres in size and owned by a religious institution, as defined in s. 170.201(2), which has contained a house of public worship for at least 10 years before the proposed development, regardless of the underlying zoning
+- clause: 125.01055(7)(a)1.
+  kind: parameter
+  field: affordability_share
+  value: 0.4
+  unit: ratio
+  evidence_quote: if at least 40 percent of the residential units in a proposed multifamily development are rental units that, for a period of at least 30 years, are affordable as defined in s. 420.0004
+- clause: 125.01055(7)(a)1.
+  kind: parameter
+  field: affordability_term_years
+  value: 30
+  unit: years
+  evidence_quote: if at least 40 percent of the residential units in a proposed multifamily development are rental units that, for a period of at least 30 years, are affordable as defined in s. 420.0004
+- clause: 125.01055(7)(a)1.
+  kind: parameter
+  field: affordable_unit_tenure
+  value: rental
+  unit: none
+  evidence_quote: if at least 40 percent of the residential units in a proposed multifamily development are rental units that, for a period of at least 30 years, are affordable as defined in s. 420.0004
+- clause: 125.01055(7)(a)1.
+  kind: parameter
+  field: affordability_definition_ref
+  value: s. 420.0004
+  unit: none
+  evidence_quote: if at least 40 percent of the residential units in a proposed multifamily development are rental units that, for a period of at least 30 years, are affordable as defined in s. 420.0004
+- clause: 125.01055(7)(a)1.
+  kind: parameter
+  field: zoning_change_not_required
+  value: true
+  unit: none
+  evidence_quote: a county may not require a proposed multifamily development to obtain a zoning or land use change, special exception, conditional use approval, variance
+- clause: 125.01055(7)(a)1.
+  kind: parameter
+  field: mixed_use_min_residential_share
+  value: 0.65
+  unit: ratio
+  evidence_quote: For mixed-use residential projects, at least 65 percent of the total square footage must be used for residential purposes.
+- clause: 125.01055(7)(a)1.
+  kind: parameter
+  field: mixed_use_max_required_nonresidential_share
+  value: 0.1
+  unit: ratio
+  evidence_quote: The county may not require that more than 10 percent of the total square footage of such mixed-use residential projects be used for nonresidential purposes.
+- clause: 125.01055(7)(a)2.
+  kind: parameter
+  field: assemblage_max_separation_ft
+  value: 15
+  unit: ft
+  evidence_quote: shall not exclude an assemblage of parcels under common ownership or control separated by no more than 15 feet of land and limited to public pedestrian access
+- clause: 125.01055(7)(a)2.
+  kind: date
+  field: assemblage_rule_expiration_date
+  value: '2030-07-01'
+  unit: none
+  evidence_quote: This subparagraph expires July 1, 2030.
+- clause: 125.01055(7)(b)
+  kind: principle
+  field: max_density_du_per_acre
+  value: null
+  unit: du per acre
+  lookup_table: livelocal-max-density
+  evidence_quote: A county may not restrict the density of a proposed development authorized under this subsection below the highest currently allowed, or allowed on July 1, 2023, density on any unincorporated land in the county where residential development is allowed under the county’s land development regulations.
+- clause: 125.01055(7)(b)
+  kind: date
+  field: livelocal_baseline_reference_date
+  value: '2023-07-01'
+  unit: none
+  evidence_quote: A county may not restrict the density of a proposed development authorized under this subsection below the highest currently allowed, or allowed on July 1, 2023, density on any unincorporated land in the county where residential development is allowed under the county’s land development regulations.
+- clause: 125.01055(7)(c)
+  kind: principle
+  field: far_floor_multiplier
+  value: 1.5
+  unit: ratio
+  lookup_table: livelocal-max-far
+  evidence_quote: A county may not restrict the floor area ratio of a proposed development authorized under this subsection below 150 percent of the highest currently allowed, or allowed on July 1, 2023, floor area ratio on any unincorporated land in the county where development is allowed
+- clause: 125.01055(7)(c)
+  kind: parameter
+  field: far_includes_lot_coverage
+  value: true
+  unit: none
+  evidence_quote: the term “floor area ratio” includes floor lot ratio and lot coverage.
+- clause: 125.01055(7)(d)1.
+  kind: principle
+  field: height_max_stories
+  value: null
+  unit: stories
+  lookup_table: livelocal-max-height
+  evidence_quote: A county may not restrict the height of a proposed development authorized under this subsection below the highest currently allowed, or allowed on July 1, 2023, height for a commercial or residential building located in its jurisdiction within 1 mile of the proposed development or three stories, whichever is higher.
+- clause: 125.01055(7)(d)1.
+  kind: parameter
+  field: height_lookup_radius_mi
+  value: 1
+  unit: mi
+  evidence_quote: A county may not restrict the height of a proposed development authorized under this subsection below the highest currently allowed, or allowed on July 1, 2023, height for a commercial or residential building located in its jurisdiction within 1 mile of the proposed development or three stories, whichever is higher.
+- clause: 125.01055(7)(d)1.
+  kind: parameter
+  field: height_min_stories
+  value: 3
+  unit: stories
+  evidence_quote: A county may not restrict the height of a proposed development authorized under this subsection below the highest currently allowed, or allowed on July 1, 2023, height for a commercial or residential building located in its jurisdiction within 1 mile of the proposed development or three stories, whichever is higher.
+- clause: 125.01055(7)(d)2.
+  kind: parameter
+  field: adjacent_sf_min_contiguous_homes
+  value: 25
+  unit: homes
+  evidence_quote: a parcel zoned for single-family residential use which is within a single-family residential development with at least 25 contiguous single-family homes
+- clause: 125.01055(7)(d)2.
+  kind: parameter
+  field: height_adjacent_sf_tallest_multiplier
+  value: 1.5
+  unit: ratio
+  evidence_quote: may restrict the height of the proposed development to 150 percent of the tallest building on any property adjacent to the proposed development
+- clause: 125.01055(7)(d)2.
+  kind: parameter
+  field: height_adjacent_sf_cap_stories
+  value: 10
+  unit: stories
+  evidence_quote: or three stories, whichever is higher, not to exceed 10 stories
+- clause: 125.01055(7)(d)3.
+  kind: parameter
+  field: historic_height_lookup_radius_mi
+  value: 0.75
+  unit: mi
+  evidence_quote: height for a commercial or residential building located in its jurisdiction within three-fourths of a mile of the proposed development or three stories, whichever is higher
+- clause: 125.01055(7)(d)3.
+  kind: date
+  field: historic_district_listed_before_date
+  value: '2000-01-01'
+  unit: none
+  evidence_quote: within a historic district which was listed in the National Register of Historic Places before January 1, 2000
+- clause: 125.01055(7)(e)1.
+  kind: parameter
+  field: approval_by_right
+  value: true
+  unit: none
+  evidence_quote: A proposed development authorized under this subsection must be administratively approved without further action by the board of county commissioners or any quasi-judicial or administrative board or reviewing body
+- clause: 125.01055(7)(e)1.
+  kind: exemption
+  field: exempt_admin_approval_military_distance_mi
+  value: 0.25
+  unit: mi
+  evidence_quote: A proposed development located within one-quarter mile of a military installation identified in s. 163.3175(2) may not be administratively approved.
+- clause: 125.01055(7)(e)2.
+  kind: parameter
+  field: demolition_approval_by_right
+  value: true
+  unit: none
+  evidence_quote: The county must administratively approve the demolition of an existing structure associated with a proposed development under this subsection
+- clause: 125.01055(7)(e)3.
+  kind: parameter
+  field: historic_architectural_design_rules_allowed
+  value: true
+  unit: none
+  evidence_quote: may administratively require the proposed development to comply with local regulations relating to architectural design, such as facade replication, provided it does not affect height, floor area ratio, or density of the proposed development
+- clause: 125.01055(7)(f)1.
+  kind: parameter
+  field: parking_reduction_share
+  value: 0.15
+  unit: ratio
+  evidence_quote: reduce parking requirements by 15 percent for a proposed development authorized under this subsection
+- clause: 125.01055(7)(f)1.a.
+  kind: parameter
+  field: parking_reduction_transit_stop_distance_mi
+  value: 0.25
+  unit: mi
+  evidence_quote: Is located within one-quarter mile of a transit stop, as defined in the county’s land development code, and the transit stop is accessible from the development
+- clause: 125.01055(7)(f)1.b.
+  kind: parameter
+  field: parking_reduction_transit_hub_distance_mi
+  value: 0.5
+  unit: mi
+  evidence_quote: Is located within one-half mile of a major transportation hub that is accessible from the proposed development by safe, pedestrian-friendly means
+- clause: 125.01055(7)(f)1.c.
+  kind: parameter
+  field: parking_reduction_available_parking_distance_ft
+  value: 600
+  unit: ft
+  evidence_quote: Has available parking within 600 feet of the proposed development
+- clause: 125.01055(7)(f)2.
+  kind: parameter
+  field: parking_eliminated_tod_mixed_use
+  value: true
+  unit: none
+  evidence_quote: A county must eliminate parking requirements for a proposed mixed-use residential development authorized under this subsection within an area recognized by the county as a transit-oriented development or area
+- clause: 125.01055(7)(g)
+  kind: exemption
+  field: mixed_use_only_below_commercial_industrial_land_share
+  value: 0.2
+  unit: ratio
+  evidence_quote: less than 20 percent of the land area within such district is designated for commercial or industrial use, a county must authorize, as provided in this subsection, such development only if the development is mixed-use residential.
+- clause: 125.01055(7)(h)
+  kind: parameter
+  field: tod_requires_mixed_use
+  value: true
+  unit: none
+  evidence_quote: which is located within a transit-oriented development or area, as recognized by the county, must be mixed-use residential
+- clause: 125.01055(7)(j)2.
+  kind: parameter
+  field: bonus_approval_by_right
+  value: true
+  unit: none
+  evidence_quote: If a proposed development qualifies for such bonus, the bonus must be administratively approved by the county
+- clause: 125.01055(7)(n)1.
+  kind: scope
+  field: commercial_use_by_right_zoning_counts
+  value: true
+  unit: none
+  evidence_quote: A parcel zoned to permit such uses by right without the requirement to obtain a variance or waiver is considered commercial use for the purposes of this section, irrespective of the local land development regulation’s listed category or title.
+- clause: 125.01055(7)(n)1.
+  kind: scope
+  field: farms_not_commercial_use
+  value: true
+  unit: none
+  evidence_quote: Farms and farm operations as those terms are defined in s. 823.14(3) and uses associated therewith, including the packaging and sale of products raised on the premises, are not commercial use.
+- clause: 125.01055(7)(n)1.
+  kind: scope
+  field: residential_recreational_not_commercial_use
+  value: true
+  unit: none
+  evidence_quote: Recreational uses, such as golf courses, tennis courts, swimming pools, and clubhouses, within an area designated for residential use are not commercial use, irrespective of how they are operated.
+- clause: 125.01055(7)(n)2.
+  kind: scope
+  field: industrial_use_by_right_zoning_counts
+  value: true
+  unit: none
+  evidence_quote: A parcel zoned to permit such uses by right without the requirement to obtain a variance or waiver is considered industrial use for the purposes of this section, irrespective of the local land development regulation’s listed category or title.
+- clause: 125.01055(7)(n)2.
+  kind: scope
+  field: farms_not_industrial_use
+  value: true
+  unit: none
+  evidence_quote: Farms and farm operations as those terms are defined in s. 823.14(3) and uses associated therewith, including the packaging and sale of products raised on the premises, are not industrial use.
+- clause: 125.01055(7)(n)2.
+  kind: scope
+  field: residential_recreational_not_industrial_use
+  value: true
+  unit: none
+  evidence_quote: Recreational uses, such as golf courses, tennis courts, swimming pools, and clubhouses, within an area designated for residential use are not industrial use, irrespective of how they are operated.
+- clause: 125.01055(7)(n)3.
+  kind: scope
+  field: farms_not_mixed_use
+  value: true
+  unit: none
+  evidence_quote: The term does not include farms or farm operations as defined in s. 823.14(3)
+- clause: 125.01055(7)(n)3.
+  kind: scope
+  field: residential_recreational_not_mixed_use
+  value: true
+  unit: none
+  evidence_quote: Recreational uses, such as golf courses, tennis courts, swimming pools, and clubhouses, within an area designated for residential use are not mixed use, irrespective of how they are operated.
+- clause: 125.01055(7)(o)1.
+  kind: exemption
+  field: exempt_airport_impacted_area
+  value: true
+  unit: none
+  evidence_quote: Airport-impacted areas as provided in s. 333.03.
+- clause: 125.01055(7)(o)2.
+  kind: exemption
+  field: exempt_working_waterfront_industrial
+  value: true
+  unit: none
+  evidence_quote: Property defined as recreational and commercial working waterfront in s. 342.201(2)(b) in any area zoned as industrial.
+- clause: 125.01055(7)(o)3.
+  kind: exemption
+  field: exempt_wekiva_study_area
+  value: true
+  unit: none
+  evidence_quote: The Wekiva Study Area, as described in s. 369.316.
+- clause: 125.01055(7)(o)4.
+  kind: exemption
+  field: exempt_everglades_protection_area
+  value: true
+  unit: none
+  evidence_quote: The Everglades Protection Area, as defined in s. 373.4592(2).
+- clause: 125.01055(7)(o)5.
+  kind: exemption
+  field: exempt_open_space_districts
+  value: true
+  unit: none
+  evidence_quote: Areas subject to land development regulations, as defined in s. 163.3164, which are in existence before July 1, 2026, and are intended to retain the open character of land, including, but not limited to, open space districts, open space recreation districts, open use estate districts, open use rural districts, and park and open space districts.
+- clause: 125.01055(7)(o)5.
+  kind: date
+  field: open_space_ldr_in_existence_before_date
+  value: '2026-07-01'
+  unit: none
+  evidence_quote: Areas subject to land development regulations, as defined in s. 163.3164, which are in existence before July 1, 2026, and are intended to retain the open character of land, including, but not limited to, open space districts, open space recreation districts, open use estate districts, open use rural districts, and park and open space districts.
+- clause: 125.01055(7)(o)6.
+  kind: exemption
+  field: exempt_critical_state_concern
+  value: true
+  unit: none
+  evidence_quote: Any area of critical state concern, as designated in ss. 380.055, 380.0551, 380.0552, 380.0553, and 380.0555.
+- clause: 125.01055(7)(o)7.
+  kind: exemption
+  field: exempt_conservation_easement
+  value: true
+  unit: none
+  evidence_quote: Any portion of a property encumbered by a recorded conservation easement, as defined in s. 704.06(1).
+- clause: 125.01055(7)(p)
+  kind: date
+  field: sunset_date
+  value: '2033-10-01'
+  unit: none
+  evidence_quote: This subsection expires October 1, 2033.

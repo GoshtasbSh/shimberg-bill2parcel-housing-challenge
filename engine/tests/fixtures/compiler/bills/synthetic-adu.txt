@@ -1,0 +1,20 @@
+SYNTHETIC TEST BILL (not a real Florida bill)
+    1                          A bill to be entitled
+    2           An act relating to a synthetic accessory dwelling unit
+    3           benchmark (SYNTHETIC TEST BILL, not a real Florida bill);
+    4           creating s. 163.9901, F.S.; providing a short title;
+    5           requiring local governments to allow accessory dwelling
+    6           units on certain parcels; providing an effective date.
+    7
+    8  Be It Enacted by the Legislature of the State of Florida:
+    9
+   10         Section 1. Section 163.9901, Florida Statutes, is created to
+   11  read:
+   12         163.9901 Accessory dwelling units; synthetic benchmark.--
+   13         (1) This section may be cited as the "Synthetic Accessory Dwelling Unit Benchmark Act."
+   14         (2) A local government shall allow one accessory dwelling unit by right on each parcel
+   15         with an existing single-family building, subject to the following:
+   16         (a) Assume detached and semi-detached ADUs of at least 600 square feet are allowed, and no additional parking is required.
+   17         (b) This subsection does not exempt an accessory dwelling unit from review for
+   18         compliance with the Florida Building Code.
+   19         Section 2. This act shall take effect upon becoming a law.
