@@ -36,6 +36,8 @@
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 var(--font);-webkit-font-smoothing:antialiased;overflow-x:hidden}
 h1,h2,h3,h4{margin:0;font-weight:600;line-height:1.25}
+h1{font-size:26px}h2{font-size:20px}h3{font-size:16px}h4{font-size:14px}
+.small{font-size:13px}
 p{margin:0}
 a{color:var(--accent-dark)}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -57,6 +59,11 @@ button{cursor:pointer}
 .btn.tertiary{background:none;color:var(--accent-dark);padding:0 8px}
 .btn[disabled],.btn[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
 .iconbtn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text)}
+
+.link{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;background:none;border:0;color:var(--text);font-weight:500;text-decoration:none}
+.link .ic{color:var(--text-2)}
+.link:hover{color:var(--accent-dark)}
+.link.circ .ic{width:36px;height:36px;padding:8px;border-radius:50%;background:var(--surface-2)}
 
 /* selector pills and segmented control */
 .pill{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 14px 0 12px;border:1px solid var(--line);background:var(--surface);border-radius:12px;font-weight:500;color:var(--text);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
@@ -91,6 +98,7 @@ button{cursor:pointer}
 .fixture-banner b{font-weight:600;color:var(--text)}
 @media (max-width:480px){.fixture-banner{padding:0 16px}}
 .legend h4{font-size:13px;margin-bottom:8px}
+.legend h4 span{font-weight:400;color:var(--text-2)}
 .legend .lr{display:flex;align-items:center;gap:10px;font-size:14px;min-height:26px}
 .sw2{width:14px;height:14px;border-radius:3px;flex:none}
 .sw2.none{background:var(--line)}

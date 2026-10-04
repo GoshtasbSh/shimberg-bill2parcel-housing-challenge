@@ -25,11 +25,13 @@ export const CALLOUTS: Callout[] = [
 
 export const LEGEND_CLASSES = [
   { color: "var(--ramp-6)", label: "5,000 or more" },
-  { color: "var(--ramp-5)", label: "1,000 to 5,000" },
-  { color: "var(--ramp-4)", label: "250 to 1,000" },
-  { color: "var(--ramp-3)", label: "50 to 250" },
+  { color: "var(--ramp-5)", label: "1,000 \u2013 5,000" },
+  { color: "var(--ramp-4)", label: "250 \u2013 1,000" },
+  { color: "var(--ramp-3)", label: "50 \u2013 250" },
   { color: "var(--ramp-2)", label: "Fewer than 50" },
 ];
+
+export const PLAIN_SENTENCE = "Letting apartments be built by right on commercial, industrial, and mixed-use land, plus county, school district, and large religious parcels, with 40 percent of units kept affordable for 30 years, could lead to about 31,000 more homes across Florida over 5 years compared with current rules.";
 
 export const TOP_COUNTIES = [
   { fips: "12086", name: "Miami-Dade", color: "var(--ramp-6)", value: 5900 },

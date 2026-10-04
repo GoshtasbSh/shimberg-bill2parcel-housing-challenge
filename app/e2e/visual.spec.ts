@@ -46,6 +46,8 @@ test.describe("compare gallery regions with the baselines", () => {
       await page.evaluate(() => document.fonts.ready);
       const target = page.getByTestId(region.name);
       test.skip((await target.count()) === 0, `${region.name} is not shown at this viewport`);
+      await page.addStyleTag({ content: "[data-testid='sheet']{visibility:hidden}" });
+      // The gallery keeps a collapsed sheet on the phone that the prototype overview does not show; hide it (layout kept) so it never covers a region.
       await expect(target).toHaveScreenshot(`${region.name}.png`, { maxDiffPixelRatio: 0.01, animations: "disabled" });
     });
   }

@@ -34,7 +34,7 @@ export function ListRow({ color, label, value, onSelect }: ListRowProps): React.
 }
 
 export interface LegendProps {
-  title: string;
+  title: React.ReactNode;
   classes: { color: string; label: string }[];
   proxyCount?: number;
   noEstimate?: boolean;

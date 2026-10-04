@@ -19,7 +19,7 @@ export function TopBar({ fixture, selectors, crumbs, onMenu }: TopBarProps): Rea
   const compact = onMenu !== undefined;
   return (
     <header style={{ position: "sticky", top: 0, zIndex: 30, background: "var(--surface)", borderBottom: "1px solid var(--line)", minHeight: compact ? 60 : 64 }}>
-      <div style={{ minHeight: compact ? 60 : 64, display: "flex", alignItems: "center", gap: compact ? 10 : 16, padding: compact ? "0 16px" : "0 24px", flexWrap: compact ? "nowrap" : "wrap" }}>
+      <div style={{ minHeight: compact ? 60 : 64, display: "flex", alignItems: "center", gap: compact ? 10 : 16, padding: compact ? "0 16px" : "0 24px", flexWrap: "wrap" }}>
         <span style={{ display: "flex", alignItems: "center", gap: 10, fontWeight: 600, fontSize: 18, minHeight: 44, color: "var(--text)" }}>
           <span data-testid="brand-dots" style={{ display: "inline-flex", gap: 4 }}>
             {DOT_COLORS.map((c) => (
@@ -41,12 +41,12 @@ export function TopBar({ fixture, selectors, crumbs, onMenu }: TopBarProps): Rea
         ) : (
           <ThemeToggle />
         )}
+        {compact && selectors ? <div data-testid="phone-selectors" style={{ order: 5, width: "100%", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, padding: "0 0 12px" }}>{selectors}</div> : null}
       </div>
-      {compact && selectors ? <div data-testid="phone-selectors" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, padding: "0 16px 12px" }}>{selectors}</div> : null}
       {fixture ? (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, height: 28, padding: compact ? "0 16px" : "0 24px", background: "var(--surface-2)", color: "var(--text-2)", fontSize: 12, borderTop: "1px solid var(--line)", overflow: "hidden", whiteSpace: "nowrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, height: 28, padding: compact ? "0 16px" : "0 24px", background: "var(--surface-2)", color: "var(--text-2)", fontSize: 12, borderTop: "1px solid var(--line)", overflow: "hidden" }}>
           <b style={{ fontWeight: 600, color: "var(--text)" }}>Illustrative numbers for design review</b>
-          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>All values on this page are fixtures, not model output.</span>
+          <span>All values on this page are fixtures, not model output.</span>
         </div>
       ) : null}
     </header>

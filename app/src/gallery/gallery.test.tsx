@@ -1,6 +1,6 @@
 // Unit tests for the gallery page: every kit part is present, both themes show, one primary button per screen, numbers are labeled illustrative.
 // Session 09; the gallery renders on the desktop path in jsdom unless a test fakes a phone viewport.
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Gallery from "./Gallery";
 
@@ -78,5 +78,29 @@ describe("Gallery", () => {
     const withNumbers = container.querySelectorAll("[data-fixture]");
     expect(withNumbers.length).toBeGreaterThanOrEqual(5);
     for (const section of withNumbers) expect(section.textContent ?? "").toMatch(/illustrative/i);
+  });
+  it("phone gallery lets the kit stacking order work without a wrapper z-index", () => {
+    fakePhone();
+    const { container } = render(<Gallery />);
+    const wrapper = container.querySelector("[data-testid='g-topbar']") as HTMLElement;
+    expect(wrapper.style.zIndex).toBe("");
+    expect(wrapper.style.position).toBe("");
+  });
+  it("phone bottom nav More is a button that opens the sheet", () => {
+    fakePhone();
+    const { container } = render(<Gallery />);
+    const more = container.querySelector("[data-testid='g-phone-chrome'] button") as HTMLElement;
+    expect(more.textContent).toBe("More");
+    expect(screen.getByTestId("sheet").getAttribute("data-snap")).toBe("collapsed");
+    fireEvent.click(more);
+    expect(screen.getByTestId("sheet").getAttribute("data-snap")).toBe("half");
+  });
+
+  it("phone top bar keeps the selectors inside its wrapping row so the notice follows them", () => {
+    fakePhone();
+    const { container } = render(<Gallery />);
+    const row = container.querySelector("[data-testid='phone-selectors']")?.parentElement as HTMLElement;
+    expect(row.style.flexWrap).toBe("wrap");
+    expect(row.parentElement?.tagName).toBe("HEADER");
   });
 });
