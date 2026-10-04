@@ -7,7 +7,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = ["b2p", "b2p-api"]
 
 [dependency-groups]
-dev = ["pytest", "ruff", "mypy"]
+dev = ["pytest", "ruff", "mypy", "pytest-cov", "types-PyYAML"]
 
 [tool.uv.sources]
 b2p = { workspace = true }

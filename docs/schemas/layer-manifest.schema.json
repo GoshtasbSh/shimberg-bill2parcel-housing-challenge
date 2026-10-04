@@ -1,0 +1,147 @@
+{
+  "$defs": {
+    "Snapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "rows": {
+          "minimum": 0,
+          "title": "Rows",
+          "type": "integer"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "date",
+        "sha256",
+        "rows"
+      ],
+      "title": "Snapshot",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "consumer_steps": {
+      "items": {
+        "enum": [
+          "scope",
+          "eligibility",
+          "envelope",
+          "pro_forma",
+          "take_up"
+        ],
+        "type": "string"
+      },
+      "title": "Consumer Steps",
+      "type": "array"
+    },
+    "coverage": {
+      "title": "Coverage",
+      "type": "string"
+    },
+    "fetch_command": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Fetch Command"
+    },
+    "fields": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Fields",
+      "type": "array"
+    },
+    "id": {
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "join_key": {
+      "title": "Join Key",
+      "type": "string"
+    },
+    "known_limits": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Known Limits",
+      "type": "array"
+    },
+    "license": {
+      "title": "License",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "refresh_cadence": {
+      "title": "Refresh Cadence",
+      "type": "string"
+    },
+    "snapshot": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Snapshot"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "source_url": {
+      "anyOf": [
+        {
+          "pattern": "^https://\\S+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Url"
+    },
+    "status": {
+      "enum": [
+        "connected",
+        "partial",
+        "proposed",
+        "stale"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "source_url",
+    "license",
+    "fetch_command",
+    "join_key",
+    "fields",
+    "consumer_steps",
+    "refresh_cadence",
+    "status",
+    "coverage",
+    "snapshot",
+    "known_limits"
+  ],
+  "title": "LayerManifest",
+  "type": "object"
+}
