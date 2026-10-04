@@ -33,6 +33,8 @@ ALLOWED_HOSTS = frozenset(
 FETCH_TIMEOUT_S = 30
 FETCH_TOTAL_S = 120
 _CHUNK = 65536
+# A scheme of two or more letters, so a Windows drive letter is not a URL.
+_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]+:")
 _clock = time.monotonic
 
 
@@ -231,10 +233,6 @@ def ingest(
     path = Path(source)
     data = read_file(path)
     return ingest_bytes(data, str(path))
-
-
-# A scheme of two or more letters, so a Windows drive letter is not a URL.
-_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]+:")
 
 
 def check_url(url: str) -> None:

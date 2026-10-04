@@ -186,3 +186,14 @@ def test_a_relative_tool_path_from_which_is_made_absolute(
     monkeypatch.setattr(pdf.subprocess, "run", fake_run)
     ocr_code(boxed_pdf(tmp_path / "scan.pdf", [0, 0, 612, 792]))
     assert Path(calls[0][0]).is_absolute()
+
+
+def test_pdf_text_reads_its_file_through_the_ingest_read_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = boxed_pdf(tmp_path / "one.pdf", [0, 0, 612, 612])
+    reads: list[Path] = []
+    real = ingest.read_file
+    monkeypatch.setattr(ingest, "read_file", lambda p: reads.append(p) or real(p))
+    pdf.pdf_text(path)
+    assert reads == [path]
