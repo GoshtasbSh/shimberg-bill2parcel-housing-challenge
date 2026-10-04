@@ -205,4 +205,51 @@ describe("shells and chrome", () => {
     render(<Breadcrumb items={[{ label: "Projects" }, { label: "HB 1389" }]} />);
     expect(screen.getByRole("link", { name: "Projects" })).toHaveStyle({ minHeight: "44px" });
   });
+
+  it("fixture banner matches the prototype notice geometry and colors", () => {
+    render(<TopBar fixture selectors={null} />);
+    const label = screen.getByText("Illustrative numbers for design review");
+    const note = label.parentElement as HTMLElement;
+    expect(note).toHaveStyle({ height: "28px", padding: "0 24px", background: "var(--surface-2)", color: "var(--text-2)", fontSize: "12px", alignItems: "center" });
+    expect(label.tagName).toBe("B");
+    expect(label).toHaveStyle({ color: "var(--text)", fontWeight: "600" });
+  });
+
+  it("fixture banner uses 16px side padding on the phone top bar", () => {
+    render(<TopBar fixture selectors={null} onMenu={() => {}} />);
+    expect(screen.getByText("Illustrative numbers for design review").parentElement).toHaveStyle({ padding: "0 16px" });
+  });
+
+  it("rail sticks below the bar and notice at 93px when fixture is true", () => {
+    render(<Rail project="HB 1389" scope="State" sections={SECTIONS} active="s1" manifest={MANIFEST} fixture />);
+    const style = screen.getByRole("complementary").getAttribute("style") ?? "";
+    expect(style).toContain("top: 93px");
+    expect(style).toContain("height: calc(100vh - 93px)");
+  });
+
+  it("rail sticks at 64px without the notice when fixture is false", () => {
+    render(railEl());
+    const style = screen.getByRole("complementary").getAttribute("style") ?? "";
+    expect(style).toContain("top: 64px");
+    expect(style).toContain("height: calc(100vh - 64px)");
+  });
+
+  it("sheet handle is a 40 by 4 bar with the prototype margin", () => {
+    mockMedia(() => false);
+    render(<Harness />);
+    expect(screen.getByRole("button", { name: /sheet/i })).toHaveStyle({ width: "40px", height: "4px", margin: "4px auto 12px" });
+  });
+
+  it("sheet is capped at 80vh and pads its body by the safe area", () => {
+    mockMedia(() => false);
+    render(<Harness start="full" />);
+    const sheet = screen.getByTestId("sheet");
+    expect(sheet.style.maxHeight).toBe("80vh");
+    expect(screen.getByText("body").parentElement?.getAttribute("style")).toContain("calc(16px + env(safe-area-inset-bottom))");
+  });
+
+  it("phone shell reserves 96px plus the safe area under the content", () => {
+    const { container } = render(<PhoneShell top={<div>top</div>} map={<div>map</div>} sheet={<div>sheet</div>} nav={<div>nav</div>} />);
+    expect((container.firstElementChild as HTMLElement).getAttribute("style")).toContain("calc(96px + env(safe-area-inset-bottom))");
+  });
 });
