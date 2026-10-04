@@ -1,0 +1,19 @@
+SYNTHETIC TEST BILL (not a real Florida bill)
+    1                          A bill to be entitled
+    2           An act relating to a synthetic accessory dwelling unit
+    3           size standard (SYNTHETIC TEST BILL, not a real Florida
+    4           bill; contains a planted contradiction); creating s.
+    5           163.9906, F.S.; providing a short title; providing a
+    6           minimum floor area; providing an effective date.
+    7
+    8  Be It Enacted by the Legislature of the State of Florida:
+    9
+   10         Section 1. Section 163.9906, Florida Statutes, is created to
+   11  read:
+   12         163.9906 Accessory dwelling unit size; synthetic contradiction test.--
+   13         (1) This section may be cited as the "Synthetic Contradiction Test Act."
+   14         (2) An accessory dwelling unit allowed under this section shall have a minimum floor area of at least 600 square feet.
+   15         (3) A local government shall review an application for an accessory dwelling unit
+   16         within the time provided in its land development regulations.
+   17         (4) Notwithstanding subsection (2), the minimum floor area of an accessory dwelling unit allowed under this section is 750 square feet.
+   18         Section 2. This act shall take effect upon becoming a law.

@@ -1,0 +1,13 @@
+# Gold labels for a synthetic test bill (not a real Florida bill).
+# Values, fields and units mirror the matching benchmark rules file; quotes are verbatim from the bill.
+id: synthetic-parking
+source_fixture: bills/synthetic-parking.txt
+labeler: Claude subagent (prep agent, s07), 2026-10-04; written alongside the synthetic bill from the benchmark rules files
+notes: 'Synthetic bill restating handbook benchmark 4. parking_min_per_unit = 0 is carried by clause (2), which holds the handbook quote followed by a sentence removing any minimum (no numeral in the clause). Distractors carrying no rule: (1) short title, (3) voluntary parking sentence, Section 2 effective date.'
+rules:
+- clause: Section 1, 163.9904(2)
+  kind: parameter
+  field: parking_min_per_unit
+  value: 0
+  unit: spaces per unit
+  evidence_quote: Model the effects of reducing or eliminating minimum parking requirements for new residential development. A local government may not require any minimum number of off-street parking spaces for a new dwelling unit.

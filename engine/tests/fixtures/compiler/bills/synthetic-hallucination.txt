@@ -1,0 +1,19 @@
+SYNTHETIC TEST BILL (not a real Florida bill)
+    1                          A bill to be entitled
+    2           An act relating to a synthetic housing study
+    3           (SYNTHETIC TEST BILL, not a real Florida bill; carries
+    4           no rule, used to test planted hallucinated quotes);
+    5           creating s. 163.9907, F.S.; providing a short title;
+    6           providing legislative findings; providing an effective date.
+    7
+    8  Be It Enacted by the Legislature of the State of Florida:
+    9
+   10         Section 1. Section 163.9907, Florida Statutes, is created to
+   11  read:
+   12         163.9907 Housing study; synthetic hallucination test.--
+   13         (1) This section may be cited as the "Synthetic Housing Study Act."
+   14         (2) The Legislature finds that local governments benefit from
+   15         sharing information about housing needs with residents.
+   16         (3) A local government is encouraged to discuss housing needs at a
+   17         public meeting.
+   18         Section 2. This act shall take effect upon becoming a law.

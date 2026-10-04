@@ -1,0 +1,25 @@
+# Gold labels for a synthetic test bill (not a real Florida bill).
+# Values, fields and units mirror the matching benchmark rules file; quotes are verbatim from the bill.
+id: synthetic-adu
+source_fixture: bills/synthetic-adu.txt
+labeler: Claude subagent (prep agent, s07), 2026-10-04; written alongside the synthetic bill from the benchmark rules files
+notes: 'Synthetic bill restating handbook benchmark 1. All three rules share clause (2)(a), which carries the handbook quote. adu_parking_spaces = 0 comes from ''no additional parking is required'' (no numeral in the quote). Distractors carrying no rule: (1) short title, (2)(b) building code sentence, Section 2 effective date.'
+rules:
+- clause: Section 1, 163.9901(2)(a)
+  kind: parameter
+  field: adu_allowed_by_right
+  value: true
+  unit: none
+  evidence_quote: Assume detached and semi-detached ADUs of at least 600 square feet are allowed, and no additional parking is required.
+- clause: Section 1, 163.9901(2)(a)
+  kind: parameter
+  field: adu_min_size_sqft
+  value: 600
+  unit: sqft
+  evidence_quote: Assume detached and semi-detached ADUs of at least 600 square feet are allowed, and no additional parking is required.
+- clause: Section 1, 163.9901(2)(a)
+  kind: parameter
+  field: adu_parking_spaces
+  value: 0
+  unit: spaces per ADU
+  evidence_quote: Assume detached and semi-detached ADUs of at least 600 square feet are allowed, and no additional parking is required.

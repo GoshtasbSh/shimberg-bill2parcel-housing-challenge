@@ -1,0 +1,19 @@
+# Gold labels for a synthetic test bill (not a real Florida bill).
+# Values, fields and units mirror the matching benchmark rules file; quotes are verbatim from the bill.
+id: synthetic-fees
+source_fixture: bills/synthetic-fees.txt
+labeler: Claude subagent (prep agent, s07), 2026-10-04; written alongside the synthetic bill from the benchmark rules files
+notes: 'Synthetic bill restating handbook benchmark 5. fee_multiplier = 0.5 comes from ''by 50%'' in clause (2); fee_per_unit_usd = 50000 is the handbook reference baseline in clause (3). Distractors carrying no rule: (1) short title, (4) fee schedule publication, Section 2 effective date.'
+rules:
+- clause: Section 1, 163.9905(2)
+  kind: parameter
+  field: fee_multiplier
+  value: 0.5
+  unit: ratio
+  evidence_quote: Model the effect of reducing total development fees (planning, environmental review, building, and impact fees) by 50% across all major fee categories.
+- clause: Section 1, 163.9905(3)
+  kind: parameter
+  field: fee_per_unit_usd
+  value: 50000
+  unit: USD per unit
+  evidence_quote: For comparability across submissions, Teams should assume development fees total $50,000 per unit across all major fee categories.

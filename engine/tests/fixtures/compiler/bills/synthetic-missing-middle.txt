@@ -1,0 +1,19 @@
+SYNTHETIC TEST BILL (not a real Florida bill)
+    1                          A bill to be entitled
+    2           An act relating to synthetic missing middle housing
+    3           (SYNTHETIC TEST BILL, not a real Florida bill); creating
+    4           s. 163.9902, F.S.; providing a short title; requiring
+    5           local governments to allow small multi-unit buildings on
+    6           certain parcels; providing an effective date.
+    7
+    8  Be It Enacted by the Legislature of the State of Florida:
+    9
+   10         Section 1. Section 163.9902, Florida Statutes, is created to
+   11  read:
+   12         163.9902 Missing middle housing; synthetic benchmark.--
+   13         (1) This section may be cited as the "Synthetic Gentle Density Benchmark Act."
+   14         (2) A local government shall apply the following standards to parcels zoned for
+   15         single-family use:
+   16         (a) Model the effect of allowing 2–6 dwelling units on parcels currently restricted to single-family use, with building heights up to three stories.
+   17         (b) The Legislature finds that a range of housing types serves residents of this state.
+   18         Section 2. This act shall take effect upon becoming a law.
