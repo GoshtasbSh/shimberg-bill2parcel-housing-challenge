@@ -1,7 +1,7 @@
 // Unit tests for the chrome: top bar, breadcrumb, rail, manifest footer, sheet, bottom nav and the two shells.
 // Session 09; sizes are checked on inline styles because jsdom does not lay out.
 import { useState } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Breadcrumb, TopBar } from "../kit/TopBar";
 import { ManifestFooter, Rail } from "../kit/Rail";
@@ -234,10 +234,43 @@ describe("shells and chrome", () => {
     expect(style).toContain("height: calc(100vh - 64px)");
   });
 
-  it("sheet handle is a 40 by 4 bar with the prototype margin", () => {
+  it("sheet handle keeps a 44px tap target around the 40 by 4 bar", () => {
     mockMedia(() => false);
     render(<Harness />);
-    expect(screen.getByRole("button", { name: /sheet/i })).toHaveStyle({ width: "40px", height: "4px", margin: "4px auto 12px" });
+    const handle = screen.getByRole("button", { name: /sheet/i });
+    expect(handle).toHaveStyle({ minHeight: "44px", width: "100%" });
+    const bar = handle.firstElementChild as HTMLElement;
+    expect(bar).toHaveStyle({ width: "40px", height: "4px" });
+  });
+
+  it("rail aside and its nav carry different landmark names", () => {
+    render(railEl());
+    const names = [screen.getByRole("complementary"), screen.getByRole("navigation", { name: "Project sections" })].map((e) => e.getAttribute("aria-label"));
+    expect(names[0]).not.toBe(names[1]);
+  });
+
+  it("sheet drops its height transition when reduced motion turns on after render", () => {
+    let listener: (() => void) | null = null;
+    let reduce = false;
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      get matches() { return reduce; },
+      media: q,
+      addEventListener: (_t: string, cb: () => void) => { listener = cb; },
+      removeEventListener: () => {},
+    }));
+    render(<Harness />);
+    expect(screen.getByTestId("sheet").style.transition).toContain("height");
+    reduce = true;
+    act(() => listener?.());
+    expect(screen.getByTestId("sheet").style.transition).toBe("none");
+  });
+
+  it("sheet body is inert while collapsed so clipped controls leave the tab order", () => {
+    mockMedia(() => false);
+    render(<Harness />);
+    expect(screen.getByText("body").parentElement).toHaveAttribute("inert");
+    fireEvent.click(screen.getByRole("button", { name: /sheet/i }));
+    expect(screen.getByText("body").parentElement).not.toHaveAttribute("inert");
   });
 
   it("sheet is capped at 80vh and pads its body by the safe area", () => {
