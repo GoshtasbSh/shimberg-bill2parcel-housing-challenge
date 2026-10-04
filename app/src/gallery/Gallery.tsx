@@ -17,6 +17,7 @@ import { Breadcrumb, TopBar } from "../kit/TopBar";
 import { DesktopShell } from "../layout/DesktopShell";
 import { PhoneShell } from "../layout/PhoneShell";
 import { FloridaMap } from "../map/FloridaMap";
+import { ScaleBar } from "../map/ScaleBar";
 import * as fx from "./fixtures";
 
 const CSS = `.g-wrap{display:flex;flex-direction:column;gap:32px;max-width:1152px}
@@ -32,6 +33,13 @@ const CSS = `.g-wrap{display:flex;flex-direction:column;gap:32px;max-width:1152p
 .g-lg{right:16px;top:16px;width:236px}
 .g-cl{right:16px;bottom:76px;width:236px}
 .g-segf{right:16px;bottom:16px}
+.g-scale{left:344px;bottom:16px}
+.map-scale{display:flex;align-items:flex-end;gap:14px;color:var(--text-2);font-size:12px}
+.map-scale-n{text-align:center;font-weight:600}
+.map-scale-bar{display:flex;flex-direction:column;gap:3px}
+.map-scale-ticks{display:flex;justify-content:space-between;width:200px}
+.map-scale-line{width:200px;height:6px;border:1px solid var(--text-2);border-top:0;position:relative}
+.map-scale-line i{position:absolute;top:0;bottom:0;border-left:1px solid var(--text-2)}
 .g-lg .panel,.g-cl .panel{padding:14px 16px}
 .g-cl h4{font-size:13px;margin-bottom:4px}
 .g-impact .panel{max-height:calc(700px - 32px);overflow:auto}
@@ -52,7 +60,7 @@ const CSS = `.g-wrap{display:flex;flex-direction:column;gap:32px;max-width:1152p
  .g-wrap{gap:24px}
  .g-map{height:auto;box-shadow:none;background:none}
  .g-float{position:static;width:auto;inset:auto}
- .g-segf{display:none}
+ .g-segf,.g-scale{display:none}
  .g-atlas{display:flex;flex-direction:column;gap:16px}
  .g-impact{margin:-20px -16px 0;position:relative;z-index:3}
  .g-impact .panel{border-radius:20px 20px 0 0;padding:12px 20px 20px;max-height:none}
@@ -111,6 +119,7 @@ function Atlas({ phone, selected, onSelect }: { phone: boolean; selected: string
           <Legend title={<>Extra homes by county <span>{"\u00b7 illustrative"}</span></>} classes={fx.LEGEND_CLASSES} noEstimate proxyCount={fx.PROXY.size} />
         </Panel>
       </div>
+      <div className="g-float g-scale"><ScaleBar /></div>
       <div className="g-float g-segf" data-testid="g-view-seg">
         <Segmented options={[{ value: "map", label: "Map" }, { value: "list", label: "List" }]} value={view} onChange={setView} />
       </div>
