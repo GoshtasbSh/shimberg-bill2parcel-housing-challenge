@@ -22,7 +22,7 @@ from pydantic import (
     model_validator,
 )
 
-from b2p.fields import is_known_field
+from b2p.fields import REGISTRY, ValueType, is_known_field
 
 MAX_YAML_BYTES = 1_048_576
 
@@ -167,6 +167,15 @@ class Rule(BaseModel):
     basis: Literal["source", "assumption"] = "source"
     note: str | None = None
 
+    @field_validator("value", mode="before")
+    @classmethod
+    def _dates_are_quoted(cls, value: object) -> object:
+        if isinstance(value, dt.date):
+            raise ValueError(
+                "a date value must be a quoted ISO string, e.g. '2026-07-01'"
+            )
+        return value
+
 
 class ChangelogEntry(BaseModel):
     model_config = _STRICT
@@ -233,6 +242,43 @@ def unconsumed_fields(rf: RulesFile) -> list[str]:
     return sorted({rule.field for rule in rf.rules if not is_known_field(rule.field)})
 
 
+def _fits(value: Scalar, value_type: ValueType) -> bool:
+    """Return True when the value has the Python type the registry asks for."""
+    if value_type == "bool":
+        return isinstance(value, bool)
+    if value_type == "int":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if value_type == "number":
+        return isinstance(value, int | float) and not isinstance(value, bool)
+    if value_type == "date" and isinstance(value, str):
+        try:
+            dt.date.fromisoformat(value)
+        except ValueError:
+            return False
+        return True
+    return value_type == "text" and isinstance(value, str)
+
+
+def _value_problems(rule: Rule) -> list[str]:
+    """Return why a known field's value or unit does not match the registry."""
+    spec = REGISTRY.get(rule.field)
+    if spec is None or rule.status == "rejected":
+        return []
+    problems = []
+    if rule.value is None:
+        problems.append(f"rule {rule.id} has no value for {rule.field}")
+    elif not _fits(rule.value, spec.value_type):
+        problems.append(
+            f"rule {rule.id} value {rule.value!r} is not a {spec.value_type}"
+            f" for {rule.field}"
+        )
+    if rule.unit != spec.unit:
+        problems.append(
+            f"rule {rule.id} unit {rule.unit!r} is not {spec.unit!r} for {rule.field}"
+        )
+    return problems
+
+
 def runnable_problems(rf: RulesFile) -> list[str]:
     """Return one line per reason the rules file cannot run yet."""
     problems = [
@@ -240,6 +286,8 @@ def runnable_problems(rf: RulesFile) -> list[str]:
         for rule in rf.rules
         if rule.status == "pending"
     ]
+    for rule in rf.rules:
+        problems.extend(_value_problems(rule))
     if rf.scenario_type == "hypothetical_mandate" and not rf.translation_table:
         problems.append("hypothetical_mandate needs a non-empty translation_table")
     return problems

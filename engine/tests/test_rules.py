@@ -221,3 +221,78 @@ def test_file_over_one_megabyte_is_refused(tmp_path: Path) -> None:
     path = write_text(tmp_path, "# " + "x" * 2_000_000 + "\nid: big\n")
     with pytest.raises(YamlError, match="1 MB"):
         load_rules(path)
+
+
+def rules_with(tmp_path: Path, field: str, value: object, unit: str) -> Any:
+    data = fixture_data()
+    data["rules"][0].update({"field": field, "value": value, "unit": unit})
+    return load_rules(write_yaml(tmp_path, data))
+
+
+def test_quoted_false_for_a_bool_field_blocks_runnable(tmp_path: Path) -> None:
+    rf = rules_with(tmp_path, "adu_allowed_by_right", "false", "none")
+    assert any("adu-by-right" in p and "bool" in p for p in runnable_problems(rf))
+
+
+def test_text_for_a_number_field_blocks_runnable(tmp_path: Path) -> None:
+    rf = rules_with(tmp_path, "adu_min_size_sqft", "600 sq ft", "sqft")
+    assert any("number" in p for p in runnable_problems(rf))
+
+
+def test_true_for_a_number_field_blocks_runnable(tmp_path: Path) -> None:
+    rf = rules_with(tmp_path, "adu_min_size_sqft", True, "sqft")
+    assert any("number" in p for p in runnable_problems(rf))
+
+
+def test_decimal_for_an_int_field_blocks_runnable(tmp_path: Path) -> None:
+    rf = rules_with(tmp_path, "mm_max_units", 2.5, "units per lot")
+    assert any("int" in p for p in runnable_problems(rf))
+
+
+def test_whole_number_for_a_number_field_is_runnable(tmp_path: Path) -> None:
+    rf = rules_with(tmp_path, "adu_min_size_sqft", 600, "sqft")
+    assert is_runnable(rf)
+
+
+def test_non_iso_text_for_a_date_field_blocks_runnable(tmp_path: Path) -> None:
+    rf = rules_with(tmp_path, "effective_date", "July 1 2026", "none")
+    assert any("date" in p for p in runnable_problems(rf))
+
+
+def test_quoted_iso_date_for_a_date_field_is_runnable(tmp_path: Path) -> None:
+    rf = rules_with(tmp_path, "effective_date", "2026-07-01", "none")
+    assert is_runnable(rf)
+
+
+def test_null_value_for_a_known_field_blocks_runnable(tmp_path: Path) -> None:
+    rf = rules_with(tmp_path, "adu_min_size_sqft", None, "sqft")
+    assert any("no value" in p for p in runnable_problems(rf))
+
+
+def test_unit_other_than_the_registry_unit_blocks_runnable(tmp_path: Path) -> None:
+    rf = rules_with(tmp_path, "adu_min_size_sqft", 600, "ft")
+    assert any("sqft" in p and "ft" in p for p in runnable_problems(rf))
+
+
+def test_rejected_rule_with_a_bad_value_does_not_block_runnable(
+    tmp_path: Path,
+) -> None:
+    data = fixture_data()
+    data["rules"][0].update({"value": "false", "status": "rejected"})
+    rf = load_rules(write_yaml(tmp_path, data))
+    assert is_runnable(rf)
+
+
+def test_unknown_field_value_is_not_type_checked(tmp_path: Path) -> None:
+    rf = rules_with(tmp_path, "garage_color", "red", "none")
+    assert is_runnable(rf)
+
+
+def test_unquoted_yaml_date_value_is_refused_with_a_quote_hint(
+    tmp_path: Path,
+) -> None:
+    text = FIXTURE.read_text(encoding="utf-8").replace(
+        "value: true", "value: 2026-07-01"
+    )
+    with pytest.raises(ValidationError, match="quoted"):
+        load_rules(write_text(tmp_path, text))
