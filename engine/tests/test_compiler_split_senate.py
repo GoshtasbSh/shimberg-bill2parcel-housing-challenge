@@ -113,3 +113,32 @@ def test_an_unknown_numbered_line_before_the_bill_does_not_hide_the_lines_below(
 ):
     text = "Draft copy 4500\nSection 1. Short title. 1\nMore text. 2\n"
     assert [c.text for c in split_bill(text)] == ["Short title. More text."]
+
+
+def section_1_and_2_ids(name: str) -> list[str]:
+    return [c.id for c in bill(name) if c.id.startswith(("Section 1,", "Section 2,"))]
+
+
+def test_the_senate_1730_pdf_misses_only_html_ids_under_a_wholly_struck_unit() -> None:
+    # The old (7)(f)2. is struck whole; a PDF cannot show it, so b. and c. go under it.
+    pdf = set(section_1_and_2_ids("sb1730-2025-er.pdf"))
+    missing = set(section_1_and_2_ids("sb1730-2025-er.html")) - pdf
+    assert missing == {
+        f"Section {n}, {s}(7)(f)1.{u}."
+        for n, s in ((1, "125.01055"), (2, "166.04151"))
+        for u in "bc"
+    }
+
+
+def test_the_senate_1730_pdf_names_the_renumbered_sunset_paragraph_7_p() -> None:
+    clause = by_id("sb1730-2025-er.pdf")["Section 1, 125.01055(7)(p)"]
+    assert clause.text == "This subsection expires October 1, 2033."
+
+
+def test_the_senate_1730_pdf_names_the_renumbered_exemption_list_under_7_o() -> None:
+    clause = by_id("sb1730-2025-er.pdf")["Section 2, 166.04151(7)(o)1."]
+    assert clause.text == "Airport-impacted areas as provided in s. 333.03."
+
+
+def test_the_senate_1730_pdf_warns_that_struck_text_is_undetectable() -> None:
+    assert "struck_text_undetectable" in ingest(BILLS / "sb1730-2025-er.pdf").warnings

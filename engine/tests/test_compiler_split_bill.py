@@ -156,3 +156,46 @@ def test_a_whole_amended_section_without_numbering_is_one_clause() -> None:
 
 def test_split_dispatches_on_bill_format() -> None:
     assert bill("synthetic-adu.txt")[0].id.startswith("Section 1, ")
+
+
+RENUMBERED = (
+    "    1  Section 3. Section 163.9902, Florida Statutes, is amended to read:\n"
+    "    2  163.9902 Synthetic renumbering.--\n"
+    "    3  (1) Intro, for example\n"
+    "    4  e.g. a wrapped line.\n"
+    "    5  (b)(a) New b, old a.\n"
+    "    6  (c)(b) New c, old b.\n"
+    "    7  2.3. New 2, old 3."
+)
+
+
+def test_a_renumbered_marker_run_keeps_the_new_number_and_drops_the_struck_one() -> (
+    None
+):
+    assert [c.id for c in split_bill(RENUMBERED)] == [
+        "Section 3, 163.9902(1)",
+        "Section 3, 163.9902(1)(b)",
+        "Section 3, 163.9902(1)(c)",
+        "Section 3, 163.9902(1)(c)2.",
+    ]
+
+
+def test_a_renumbered_marker_run_leaves_the_struck_number_out_of_the_text() -> None:
+    texts = [c.text for c in split_bill(RENUMBERED)]
+    assert texts[1:] == ["New b, old a.", "New c, old b.", "New 2, old 3."]
+
+
+def test_a_line_starting_with_e_g_continues_its_clause() -> None:
+    assert split_bill(RENUMBERED)[0].text == "Intro, for example e.g. a wrapped line."
+
+
+def test_a_reenacted_section_names_its_clauses_section_n_then_the_statute_path() -> (
+    None
+):
+    text = (
+        "    1  Section 5. Section 420.615, Florida Statutes, is reenacted to\n"
+        "    2  read:\n"
+        "    3  420.615 Affordable housing land donation.--\n"
+        "    4  (2) Words."
+    )
+    assert [c.id for c in split_bill(text)] == ["Section 5, 420.615(2)"]

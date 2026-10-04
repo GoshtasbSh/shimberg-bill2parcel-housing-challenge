@@ -68,7 +68,9 @@ _LEVELS = (
     r"[a-z]\.",
     r"\([IVX]{1,5}\)",
 )
-_MARKER = re.compile("((?:" + ")?(?:".join(_LEVELS) + ")?)(?:\\s+|$)(.*)", re.A)
+# A level may print twice, as in (o)(k) or b.a.: a PDF keeps the struck old number.
+_MARKER = re.compile("((?:" + "){0,2}(?:".join(_LEVELS) + "){0,2})(?:\\s+|$)(.*)", re.A)
+_NOT_MARKERS = ("e.g.", "i.e.")
 _TOKEN = re.compile("|".join(f"({level})" for level in _LEVELS), re.A)
 _STATUTE_END = re.compile(r"(?:\[\d+\]\s*)?(?:History|Note)\.", re.A)
 _FOOTNOTE = re.compile(r"\[\d+\]", re.A)
@@ -79,7 +81,7 @@ _LINE_NUMBER = re.compile(r"\d{1,5}$", re.A)
 _MAX_STEP = 10
 _SECTION = re.compile(r"Section (\d{1,3})\.(?!\d)\s+(.*)", re.A)
 # An instruction ends "to read:" and says what it does, as in "are added to".
-_READ = re.compile(r"\b(?:created|amended|added)\b", re.A)
+_READ = re.compile(r"\b(?:created|amended|added|reenacted)\b", re.A)
 _INSTRUCTION_LINES = 12
 _CATCHLINE = re.compile(r"(\d{1,3}\.\d{2,5})\s", re.A)
 _NAMED = re.compile(r"(\d{1,3}\.\d{2,5}),? Florida Statutes", re.A)
@@ -97,10 +99,14 @@ def clause_id(
 
 
 def _tokens(marker: str) -> list[tuple[int, str]]:
-    """Split a marker run like (7)(a)1. into (level, token) pairs."""
-    return [
+    """Split a marker run like (7)(a)1. into (level, token) pairs.
+
+    Of two tokens at one level the first is the new number; the struck one is dropped.
+    """
+    pairs = [
         (m.lastindex - 1, m.group()) for m in _TOKEN.finditer(marker) if m.lastindex
     ]
+    return [p for k, p in enumerate(pairs) if k == 0 or pairs[k - 1][0] != p[0]]
 
 
 def _marker(line: _Line, stack: list[_Open]) -> tuple[list[tuple[int, str]], str]:
@@ -110,7 +116,7 @@ def _marker(line: _Line, stack: list[_Open]) -> tuple[list[tuple[int, str]], str
     s. under (2), is a wrapped citation, not a new unit.
     """
     found = _MARKER.fullmatch(line.text) if line.can_start else None
-    if not found or not found.group(1):
+    if not found or found.group(1) in ("", *_NOT_MARKERS):
         return [], ""
     tokens = _tokens(found.group(1))
     if stack and tokens[0][0] > stack[-1].level + 1:
@@ -265,6 +271,7 @@ def _named_section(instruction: list[_Line], body: list[_Line]) -> str | None:
 
 
 def _bill_section(number: int, lines: list[_Line]) -> list[Clause]:
+    """Split one bill section into clauses, naming the statute from its instruction."""
     end = _instruction_end(lines)
     if end is None:
         intro, clauses = _units(lines, None, number)
@@ -297,6 +304,7 @@ def split_bill(text: str, warnings: list[str] | None = None) -> list[Clause]:
 
 
 def _subsection_only(clauses: list[Clause], subsection: str | None) -> list[Clause]:
+    """Keep only clauses whose id path starts with section(subsection)."""
     if subsection is None:
         return clauses
     return [
@@ -361,6 +369,20 @@ def _write_atomic(path: Path, data: bytes) -> None:
         raise
 
 
+def _statute_text(data: bytes, name: str, section: str) -> str:
+    """Decode a statute page and check that it holds the section's heading."""
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise IngestError("unreadable", f"{name} is not UTF-8") from exc
+    if HTML_START.match(text):
+        text = html_to_text(text)
+    if not any(h.group(1) == section for h in STATUTE_HEADER.finditer(text)):
+        # A soft error page from the site must never reach the cache.
+        raise IngestError("fetch_failed", f"{name} holds no {section} heading")
+    return text
+
+
 def fetch_statute(
     section: str,
     year: int,
@@ -369,7 +391,10 @@ def fetch_statute(
     handlers: Sequence[urllib.request.BaseHandler] = (),
     offline: bool = False,
 ) -> str:
-    """Return a statute section as plain text, from the cache or from flsenate.gov."""
+    """Return a statute section as plain text, from the cache or from flsenate.gov.
+
+    A cached copy that fails its checks is fetched again and replaced when online.
+    """
     if type(year) is not int or year not in _YEARS:
         raise IngestError("url_not_allowed", f"{year!r} is not a statute year")
     if not isinstance(section, str) or not _SECTION_NUMBER.fullmatch(section):
@@ -377,20 +402,15 @@ def fetch_statute(
     if cache_dir is None:
         cache_dir = Path(os.environ.get("B2P_DATA_DIR", "data")) / "statutes"
     path = cache_dir / f"{section}-{year}.html"
-    cached = path.exists()
-    if not cached and offline:
+    if path.exists():
+        try:
+            return _statute_text(read_file(path), path.name, section)
+        except IngestError:
+            if offline:
+                raise
+    elif offline:
         raise IngestError("fetch_failed", f"{path.name} is not cached (offline)")
-    url = STATUTE_URL.format(year=year, section=section)
-    data = read_file(path) if cached else fetch_url(url, handlers=handlers)
-    try:
-        text = data.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise IngestError("unreadable", f"{path.name} is not UTF-8") from exc
-    if HTML_START.match(text):
-        text = html_to_text(text)
-    if not any(h.group(1) == section for h in STATUTE_HEADER.finditer(text)):
-        # A soft error page from the site must never reach the cache.
-        raise IngestError("fetch_failed", f"{path.name} holds no {section} heading")
-    if not cached:
-        _write_atomic(path, data)
+    data = fetch_url(STATUTE_URL.format(year=year, section=section), handlers=handlers)
+    text = _statute_text(data, path.name, section)
+    _write_atomic(path, data)
     return text
