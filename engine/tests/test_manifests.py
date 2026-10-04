@@ -107,6 +107,16 @@ def test_proposed_layer_with_fetch_command_is_refused() -> None:
         LayerManifest.model_validate(data)
 
 
+def test_layer_manifest_naming_calibration_as_a_consumer_step_validates() -> None:
+    data = connected_layer(consumer_steps=["calibration"])
+    assert LayerManifest.model_validate(data).consumer_steps == ["calibration"]
+
+
+def test_layer_manifest_with_an_unknown_consumer_step_is_refused() -> None:
+    with pytest.raises(ValidationError, match="consumer_steps"):
+        LayerManifest.model_validate(connected_layer(consumer_steps=["guesswork"]))
+
+
 def test_bad_snapshot_hash_is_refused() -> None:
     bad = {"date": "2026-09-01", "sha256": "XYZ", "rows": 3}
     with pytest.raises(ValidationError, match="sha256"):
