@@ -1,0 +1,80 @@
+# This rules file encodes handbook benchmark 1, accessory dwelling units by right on single-family lots.
+# Session 01 made it; the source is synthetic because it restates the competition handbook, not a bill.
+id: adu-benchmark
+title: "Handbook benchmark 1: accessory dwelling units by right"
+version: "1.0.0"
+changelog:
+  - version: "1.0.0"
+    date: "2026-10-03"
+    note: "First version from handbook benchmark 1"
+source:
+  kind: synthetic
+  bill_number: null
+  session_year: null
+  status: synthetic
+  effective_date: null
+  sunset_date: null
+  text_hash: null
+scope:
+  applies_to: state
+  jurisdictions: ["12"]
+  thresholds: {}
+scenario_type: benchmark
+baseline: local_zoning
+rules:
+  - id: adu-allowed-by-right
+    kind: parameter
+    field: adu_allowed_by_right
+    value: true
+    unit: "none"
+    narrowing:
+      use_codes: []
+      zoning_classes: [single_family]
+    citation:
+      clause: "Competition handbook, Scenarios, Benchmark 1 (ADU)"
+      line_start: null
+      line_end: null
+    evidence_quote: null
+    confidence: 1.0
+    status: approved
+    reviewer: "session-01 lead"
+    reviewed_at: "2026-10-03T00:00:00Z"
+    lookup_table: null
+    basis: source
+    note: null
+  - id: adu-min-size
+    kind: parameter
+    field: adu_min_size_sqft
+    value: 600
+    unit: "sqft"
+    narrowing: null
+    citation:
+      clause: "Competition handbook, Scenarios, Benchmark 1 (ADU)"
+      line_start: null
+      line_end: null
+    evidence_quote: null
+    confidence: 1.0
+    status: approved
+    reviewer: "session-01 lead"
+    reviewed_at: "2026-10-03T00:00:00Z"
+    lookup_table: null
+    basis: source
+    note: null
+  - id: adu-parking
+    kind: parameter
+    field: adu_parking_spaces
+    value: 0
+    unit: "spaces per ADU"
+    narrowing: null
+    citation:
+      clause: "Competition handbook, Scenarios, Benchmark 1 (ADU)"
+      line_start: null
+      line_end: null
+    evidence_quote: null
+    confidence: 1.0
+    status: approved
+    reviewer: "session-01 lead"
+    reviewed_at: "2026-10-03T00:00:00Z"
+    lookup_table: null
+    basis: source
+    note: null

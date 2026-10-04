@@ -1,0 +1,84 @@
+# This rules file encodes handbook benchmark 3, more homes on residential parcels near a major transit stop.
+# Session 01 made it; the source is synthetic because it restates the competition handbook, not a bill.
+id: transit-benchmark
+title: "Handbook benchmark 3: transit-oriented density"
+version: "1.0.0"
+changelog:
+  - version: "1.0.0"
+    date: "2026-10-03"
+    note: "First version from handbook benchmark 3"
+source:
+  kind: synthetic
+  bill_number: null
+  session_year: null
+  status: synthetic
+  effective_date: null
+  sunset_date: null
+  text_hash: null
+scope:
+  applies_to: state
+  jurisdictions: ["12"]
+  thresholds: {}
+scenario_type: benchmark
+baseline: local_zoning
+rules:
+  - id: transit-distance
+    kind: parameter
+    field: transit_distance_m
+    value: 800
+    unit: "m"
+    narrowing:
+      use_codes: []
+      zoning_classes: [residential]
+    citation:
+      clause: "Competition handbook, Scenarios, Benchmark 3 (transit-oriented density)"
+      line_start: null
+      line_end: null
+    evidence_quote: null
+    confidence: 1.0
+    status: approved
+    reviewer: "session-01 lead"
+    reviewed_at: "2026-10-03T00:00:00Z"
+    lookup_table: null
+    basis: assumption
+    note: "Team-defined: the handbook leaves stop and distance to the team. Major transit stop is defined by the transit layer in Session 03. Unit and story limits reuse the missing-middle benchmark."
+  - id: transit-max-units
+    kind: parameter
+    field: transit_max_units
+    value: 6
+    unit: "units per lot"
+    narrowing:
+      use_codes: []
+      zoning_classes: [residential]
+    citation:
+      clause: "Competition handbook, Scenarios, Benchmark 3 (transit-oriented density)"
+      line_start: null
+      line_end: null
+    evidence_quote: null
+    confidence: 1.0
+    status: approved
+    reviewer: "session-01 lead"
+    reviewed_at: "2026-10-03T00:00:00Z"
+    lookup_table: null
+    basis: assumption
+    note: "Team-defined: the handbook leaves stop and distance to the team. Major transit stop is defined by the transit layer in Session 03. Unit and story limits reuse the missing-middle benchmark."
+  - id: transit-max-stories
+    kind: parameter
+    field: transit_max_stories
+    value: 3
+    unit: "stories"
+    narrowing:
+      use_codes: []
+      zoning_classes: [residential]
+    citation:
+      clause: "Competition handbook, Scenarios, Benchmark 3 (transit-oriented density)"
+      line_start: null
+      line_end: null
+    evidence_quote: null
+    confidence: 1.0
+    status: approved
+    reviewer: "session-01 lead"
+    reviewed_at: "2026-10-03T00:00:00Z"
+    lookup_table: null
+    basis: assumption
+    note: "Team-defined: the handbook leaves stop and distance to the team. Major transit stop is defined by the transit layer in Session 03. Unit and story limits reuse the missing-middle benchmark."
