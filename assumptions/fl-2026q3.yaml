@@ -1,0 +1,162 @@
+# Default Florida assumption set for the pro forma and take-up steps, third quarter 2026.
+# Session 01 made it; every value is an unverified estimate to calibrate in Session 06.
+# Distributions marked other than fixed are sampled by the simulation in file order.
+id: fl-2026q3
+version: 1.0.0
+title: Florida default assumptions, 2026 Q3
+assumptions:
+  - key: hard_cost_per_sqft
+    value: 200
+    unit: USD per sqft
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: normal_abs
+      spread: 30
+    note: estimate, calibrate in Session 06
+  - key: soft_cost_share
+    value: 0.25
+    unit: ratio
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: uniform
+      low: 0.20
+      high: 0.30
+    note: estimate, calibrate in Session 06
+  - key: builder_margin
+    value: 0.15
+    unit: ratio
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: uniform
+      low: 0.10
+      high: 0.20
+    note: estimate, calibrate in Session 06
+  - key: cap_rate
+    value: 0.055
+    unit: ratio
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: normal_abs
+      spread: 0.005
+    note: estimate, calibrate in Session 06
+  - key: interest_rate
+    value: 0.07
+    unit: ratio
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: normal_abs
+      spread: 0.01
+    note: estimate, calibrate in Session 06
+  - key: rent_premium_new_build
+    value: 0.10
+    unit: ratio
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: uniform
+      low: 0.05
+      high: 0.15
+    note: estimate, calibrate in Session 06
+  - key: annual_take_up_rate
+    value: 0.004
+    unit: share of eligible lots per year
+    step: take_up
+    source:
+      kind: estimate
+      ref: research-notes/03-evidence-notes.md, Recommended priors
+      verified: false
+    distribution:
+      kind: lognormal_pct
+      spread_pct: 60
+    note: estimate, calibrate in Session 06
+  - key: take_up_ramp
+    value: [0.2, 0.5, 0.8, 1.0, 1.0]
+    unit: share of plateau
+    step: take_up
+    source:
+      kind: estimate
+      ref: research-notes/03-evidence-notes.md, Recommended priors
+      verified: false
+    distribution:
+      kind: fixed
+    note: estimate, calibrate in Session 06; the year-5 value extends the 4-step prior
+  - key: completion_lag_years_adu
+    value: 1
+    unit: years
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: estimate, calibrate in Session 06
+  - key: completion_lag_years_missing_middle
+    value: 2
+    unit: years
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: estimate, calibrate in Session 06
+  - key: completion_lag_years_multifamily
+    value: 3
+    unit: years
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: estimate, calibrate in Session 06
+  - key: local_veto_probability
+    value: 0.10
+    unit: probability
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: uniform
+      low: 0.0
+      high: 0.2
+    note: estimate, calibrate in Session 06
+  - key: demand_ceiling_enabled
+    value: true
+    unit: switch
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: estimate, calibrate in Session 06
