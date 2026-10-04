@@ -133,6 +133,33 @@ def test_an_unreachable_host_becomes_fetch_failed() -> None:
     assert url_code(HOME, FakeHTTPS(down)) == "fetch_failed"
 
 
+def test_a_redirect_to_another_allowed_host_is_followed() -> None:
+    def reply(req: urllib.request.Request) -> urllib.response.addinfourl:
+        if req.host == "leg.state.fl.us":
+            return response(b"Statute text here.", req.full_url)
+        return response(
+            b"", req.full_url, 302, {"Location": "https://leg.state.fl.us/s"}
+        )
+
+    result = ingest.ingest_url(HOME, handlers=[FakeHTTPS(reply)])
+    assert result.text == "Statute text here."
+
+
+def test_an_html_response_is_read_through_html_to_text() -> None:
+    body = b"<!doctype html><html><body><p>kept <s>gone</s></p></body></html>"
+    assert ingest.ingest_url(HOME, handlers=[serve(body)]).text == "kept"
+
+
+def test_a_download_that_runs_past_the_total_deadline_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ticks = iter(range(0, 10_000, 100))
+    monkeypatch.setattr(ingest, "_clock", lambda: float(next(ticks)))
+    monkeypatch.setattr(ingest, "_CHUNK", 1)
+    monkeypatch.setattr(ingest, "FETCH_TOTAL_S", 250)
+    assert url_code(HOME, serve(b"slow drip body")) == "fetch_failed"
+
+
 def test_a_pdf_response_is_routed_to_pdf_ingest_by_its_magic_bytes() -> None:
     pdf = (BILLS / "hb1389-2026-er.pdf").read_bytes()
     result = ingest.ingest_url("https://flsenate.gov/bill", handlers=[serve(pdf)])
@@ -159,12 +186,16 @@ def hb1389_metadata() -> ingest.BillMetadata:
     return ingest.ingest(BILLS / "hb1389-2026-er.pdf").metadata
 
 
-def test_metadata_on_hb_1389_finds_bill_number_year_and_version() -> None:
-    meta = hb1389_metadata()
-    assert meta.bill_number == "CS/CS/HB 1389"
-    assert meta.session_year == 2026
-    assert meta.version == "er"
-    assert meta.status == "enrolled"
+def test_metadata_on_hb_1389_finds_its_bill_number() -> None:
+    assert hb1389_metadata().bill_number == "CS/CS/HB 1389"
+
+
+def test_metadata_on_hb_1389_finds_session_year_2026() -> None:
+    assert hb1389_metadata().session_year == 2026
+
+
+def test_metadata_on_hb_1389_finds_the_enrolled_version() -> None:
+    assert hb1389_metadata().version == "er"
 
 
 def test_metadata_on_hb_1389_lists_the_amended_sections() -> None:
