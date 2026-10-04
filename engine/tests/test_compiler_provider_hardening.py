@@ -5,6 +5,7 @@ import json
 import socket
 import threading
 import time
+import traceback
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -229,3 +230,49 @@ def test_a_bad_answer_is_recorded_and_replays_as_the_same_answer_error(
     with pytest.raises(AnswerError) as info:
         fake_provider(tmp_path)(req)
     assert str(info.value) == "answer is not JSON"
+
+
+def test_an_uppercase_http_loopback_url_still_ignores_the_http_proxy(
+    servers: list[HTTPServer], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    proxy = serve(servers, 200, '{"rules": []}')
+    target = serve(servers, 200, '{"rules": []}')
+    monkeypatch.setenv("http_proxy", str(proxy["base"]).removesuffix("/v1"))
+    monkeypatch.delenv("no_proxy", raising=False)
+    upper = str(target["base"]).replace("http://", "HTTP://")
+    openai_provider(config(upper))(request())
+    assert (proxy["hits"], target["hits"]) == (0, 1)
+
+
+@pytest.mark.parametrize(
+    "url", [" http://127.0.0.1:8000/v1", "https://a b.example.edu/v1", "https://x\t/"]
+)
+def test_a_base_url_holding_whitespace_is_refused(url: str) -> None:
+    with pytest.raises(ProviderError):
+        check_base_url(url)
+
+
+def test_a_failed_call_traceback_with_locals_never_shows_the_key() -> None:
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
+    listener.close()
+    ask = openai_provider(config(f"http://127.0.0.1:{port}/v1"), timeout_s=2)
+    with pytest.raises(ProviderError) as info:
+        ask(request())
+    frames = traceback.TracebackException.from_exception(
+        info.value, capture_locals=True
+    )
+    assert SENTINEL not in "".join(frames.format())
+
+
+def test_an_empty_process_variable_does_not_hide_the_env_file_value(
+    tmp_path: Path,
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "B2P_LLM_BASE_URL=https://api.example.edu/v1\n"
+        f"B2P_LLM_API_KEY={SENTINEL}\nB2P_LLM_MODEL=m\n"
+    )
+    loaded = load_config({"B2P_LLM_API_KEY": ""}, env_file)
+    assert loaded.api_key.get_secret_value() == SENTINEL

@@ -168,6 +168,7 @@ def build_request(clause: Clause) -> ChatRequest:
     )
 
 
+# The prompt asks for every key; the parser needs only these and defaults the rest.
 _REQUIRED = ("kind", "field", "value", "unit", "evidence_quote", "confidence")
 _KINDS = frozenset(get_args(Kind))
 # Design limits: a note is one short sentence, a table or field name a few words,
@@ -177,6 +178,8 @@ MAX_LOOKUP_CHARS = 100
 MAX_FIELD_CHARS = 100
 MAX_UNIT_CHARS = 50
 MAX_VALUE_CHARS = 500
+MAX_NARROWING_ITEMS = 50
+MAX_NARROWING_ITEM_CHARS = 100
 
 
 def _optional_text(item: dict[str, object], name: str) -> str | None:
@@ -224,6 +227,15 @@ def _confidence(value: object) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def _narrowing_fits(narrowing: Narrowing) -> bool:
+    lists = (narrowing.use_codes, narrowing.zoning_classes)
+    return all(
+        len(names) <= MAX_NARROWING_ITEMS
+        and all(len(name) <= MAX_NARROWING_ITEM_CHARS for name in names)
+        for names in lists
+    )
+
+
 def _clean_optionals(
     item: dict[str, object], confidence: float
 ) -> tuple[str | None, Narrowing | None, float, str | None]:
@@ -245,6 +257,9 @@ def _clean_optionals(
             narrowing = Narrowing.model_validate(item["narrowing"])
         except ValueError:
             notes.append("narrowing dropped: not use_codes and zoning_classes lists")
+        if narrowing is not None and not _narrowing_fits(narrowing):
+            narrowing = None
+            notes.append("narrowing dropped: too many or too long entries")
     return lookup_table, narrowing, confidence, "; ".join(notes) or None
 
 
