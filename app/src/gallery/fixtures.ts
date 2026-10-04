@@ -70,7 +70,7 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 
 export const RUNS = [
-  { id: "run 0418", status: "proposed", value: 31000, range: "14,000 to 58,000" },
+  { id: "run 0418", status: "proposed", value: 31000, range: "14,000–58,000" },
   { id: "run 0417", status: "published", value: 29200, range: "13,000 to 52,000" },
   { id: "run 0409", status: "pending", value: 25100, range: "12,000 to 43,000" },
 ] as const;

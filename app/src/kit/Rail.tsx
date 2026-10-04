@@ -13,8 +13,7 @@ export function ManifestFooter({ engine, rules, data, run, seed }: Manifest): Re
       <div>{engine}</div>
       <div>{rules}</div>
       <div>{data}</div>
-      <div>{run}</div>
-      <div>{seed}</div>
+      <div>{run} · {seed}</div>
     </footer>
   );
 }

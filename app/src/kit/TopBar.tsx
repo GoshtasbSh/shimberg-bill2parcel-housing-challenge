@@ -41,7 +41,7 @@ export function TopBar({ fixture, selectors, crumbs, onMenu }: TopBarProps): Rea
         ) : (
           <ThemeToggle />
         )}
-        {compact && selectors ? <div data-testid="phone-selectors" style={{ order: 5, width: "100%", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, padding: "0 0 12px" }}>{selectors}</div> : null}
+        {compact && selectors ? <div data-testid="phone-selectors" style={{ order: 5, width: "100%", display: "grid", gridTemplateColumns: "minmax(min-content, 1fr) minmax(min-content, 1fr)", gap: 8, padding: "0 0 12px" }}>{selectors}</div> : null}
       </div>
       {fixture ? (
         <div style={{ display: "flex", alignItems: "center", gap: 8, height: 28, padding: compact ? "0 16px" : "0 24px", background: "var(--surface-2)", color: "var(--text-2)", fontSize: 12, borderTop: "1px solid var(--line)", overflow: "hidden" }}>

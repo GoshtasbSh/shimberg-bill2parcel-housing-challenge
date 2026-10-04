@@ -30,7 +30,7 @@ export interface HeadlineProps {
 }
 
 export function Headline({ label, context, value, caption, p10, p90, comparison }: HeadlineProps): React.JSX.Element {
-  const interval = p10 === null || p90 === null ? "No estimate" : `${formatCount(p10)} to ${formatCount(p90)}`;
+  const interval = p10 === null || p90 === null ? "No estimate" : `${formatCount(p10)}–${formatCount(p90)}`;
   return (
     <div className="impact">
       <div className="lab">{label}</div>
