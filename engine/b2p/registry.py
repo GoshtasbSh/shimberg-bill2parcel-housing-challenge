@@ -109,11 +109,8 @@ def scan(layers: Path | None = None) -> list[LayerState]:
     """Return every layer in index order, then unindexed folders by name."""
     root = layers or layers_dir()
     entries = {e.id: e for e in read_index(root)}
-    found = {
-        p.name
-        for p in (root.iterdir() if root.is_dir() else [])
-        if p.is_dir() and not p.name.startswith((".", "_"))
-    }
+    dirs = root.iterdir() if root.is_dir() else []
+    found = {p.name for p in dirs if p.is_dir() and not p.name.startswith((".", "_"))}
     ids = [*entries, *sorted(found - set(entries))]
     return [_folder_state(root / i, entries.get(i)) for i in ids]
 
@@ -160,10 +157,7 @@ def _write_index(layers: Path, entries: list[IndexEntry]) -> None:
 
 
 def _layer_folder(layer_id: str, layers: Path) -> Path:
-    """Return layers/<id> after checking the id is a slug and not a symbolic link.
-
-    A slug has no / or .. part, so without a link the folder is a direct child.
-    """
+    """Return layers/<id>, refusing an id that is not a slug or is a symbolic link."""
     if _SLUG.fullmatch(layer_id) is None:
         raise ValueError(f"{layer_id!r} is not a layer id (lowercase slug)")
     folder = layers.resolve() / layer_id
@@ -245,12 +239,9 @@ def _coverage(folder: Path, layer_id: str) -> tuple[Status, str]:
     """Return connected or partial and the coverage text for a fetched folder."""
     if (folder / f"{layer_id}.parquet").is_file():
         return "connected", "statewide"
-    found = [(_PARTITION.fullmatch(p.name), p) for p in folder.iterdir()]
-    numbers = sorted(
-        n
-        for m, p in found
-        if m and 11 <= (n := int(m[1])) <= 77 and (p / "part.parquet").is_file()
-    )
+    parts = [p for p in folder.glob("co_no=*") if (p / "part.parquet").is_file()]
+    matches = (_PARTITION.fullmatch(p.name) for p in parts)
+    numbers = sorted(n for m in matches if m and 11 <= (n := int(m[1])) <= 77)
     if not numbers:
         raise ValueError(f"the {layer_id} fetch wrote no Parquet file")
     text = f"{len(numbers)} of {COUNTY_COUNT} counties"
