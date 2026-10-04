@@ -62,7 +62,7 @@ Master plan section 5:
 - [x] Screens touched (gallery): 1440 and 390, light and dark, console clean, no horizontal scroll at 390 (lead MCP + e2e). Four shots in `docs/reports/session-09-shots/`.
 - [x] No fixture number without illustrative label (gallery test `all illustrative numbers carry the illustrative label`); no unverified figure in docs.
 - [x] No dataset committed.
-- [~] CI green on pushed commit: see CI line below.
+- [x] CI green on pushed commit 93aab76: ci success https://github.com/GoshtasbSh/bill2parcel/actions/runs/37168862335 (secrets + test jobs). Earlier push b4cd83b was red, see BUGS.
 - [x] SBOM generated (`make sbom` rc 0).
 - [~] CodeQL: skipped while repo private (Session 00 decision). Dependabot enabled.
 - [x] Graph update: post-commit hook runs `graphify update .` (AST); see NEXT for mirror copy.
@@ -74,7 +74,7 @@ Session evaluation script:
 2. [x] Keyboard-only pass: `keyboard only: every control is reachable with Tab and operable with Enter or Space` passes at 1440 and 390 (county row Enter, segmented + chart toggle Space, theme toggle Enter, sheet handle Enter, Escape collapses, focus kept).
 3. [~] Component file budget: kit 9 of 9 OK, map 3 of 2, charts 7 of 5 (see NOT DONE).
 
-CI line: filled below after run.
+CI: run 37168862335 success on 93aab76 (1m9s). Linux skips visual compare and prototype-relative tests with printed reasons; gallery-only geometry tests run.
 
 ## DECISIONS
 
