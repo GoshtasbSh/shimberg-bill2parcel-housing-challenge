@@ -154,7 +154,8 @@ describe("shells and chrome", () => {
 
   it("manifest footer shows engine, rules hash, data date, run and seed", () => {
     render(<ManifestFooter {...MANIFEST} />);
-    for (const v of Object.values(MANIFEST)) expect(screen.getByText(new RegExp(v))).toBeInTheDocument();
+    for (const v of [MANIFEST.engine, MANIFEST.rules, MANIFEST.data]) expect(screen.getByText(v)).toBeInTheDocument();
+    expect(screen.getByText(`${MANIFEST.run} \u00b7 ${MANIFEST.seed}`)).toBeInTheDocument();
   });
   it("demo pill matches the prototype tag geometry", () => {
     render(<TopBar fixture selectors={null} />);

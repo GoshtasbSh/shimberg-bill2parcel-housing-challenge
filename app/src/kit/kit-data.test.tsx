@@ -37,7 +37,7 @@ describe("headline", () => {
 
   it("headline shows the 80% simulation interval line and Compared with current rules", () => {
     render(<Headline {...headlineProps} value={31000} />);
-    expect(screen.getByText(/80% simulation interval: 22,000 to 61,000/)).toBeInTheDocument();
+    expect(screen.getByText(/80% simulation interval: 22,000–61,000/)).toBeInTheDocument();
     expect(screen.getByText("Compared with current rules.")).toBeInTheDocument();
     expect(screen.getByText("Statewide impact")).toBeInTheDocument();
   });
@@ -107,9 +107,10 @@ describe("panel, callout and fixture banner", () => {
     expect(getComputedStyle(lead).fontWeight).toBe("600");
   });
 
-  it("headline interval text has no dash characters", () => {
+  it("headline interval text has no em dash and uses an en dash range", () => {
     const { container } = render(<Headline {...headlineProps} value={31000} />);
-    expect(container.textContent).not.toMatch(/[\u2013\u2014]/);
+    expect(container.textContent).not.toMatch(/\u2014/);
+    expect(container.textContent).toMatch(/\d\u2013\d/);
   });
 
   it("list, table and range bar rules are scoped so a bare row or table is untouched", () => {
