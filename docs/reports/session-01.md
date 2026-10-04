@@ -1,6 +1,6 @@
 # Session 01 report: contracts
 
-Date 2026-10-03. Lead: Claude Code session, orchestrate only. Branch `s01-contracts` (worktree `~/code/bill2parcel-s01`), commits `ccb3324..105acd5` plus this report. Wave 1: no `app/` file touched (`git diff main..HEAD -- app/` empty).
+Date 2026-10-03. Lead: Claude Code session, orchestrate only. Branch `s01-contracts` (worktree `~/code/bill2parcel-s01`), commits `ccb3324..cca29b1` plus this report (WP7 follow-up 2026-10-04). Wave 1: no `app/` file touched (`git diff main..HEAD -- app/` empty).
 
 ## DONE
 
@@ -10,7 +10,8 @@ Built pydantic contracts, loaders, hashes, 5 benchmark rules files, default assu
 - WP2 `engine/b2p/rules.py`: `read_yaml` (safe loader, refuses aliases/anchors, >1 MB, empty, non-mapping), `content_hash` (SHA-256 canonical JSON), `RulesFile` + Source/Scope/Rule/Citation/Narrowing/TranslationRow models, scope check (state = ["12"], county 5-digit 12xxx, municipality 7-digit 12xxxxx), unique rule ids, evidence quote required for bill/ordinance, `load_rules`, `rules_hash`, `unconsumed_fields`, `runnable_problems`, `is_runnable`. Final fix: known field value checked vs registry value_type + unit -> runnable problem.
 - WP3 `engine/b2p/assumptions.py` + `assumptions/fl-2026q3.yaml`: distributions fixed / lognormal_pct / normal_abs / uniform (bounds ordered, spreads > 0, value inside bounds), source kinds layer/citation/estimate, `CORE_KEYS` (13), `load_assumptions`, `assumptions_hash`, `stochastic_keys` (file order = sim dimension order), `missing_core_keys`.
 - WP4 `engine/b2p/manifests.py` + `layers/property-insurance/manifest.yaml`: `LayerManifest` (connected needs snapshot, proposed no fetch command), `is_active`, `RunManifest`, `footer_line`, results `CountyResult`, `StateResult`, `FunnelStage`, `YearBand`, `TornadoBar`, `ParcelResult`.
-- WP5 `rules/adu-benchmark.yaml`, `rules/missing-middle-benchmark.yaml`, `rules/transit-benchmark.yaml`, `rules/parking-benchmark.yaml`, `rules/fees-benchmark.yaml`: state scope, jurisdiction "12", synthetic source, approved, cite "Competition handbook, Scenarios, Benchmark N".
+- WP5 `rules/adu-benchmark.yaml`, `rules/missing-middle-benchmark.yaml`, `rules/transit-benchmark.yaml`, `rules/parking-benchmark.yaml`, `rules/fees-benchmark.yaml`: state scope, jurisdiction "12", synthetic source, approved; quotes + citations added in WP7.
+- WP7 follow-up (2026-10-04): `read_yaml` refuses duplicate keys (any depth) + deep nesting (YamlError, no traceback). Five benchmarks -> 1.0.1 with verbatim handbook quotes on all 11 rules; citation "Housing Challenge handbook, Benchmark Policy Scenarios, N. <heading>"; excerpt fixture `engine/tests/fixtures/handbook-benchmarks.txt` (source https://housingchallenge.turnout.rocks/handbook.html fetched 2026-10-04, HTML sha256 74f2df4b...0f7d); test proves every quote verbatim substring.
 - WP6 `engine/b2p/cli.py`: `b2p validate <file>` (auto-detect kind, OK + hash + runnable, INVALID + dotted field per error, exit 1), `b2p schemas export <dir>`. Console script in `engine/pyproject.toml`. `docs/schemas/{rules-file,assumption-set,layer-manifest,run-manifest}.schema.json`.
 - Tests: `engine/tests/test_fields.py`, `test_rules.py`, `test_assumptions.py`, `test_manifests.py`, `test_benchmarks.py`, `test_cli.py`, `fixtures/minimal-rules.yaml`.
 - Deps: engine `pydantic`, `pyyaml`; dev `pytest-cov`, `types-PyYAML`; `uv.lock`.
@@ -18,31 +19,31 @@ Built pydantic contracts, loaders, hashes, 5 benchmark rules files, default assu
 
 ## NOT DONE
 
-- Verbatim handbook quotes: no handbook text in graph (paraphrase only). Benchmarks carry `evidence_quote: null` (allowed for synthetic). Need handbook path -> add quotes, bump 1.0.1.
-- Merge to main: auto-mode classifier denied fast-forward of main ("Merge Without Review"). Branch `s01-contracts` pushed. User merges (see NEXT).
-- Missing-middle "setbacks and coverage non-binding": not encoded (no registry field, no number). Session 04 envelope decides.
-- Parked minors (not blocking, logged with rulings): duplicate YAML keys last-wins; deep nesting -> RecursionError traceback (fails closed); hash not semantic (600 vs 600.0, naive vs aware datetime, defaults inside hash); JSON Schemas structural only (cross-field rules only in `b2p validate`); `RunManifest.rules` single InputRef vs multi-file compare; `AssumptionSource.ref` free text for layer kind.
+- Missing-middle "setbacks and coverage non-binding" (handbook: "Teams may assume that setback and lot coverage requirements do not constrain..."): not encoded (no registry field). Session 04 envelope applies it.
+- Parked minors (not blocking, rulings in ledger): hash not semantic (600 vs 600.0, naive vs aware datetime, defaults inside hash); JSON Schemas structural only (cross-field rules only in `b2p validate`); `RunManifest.rules` single InputRef vs multi-file compare; `AssumptionSource.ref` free text for layer kind.
 - `/graphify --update` for docs (LLM pass) not run; code graph updated via `graphify update .`.
 
 ## BUGS
 
 - Rule values never checked vs registry -> `"false"` string for bool field validated + `runnable: yes`, `bool("false")` True downstream -> root cause: `Rule.value` plain scalar, `runnable_problems` never read REGISTRY -> runnable problem when value not of value_type or unit != registry unit, null value on known field flagged, unquoted YAML date refused with quote hint -> 12 new tests in `engine/tests/test_rules.py` (commit 105acd5).
+- Dup YAML keys last-wins -> value 600 + 6000 loaded as 6000, runnable -> PyYAML SafeLoader allows repeats -> `construct_mapping` override raises YamlError -> `test_duplicate_top_level_key_is_refused`, `test_duplicate_nested_key_is_refused`.
+- Deep nesting -> RecursionError traceback from `b2p validate` -> recursive composer, no depth cap -> depth guard -> YamlError -> `test_deeply_nested_yaml_is_refused_without_traceback`, `test_validate_exits_one_on_deeply_nested_yaml`. Security checker: 30 hostile files (dup keys, merge keys, 500/5000/50000 nesting) all YamlError, exit 1.
 - Env: final reviewer shell ran Node v20 -> vitest refused (`>=22.22.2`) -> not code; lead re-run on Node v22.22.3 green.
 
 ## NUMBERS
 
 All real; no sample data. Benchmark values are handbook values or labeled assumption (not measurements).
 
-- `make test` (lead, Node v22.22.3, HEAD 105acd5): rc 0, 11.66 s wall. pytest 97 passed 1.05 s; vitest 1 passed; Playwright 2 passed (desktop-1440x900, phone-390x844) 747 ms; guard tests ok.
-- `make lint`: rc 0, 2.21 s. ruff "All checks passed!", 19 files formatted, mypy "Success: no issues found in 7 source files", tsc clean.
-- Coverage `--cov=b2p`: TOTAL 545 stmts, 18 miss, 97%. `__init__` 100, fields 100, assumptions 99, manifests 98, rules 97, cli 91.
-- Lines: rules.py 298, fields.py 221, manifests.py 218, assumptions.py 162, cli.py 145. Engine py files 6 (budget 6 this session; project budget < 25).
-- Tests: 97 pytest (2 smoke + 95 new).
+- `make test` (lead, Node v22.22.3, HEAD cca29b1): rc 0, 11.76 s wall. pytest 103 passed 2.51 s; vitest 1 passed; Playwright 2 passed (desktop-1440x900, phone-390x844) 879 ms; guard tests ok.
+- `make lint`: rc 0, 2.62 s. ruff "All checks passed!", 20 files formatted, mypy "Success: no issues found in 7 source files", tsc clean.
+- Coverage `--cov=b2p`: TOTAL 558 stmts, 18 miss, 97%. (105acd5: 545/18, `__init__` 100, fields 100, assumptions 99, manifests 98, rules 97, cli 91.)
+- Lines: rules.py 312, fields.py 221, manifests.py 218, assumptions.py 162, cli.py 145. Engine py files 6 (budget 6 this session; project budget < 25).
+- Tests: 103 pytest (2 smoke + 101 new).
 - Branch diff: 26 files, +3794 / -2. Tracked files 64.
-- Hashes (first 12): adu 0619b9ba584d, fees d97788a840a8, missing-middle 9a8a4db9be2c, parking c0cc58bd951e, transit 9ace9ea50bc8, fl-2026q3 c948687fd928, property-insurance f12cec22b5f5. ADU 600 -> 601 hash 87487f6c4a31 (changes); reload identical.
+- Hashes 1.0.1 (first 12): adu e954414a8707, fees 25565f986928, missing-middle d43f599f6887, parking f1e24408c5e9, transit 5697bd8426dc, fl-2026q3 c948687fd928, property-insurance f12cec22b5f5. Hash change on edit + identical reload verified at 1.0.0 (0619b9ba584d -> 87487f6c4a31).
 - Hostile parse timing (security checker): 1 MB 200k-item flow list ~7 s, no blowup; alias bomb refused.
 - Graph: 558 nodes / 944 edges -> 741 / 1379, 36 communities.
-- Agents: build workflow 18 agents, 1,588 s, 809k subagent tokens, 184 tool uses.
+- Agents: build workflow 18 agents, 1,588 s, 809k subagent tokens, 184 tool uses. WP7 workflow 3 agents, 285 s, 123k tokens.
 
 ## CHECKS
 
@@ -70,7 +71,7 @@ Session evaluation script (independent evaluator, re-run after fix):
 Assumptions accepted by user ("go"):
 1. TOD: within 800 m of major transit stop, any residential parcel up to 6 units / 3 stories (missing-middle limits reused), all `basis: assumption`.
 2. Major transit stop = text label, defined by Session 03 transit layer.
-3. Benchmarks synthetic, `evidence_quote: null`, cite handbook section.
+3. Benchmarks synthetic. Superseded 2026-10-04: user said "do the best" -> lead fetched public handbook, verbatim quotes added (WP7).
 4. fl-2026q3 all estimates; take-up lognormal median 0.004/yr, spread_pct 60 (log sigma 0.6) + ramp 0.2/0.5/0.8/1.0/1.0 ref research note 03 priors.
 5. Versions 1.0.0.
 6. Worktree + branch, no `app/`.
@@ -83,16 +84,14 @@ Lead rulings:
 - Final-fix strictness: int field rejects 2.0, units exact string match. Cost: compiler (S07) must emit registry units verbatim.
 - Parked minors above, each with ruling in ledger.
 
+- User 2026-10-04: "do the best and merge" -> WP7 fixes + quotes, fast-forward main, worktree removed.
+- rules.py 312 lines (target ~300): accepted; Session 04+ puts new rule logic in its own stage file.
+
 Questions for user:
-1. Merge: approve fast-forward of main to `s01-contracts` (command in NEXT), or open PR?
-2. Handbook PDF path for verbatim benchmark quotes?
-3. Fix parked dup-key + RecursionError now (Session 02 entry) or before Session 08? Lead suggests Session 02 entry, ~20 lines.
-4. Open from S00 still: CI secret test, registration before 2026-10-07 09:00 ET, public flip date.
+1. Open from S00 still: CI secret test, registration before 2026-10-07 09:00 ET, public flip date.
 
 ## NEXT
 
-Session 02 (layers and parcels). Entry: merge first:
-`cd ~/code/bill2parcel && git fetch && git merge --ff-only origin/s01-contracts && git push origin main && git worktree remove ~/code/bill2parcel-s01`
-Then `make setup && make test` green; `uv run b2p validate rules/adu-benchmark.yaml` prints `OK rules adu-benchmark 1.0.0 hash 0619b9ba584d` + `runnable: yes`. Uses `b2p.manifests.LayerManifest`, `load_layer`, `is_active`, `b2p.fields.REGISTRY`. `rules.py` at 298 lines: new rule logic goes elsewhere. Read `docs/plans/03-SESSION-02-layers-and-parcels.md`, master plan 1, 3, 4, this report. Node 22 (`nvm use 22`).
+Session 02 (layers and parcels). Main = this branch (fast-forwarded, worktree removed). Entry: `cd ~/code/bill2parcel && git pull && make setup && make test` green (Node 22: `nvm use 22`). `uv run b2p validate rules/adu-benchmark.yaml` prints `OK rules adu-benchmark 1.0.1 hash e954414a8707` + `runnable: yes`. Session 02 uses `b2p.manifests.LayerManifest`, `load_layer`, `is_active`, `b2p.fields.REGISTRY`, `b2p.rules.read_yaml`. `rules.py` 312 lines: no new logic there. Graph start condition met (FGIO parcels + NAL nodes present in `docs/graph/graph.json`). Read `docs/plans/03-SESSION-02-layers-and-parcels.md`, master plan 1, 3, 4, this report. Root config budget 12/12: add folders, not root files.
 
 READY FOR SESSION 02
