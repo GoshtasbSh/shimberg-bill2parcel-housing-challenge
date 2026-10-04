@@ -1,7 +1,8 @@
 """This script fetches Florida county boundaries from the Census TIGER/Line 2025 file.
 
-It downloads the national county zip, keeps rows with STATEFP 12, writes one Parquet
-file and deletes the zip. Session 02 made it; b2p data fetch counties-census runs it.
+It downloads the national county zip, keeps rows with STATEFP 12, refuses anything
+but 67 of them, writes one Parquet file and deletes the zip. Session 02 made it;
+b2p data fetch counties-census runs it.
 """
 
 import datetime as dt
@@ -20,6 +21,7 @@ DEFAULT_BASE = "https://www2.census.gov/geo/tiger/TIGER2025"
 ZIP_NAME = "tl_2025_us_county.zip"
 MAX_ZIP_BYTES = 200_000_000
 MAX_UNZIPPED_BYTES = 1_000_000_000
+FLORIDA_COUNTIES = 67
 
 
 def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
@@ -44,6 +46,13 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
         got.path.unlink(missing_ok=True)
     if meta["crs"] is None or pyproj.CRS.from_user_input(meta["crs"]).to_epsg() != 4269:
         raise ValueError(f"expected EPSG:4269 in {ZIP_NAME}, found {meta['crs']}")
+    if table.num_rows == 0:
+        raise ValueError(f"no STATEFP 12 rows in {ZIP_NAME}; the old data is kept")
+    if table.num_rows != FLORIDA_COUNTIES:
+        raise ValueError(
+            f"expected {FLORIDA_COUNTIES} Florida counties, found {table.num_rows} "
+            f"in {ZIP_NAME}; the old data is kept"
+        )
     geometry = table[meta["geometry_name"] or "wkb_geometry"]
     out = pa.table(
         {

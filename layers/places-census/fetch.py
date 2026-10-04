@@ -47,6 +47,11 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
         got.path.unlink(missing_ok=True)
     if meta["crs"] is None or pyproj.CRS.from_user_input(meta["crs"]).to_epsg() != 4269:
         raise ValueError(f"expected EPSG:4269 in {ZIP_NAME}, found {meta['crs']}")
+    if table.num_rows == 0:
+        raise ValueError(
+            f"no incorporated places ({INCORPORATED}) in {ZIP_NAME}; "
+            "the old data is kept"
+        )
     geometry = table[meta["geometry_name"] or "wkb_geometry"]
     out = pa.table(
         {

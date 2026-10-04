@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, cast
 
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import yaml
 from pydantic import ValidationError
 
@@ -341,6 +342,14 @@ def _coverage(folder: Path, layer_id: str) -> tuple[Status, str]:
     return "partial", f"{text} ({', '.join(map(str, numbers))})"
 
 
+def _refuse_empty(folder: Path, layer_id: str) -> None:
+    """Raise when a Parquet file the fetch wrote has no rows; a filter matched none."""
+    for path in sorted(folder.rglob("*.parquet")):
+        if pq.read_metadata(path).num_rows == 0:
+            rel = path.relative_to(folder).as_posix()
+            raise ValueError(f"the {layer_id} fetch wrote an empty Parquet file {rel}")
+
+
 def _swap_in(new: Path, final: Path, merge: bool) -> None:
     """Replace final with new by two renames; with merge, old partitions are kept."""
     for part in final.glob("co_no=*") if merge else []:
@@ -380,6 +389,7 @@ def fetch_layer(
         if not isinstance(snap, Snapshot):
             raise ValueError(f"the {layer_id} fetch did not return a Snapshot")
         _coverage(new, layer_id)  # raises when the fetch wrote no Parquet
+        _refuse_empty(new, layer_id)
         _swap_in(new, final, merge=counties is not None)
     finally:
         shutil.rmtree(new, ignore_errors=True)

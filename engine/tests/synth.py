@@ -136,13 +136,17 @@ TIGER_PRJ = (
 )
 LAST_MODIFIED = "Tue, 23 Sep 2025 10:00:00 GMT"
 
-# Synthetic counties: three in Florida (STATEFP 12) listed out of order, two elsewhere.
+# Synthetic counties: the 67 Florida county codes (STATEFP 12, the first three out of
+# order and named A to C), with two counties of other states mixed in.
 SYN_COUNTIES = [
     ("12", "003", "Synthetic County B"),
     ("13", "001", "Synthetic County Outside"),
     ("12", "001", "Synthetic County A"),
     ("01", "001", "Synthetic County Far"),
     ("12", "005", "Synthetic County C"),
+] + [
+    ("12", "086" if n == 23 else f"{2 * (n - 10) - 1:03d}", f"Synthetic County {n}")
+    for n in range(14, 78)
 ]
 
 # Synthetic places: class C1 and C8 are kept; U1, U2 (CDPs), C9 and M2 are dropped.
@@ -181,32 +185,36 @@ def _zipped_shapefile(folder: Path, name: str, columns: dict[str, list[str]]) ->
     return buffer.getvalue()
 
 
-def counties_zip(folder: Path) -> bytes:
+def counties_zip(
+    folder: Path, counties: list[tuple[str, str, str]] = SYN_COUNTIES
+) -> bytes:
     """Return a zipped synthetic copy of the TIGER/Line national county shapefile."""
     return _zipped_shapefile(
         folder,
         "tl_2025_us_county",
         {
-            "STATEFP": [c[0] for c in SYN_COUNTIES],
-            "COUNTYFP": [c[1] for c in SYN_COUNTIES],
-            "GEOID": [c[0] + c[1] for c in SYN_COUNTIES],
-            "NAME": [c[2] for c in SYN_COUNTIES],
+            "STATEFP": [c[0] for c in counties],
+            "COUNTYFP": [c[1] for c in counties],
+            "GEOID": [c[0] + c[1] for c in counties],
+            "NAME": [c[2] for c in counties],
         },
     )
 
 
-def places_zip(folder: Path) -> bytes:
+def places_zip(
+    folder: Path, places: list[tuple[str, str, str, str]] = SYN_PLACES
+) -> bytes:
     """Return a zipped synthetic copy of the TIGER/Line Florida place shapefile."""
     return _zipped_shapefile(
         folder,
         "tl_2025_12_place",
         {
-            "STATEFP": ["12"] * len(SYN_PLACES),
-            "PLACEFP": [p[0] for p in SYN_PLACES],
-            "GEOID": ["12" + p[0] for p in SYN_PLACES],
-            "NAME": [p[1] for p in SYN_PLACES],
-            "CLASSFP": [p[2] for p in SYN_PLACES],
-            "FUNCSTAT": [p[3] for p in SYN_PLACES],
+            "STATEFP": ["12"] * len(places),
+            "PLACEFP": [p[0] for p in places],
+            "GEOID": ["12" + p[0] for p in places],
+            "NAME": [p[1] for p in places],
+            "CLASSFP": [p[2] for p in places],
+            "FUNCSTAT": [p[3] for p in places],
         },
     )
 

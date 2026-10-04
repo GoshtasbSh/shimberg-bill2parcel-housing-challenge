@@ -13,6 +13,8 @@ from b2p.download import DownloadError, check_zip
 from b2p.manifests import load_layer
 from b2p.registry import fetch_function, fetch_layer, scan
 from synth import (
+    SYN_COUNTIES,
+    SYN_PLACES,
     add_layer_folder,
     copy_real_layers,
     counties_zip,
@@ -40,6 +42,19 @@ def fetch(out_dir, counties=None):
         part = out_dir / f"co_no={n:02d}" / "part.parquet"
         part.parent.mkdir()
         pq.write_table(pa.table({"parcel_id": [f"SYN-{n:04d}"]}), part)
+    return snapshot_of(out_dir, dt.date(2026, 1, 2))
+"""
+
+TWO_IDS = '["SYN-0001", "SYN-0002"]'
+STATEWIDE_FETCH = f"""
+import datetime as dt
+import pyarrow as pa
+import pyarrow.parquet as pq
+from b2p.download import snapshot_of
+
+def fetch(out_dir, counties=None):
+    ids = pa.array({TWO_IDS}, pa.string())
+    pq.write_table(pa.table({{"parcel_id": ids}}), out_dir / "syn-state.parquet")
     return snapshot_of(out_dir, dt.date(2026, 1, 2))
 """
 
@@ -80,6 +95,13 @@ def synthetic_layer(layers: Path, layer_id: str, script: str) -> Path:
     return path
 
 
+def saved(data: Path, layers: Path, layer_id: str) -> tuple[bytes, str]:
+    """Return the bytes of a statewide layer's Parquet file and its manifest text."""
+    parquet = data / layer_id / f"{layer_id}.parquet"
+    manifest = layers / layer_id / "manifest.yaml"
+    return parquet.read_bytes(), manifest.read_text(encoding="utf-8")
+
+
 def test_counties_fetch_writes_florida_counties_only(
     routes: dict[str, bytes], layers: Path, tmp_path: Path
 ) -> None:
@@ -88,10 +110,14 @@ def test_counties_fetch_writes_florida_counties_only(
     snap = fetch_function("counties-census", layers)(out)
     table = pq.read_table(out / "counties-census.parquet")
     assert table.column_names == ["county_fips", "name", "geometry"]
-    assert table["county_fips"].to_pylist() == ["12001", "12003", "12005"]
+    fips = table["county_fips"].to_pylist()
+    assert fips[:3] == ["12001", "12003", "12005"]
+    assert (len(fips), fips == sorted(fips)) == (67, True)
+    assert {f[:2] for f in fips} == {"12"}
+    assert "Synthetic County Outside" not in table["name"].to_pylist()
     assert table["name"].to_pylist()[0] == "Synthetic County A"
     assert shapely.from_wkb(table["geometry"][0].as_py()).geom_type == "Polygon"
-    assert snap.rows == 3
+    assert snap.rows == 67
 
 
 def test_places_fetch_keeps_incorporated_places_and_drops_cdps(
@@ -119,7 +145,7 @@ def test_fetch_layer_sets_connected_and_writes_snapshot_into_manifest(
         "statewide",
     )
     assert saved.snapshot is not None
-    assert (saved.snapshot.date, saved.snapshot.rows) == (dt.date(2025, 9, 23), 3)
+    assert (saved.snapshot.date, saved.snapshot.rows) == (dt.date(2025, 9, 23), 67)
     assert path.read_text(encoding="utf-8").splitlines()[:2] == header
 
 
@@ -228,3 +254,50 @@ def test_check_zip_refuses_an_archive_that_unpacks_over_the_limit(
         archive.writestr("big.shp", bytes(10_000))
     with pytest.raises(DownloadError, match="unpacks to"):
         check_zip(path, 1000)
+
+
+def test_counties_fetch_refuses_a_file_without_florida_rows_and_keeps_old_data(
+    routes: dict[str, bytes], layers: Path, data: Path, tmp_path: Path
+) -> None:
+    fetch_layer("counties-census", layers=layers)
+    before = saved(data, layers, "counties-census")
+    outside = [c for c in SYN_COUNTIES if c[0] != "12"]
+    routes[COUNTY] = counties_zip(tmp_path / "shp-outside", outside)
+    with pytest.raises(ValueError, match="no STATEFP 12 rows"):
+        fetch_layer("counties-census", layers=layers)
+    assert saved(data, layers, "counties-census") == before
+
+
+def test_counties_fetch_refuses_a_file_without_all_67_florida_counties(
+    routes: dict[str, bytes], layers: Path, tmp_path: Path
+) -> None:
+    routes[COUNTY] = counties_zip(tmp_path / "shp-short", SYN_COUNTIES[:5])
+    out = tmp_path / "out"
+    out.mkdir()
+    with pytest.raises(ValueError, match="expected 67 Florida counties, found 3"):
+        fetch_function("counties-census", layers)(out)
+    assert list(out.iterdir()) == []
+
+
+def test_places_fetch_refuses_a_file_without_incorporated_places_and_keeps_old_data(
+    routes: dict[str, bytes], layers: Path, data: Path, tmp_path: Path
+) -> None:
+    fetch_layer("places-census", layers=layers)
+    before = saved(data, layers, "places-census")
+    cdps = [p for p in SYN_PLACES if p[2].startswith("U")]
+    routes[PLACE] = places_zip(tmp_path / "shp-cdp", cdps)
+    with pytest.raises(ValueError, match="no incorporated places"):
+        fetch_layer("places-census", layers=layers)
+    assert saved(data, layers, "places-census") == before
+
+
+def test_fetch_layer_keeps_old_data_when_the_fetch_writes_an_empty_parquet_file(
+    layers: Path, data: Path
+) -> None:
+    script = synthetic_layer(layers, "syn-state", STATEWIDE_FETCH).with_name("fetch.py")
+    fetch_layer("syn-state", layers=layers)
+    before = saved(data, layers, "syn-state")
+    script.write_text(STATEWIDE_FETCH.replace(TWO_IDS, "[]"), encoding="utf-8")
+    with pytest.raises(ValueError, match="empty Parquet file syn-state.parquet"):
+        fetch_layer("syn-state", layers=layers)
+    assert saved(data, layers, "syn-state") == before
