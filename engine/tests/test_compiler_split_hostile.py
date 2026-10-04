@@ -132,3 +132,23 @@ def test_an_s_citation_wrapped_under_a_subparagraph_joins_it_in_flush_layout() -
             "A thing as defined in s. 420.0004 applies here, with a height of 10 feet.",
         )
     ]
+
+
+def test_a_level_skipping_marker_folded_into_a_statute_clause_adds_a_warning() -> None:
+    bill = ingest_text("166.99 Title.-\n(1) intro\n1. sub one\n2. sub two\n")
+    split(bill)
+    assert "skipped_level_marker 3" in bill.warnings
+
+
+def test_a_level_skipping_marker_folded_into_a_bill_clause_adds_a_warning() -> None:
+    warnings: list[str] = []
+    split_bill("Section 1. An act. 1\n(1) intro 2\n1. sub one 3\n", warnings)
+    assert warnings == ["skipped_level_marker 3"]
+
+
+def test_a_wrapped_s_citation_adds_no_skipped_level_warning() -> None:
+    bill = ingest_text(
+        "166.99 Title.-\n(2) A local government must\ns. 163.3202 apply.\n"
+    )
+    split(bill)
+    assert not [w for w in bill.warnings if w.startswith("skipped_level_marker")]

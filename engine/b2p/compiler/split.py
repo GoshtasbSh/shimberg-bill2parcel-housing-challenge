@@ -116,22 +116,24 @@ def _tokens(marker: str) -> list[tuple[int, str]]:
     return [p for k, p in enumerate(pairs) if k == 0 or pairs[k - 1][0] != p[0]]
 
 
-def _marker(line: _Line, stack: list[_Open]) -> tuple[list[tuple[int, str]], str]:
+def _marker(
+    line: _Line, stack: list[_Open]
+) -> tuple[list[tuple[int, str]], str] | None:
     """Read the marker run that opens a line, or none for a continuation line.
 
-    A run whose first level skips a level below the deepest open one, such as
-    s. under (2), is a wrapped citation, not a new unit. So is a lone letter
-    such as s. followed by a statute number, as in s. 420.0004.
+    A lone letter such as s. followed by a statute number, as in s. 420.0004, is
+    a wrapped citation. A run whose first level skips a level below the deepest
+    open one is folded into its parent too, but returns None so it is reported.
     """
     found = _MARKER.fullmatch(line.text) if line.can_start else None
     if not found or found.group(1) in ("", *_NOT_MARKERS):
         return [], ""
     tokens = _tokens(found.group(1))
-    if stack and tokens[0][0] > stack[-1].level + 1:
-        return [], ""
     lone_letter = len(tokens) == 1 and tokens[0][0] == 3
     if lone_letter and _SECTION_NUMBER.match(found.group(2)):
         return [], ""
+    if stack and tokens[0][0] > stack[-1].level + 1:
+        return None
     return tokens, found.group(2)
 
 
@@ -165,9 +167,15 @@ def _join(lines: Sequence[_Line]) -> str:
 
 
 def _units(
-    lines: list[_Line], section: str | None, bill_section: int | None
+    lines: list[_Line],
+    section: str | None,
+    bill_section: int | None,
+    warnings: list[str] | None = None,
 ) -> tuple[list[_Line], list[Clause]]:
-    """Turn marked lines into clauses; lines before the first marker are returned."""
+    """Turn marked lines into clauses; lines before the first marker are returned.
+
+    A level-skipping marker line kept in its parent's text is named in warnings.
+    """
     preamble: list[_Line] = []
     clauses: list[Clause] = []
     # Levels rise strictly from the bottom of the stack; each entry is an open ancestor.
@@ -176,7 +184,10 @@ def _units(
     # Deliberate: each clause is made empty, then its text and line_end are set
     # in place as its lines arrive, so the stack can hold it as a parent.
     for line in lines:
-        tokens, rest = _marker(line, stack)
+        found = _marker(line, stack)
+        if found is None and warnings is not None:
+            warnings.append(f"skipped_level_marker {line.number}")
+        tokens, rest = found or ([], "")
         if tokens:
             if clauses:
                 clauses[-1].text = _join(own)
@@ -283,15 +294,17 @@ def _named_section(instruction: list[_Line], body: list[_Line]) -> str | None:
     return named[-1] if named else None
 
 
-def _bill_section(number: int, lines: list[_Line]) -> list[Clause]:
+def _bill_section(
+    number: int, lines: list[_Line], warnings: list[str] | None
+) -> list[Clause]:
     """Split one bill section into clauses, naming the statute from its instruction."""
     end = _instruction_end(lines)
     if end is None:
-        intro, clauses = _units(lines, None, number)
+        intro, clauses = _units(lines, None, number, warnings)
         return ([_whole(intro, None, number)] if intro else []) + clauses
     body = lines[end + 1 :]
     section = _named_section(lines[: end + 1], body)
-    catchline, clauses = _units(body, section, number)
+    catchline, clauses = _units(body, section, number, warnings)
     if clauses or not catchline:
         return clauses
     return [_whole(catchline, section, number)]
@@ -300,7 +313,8 @@ def _bill_section(number: int, lines: list[_Line]) -> list[Clause]:
 def split_bill(text: str, warnings: list[str] | None = None) -> list[Clause]:
     """Split line-numbered Florida bill text into clauses, section by section.
 
-    Lines whose printed number is out of step are dropped and counted in warnings.
+    Lines whose printed number is out of step are dropped and counted in warnings;
+    level-skipping marker lines kept in a parent's text are named there too.
     """
     bill_lines, dropped = _bill_lines(text)
     if dropped and warnings is not None:
@@ -313,7 +327,9 @@ def split_bill(text: str, warnings: list[str] | None = None) -> list[Clause]:
             sections.append((int(header.group(1)), [rest]))
         elif sections:
             sections[-1][1].append(line)
-    return [c for number, lines in sections for c in _bill_section(number, lines)]
+    return [
+        c for number, lines in sections for c in _bill_section(number, lines, warnings)
+    ]
 
 
 def _subsection_only(clauses: list[Clause], subsection: str | None) -> list[Clause]:
@@ -328,9 +344,16 @@ def _subsection_only(clauses: list[Clause], subsection: str | None) -> list[Clau
 
 
 def split_statute(
-    text: str, section: str, *, subsection: str | None = None
+    text: str,
+    section: str,
+    *,
+    subsection: str | None = None,
+    warnings: list[str] | None = None,
 ) -> list[Clause]:
-    """Split Florida Statutes section text, body only, from catchline to History."""
+    """Split Florida Statutes section text, body only, from catchline to History.
+
+    Level-skipping marker lines kept in a parent's text are named in warnings.
+    """
     raw = [" ".join(line.split()) for line in text.splitlines()]
     begin = next(
         (i + 1 for i, line in enumerate(raw) if line.startswith(f"{section} ")), 0
@@ -341,7 +364,7 @@ def split_statute(
             break
         if line and not _FOOTNOTE.fullmatch(line):
             lines.append(_Line(number, line))
-    return _subsection_only(_units(lines, section, None)[1], subsection)
+    return _subsection_only(_units(lines, section, None, warnings)[1], subsection)
 
 
 def split(bill: BillText, *, subsection: str | None = None) -> list[Clause]:
@@ -357,7 +380,9 @@ def split(bill: BillText, *, subsection: str | None = None) -> list[Clause]:
         if not (heads or bill.metadata.amended_sections):
             raise IngestError("unreadable", "no statute section number was found")
         section = (heads or bill.metadata.amended_sections)[0]
-        clauses = split_statute(bill.text, section, subsection=subsection)
+        clauses = split_statute(
+            bill.text, section, subsection=subsection, warnings=warnings
+        )
     if not clauses:
         raise IngestError("empty", "no numbered clause or bill section was found")
     seen: set[str] = set()
