@@ -213,3 +213,10 @@ def test_a_corrupt_cached_statute_offline_raises_fetch_failed(tmp_path: Path) ->
     assert fetch_code("166.04151", 2026, cache_dir=tmp_path, offline=True) == (
         "fetch_failed"
     )
+
+
+def test_a_cache_path_that_is_a_directory_raises_a_coded_error(tmp_path: Path) -> None:
+    (tmp_path / "166.04151-2026.html").mkdir()
+    assert fetch_code(
+        "166.04151", 2026, cache_dir=tmp_path, handlers=[serve(PAGE)]
+    ) == ("fetch_failed")
