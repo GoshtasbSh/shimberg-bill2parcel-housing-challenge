@@ -6,7 +6,7 @@ import functools
 from pathlib import Path
 
 import pytest
-from b2p.compiler import ingest
+from b2p.compiler import ingest, pdf
 from pypdf import PdfReader, PdfWriter
 
 FIX = Path(__file__).parent / "fixtures" / "compiler"
@@ -79,7 +79,7 @@ def test_a_pdf_bill_that_amends_no_law_carries_no_struck_warning(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     text = "Section 1. Section 163.9901, Florida Statutes, is created to read:"
-    monkeypatch.setattr(ingest, "_extract", lambda reader, path: text)
+    monkeypatch.setattr(pdf, "_extract", lambda reader, path: text)
     writer = PdfWriter()
     writer.add_blank_page(width=612, height=792)
     path = tmp_path / "plain.pdf"

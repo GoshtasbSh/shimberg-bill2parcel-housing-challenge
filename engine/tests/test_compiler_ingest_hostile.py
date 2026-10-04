@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 import pytest
-from b2p.compiler import ingest
+from b2p.compiler import ingest, pdf
 from b2p.compiler.ingest import IngestError
 from pypdf import PdfWriter
 from pypdf.generic import DictionaryObject, NameObject, StreamObject
@@ -28,13 +28,13 @@ def blank_pdf(path: Path, pages: int = 1, size: float = 612) -> Path:
 def tools_that(monkeypatch: pytest.MonkeyPatch, error: Exception) -> list[list[str]]:
     """Pretend both OCR tools exist and make every subprocess call raise error."""
     calls: list[list[str]] = []
-    monkeypatch.setattr(ingest.shutil, "which", lambda name: f"/opt/tools/{name}")
+    monkeypatch.setattr(pdf.shutil, "which", lambda name: f"/opt/tools/{name}")
 
     def fake_run(args: list[str], **kwargs: object) -> None:
         calls.append(args)
         raise error
 
-    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    monkeypatch.setattr(pdf.subprocess, "run", fake_run)
     return calls
 
 
@@ -89,7 +89,7 @@ def test_a_pdf_whose_reader_raises_attribute_error_is_refused_as_unreadable(
     def broken(*args: object, **kwargs: object) -> None:
         raise AttributeError("'NumberObject' object has no attribute 'get'")
 
-    monkeypatch.setattr(ingest, "PdfReader", broken)
+    monkeypatch.setattr(pdf, "PdfReader", broken)
     assert code_of(ingest.ingest_pdf, BILLS / "hb1389-2026-er.pdf") == "unreadable"
 
 
@@ -97,21 +97,21 @@ def test_a_pdftoppm_timeout_is_refused_with_code_unreadable(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     tools_that(monkeypatch, subprocess.TimeoutExpired("pdftoppm", 60))
-    assert code_of(ingest.ocr_pdf, blank_pdf(tmp_path / "s.pdf")) == "unreadable"
+    assert code_of(pdf.ocr_pdf, blank_pdf(tmp_path / "s.pdf")) == "unreadable"
 
 
 def test_a_tesseract_failure_is_refused_with_code_unreadable(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     tools_that(monkeypatch, subprocess.CalledProcessError(1, "tesseract"))
-    assert code_of(ingest.ocr_pdf, blank_pdf(tmp_path / "s.pdf")) == "unreadable"
+    assert code_of(pdf.ocr_pdf, blank_pdf(tmp_path / "s.pdf")) == "unreadable"
 
 
 def test_an_ocr_tool_that_cannot_start_is_refused_with_code_unreadable(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     tools_that(monkeypatch, PermissionError("not executable"))
-    assert code_of(ingest.ocr_pdf, blank_pdf(tmp_path / "s.pdf")) == "unreadable"
+    assert code_of(pdf.ocr_pdf, blank_pdf(tmp_path / "s.pdf")) == "unreadable"
 
 
 def test_a_pdf_path_that_looks_like_an_option_reaches_pdftoppm_as_absolute(
@@ -121,7 +121,7 @@ def test_a_pdf_path_that_looks_like_an_option_reaches_pdftoppm_as_absolute(
     monkeypatch.chdir(tmp_path)
     calls = tools_that(monkeypatch, subprocess.CalledProcessError(1, "pdftoppm"))
     with pytest.raises(IngestError):
-        ingest.ocr_pdf(Path("-v"))
+        pdf.ocr_pdf(Path("-v"))
     assert calls[0][-2] == str(tmp_path.resolve() / "-v")
 
 
@@ -130,13 +130,13 @@ def test_a_page_too_large_to_render_is_refused_before_ocr_starts(
 ) -> None:
     calls = tools_that(monkeypatch, AssertionError("OCR started"))
     path = blank_pdf(tmp_path / "huge.pdf", size=14400)
-    assert code_of(ingest.ocr_pdf, path) == "too_large"
+    assert code_of(pdf.ocr_pdf, path) == "too_large"
     assert calls == []
 
 
 def test_a_legal_size_page_is_within_the_render_limit() -> None:
-    legal = 8.5 * 14 * ingest.OCR_DPI**2
-    assert legal <= ingest.OCR_MAX_PIXELS
+    legal = 8.5 * 14 * pdf.OCR_DPI**2
+    assert legal <= pdf.OCR_MAX_PIXELS
 
 
 def test_many_unique_amended_sections_are_listed_in_linear_time() -> None:
@@ -213,10 +213,10 @@ def test_pdf_text_extraction_stops_when_the_time_budget_runs_out(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     ticks = iter(range(0, 10_000, 100))
-    monkeypatch.setattr(ingest, "_clock", lambda: float(next(ticks)))
-    monkeypatch.setattr(ingest, "PDF_BUDGET_S", 150)
+    monkeypatch.setattr(pdf, "_clock", lambda: float(next(ticks)))
+    monkeypatch.setattr(pdf, "PDF_BUDGET_S", 150)
     path = shared_stream_pdf(tmp_path / "slow.pdf", pages=5, ops=100)
-    assert code_of(ingest.pdf_text, path) == "unreadable"
+    assert code_of(pdf.pdf_text, path) == "unreadable"
 
 
 def test_pdf_text_extraction_stops_when_the_text_passes_the_size_cap(
@@ -224,7 +224,7 @@ def test_pdf_text_extraction_stops_when_the_text_passes_the_size_cap(
 ) -> None:
     path = shared_stream_pdf(tmp_path / "long.pdf", pages=3, ops=2000)
     monkeypatch.setattr(ingest, "MAX_BYTES", 5000)
-    assert code_of(ingest.pdf_text, path) == "too_large"
+    assert code_of(pdf.pdf_text, path) == "too_large"
 
 
 def test_a_local_pdf_is_read_from_disk_once(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -239,17 +239,17 @@ def test_an_ocr_call_gets_no_more_time_than_the_budget_has_left(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     timeouts: list[object] = []
-    monkeypatch.setattr(ingest.shutil, "which", lambda name: f"/opt/tools/{name}")
+    monkeypatch.setattr(pdf.shutil, "which", lambda name: f"/opt/tools/{name}")
 
     def fake_run(args: list[str], **kwargs: object) -> None:
         timeouts.append(kwargs["timeout"])
         raise subprocess.CalledProcessError(1, "pdftoppm")
 
-    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    monkeypatch.setattr(pdf.subprocess, "run", fake_run)
     starts = iter([0.0])
-    monkeypatch.setattr(ingest, "_clock", lambda: next(starts, 590.0))
+    monkeypatch.setattr(pdf, "_clock", lambda: next(starts, 590.0))
     with pytest.raises(IngestError):
-        ingest.ocr_pdf(blank_pdf(tmp_path / "s.pdf"))
+        pdf.ocr_pdf(blank_pdf(tmp_path / "s.pdf"))
     assert timeouts == [10.0]
 
 
