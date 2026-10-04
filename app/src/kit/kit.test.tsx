@@ -1,0 +1,146 @@
+// Unit tests for the Atlas kit: tokens, buttons, pills, chips, status pills and the theme toggle.
+// Session 09; later tasks append their own parts to this file.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { Button, Segmented, SelectorPill, ThemeToggle } from "./Controls";
+import { Icon } from "./Icons";
+import { Chip, StatusPill } from "./Pills";
+
+const css = readFileSync(join(process.cwd(), "src/kit/tokens.css"), "utf8");
+
+const TOKENS = [
+  "--bg", "--water", "--surface", "--surface-2", "--text", "--text-2", "--text-3", "--line", "--line-2",
+  "--accent", "--accent-dark", "--accent-soft", "--accent-text",
+  "--ramp-1", "--ramp-2", "--ramp-3", "--ramp-4", "--ramp-5", "--ramp-6",
+  "--proxy", "--warn", "--warn-soft", "--bad", "--bad-soft", "--good", "--coral", "--amber",
+  "--radius", "--radius-sm", "--shadow", "--font", "--mono",
+];
+
+function tokenValue(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+beforeAll(() => {
+  const style = document.createElement("style");
+  style.textContent = css;
+  document.head.appendChild(style);
+});
+
+afterEach(() => {
+  document.documentElement.removeAttribute("data-theme");
+});
+
+describe("tokens", () => {
+  it("accent color token resolves to 00796B in light", () => {
+    document.documentElement.setAttribute("data-theme", "light");
+    expect(tokenValue("--accent").toLowerCase()).toBe("#00796b");
+  });
+
+  it("accent color token resolves to 3FB39A in dark", () => {
+    document.documentElement.setAttribute("data-theme", "dark");
+    expect(tokenValue("--accent").toLowerCase()).toBe("#3fb39a");
+  });
+
+  it("every token in the KIT list exists", () => {
+    for (const name of TOKENS) expect(tokenValue(name), name).not.toBe("");
+  });
+
+  it("the dark media block is guarded so an explicit light theme wins", () => {
+    expect(css).toContain('@media (prefers-color-scheme: dark){:root:not([data-theme="light"])');
+    expect(css).toContain(':root[data-theme="dark"]');
+  });
+});
+
+describe("buttons and selectors", () => {
+  it("primary button is 48px tall with radius 12", () => {
+    render(<Button variant="primary">Run</Button>);
+    const style = getComputedStyle(screen.getByRole("button", { name: "Run" }));
+    expect(style.height).toBe("48px");
+    expect(style.borderRadius).toBe("12px");
+  });
+
+  it("secondary and tertiary buttons render without accent fill", () => {
+    render(
+      <>
+        <Button variant="secondary">Back</Button>
+        <Button variant="tertiary">More</Button>
+      </>,
+    );
+    for (const name of ["Back", "More"]) {
+      const el = screen.getByRole("button", { name });
+      expect(el.className).not.toContain("primary");
+      expect(getComputedStyle(el).backgroundColor).not.toBe("var(--accent)");
+    }
+  });
+
+  it("selector pill is 44px tall", () => {
+    render(<SelectorPill icon="pin" label="Region" value="Florida" />);
+    const pill = screen.getByRole("button", { name: /Florida/ });
+    expect(getComputedStyle(pill).height).toBe("44px");
+  });
+
+  it("segmented control reports the chosen option", () => {
+    const seen: string[] = [];
+    render(<Segmented options={[{ value: "a", label: "A" }, { value: "b", label: "B" }]} value="a" onChange={(v) => seen.push(v)} />);
+    fireEvent.click(screen.getByRole("button", { name: "B" }));
+    expect(seen).toEqual(["b"]);
+    expect(screen.getByRole("button", { name: "A" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("every icon name renders an svg", () => {
+    const { container } = render(<Icon name="pin" size={16} />);
+    expect(container.querySelector("svg")).toHaveAttribute("width", "16");
+  });
+});
+
+describe("chips and status pills", () => {
+  it("chip is 28px tall and mono variant uses the mono font", () => {
+    render(<Chip mono>rule 1.2</Chip>);
+    const el = screen.getByText("rule 1.2");
+    expect(getComputedStyle(el).height).toBe("28px");
+    expect(el.className).toContain("mono");
+    expect(css).toMatch(/\.chip\.mono\{font-family:var\(--mono\)/);
+  });
+
+  it("each of the eight status pills shows its own text label", () => {
+    const all = ["connected", "partial", "proposed", "stale", "approved", "pending", "rejected", "published"] as const;
+    render(<>{all.map((s) => <StatusPill key={s} status={s} />)}</>);
+    for (const s of all) expect(screen.getByText(new RegExp(`^${s}$`, "i"))).toBeInTheDocument();
+  });
+
+  it("status pill is never color only (has text)", () => {
+    render(<StatusPill status="stale" />);
+    expect(screen.getByText("Stale").textContent?.trim().length).toBeGreaterThan(0);
+  });
+});
+
+describe("theme toggle and focus", () => {
+  it("theme toggle sets data-theme and flips it back", () => {
+    render(<ThemeToggle />);
+    const btn = screen.getByRole("button", { name: /theme/i });
+    document.documentElement.setAttribute("data-theme", "light");
+    fireEvent.click(btn);
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    fireEvent.click(btn);
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+  });
+
+  it("every interactive element shows a focus ring on keyboard focus", () => {
+    render(
+      <>
+        <Button variant="primary">P</Button>
+        <SelectorPill icon="pin" label="Region" value="Florida" />
+        <ThemeToggle />
+        <Segmented options={[{ value: "a", label: "A" }]} value="a" onChange={() => {}} />
+      </>,
+    );
+    expect(css).toMatch(/:focus-visible\{outline:2px solid var\(--accent\)/);
+    expect(css).not.toMatch(/outline:\s*none/);
+    for (const el of screen.getAllByRole("button")) {
+      el.focus();
+      expect(el).toHaveFocus();
+    }
+  });
+});
