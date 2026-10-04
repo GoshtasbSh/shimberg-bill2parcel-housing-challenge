@@ -44,6 +44,10 @@ function shortLabel(label: string): string {
   return label.length > MAX_LABEL ? `${label.slice(0, MAX_LABEL - 1)}\u2026` : label;
 }
 
+function clamp(n: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(n, Math.max(lo, hi)));
+}
+
 function defaultScale(): number {
   return typeof window !== "undefined" && window.innerWidth <= 480 ? 1.7 : 1;
 }
@@ -51,7 +55,7 @@ function defaultScale(): number {
 function ScaleBar({ k }: { k: number }): React.JSX.Element {
   const total = SCALE_MILES[SCALE_MILES.length - 1] * UNITS_PER_MILE;
   return (
-    <g data-testid="scale-bar" transform={`translate(40 930) scale(${k})`} fill="var(--text-2)" fontSize="22" fontWeight="600">
+    <g data-testid="scale-bar" transform={`translate(40 900) scale(${k})`} fill="var(--text-2)" fontSize="22" fontWeight="600">
       <path d={`M0 -8 V8 H${total} V-8`} fill="none" stroke="var(--text-2)" strokeWidth="2" />
       {SCALE_MILES.map((m) => (
         <g key={m}>
@@ -59,7 +63,7 @@ function ScaleBar({ k }: { k: number }): React.JSX.Element {
           <text x={m * UNITS_PER_MILE} y={-16} textAnchor="middle">{m}</text>
         </g>
       ))}
-      <text x={total + 12} y={8}>miles, approx.</text>
+      <text x={0} y={36}>miles, approx.</text>
     </g>
   );
 }
@@ -122,9 +126,10 @@ export function FloridaMap({ values, proxy, callouts = [], selected, onSelect, c
       {callouts.map((k) => {
         const c = counties.find((x) => x.fips === k.fips);
         if (!c) return null;
-        const x = c.cx + k.dx * k2;
-        const y = c.cy + k.dy * k2;
         const label = shortLabel(k.label);
+        // The pill is kept inside the viewBox (the prototype let Orange run off the right edge on phones).
+        const x = clamp(c.cx + k.dx * k2, 4 + 4 * k2, 996 - (label.length * 7 + 56) * k2);
+        const y = clamp(c.cy + k.dy * k2, 4 + 30 * k2, 975 - 12 * k2);
         return (
           <g key={k.fips} pointerEvents="none">
             <line data-callout={k.fips} x1={c.cx} y1={c.cy} x2={x} y2={y} stroke="var(--text-2)" strokeWidth="1" />

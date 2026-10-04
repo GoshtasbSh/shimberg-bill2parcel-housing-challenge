@@ -1,0 +1,55 @@
+// Geometry checks for the Florida map in /gallery against the accepted prototype: all 67 counties inside the container and viewport, four callouts, Map/List control, same aspect and position.
+// Session 09; the prototype is opened from docs/design by file URL so the reference numbers are measured, never typed in.
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+
+const PROTOTYPE = pathToFileURL(resolve(process.cwd(), "../docs/design/3-projects.html")).href;
+type Box = { x: number; y: number; w: number; h: number };
+type Geometry = { container: Box; counties: Box[]; union: Box; pills: Box[] };
+
+async function measure(page: Page, svgSelector: string, pillSelector: string): Promise<Geometry> {
+  await page.evaluate(() => document.fonts.ready);
+  return page.evaluate(([svgSel, pillSel]) => {
+    const rect = (r: DOMRect) => ({ x: r.left, y: r.top, w: r.width, h: r.height });
+    const svg = document.querySelector(svgSel) as SVGElement;
+    const c = (svg.parentElement as HTMLElement).getBoundingClientRect();
+    const counties = [...svg.querySelectorAll("path[data-fips]")].map((p) => p.getBoundingClientRect());
+    const l = Math.min(...counties.map((r) => r.left)), t = Math.min(...counties.map((r) => r.top));
+    const r = Math.max(...counties.map((b) => b.right)), b = Math.max(...counties.map((x) => x.bottom));
+    const pills = [...svg.querySelectorAll(pillSel)].map((p) => rect(p.getBoundingClientRect()));
+    return { container: rect(c), counties: counties.map(rect), union: { x: l, y: t, w: r - l, h: b - t }, pills };
+  }, [svgSelector, pillSelector]);
+}
+
+test("the 67 counties, four callouts and Map/List control match the accepted prototype", async ({ page }) => {
+  const phone = (page.viewportSize()?.width ?? 0) <= 480;
+  const tolerance = phone ? 4 : 6;
+  await page.goto("/gallery");
+  await expect(page.getByRole("heading", { level: 1, name: "Gallery" })).toBeVisible();
+  const gallery = await measure(page, "svg.flmap", "[data-callout-pill]");
+
+  const inside = (b: Box, c: Box): boolean => b.x >= c.x - 0.5 && b.y >= c.y - 0.5 && b.x + b.w <= c.x + c.w + 0.5 && b.y + b.h <= c.y + c.h + 0.5;
+  expect(gallery.counties).toHaveLength(67);
+  for (const b of gallery.counties) expect(inside(b, gallery.container)).toBe(true);
+  if (phone) for (const b of gallery.counties) expect(b.x >= 0 && b.x + b.w <= 390).toBe(true);
+  expect(gallery.pills).toHaveLength(4);
+  for (const b of gallery.pills) expect(inside(b, gallery.container)).toBe(true);
+
+  if (!phone) {
+    const seg = page.getByTestId("g-view-seg");
+    await seg.scrollIntoViewIfNeeded();
+    await expect(seg).toBeVisible();
+    const s = await seg.boundingBox();
+    const c = (await page.locator("svg.flmap").first().evaluate((el) => (el.parentElement as HTMLElement).getBoundingClientRect().toJSON())) as { right: number; bottom: number };
+    expect(Math.abs(c.right - (s!.x + s!.width) - 16)).toBeLessThanOrEqual(2);
+    expect(Math.abs(c.bottom - (s!.y + s!.height) - 16)).toBeLessThanOrEqual(2);
+  }
+
+  await page.goto(PROTOTYPE, { waitUntil: "load" });
+  const proto = await measure(page, "#s-overview svg.flmap", "g[transform*='scale']");
+  expect(Math.abs(gallery.union.w / gallery.union.h / (proto.union.w / proto.union.h) - 1)).toBeLessThan(0.02);
+  const rel = (g: Geometry) => ({ x: g.union.x - g.container.x, y: g.union.y - g.container.y });
+  expect(Math.abs(rel(gallery).x - rel(proto).x)).toBeLessThanOrEqual(tolerance);
+  expect(Math.abs(rel(gallery).y - rel(proto).y)).toBeLessThanOrEqual(tolerance);
+});

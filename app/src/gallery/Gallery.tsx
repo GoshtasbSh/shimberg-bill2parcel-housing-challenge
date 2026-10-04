@@ -19,19 +19,19 @@ import { PhoneShell } from "../layout/PhoneShell";
 import { FloridaMap } from "../map/FloridaMap";
 import * as fx from "./fixtures";
 
-const CSS = `${fx.SCOPED_THEME_CSS}
-.g-wrap{display:flex;flex-direction:column;gap:32px;max-width:1152px}
+const CSS = `.g-wrap{display:flex;flex-direction:column;gap:32px;max-width:1152px}
 .g-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .g-head p{color:var(--text-2);margin-top:4px}
 .g-sec>h2{margin-bottom:12px;display:flex;align-items:center;gap:12px}
 .g-note{color:var(--text-2);font-size:13px;line-height:18px;margin-bottom:12px}
 .g-atlas{position:relative}
 .g-map{position:relative;background:var(--water);border-radius:var(--radius);overflow:hidden;height:700px;box-shadow:var(--shadow)}
-.g-map svg.flmap{position:absolute;inset:0;right:230px;width:calc(100% - 230px);height:100%}
+.g-map svg.flmap{position:absolute;inset:0;width:100%;height:100%}
 .g-float{position:absolute;z-index:2}
 .g-impact{left:16px;top:16px;width:308px}
 .g-lg{right:16px;top:16px;width:236px}
 .g-cl{right:16px;bottom:76px;width:236px}
+.g-segf{right:16px;bottom:16px}
 .g-lg .panel,.g-cl .panel{padding:14px 16px}
 .g-cl h4{font-size:13px;margin-bottom:4px}
 .g-impact .panel{max-height:calc(700px - 32px);overflow:auto}
@@ -52,6 +52,7 @@ const CSS = `${fx.SCOPED_THEME_CSS}
  .g-wrap{gap:24px}
  .g-map{height:auto;box-shadow:none;background:none}
  .g-float{position:static;width:auto;inset:auto}
+ .g-segf{display:none}
  .g-atlas{display:flex;flex-direction:column;gap:16px}
  .g-impact{margin:-20px -16px 0;position:relative;z-index:3}
  .g-impact .panel{border-radius:20px 20px 0 0;padding:12px 20px 20px;max-height:none}
@@ -99,6 +100,7 @@ function ImpactCard({ phone }: { phone: boolean }): React.JSX.Element {
 }
 
 function Atlas({ phone, selected, onSelect }: { phone: boolean; selected: string; onSelect: (fips: string) => void }): React.JSX.Element {
+  const [view, setView] = useState("map");
   const map = <FloridaMap values={fx.COUNTY_VALUES} proxy={fx.PROXY} callouts={fx.CALLOUTS} selected={selected} onSelect={onSelect} />;
   return (
     <div className="g-atlas">
@@ -108,6 +110,9 @@ function Atlas({ phone, selected, onSelect }: { phone: boolean; selected: string
         <Panel>
           <Legend title={<>Extra homes by county <span>{"\u00b7 illustrative"}</span></>} classes={fx.LEGEND_CLASSES} noEstimate proxyCount={fx.PROXY.size} />
         </Panel>
+      </div>
+      <div className="g-float g-segf" data-testid="g-view-seg">
+        <Segmented options={[{ value: "map", label: "Map" }, { value: "list", label: "List" }]} value={view} onChange={setView} />
       </div>
       <div className="g-float g-cl">
         <Panel>
@@ -182,7 +187,7 @@ function Controls({ view, setView }: { view: string; setView: (v: string) => voi
 
 function ThemePair(): React.JSX.Element {
   const one = (theme: "light" | "dark"): React.JSX.Element => (
-    <div data-demo-theme={theme} data-gallery-screen data-fixture className="g-demo">
+    <div data-theme-scope={theme} data-gallery-screen data-fixture className="g-demo">
       <h3>{theme === "dark" ? "Dark" : "Light"} theme (illustrative)</h3>
       <Panel><Headline label="Statewide impact" context="Florida · 5 years" value={31000} caption="Extra homes over 5 years" p10={14000} p90={58000} comparison="Compared with current rules." /></Panel>
       <Panel><List>{fx.TOP_COUNTIES.slice(0, 3).map((c) => <ListRow key={c.fips} color={c.color} label={c.name} value={c.value} />)}</List></Panel>
@@ -244,7 +249,7 @@ export default function Gallery(): React.JSX.Element {
   );
   if (phone) {
     const navItems = fx.NAV_ITEMS.map((it) => (it.id === "more" ? { ...it, onClick: () => setSnap("half") } : it));
-    const map = <div className="g-map" style={{ height: "100%", borderRadius: 0, boxShadow: "none" }}><FloridaMap values={fx.COUNTY_VALUES} proxy={fx.PROXY} /></div>;
+    const map = <div className="g-map" style={{ height: "100%", borderRadius: 0, boxShadow: "none" }}><FloridaMap values={fx.COUNTY_VALUES} proxy={fx.PROXY} callouts={fx.CALLOUTS} /></div>;
     const sheet = (
       <>
         <Sheet snap={snap} onSnap={setSnap}>

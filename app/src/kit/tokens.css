@@ -1,5 +1,5 @@
 /* Atlas design tokens, base rules and primitive styles (buttons, pills, chips, status pills).
-   Session 09. Light is primary; dark follows the OS unless data-theme says otherwise. */
+   Session 09. Light is primary; dark follows the OS unless data-theme says otherwise; data-theme-scope="light|dark" forces a subtree (gallery pair). */
 @import "@fontsource/albert-sans/400.css";
 @import "@fontsource/albert-sans/500.css";
 @import "@fontsource/albert-sans/600.css";
@@ -7,7 +7,7 @@
 @import "@fontsource/jetbrains-mono/400.css";
 @import "@fontsource/jetbrains-mono/500.css";
 
-:root{
+:root,[data-theme-scope="light"]{
   --bg:#F3F7F8; --water:#D6E6EC; --surface:#FFFFFF; --surface-2:#F7FAFB;
   --text:#18272D; --text-2:#5B6B70; --text-3:#8A9AA0;
   --line:#E1E8EA; --line-2:#CBD6DA;
@@ -17,15 +17,16 @@
   --coral:#F2755E; --amber:#F3B23E;
   --radius:14px; --radius-sm:10px; --shadow:0 1px 2px rgba(24,39,45,.06),0 8px 24px rgba(24,39,45,.08);
   --font:"Albert Sans",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
-  --scrim:rgba(24,39,45,.35);
+  --scrim:rgba(24,39,45,.35); color-scheme:light;
 }
+[data-theme-scope]{background:var(--bg);color:var(--text)}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#0F1A1E; --water:#15262C; --surface:#172529; --surface-2:#1C2D32; --text:#EAF2F3; --text-2:#A7B8BD; --text-3:#7A8C92;
   --line:#243B41; --line-2:#2F4A51; --accent:#3FB39A; --accent-dark:#7FD3BF; --accent-soft:#1D3A36; --accent-text:#0F1A1E;
   --ramp-1:#1C3330; --ramp-2:#1F4A42; --ramp-3:#256657; --ramp-4:#2E8F7A; --ramp-5:#5AB29E; --ramp-6:#9FE0CE;
   --proxy:#5F7B84; --warn:#E3A33B; --warn-soft:#3A2D14; --bad:#E07070; --bad-soft:#3C1E1E; --good:#5CC48E;
   --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35); --scrim:rgba(0,0,0,.55); color-scheme:dark}}
-:root[data-theme="dark"]{
+:root[data-theme="dark"],[data-theme-scope="dark"]{
   --bg:#0F1A1E; --water:#15262C; --surface:#172529; --surface-2:#1C2D32; --text:#EAF2F3; --text-2:#A7B8BD; --text-3:#7A8C92;
   --line:#243B41; --line-2:#2F4A51; --accent:#3FB39A; --accent-dark:#7FD3BF; --accent-soft:#1D3A36; --accent-text:#0F1A1E;
   --ramp-1:#1C3330; --ramp-2:#1F4A42; --ramp-3:#256657; --ramp-4:#2E8F7A; --ramp-5:#5AB29E; --ramp-6:#9FE0CE;

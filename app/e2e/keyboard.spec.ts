@@ -40,7 +40,7 @@ test("keyboard only: every control is reachable with Tab and operable with Enter
   await expect(page.getByText("Selected county: Hillsborough")).toBeVisible();
 
   // Operable: Space on the segmented control and on the chart toggle.
-  const list = page.getByRole("group").getByRole("button", { name: "List", exact: true });
+  const list = page.getByRole("region", { name: "Buttons, selectors and status" }).getByRole("group").getByRole("button", { name: "List", exact: true });
   await list.focus();
   await page.keyboard.press("Space");
   await expect(list).toHaveAttribute("aria-pressed", "true");

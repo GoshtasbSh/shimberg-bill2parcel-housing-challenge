@@ -61,8 +61,8 @@ describe("Gallery", () => {
 
   it("gallery has both a light and a dark section", () => {
     const { container } = render(<Gallery />);
-    expect(container.querySelector("[data-demo-theme='light']")).not.toBeNull();
-    expect(container.querySelector("[data-demo-theme='dark']")).not.toBeNull();
+    expect(container.querySelector("[data-theme-scope='light']")).not.toBeNull();
+    expect(container.querySelector("[data-theme-scope='dark']")).not.toBeNull();
   });
 
   it("exactly one primary button appears per gallery screen section", () => {
