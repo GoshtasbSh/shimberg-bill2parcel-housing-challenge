@@ -1,7 +1,8 @@
 """This module downloads files over HTTPS into the data folder and fingerprints output.
 
 It refuses unsafe URLs and destinations, resumes partial files, retries, and checks
-sizes and hashes. Session 02 made it with the standard library urllib; no shell.
+sizes and hashes. Session 02 made it with the standard library urllib; no shell. It
+also holds what every layer fetch.py shares: ManualStepsNeeded and the zip check.
 """
 
 import datetime as dt
@@ -12,7 +13,9 @@ import ssl
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from dataclasses import dataclass
+from email.utils import parsedate_to_datetime
 from http.client import HTTPException, HTTPResponse
 from pathlib import Path, PurePosixPath
 from typing import cast
@@ -37,11 +40,19 @@ class DownloadError(Exception):
     """A download that failed for good: size limit, bad hash, client error, retries."""
 
 
+class ManualStepsNeeded(Exception):
+    """Raised by a layer fetch when data must be placed by hand; the message says how.
+
+    Session 02 made it so every layer fetch.py reports manual steps the same way.
+    """
+
+
 @dataclass(frozen=True)
 class Downloaded:
     path: Path
     sha256: str
     bytes: int
+    last_modified: dt.date | None = None
 
 
 def safe_child(root: Path, name: str) -> Path:
@@ -110,6 +121,15 @@ def _open(
     raise DownloadError(f"more than {_MAX_REDIRECTS} redirects")
 
 
+def _http_date(value: str | None) -> dt.date | None:
+    """Return the UTC date of an HTTP date header, or None when absent or unreadable."""
+    try:
+        stamp = parsedate_to_datetime(value or "")
+    except (TypeError, ValueError):
+        return None
+    return stamp.astimezone(dt.UTC).date() if stamp.tzinfo else stamp.date()
+
+
 def _length(resp: HTTPResponse) -> int | None:
     value = (resp.headers.get("Content-Length") or "").strip()
     return int(value) if value.isdigit() else None
@@ -142,8 +162,8 @@ def _too_big(part: Path, url: str, max_bytes: int) -> DownloadError:
 
 def _attempt(
     url: str, part: Path, max_bytes: int, local: bool, timeout_s: float
-) -> tuple[str, int]:
-    """Fetch once into part, resuming when possible; return (sha256, size)."""
+) -> tuple[str, int, dt.date | None]:
+    """Fetch once into part, resuming when possible; return (sha256, size, modified)."""
     have = part.stat().st_size if part.exists() else 0
     headers = dict(_HEADERS) | ({"Range": f"bytes={have}-"} if have else {})
     try:
@@ -156,6 +176,7 @@ def _attempt(
             ) from err
         raise
     with resp:
+        modified = _http_date(resp.headers.get("Last-Modified"))
         start, total = _body_start(resp, have, part)
         if total is not None and total > max_bytes:
             raise _too_big(part, url, max_bytes)
@@ -169,7 +190,7 @@ def _attempt(
             raise _too_big(part, url, max_bytes)
     if total is not None and size != total:
         raise ConnectionError(f"connection closed at {size:,} of {total:,} bytes")
-    return hasher.hexdigest(), size
+    return hasher.hexdigest(), size, modified
 
 
 def download(
@@ -200,7 +221,9 @@ def download(
         if attempt:
             time.sleep(min(BACKOFF_S * 2 ** (attempt - 1), _MAX_WAIT_S))
         try:
-            digest, size = _attempt(url, part, max_bytes, allow_local_http, timeout_s)
+            digest, size, modified = _attempt(
+                url, part, max_bytes, allow_local_http, timeout_s
+            )
             break
         except urllib.error.HTTPError as err:
             err.close()
@@ -217,7 +240,31 @@ def download(
         part.unlink(missing_ok=True)
         raise DownloadError(f"{url} has sha256 {digest}, expected {expected_sha256}")
     os.replace(part, final)
-    return Downloaded(path=final, sha256=digest, bytes=size)
+    return Downloaded(path=final, sha256=digest, bytes=size, last_modified=modified)
+
+
+def check_zip(path: Path, max_unzipped: int) -> list[str]:
+    """Return the member names of a zip; raise DownloadError when it is not a safe zip.
+
+    It is refused when it cannot be read, a member name is absolute or has a .. part,
+    or the members would unpack to more than max_unzipped bytes (a zip bomb guard).
+    """
+    try:
+        with zipfile.ZipFile(path) as archive:
+            members = archive.infolist()
+    except (zipfile.BadZipFile, OSError) as exc:
+        raise DownloadError(f"{path.name} is not a readable zip: {exc}") from exc
+    names = [m.filename for m in members]
+    for name in names:
+        rel = PurePosixPath(name.replace("\\", "/"))
+        if rel.is_absolute() or ".." in rel.parts:
+            raise DownloadError(f"{path.name} has an unsafe member name {name!r}")
+    total = sum(m.file_size for m in members)
+    if total > max_unzipped:
+        raise DownloadError(
+            f"{path.name} unpacks to {total:,} bytes, over the {max_unzipped:,} limit"
+        )
+    return names
 
 
 def snapshot_of(out_dir: Path, date: dt.date) -> Snapshot:

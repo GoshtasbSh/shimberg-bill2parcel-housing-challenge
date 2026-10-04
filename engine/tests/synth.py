@@ -1,13 +1,23 @@
 """This module writes clearly synthetic test fixtures into a temporary folder.
 
 No fixture is committed as a data file; every helper builds one when a test runs.
-Session 02 made it for the registry tests; later Session 02 tasks add generators.
+Session 02 made it for the registry tests and added zipped TIGER-like shapefiles and a
+local HTTP server for the layer fetch tests.
 """
 
+import io
 import shutil
+import threading
+import zipfile
+from collections.abc import Iterator
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+import pyarrow as pa
+import pyogrio
+import shapely
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
@@ -116,3 +126,122 @@ def layer_form(layer_id: str = "syn-rents", **changes: Any) -> dict[str, Any]:
     }
     data.update(changes)
     return data
+
+
+# The .prj text of the Census TIGER/Line shapefiles (ESRI WKT for NAD83 degrees).
+TIGER_PRJ = (
+    'GEOGCS["GCS_North_American_1983",DATUM["D_North_American_1983",'
+    'SPHEROID["GRS_1980",6378137,298.257222101]],PRIMEM["Greenwich",0],'
+    'UNIT["Degree",0.017453292519943295]]'
+)
+LAST_MODIFIED = "Tue, 23 Sep 2025 10:00:00 GMT"
+
+# Synthetic counties: three in Florida (STATEFP 12) listed out of order, two elsewhere.
+SYN_COUNTIES = [
+    ("12", "003", "Synthetic County B"),
+    ("13", "001", "Synthetic County Outside"),
+    ("12", "001", "Synthetic County A"),
+    ("01", "001", "Synthetic County Far"),
+    ("12", "005", "Synthetic County C"),
+]
+
+# Synthetic places: class C1 and C8 are kept; U1, U2 (CDPs), C9 and M2 are dropped.
+SYN_PLACES = [
+    ("00003", "Synthetic CDP C", "U1", "S"),
+    ("00001", "Synthetic City A", "C1", "A"),
+    ("00004", "Synthetic CDP D", "U2", "S"),
+    ("00002", "Synthetic City B balance", "C8", "F"),
+    ("00005", "Synthetic Inactive Town E", "C9", "N"),
+    ("00006", "Synthetic Base F", "M2", "E"),
+]
+
+
+def _zipped_shapefile(folder: Path, name: str, columns: dict[str, list[str]]) -> bytes:
+    """Write one square per row as a shapefile with the TIGER .prj; return it zipped."""
+    count = len(next(iter(columns.values())))
+    boxes = [shapely.box(-82.0 + i, 29.0, -81.5 + i, 29.5) for i in range(count)]
+    table = pa.table(
+        {**columns, "geometry": pa.array(shapely.to_wkb(boxes), pa.binary())}
+    )
+    folder.mkdir(parents=True, exist_ok=True)
+    shp = folder / f"{name}.shp"
+    pyogrio.write_arrow(
+        table,
+        shp,
+        driver="ESRI Shapefile",
+        geometry_name="geometry",
+        geometry_type="Polygon",
+        crs="EPSG:4269",
+    )
+    shp.with_suffix(".prj").write_text(TIGER_PRJ, encoding="utf-8")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(folder.glob(f"{name}.*")):
+            archive.write(path, path.name)
+    return buffer.getvalue()
+
+
+def counties_zip(folder: Path) -> bytes:
+    """Return a zipped synthetic copy of the TIGER/Line national county shapefile."""
+    return _zipped_shapefile(
+        folder,
+        "tl_2025_us_county",
+        {
+            "STATEFP": [c[0] for c in SYN_COUNTIES],
+            "COUNTYFP": [c[1] for c in SYN_COUNTIES],
+            "GEOID": [c[0] + c[1] for c in SYN_COUNTIES],
+            "NAME": [c[2] for c in SYN_COUNTIES],
+        },
+    )
+
+
+def places_zip(folder: Path) -> bytes:
+    """Return a zipped synthetic copy of the TIGER/Line Florida place shapefile."""
+    return _zipped_shapefile(
+        folder,
+        "tl_2025_12_place",
+        {
+            "STATEFP": ["12"] * len(SYN_PLACES),
+            "PLACEFP": [p[0] for p in SYN_PLACES],
+            "GEOID": ["12" + p[0] for p in SYN_PLACES],
+            "NAME": [p[1] for p in SYN_PLACES],
+            "CLASSFP": [p[2] for p in SYN_PLACES],
+            "FUNCSTAT": [p[3] for p in SYN_PLACES],
+        },
+    )
+
+
+class _Routes(BaseHTTPRequestHandler):
+    """Answers GET with the bytes stored under the path, else 404."""
+
+    def do_GET(self) -> None:
+        routes: dict[str, bytes] = self.server.routes  # type: ignore[attr-defined]
+        body = routes.get(self.path)
+        if body is None:
+            self.send_error(404, "no synthetic file here")
+            return
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Last-Modified", LAST_MODIFIED)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        return
+
+
+@contextmanager
+def local_server(routes: dict[str, bytes]) -> Iterator[str]:
+    """Serve routes on 127.0.0.1 while the block runs and yield the base URL.
+
+    The dict is read on every request, so a test may change it between fetches.
+    """
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), _Routes)
+    httpd.routes = routes  # type: ignore[attr-defined]
+    thread = threading.Thread(target=httpd.serve_forever, args=(0.05,), daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{httpd.server_address[1]}"
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
