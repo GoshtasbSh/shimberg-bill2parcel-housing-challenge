@@ -87,11 +87,3 @@ def test_a_recording_that_is_not_json_is_refused(tmp_path: Path) -> None:
     (tmp_path / f"{req.key}.json").write_text("not json")
     with pytest.raises(ProviderError):
         fake_provider(tmp_path)(req)
-
-
-def test_a_recorded_answer_that_is_not_an_object_comes_back_as_a_parse_error(
-    tmp_path: Path,
-) -> None:
-    req = request()
-    save(tmp_path, req, answer=[])
-    assert set(fake_provider(tmp_path)(req)) == {"parse_error"}

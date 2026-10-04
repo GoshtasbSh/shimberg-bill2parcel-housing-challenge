@@ -5,12 +5,13 @@ Session 07 made it, the extract stage of the bill compiler.
 """
 
 import hashlib
+import json
 import math
 from typing import Literal, cast, get_args
 
 from pydantic import BaseModel
 
-from b2p.compiler.provider import Ask, ChatRequest, recording_key
+from b2p.compiler.provider import AnswerError, Ask, ChatRequest, recording_key
 from b2p.compiler.split import Clause
 from b2p.fields import REGISTRY
 from b2p.rules import Narrowing
@@ -169,9 +170,13 @@ def build_request(clause: Clause) -> ChatRequest:
 
 _REQUIRED = ("kind", "field", "value", "unit", "evidence_quote", "confidence")
 _KINDS = frozenset(get_args(Kind))
-# Design limits: a note is one short sentence and a table name a few words.
+# Design limits: a note is one short sentence, a table or field name a few words,
+# a unit a few words and a value short (its JSON form for a list or mapping).
 MAX_NOTE_CHARS = 500
 MAX_LOOKUP_CHARS = 100
+MAX_FIELD_CHARS = 100
+MAX_UNIT_CHARS = 50
+MAX_VALUE_CHARS = 500
 
 
 def _optional_text(item: dict[str, object], name: str) -> str | None:
@@ -179,32 +184,50 @@ def _optional_text(item: dict[str, object], name: str) -> str | None:
     return value if isinstance(value, str) and value.strip() else None
 
 
-def _proposal(item: object, clause: Clause) -> tuple[Proposal | None, str | None]:
-    """Turn one answer rule into a proposal, or explain why it was skipped."""
-    if not isinstance(item, dict):
-        return None, "rule is not an object"
-    missing = [name for name in _REQUIRED if name not in item]
-    if missing:
-        return None, f"rule lacks {', '.join(missing)}"
-    if not isinstance(item["kind"], str) or item["kind"] not in _KINDS:
-        return None, "rule kind is not one of the five kinds"
+def _value_problem(value: object) -> str | None:
+    """Refuse a value that is not finite or too long; a small list or mapping
+    passes so the verifier can reject it with wrong_type."""
+    try:
+        if isinstance(value, int | float) and not math.isfinite(value):
+            return "rule value is not a finite number"
+        size = len(value) if isinstance(value, str) else len(json.dumps(value))
+    except (OverflowError, RecursionError, TypeError, ValueError):
+        return "rule value cannot be read"
+    return "rule value is longer than the limit" if size > MAX_VALUE_CHARS else None
+
+
+def _text_problem(item: dict[str, object], clause: Clause) -> str | None:
+    """Check that field, unit and quote are text within their limits."""
     for name in ("field", "unit", "evidence_quote"):
         if not isinstance(item[name], str):
-            return None, f"rule {name} is not text"
-    if len(str(item["evidence_quote"])) > len(clause.text):
-        return None, "rule quote is longer than the clause text"
-    confidence = item["confidence"]
-    if isinstance(confidence, bool) or not isinstance(confidence, int | float):
-        return None, "rule confidence is not a number"
+            return f"rule {name} is not text"
+    limits = {
+        "field": MAX_FIELD_CHARS,
+        "unit": MAX_UNIT_CHARS,
+        "evidence_quote": len(clause.text),
+    }
+    for name, limit in limits.items():
+        if len(str(item[name])) > limit:
+            what = "the clause text" if name == "evidence_quote" else "the limit"
+            return f"rule {name} is longer than {what}"
+    return None
+
+
+def _confidence(value: object) -> float | None:
+    """Read confidence as a finite float, or None when it is not one."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
     try:
-        confidence = float(confidence)
+        number = float(value)
     except OverflowError:
-        confidence = math.inf
-    if not math.isfinite(confidence):
-        return None, "rule confidence is not a finite number"
-    threshold = item.get("threshold", False)
-    if not isinstance(threshold, bool):
-        return None, "rule threshold is not true or false"
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _clean_optionals(
+    item: dict[str, object], confidence: float
+) -> tuple[str | None, Narrowing | None, float, str | None]:
+    """Normalize lookup_table, narrowing, confidence and note, noting each change."""
     notes = [text] if (text := _optional_text(item, "note")) else []
     if notes and len(notes[0]) > MAX_NOTE_CHARS:
         notes[0] = notes[0][:MAX_NOTE_CHARS] + " (note truncated)"
@@ -216,13 +239,34 @@ def _proposal(item: object, clause: Clause) -> tuple[Proposal | None, str | None
         clamped = min(max(confidence, 0.0), 1.0)
         notes.append(f"confidence {confidence} clamped to {clamped}")
         confidence = clamped
-    narrowing = item.get("narrowing")
-    if narrowing is not None:
+    narrowing = None
+    if item.get("narrowing") is not None:
         try:
-            narrowing = Narrowing.model_validate(narrowing)
+            narrowing = Narrowing.model_validate(item["narrowing"])
         except ValueError:
-            narrowing = None
             notes.append("narrowing dropped: not use_codes and zoning_classes lists")
+    return lookup_table, narrowing, confidence, "; ".join(notes) or None
+
+
+def _proposal(item: object, clause: Clause) -> tuple[Proposal | None, str | None]:
+    """Turn one answer rule into a proposal, or explain why it was skipped."""
+    if not isinstance(item, dict):
+        return None, "rule is not an object"
+    missing = [name for name in _REQUIRED if name not in item]
+    if missing:
+        return None, f"rule lacks {', '.join(missing)}"
+    if not isinstance(item["kind"], str) or item["kind"] not in _KINDS:
+        return None, "rule kind is not one of the five kinds"
+    problem = _text_problem(item, clause) or _value_problem(item["value"])
+    if problem is not None:
+        return None, problem
+    confidence = _confidence(item["confidence"])
+    if confidence is None:
+        return None, "rule confidence is not a finite number"
+    threshold = item.get("threshold", False)
+    if not isinstance(threshold, bool):
+        return None, "rule threshold is not true or false"
+    lookup_table, narrowing, confidence, note = _clean_optionals(item, confidence)
     proposal = Proposal(
         clause_id=clause.id,
         kind=cast(Kind, item["kind"]),
@@ -234,7 +278,7 @@ def _proposal(item: object, clause: Clause) -> tuple[Proposal | None, str | None
         threshold=threshold,
         lookup_table=lookup_table,
         narrowing=narrowing,
-        note="; ".join(notes) or None,
+        note=note,
     )
     return proposal, None
 
@@ -245,8 +289,6 @@ def parse_answer(
     """Parse one answer; every proposal is tied to the clause that was asked about."""
     if not isinstance(answer, dict):
         return [], [f"{clause.id}: answer is not a JSON object"]
-    if "parse_error" in answer:
-        return [], [f"{clause.id}: {str(answer['parse_error'])[:200]}"]
     rules = answer.get("rules")
     if not isinstance(rules, list):
         return [], [f"{clause.id}: answer has no rules list"]
@@ -262,11 +304,20 @@ def parse_answer(
 
 
 def extract_all(clauses: list[Clause], ask: Ask) -> tuple[list[Proposal], list[str]]:
-    """Ask about every clause; a bad answer is logged and the job goes on."""
+    """Ask about every clause; a bad answer is logged and the job goes on.
+
+    A ProviderError (an unreachable endpoint or a missing recording) is not an
+    answer problem: it propagates to the caller and stops the job.
+    """
     proposals: list[Proposal] = []
     errors: list[str] = []
     for clause in clauses:
-        found, problems = parse_answer(ask(build_request(clause)), clause)
+        try:
+            answer = ask(build_request(clause))
+        except AnswerError as bad:
+            errors.append(f"{clause.id}: {str(bad)[:200]}")
+            continue
+        found, problems = parse_answer(answer, clause)
         proposals.extend(found)
         errors.extend(problems)
     return proposals, errors
