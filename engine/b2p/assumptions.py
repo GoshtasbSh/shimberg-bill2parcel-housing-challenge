@@ -2,6 +2,7 @@
 
 An assumption set holds the cost, finance and take-up inputs with their uncertainty.
 Session 01 made it so the pro forma and simulation steps read one checked contract.
+Session 02 added keys_citing, which names the keys whose source is a given layer.
 """
 
 from pathlib import Path
@@ -160,3 +161,23 @@ def missing_core_keys(s: AssumptionSet) -> list[str]:
     """Return the core keys the set lacks, in CORE_KEYS order."""
     present = {a.key for a in s.assumptions}
     return [key for key in CORE_KEYS if key not in present]
+
+
+def keys_citing(layer_id: str, folder: Path) -> list[str]:
+    """Return the keys in folder/*.yaml whose source is this layer, in file order.
+
+    It reads the raw YAML so a set that fails validation still names its citations.
+    """
+    keys: list[str] = []
+    for path in sorted(folder.glob("*.yaml")):
+        items = read_yaml(path).get("assumptions")
+        for item in items if isinstance(items, list) else []:
+            source = item.get("source") if isinstance(item, dict) else None
+            if (
+                isinstance(source, dict)
+                and source.get("kind") == "layer"
+                and source.get("ref") == layer_id
+                and item.get("key") not in keys
+            ):
+                keys.append(str(item.get("key")))
+    return keys

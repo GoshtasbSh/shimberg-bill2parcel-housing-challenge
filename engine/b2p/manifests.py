@@ -1,13 +1,15 @@
 """This module defines the layer manifest, the run manifest and the results models.
 
 A layer manifest says where one data layer comes from and whether it is usable.
-Session 01 made it; Session 02 added the layer index and the add-layer form models.
+Session 01 made it; Session 02 added the layer index, the add-layer form and its checks.
 """
 
 import datetime as dt
+import re
 from pathlib import Path
 from typing import Annotated, Literal
 
+import pydantic
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from b2p.fields import Step
@@ -20,6 +22,14 @@ GitCommit = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{7,40}$")]
 RunId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$")]
 HttpsUrl = Annotated[str, StringConstraints(pattern=r"^https://\S+$")]
 ConsumerStep = Step | Literal["map"]
+_PERMISSIVE = re.compile(
+    r"\b(public domain|u\.?s\.? government work|public records?|cc0|cc-by|odbl"
+    r"|apache|mit|bsd|open government)\b",
+    re.IGNORECASE,
+)
+_RESTRICTED = re.compile(
+    r"\b(proprietary|all rights reserved|non-?commercial|cc-by-nc)", re.IGNORECASE
+)
 
 
 def _check_interval(p10: float, median: float, p90: float) -> None:
@@ -102,9 +112,45 @@ class LayerForm(BaseModel):
     refresh_cadence: str
 
 
+def license_problem(license: str, free_path: str | None) -> str | None:
+    """Return why a license is refused, or None if permissive or with a free path."""
+    restricted = _RESTRICTED.search(license)
+    if (free_path or "").strip() or (_PERMISSIVE.search(license) and not restricted):
+        return None
+    why = "restricted" if restricted else "not a known permissive license"
+    return (
+        f"refused: license {license!r} is {why} and the form has no free_path; "
+        "add free_path with one sentence saying how anyone can get this data for free"
+    )
+
+
+def form_manifest(form: LayerForm) -> LayerManifest:
+    """Return a new layer manifest: proposed without a fetch command, else stale."""
+    free_path = (form.free_path or "").strip()
+    return LayerManifest(
+        **form.model_dump(exclude={"free_path"}),
+        status="proposed" if form.fetch_command is None else "stale",
+        coverage="none",
+        snapshot=None,
+        known_limits=[f"Free path: {free_path}"] if free_path else [],
+    )
+
+
+def error_lines(err: pydantic.ValidationError) -> list[str]:
+    """Return one short line per validation error, led by its dotted location."""
+    locs = [(".".join(map(str, e["loc"])), e["msg"]) for e in err.errors()]
+    return [f"{loc}: {msg}" if loc else msg for loc, msg in locs]
+
+
 def load_layer(path: Path) -> LayerManifest:
     """Read and validate one layer manifest; raise YamlError or ValidationError."""
     return LayerManifest.model_validate(read_yaml(path))
+
+
+def read_index(layers: Path) -> list[IndexEntry]:
+    """Return the entries of layers/index.yaml, or [] when the file does not exist."""
+    path = layers / "index.yaml"
+    return LayerIndex.model_validate(read_yaml(path)).layers if path.exists() else []
 
 
 def is_active(m: LayerManifest) -> bool:

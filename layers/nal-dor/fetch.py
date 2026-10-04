@@ -123,8 +123,7 @@ def _listing(base: str, folder: str, kind: str) -> list[dict[str, Any]]:
     good = []
     for entry in entries:
         name, url = str(entry.get("Name", "")), str(entry.get("ServerRelativeUrl", ""))
-        parts = PurePosixPath(url).parts
-        if "/" in name or ".." in parts or url != f"{folder}/{name}":
+        if "/" in name or ".." in PurePosixPath(url).parts or url != f"{folder}/{name}":
             _warn(f"refusing listing entry {name!r} at {url!r}: not in {folder}")
             continue
         good.append(entry)
@@ -141,9 +140,7 @@ def _portal(base: str) -> dict[int, RollFile]:
         raise ValueError("the NAL folder lists no year folder like 2026F or 2026P")
     year = max(folders.values())
     found: dict[int, RollFile] = {}
-    for folder in (f"{year}P", f"{year}F"):  # Final read last so it wins
-        if folder not in folders:
-            continue
+    for folder in [f for f in (f"{year}P", f"{year}F") if f in folders]:  # Final wins
         for entry in _listing(base, f"{NAL}/{folder}", "Files"):
             match = _FILE.fullmatch(entry["Name"])
             co_no = match and _county(match["name"], match["no"])
@@ -189,10 +186,7 @@ def _number(table: pa.Table, column: str, label: str) -> pa.Array:
 
 
 def _attributes(path: Path, co_no: int, roll: str | None) -> pa.Table:
-    """Read one county's NAL file as text and return the output table.
-
-    Every column is read as text and an empty cell becomes null; numbers are cast here.
-    """
+    """Read one county's NAL file as text (empty is null), cast numbers, return it."""
     label = f"{path.name} (CO_NO {co_no})"
     options = pcsv.ConvertOptions(
         include_columns=SOURCE,
@@ -214,10 +208,9 @@ def _attributes(path: Path, co_no: int, roll: str | None) -> pa.Table:
         "roll": pa.array([roll] * table.num_rows, pa.string()),
         "homestead": pc.fill_null(pc.greater(exempt, 0), False),
     }
-    for name in FIELDS:
-        if name not in out:
-            text = table[name.upper()]
-            out[name] = _number(table, name.upper(), label) if name in NUMBERS else text
+    for name in [f for f in FIELDS if f not in out]:
+        upper = name.upper()
+        out[name] = _number(table, upper, label) if name in NUMBERS else table[upper]
     return pa.table({name: out[name] for name in FIELDS})
 
 
@@ -239,11 +232,9 @@ def _incoming(root: Path, wanted: set[int]) -> dict[int, Path]:
 
 def _roll_of(name: str) -> str | None:
     """Return final or preliminary from a file name like NAL11P202601.csv, or None."""
-    match = _ROLL.search(name)
-    if match is None:
+    if (match := _ROLL.search(name)) is None:
         return None
-    word = (match[1] or match[2]).lower()
-    return "final" if word.startswith("f") else "preliminary"
+    return "final" if (match[1] or match[2])[0] in "Ff" else "preliminary"
 
 
 def _steps(missing: list[int], root: Path) -> str:
@@ -286,8 +277,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
         _warn(f"the DOR portal listing failed ({exc}); trying {root / INCOMING}")
         portal = {}
     dates = []
-    for co_no in [n for n in wanted if n in portal]:
-        item = portal[co_no]
+    for co_no, item in [(n, portal[n]) for n in wanted if n in portal]:
         name = f"nal-dor-{co_no:02d}.zip"
         path = _get(base, quote(item.url_path), name, MAX_ZIP_BYTES)
         try:
