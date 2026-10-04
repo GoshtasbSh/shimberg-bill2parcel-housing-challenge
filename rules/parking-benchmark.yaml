@@ -2,11 +2,14 @@
 # Session 01 made it; the source is synthetic because it restates the competition handbook, not a bill.
 id: parking-benchmark
 title: "Handbook benchmark 4: parking minimums removed"
-version: "1.0.0"
+version: "1.0.1"
 changelog:
   - version: "1.0.0"
     date: "2026-10-03"
     note: "First version from handbook benchmark 4"
+  - version: "1.0.1"
+    date: "2026-10-04"
+    note: "Add verbatim handbook quotes from https://housingchallenge.turnout.rocks/handbook.html fetched 2026-10-04"
 source:
   kind: synthetic
   bill_number: null
@@ -29,10 +32,10 @@ rules:
     unit: "spaces per unit"
     narrowing: null
     citation:
-      clause: "Competition handbook, Scenarios, Benchmark 4 (parking)"
+      clause: "Housing Challenge handbook, Benchmark Policy Scenarios, 4. Parking Requirement Reduction"
       line_start: null
       line_end: null
-    evidence_quote: null
+    evidence_quote: "Model the effects of reducing or eliminating minimum parking requirements for new residential development."
     confidence: 1.0
     status: approved
     reviewer: "session-01 lead"

@@ -44,7 +44,7 @@ def test_validate_prints_ok_and_exits_zero_on_adu_benchmark(
 ) -> None:
     code, text = run_validate(ADU, capsys)
     assert code == 0
-    assert text.startswith("OK rules adu-benchmark 1.0.0 hash ")
+    assert text.startswith("OK rules adu-benchmark 1.0.1 hash ")
 
 
 def test_validate_reports_runnable_for_benchmark(

@@ -1,0 +1,13 @@
+Source: https://housingchallenge.turnout.rocks/handbook.html fetched 2026-10-04 (UTC), section 'Benchmark Policy Scenarios'. sha256 of fetched HTML: 74f2df4b4c81c65b987a84a31c8b912b5b684aba59fd5a82d23315179d8e0f7d
+
+The five scenarios
+1. Accessory Dwelling Units (ADUs)
+Model the effect of allowing one ADU on parcels with existing single-family buildings. Assume detached and semi-detached ADUs of at least 600 square feet are allowed, and no additional parking is required.
+2. Missing Middle/Gentle Density
+Model the effect of allowing 2–6 dwelling units on parcels currently restricted to single-family use, with building heights up to three stories. This scenario reflects the “gentle density” reforms (e.g., townhouses, 2–6-unit multifamily buildings) advancing across states and cities nationwide. Teams may assume that setback and lot coverage requirements do not constrain the development of 2–6 units on a parcel currently restricted to single-family use.
+3. Transit-Oriented Density
+Model the effect of increasing allowable residential density near major transit stops through higher building heights and/or increased floor area ratios. Teams should define major transit stops and justify their transit proximity threshold. Teams may assume that parking requirements are reduced or eliminated.
+4. Parking Requirement Reduction
+Model the effects of reducing or eliminating minimum parking requirements for new residential development. Specify assumptions about developer-provided parking in the absence of mandates.
+5. Development Fee Reduction
+Model the effect of reducing total development fees (planning, environmental review, building, and impact fees) by 50% across all major fee categories. For comparability across submissions, Teams should assume development fees total $50,000 per unit across all major fee categories.
