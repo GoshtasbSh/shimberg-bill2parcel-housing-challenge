@@ -73,8 +73,17 @@ def add_layer_folder(layers: Path, manifest: dict[str, Any]) -> Path:
 
 
 def copy_real_layers(dest: Path) -> Path:
-    """Copy the repo layers folder, without bytecode caches, into dest; return it."""
+    """Copy the repo layers folder, without bytecode caches, into dest; return it.
+
+    The committed manifests carry the real sample snapshots, so each copy is reset to
+    never fetched (stale, no coverage, no snapshot) and tests start from one state.
+    """
     shutil.copytree(REAL_LAYERS, dest, ignore=shutil.ignore_patterns("__pycache__"))
+    for path in dest.glob("*/manifest.yaml"):
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if data.get("snapshot") is not None:
+            data |= {"status": "stale", "coverage": "none", "snapshot": None}
+            write_yaml(path, data, HEADER)
     return dest
 
 
