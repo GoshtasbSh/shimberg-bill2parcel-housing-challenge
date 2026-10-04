@@ -22,7 +22,8 @@ test.describe("capture prototype baselines", () => {
 
   for (const region of regions) {
     test(`capture ${region.name} from the prototype`, async ({ page }, testInfo) => {
-      await page.goto(prototypeUrl as string);
+      await page.goto(prototypeUrl as string, { waitUntil: "networkidle" });
+      await page.evaluate(() => document.fonts.ready);
       const target = page.locator(region.selector).first();
       // Chrome that the prototype hides at this width (rail on phone, bottom nav on desktop) has no baseline.
       test.skip(!(await target.isVisible()), `${region.name} is not shown at this viewport`);
