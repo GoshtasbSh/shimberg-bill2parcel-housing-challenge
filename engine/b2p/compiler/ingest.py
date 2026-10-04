@@ -117,7 +117,7 @@ def _bill_text(text: str, source: str, digest: str) -> BillText:
     return result
 
 
-_HTML_START = re.compile(r"[\s\ufeff]*<(!doctype html|html)", re.IGNORECASE)
+HTML_START = re.compile(r"[\s\ufeff]*<(!doctype html|html)", re.IGNORECASE)
 _BLOCK_TAGS = {"div", "p", "br", "tr", "li", "pre", "h1", "h2", "h3", "h4", "h5", "h6"}
 # Known limits: every <sup> is dropped (so "1<sup>st</sup>" loses "st"), struck text
 # made by CSS line-through is kept, and an unclosed <s> makes the page unreadable.
@@ -174,7 +174,7 @@ def ingest_text(text: str, source: str = "pasted") -> BillText:
     except UnicodeEncodeError as exc:
         raise IngestError("unreadable", "the pasted text is not valid Unicode") from exc
     _check_size(len(data), _label(source))
-    if _HTML_START.match(text):
+    if HTML_START.match(text):
         text = html_to_text(text)
     return _bill_text(text, source, _sha(data))
 
@@ -192,7 +192,7 @@ def ingest_bytes(data: bytes, source: str) -> BillText:
         raise IngestError(
             "unreadable", f"{_label(source)} is not UTF-8 or a PDF"
         ) from exc
-    if _HTML_START.match(text):
+    if HTML_START.match(text):
         text = html_to_text(text)
     return _bill_text(text, source, _sha(data))
 
@@ -209,7 +209,7 @@ def _file_size(path: Path) -> int:
     return info.st_size
 
 
-def _read_file(path: Path) -> bytes:
+def read_file(path: Path) -> bytes:
     """Read a regular file, never more than the size cap plus one byte."""
     _file_size(path)
     try:
@@ -236,7 +236,7 @@ def _pdf_reader(data: bytes, name: str) -> tuple[PdfReader, int]:
 
 def pdf_text(path: Path) -> str:
     """Extract the text layer of a PDF after checking its size and page count."""
-    return _extract(_pdf_reader(_read_file(path), path.name)[0], path.name)
+    return _extract(_pdf_reader(read_file(path), path.name)[0], path.name)
 
 
 def _forms_size(page: PageObject, allowance: int, start: float) -> int:
@@ -333,7 +333,7 @@ def _ocr_timeout(start: float) -> float:
 
 def ocr_pdf(path: Path) -> str:
     """Read a scanned PDF one page at a time with pdftoppm and tesseract."""
-    reader, pages = _pdf_reader(_read_file(path), path.name)
+    reader, pages = _pdf_reader(read_file(path), path.name)
     if pages > OCR_MAX_PAGES:
         raise IngestError("too_many_pages", f"OCR reads at most {OCR_MAX_PAGES} pages")
     _check_render_size(reader, path.name)
@@ -363,7 +363,7 @@ def ocr_pdf(path: Path) -> str:
 
 def ingest_pdf(path: Path) -> BillText:
     """Read a PDF bill through its text layer, falling back to OCR when it has none."""
-    return _pdf_bill(_read_file(path), str(path))
+    return _pdf_bill(read_file(path), str(path))
 
 
 def _pdf_bill(data: bytes, source: str) -> BillText:
@@ -389,7 +389,7 @@ def ingest(
     if isinstance(source, str) and _SCHEME.match(source) and not Path(source).exists():
         return ingest_url(source, handlers=handlers)
     path = Path(source)
-    data = _read_file(path)
+    data = read_file(path)
     return ingest_bytes(data, str(path))
 
 
@@ -516,11 +516,11 @@ _UNIT_RANK = ("act", "section", "subsection", "paragraph", "subparagraph")
 _BILL_UNITS = frozenset({"act", "section", "subsection"})
 _PART_UNITS = frozenset({"subsection", "paragraph", "subparagraph"})
 # Line-anchored patterns use [ \t]* so they cannot run across newlines and backtrack.
-_HEADER = re.compile(
+STATUTE_HEADER = re.compile(
     r"^[ \t]*(\d{1,3}\.\d{2,5})[ \t]+(.+?)\.\s*(?:-|\u2014)", re.MULTILINE
 )
 # Matched against a stripped line, so no leading or trailing \s run can backtrack.
-_PAGE_LINE = re.compile(
+PAGE_LINE = re.compile(
     r"ENROLLED|CODING:.*|Page \d+ of \d+|[a-z]{2}\d+ -\d+-\w+|F L O R I D A.*"
     r"|.*\d{4} Legislature"
 )
@@ -537,7 +537,7 @@ _TITLE_WINDOW = 2000
 _BILL_NUMBER = re.compile(r"\b((?:CS/)*(?:HB|SB)) (\d+)\b")
 
 
-def _number_column(lines: list[str]) -> str | None:
+def number_column(lines: list[str]) -> str | None:
     """Say whether most lines carry a line number at their end, their start, or none."""
     if sum(bool(re.search(r"\s\d+\s*$", ln)) for ln in lines) > len(lines) / 2:
         return "trailing"
@@ -551,7 +551,7 @@ def _content_lines(text: str) -> list[str]:
     return [
         ln
         for ln in text.splitlines()
-        if ln.strip() and not _PAGE_LINE.fullmatch(ln.strip())
+        if ln.strip() and not PAGE_LINE.fullmatch(ln.strip())
     ]
 
 
@@ -562,9 +562,9 @@ def detect_format(text: str) -> Format:
     body or History cites a bill number.
     """
     lines = _content_lines(text)
-    if _number_column(lines):
+    if number_column(lines):
         return "bill"
-    if lines and _HEADER.match(lines[0]):
+    if lines and STATUTE_HEADER.match(lines[0]):
         return "statute"
     return "bill" if _BILL_MARK.search(text) else "statute"
 
@@ -572,7 +572,7 @@ def detect_format(text: str) -> Format:
 def _flat_bill(text: str) -> str:
     """Join bill text into one line without page headers or the line-number column."""
     lines = _content_lines(text)
-    column = _number_column(lines)
+    column = number_column(lines)
     if column == "trailing":
         lines = [re.sub(r"\s\d+\s*$", "", ln) for ln in lines]
     elif column == "leading":
@@ -643,7 +643,7 @@ def detect_metadata(text: str, fmt: Format) -> BillMetadata:
     meta = BillMetadata(effective_date=_effective(flat))
     meta.sunset_date = _day(_sunset_match(flat, fmt))
     if fmt == "statute":
-        header = _HEADER.search(text)
+        header = STATUTE_HEADER.search(text)
         if header:
             # A statute lists its own section number here, the one the text changes.
             meta.title, meta.amended_sections = header.group(2), [header.group(1)]

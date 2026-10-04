@@ -229,8 +229,8 @@ def test_pdf_text_extraction_stops_when_the_text_passes_the_size_cap(
 
 def test_a_local_pdf_is_read_from_disk_once(monkeypatch: pytest.MonkeyPatch) -> None:
     reads: list[Path] = []
-    real = ingest._read_file
-    monkeypatch.setattr(ingest, "_read_file", lambda p: reads.append(p) or real(p))
+    real = ingest.read_file
+    monkeypatch.setattr(ingest, "read_file", lambda p: reads.append(p) or real(p))
     ingest.ingest(BILLS / "hb1389-2026-er.pdf")
     assert len(reads) == 1
 
