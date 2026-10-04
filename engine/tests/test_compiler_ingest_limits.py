@@ -10,7 +10,7 @@ import urllib.response
 from pathlib import Path
 
 import pytest
-from b2p.compiler import ingest
+from b2p.compiler import ingest, pdf
 from b2p.compiler.ingest import IngestError
 from pypdf import PdfWriter
 from pypdf.generic import (
@@ -161,7 +161,7 @@ def test_html_that_parses_past_the_time_budget_is_refused_as_unreadable(
 def test_form_sizes_stop_being_decoded_once_the_page_is_over_the_cap(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(ingest, "PDF_MAX_PAGE_CONTENT", 1500)
+    monkeypatch.setattr(pdf, "PDF_MAX_PAGE_CONTENT", 1500)
     path = many_forms_pdf(tmp_path / "forms.pdf", forms=20, size=1000)
     decoded: list[int] = []
     for cls in (DecodedStreamObject, EncodedStreamObject):
@@ -173,7 +173,7 @@ def test_form_sizes_stop_being_decoded_once_the_page_is_over_the_cap(
             return data
 
         monkeypatch.setattr(cls, "get_data", counting)
-    assert code_of(ingest.pdf_text, path) == "too_large"
+    assert code_of(pdf.pdf_text, path) == "too_large"
     assert len(decoded) <= 3
 
 
@@ -181,9 +181,9 @@ def test_form_sizes_stop_when_the_pdf_time_budget_runs_out(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     path = many_forms_pdf(tmp_path / "forms.pdf", forms=5, size=10)
-    reader = ingest.PdfReader(str(path))
+    reader = pdf.PdfReader(str(path))
     ticks = iter(range(0, 10_000, 100))
-    monkeypatch.setattr(ingest, "_clock", lambda: float(next(ticks)))
+    monkeypatch.setattr(pdf, "_clock", lambda: float(next(ticks)))
     with pytest.raises(IngestError) as err:
-        ingest._forms_size(reader.pages[0], 10**9, ingest._clock())
+        pdf._forms_size(reader.pages[0], 10**9, pdf._clock())
     assert err.value.code == "unreadable"

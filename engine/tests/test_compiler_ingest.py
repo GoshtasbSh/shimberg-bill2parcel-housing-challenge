@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from b2p.compiler import ingest
+from b2p.compiler import ingest, pdf
 from b2p.compiler.ingest import IngestError
 from pypdf import PdfWriter
 
@@ -82,7 +82,7 @@ def test_a_zero_byte_pdf_is_refused_and_never_reaches_pypdf(
     def no_pypdf(*args: object, **kwargs: object) -> None:
         raise AssertionError("pypdf was called")
 
-    monkeypatch.setattr(ingest, "PdfReader", no_pypdf)
+    monkeypatch.setattr(pdf, "PdfReader", no_pypdf)
     with pytest.raises(IngestError) as err:
         ingest.ingest(path)
     assert err.value.code == "empty"
@@ -184,25 +184,25 @@ def blank_pdf(path: Path, pages: int) -> Path:
 def fake_tools(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     """Pretend both OCR tools exist and record every subprocess call."""
     calls: list[list[str]] = []
-    monkeypatch.setattr(ingest.shutil, "which", lambda name: f"/opt/tools/{name}")
+    monkeypatch.setattr(pdf.shutil, "which", lambda name: f"/opt/tools/{name}")
 
     def fake_run(
         args: list[str], **kwargs: object
     ) -> subprocess.CompletedProcess[bytes]:
         calls.append(args)
         assert kwargs["shell"] is False
-        assert 0 <= kwargs["timeout"] <= ingest.OCR_PAGE_TIMEOUT_S  # type: ignore[operator]
+        assert 0 <= kwargs["timeout"] <= pdf.OCR_PAGE_TIMEOUT_S  # type: ignore[operator]
         if args[0].endswith("pdftoppm"):
             Path(f"{args[-1]}-{args[args.index('-f') + 1]}.png").write_bytes(b"png")
             return subprocess.CompletedProcess(args, 0, b"", b"")
         return subprocess.CompletedProcess(args, 0, b"Section 1. OCR words.", b"")
 
-    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    monkeypatch.setattr(pdf.subprocess, "run", fake_run)
     return calls
 
 
 def test_a_text_pdf_is_read_with_pypdf() -> None:
-    text = ingest.pdf_text(BILLS / "hb1389-2026-er.pdf")
+    text = pdf.pdf_text(BILLS / "hb1389-2026-er.pdf")
     assert "This act shall take effect July 1, 2026." in text
 
 
@@ -218,7 +218,7 @@ def test_a_pdf_over_the_size_cap_is_refused_with_code_too_large(
 def test_a_pdf_over_the_page_cap_is_refused_before_any_page_is_read(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(ingest, "MAX_PAGES", 1)
+    monkeypatch.setattr(pdf, "MAX_PAGES", 1)
 
     def no_extract(self: object, *args: object, **kwargs: object) -> str:
         raise AssertionError("a page was read")
@@ -244,7 +244,7 @@ def test_a_scanned_pdf_falls_back_to_ocr_when_both_tools_are_installed() -> None
 def test_a_scanned_pdf_without_ocr_tools_is_refused_with_code_ocr_unavailable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(ingest.shutil, "which", lambda name: None)
+    monkeypatch.setattr(pdf.shutil, "which", lambda name: None)
     with pytest.raises(IngestError) as err:
         ingest.ingest_pdf(BILLS / "scanned-page.pdf")
     assert err.value.code == "ocr_unavailable"
@@ -254,13 +254,13 @@ def test_ocr_calls_pdftoppm_once_per_page_with_list_args_and_a_timeout(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     calls = fake_tools(monkeypatch)
-    text = ingest.ocr_pdf(blank_pdf(tmp_path / "scan.pdf", 2))
+    text = pdf.ocr_pdf(blank_pdf(tmp_path / "scan.pdf", 2))
     renders = [c for c in calls if c[0] == "/opt/tools/pdftoppm"]
     assert [(c[c.index("-f") + 1], c[c.index("-l") + 1]) for c in renders] == [
         ("1", "1"),
         ("2", "2"),
     ]
-    assert all(c[c.index("-r") + 1] == str(ingest.OCR_DPI) for c in renders)
+    assert all(c[c.index("-r") + 1] == str(pdf.OCR_DPI) for c in renders)
     assert text.count("OCR words.") == 2
 
 
@@ -268,9 +268,9 @@ def test_ocr_stops_at_the_ocr_page_cap_and_refuses_with_code_too_many_pages(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     calls = fake_tools(monkeypatch)
-    monkeypatch.setattr(ingest, "OCR_MAX_PAGES", 1)
+    monkeypatch.setattr(pdf, "OCR_MAX_PAGES", 1)
     with pytest.raises(IngestError) as err:
-        ingest.ocr_pdf(blank_pdf(tmp_path / "scan.pdf", 2))
+        pdf.ocr_pdf(blank_pdf(tmp_path / "scan.pdf", 2))
     assert err.value.code == "too_many_pages"
     assert calls == []
 
@@ -280,10 +280,10 @@ def test_ocr_stops_when_the_total_time_budget_is_spent(
 ) -> None:
     calls = fake_tools(monkeypatch)
     ticks = iter(range(0, 1000, 6))
-    monkeypatch.setattr(ingest, "OCR_BUDGET_S", 10)
-    monkeypatch.setattr(ingest, "_clock", lambda: float(next(ticks)))
+    monkeypatch.setattr(pdf, "OCR_BUDGET_S", 10)
+    monkeypatch.setattr(pdf, "_clock", lambda: float(next(ticks)))
     with pytest.raises(IngestError) as err:
-        ingest.ocr_pdf(blank_pdf(tmp_path / "scan.pdf", 2))
+        pdf.ocr_pdf(blank_pdf(tmp_path / "scan.pdf", 2))
     assert err.value.code == "unreadable"
     assert len([c for c in calls if c[0].endswith("pdftoppm")]) == 1
 
@@ -298,7 +298,7 @@ def test_a_pdf_path_with_spaces_and_shell_characters_is_passed_as_one_argument(
 ) -> None:
     calls = fake_tools(monkeypatch)
     path = blank_pdf(tmp_path / "my bill; rm -rf $HOME.pdf", 1)
-    ingest.ocr_pdf(path)
+    pdf.ocr_pdf(path)
     assert str(path) in calls[0]
 
 

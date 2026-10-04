@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from b2p.compiler import ingest
+from b2p.compiler import ingest, pdf
 from b2p.compiler.ingest import IngestError
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import (
@@ -34,19 +34,19 @@ def boxed_pdf(path: Path, box: list[float], crop: list[float] | None = None) -> 
 def no_ocr_run(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     """Pretend both OCR tools exist and fail the test if a subprocess starts."""
     calls: list[list[str]] = []
-    monkeypatch.setattr(ingest.shutil, "which", lambda name: f"/opt/tools/{name}")
+    monkeypatch.setattr(pdf.shutil, "which", lambda name: f"/opt/tools/{name}")
 
     def fake_run(args: list[str], **kwargs: object) -> None:
         calls.append(args)
         raise AssertionError("OCR started")
 
-    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    monkeypatch.setattr(pdf.subprocess, "run", fake_run)
     return calls
 
 
 def ocr_code(path: Path) -> str:
     with pytest.raises(IngestError) as err:
-        ingest.ocr_pdf(path)
+        pdf.ocr_pdf(path)
     return err.value.code
 
 
@@ -113,21 +113,21 @@ def form_bomb_pdf(path: Path, ops: int) -> Path:
 def test_a_page_that_draws_a_huge_form_xobject_is_refused_as_too_large(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(ingest, "PDF_MAX_PAGE_CONTENT", 4000)
+    monkeypatch.setattr(pdf, "PDF_MAX_PAGE_CONTENT", 4000)
     path = form_bomb_pdf(tmp_path / "form.pdf", ops=1000)
     with pytest.raises(IngestError) as err:
-        ingest.pdf_text(path)
+        pdf.pdf_text(path)
     assert err.value.code == "too_large"
 
 
 def test_pdf_text_size_is_counted_in_utf_8_bytes_not_characters(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(ingest, "_page_text", lambda page, name, start: "é" * 600)
+    monkeypatch.setattr(pdf, "_page_text", lambda page, name, start: "é" * 600)
     monkeypatch.setattr(ingest, "MAX_BYTES", 1000)
     reader = PdfReader(boxed_pdf(tmp_path / "one.pdf", [0, 0, 612, 792]))
     with pytest.raises(IngestError) as err:
-        ingest._extract(reader, "one.pdf")
+        pdf._extract(reader, "one.pdf")
     assert err.value.code == "too_large"
 
 
@@ -146,9 +146,9 @@ def test_ocr_of_a_local_pdf_reads_the_same_bytes_that_were_hashed(
         seen.append(Path(args[-2]).read_bytes())
         raise subprocess.CalledProcessError(1, "pdftoppm")
 
-    monkeypatch.setattr(ingest, "_extract", swap_file)
-    monkeypatch.setattr(ingest.shutil, "which", lambda name: f"/opt/tools/{name}")
-    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    monkeypatch.setattr(pdf, "_extract", swap_file)
+    monkeypatch.setattr(pdf.shutil, "which", lambda name: f"/opt/tools/{name}")
+    monkeypatch.setattr(pdf.subprocess, "run", fake_run)
     with pytest.raises(IngestError):
         ingest.ingest(path)
     assert hashlib.sha256(seen[0]).digest() == hashlib.sha256(original).digest()
@@ -157,7 +157,7 @@ def test_ocr_of_a_local_pdf_reads_the_same_bytes_that_were_hashed(
 def test_ocr_text_over_the_size_cap_is_refused_as_too_large(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(ingest.shutil, "which", lambda name: f"/opt/tools/{name}")
+    monkeypatch.setattr(pdf.shutil, "which", lambda name: f"/opt/tools/{name}")
 
     def fake_run(
         args: list[str], **kwargs: object
@@ -167,7 +167,7 @@ def test_ocr_text_over_the_size_cap_is_refused_as_too_large(
             return subprocess.CompletedProcess(args, 0, b"", b"")
         return subprocess.CompletedProcess(args, 0, b"x" * 3000, b"")
 
-    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    monkeypatch.setattr(pdf.subprocess, "run", fake_run)
     path = boxed_pdf(tmp_path / "scan.pdf", [0, 0, 612, 792])
     monkeypatch.setattr(ingest, "MAX_BYTES", 2000)
     assert ocr_code(path) == "too_large"
@@ -177,12 +177,12 @@ def test_a_relative_tool_path_from_which_is_made_absolute(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     calls: list[list[str]] = []
-    monkeypatch.setattr(ingest.shutil, "which", lambda name: f"bin/{name}")
+    monkeypatch.setattr(pdf.shutil, "which", lambda name: f"bin/{name}")
 
     def fake_run(args: list[str], **kwargs: object) -> None:
         calls.append(args)
         raise subprocess.CalledProcessError(1, "pdftoppm")
 
-    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    monkeypatch.setattr(pdf.subprocess, "run", fake_run)
     ocr_code(boxed_pdf(tmp_path / "scan.pdf", [0, 0, 612, 792]))
     assert Path(calls[0][0]).is_absolute()
