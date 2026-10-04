@@ -7,6 +7,7 @@ import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+import shapely
 from b2p.cli import main
 from b2p.store import (
     COUNTY_FIPS,
@@ -15,7 +16,13 @@ from b2p.store import (
     connect,
     join_report,
 )
-from synth import add_layer_folder, layer_manifest
+from synth import (
+    SYN_PARCELS,
+    add_layer_folder,
+    copy_real_layers,
+    layer_manifest,
+    parcels_gdb,
+)
 from synth_store import (
     CITY_A,
     CITY_B,
@@ -179,6 +186,20 @@ def test_parcel_ids_with_leading_zeros_join(sample: Path) -> None:
 def test_parcels_without_attributes_stay_in_the_view(sample: Path) -> None:
     sql = "SELECT co_no, parcel_id FROM parcels WHERE use_code IS NULL ORDER BY 1"
     assert rows(sql, sample) == sorted(NO_NAL)
+
+
+def test_parcels_view_has_one_row_per_parcel_id(
+    data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    west = shapely.box(566_000, 640_000, 566_020, 640_030)
+    east = shapely.box(566_100, 640_000, 566_120, 640_030)
+    twice = [(11, "SYN-TWICE", west), (11, "SYN-TWICE", east)]
+    gdb = parcels_gdb(tmp_path / "Twice.gdb", SYN_PARCELS + twice)
+    monkeypatch.setenv("B2P_FGIO_GDB", str(gdb))
+    monkeypatch.setenv("B2P_LAYERS_DIR", str(copy_real_layers(tmp_path / "layers")))
+    assert main(["data", "fetch", "parcels-fgio", "--counties", "11"]) == 0
+    sql = "SELECT count(*), count(DISTINCT (co_no, parcel_id)) FROM parcels"
+    assert rows(sql, data) == [(31, 31)]
 
 
 def test_a_duplicate_attribute_row_does_not_add_a_parcel(data: Path) -> None:
