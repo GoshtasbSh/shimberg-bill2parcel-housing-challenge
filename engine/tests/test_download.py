@@ -23,7 +23,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         cfg: dict[str, Any] = self.server.config  # type: ignore[attr-defined]
-        cfg["seen"].append({"path": self.path, "range": self.headers.get("Range")})
+        cfg["seen"].append(
+            {
+                "path": self.path,
+                "range": self.headers.get("Range"),
+                "accept": self.headers.get("Accept"),
+            }
+        )
         number = len(cfg["seen"])
         if number <= cfg["fail_first"]:
             self.send_error(500, "synthetic failure")
@@ -100,6 +106,15 @@ def test_download_writes_file_and_returns_its_sha256(
     assert got.sha256 == hashlib.sha256(BODY).hexdigest()
     assert got.bytes == len(BODY)
     assert not part_of(tmp_path).exists()
+
+
+def test_download_sends_the_accept_header_it_is_given(
+    server: dict[str, Any], tmp_path: Path
+) -> None:
+    fetch(server, tmp_path, accept="application/json;odata=nometadata")
+    fetch(server, tmp_path)
+    accepts = [seen["accept"] for seen in server["seen"]]
+    assert accepts == ["application/json;odata=nometadata", None]
 
 
 def test_download_resumes_a_partial_file_with_a_range_request(

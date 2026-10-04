@@ -161,11 +161,12 @@ def _too_big(part: Path, url: str, max_bytes: int) -> DownloadError:
 
 
 def _attempt(
-    url: str, part: Path, max_bytes: int, local: bool, timeout_s: float
+    url: str, part: Path, max_bytes: int, local: bool, timeout_s: float, accept: str
 ) -> tuple[str, int, dt.date | None]:
     """Fetch once into part, resuming when possible; return (sha256, size, modified)."""
     have = part.stat().st_size if part.exists() else 0
-    headers = dict(_HEADERS) | ({"Range": f"bytes={have}-"} if have else {})
+    headers = _HEADERS | ({"Accept": accept} if accept else {})
+    headers |= {"Range": f"bytes={have}-"} if have else {}
     try:
         resp = _open(url, headers, local, timeout_s)
     except urllib.error.HTTPError as err:
@@ -203,12 +204,14 @@ def download(
     expected_sha256: str | None = None,
     allow_local_http: bool = False,
     timeout_s: float = 60,
+    accept: str = "",
 ) -> Downloaded:
     """Download url to dest in root via dest.part; raise ValueError or DownloadError.
 
     Network errors and 5xx, 408 or 429 answers are retried with backoff, resuming the
     part file with a Range request. dest is replaced only after the whole body arrived
     and matched expected_sha256 when given, so a failure leaves any old dest untouched.
+    accept, when given, is sent as the Accept header (the DOR portal listings need it).
     """
     _check_url(url, allow_local_http)
     if max_bytes <= 0 or retries < 0:
@@ -222,7 +225,7 @@ def download(
             time.sleep(min(BACKOFF_S * 2 ** (attempt - 1), _MAX_WAIT_S))
         try:
             digest, size, modified = _attempt(
-                url, part, max_bytes, allow_local_http, timeout_s
+                url, part, max_bytes, allow_local_http, timeout_s, accept
             )
             break
         except urllib.error.HTTPError as err:
