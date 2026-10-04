@@ -1,0 +1,39 @@
+# This is the smallest valid rules file, used by the engine tests as a known good input.
+# Session 01 made it; the source is synthetic and states no real bill or ordinance.
+id: minimal-test-rules
+title: Minimal synthetic rules file for tests
+version: "0.1.0"
+changelog:
+  - version: "0.1.0"
+    date: "2026-10-03"
+    note: First synthetic version for tests.
+source:
+  kind: synthetic
+  bill_number: null
+  session_year: null
+  status: synthetic
+  effective_date: null
+  sunset_date: null
+  text_hash: null
+scope:
+  applies_to: state
+  jurisdictions: ["12"]
+scenario_type: benchmark
+rules:
+  - id: adu-by-right
+    kind: parameter
+    field: adu_allowed_by_right
+    value: true
+    unit: none
+    narrowing: null
+    citation:
+      clause: Synthetic clause allowing an accessory dwelling unit by right.
+      line_start: 1
+      line_end: 1
+    evidence_quote: null
+    confidence: 1.0
+    status: approved
+    reviewer: test-reviewer
+    reviewed_at: "2026-10-03T12:00:00Z"
+    lookup_table: null
+    note: Synthetic rule for tests.

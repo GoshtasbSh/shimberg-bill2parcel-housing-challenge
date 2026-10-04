@@ -1,0 +1,250 @@
+"""This module defines the rules file model, its safe YAML loader and its content hash.
+
+A rules file records what a bill, ordinance or synthetic scenario changes.
+Session 01 made it so every later session reads rules through the same checked contract.
+"""
+
+import datetime as dt
+import hashlib
+import json
+import re
+from pathlib import Path
+from typing import Annotated, Literal
+
+import yaml
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
+
+from b2p.fields import is_known_field
+
+MAX_YAML_BYTES = 1_048_576
+
+_STRICT = ConfigDict(extra="forbid", allow_inf_nan=False, frozen=True)
+_JURISDICTION_PATTERNS = {
+    "county": re.compile(r"^12\d{3}$"),
+    "municipality": re.compile(r"^12\d{5}$"),
+}
+
+Hex64 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+Semver = Annotated[str, StringConstraints(pattern=r"^\d+\.\d+\.\d+$")]
+Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]*$")]
+Scalar = bool | int | float | str
+
+
+class YamlError(ValueError):
+    """Raised when a YAML file is refused before any model validation."""
+
+
+class _NoAliasLoader(yaml.SafeLoader):
+    """Safe loader that refuses anchors and aliases, so no node is shared."""
+
+    def compose_node(self, parent: yaml.Node | None, index: int) -> yaml.Node | None:
+        event: object = self.peek_event()  # type: ignore[no-untyped-call]
+        if isinstance(event, yaml.AliasEvent) or getattr(event, "anchor", None):
+            raise YamlError("YAML anchors and aliases are not allowed")
+        return super().compose_node(parent, index)
+
+
+def read_yaml(path: Path) -> dict[str, object]:
+    """Read one YAML mapping; refuse large, empty, aliased or non-mapping files."""
+    size = path.stat().st_size
+    if size > MAX_YAML_BYTES:
+        raise YamlError(f"{path.name} is {size} bytes; files over 1 MB are refused")
+    try:
+        text = path.read_text(encoding="utf-8")
+        data = yaml.load(text, Loader=_NoAliasLoader)  # noqa: S506 (SafeLoader subclass)
+    except UnicodeDecodeError as exc:
+        raise YamlError(f"{path.name} is not UTF-8 text: {exc}") from exc
+    except yaml.YAMLError as exc:
+        raise YamlError(f"{path.name} is not valid YAML: {exc}") from exc
+    if data is None:
+        raise YamlError(f"{path.name} is empty")
+    if not isinstance(data, dict):
+        kind = type(data).__name__
+        raise YamlError(f"{path.name} must hold a mapping at the top level, not {kind}")
+    return data
+
+
+def content_hash(data: object) -> str:
+    """Return the SHA-256 hex digest of the data as canonical JSON."""
+    text = json.dumps(
+        data, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str
+    )
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+class Source(BaseModel):
+    model_config = _STRICT
+
+    kind: Literal["synthetic", "bill", "ordinance"]
+    bill_number: str | None = None
+    session_year: int | None = None
+    status: Literal["filed", "passed", "enrolled", "enacted", "repealed", "synthetic"]
+    effective_date: dt.date | None = None
+    sunset_date: dt.date | None = None
+    text_hash: Hex64 | None = None
+
+
+class Scope(BaseModel):
+    model_config = _STRICT
+
+    applies_to: Literal["state", "county", "municipality"]
+    jurisdictions: list[str] = Field(min_length=1)
+    thresholds: dict[str, Scalar] = Field(default_factory=dict)
+
+    @field_validator("jurisdictions")
+    @classmethod
+    def _jurisdictions_match_level(
+        cls, value: list[str], info: ValidationInfo
+    ) -> list[str]:
+        level = info.data.get("applies_to")
+        if level == "state" and value != ["12"]:
+            raise ValueError(
+                'scope.jurisdictions must be exactly ["12"] for a state scope'
+            )
+        pattern = _JURISDICTION_PATTERNS.get(str(level))
+        if pattern is not None:
+            bad = [code for code in value if not pattern.match(code)]
+            if bad:
+                raise ValueError(
+                    f"scope.jurisdictions holds non-Florida {level} codes: {bad}"
+                )
+        return value
+
+
+class Narrowing(BaseModel):
+    model_config = _STRICT
+
+    use_codes: list[str] = Field(default_factory=list)
+    zoning_classes: list[str] = Field(default_factory=list)
+
+
+class Citation(BaseModel):
+    model_config = _STRICT
+
+    clause: str
+    line_start: int | None = Field(default=None, ge=1)
+    line_end: int | None = Field(default=None, ge=1)
+
+    @field_validator("clause")
+    @classmethod
+    def _clause_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("citation.clause must not be blank")
+        return value
+
+    @model_validator(mode="after")
+    def _lines_in_order(self) -> "Citation":
+        start, end = self.line_start, self.line_end
+        if start is not None and end is not None and start > end:
+            raise ValueError("citation.line_start must not be after citation.line_end")
+        return self
+
+
+class Rule(BaseModel):
+    model_config = _STRICT
+
+    id: str
+    kind: Literal["parameter", "exemption", "principle", "scope", "date"]
+    field: str
+    value: Scalar | None
+    unit: str
+    narrowing: Narrowing | None = None
+    citation: Citation
+    evidence_quote: str | None = None
+    confidence: float = Field(ge=0.0, le=1.0)
+    status: Literal["pending", "approved", "edited", "rejected"]
+    reviewer: str | None = None
+    reviewed_at: dt.datetime | None = None
+    lookup_table: str | None = None
+    basis: Literal["source", "assumption"] = "source"
+    note: str | None = None
+
+
+class ChangelogEntry(BaseModel):
+    model_config = _STRICT
+
+    version: Semver
+    date: dt.date
+    note: str
+
+
+class TranslationRow(BaseModel):
+    model_config = _STRICT
+
+    local_term: str
+    state_field: str
+    note: str | None = None
+
+
+class RulesFile(BaseModel):
+    model_config = _STRICT
+
+    id: Slug
+    title: str
+    version: Semver
+    changelog: list[ChangelogEntry]
+    source: Source
+    scope: Scope
+    scenario_type: Literal["benchmark", "bill", "hypothetical_mandate"]
+    baseline: Literal["local_zoning"] = "local_zoning"
+    translation_table: list[TranslationRow] | None = None
+    rules: list[Rule] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _rule_ids_unique(self) -> "RulesFile":
+        seen: set[str] = set()
+        for rule in self.rules:
+            if rule.id in seen:
+                raise ValueError(f"duplicate rule id: {rule.id}")
+            seen.add(rule.id)
+        return self
+
+    @model_validator(mode="after")
+    def _quotes_for_real_sources(self) -> "RulesFile":
+        if self.source.kind in ("bill", "ordinance"):
+            for i, rule in enumerate(self.rules):
+                if not (rule.evidence_quote or "").strip():
+                    raise ValueError(
+                        f"rules[{i}].evidence_quote must quote the source text"
+                    )
+        return self
+
+
+def load_rules(path: Path) -> RulesFile:
+    """Read and validate one rules file; raise YamlError or ValidationError."""
+    return RulesFile.model_validate(read_yaml(path))
+
+
+def rules_hash(rf: RulesFile) -> str:
+    """Return the hash of the validated rules, ignoring key order and comments."""
+    return content_hash(rf.model_dump(mode="json"))
+
+
+def unconsumed_fields(rf: RulesFile) -> list[str]:
+    """Return the sorted rule field names that the field registry does not know."""
+    return sorted({rule.field for rule in rf.rules if not is_known_field(rule.field)})
+
+
+def runnable_problems(rf: RulesFile) -> list[str]:
+    """Return one line per reason the rules file cannot run yet."""
+    problems = [
+        f"rule {rule.id} is pending review"
+        for rule in rf.rules
+        if rule.status == "pending"
+    ]
+    if rf.scenario_type == "hypothetical_mandate" and not rf.translation_table:
+        problems.append("hypothetical_mandate needs a non-empty translation_table")
+    return problems
+
+
+def is_runnable(rf: RulesFile) -> bool:
+    """Return True when the rules file has no runnable problems."""
+    return not runnable_problems(rf)
