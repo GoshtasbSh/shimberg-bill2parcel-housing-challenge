@@ -18,6 +18,6 @@ const STATUS = {
 export type Status = keyof typeof STATUS;
 
 export function StatusPill({ status }: { status: Status }): React.JSX.Element {
-  const [label, cls] = STATUS[status];
+  const [label, cls] = STATUS[status] ?? ["Unknown", "st-prop"];
   return <span className={`st ${cls}`}>{label}</span>;
 }

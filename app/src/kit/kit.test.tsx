@@ -64,15 +64,16 @@ describe("buttons and selectors", () => {
   it("secondary and tertiary buttons render without accent fill", () => {
     render(
       <>
+        <Button variant="primary">Go</Button>
         <Button variant="secondary">Back</Button>
         <Button variant="tertiary">More</Button>
       </>,
     );
-    for (const name of ["Back", "More"]) {
-      const el = screen.getByRole("button", { name });
-      expect(el.className).not.toContain("primary");
-      expect(getComputedStyle(el).backgroundColor).not.toBe("var(--accent)");
-    }
+    const fill = (name: string): string => getComputedStyle(screen.getByRole("button", { name })).background;
+    expect(fill("Go")).toBe("var(--accent)");
+    expect(fill("Back")).toBe("var(--surface)");
+    expect(fill("More")).not.toContain("--accent");
+    expect(fill("More")).not.toContain("--surface");
   });
 
   it("selector pill is 44px tall", () => {
@@ -110,6 +111,11 @@ describe("chips and status pills", () => {
     for (const s of all) expect(screen.getByText(new RegExp(`^${s}$`, "i"))).toBeInTheDocument();
   });
 
+  it("status pill with an unknown status renders a text fallback instead of throwing", () => {
+    render(<StatusPill status={"bogus" as never} />);
+    expect(screen.getByText("Unknown")).toBeInTheDocument();
+  });
+
   it("status pill is never color only (has text)", () => {
     render(<StatusPill status="stale" />);
     expect(screen.getByText("Stale").textContent?.trim().length).toBeGreaterThan(0);
@@ -136,11 +142,37 @@ describe("theme toggle and focus", () => {
         <Segmented options={[{ value: "a", label: "A" }]} value="a" onChange={() => {}} />
       </>,
     );
-    expect(css).toMatch(/:focus-visible\{outline:2px solid var\(--accent\)/);
-    expect(css).not.toMatch(/outline:\s*none/);
+    const rules = allStyleRules();
+    const ring = rules.filter((r) => /(^|;)\s*outline/.test(r.style.cssText) || r.style.getPropertyValue("outline") !== "");
+    // the single outline rule is the global focus-visible ring, so no control can override it
+    expect(ring.map((r) => r.selectorText)).toEqual([":focus-visible"]);
+    expect(ring[0].style.outline).toBe("2px solid var(--accent)");
+    expect(ring[0].style.cssText).not.toMatch(/outline-(width|style)/);
     for (const el of screen.getAllByRole("button")) {
       el.focus();
       expect(el).toHaveFocus();
     }
   });
+
+  it("long chip and selector pill names truncate instead of overflowing", () => {
+    const rules = allStyleRules();
+    for (const sel of [".chip", ".pill"]) {
+      const r = rules.find((x) => x.selectorText === sel);
+      expect(r?.style.maxWidth, sel).toBe("100%");
+      expect(r?.style.overflow, sel).toBe("hidden");
+      expect(r?.style.textOverflow, sel).toBe("ellipsis");
+    }
+  });
 });
+
+function allStyleRules(): CSSStyleRule[] {
+  const out: CSSStyleRule[] = [];
+  const walk = (list: CSSRuleList): void => {
+    for (const r of Array.from(list)) {
+      if ("selectorText" in r) out.push(r as CSSStyleRule);
+      else if ("cssRules" in r) walk((r as CSSGroupingRule).cssRules);
+    }
+  };
+  for (const sheet of Array.from(document.styleSheets)) walk(sheet.cssRules);
+  return out;
+}
