@@ -201,7 +201,7 @@ def _file_size(path: Path) -> int:
     """Return the size of a regular file, refusing missing paths and special files."""
     try:
         info = path.stat()
-    except OSError as exc:
+    except (OSError, ValueError) as exc:  # ValueError: a NUL byte in the path
         raise IngestError("unreadable", f"{path.name} could not be read") from exc
     if not stat.S_ISREG(info.st_mode):
         raise IngestError("unreadable", f"{path.name} is not a regular file")
@@ -293,6 +293,7 @@ def _extract(reader: PdfReader, name: str) -> str:
 
 
 def _run(args: list[str], timeout: float) -> bytes:
+    """Run one OCR tool with list args and a timeout, mapping failures to unreadable."""
     try:
         done = subprocess.run(  # noqa: S603 - absolute tool path, list args, no shell
             args,
@@ -385,11 +386,15 @@ def ingest(
     source: str | Path, *, handlers: Sequence[urllib.request.BaseHandler] = ()
 ) -> BillText:
     """Read a Florida URL or a local file, checking a file's size before reading it."""
-    if isinstance(source, str) and "://" in source:
+    if isinstance(source, str) and _SCHEME.match(source) and not Path(source).exists():
         return ingest_url(source, handlers=handlers)
     path = Path(source)
     data = _read_file(path)
     return ingest_bytes(data, str(path))
+
+
+# A scheme of two or more letters, so a Windows drive letter is not a URL.
+_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]+:")
 
 
 def check_url(url: str) -> None:
@@ -437,6 +442,10 @@ class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
         headers: HTTPMessage,
     ) -> object:
         try:
+            target = headers.get("location") or headers.get("uri")
+            if target:
+                # urllib refuses an unknown scheme before redirect_request runs.
+                check_url(urllib.parse.urljoin(req.full_url, target))
             return super().http_error_302(req, fp, code, msg, headers)
         except ValueError as exc:  # a Location urllib cannot parse
             raise IngestError("url_not_allowed", "a redirect URL is malformed") from exc
@@ -448,6 +457,10 @@ def build_opener(
     handlers: Sequence[urllib.request.BaseHandler] = (),
 ) -> urllib.request.OpenerDirector:
     """Build an opener that always re-checks redirects; handlers are only added."""
+    # urllib calls handlers in handler_order, lowest first. The checker gets an order
+    # below every supplied handler, so an early test redirect handler can never send
+    # an off-list request before the check runs. handler_order is a class variable
+    # (typeshed ClassVar), hence a one-off subclass instead of an instance attribute.
     order = min((h.handler_order for h in handlers), default=0) - 1
     checked = type("_CheckedFirst", (_CheckedRedirect,), {"handler_order": order})
     return urllib.request.build_opener(checked(), *handlers)
@@ -510,6 +523,9 @@ _BILL_MARK = re.compile(
     r"|A bill to be entitled|An act relating to",
     re.MULTILINE,
 )
+# Parentheses may hold a semicolon; an inner group cannot cross another parenthesis.
+_TITLE = re.compile(r"(An act relating to (?:[^;(]|\([^()]*\))+);")
+_TITLE_WINDOW = 2000
 _BILL_NUMBER = re.compile(r"\b((?:CS/)*(?:HB|SB)) (\d+)\b")
 
 
@@ -523,6 +539,7 @@ def _number_column(lines: list[str]) -> str | None:
 
 
 def _content_lines(text: str) -> list[str]:
+    """Keep the non-blank lines that are not page headers or footers."""
     return [
         ln
         for ln in text.splitlines()
@@ -556,6 +573,7 @@ def _flat_bill(text: str) -> str:
 
 
 def _day(found: re.Match[str] | None) -> dt.date | None:
+    """Turn the last group of a date match into a date, or None."""
     if found is None:
         return None
     try:
@@ -580,6 +598,7 @@ def _sunset_match(flat: str, fmt: Format) -> re.Match[str] | None:
 
 
 def _rank(unit: str | None) -> int:
+    """Rank a sunset unit from widest (0) to a bare expiry (last)."""
     return _UNIT_RANK.index(unit) if unit else len(_UNIT_RANK)
 
 
@@ -590,10 +609,24 @@ def _sunset_unit(flat: str, fmt: Format) -> str | None:
 
 
 def _sections(flat: str, verb: str) -> list[str]:
+    """List section numbers named in instructions that use the given verb."""
     found: dict[str, None] = {}
     for match in re.finditer(_INSTRUCTION + rf"(?:is|are) {verb},? to read:", flat):
         found.update(dict.fromkeys(_SECTION_NUM.findall(match.group(1))))
     return list(found)
+
+
+def _title(flat: str) -> str | None:
+    """Read the first "An act relating to" title up to its semicolon, in a window.
+
+    Only the first title is tried, inside a bounded window, so a hostile text of
+    many unclosed titles or parentheses is still read in linear time.
+    """
+    first = re.search(r"\bAn act relating to ", flat)
+    if first is None:
+        return None
+    found = _TITLE.match(flat, first.start(), first.start() + _TITLE_WINDOW)
+    return found.group(1) if found else None
 
 
 def detect_metadata(text: str, fmt: Format) -> BillMetadata:
@@ -608,8 +641,7 @@ def detect_metadata(text: str, fmt: Format) -> BillMetadata:
             meta.title, meta.amended_sections = header.group(2), [header.group(1)]
             meta.applies_to = "state"
         return meta
-    title = re.search(r"\b(An act relating to (?:[^;(]|\([^)]*\))+);", flat)
-    meta.title = title.group(1) if title else None
+    meta.title = _title(flat)
     number = _BILL_NUMBER.search(text)
     if number:
         meta.bill_number = f"{number.group(1)} {number.group(2)}"

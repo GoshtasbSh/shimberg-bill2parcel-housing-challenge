@@ -283,3 +283,21 @@ def test_an_empty_file_message_names_the_file_but_not_its_folder(
         ingest.ingest(path)
     assert "blank.txt" in err.value.message
     assert str(tmp_path) not in err.value.message
+
+
+def test_a_text_of_many_unclosed_title_parentheses_is_read_quickly() -> None:
+    text = "Section 1. " + "An act relating to (" * 20_000
+    start = time.monotonic()
+    ingest.detect_metadata(text, "bill")
+    assert time.monotonic() - start < 2
+
+
+def test_a_text_of_many_titles_without_a_semicolon_is_read_quickly() -> None:
+    text = "Section 1. " + "An act relating to x " * 20_000
+    start = time.monotonic()
+    ingest.detect_metadata(text, "bill")
+    assert time.monotonic() - start < 2
+
+
+def test_a_path_with_a_nul_byte_is_refused_with_code_unreadable() -> None:
+    assert code_of(ingest.ingest, "bill\x00.txt") == "unreadable"
