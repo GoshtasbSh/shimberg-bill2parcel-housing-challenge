@@ -42,7 +42,7 @@ describe("Florida map", () => {
 
   it("a zero value reads as 0 and a missing key reads as no estimate", () => {
     const { container } = render(<FloridaMap values={{ "12001": 0 }} proxy={new Set()} />);
-    expect(pathFor(container, "12001").querySelector("title")?.textContent).toBe("Alachua: +0");
+    expect(pathFor(container, "12001").querySelector("title")?.textContent).toBe("Alachua: 0");
     expect(pathFor(container, "12003").querySelector("title")?.textContent).toBe("Baker: no estimate");
   });
 
@@ -121,5 +121,39 @@ describe("Florida map", () => {
     render(<FloridaMap values={{}} proxy={new Set()} />);
     expect(screen.getByTestId("scale-bar").textContent).toMatch(/0.*50.*100.*200.*miles/);
     expect(screen.getByTestId("north-arrow")).toBeTruthy();
+  });
+
+  it("negative values keep a minus and no plus in the title and the callout pill", () => {
+    const callouts = [{ fips: "12031", label: "Duval", value: -3, dx: 40, dy: -30 }];
+    const { container } = render(<FloridaMap values={{ "12001": -5 }} proxy={new Set()} callouts={callouts} />);
+    expect(pathFor(container, "12001").querySelector("title")?.textContent).toBe("Alachua: -5");
+    expect(container.querySelector("g[data-callout-pill]")?.textContent).toBe("Duval-3");
+  });
+
+  it("scale prop enlarges the callout pill, the scale bar and the north arrow for phones", () => {
+    const callouts = [{ fips: "12031", label: "Duval", value: 10, dx: 40, dy: -30 }];
+    const { container } = render(<FloridaMap values={{}} proxy={new Set()} callouts={callouts} scale={1.7} />);
+    expect(container.querySelector("g[data-callout-pill]")?.getAttribute("transform")).toMatch(/scale\(1\.7\)/);
+    expect(screen.getByTestId("scale-bar").getAttribute("transform")).toMatch(/scale\(1\.7\)/);
+    expect(screen.getByTestId("north-arrow").getAttribute("transform")).toMatch(/scale\(1\.7\)/);
+  });
+
+  it("the scale bar says its distances are approximate", () => {
+    render(<FloridaMap values={{}} proxy={new Set()} />);
+    expect(screen.getByTestId("scale-bar").textContent).toMatch(/approx/i);
+  });
+
+  it("hostile inputs stay inside the viewBox and never produce undefined or infinity text", () => {
+    const callouts = [{ fips: "12031", label: "x".repeat(200), value: 1e21, dx: 40, dy: -30 }];
+    const { container } = render(
+      <FloridaMap values={{ "12001": Infinity, "12003": -Infinity, "12005": 1e21 }} proxy={new Set()} callouts={callouts} classes={[1, 2, 3, 4, 5, 6, 7]} />,
+    );
+    const w = Number(container.querySelector("g[data-callout-pill] rect")?.getAttribute("width"));
+    expect(w).toBeLessThanOrEqual(300);
+    expect(container.innerHTML).not.toContain("undefined");
+    expect(container.innerHTML).not.toContain("\u221e");
+    expect(pathFor(container, "12001").querySelector("title")?.textContent).toBe("Alachua: no estimate");
+    expect(pathFor(container, "12005").querySelector("title")?.textContent).not.toMatch(/\d{12}/);
+    expect(container.querySelector("g[data-callout-pill]")?.textContent).not.toMatch(/\d{12}/);
   });
 });
