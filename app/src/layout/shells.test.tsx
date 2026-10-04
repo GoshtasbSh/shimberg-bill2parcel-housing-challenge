@@ -134,7 +134,7 @@ describe("shells and chrome", () => {
 
   it("phone shell gives the map 46 percent of the viewport", () => {
     render(<PhoneShell top={<div>top</div>} map={<div>map</div>} sheet={<div>sheet</div>} nav={<div>nav</div>} />);
-    expect(screen.getByTestId("phone-map")).getAttribute("style")).toContain("height: 46vh");
+    expect(screen.getByTestId("phone-map").getAttribute("style")).toContain("height: 46vh");
   });
 
   it("app shell picks the phone shell at 390 and the desktop shell at 1440", () => {
