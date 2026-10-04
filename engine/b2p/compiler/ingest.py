@@ -2,7 +2,7 @@
 
 It enforces size and time limits, hands PDFs to pdf.py, drops struck HTML text
 and detects metadata.
-Session 07 made it as the first stage of the bill compiler.
+Session 07 made it, the first stage of the bill compiler.
 """
 
 import datetime as dt
@@ -80,7 +80,8 @@ def _label(source: str) -> str:
     return source if "://" in source else Path(source).name
 
 
-def _check_size(size: int, what: str) -> None:
+def check_size(size: int, what: str) -> None:
+    """Refuse a size over MAX_BYTES; pdf.py uses it too."""
     if size > MAX_BYTES:
         raise IngestError("too_large", f"{what} is over the {MAX_BYTES} byte limit")
 
@@ -156,7 +157,7 @@ def ingest_text(text: str, source: str = "pasted") -> BillText:
         data = text.encode("utf-8")
     except UnicodeEncodeError as exc:
         raise IngestError("unreadable", "the pasted text is not valid Unicode") from exc
-    _check_size(len(data), _label(source))
+    check_size(len(data), _label(source))
     if HTML_START.match(text):
         text = html_to_text(text)
     return _bill_text(text, source, _sha(data))
@@ -164,7 +165,7 @@ def ingest_text(text: str, source: str = "pasted") -> BillText:
 
 def ingest_bytes(data: bytes, source: str) -> BillText:
     """Read raw bytes, choosing PDF or text by content rather than by name."""
-    _check_size(len(data), _label(source))
+    check_size(len(data), _label(source))
     if not data.strip():
         raise IngestError("empty", f"{_label(source)} holds no text")
     if data.startswith(b"%PDF-"):
@@ -188,7 +189,7 @@ def _file_size(path: Path) -> int:
         raise IngestError("unreadable", f"{path.name} could not be read") from exc
     if not stat.S_ISREG(info.st_mode):
         raise IngestError("unreadable", f"{path.name} is not a regular file")
-    _check_size(info.st_size, path.name)
+    check_size(info.st_size, path.name)
     return info.st_size
 
 
@@ -200,7 +201,7 @@ def read_file(path: Path) -> bytes:
             data = handle.read(MAX_BYTES + 1)
     except OSError as exc:
         raise IngestError("unreadable", f"{path.name} could not be read") from exc
-    _check_size(len(data), path.name)
+    check_size(len(data), path.name)
     return data
 
 
@@ -334,7 +335,7 @@ def fetch_url(
         status = getattr(exc, "code", None)
         why = f"HTTP {status}" if status else type(exc).__name__
         raise IngestError("fetch_failed", f"could not fetch {url} ({why})") from exc
-    _check_size(len(data), url)
+    check_size(len(data), url)
     return bytes(data)
 
 
