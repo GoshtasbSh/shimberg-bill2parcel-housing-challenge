@@ -4,4 +4,5 @@ Session 07 made it as six plain-function stages.
 They are ingest, split, provider, extract, verify and assemble.
 """
 
-__all__ = ["assemble", "extract", "ingest", "provider", "split", "verify"]
+# Each later work package adds its module here when the module exists.
+__all__ = ["ingest"]

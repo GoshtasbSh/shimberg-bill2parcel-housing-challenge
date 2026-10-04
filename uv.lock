@@ -75,7 +75,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "pydantic", specifier = ">=2.8" },
-    { name = "pypdf", specifier = ">=5" },
+    { name = "pypdf", specifier = ">=6.19" },
     { name = "pyyaml", specifier = ">=6" },
 ]
 
