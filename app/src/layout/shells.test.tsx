@@ -121,11 +121,12 @@ describe("shells and chrome", () => {
     expect(screen.getByTestId("sheet").style.transition).toContain("height");
   });
 
-  it("bottom nav is 64px tall with four items and 12px labels", () => {
+  it("bottom nav is 64px plus the safe area inset with four items and 12px labels", () => {
     const items = ["Map", "Compare", "Evidence", "More"].map((label, i) => ({ id: label, label, icon: (["map", "compare", "chart", "more"] as const)[i] }));
     render(<BottomNav items={items} active="Map" />);
     const nav = screen.getByRole("navigation", { name: "Primary" });
-    expect(nav).toHaveStyle({ height: "64px" });
+    expect(nav.getAttribute("style")).toContain("calc(64px + env(safe-area-inset-bottom))");
+    expect(nav.querySelector("style")?.textContent).toContain("padding-bottom:env(safe-area-inset-bottom)");
     const labels = nav.querySelectorAll("span");
     expect(labels).toHaveLength(4);
     labels.forEach((l) => expect(l).toHaveStyle({ fontSize: "12px" }));
@@ -154,5 +155,54 @@ describe("shells and chrome", () => {
   it("manifest footer shows engine, rules hash, data date, run and seed", () => {
     render(<ManifestFooter {...MANIFEST} />);
     for (const v of Object.values(MANIFEST)) expect(screen.getByText(new RegExp(v))).toBeInTheDocument();
+  });
+  it("demo pill matches the prototype tag geometry", () => {
+    render(<TopBar fixture selectors={null} />);
+    expect(screen.getByText("Illustrative demo")).toHaveStyle({ display: "inline-flex", alignItems: "center", height: "24px", padding: "0 10px", borderRadius: "12px" });
+  });
+
+  it("rail spacing and type sizes match the prototype side styles", () => {
+    render(railEl());
+    expect(screen.getByRole("complementary")).toHaveStyle({ padding: "16px 12px", display: "flex", flexDirection: "column" });
+    expect(screen.getByText("HB 1389")).toHaveStyle({ fontSize: "15px" });
+    const scope = screen.getByText(/Scope:/);
+    expect(scope).toHaveStyle({ fontSize: "12px", marginTop: "2px" });
+    expect(scope.parentElement).toHaveStyle({ padding: "8px 10px 14px" });
+    const nav = screen.getByRole("navigation", { name: "Project sections" });
+    expect(nav).toHaveStyle({ display: "flex", flexDirection: "column", gap: "2px" });
+    const link = screen.getByRole("link", { name: /Section 1/ });
+    expect(link).toHaveStyle({ gap: "10px", padding: "0 10px" });
+    expect(link.querySelector("svg")).not.toBeNull();
+    expect(screen.getByText("v3")).toHaveStyle({ fontSize: "12px" });
+  });
+
+  it("rail items get a surface-2 hover background", () => {
+    const { container } = render(railEl());
+    const css = container.querySelector("style")?.textContent ?? "";
+    expect(css).toMatch(/:hover/);
+    expect(css).toContain("var(--surface-2)");
+  });
+
+  it("manifest footer is pinned to the rail bottom with the prototype spacing", () => {
+    render(<ManifestFooter {...MANIFEST} />);
+    const foot = screen.getByRole("contentinfo");
+    expect(foot).toHaveStyle({ marginTop: "auto", padding: "12px 10px 4px", lineHeight: "1.5" });
+  });
+
+  it("bottom nav active item is not bolder than the others", () => {
+    const items = [{ id: "a", label: "A", icon: "map" as const }, { id: "b", label: "B", icon: "chart" as const }];
+    render(<BottomNav items={items} active="a" />);
+    expect(screen.getByRole("link", { name: "A" })).toHaveStyle({ fontWeight: "500" });
+  });
+
+  it("phone top bar uses a 60px row and keeps the selectors", () => {
+    render(<TopBar fixture={false} selectors={<span>sel-here</span>} onMenu={() => {}} />);
+    expect(screen.getByText("sel-here")).toBeInTheDocument();
+    expect(screen.getByRole("banner").firstElementChild).toHaveStyle({ minHeight: "60px", padding: "0 16px", gap: "10px" });
+  });
+
+  it("earlier breadcrumb crumbs are links at least 44px tall", () => {
+    render(<Breadcrumb items={[{ label: "Projects" }, { label: "HB 1389" }]} />);
+    expect(screen.getByRole("link", { name: "Projects" })).toHaveStyle({ minHeight: "44px" });
   });
 });
