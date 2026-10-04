@@ -62,10 +62,7 @@ Ask = Callable[[ChatRequest], dict[str, object]]
 
 
 def read_env_file(path: Path) -> dict[str, str]:
-    """Read plain KEY=VALUE lines; comments, blanks and other lines are skipped.
-
-    A value may be quoted; an unquoted value ends before a space and a # comment.
-    """
+    """Read KEY=VALUE lines; a value may be quoted, else it ends before " #"."""
     try:
         text: str | None = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
@@ -91,21 +88,18 @@ def load_config(
 ) -> ProviderConfig:
     """Build the config from the process environment, then the env file if given."""
     merged = read_env_file(env_file) if env_file and env_file.is_file() else {}
-    merged.update(os.environ if env is None else env)
+    # An empty process variable does not hide a filled env file value.
+    merged.update({k: v for k, v in (os.environ if env is None else env).items() if v})
     missing = [name for name in ENV_NAMES if not merged.get(name)]
     if missing:
         raise ProviderError(f"provider not configured: set {', '.join(missing)}")
     key = merged["B2P_LLM_API_KEY"]
     if not (key.isascii() and key.isprintable()):
-        raise ProviderError(
-            "B2P_LLM_API_KEY holds characters that cannot be sent in a header"
-        )
-    check_base_url(merged["B2P_LLM_BASE_URL"])
-    return ProviderConfig(
-        base_url=merged["B2P_LLM_BASE_URL"],
-        model=merged["B2P_LLM_MODEL"],
-        api_key=SecretStr(merged["B2P_LLM_API_KEY"]),
-    )
+        raise ProviderError("B2P_LLM_API_KEY holds characters a header cannot carry")
+    url = merged["B2P_LLM_BASE_URL"]
+    check_base_url(url)
+    model = merged["B2P_LLM_MODEL"]
+    return ProviderConfig(base_url=url, model=model, api_key=SecretStr(key))
 
 
 def _host(url: str) -> str:
@@ -113,42 +107,35 @@ def _host(url: str) -> str:
 
 
 def check_base_url(url: str) -> None:
-    """Allow https to any host, or http only to this machine."""
+    """Allow https to any host, or http only to this machine; no whitespace."""
+    if not url.isprintable() or any(char.isspace() for char in url):
+        raise ProviderError("provider base url holds whitespace or control characters")
     parts = urllib.parse.urlsplit(url)
     try:
         _ = parts.port
     except ValueError:
         raise ProviderError(f"provider base url has a bad port: {_host(url)}") from None
     if "@" in parts.netloc or parts.query or parts.fragment:
-        raise ProviderError(
-            f"provider base url for host {_host(url)} must not hold "
-            "credentials, a query or a fragment"
-        )
+        raise ProviderError(f"provider base url for {_host(url)} has extra parts")
     if parts.scheme == "https" and parts.hostname:
         return
     if parts.scheme == "http" and parts.hostname in LOCAL_HOSTS:
         return
-    raise ProviderError(
-        f"provider base url refused for host {_host(url)}: "
-        "use https, or http only for 127.0.0.1 or localhost"
-    )
+    raise ProviderError(f"base url refused for {_host(url)}: https, or local http")
 
 
 def _content(body: bytes, host: str) -> str:
     try:
         content = json.loads(body)["choices"][0]["message"]["content"]
     except (ValueError, RecursionError, KeyError, IndexError, TypeError):
-        raise ProviderError(f"unexpected response shape from {host}") from None
-    if not isinstance(content, str):
+        content = None
+    if not isinstance(content, str):  # raised here so no exception context remains
         raise ProviderError(f"unexpected response shape from {host}")
     return content
 
 
 def parse_content(content: str) -> dict[str, object]:
-    """Parse the model text as one JSON object, a code fence allowed around it.
-
-    Text that is not one JSON object raises AnswerError, never an in-band marker.
-    """
+    """Parse the model text as one JSON object (a code fence allowed) or raise."""
     text = content.strip()
     fenced = _FENCE.match(text)
     if fenced:
@@ -213,14 +200,14 @@ def openai_provider(
 ) -> Ask:
     """Return an ask function that posts one chat completion per clause.
 
-    timeout_s bounds each socket operation, and reading the body also stops once
-    timeout_s has passed since the call began. An http (loopback) url never uses
-    a proxy, so the key cannot leave this machine in clear text.
+    timeout_s bounds each socket read and the whole body read. An http (loopback)
+    url never uses a proxy, so the key cannot leave this machine in clear text.
     """
     check_base_url(config.base_url)
     url = config.base_url.rstrip("/") + "/chat/completions"
     host = _host(url)
-    no_proxy = [urllib.request.ProxyHandler({})] if url.startswith("http:") else []
+    plain = urllib.parse.urlsplit(url).scheme == "http"  # the scheme check_base_url saw
+    no_proxy = [urllib.request.ProxyHandler({})] if plain else []
     opener = urllib.request.build_opener(*no_proxy, _NoRedirect(), *handlers)
 
     def ask(request: ChatRequest) -> dict[str, object]:
@@ -238,8 +225,10 @@ def openai_provider(
             method="POST",
             headers={"Content-Type": "application/json"},
         )
-        secret = config.api_key.get_secret_value()
-        req.add_unredirected_header("Authorization", "Bearer " + secret)
+        # No local name holds the key, so a traceback with locals cannot show it.
+        req.add_unredirected_header(
+            "Authorization", "Bearer " + config.api_key.get_secret_value()
+        )
         deadline = time.monotonic() + timeout_s
         failure = None
         try:
@@ -258,6 +247,11 @@ def recording_key(prompt_version: str, clause_id: str, clause_text: str) -> str:
     """Name a recording by the prompt version, clause id and clause text."""
     joined = "\n".join((prompt_version, clause_id, clause_text))
     return hashlib.sha256(joined.encode("utf-8")).hexdigest()
+
+
+_MATCHED_KEYS = ("key", "prompt_version", "clause_id", "clause_sha256")
+_RECORDING_KEYS = (*_MATCHED_KEYS, "recorded_on", "answer")
+_HEX64 = re.compile(r"[0-9a-f]{64}")
 
 
 def _write_json_atomic(path: Path, data: object) -> None:
@@ -283,29 +277,17 @@ def recording_provider(ask: Ask, out_dir: Path, *, produced_by: str) -> Ask:
             answer = ask(request)
         except AnswerError as bad:
             error = str(bad)
-        _write_json_atomic(
-            out_dir / f"{request.key}.json",
-            {
-                "key": request.key,
-                "prompt_version": request.prompt_version,
-                "clause_id": request.clause_id,
-                "clause_sha256": request.clause_sha256,
-                "produced_by": produced_by,
-                "recorded_on": dt.date.today().isoformat(),
-                "answer": answer,
-                **({"answer_error": error} if error is not None else {}),
-            },
-        )
+        data = {name: getattr(request, name) for name in _MATCHED_KEYS}
+        data |= {"produced_by": produced_by, "answer": answer}
+        data["recorded_on"] = dt.date.today().isoformat()
+        if error is not None:
+            data["answer_error"] = error
+        _write_json_atomic(out_dir / f"{request.key}.json", data)
         if answer is None:
             raise AnswerError(error or "no answer")
         return answer
 
     return record
-
-
-_MATCHED_KEYS = ("key", "prompt_version", "clause_id", "clause_sha256")
-_RECORDING_KEYS = (*_MATCHED_KEYS, "recorded_on", "answer")
-_HEX64 = re.compile(r"[0-9a-f]{64}")
 
 
 def _check_key(request: ChatRequest) -> None:
@@ -344,10 +326,8 @@ def fake_provider(recordings_dir: Path) -> Ask:
         _check_key(request)
         path = recordings_dir / f"{request.key}.json"
         if not path.is_file():
-            raise ProviderError(
-                f"no recording for clause {request.clause_id} "
-                f"(prompt {request.prompt_version}) in {recordings_dir.name}"
-            )
+            where = f"clause {request.clause_id} (prompt {request.prompt_version})"
+            raise ProviderError(f"no recording for {where} in {recordings_dir.name}")
         data = _load_recording(path, request)
         if isinstance(error := data.get("answer_error"), str):
             raise AnswerError(error[:200])

@@ -133,3 +133,19 @@ def test_a_value_that_is_not_a_finite_number_is_skipped_with_an_error() -> None:
 def test_an_answer_holding_a_parse_error_key_keeps_its_valid_rules() -> None:
     proposals, _ = parse_answer({"parse_error": "x", "rules": [rule()]}, clause())
     assert len(proposals) == 1
+
+
+def test_a_narrowing_with_too_many_use_codes_is_dropped_with_a_note() -> None:
+    narrowing = {"use_codes": ["0100"] * 1_000_000, "zoning_classes": []}
+    proposal = parse_answer({"rules": [rule(narrowing=narrowing)]}, clause())[0][0]
+    assert proposal.narrowing is None
+    assert proposal.note is not None
+    assert "narrowing dropped" in proposal.note
+
+
+def test_a_narrowing_with_a_very_long_zoning_class_is_dropped_with_a_note() -> None:
+    narrowing = {"use_codes": [], "zoning_classes": ["z" * 10_000]}
+    proposal = parse_answer({"rules": [rule(narrowing=narrowing)]}, clause())[0][0]
+    assert proposal.narrowing is None
+    assert proposal.note is not None
+    assert "narrowing dropped" in proposal.note
