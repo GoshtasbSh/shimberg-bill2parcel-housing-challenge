@@ -1,0 +1,505 @@
+{
+  "$defs": {
+    "ChangelogEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^\\d+\\.\\d+\\.\\d+$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "date",
+        "note"
+      ],
+      "title": "ChangelogEntry",
+      "type": "object"
+    },
+    "Citation": {
+      "additionalProperties": false,
+      "properties": {
+        "clause": {
+          "title": "Clause",
+          "type": "string"
+        },
+        "line_end": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line End"
+        },
+        "line_start": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line Start"
+        }
+      },
+      "required": [
+        "clause"
+      ],
+      "title": "Citation",
+      "type": "object"
+    },
+    "Narrowing": {
+      "additionalProperties": false,
+      "properties": {
+        "use_codes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Use Codes",
+          "type": "array"
+        },
+        "zoning_classes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Zoning Classes",
+          "type": "array"
+        }
+      },
+      "title": "Narrowing",
+      "type": "object"
+    },
+    "Rule": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "default": "source",
+          "enum": [
+            "source",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "citation": {
+          "$ref": "#/$defs/Citation"
+        },
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "evidence_quote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Quote"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "parameter",
+            "exemption",
+            "principle",
+            "scope",
+            "date"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "lookup_table": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lookup Table"
+        },
+        "narrowing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Narrowing"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "reviewed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reviewed At"
+        },
+        "reviewer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reviewer"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "approved",
+            "edited",
+            "rejected"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "field",
+        "value",
+        "unit",
+        "citation",
+        "confidence",
+        "status"
+      ],
+      "title": "Rule",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "applies_to": {
+          "enum": [
+            "state",
+            "county",
+            "municipality"
+          ],
+          "title": "Applies To",
+          "type": "string"
+        },
+        "jurisdictions": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Jurisdictions",
+          "type": "array"
+        },
+        "thresholds": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Thresholds",
+          "type": "object"
+        }
+      },
+      "required": [
+        "applies_to",
+        "jurisdictions"
+      ],
+      "title": "Scope",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "bill_number": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bill Number"
+        },
+        "effective_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective Date"
+        },
+        "kind": {
+          "enum": [
+            "synthetic",
+            "bill",
+            "ordinance"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "session_year": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Session Year"
+        },
+        "status": {
+          "enum": [
+            "filed",
+            "passed",
+            "enrolled",
+            "enacted",
+            "repealed",
+            "synthetic"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "sunset_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sunset Date"
+        },
+        "text_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text Hash"
+        }
+      },
+      "required": [
+        "kind",
+        "status"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
+    "TranslationRow": {
+      "additionalProperties": false,
+      "properties": {
+        "local_term": {
+          "title": "Local Term",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "state_field": {
+          "title": "State Field",
+          "type": "string"
+        }
+      },
+      "required": [
+        "local_term",
+        "state_field"
+      ],
+      "title": "TranslationRow",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "baseline": {
+      "const": "local_zoning",
+      "default": "local_zoning",
+      "title": "Baseline",
+      "type": "string"
+    },
+    "changelog": {
+      "items": {
+        "$ref": "#/$defs/ChangelogEntry"
+      },
+      "title": "Changelog",
+      "type": "array"
+    },
+    "id": {
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "rules": {
+      "items": {
+        "$ref": "#/$defs/Rule"
+      },
+      "minItems": 1,
+      "title": "Rules",
+      "type": "array"
+    },
+    "scenario_type": {
+      "enum": [
+        "benchmark",
+        "bill",
+        "hypothetical_mandate"
+      ],
+      "title": "Scenario Type",
+      "type": "string"
+    },
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "source": {
+      "$ref": "#/$defs/Source"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "translation_table": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/TranslationRow"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Translation Table"
+    },
+    "version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "version",
+    "changelog",
+    "source",
+    "scope",
+    "scenario_type",
+    "rules"
+  ],
+  "title": "RulesFile",
+  "type": "object"
+}
