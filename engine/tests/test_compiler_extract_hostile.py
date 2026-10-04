@@ -108,3 +108,28 @@ def test_a_five_megabyte_answer_that_is_not_json_is_logged_and_the_job_goes_on()
 
     proposals, errors = extract_all([clause()], ask)
     assert (proposals, len(errors)) == ([], 1)
+
+
+def test_a_rule_with_a_very_long_field_name_is_skipped_with_an_error() -> None:
+    assert len(skipped(field="f" * 101)) == 1
+
+
+def test_a_rule_with_a_very_long_unit_is_skipped_with_an_error() -> None:
+    assert len(skipped(unit="u" * 51)) == 1
+
+
+def test_a_string_value_over_the_value_limit_is_skipped_with_an_error() -> None:
+    assert len(skipped(value="v" * 501)) == 1
+
+
+def test_a_list_value_over_the_value_limit_is_skipped_with_an_error() -> None:
+    assert len(skipped(value=["v" * 100] * 10)) == 1
+
+
+def test_a_value_that_is_not_a_finite_number_is_skipped_with_an_error() -> None:
+    assert len(skipped(value=float("nan"))) == 1
+
+
+def test_an_answer_holding_a_parse_error_key_keeps_its_valid_rules() -> None:
+    proposals, _ = parse_answer({"parse_error": "x", "rules": [rule()]}, clause())
+    assert len(proposals) == 1

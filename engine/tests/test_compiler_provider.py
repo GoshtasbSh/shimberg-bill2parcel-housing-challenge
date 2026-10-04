@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from b2p.compiler.provider import (
+    AnswerError,
     ChatRequest,
     ProviderConfig,
     ProviderError,
@@ -187,12 +188,12 @@ def test_content_wrapped_in_a_json_code_fence_is_still_parsed(
     assert openai_provider(config(base))(request()) == {"rules": []}
 
 
-def test_content_that_is_not_a_json_object_comes_back_as_a_parse_error(
+def test_content_that_is_not_a_json_object_raises_answer_error(
     stub: Callable[[Reply], tuple[str, dict[str, Any]]],
 ) -> None:
     base, _ = stub(json_reply("I could not find a rule."))
-    answer = openai_provider(config(base))(request())
-    assert set(answer) == {"parse_error"}
+    with pytest.raises(AnswerError):
+        openai_provider(config(base))(request())
 
 
 def test_an_unreachable_endpoint_raises_provider_error_with_a_clear_message() -> None:

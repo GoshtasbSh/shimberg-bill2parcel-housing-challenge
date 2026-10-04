@@ -11,7 +11,7 @@ from b2p.compiler.extract import (
     extract_all,
     parse_answer,
 )
-from b2p.compiler.provider import ChatRequest, recording_key
+from b2p.compiler.provider import AnswerError, ChatRequest, recording_key
 from b2p.compiler.split import Clause
 from b2p.fields import REGISTRY
 
@@ -154,12 +154,6 @@ def test_an_answer_whose_rules_is_not_a_list_yields_no_proposals_and_one_error()
     assert (proposals, len(errors)) == ([], 1)
 
 
-def test_a_provider_parse_error_is_reported_as_one_error() -> None:
-    proposals, errors = parse_answer({"parse_error": "answer is not JSON"}, clause())
-    assert proposals == []
-    assert errors == ["166.04151(7)(b): answer is not JSON"]
-
-
 def test_a_rule_missing_required_keys_is_skipped_with_an_error_naming_the_key() -> None:
     broken = rule()
     del broken["evidence_quote"]
@@ -200,7 +194,7 @@ def test_extract_all_continues_after_one_clause_fails_to_parse_and_reports_it() 
 
     def ask(req: ChatRequest) -> dict[str, object]:
         if req.clause_id == "166.04151(7)(b)":
-            return {"parse_error": "answer is not JSON"}
+            raise AnswerError("answer is not JSON")
         return {"rules": [rule()]}
 
     proposals, errors = extract_all([clause(), other], ask)

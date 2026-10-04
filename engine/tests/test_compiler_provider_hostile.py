@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from b2p.compiler import provider
 from b2p.compiler.provider import (
+    AnswerError,
     ChatRequest,
     ProviderConfig,
     ProviderError,
@@ -158,8 +159,9 @@ def test_a_base_url_with_a_port_out_of_range_is_refused() -> None:
         load_config({**ENV, "B2P_LLM_BASE_URL": "https://llm.example.edu:99999/v1"})
 
 
-def test_a_deeply_nested_answer_comes_back_as_a_parse_error() -> None:
-    assert set(parse_content(NESTED)) == {"parse_error"}
+def test_a_deeply_nested_answer_raises_answer_error() -> None:
+    with pytest.raises(AnswerError):
+        parse_content(NESTED)
 
 
 def test_a_deeply_nested_response_body_raises_provider_error(

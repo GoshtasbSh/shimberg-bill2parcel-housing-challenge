@@ -12,6 +12,7 @@ import json
 import os
 import re
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -26,11 +27,16 @@ ENV_NAMES = ("B2P_LLM_BASE_URL", "B2P_LLM_API_KEY", "B2P_LLM_MODEL")
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
 # A design limit: one clause answer is a few kilobytes.
 MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+_INLINE_COMMENT = re.compile(r"\s+#.*$")
 _FENCE = re.compile(r"^```[A-Za-z]*\s*\n?(.*?)\n?```$", re.DOTALL)
 
 
 class ProviderError(Exception):
     """A failed model call; the message names host and reason, never the key."""
+
+
+class AnswerError(Exception):
+    """A model answer that is not one JSON object; the job logs it and goes on."""
 
 
 class ProviderConfig(BaseModel):
@@ -56,16 +62,25 @@ Ask = Callable[[ChatRequest], dict[str, object]]
 
 
 def read_env_file(path: Path) -> dict[str, str]:
-    """Read plain KEY=VALUE lines; comments, blanks and other lines are skipped."""
+    """Read plain KEY=VALUE lines; comments, blanks and other lines are skipped.
+
+    A value may be quoted; an unquoted value ends before a space and a # comment.
+    """
+    try:
+        text: str | None = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        text = None
+    if text is None:  # raised here so no exception context keeps the file bytes
+        raise ProviderError(f"env file {path.name} is unreadable")
     values: dict[str, str] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in text.splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         name, _, value = line.partition("=")
         value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1]
+        end = value.find(value[:1], 1) if value[:1] in ("'", '"') else -1
+        value = value[1:end] if end > 0 else _INLINE_COMMENT.sub("", value)
         name = name.strip()
         values[name.removeprefix("export ").strip()] = value
     return values
@@ -104,6 +119,11 @@ def check_base_url(url: str) -> None:
         _ = parts.port
     except ValueError:
         raise ProviderError(f"provider base url has a bad port: {_host(url)}") from None
+    if "@" in parts.netloc or parts.query or parts.fragment:
+        raise ProviderError(
+            f"provider base url for host {_host(url)} must not hold "
+            "credentials, a query or a fragment"
+        )
     if parts.scheme == "https" and parts.hostname:
         return
     if parts.scheme == "http" and parts.hostname in LOCAL_HOSTS:
@@ -125,7 +145,10 @@ def _content(body: bytes, host: str) -> str:
 
 
 def parse_content(content: str) -> dict[str, object]:
-    """Parse the model text as one JSON object, a code fence allowed around it."""
+    """Parse the model text as one JSON object, a code fence allowed around it.
+
+    Text that is not one JSON object raises AnswerError, never an in-band marker.
+    """
     text = content.strip()
     fenced = _FENCE.match(text)
     if fenced:
@@ -133,9 +156,9 @@ def parse_content(content: str) -> dict[str, object]:
     try:
         answer = json.loads(text)
     except (ValueError, RecursionError):
-        return {"parse_error": "answer is not JSON"}
+        raise AnswerError("answer is not JSON") from None
     if not isinstance(answer, dict):
-        return {"parse_error": "answer is not a JSON object"}
+        raise AnswerError("answer is not a JSON object")
     return answer
 
 
@@ -155,17 +178,50 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ProviderError(f"provider at {host} redirected; redirects are refused")
 
 
+def _failure(error: Exception, host: str, timeout_s: float) -> str:
+    """Say why a call failed, by host and error type only, never the request."""
+    if isinstance(error, urllib.error.HTTPError):
+        error.close()
+        return f"provider at {host} returned HTTP {error.code}"
+    cause = error.reason if isinstance(error, urllib.error.URLError) else error
+    if isinstance(cause, TimeoutError):
+        return f"provider at {host} timed out after {timeout_s} s"
+    if isinstance(error, OSError):
+        return f"could not reach provider at {host} ({type(cause).__name__})"
+    return f"bad request or response for provider at {host} ({type(error).__name__})"
+
+
+def _read_body(resp: http.client.HTTPResponse, host: str, deadline: float) -> bytes:
+    """Read in chunks, stopping at the size limit or the total deadline."""
+    chunks: list[bytes] = []
+    size = 0
+    while chunk := resp.read1(65536):
+        chunks.append(chunk)
+        size += len(chunk)
+        if size > MAX_RESPONSE_BYTES:
+            raise ProviderError(f"response from {host} is larger than the limit")
+        if time.monotonic() > deadline:
+            raise ProviderError(f"provider at {host} timed out reading the answer")
+    return b"".join(chunks)
+
+
 def openai_provider(
     config: ProviderConfig,
     *,
     timeout_s: float = 60.0,
     handlers: Sequence[urllib.request.BaseHandler] = (),
 ) -> Ask:
-    """Return an ask function that posts one chat completion per clause."""
+    """Return an ask function that posts one chat completion per clause.
+
+    timeout_s bounds each socket operation, and reading the body also stops once
+    timeout_s has passed since the call began. An http (loopback) url never uses
+    a proxy, so the key cannot leave this machine in clear text.
+    """
     check_base_url(config.base_url)
     url = config.base_url.rstrip("/") + "/chat/completions"
     host = _host(url)
-    opener = urllib.request.build_opener(_NoRedirect(), *handlers)
+    no_proxy = [urllib.request.ProxyHandler({})] if url.startswith("http:") else []
+    opener = urllib.request.build_opener(*no_proxy, _NoRedirect(), *handlers)
 
     def ask(request: ChatRequest) -> dict[str, object]:
         body = {
@@ -184,38 +240,15 @@ def openai_provider(
         )
         secret = config.api_key.get_secret_value()
         req.add_unredirected_header("Authorization", "Bearer " + secret)
+        deadline = time.monotonic() + timeout_s
+        failure = None
         try:
             with opener.open(req, timeout=timeout_s) as resp:
-                raw = resp.read(MAX_RESPONSE_BYTES + 1)
-        except urllib.error.HTTPError as error:
-            raise ProviderError(
-                f"provider at {host} returned HTTP {error.code}"
-            ) from None
-        except urllib.error.URLError as error:
-            if isinstance(error.reason, TimeoutError):
-                raise ProviderError(
-                    f"provider at {host} timed out after {timeout_s} s"
-                ) from None
-            reason = type(error.reason).__name__
-            raise ProviderError(
-                f"could not reach provider at {host} ({reason})"
-            ) from None
-        except TimeoutError:
-            raise ProviderError(
-                f"provider at {host} timed out after {timeout_s} s"
-            ) from None
-        except OSError as error:
-            reason = type(error).__name__
-            raise ProviderError(
-                f"could not reach provider at {host} ({reason})"
-            ) from None
-        except (http.client.HTTPException, ValueError) as error:
-            reason = type(error).__name__
-            raise ProviderError(
-                f"bad request or response for provider at {host} ({reason})"
-            ) from None
-        if len(raw) > MAX_RESPONSE_BYTES:
-            raise ProviderError(f"response from {host} is larger than the limit")
+                raw = _read_body(resp, host, deadline)
+        except (OSError, http.client.HTTPException, ValueError) as error:
+            failure = _failure(error, host, timeout_s)
+        if failure is not None:  # raised here so no exception context holds headers
+            raise ProviderError(failure)
         return parse_content(_content(raw, host))
 
     return ask
@@ -245,7 +278,11 @@ def recording_provider(ask: Ask, out_dir: Path, *, produced_by: str) -> Ask:
 
     def record(request: ChatRequest) -> dict[str, object]:
         _check_key(request)
-        answer = ask(request)
+        answer, error = None, None
+        try:
+            answer = ask(request)
+        except AnswerError as bad:
+            error = str(bad)
         _write_json_atomic(
             out_dir / f"{request.key}.json",
             {
@@ -256,14 +293,18 @@ def recording_provider(ask: Ask, out_dir: Path, *, produced_by: str) -> Ask:
                 "produced_by": produced_by,
                 "recorded_on": dt.date.today().isoformat(),
                 "answer": answer,
+                **({"answer_error": error} if error is not None else {}),
             },
         )
+        if answer is None:
+            raise AnswerError(error or "no answer")
         return answer
 
     return record
 
 
-_RECORDING_KEYS = ("key", "prompt_version", "clause_id", "clause_sha256", "answer")
+_MATCHED_KEYS = ("key", "prompt_version", "clause_id", "clause_sha256")
+_RECORDING_KEYS = (*_MATCHED_KEYS, "recorded_on", "answer")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 
 
@@ -290,7 +331,7 @@ def _load_recording(path: Path, request: ChatRequest) -> dict[str, object]:
     missing = [name for name in _RECORDING_KEYS if name not in data]
     if missing:
         raise ProviderError(f"{where} lacks {', '.join(missing)}")
-    for name in ("key", "prompt_version", "clause_id", "clause_sha256"):
+    for name in _MATCHED_KEYS:
         if data[name] != getattr(request, name):
             raise ProviderError(f"{where} does not match its key ({name} differs)")
     return data
@@ -307,9 +348,11 @@ def fake_provider(recordings_dir: Path) -> Ask:
                 f"no recording for clause {request.clause_id} "
                 f"(prompt {request.prompt_version}) in {recordings_dir.name}"
             )
-        answer = _load_recording(path, request)["answer"]
-        if not isinstance(answer, dict):
-            return {"parse_error": "answer is not a JSON object"}
+        data = _load_recording(path, request)
+        if isinstance(error := data.get("answer_error"), str):
+            raise AnswerError(error[:200])
+        if not isinstance(answer := data["answer"], dict):
+            raise AnswerError("answer is not a JSON object")
         return answer
 
     return ask
