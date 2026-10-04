@@ -41,6 +41,8 @@ MIN_TEXT_CHARS_PER_PAGE = 20
 # PDF text limits are design limits too: a real bill page holds about 20 KB of content.
 PDF_BUDGET_S = 60
 PDF_MAX_PAGE_CONTENT = 512 * 1024
+# A design limit: a real statute page parses in well under a second.
+HTML_BUDGET_S = 10
 STRUCK_WARNING = "struck_text_undetectable"
 ALLOWED_HOSTS = frozenset(
     {"www.flsenate.gov", "flsenate.gov", "www.leg.state.fl.us", "leg.state.fl.us"}
@@ -101,7 +103,7 @@ def _check_size(size: int, what: str) -> None:
 
 
 def _bill_text(text: str, source: str, digest: str) -> BillText:
-    if not text.strip():
+    if not any(c.isprintable() and not c.isspace() for c in text):
         raise IngestError("empty", f"{_label(source)} holds no text")
     fmt = detect_format(text)
     meta = detect_metadata(text, fmt)
@@ -109,7 +111,7 @@ def _bill_text(text: str, source: str, digest: str) -> BillText:
         text=text, format=fmt, source=source, sha256=digest, metadata=meta
     )
     unit = _sunset_unit(" ".join(text.split()), fmt) if fmt == "statute" else None
-    if unit and unit in _UNIT_RANK[2:]:
+    if unit in _PART_UNITS:
         # A statute's sunset may cover only part of the section; say which part.
         result.warnings.append(f"sunset_applies_to_{unit}")
     return result
@@ -153,8 +155,11 @@ class _TextParser(HTMLParser):
 
 def html_to_text(html: str) -> str:
     """Turn HTML into lines of text without struck text, scripts or footnote markers."""
-    parser = _TextParser()
-    parser.feed(html)
+    parser, start = _TextParser(), _clock()
+    for at in range(0, len(html), _CHUNK):
+        if _clock() - start > HTML_BUDGET_S:
+            raise IngestError("unreadable", f"the HTML took over {HTML_BUDGET_S} s")
+        parser.feed(html[at : at + _CHUNK])
     parser.close()
     if parser.dropping:
         raise IngestError("unreadable", "struck text in the HTML is never closed")
@@ -164,7 +169,10 @@ def html_to_text(html: str) -> str:
 
 def ingest_text(text: str, source: str = "pasted") -> BillText:
     """Read pasted text after checking its UTF-8 size."""
-    data = text.encode("utf-8")
+    try:
+        data = text.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise IngestError("unreadable", "the pasted text is not valid Unicode") from exc
     _check_size(len(data), _label(source))
     if _HTML_START.match(text):
         text = html_to_text(text)
@@ -231,19 +239,26 @@ def pdf_text(path: Path) -> str:
     return _extract(_pdf_reader(_read_file(path), path.name)[0], path.name)
 
 
-def _forms_size(page: PageObject) -> int:
-    """Sum the decoded size of the form XObjects a page draws (one level deep)."""
+def _forms_size(page: PageObject, allowance: int, start: float) -> int:
+    """Sum the decoded size of the form XObjects a page draws (one level deep).
+
+    It stops once the sum passes the allowance or the PDF time budget runs out.
+    """
     resources = page.get("/Resources")
     xobjects = resources.get_object().get("/XObject") if resources else None
     total = 0
     for ref in (xobjects.get_object() if xobjects else {}).values():
+        if _clock() - start > PDF_BUDGET_S:
+            raise IngestError("unreadable", f"a PDF took over {PDF_BUDGET_S} s")
         form = ref.get_object()
         if form.get("/Subtype") == "/Form":
             total += len(form.get_data())
+        if total > allowance:
+            break
     return total
 
 
-def _page_text(page: PageObject, name: str) -> str:
+def _page_text(page: PageObject, name: str, start: float) -> str:
     """Extract one page, refusing a page whose decoded content is over the cap.
 
     The cap counts the page content and the forms it draws; forms nested in forms
@@ -252,7 +267,11 @@ def _page_text(page: PageObject, name: str) -> str:
     try:
         contents = page.get_contents()
         size = len(contents.get_data()) if contents is not None else 0
-        if size + _forms_size(page) > PDF_MAX_PAGE_CONTENT:
+        allowance = PDF_MAX_PAGE_CONTENT - size
+        if (
+            size > PDF_MAX_PAGE_CONTENT
+            or _forms_size(page, allowance, start) > allowance
+        ):
             raise IngestError("too_large", f"a page of {name} holds too much content")
         return page.extract_text()
     except IngestError:
@@ -267,7 +286,7 @@ def _extract(reader: PdfReader, name: str) -> str:
     for page in reader.pages:
         if _clock() - start > PDF_BUDGET_S:
             raise IngestError("unreadable", f"{name} took over {PDF_BUDGET_S} s")
-        texts.append(_page_text(page, name))
+        texts.append(_page_text(page, name, start))
         total += len(texts[-1].encode("utf-8"))
         _check_size(total, f"the text of {name}")
     return "\n".join(texts)
@@ -375,24 +394,27 @@ def ingest(
 
 def check_url(url: str) -> None:
     """Allow only https URLs on the Florida legislative hosts, with no port or user."""
-    parts = urllib.parse.urlsplit(url) if url.isprintable() and " " not in url else None
+    refused = IngestError("url_not_allowed", f"{url!r} is not an allowed Florida URL")
+    if not url.isprintable() or " " in url:
+        raise refused
+    try:
+        parts = urllib.parse.urlsplit(url)
+        host = parts.hostname
+    except ValueError as exc:  # for example a bracketed host that is never closed
+        raise refused from exc
     # No ":" or "@" in the host part rules out any port, even an empty one, and users.
-    if parts is None or ":" in parts.netloc or "@" in parts.netloc:
-        bad = True
-    else:
-        bad = parts.scheme != "https" or parts.hostname not in ALLOWED_HOSTS
-    if bad:
-        raise IngestError("url_not_allowed", f"{url!r} is not an allowed Florida URL")
+    if ":" in parts.netloc or "@" in parts.netloc:
+        raise refused
+    if parts.scheme != "https" or host not in ALLOWED_HOSTS:
+        raise refused
 
 
 class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
     """Re-checks every redirect target against the allowed hosts.
 
-    Its order of 0 runs it before any supplied redirect handler, so an off-list
+    build_opener gives it an order below every supplied handler, so an off-list
     redirect is refused before another handler can send it.
     """
-
-    handler_order = 0
 
     def redirect_request(
         self,
@@ -406,12 +428,29 @@ class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
         check_url(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
+    def http_error_302(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+    ) -> object:
+        try:
+            return super().http_error_302(req, fp, code, msg, headers)
+        except ValueError as exc:  # a Location urllib cannot parse
+            raise IngestError("url_not_allowed", "a redirect URL is malformed") from exc
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
 
 def build_opener(
     handlers: Sequence[urllib.request.BaseHandler] = (),
 ) -> urllib.request.OpenerDirector:
     """Build an opener that always re-checks redirects; handlers are only added."""
-    return urllib.request.build_opener(_CheckedRedirect(), *handlers)
+    order = min((h.handler_order for h in handlers), default=0) - 1
+    checked = type("_CheckedFirst", (_CheckedRedirect,), {"handler_order": order})
+    return urllib.request.build_opener(checked(), *handlers)
 
 
 def ingest_url(
@@ -451,19 +490,23 @@ _SUNSET = re.compile(
     r"(?:This (act|section|subsection|paragraph|subparagraph) "
     r"(?:expires|is repealed)|(?<!is )expires)(?: on| effective)? " + _MONTH
 )
-_UNIT_RANK = ["act", "section", "subsection", "paragraph", "subparagraph", None]
+# Units from widest to narrowest; a bare "expires" names no unit and ranks last.
+_UNIT_RANK = ("act", "section", "subsection", "paragraph", "subparagraph")
+_BILL_UNITS = frozenset({"act", "section", "subsection"})
+_PART_UNITS = frozenset({"subsection", "paragraph", "subparagraph"})
 # Line-anchored patterns use [ \t]* so they cannot run across newlines and backtrack.
 _HEADER = re.compile(
     r"^[ \t]*(\d{1,3}\.\d{2,5})[ \t]+(.+?)\.\s*(?:-|\u2014)", re.MULTILINE
 )
+# Matched against a stripped line, so no leading or trailing \s run can backtrack.
 _PAGE_LINE = re.compile(
-    r"^\s*(ENROLLED|CODING:.*|Page \d+ of \d+|[a-z]{2}\d+ -\d+-\w+|F L O R I D A.*"
-    r"|.*\d{4} Legislature)\s*$"
+    r"ENROLLED|CODING:.*|Page \d+ of \d+|[a-z]{2}\d+ -\d+-\w+|F L O R I D A.*"
+    r"|.*\d{4} Legislature"
 )
 _SECTION_NUM = re.compile(r"\b\d{1,3}\.\d{2,5}\b")
 _INSTRUCTION = r"Section \d+\.(?!\d)\s+((?:(?!Section \d+\.(?!\d)).){0,600}?)"
 _BILL_MARK = re.compile(
-    r"Be It Enacted|^[ \t]*\d*[ \t]*Section \d+\.(?!\d)|\b(?:CS/)*(?:HB|SB) \d+\b"
+    r"Be It Enacted|^[ \t]*(?:\d+[ \t]+)?Section \d+\.(?!\d)|\b(?:CS/)*(?:HB|SB) \d+\b"
     r"|A bill to be entitled|An act relating to",
     re.MULTILINE,
 )
@@ -480,7 +523,11 @@ def _number_column(lines: list[str]) -> str | None:
 
 
 def _content_lines(text: str) -> list[str]:
-    return [ln for ln in text.splitlines() if ln.strip() and not _PAGE_LINE.match(ln)]
+    return [
+        ln
+        for ln in text.splitlines()
+        if ln.strip() and not _PAGE_LINE.fullmatch(ln.strip())
+    ]
 
 
 def detect_format(text: str) -> Format:
@@ -528,8 +575,12 @@ def _sunset_match(flat: str, fmt: Format) -> re.Match[str] | None:
     """Pick the sunset of the widest unit; a bill ignores paragraph-level expiries."""
     found = list(_SUNSET.finditer(flat))
     if fmt == "bill":
-        found = [m for m in found if m.group(1) in _UNIT_RANK[:3]]
-    return min(found, key=lambda m: _UNIT_RANK.index(m.group(1)), default=None)
+        found = [m for m in found if m.group(1) in _BILL_UNITS]
+    return min(found, key=lambda m: _rank(m.group(1)), default=None)
+
+
+def _rank(unit: str | None) -> int:
+    return _UNIT_RANK.index(unit) if unit else len(_UNIT_RANK)
 
 
 def _sunset_unit(flat: str, fmt: Format) -> str | None:

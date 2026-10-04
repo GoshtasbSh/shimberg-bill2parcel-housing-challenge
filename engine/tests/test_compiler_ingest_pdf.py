@@ -123,7 +123,7 @@ def test_a_page_that_draws_a_huge_form_xobject_is_refused_as_too_large(
 def test_pdf_text_size_is_counted_in_utf_8_bytes_not_characters(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(ingest, "_page_text", lambda page, name: "é" * 600)
+    monkeypatch.setattr(ingest, "_page_text", lambda page, name, start: "é" * 600)
     monkeypatch.setattr(ingest, "MAX_BYTES", 1000)
     reader = PdfReader(boxed_pdf(tmp_path / "one.pdf", [0, 0, 612, 792]))
     with pytest.raises(IngestError) as err:
