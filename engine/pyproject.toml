@@ -4,7 +4,7 @@
 name = "b2p"
 version = "0.0.0"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = ["pydantic>=2.8", "pyyaml>=6"]
 
 [build-system]
 requires = ["hatchling"]
