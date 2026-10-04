@@ -15,18 +15,20 @@ from typing import NamedTuple
 from pydantic import BaseModel
 
 from b2p.compiler.ingest import (
-    _HEADER,
-    _HTML_START,
-    _PAGE_LINE,
+    HTML_START,
+    PAGE_LINE,
+    STATUTE_HEADER,
     BillText,
     IngestError,
-    _number_column,
-    _read_file,
     fetch_url,
     html_to_text,
+    number_column,
+    read_file,
 )
 
 STATUTE_URL = "https://www.flsenate.gov/Laws/Statutes/{year}/{section}"
+# Design bounds on the statute year, so no bogus value reaches a URL or a file name.
+_YEARS = range(1900, 2101)
 
 
 class Clause(BaseModel):
@@ -47,7 +49,18 @@ class _Line(NamedTuple):
     glued: bool = False
 
 
+# The statute section and the bill section a clause belongs to.
+_Where = tuple[str | None, int | None]
+
+
+class _Open(NamedTuple):
+    level: int
+    token: str
+    clause: Clause | None
+
+
 # Subsection (7), paragraph (a), subparagraph 1., sub-subparagraph a., then (I).
+# Every pattern here is ASCII only, so \d never matches a non-ASCII digit.
 _LEVELS = (
     r"\(\d{1,3}[A-Za-z]?\)",
     r"\([a-z]{1,2}\)",
@@ -55,20 +68,21 @@ _LEVELS = (
     r"[a-z]\.",
     r"\([IVX]{1,5}\)",
 )
-_MARKER = re.compile("((?:" + ")?(?:".join(_LEVELS) + ")?)(?:\\s+|$)(.*)")
-_TOKEN = re.compile("|".join(f"({level})" for level in _LEVELS))
-_STATUTE_END = re.compile(r"(?:\[\d+\]\s*)?(?:History|Note)\.")
-_FOOTNOTE = re.compile(r"\[\d+\]")
-_LEADING = re.compile(r"[ \t]*(\d{1,5})(?:[ \t](.*))?")
-_TRAILING = re.compile(r"(.*?)[ \t]*(\d{1,5})[ \t]*")
+_MARKER = re.compile("((?:" + ")?(?:".join(_LEVELS) + ")?)(?:\\s+|$)(.*)", re.A)
+_TOKEN = re.compile("|".join(f"({level})" for level in _LEVELS), re.A)
+_STATUTE_END = re.compile(r"(?:\[\d+\]\s*)?(?:History|Note)\.", re.A)
+_FOOTNOTE = re.compile(r"\[\d+\]", re.A)
+_LEADING = re.compile(r"[ \t]*(\d{1,5})(?:[ \t](.*))?", re.A)
+# Searched on a line with trailing blanks removed; it cannot backtrack.
+_LINE_NUMBER = re.compile(r"\d{1,5}$", re.A)
 # A printed line number may skip ahead a little but never goes back.
 _MAX_STEP = 10
-_SECTION = re.compile(r"Section (\d{1,3})\.(?!\d)\s+(.*)")
+_SECTION = re.compile(r"Section (\d{1,3})\.(?!\d)\s+(.*)", re.A)
 _READ = re.compile(r"\b(?:is|are) (?:created|amended) to read:$")
 _INSTRUCTION_LINES = 12
-_CATCHLINE = re.compile(r"(\d{1,3}\.\d{2,5})\s")
-_NAMED = re.compile(r"(\d{1,3}\.\d{2,5}),? Florida Statutes")
-_SECTION_NUMBER = re.compile(r"\d{1,3}\.\d{2,5}")
+_CATCHLINE = re.compile(r"(\d{1,3}\.\d{2,5})\s", re.A)
+_NAMED = re.compile(r"(\d{1,3}\.\d{2,5}),? Florida Statutes", re.A)
+_SECTION_NUMBER = re.compile(r"\d{1,3}\.\d{2,5}", re.A)
 
 
 def clause_id(
@@ -78,11 +92,7 @@ def clause_id(
     tail = (section or "") + "".join(path)
     if bill_section is None:
         return tail
-    return (
-        f"Section {bill_section}, {tail}"
-        if section
-        else f"Section {bill_section}{tail}"
-    )
+    return f"Section {bill_section}{', ' if section else ''}{tail}"
 
 
 def _tokens(marker: str) -> list[tuple[int, str]]:
@@ -92,10 +102,44 @@ def _tokens(marker: str) -> list[tuple[int, str]]:
     ]
 
 
-def _join(text: str, line: _Line, glued: bool) -> str:
-    if not text:
-        return line.text
-    return text + line.text if glued else f"{text} {line.text}"
+def _marker(line: _Line, stack: list[_Open]) -> tuple[list[tuple[int, str]], str]:
+    """Read the marker run that opens a line, or none for a continuation line.
+
+    A run whose first level skips a level below the deepest open one, such as
+    s. under (2), is a wrapped citation, not a new unit.
+    """
+    found = _MARKER.fullmatch(line.text) if line.can_start else None
+    if not found or not found.group(1):
+        return [], ""
+    tokens = _tokens(found.group(1))
+    if stack and tokens[0][0] > stack[-1].level + 1:
+        return [], ""
+    return tokens, found.group(2)
+
+
+def _open(
+    stack: list[_Open], tokens: list[tuple[int, str]], line: _Line, where: _Where
+) -> Clause:
+    """Push one marker run on the stack; its last token names the new clause."""
+    while stack and stack[-1].level >= tokens[0][0]:
+        stack.pop()
+    stack.extend(_Open(level, token, None) for level, token in tokens[:-1])
+    clause = Clause(
+        id=clause_id(where[0], [o.token for o in stack] + [tokens[-1][1]], where[1]),
+        text="",
+        line_start=line.number,
+        line_end=line.number,
+        parent_context=" | ".join(
+            o.clause.text for o in stack if o.clause and o.clause.text
+        ),
+        section=where[0],
+    )
+    stack.append(_Open(tokens[-1][0], tokens[-1][1], clause))
+    return clause
+
+
+def _joined(pieces: list[str]) -> str:
+    return " ".join("".join(pieces).split())
 
 
 def _units(
@@ -104,59 +148,47 @@ def _units(
     """Turn marked lines into clauses; lines before the first marker are returned."""
     preamble: list[_Line] = []
     clauses: list[Clause] = []
-    stack: list[tuple[int, str, Clause | None]] = []
-    current: Clause | None = None
+    # Levels rise strictly from the bottom of the stack; each entry is an open ancestor.
+    stack: list[_Open] = []
+    pieces: list[str] = []
     glued = False
     for line in lines:
-        found = _MARKER.fullmatch(line.text) if line.can_start else None
-        if not found or not found.group(1):
-            if current is None:
-                preamble.append(line)
-            else:
-                current.text = _join(current.text, line, glued)
-                current.line_end = line.number
-            glued = line.glued
-            continue
-        tokens = _tokens(found.group(1))
-        while stack and stack[-1][0] >= tokens[0][0]:
-            stack.pop()
-        for at, (level, token) in enumerate(tokens):
-            path = [t for _, t, _ in stack] + [token]
-            context = " | ".join(c.text for _, _, c in stack if c and c.text)
-            current = None
-            if at == len(tokens) - 1:
-                current = Clause(
-                    id=clause_id(section, path, bill_section),
-                    text=found.group(2),
-                    line_start=line.number,
-                    line_end=line.number,
-                    parent_context=context,
-                    section=section,
-                )
-                clauses.append(current)
-            stack.append((level, token, current))
+        tokens, rest = _marker(line, stack)
+        if tokens:
+            if clauses:
+                clauses[-1].text = _joined(pieces)
+            clauses.append(_open(stack, tokens, line, (section, bill_section)))
+            pieces = [rest]
+        elif clauses:
+            pieces += ["" if glued else " ", line.text]
+            clauses[-1].line_end = line.number
+        else:
+            preamble.append(line)
         glued = line.glued
-    for clause in clauses:
-        clause.text = " ".join(clause.text.split())
+    if clauses:
+        clauses[-1].text = _joined(pieces)
     return preamble, [c for c in clauses if c.text]
-
-
-def _text(lines: list[_Line]) -> str:
-    text, glued = "", False
-    for line in lines:
-        text, glued = _join(text, line, glued), line.glued
-    return " ".join(text.split())
 
 
 def _whole(lines: list[_Line], section: str | None, bill_section: int) -> Clause:
     """Make one clause from unnumbered lines, such as a whole section."""
+    pieces = [lines[0].text]
+    for before, line in zip(lines, lines[1:], strict=False):
+        pieces += ["" if before.glued else " ", line.text]
     return Clause(
         id=clause_id(section, [], bill_section),
-        text=_text(lines),
+        text=_joined(pieces),
         line_start=lines[0].number,
         line_end=lines[-1].number,
         parent_context="",
         section=section,
+    )
+
+
+def _hyphenated(text: str) -> bool:
+    """Say whether a line ends inside a word broken by a hyphen, as in single-."""
+    return (
+        len(text) > 1 and text[-1] == "-" and text[-2].isascii() and text[-2].isalpha()
     )
 
 
@@ -166,16 +198,18 @@ def _bill_line(index: int, line: str, column: str | None) -> _Line | None:
         return _Line(index + 1, line.strip())
     if column == "leading":
         lead = _LEADING.fullmatch(line)
-        return (
-            _Line(int(lead.group(1)), (lead.group(2) or "").strip()) if lead else None
-        )
-    trail = _TRAILING.fullmatch(line)
-    if not trail:
+        if not lead:
+            return None
+        text = (lead.group(2) or "").strip()
+        return _Line(int(lead.group(1)), text, True, _hyphenated(text))
+    body = line.rstrip(" \t")
+    number = _LINE_NUMBER.search(body)
+    if not number:
         return None
-    content = trail.group(1)
+    content = body[: number.start()].rstrip(" \t")
     # In the pdf layout a unit starts with one space; wrapped lines start flush.
     starts = content.startswith(" ") and not content.startswith("  ")
-    return _Line(int(trail.group(2)), content.strip(), starts, content.endswith("-"))
+    return _Line(int(number.group()), content.strip(), starts, _hyphenated(content))
 
 
 def _bill_lines(text: str) -> list[_Line]:
@@ -183,9 +217,9 @@ def _bill_lines(text: str) -> list[_Line]:
     kept = [
         (i, line)
         for i, line in enumerate(text.splitlines())
-        if line.strip() and not _PAGE_LINE.fullmatch(line.strip())
+        if line.strip() and not PAGE_LINE.fullmatch(line.strip())
     ]
-    column = _number_column([line for _, line in kept])
+    column = number_column([line for _, line in kept])
     lines: list[_Line] = []
     last: int | None = None
     for index, raw in kept:
@@ -274,7 +308,7 @@ def split_statute(
 
 def _statute_section(bill: BillText) -> str:
     for line in bill.text.splitlines():
-        if found := _HEADER.match(line):
+        if found := STATUTE_HEADER.match(line):
             return found.group(1)
     if bill.metadata.amended_sections:
         return bill.metadata.amended_sections[0]
@@ -284,14 +318,13 @@ def _statute_section(bill: BillText) -> str:
 def split(bill: BillText, *, subsection: str | None = None) -> list[Clause]:
     """Split ingested text by its detected format."""
     if bill.format == "bill":
-        return _subsection_only(split_bill(bill.text), subsection)
-    return split_statute(bill.text, _statute_section(bill), subsection=subsection)
-
-
-def _cache_dir(cache_dir: Path | None) -> Path:
-    if cache_dir is not None:
-        return cache_dir
-    return Path(os.environ.get("B2P_DATA_DIR", "data")) / "statutes"
+        clauses = _subsection_only(split_bill(bill.text), subsection)
+    else:
+        section = _statute_section(bill)
+        clauses = split_statute(bill.text, section, subsection=subsection)
+    if not clauses:
+        raise IngestError("empty", "no numbered clause or bill section was found")
+    return clauses
 
 
 def _write_atomic(path: Path, data: bytes) -> None:
@@ -316,19 +349,22 @@ def fetch_statute(
     offline: bool = False,
 ) -> str:
     """Return a statute section as plain text, from the cache or from flsenate.gov."""
-    if not isinstance(year, int) or not _SECTION_NUMBER.fullmatch(section):
+    if type(year) is not int or year not in _YEARS:
+        raise IngestError("url_not_allowed", f"{year!r} is not a statute year")
+    if not isinstance(section, str) or not _SECTION_NUMBER.fullmatch(section):
         raise IngestError("url_not_allowed", f"{section!r} is not a statute number")
-    path = _cache_dir(cache_dir) / f"{section}-{year}.html"
-    if path.exists():
-        data = _read_file(path)
-    elif offline:
+    if cache_dir is None:
+        cache_dir = Path(os.environ.get("B2P_DATA_DIR", "data")) / "statutes"
+    path = cache_dir / f"{section}-{year}.html"
+    cached = path.exists()
+    if not cached and offline:
         raise IngestError("fetch_failed", f"{path.name} is not cached (offline)")
-    else:
-        url = STATUTE_URL.format(year=year, section=section)
-        data = fetch_url(url, handlers=handlers)
-        _write_atomic(path, data)
+    url = STATUTE_URL.format(year=year, section=section)
+    data = read_file(path) if cached else fetch_url(url, handlers=handlers)
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise IngestError("unreadable", f"{path.name} is not UTF-8") from exc
-    return html_to_text(text) if _HTML_START.match(text) else text
+    if not cached:
+        _write_atomic(path, data)
+    return html_to_text(text) if HTML_START.match(text) else text

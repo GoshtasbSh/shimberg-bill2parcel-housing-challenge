@@ -129,7 +129,16 @@ def test_a_statute_page_over_the_size_cap_is_refused_with_too_large(
 
 
 @pytest.mark.parametrize(
-    "section", ["../etc", "166.04151/../../x", "166.04151\x00", "166", "1.2.3"]
+    "section",
+    [
+        "../etc",
+        "166.04151/../../x",
+        "166.04151\x00",
+        "166",
+        "1.2.3",
+        "\u0661\u0666\u0666.04151",
+        "\uff11\uff16\uff16.\uff10\uff14\uff11\uff15\uff11",
+    ],
 )
 def test_a_section_number_outside_the_pattern_is_refused_before_any_path_is_built(
     tmp_path: Path, section: str
@@ -152,3 +161,23 @@ def test_cache_dir_defaults_to_b2p_data_dir_statutes(
 def test_fetched_html_goes_through_html_to_text(tmp_path: Path) -> None:
     text = fetch_statute("166.04151", 2026, cache_dir=tmp_path, handlers=[serve(PAGE)])
     assert "<div" not in text and "(7)(a)1." in text
+
+
+@pytest.mark.parametrize("year", [True, -1, 0, 1899, 2101, 2026.0])
+def test_a_year_that_is_not_a_plain_int_from_1900_to_2100_is_refused(
+    tmp_path: Path, year: object
+) -> None:
+    fake = never()
+    code = fetch_code("166.04151", year, cache_dir=tmp_path, handlers=[fake])
+    assert code == "url_not_allowed"
+    assert not fake.urls and not list(tmp_path.iterdir())
+
+
+def test_a_fetched_page_that_is_not_utf8_is_refused_and_not_cached(
+    tmp_path: Path,
+) -> None:
+    bad = serve(b"<html>\xff\xfe</html>")
+    assert fetch_code("166.04151", 2026, cache_dir=tmp_path, handlers=[bad]) == (
+        "unreadable"
+    )
+    assert not list(tmp_path.iterdir())

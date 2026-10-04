@@ -1,0 +1,102 @@
+# These tests check the compiler splitter on hostile, huge or oddly wrapped input.
+# Session 07 made them; each test checks one behavior of b2p.compiler.split.
+# Timing limits are loose bounds that only a quadratic slowdown would break.
+import time
+from pathlib import Path
+
+import pytest
+from b2p.compiler.ingest import IngestError, ingest_text
+from b2p.compiler.split import split, split_bill, split_statute
+
+BILLS = Path(__file__).parent / "fixtures" / "compiler" / "bills"
+
+
+def seconds(run: object) -> float:
+    start = time.perf_counter()
+    run()  # type: ignore[operator]
+    return time.perf_counter() - start
+
+
+def test_a_one_megabyte_whitespace_line_in_a_trailing_number_bill_splits_fast() -> None:
+    text = (
+        " Section 1. Short title. 1\n"
+        " (1) A local government shall allow it. 2\n"
+        "a" + " " * 1_000_000 + "x\n"
+        " (2) Done. 3\n"
+    )
+    assert seconds(lambda: split_bill(text)) < 1.0
+
+
+def test_a_one_megabyte_tab_and_space_line_in_a_trailing_number_bill_splits_fast() -> (
+    None
+):
+    text = (
+        " Section 1. Short title. 1\n" + "a" + " \t" * 500_000 + "x\n" + " (1) A. 2\n"
+    )
+    assert seconds(lambda: split_bill(text)) < 1.0
+
+
+def test_a_statute_clause_of_many_lines_splits_in_linear_time() -> None:
+    text = "166.99 Title.-\n(1) Start\n" + "word\n" * 800_000
+    assert seconds(lambda: split_statute(text, "166.99")) < 5.0
+
+
+def test_an_unnumbered_bill_section_of_many_lines_splits_in_linear_time() -> None:
+    text = "Section 1. An act.\n" + "word\n" * 400_000
+    assert seconds(lambda: split_bill(text)) < 5.0
+
+
+def test_a_wrapped_line_starting_with_an_s_citation_joins_the_previous_clause() -> None:
+    lines = (BILLS / "synthetic-adu.txt").read_text().splitlines()
+    lines[15] = (
+        "   15         s. 163.3202 and an existing single-family building, as follows:"
+    )
+    ids = [c.id for c in split(ingest_text("\n".join(lines)))]
+    assert ids == [
+        "Section 1, 163.9901(1)",
+        "Section 1, 163.9901(2)",
+        "Section 1, 163.9901(2)(a)",
+        "Section 1, 163.9901(2)(b)",
+        "Section 2",
+    ]
+
+
+def test_a_skipped_level_line_keeps_its_text_in_the_previous_clause() -> None:
+    text = "166.99 Title.-\n(2) A local government must\ns. 163.3202 apply.\n"
+    assert split_statute(text, "166.99")[0].text == (
+        "A local government must s. 163.3202 apply."
+    )
+
+
+def test_a_word_hyphenated_across_leading_number_lines_is_joined_without_a_space() -> (
+    None
+):
+    lines = (BILLS / "synthetic-adu.txt").read_text().splitlines()
+    lines[15] = "   15         with an existing single-"
+    lines.insert(16, "   16         family building, subject to the following:")
+    lines = lines[:17] + [f"   {int(ln.split()[0]) + 1}" + ln[5:] for ln in lines[17:]]
+    clauses = {c.id: c for c in split(ingest_text("\n".join(lines)))}
+    assert "existing single-family building" in clauses["Section 1, 163.9901(2)"].text
+
+
+def test_a_catchline_dash_at_a_line_end_still_joins_with_a_space() -> None:
+    text = (
+        "    1  Section 1. Section 163.9901, Florida Statutes, is created to read:\n"
+        "    2         163.9901 Title.--\n"
+        "    3         The whole section text.\n"
+    )
+    assert split_bill(text)[0].text == "163.9901 Title.-- The whole section text."
+
+
+@pytest.mark.parametrize("text", ["Section 1.", "166.99 Title.-\nHistory.-s. 1."])
+def test_split_refuses_text_with_no_clauses_with_empty(text: str) -> None:
+    with pytest.raises(IngestError) as err:
+        split(ingest_text(text))
+    assert err.value.code == "empty"
+
+
+def test_split_refuses_a_subsection_that_holds_no_clauses_with_empty() -> None:
+    bill = ingest_text((BILLS / "synthetic-adu.txt").read_text())
+    with pytest.raises(IngestError) as err:
+        split(bill, subsection="9")
+    assert err.value.code == "empty"
