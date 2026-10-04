@@ -1,4 +1,4 @@
-// The 64 px top bar with the brand, the optional demo pill, selectors and theme toggle, plus the breadcrumb.
+// The top bar (64 px desktop, 60 px phone) with the brand, the optional demo pill, selectors and theme toggle, plus the breadcrumb.
 // Session 09; layout sizes sit in inline styles so the chrome needs no extra stylesheet.
 import { Icon } from "./Icons";
 import { ThemeToggle } from "./Controls";
@@ -18,8 +18,8 @@ const DOT_COLORS = ["var(--coral)", "var(--amber)", "var(--accent)"];
 export function TopBar({ fixture, selectors, crumbs, onMenu }: TopBarProps): React.JSX.Element {
   const compact = onMenu !== undefined;
   return (
-    <header style={{ position: "sticky", top: 0, zIndex: 30, background: "var(--surface)", borderBottom: "1px solid var(--line)", minHeight: 64 }}>
-      <div style={{ minHeight: 64, display: "flex", alignItems: "center", gap: compact ? 10 : 16, padding: compact ? "0 16px" : "0 24px", flexWrap: compact ? "nowrap" : "wrap" }}>
+    <header style={{ position: "sticky", top: 0, zIndex: 30, background: "var(--surface)", borderBottom: "1px solid var(--line)", minHeight: compact ? 60 : 64 }}>
+      <div style={{ minHeight: compact ? 60 : 64, display: "flex", alignItems: "center", gap: compact ? 10 : 16, padding: compact ? "0 16px" : "0 24px", flexWrap: compact ? "nowrap" : "wrap" }}>
         <span style={{ display: "flex", alignItems: "center", gap: 10, fontWeight: 600, fontSize: 18, minHeight: 44, color: "var(--text)" }}>
           <span data-testid="brand-dots" style={{ display: "inline-flex", gap: 4 }}>
             {DOT_COLORS.map((c) => (
@@ -29,11 +29,11 @@ export function TopBar({ fixture, selectors, crumbs, onMenu }: TopBarProps): Rea
           Bill2Parcel
         </span>
         {fixture ? (
-          <span style={{ background: "var(--accent-soft)", color: "var(--accent-dark)", fontSize: 12, fontWeight: 500, padding: "4px 10px", borderRadius: 14, whiteSpace: "nowrap" }}>Illustrative demo</span>
+          <span style={{ background: "var(--accent-soft)", color: "var(--accent-dark)", fontSize: 12, fontWeight: 500, display: "inline-flex", alignItems: "center", height: 24, padding: "0 10px", borderRadius: 12, whiteSpace: "nowrap" }}>Illustrative demo</span>
         ) : null}
         {compact ? null : crumbs}
         <span style={{ flex: 1 }} />
-        {compact ? null : <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>{selectors}</div>}
+        {compact ? null : <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>{selectors}</div>}
         {compact ? (
           <button type="button" className="iconbtn" aria-label="Open menu" onClick={onMenu}>
             <Icon name="menu" />
@@ -42,6 +42,7 @@ export function TopBar({ fixture, selectors, crumbs, onMenu }: TopBarProps): Rea
           <ThemeToggle />
         )}
       </div>
+      {compact && selectors ? <div data-testid="phone-selectors" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, padding: "0 16px 12px" }}>{selectors}</div> : null}
       {fixture ? (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: compact ? "8px 16px" : "8px 24px", background: "var(--warn-soft)", color: "var(--warn)", fontSize: 13, borderTop: "1px solid var(--line)" }}>
           <b>Illustrative numbers for design review</b>
@@ -52,7 +53,7 @@ export function TopBar({ fixture, selectors, crumbs, onMenu }: TopBarProps): Rea
   );
 }
 
-export type Crumb = { label: string; mono?: boolean };
+export type Crumb = { label: string; mono?: boolean; href?: string };
 
 /** Path to the current page; mono items render as chips, the last plain item is bold. */
 export function Breadcrumb({ items }: { items: Crumb[] }): React.JSX.Element {
@@ -67,7 +68,7 @@ export function Breadcrumb({ items }: { items: Crumb[] }): React.JSX.Element {
           ) : i === lastPlain ? (
             <strong style={{ color: "var(--text)", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.label}</strong>
           ) : (
-            <span style={{ whiteSpace: "nowrap" }}>{c.label}</span>
+            <a href={c.href ?? "#"} style={{ color: "var(--text-2)", textDecoration: "none", minHeight: 44, display: "inline-flex", alignItems: "center", whiteSpace: "nowrap" }}>{c.label}</a>
           )}
         </span>
       ))}
