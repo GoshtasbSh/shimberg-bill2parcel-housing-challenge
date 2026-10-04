@@ -53,3 +53,39 @@ test("the 67 counties, four callouts and Map/List control match the accepted pro
   expect(Math.abs(rel(gallery).x - rel(proto).x)).toBeLessThanOrEqual(tolerance);
   expect(Math.abs(rel(gallery).y - rel(proto).y)).toBeLessThanOrEqual(tolerance);
 });
+
+type BarGeometry = { bar: Box; card: Box; ticks: { text: string; box: Box }[]; n: Box | null };
+
+async function measureBar(page: Page, barSel: string, cardSel: string): Promise<BarGeometry> {
+  return page.evaluate(([b, c]) => {
+    const rect = (r: DOMRect) => ({ x: r.left, y: r.top, w: r.width, h: r.height });
+    const bar = document.querySelector(b) as HTMLElement;
+    const card = document.querySelector(c) as HTMLElement;
+    const ticks = [...bar.querySelectorAll("span")].map((s) => ({ text: (s.textContent ?? "").trim(), box: rect(s.getBoundingClientRect()) }));
+    const n = bar.querySelector("svg");
+    return { bar: rect(bar.getBoundingClientRect()), card: rect(card.getBoundingClientRect()), ticks, n: n ? rect(n.getBoundingClientRect()) : null };
+  }, [barSel, cardSel]);
+}
+
+test("the scale bar and north arrow are complete, clear of the impact card, and the size of the prototype's", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) <= 480, "the prototype hides the scale bar on phones");
+  await page.goto("/gallery");
+  await expect(page.getByTestId("scale-bar")).toBeVisible();
+  const g = await measureBar(page, "[data-testid='scale-bar']", ".g-impact");
+  expect(g.ticks.map((t) => t.text)).toEqual(["0", "50", "100", "200 Miles"]);
+  expect(g.n).not.toBeNull();
+  expect(g.bar.x).toBeGreaterThanOrEqual(g.card.x + g.card.w);
+  await page.goto(PROTOTYPE, { waitUntil: "load" });
+  const p = await measureBar(page, "#s-overview .scale", "#s-overview .impact");
+  expect(Math.abs(g.bar.w - p.bar.w)).toBeLessThanOrEqual(6);
+  expect(Math.abs(g.bar.x - p.bar.x)).toBeLessThanOrEqual(6);
+  const gl = g.ticks[3].box.x + g.ticks[3].box.w, pl = p.ticks[3].box.x + p.ticks[3].box.w;
+  expect(Math.abs(pl - p.bar.x - (gl - g.bar.x))).toBeLessThanOrEqual(6);
+});
+
+test("on phones the map carries no scale bar, so nothing collides at the lower left", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) > 480, "phone only");
+  await page.goto("/gallery");
+  await expect(page.getByRole("heading", { level: 1, name: "Gallery" })).toBeVisible();
+  await expect(page.getByTestId("scale-bar")).toBeHidden();
+});

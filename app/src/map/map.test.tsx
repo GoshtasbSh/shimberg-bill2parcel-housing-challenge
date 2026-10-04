@@ -1,9 +1,10 @@
-// Unit tests for the Florida county map: paths, hatch, titles, fills, selection, callouts, scale bar.
+// Unit tests for the Florida county map: paths, hatch, titles, fills, selection, callouts, HTML scale bar.
 // Session 09; the 67 count comes from the converted data and is checked against the drawn paths.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { FloridaMap, classOf } from "./FloridaMap";
 import { counties } from "./flMapData";
+import { ScaleBar } from "./ScaleBar";
 
 const NONE = "var(--line)";
 const allNull = Object.fromEntries(counties.map((c) => [c.fips, null as number | null]));
@@ -117,10 +118,10 @@ describe("Florida map", () => {
     }
   });
 
-  it("scale bar and north arrow are present", () => {
-    render(<FloridaMap values={{}} proxy={new Set()} />);
-    expect(screen.getByTestId("scale-bar").textContent).toMatch(/0.*50.*100.*200.*miles/);
-    expect(screen.getByTestId("north-arrow")).toBeTruthy();
+  it("the map SVG draws no scale bar or north arrow (they are the HTML ScaleBar, as in the prototype)", () => {
+    const { container } = render(<FloridaMap values={{}} proxy={new Set()} />);
+    expect(container.querySelector("[data-testid='scale-bar']")).toBeNull();
+    expect(container.querySelector("[data-testid='north-arrow']")).toBeNull();
   });
 
   it("negative values keep a minus and no plus in the title and the callout pill", () => {
@@ -130,17 +131,18 @@ describe("Florida map", () => {
     expect(container.querySelector("g[data-callout-pill]")?.textContent).toBe("Duval-3");
   });
 
-  it("scale prop enlarges the callout pill, the scale bar and the north arrow for phones", () => {
+  it("scale prop enlarges the callout pill for phones", () => {
     const callouts = [{ fips: "12031", label: "Duval", value: 10, dx: 40, dy: -30 }];
     const { container } = render(<FloridaMap values={{}} proxy={new Set()} callouts={callouts} scale={1.7} />);
     expect(container.querySelector("g[data-callout-pill]")?.getAttribute("transform")).toMatch(/scale\(1\.7\)/);
-    expect(screen.getByTestId("scale-bar").getAttribute("transform")).toMatch(/scale\(1\.7\)/);
-    expect(screen.getByTestId("north-arrow").getAttribute("transform")).toMatch(/scale\(1\.7\)/);
   });
 
-  it("the scale bar says its distances are approximate", () => {
-    render(<FloridaMap values={{}} proxy={new Set()} />);
-    expect(screen.getByTestId("scale-bar").textContent).toMatch(/approx/i);
+  it("the HTML scale bar shows the north arrow and 0, 50, 100, 200 Miles, labelled approximate", () => {
+    render(<ScaleBar />);
+    const bar = screen.getByTestId("scale-bar");
+    expect(bar.textContent).toMatch(/N.*0.*50.*100.*200 Miles/);
+    expect(bar.getAttribute("aria-label")).toMatch(/approximate/i);
+    expect(screen.getByTestId("north-arrow")).toBeTruthy();
   });
 
   it("hostile inputs stay inside the viewBox and never produce undefined or infinity text", () => {

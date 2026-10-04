@@ -1,4 +1,4 @@
-// Inline SVG map of the 67 Florida counties: five teal ramp classes, a "no estimate" fill, proxy hatch, callouts, selection, scale bar and north arrow.
+// Inline SVG map of the 67 Florida counties: five teal ramp classes, a "no estimate" fill, proxy hatch, callouts and selection; the scale bar and north arrow are the separate HTML ScaleBar.
 // Session 09; all values arrive as props and every county is a focusable button with a title.
 import { useId } from "react";
 import { context, counties } from "./flMapData";
@@ -12,16 +12,13 @@ export interface FloridaMapProps {
   selected?: string;
   onSelect?: (fips: string) => void;
   classes?: number[];
-  /** Drawing scale for pill, scale bar and north arrow; defaults to 1.7 on phones (width 480 px or less), as in the prototype. */
+  /** Drawing scale for the callout pills; defaults to 1.7 on phones (width 480 px or less), as in the prototype. */
   scale?: number;
 }
 
 const DEFAULT_CLASSES = [50, 250, 1000, 5000];
 const RAMP = ["var(--ramp-2)", "var(--ramp-3)", "var(--ramp-4)", "var(--ramp-5)", "var(--ramp-6)"];
 const NO_ESTIMATE = "var(--line)";
-// Approximate drawing scale (unverified): the state spans about 949 units for roughly 450 miles, so the bar is labelled approximate.
-const UNITS_PER_MILE = 2.1;
-const SCALE_MILES = [0, 50, 100, 200];
 
 export function classOf(value: number | null, classes: number[]): MapClass {
   if (value == null || !Number.isFinite(value)) return "none";
@@ -50,31 +47,6 @@ function clamp(n: number, lo: number, hi: number): number {
 
 function defaultScale(): number {
   return typeof window !== "undefined" && window.innerWidth <= 480 ? 1.7 : 1;
-}
-
-function ScaleBar({ k }: { k: number }): React.JSX.Element {
-  const total = SCALE_MILES[SCALE_MILES.length - 1] * UNITS_PER_MILE;
-  return (
-    <g data-testid="scale-bar" transform={`translate(40 900) scale(${k})`} fill="var(--text-2)" fontSize="22" fontWeight="600">
-      <path d={`M0 -8 V8 H${total} V-8`} fill="none" stroke="var(--text-2)" strokeWidth="2" />
-      {SCALE_MILES.map((m) => (
-        <g key={m}>
-          <line x1={m * UNITS_PER_MILE} x2={m * UNITS_PER_MILE} y1={-8} y2={8} stroke="var(--text-2)" strokeWidth="2" />
-          <text x={m * UNITS_PER_MILE} y={-16} textAnchor="middle">{m}</text>
-        </g>
-      ))}
-      <text x={0} y={36}>miles, approx.</text>
-    </g>
-  );
-}
-
-function NorthArrow({ k }: { k: number }): React.JSX.Element {
-  return (
-    <g data-testid="north-arrow" transform={`translate(70 820) scale(${k})`} fill="var(--text-2)" fontSize="24" fontWeight="700" textAnchor="middle">
-      <path d="M0 -34 L14 8 L0 0 L-14 8 Z" fill="var(--text-2)" />
-      <text y="38">N</text>
-    </g>
-  );
 }
 
 export function FloridaMap({ values, proxy, callouts = [], selected, onSelect, classes = DEFAULT_CLASSES, scale }: FloridaMapProps): React.JSX.Element {
@@ -142,8 +114,6 @@ export function FloridaMap({ values, proxy, callouts = [], selected, onSelect, c
           </g>
         );
       })}
-      <ScaleBar k={k2} />
-      <NorthArrow k={k2} />
     </svg>
   );
 }
