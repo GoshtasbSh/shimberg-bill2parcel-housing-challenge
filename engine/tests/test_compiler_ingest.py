@@ -85,7 +85,7 @@ def test_a_zero_byte_pdf_is_refused_and_never_reaches_pypdf(
     monkeypatch.setattr(ingest, "PdfReader", no_pypdf)
     with pytest.raises(IngestError) as err:
         ingest.ingest(path)
-    assert err.value.code in {"empty", "unreadable"}
+    assert err.value.code == "empty"
 
 
 def test_statute_text_is_detected_as_statute_format() -> None:
@@ -279,9 +279,9 @@ def test_ocr_stops_when_the_total_time_budget_is_spent(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     calls = fake_tools(monkeypatch)
-    ticks = iter([0.0, 5.0, 50.0])
+    ticks = iter(range(0, 1000, 6))
     monkeypatch.setattr(ingest, "OCR_BUDGET_S", 10)
-    monkeypatch.setattr(ingest, "_clock", lambda: next(ticks))
+    monkeypatch.setattr(ingest, "_clock", lambda: float(next(ticks)))
     with pytest.raises(IngestError) as err:
         ingest.ocr_pdf(blank_pdf(tmp_path / "scan.pdf", 2))
     assert err.value.code == "unreadable"
