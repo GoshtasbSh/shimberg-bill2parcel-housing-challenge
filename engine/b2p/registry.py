@@ -9,7 +9,6 @@ import importlib.util
 import os
 import re
 import shutil
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from itertools import takewhile
@@ -21,7 +20,7 @@ import yaml
 from pydantic import ValidationError
 
 from b2p.assumptions import keys_citing
-from b2p.download import ManualStepsNeeded, safe_child, snapshot_of
+from b2p.download import REPO, ManualStepsNeeded, data_dir, safe_child, snapshot_of
 from b2p.manifests import (
     IndexEntry,
     LayerForm,
@@ -35,13 +34,12 @@ from b2p.manifests import (
     read_index,
 )
 from b2p.rules import YamlError, read_yaml
+from b2p.store import partitions, scratch_folder, swap_in
 
-__all__ = ["IndexEntry", "LayerForm", "error_lines", "license_problem", "read_index"]
-REPO = Path(__file__).resolve().parents[2]
+__all__ = ["IndexEntry", "data_dir", "error_lines", "license_problem", "read_index"]
 COUNTY_COUNT = 67  # DOR county numbers run 11 to 77
 MANUAL = "manual steps needed: "
 _SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
-_PARTITION = re.compile(r"co_no=(\d{2})")
 Status = Literal["connected", "partial", "proposed", "stale", "missing", "invalid"]
 
 
@@ -61,12 +59,6 @@ class Dependents:
     layer_id: str
     steps: list[str]
     assumption_keys: list[str]
-
-
-def data_dir() -> Path:
-    """Return the data folder: B2P_DATA_DIR with ~ expanded, else <repo>/data."""
-    value = os.environ.get("B2P_DATA_DIR", "").strip()
-    return Path(value).expanduser() if value else REPO / "data"
 
 
 def layers_dir() -> Path:
@@ -125,8 +117,7 @@ def dependents(
     layer_id: str, layers: Path | None = None, assumptions_dir: Path | None = None
 ) -> Dependents:
     """Return the steps that use a layer and the assumption keys that cite it."""
-    state = {s.id: s for s in scan(layers)}.get(layer_id)
-    steps = list(state.steps) if state else []
+    steps = next((list(s.steps) for s in scan(layers) if s.id == layer_id), [])
     keys = keys_citing(layer_id, assumptions_dir or REPO / "assumptions")
     return Dependents(layer_id, steps, keys)
 
@@ -174,8 +165,7 @@ def add_layer(form_path: Path, layers: Path | None = None) -> LayerState:
     entries = read_index(root)
     if folder.exists() or any(e.id == form.id for e in entries):
         raise ValueError(f"layer {form.id!r} already exists")
-    problem = license_problem(form.license, form.free_path)
-    if problem:
+    if problem := license_problem(form.license, form.free_path):
         raise ValueError(problem)
     folder.mkdir(parents=True)
     write_manifest(folder / "manifest.yaml", form_manifest(form))
@@ -239,9 +229,7 @@ def _coverage(folder: Path, layer_id: str) -> tuple[Status, str]:
     """Return connected or partial and the coverage text for a fetched folder."""
     if (folder / f"{layer_id}.parquet").is_file():
         return "connected", "statewide"
-    parts = [p for p in folder.glob("co_no=*") if (p / "part.parquet").is_file()]
-    matches = (_PARTITION.fullmatch(p.name) for p in parts)
-    numbers = sorted(n for m in matches if m and 11 <= (n := int(m[1])) <= 77)
+    numbers = [int(p.parent.name.removeprefix("co_no=")) for p in partitions(folder)]
     if not numbers:
         raise ValueError(f"the {layer_id} fetch wrote no Parquet file")
     text = f"{len(numbers)} of {COUNTY_COUNT} counties"
@@ -258,23 +246,6 @@ def _refuse_empty(folder: Path, layer_id: str) -> None:
             raise ValueError(f"the {layer_id} fetch wrote an empty Parquet file {rel}")
 
 
-def _swap_in(new: Path, final: Path, merge: bool) -> None:
-    """Replace final with new by two renames; with merge, old partitions are kept."""
-    for part in final.glob("co_no=*") if merge else []:
-        if not (new / part.name).exists():
-            shutil.copytree(part, new / part.name, copy_function=os.link)
-    old = new.with_name(new.name + "-old")
-    if final.exists():
-        os.replace(final, old)
-    try:
-        os.replace(new, final)
-    except OSError:
-        if old.exists():
-            os.replace(old, final)
-        raise
-    shutil.rmtree(old, ignore_errors=True)
-
-
 def fetch_layer(
     layer_id: str, counties: list[int] | None = None, layers: Path | None = None
 ) -> LayerState:
@@ -289,16 +260,15 @@ def fetch_layer(
         why = state.status if state else "not a known layer"
         raise ValueError(f"cannot fetch {layer_id!r}: {why}")
     fetch = fetch_function(layer_id, root)
-    final, scratch = safe_child(data_dir(), layer_id), safe_child(data_dir(), "tmp")
-    scratch.mkdir(parents=True, exist_ok=True)
-    new = Path(tempfile.mkdtemp(prefix=f"{layer_id}-", dir=scratch))
+    final = safe_child(data_dir(), layer_id)
+    new = scratch_folder(data_dir(), f"{layer_id}-")
     try:
         snap = fetch(new, counties)
         if not isinstance(snap, Snapshot):
             raise ValueError(f"the {layer_id} fetch did not return a Snapshot")
         _coverage(new, layer_id)  # raises when the fetch wrote no Parquet
         _refuse_empty(new, layer_id)
-        _swap_in(new, final, merge=counties is not None)
+        swap_in(new, final, merge=counties is not None)
     finally:
         shutil.rmtree(new, ignore_errors=True)
     status, coverage = _coverage(final, layer_id)
