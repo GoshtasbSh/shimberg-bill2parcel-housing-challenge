@@ -11,15 +11,14 @@ import http.client
 import json
 import os
 import re
+import string
 import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
-from email.message import Message
 from pathlib import Path
-from typing import IO
 
 from pydantic import BaseModel, SecretStr
 
@@ -28,7 +27,6 @@ LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
 # A design limit: one clause answer is a few kilobytes.
 MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 _INLINE_COMMENT = re.compile(r"\s+#.*$")
-_FENCE = re.compile(r"^```[A-Za-z]*\s*\n?(.*?)\n?```$", re.DOTALL)
 
 
 class ProviderError(Exception):
@@ -91,15 +89,23 @@ def load_config(
     # An empty process variable does not hide a filled env file value.
     merged.update({k: v for k, v in (os.environ if env is None else env).items() if v})
     missing = [name for name in ENV_NAMES if not merged.get(name)]
+    # From here only the SecretStr holds the key, so locals in a traceback hide it.
+    del env
+    secret = SecretStr(merged.pop("B2P_LLM_API_KEY", ""))
     if missing:
         raise ProviderError(f"provider not configured: set {', '.join(missing)}")
-    key = merged["B2P_LLM_API_KEY"]
-    if not (key.isascii() and key.isprintable()):
+    if not _sendable(secret.get_secret_value()):
         raise ProviderError("B2P_LLM_API_KEY holds characters a header cannot carry")
-    url = merged["B2P_LLM_BASE_URL"]
-    check_base_url(url)
-    model = merged["B2P_LLM_MODEL"]
-    return ProviderConfig(base_url=url, model=model, api_key=SecretStr(key))
+    check_base_url(merged["B2P_LLM_BASE_URL"])
+    return ProviderConfig(
+        base_url=merged["B2P_LLM_BASE_URL"],
+        model=merged["B2P_LLM_MODEL"],
+        api_key=secret,
+    )
+
+
+def _sendable(text: str) -> bool:
+    return text.isascii() and text.isprintable()
 
 
 def _host(url: str) -> str:
@@ -137,9 +143,9 @@ def _content(body: bytes, host: str) -> str:
 def parse_content(content: str) -> dict[str, object]:
     """Parse the model text as one JSON object (a code fence allowed) or raise."""
     text = content.strip()
-    fenced = _FENCE.match(text)
-    if fenced:
-        text = fenced.group(1).strip()
+    # Plain string steps, not a regex, so hostile text costs linear time.
+    if len(text) >= 6 and text.startswith("```") and text.endswith("```"):
+        text = text[3:-3].lstrip(string.ascii_letters).strip()
     try:
         answer = json.loads(text)
     except (ValueError, RecursionError):
@@ -152,15 +158,7 @@ def parse_content(content: str) -> dict[str, object]:
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Refuse every redirect, so the key never travels to another url."""
 
-    def redirect_request(
-        self,
-        req: urllib.request.Request,
-        fp: IO[bytes],
-        code: int,
-        msg: str,
-        headers: Message,
-        newurl: str,
-    ) -> urllib.request.Request | None:
+    def redirect_request(self, req: urllib.request.Request, *_: object) -> None:
         host = _host(req.full_url)
         raise ProviderError(f"provider at {host} redirected; redirects are refused")
 
@@ -200,7 +198,7 @@ def openai_provider(
 ) -> Ask:
     """Return an ask function that posts one chat completion per clause.
 
-    timeout_s bounds each socket read and the whole body read. An http (loopback)
+    timeout_s bounds each socket read and the whole body read; a loopback http
     url never uses a proxy, so the key cannot leave this machine in clear text.
     """
     check_base_url(config.base_url)
@@ -260,6 +258,7 @@ def _write_json_atomic(path: Path, data: object) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(data, handle, ensure_ascii=False, indent=2)
             handle.write("\n")
+        os.chmod(temp, 0o644)  # a recording is a shared test fixture, not a secret
         os.replace(temp, path)
     except BaseException:
         Path(temp).unlink(missing_ok=True)
@@ -299,20 +298,18 @@ def _load_recording(path: Path, request: ChatRequest) -> dict[str, object]:
     where = f"recording for clause {request.clause_id}"
     if path.is_symlink():
         raise ProviderError(f"{where} is a symbolic link")
-    if path.stat().st_size > MAX_RESPONSE_BYTES:
-        raise ProviderError(f"{where} is larger than the limit")
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+    try:  # one bounded read: a file that vanishes or is oversize is refused
+        with path.open("rb") as handle:
+            raw = handle.read(MAX_RESPONSE_BYTES + 1)
+        data = json.loads(raw) if len(raw) <= MAX_RESPONSE_BYTES else None
     except (OSError, ValueError, RecursionError):
-        raise ProviderError(f"{where} is unreadable") from None
+        data = None
     if not isinstance(data, dict):
-        raise ProviderError(f"{where} is not a JSON object")
-    produced_by = data.get("produced_by")
-    if not isinstance(produced_by, str) or not produced_by.strip():
-        raise ProviderError(f"{where} has no produced_by label")
+        raise ProviderError(f"{where} is unreadable, over the size limit or not JSON")
+    label = data.get("produced_by")
     missing = [name for name in _RECORDING_KEYS if name not in data]
-    if missing:
-        raise ProviderError(f"{where} lacks {', '.join(missing)}")
+    if missing or not (isinstance(label, str) and label.strip()):
+        raise ProviderError(f"{where} lacks {', '.join(missing) or 'produced_by'}")
     for name in _MATCHED_KEYS:
         if data[name] != getattr(request, name):
             raise ProviderError(f"{where} does not match its key ({name} differs)")

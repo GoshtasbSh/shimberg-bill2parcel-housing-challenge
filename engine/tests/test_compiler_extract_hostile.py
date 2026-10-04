@@ -149,3 +149,10 @@ def test_a_narrowing_with_a_very_long_zoning_class_is_dropped_with_a_note() -> N
     assert proposal.narrowing is None
     assert proposal.note is not None
     assert "narrowing dropped" in proposal.note
+
+
+def test_an_answer_over_the_rule_limit_keeps_the_first_rules_and_logs_once() -> None:
+    rules = [rule(value=number) for number in range(80)]
+    proposals, errors = parse_answer({"rules": rules}, clause())
+    assert [p.value for p in proposals] == list(range(50))
+    assert errors == ["166.04151(7)(b): answer has 80 rules; only the first 50 kept"]
