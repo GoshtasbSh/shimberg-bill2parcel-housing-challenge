@@ -70,9 +70,14 @@ def test_a_clause_spanning_two_lines_joins_their_text_with_one_space() -> None:
     assert clause.text.endswith("review for compliance with the Florida Building Code.")
 
 
-def test_the_catchline_and_the_instruction_are_not_clauses() -> None:
+def test_the_instruction_is_not_a_clause() -> None:
     texts = " ".join(c.text for c in bill("synthetic-adu.txt"))
-    assert "is created to read:" not in texts and "synthetic benchmark.--" not in texts
+    assert "is created to read:" not in texts
+
+
+def test_the_catchline_is_not_a_clause() -> None:
+    texts = " ".join(c.text for c in bill("synthetic-adu.txt"))
+    assert "synthetic benchmark.--" not in texts
 
 
 def test_a_section_without_statute_numbering_is_one_clause_named_section_n() -> None:

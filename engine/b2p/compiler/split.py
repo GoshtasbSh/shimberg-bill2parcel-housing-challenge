@@ -78,7 +78,8 @@ _LINE_NUMBER = re.compile(r"\d{1,5}$", re.A)
 # A printed line number may skip ahead a little but never goes back.
 _MAX_STEP = 10
 _SECTION = re.compile(r"Section (\d{1,3})\.(?!\d)\s+(.*)", re.A)
-_READ = re.compile(r"\b(?:is|are) (?:created|amended) to read:$")
+# An instruction ends "to read:" and says what it does, as in "are added to".
+_READ = re.compile(r"\b(?:created|amended|added)\b", re.A)
 _INSTRUCTION_LINES = 12
 _CATCHLINE = re.compile(r"(\d{1,3}\.\d{2,5})\s", re.A)
 _NAMED = re.compile(r"(\d{1,3}\.\d{2,5}),? Florida Statutes", re.A)
@@ -138,7 +139,11 @@ def _open(
     return clause
 
 
-def _joined(pieces: list[str]) -> str:
+def _join(lines: Sequence[_Line]) -> str:
+    """Join lines with one space, or none after a word broken by a hyphen."""
+    pieces = [lines[0].text]
+    for before, line in zip(lines, lines[1:], strict=False):
+        pieces += ["" if before.glued else " ", line.text]
     return " ".join("".join(pieces).split())
 
 
@@ -150,34 +155,29 @@ def _units(
     clauses: list[Clause] = []
     # Levels rise strictly from the bottom of the stack; each entry is an open ancestor.
     stack: list[_Open] = []
-    pieces: list[str] = []
-    glued = False
+    own: list[_Line] = []
     for line in lines:
         tokens, rest = _marker(line, stack)
         if tokens:
             if clauses:
-                clauses[-1].text = _joined(pieces)
+                clauses[-1].text = _join(own)
             clauses.append(_open(stack, tokens, line, (section, bill_section)))
-            pieces = [rest]
+            own = [line._replace(text=rest)]
         elif clauses:
-            pieces += ["" if glued else " ", line.text]
+            own.append(line)
             clauses[-1].line_end = line.number
         else:
             preamble.append(line)
-        glued = line.glued
     if clauses:
-        clauses[-1].text = _joined(pieces)
+        clauses[-1].text = _join(own)
     return preamble, [c for c in clauses if c.text]
 
 
 def _whole(lines: list[_Line], section: str | None, bill_section: int) -> Clause:
     """Make one clause from unnumbered lines, such as a whole section."""
-    pieces = [lines[0].text]
-    for before, line in zip(lines, lines[1:], strict=False):
-        pieces += ["" if before.glued else " ", line.text]
     return Clause(
         id=clause_id(section, [], bill_section),
-        text=_joined(pieces),
+        text=_join(lines),
         line_start=lines[0].number,
         line_end=lines[-1].number,
         parent_context="",
@@ -187,9 +187,7 @@ def _whole(lines: list[_Line], section: str | None, bill_section: int) -> Clause
 
 def _hyphenated(text: str) -> bool:
     """Say whether a line ends inside a word broken by a hyphen, as in single-."""
-    return (
-        len(text) > 1 and text[-1] == "-" and text[-2].isascii() and text[-2].isalpha()
-    )
+    return text.endswith("-") and text[-2:-1].isascii() and text[-2:-1].isalpha()
 
 
 def _bill_line(index: int, line: str, column: str | None) -> _Line | None:
@@ -212,35 +210,48 @@ def _bill_line(index: int, line: str, column: str | None) -> _Line | None:
     return _Line(int(number.group()), content.strip(), starts, _hyphenated(content))
 
 
-def _bill_lines(text: str) -> list[_Line]:
-    """Drop page headers and keep each bill line with its printed number."""
+def _in_step(last: int | None, number: int, after: int | None) -> bool:
+    """Say whether a printed line number follows the last one kept.
+
+    The first number is kept only when the next one follows it, so a stray
+    numbered header cannot hide the bill below it.
+    """
+    if last is None:
+        return after is None or number < after <= number + _MAX_STEP
+    return last < number <= last + _MAX_STEP
+
+
+def _bill_lines(text: str) -> tuple[list[_Line], int]:
+    """Keep each bill line with its printed number; also count lines out of step."""
     kept = [
         (i, line)
         for i, line in enumerate(text.splitlines())
         if line.strip() and not PAGE_LINE.fullmatch(line.strip())
     ]
     column = number_column([line for _, line in kept])
+    found = [ln for i, raw in kept if (ln := _bill_line(i, raw, column))]
+    if column == "trailing" and not any(ln.can_start for ln in found):
+        # Senate PDFs print every line flush, so the marker alone starts a unit.
+        found = [ln._replace(can_start=True) for ln in found]
     lines: list[_Line] = []
     last: int | None = None
-    for index, raw in kept:
-        line = _bill_line(index, raw, column)
-        if line is None or (
-            last is not None
-            and column is not None
-            and not (last < line.number <= last + _MAX_STEP)
-        ):
+    dropped = 0
+    for k, line in enumerate(found):
+        after = found[k + 1].number if k + 1 < len(found) else None
+        if column is not None and not _in_step(last, line.number, after):
+            dropped += 1
             continue
         last = line.number
         if line.text:
             lines.append(line._replace(text=" ".join(line.text.split())))
-    return lines
+    return lines, dropped
 
 
 def _instruction_end(lines: list[_Line]) -> int | None:
-    """Find the line ending an is created or is amended to read: instruction."""
+    """Find the line ending an instruction such as is amended to read:."""
     for end in range(min(len(lines), _INSTRUCTION_LINES)):
         joined = " ".join(line.text for line in lines[: end + 1])
-        if lines[end].text.endswith("read:") and _READ.search(joined):
+        if joined.endswith(" to read:") and _READ.search(joined):
             return end
     return None
 
@@ -266,10 +277,16 @@ def _bill_section(number: int, lines: list[_Line]) -> list[Clause]:
     return [_whole(catchline, section, number)]
 
 
-def split_bill(text: str) -> list[Clause]:
-    """Split line-numbered Florida bill text into clauses, section by section."""
+def split_bill(text: str, warnings: list[str] | None = None) -> list[Clause]:
+    """Split line-numbered Florida bill text into clauses, section by section.
+
+    Lines whose printed number is out of step are dropped and counted in warnings.
+    """
+    bill_lines, dropped = _bill_lines(text)
+    if dropped and warnings is not None:
+        warnings.append(f"dropped_bill_lines_{dropped}")
     sections: list[tuple[int, list[_Line]]] = []
-    for line in _bill_lines(text):
+    for line in bill_lines:
         header = _SECTION.fullmatch(line.text) if line.can_start else None
         if header:
             rest = _Line(line.number, header.group(2), False, line.glued)
@@ -306,24 +323,28 @@ def split_statute(
     return _subsection_only(_units(lines, section, None)[1], subsection)
 
 
-def _statute_section(bill: BillText) -> str:
-    for line in bill.text.splitlines():
-        if found := STATUTE_HEADER.match(line):
-            return found.group(1)
-    if bill.metadata.amended_sections:
-        return bill.metadata.amended_sections[0]
-    raise IngestError("unreadable", "no statute section number was found")
-
-
 def split(bill: BillText, *, subsection: str | None = None) -> list[Clause]:
-    """Split ingested text by its detected format."""
+    """Split ingested text by its detected format.
+
+    Lost bill lines and repeated clause ids are added to the bill's warnings.
+    """
+    warnings: list[str] = []
     if bill.format == "bill":
-        clauses = _subsection_only(split_bill(bill.text), subsection)
+        clauses = _subsection_only(split_bill(bill.text, warnings), subsection)
     else:
-        section = _statute_section(bill)
+        heads = [h.group(1) for h in STATUTE_HEADER.finditer(bill.text)]
+        if not (heads or bill.metadata.amended_sections):
+            raise IngestError("unreadable", "no statute section number was found")
+        section = (heads or bill.metadata.amended_sections)[0]
         clauses = split_statute(bill.text, section, subsection=subsection)
     if not clauses:
         raise IngestError("empty", "no numbered clause or bill section was found")
+    seen: set[str] = set()
+    for c in clauses:
+        if c.id in seen:
+            warnings.append(f"duplicate_clause_id {c.id}")
+        seen.add(c.id)
+    bill.warnings += [w for w in dict.fromkeys(warnings) if w not in bill.warnings]
     return clauses
 
 
@@ -365,6 +386,11 @@ def fetch_statute(
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise IngestError("unreadable", f"{path.name} is not UTF-8") from exc
+    if HTML_START.match(text):
+        text = html_to_text(text)
+    if not any(h.group(1) == section for h in STATUTE_HEADER.finditer(text)):
+        # A soft error page from the site must never reach the cache.
+        raise IngestError("fetch_failed", f"{path.name} holds no {section} heading")
     if not cached:
         _write_atomic(path, data)
-    return html_to_text(text) if HTML_START.match(text) else text
+    return text

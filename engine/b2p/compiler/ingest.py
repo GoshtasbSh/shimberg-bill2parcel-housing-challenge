@@ -522,7 +522,8 @@ STATUTE_HEADER = re.compile(
 # Matched against a stripped line, so no leading or trailing \s run can backtrack.
 PAGE_LINE = re.compile(
     r"ENROLLED|CODING:.*|Page \d+ of \d+|[a-z]{2}\d+ -\d+-\w+|F L O R I D A.*"
-    r"|.*\d{4} Legislature"
+    r"|.*\d{4} Legislature|\d{4} Legislature (?:CS for )*[HS]B \d+.*"
+    r"|Florida Senate - \d{4} .*|\d{1,3}-\d{5}[A-Z]?-\d{2} \d+_*"
 )
 _SECTION_NUM = re.compile(r"\b\d{1,3}\.\d{2,5}\b")
 _INSTRUCTION = r"Section \d+\.(?!\d)\s+((?:(?!Section \d+\.(?!\d)).){0,600}?)"

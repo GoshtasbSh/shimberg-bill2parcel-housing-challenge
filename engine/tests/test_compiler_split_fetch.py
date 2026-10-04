@@ -181,3 +181,19 @@ def test_a_fetched_page_that_is_not_utf8_is_refused_and_not_cached(
         "unreadable"
     )
     assert not list(tmp_path.iterdir())
+
+
+def test_a_fetched_page_without_the_requested_statute_header_raises_fetch_failed(
+    tmp_path: Path,
+) -> None:
+    page = b"<html><body><p>Site maintenance. Please try again later.</p></body></html>"
+    code = fetch_code("166.04151", 2026, cache_dir=tmp_path, handlers=[serve(page)])
+    assert code == "fetch_failed"
+
+
+def test_a_fetched_page_without_the_requested_statute_header_is_not_cached(
+    tmp_path: Path,
+) -> None:
+    page = b"<html><body><p>Site maintenance. Please try again later.</p></body></html>"
+    fetch_code("166.04151", 2026, cache_dir=tmp_path, handlers=[serve(page)])
+    assert list(tmp_path.iterdir()) == []
