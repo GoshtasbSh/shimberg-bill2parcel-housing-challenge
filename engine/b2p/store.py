@@ -179,7 +179,7 @@ def _create_views(
     con: duckdb.DuckDBPyConnection, sources: dict[str, list[Path]]
 ) -> None:
     """Create one view per layer with data, then the parcels view over the polygons."""
-    from b2p.parcels import parcels_sql  # parcels.py imports this module
+    from b2p.parcels_view import parcels_sql  # parcels_view.py imports this module
 
     for view, files in sources.items():
         source = _source(files)  # quoted absolute paths; view is a fixed name
