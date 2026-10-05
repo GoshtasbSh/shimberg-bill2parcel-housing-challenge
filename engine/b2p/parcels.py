@@ -28,6 +28,7 @@ FLOOD_ORDER = ("V", "VE", "A", "AE", "AH", "AO", "AR", "A99", "X", "D")
 SPATIAL = ("flood-nfhl", "transit-gtfs", "zoning-verified", "zoning-proxy")
 _METERS = Transformer.from_crs(4326, 6439, always_xy=True)  # NAD83(2011) FL Albers
 _NO_POINT = "no parcel point"
+_NO_ZONING = "no verified class at the point and no zoning-proxy data"
 _TYPES = {"co_no": pa.int16(), "sfha": pa.bool_(), "in_acsc": pa.bool_()}
 _TYPES |= {"transit_dist_m": pa.float64(), "transit_within_1mi": pa.bool_()}
 _TYPES |= {"zoning_confidence": pa.float64()}
@@ -104,27 +105,30 @@ def _transit(lon: np.ndarray, lat: np.ndarray, stops: pa.Table | None) -> Column
     return {"transit_dist_m": dist_m, "transit_within_1mi": within}
 
 
-def _verified(points: np.ndarray, table: pa.Table | None) -> list[Any]:
-    """Class of the covering zoning polygon: classed only, smallest area, lowest id."""
+def _verified(points: np.ndarray, table: pa.Table | None) -> Columns:
+    """Class and code of the covering zoning polygon: classed only, smallest area,
+    lowest id."""
     if table is None:
-        return [None] * len(points)
+        return {"zclass": [None] * len(points), "zone_code": [None] * len(points)}
     table = table.filter(pc.is_valid(table["zclass"]))
     shapes = _shapes(table)
     meters = shapely.transform(
         shapes, lambda xy: np.column_stack(_METERS.transform(*xy.T))
     )
     best = _best(points, shapes, [table["objectid"].to_numpy(), shapely.area(meters)])
-    return _pick(table["zclass"].to_pylist(), best)
+    return {k: _pick(table[k].to_pylist(), best) for k in ("zclass", "zone_code")}
 
 
-def _rule() -> Any:
-    """Load layers/zoning-proxy/fetch.py, which holds load_lookup and proxy_class."""
+def _rule(layer_id: str = "zoning-proxy") -> Any:
+    """Load layers/<layer_id>/fetch.py: zoning-proxy holds load_lookup and
+    proxy_class, zoning-verified holds code_confidence."""
     from b2p.registry import layers_dir
 
-    script = layers_dir() / "zoning-proxy" / "fetch.py"
-    spec = importlib.util.spec_from_file_location("b2p_zoning_proxy_rule", script)
+    script = layers_dir() / layer_id / "fetch.py"
+    name = "b2p_rule_" + layer_id.replace("-", "_")
+    spec = importlib.util.spec_from_file_location(name, script)
     if spec is None or spec.loader is None or not script.is_file():
-        raise ValueError("layers/zoning-proxy/fetch.py holds the proxy rule; not found")
+        raise ValueError(f"layers/{layer_id}/fetch.py holds a zoning rule; not found")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -146,15 +150,26 @@ def _proxy(points: np.ndarray, uses: list[Any], table: pa.Table | None) -> Colum
     return {k: [g[k] for g in got] for k in keys}
 
 
-def _zoning(verified: list[Any], proxy: Columns) -> Columns:
-    """Verified class when there is one, else the proxy class with its confidence."""
+def _zoning(found: Columns, proxy: Columns) -> Columns:
+    """Verified class when there is one, else the proxy class with its confidence.
+
+    A verified class has the confidence of its code (1.0 or NULL with a reason)."""
+    verified = found["zclass"]
+    rule = _rule("zoning-verified").code_confidence() if any(verified) else {}
+    coded = [
+        rule.get(c, (None, "zone code not in classes.yaml")) for c in found["zone_code"]
+    ]
     source = [
         "verified" if v else ("proxy" if c else None)
         for v, c in zip(verified, proxy["zclass"], strict=True)
     ]
     conf = [
-        c if s == "proxy" else None
-        for c, s in zip(proxy["confidence"], source, strict=True)
+        c if s == "proxy" else (k[0] if s == "verified" else None)
+        for c, s, k in zip(proxy["confidence"], source, coded, strict=True)
+    ]
+    why = [
+        k[1] if s == "verified" else (None if s else _NO_ZONING)
+        for s, k in zip(source, coded, strict=True)
     ]
     return {
         "zoning_verified_class": verified,
@@ -165,6 +180,7 @@ def _zoning(verified: list[Any], proxy: Columns) -> Columns:
         ],
         "zoning_source": source,
         "zoning_confidence": conf,
+        "zoning_reason": why,
     }
 
 
@@ -294,7 +310,8 @@ _EMPTY = {
     "bebr_projections": "county_fips, ceiling_units_per_year DOUBLE",
     "parcel_joins": "co_no SMALLINT, parcel_id, flood_zone, sfha BOOLEAN, "
     "flood_reason, transit_dist_m DOUBLE, transit_within_1mi BOOLEAN, zoning_class, "
-    "zoning_source, zoning_confidence DOUBLE, in_acsc BOOLEAN, acsc_name",
+    "zoning_source, zoning_confidence DOUBLE, zoning_reason, in_acsc BOOLEAN, "
+    "acsc_name",
 }
 _VIEW = Path(__file__).with_name("parcels_view.sql")
 

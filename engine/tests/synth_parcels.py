@@ -180,11 +180,14 @@ def write_stops(data: Path) -> None:
     )
 
 
-ZONING = [  # objectid, zclass, bounds
-    (1, "single_family", (-82.40, 29.60, -82.30, 29.70)),
-    (2, "multifamily", (-82.39, 29.60, -82.38, 29.70)),
-    (3, None, (-82.30, 29.60, -82.20, 29.70)),
-    (5, "industrial", (-82.45, 29.60, -82.40, 29.70)),
+# objectid, real Alachua zone code and its class in classes.yaml, bounds. 0103RH1 is
+# classed from the layer's district name only; 0100C-1 (other) covers row 22 only.
+ZONING = [
+    (1, "0100R-1A", "single_family", (-82.40, 29.60, -82.30, 29.70)),
+    (2, "0103RH1", "multifamily", (-82.39, 29.60, -82.38, 29.70)),
+    (3, None, None, (-82.30, 29.60, -82.20, 29.70)),
+    (5, "0100BW", "industrial", (-82.45, 29.60, -82.40, 29.70)),
+    (6, "0100C-1", "other", (-82.2835, 29.60, -82.2805, 29.70)),
 ]
 
 
@@ -195,8 +198,9 @@ def write_zoning(data: Path) -> None:
         11,
         {
             "objectid": pa.array([z[0] for z in ZONING], pa.int64()),
-            "zclass": pa.array([z[1] for z in ZONING], pa.string()),
-            "geometry": pa.array([box_wkb(*z[2]) for z in ZONING], pa.binary()),
+            "zone_code": pa.array([z[1] for z in ZONING], pa.string()),
+            "zclass": pa.array([z[2] for z in ZONING], pa.string()),
+            "geometry": pa.array([box_wkb(*z[3]) for z in ZONING], pa.binary()),
         },
     )
 

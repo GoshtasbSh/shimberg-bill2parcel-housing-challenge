@@ -111,6 +111,31 @@ def load_classes(path: Path = CLASSES) -> dict[str, str]:
     return out
 
 
+def code_confidence(path: Path = CLASSES) -> dict[str, tuple[float | None, str | None]]:
+    """Return zone code -> (confidence, reason) for the parcels view.
+
+    1.0 only where classes.yaml maps the code to a class other than other with a
+    passage quoted from the adopting code; NULL with the reason for class other and
+    for a class taken from the layer's district name (evidence source layer).
+    """
+    table: dict[str, Any] = read_yaml(path)
+    out: dict[str, tuple[float | None, str | None]] = {}
+    for code, (zclass, ref) in table["codes"].items():
+        ev = table["evidence"][ref]
+        if zclass == "other":
+            why = ev.get("why") or f'{ev["at"]}: "{ev["text"]}"'
+            out[str(code)] = (None, f"verified class other: {why}")
+        elif ev["source"] == "layer":
+            out[str(code)] = (
+                None,
+                f"class from the district name in the layer, not a quoted code "
+                f'definition: {ev["at"]} "{ev["text"]}"',
+            )
+        else:
+            out[str(code)] = (1.0, None)
+    return out
+
+
 def _juris_domain(url: str, root: Path, local: bool) -> dict[int, str]:
     """Return the JURIS coded domain (code -> name) read from the layer description."""
     body = _get_json(url, {"f": "json"}, root, local)
