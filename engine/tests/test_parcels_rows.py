@@ -8,7 +8,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from b2p.store import build_store, connect
-from synth_parcels import NO_POINT, write_new_layers, write_statewide
+from synth_parcels import NO_POINT, write_new_layers
 from synth_store import (
     CITY_A,
     CITY_B,
@@ -73,7 +73,7 @@ def test_polygon_row_without_a_parcel_id_says_why_flood_and_zoning_are_null(
 
 
 def add_copy(data: Path, layer_id: str, row: int, changes: dict[str, Any]) -> None:
-    """Append a copy of one row of a statewide synthetic table with some values changed."""
+    """Append a copy of one row of a statewide synthetic table, some values changed."""
     path = data / layer_id / f"{layer_id}.parquet"
     table = pq.read_table(path)
     copy = table.slice(row, 1)

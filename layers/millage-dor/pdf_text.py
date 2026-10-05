@@ -21,6 +21,9 @@ MAX_PAGES = 100
 MAX_TEXT = 1_000_000
 MAX_CONTENT = 5_000_000
 MAX_SECONDS = 30.0
+# Chosen cap on form XObject calls ('Do') per file, far above all 58 2025 TACD PDFs
+# (measured 2026-10-05): 193 calls in all, at most 64 in one file (Flagler 26, Leon 18).
+MAX_FORM_CALLS = 1_000
 # Chosen font limits, far above all 58 2025 TACD PDFs (measured 2026-10-05): at most
 # 2,284 /W items and 4,527 glyph widths in one font. 100,000 is pypdf 6.19.0's own
 # MAX_WIDTH_ENTRY_COUNT; this reader checks it before it expands any range.
@@ -138,10 +141,21 @@ def _run(start: float, end: float, cm: list[float], tm: list[float]) -> Run:
 def _visitors(state: dict[str, Any]) -> tuple[Callable[..., None], Callable[..., None]]:
     """Return the pypdf visitors that record runs and pieces and keep the time cap."""
 
+    used = state["used"]  # characters and form calls so far in the file
+
+    def stop(error: ValueError) -> None:
+        used["cap"] = error
+        raise error
+
     def before(op: bytes, args: list[Any], cm: list[float], tm: list[float]) -> None:
+        if used["cap"] is not None:  # pypdf may swallow the error inside a form
+            raise used["cap"]
         if time.monotonic() > state["deadline"]:
-            state["late"] = True
-            raise _late()
+            stop(_late())
+        used["forms"] += op == b"Do"
+        if used["forms"] > MAX_FORM_CALLS:
+            many = f"draws forms more than {MAX_FORM_CALLS} times"
+            stop(ValueError(f"{used['name']} {many}"))
         if op == b"Tf" and len(args) == 2:
             state["font"], state["size"] = args[0], float(args[1])
         elif op in (b"Tc", b"Tw") and args and float(args[0]) != 0:
@@ -154,6 +168,9 @@ def _visitors(state: dict[str, Any]) -> tuple[Callable[..., None], Callable[...,
             _show(state, list(args[0]), cm, tm)
 
     def text(content: str, cm: list[float], tm: list[float], *_: Any) -> None:
+        used["chars"] += len(content)  # a form's text counts twice: a safe overcount
+        if used["chars"] > MAX_TEXT:
+            stop(ValueError(f"{used['name']} holds more than {MAX_TEXT} characters"))
         if content.strip():
             x, y = _point(0.0, cm, tm)
             state["items"].append((round(y, 1), round(x, 1), content.strip()))
@@ -181,19 +198,22 @@ def _font(ref: Any, deadline: float, cache: dict[Any, Any]) -> Any:
 
 
 def _page(
-    page: Any, deadline: float, cache: dict[Any, Any]
+    page: Any, deadline: float, cache: dict[Any, Any], used: dict[str, Any]
 ) -> tuple[str, list[Run], list[Item]]:
-    """Return a page's text, its glyph runs and the pieces pypdf read."""
+    """Return a page's text, its glyph runs and the pieces pypdf read.
+
+    used holds the file's name, its characters and form calls so far and a cap error.
+    """
     fonts: dict[Any, Any] = {}
     for name, ref in (page.get("/Resources") or {}).get("/Font", {}).items():
         if (widths := _font(ref, deadline, cache)) is not None:
             fonts[name] = widths
     state: dict[str, Any] = {"fonts": fonts, "runs": [], "items": [], "size": 0.0}
-    state["deadline"] = deadline
+    state["deadline"], state["used"] = deadline, used
     before, text = _visitors(state)
     out = page.extract_text(visitor_operand_before=before, visitor_text=text)
-    if state.get("late"):  # pypdf may swallow the error inside a form XObject
-        raise _late()
+    if used["cap"] is not None:  # pypdf may swallow the error inside a form XObject
+        raise used["cap"]
     return out, state["runs"], state["items"]
 
 
@@ -212,12 +232,10 @@ def pages_of(path: Path) -> list[tuple[str, list[Run], list[Item]]]:
                 raise ValueError(
                     f"{path.name} has more than {MAX_CONTENT} content bytes"
                 )
-        out, chars, cache = [], 0, dict[Any, Any]()
+        out, cache = [], dict[Any, Any]()
+        used = {"name": path.name, "chars": 0, "forms": 0, "cap": None}
         for page in reader.pages:
-            out.append(_page(page, deadline, cache))
-            chars += len(out[-1][0])
-            if chars > MAX_TEXT:
-                raise ValueError(f"{path.name} holds more than {MAX_TEXT} characters")
+            out.append(_page(page, deadline, cache, used))
     except _BROKEN as exc:
         raise ValueError(f"{path.name} is not a readable PDF: {exc}") from exc
     return out
