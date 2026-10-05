@@ -57,7 +57,7 @@ SELECT b.*,
     CASE WHEN b.lon IS NULL OR b.lat IS NULL THEN 'no parcel point'
       ELSE 'no flood-nfhl data for this county' END) END AS flood_reason,
   j.transit_dist_m, j.transit_within_1mi, j.zoning_class, j.zoning_source,
-  j.zoning_confidence, j.in_acsc, j.acsc_name
+  j.zoning_confidence, j.zoning_reason, j.in_acsc, j.acsc_name
 FROM base AS b
 LEFT JOIN (SELECT * FROM rents WHERE kind = 'county' QUALIFY row_number() OVER
   (PARTITION BY county_fips ORDER BY hud_area_code) = 1) AS rc

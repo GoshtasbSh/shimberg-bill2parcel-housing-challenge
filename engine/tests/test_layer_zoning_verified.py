@@ -334,3 +334,35 @@ def test_every_cited_source_has_an_https_url_and_the_date_it_was_read() -> None:
     for source in table["sources"].values():
         assert source["url"].startswith("https://")
         assert source["read"] == "2026-10-04"
+
+
+def _confidence() -> dict[str, tuple[float | None, str | None]]:
+    module = fetch_function("zoning-verified", REAL_LAYERS).__globals__
+    return module["code_confidence"]()
+
+
+def test_a_code_with_a_quoted_code_definition_has_confidence_one() -> None:
+    assert _confidence()["0100R-1A"] == (1.0, None)
+
+
+def test_a_code_classed_from_the_layer_name_only_has_no_confidence() -> None:
+    value, reason = _confidence()["0103RH1"]
+    assert value is None and reason is not None
+    assert "district name in the layer, not a quoted code definition" in reason
+
+
+def test_a_code_of_class_other_has_no_confidence_and_cites_its_text() -> None:
+    value, reason = _confidence()["0100PD"]
+    assert value is None and reason is not None
+    assert reason.startswith("verified class other: uses are set by each PD")
+
+
+def test_every_mapped_code_has_a_confidence_or_a_reason() -> None:
+    assert all((v is None) != (r is None) for v, r in _confidence().values())
+
+
+def test_manifest_states_that_a_null_confidence_is_not_a_low_one() -> None:
+    manifest = load_layer(REAL_LAYERS / "zoning-verified" / "manifest.yaml")
+    assert any(
+        "zoning_confidence" in k and "not a low one" in k for k in manifest.known_limits
+    )

@@ -75,6 +75,7 @@ COLUMNS = [
     "zoning_class",
     "zoning_source",
     "zoning_confidence",
+    "zoning_reason",
     "in_acsc",
     "acsc_name",
 ]

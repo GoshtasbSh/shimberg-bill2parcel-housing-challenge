@@ -201,8 +201,40 @@ def test_parcel_outside_verified_zoning_or_in_an_unclassed_polygon_uses_proxy(
     assert one(sample, 11, "SYN-11020", columns) == ("single_family", "proxy", 0.8)
     assert one(sample, 11, "SYN-11036", columns) == ("single_family", "proxy", 0.8)
     assert one(sample, 12, "SYN-12003", columns) == ("other", "proxy", 0.0)
-    verified = one(sample, 11, "SYN-11004", columns)
-    assert verified == ("single_family", "verified", None)
+
+
+def test_verified_class_with_a_quoted_code_definition_has_confidence_one(
+    sample: Path,
+) -> None:
+    columns = "zoning_class, zoning_source, zoning_confidence, zoning_reason"
+    got = one(sample, 11, "SYN-11004", columns)
+    assert got == ("single_family", "verified", 1.0, None)
+
+
+def test_verified_class_from_the_layer_name_only_has_null_confidence_and_a_reason(
+    sample: Path,
+) -> None:
+    columns = "zoning_class, zoning_confidence, zoning_reason"
+    got = one(sample, 11, parcel_id(11, 0), columns)
+    assert got[:2] == ("multifamily", None)
+    assert "district name in the layer, not a quoted code definition" in got[2]
+
+
+def test_verified_class_other_has_null_confidence_and_a_reason(sample: Path) -> None:
+    columns = "zoning_class, zoning_source, zoning_confidence, zoning_reason"
+    got = one(sample, 11, parcel_id(11, 22), columns)
+    assert got[:3] == ("other", "verified", None)
+    assert got[3].startswith("verified class other:")
+
+
+def test_proxy_row_with_a_confidence_has_no_zoning_reason(sample: Path) -> None:
+    columns = "zoning_source, zoning_confidence, zoning_reason"
+    assert one(sample, 11, "SYN-11020", columns) == ("proxy", 0.8, None)
+
+
+def test_parcel_with_no_zoning_class_has_a_zoning_reason(sample: Path) -> None:
+    got = one(sample, 13, NO_POINT[1], "zoning_class, zoning_reason")
+    assert got == (None, "no verified class at the point and no zoning-proxy data")
 
 
 def test_parcel_in_two_acsc_areas_takes_the_first_name(sample: Path) -> None:
