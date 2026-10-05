@@ -106,3 +106,11 @@ def test_tacd_reader_stops_at_the_character_cap_while_a_page_is_read(
     message, grew = _growth(script, "pages_of", path)
     assert message == "forms.pdf holds more than 1000000 characters"
     assert grew < 100_000_000
+
+
+def test_tacd_reader_refuses_a_pdf_with_more_pages_than_the_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(TACD, "MAX_PAGES", 0)
+    with pytest.raises(ValueError, match="^forms.pdf has more than 0 pages"):
+        TACD.pages_of(_write(tmp_path, 1, 10))

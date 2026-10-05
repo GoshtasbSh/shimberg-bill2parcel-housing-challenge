@@ -104,3 +104,31 @@ def test_a_feed_with_a_bad_checksum_is_listed_and_the_other_feed_is_written(
     rows = two_feeds(tmp_path, "https://example.org/bad.zip")
     assert [(r["stop_id"], r["feed"]) for r in rows] == [("S1", "syn-second")]
     assert "feed bad.zip failed" in capsys.readouterr().err
+
+
+def test_a_stop_with_an_unknown_location_type_is_refused(tmp_path: Path) -> None:
+    body = gtfs_zip([*syn_stops(2), stop("7", "S", "29.6", "-82.3", "9")])
+    with pytest.raises(ValueError, match="stop 7 has unknown location_type '9'"):
+        read(tmp_path, body)
+
+
+def test_a_stop_without_a_name_is_refused(tmp_path: Path) -> None:
+    body = gtfs_zip([*syn_stops(2), stop("7", "", "29.6", "-82.3")])
+    with pytest.raises(ValueError, match="stop 7 has no stop_name in syn"):
+        read(tmp_path, body)
+
+
+def test_a_feed_zip_without_a_stops_file_is_refused(tmp_path: Path) -> None:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("agency.txt", "agency_id,agency_name\n1,Synthetic Transit\n")
+    with pytest.raises(ValueError, match="feed.zip has no stops.txt"):
+        read(tmp_path, buffer.getvalue())
+
+
+def test_a_feed_with_only_stations_and_no_boarding_stops_is_refused(
+    tmp_path: Path,
+) -> None:
+    body = gtfs_zip([stop("1", "Station", "29.6", "-82.3", "1")])
+    with pytest.raises(ValueError, match="syn has no stops with location_type 0"):
+        read(tmp_path, body)
