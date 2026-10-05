@@ -17,14 +17,13 @@ from synth_millage import (
     county_rows,
     county_xlsx,
     millage_routes,
-    pdf,
-    tacd_lines,
+    tacd_pdf,
     tacd_xlsx,
 )
 from synth_nal import Portal
 
 ALACHUA_PDF = "2025 Alachua TACD.pdf"
-STANDARD = {ALACHUA_PDF: pdf(tacd_lines()), "2025 Lee TACD.xlsx": tacd_xlsx()}
+STANDARD = {ALACHUA_PDF: tacd_pdf(), "2025 Lee TACD.xlsx": tacd_xlsx()}
 
 
 @pytest.fixture(autouse=True)
@@ -165,7 +164,7 @@ def test_millage_keeps_tacd_components_in_published_order(
 def test_millage_refuses_a_tacd_pdf_for_another_county(
     portal: dict[str, bytes], tmp_path: Path
 ) -> None:
-    use(portal, county_xlsx(), {ALACHUA_PDF: pdf(tacd_lines("BAKER"))})
+    use(portal, county_xlsx(), {ALACHUA_PDF: tacd_pdf("BAKER")})
     with pytest.raises(ValueError, match="ALACHUA"):
         run(tmp_path)
 
@@ -174,7 +173,7 @@ def test_millage_refuses_a_tacd_row_whose_parts_miss_the_total(
     portal: dict[str, bytes], tmp_path: Path
 ) -> None:
     wrong = [TACD_ROWS[1].replace("22.1474", "22.1475")]
-    use(portal, county_xlsx(), {ALACHUA_PDF: pdf(tacd_lines(rows=wrong))})
+    use(portal, county_xlsx(), {ALACHUA_PDF: tacd_pdf(rows=wrong)})
     with pytest.raises(ValueError, match="does not add up"):
         run(tmp_path)
 
@@ -183,7 +182,7 @@ def test_millage_refuses_a_tacd_line_it_cannot_read(
     portal: dict[str, bytes], tmp_path: Path
 ) -> None:
     odd = [*TACD_ROWS, "4600 1,237 Hawthorne see note 25.4177"]
-    use(portal, county_xlsx(), {ALACHUA_PDF: pdf(tacd_lines(rows=odd))})
+    use(portal, county_xlsx(), {ALACHUA_PDF: tacd_pdf(rows=odd)})
     with pytest.raises(ValueError, match="cannot read"):
         run(tmp_path)
 

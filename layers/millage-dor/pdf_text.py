@@ -1,19 +1,34 @@
-"""This helper reads the text of a DOR taxing authority code (TACD) PDF for millage-dor.
+"""This helper reads a DOR taxing authority code (TACD) PDF for millage-dor.
 
-It caps pages, characters and line length, and splits each row line in linear time,
-so a hostile PDF cannot hang or flood the fetch. Session 03 made it; fetch.py loads it.
+It reads each row's text, then places every millage part under the column header it
+sits below, using glyph positions from the PDF, so each part gets its authority name.
+It caps pages, content, characters, line length and time. Session 03 made it.
 """
 
 import re
+import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pypdf
 
 # Chosen reading limits, far above the real file (2026-10-04): the 2025 Alachua TACD PDF
-# has 1 page, 1,485 characters and lines of at most 139 characters.
+# has 1 page, 31,844 bytes of page content, 1,485 characters, lines up to 139.
 MAX_LINE = 300
 MAX_PAGES = 100
 MAX_TEXT = 1_000_000
+MAX_CONTENT = 5_000_000
+MAX_SECONDS = 30.0
+# The column headers of the 2025 Alachua TACD PDF (opened 2026-10-04) as group, label.
+# Each group heading (County, Library, School, City, WMD) is centered over its labels
+# to 0.3 points there; the name of a part is its group and label.
+COLUMNS = [("County", label) for label in ("Operating", "Children's Trust")]
+COLUMNS += [("County", f"MSTU-{label}") for label in ("Unincorp", "Law", "Fire")]
+COLUMNS += [("Library", "Operating"), ("Library", "Debt")]
+COLUMNS += [("School", label) for label in ("Required Local", "Discretionary", "Debt")]
+COLUMNS += [("City", "Operating"), ("WMD", "Suwannee"), ("WMD", "Saint Johns")]
+GAP = 200  # a TJ gap this wide (1/1000 of the font size) ends a number; real: 554+
 _START = re.compile(r"\d{3,4} [\d,]+ ")  # a line that looks like a TACD row
 _LEAD = re.compile(r"(\d{4}) ([\d,]+) \S")
 _PART = re.compile(r"\d+\.\d{4}")
@@ -29,27 +44,142 @@ _BROKEN = (
     RecursionError,
     ZeroDivisionError,
 )
-Row = tuple[str, int, str, list[float]]
+Row = tuple[str, int, str, list[float], list[str]]
+Run = tuple[float, float, float]  # y, left x, right x of glyphs drawn without a gap
+Item = tuple[float, float, str]  # y, left x, text of one piece pypdf reads
 
 
-def text_of(path: Path) -> str:
-    """Return the text of a PDF of at most MAX_PAGES pages and MAX_TEXT characters."""
+def _widths(font: Any) -> tuple[dict[int, float], float, int]:
+    """Return glyph widths by code, the default width and the bytes per code."""
+    if font.get("/Subtype") != "/Type0":
+        first, widths = int(font.get("/FirstChar", 0)), font.get("/Widths")
+        if widths is None:
+            raise ValueError("a font has no glyph widths")
+        return {first + i: float(w) for i, w in enumerate(widths)}, 0.0, 1
+    if font.get("/Encoding") != "/Identity-H":
+        raise ValueError("a font is not Identity-H encoded")
+    desc = font["/DescendantFonts"][0].get_object()
+    w, out, i = list(desc.get("/W", [])), {}, 0
+    while i + 1 < len(w):
+        first, nxt = int(w[i]), w[i + 1]
+        if isinstance(nxt, list):
+            out |= {first + j: float(v) for j, v in enumerate(nxt[:65536])}
+            i += 2
+            continue
+        if not 0 <= first <= int(nxt) < 65536 or i + 2 >= len(w):
+            raise ValueError("a font has a glyph width range out of bounds")
+        out |= dict.fromkeys(range(first, int(nxt) + 1), float(w[i + 2]))
+        i += 3
+    return out, float(desc.get("/DW", 1000)), 2
+
+
+def _point(d: float, cm: list[float], tm: list[float]) -> tuple[float, float]:
+    """Return the page position of text-space offset d along the text line."""
+    x, y = tm[4] + d * tm[0], tm[5] + d * tm[1]
+    return x * cm[0] + y * cm[2] + cm[4], x * cm[1] + y * cm[3] + cm[5]
+
+
+def _show(
+    state: dict[str, Any], parts: list[Any], cm: list[float], tm: list[float]
+) -> None:
+    """Add the runs of one text show to state['runs']; a wide gap starts a new run."""
+    font = state["fonts"].get(state.get("font"))
+    if font is None:
+        return  # no widths: no positions, so the column header is not found later
+    widths, default, step = font
+    size, d, start = state["size"], 0.0, None
+    for part in parts:
+        if isinstance(part, (bytes, str)):
+            raw = bytes(getattr(part, "original_bytes", part))
+            for k in range(0, len(raw) - step + 1, step):
+                start = d if start is None else start
+                d += (
+                    widths.get(int.from_bytes(raw[k : k + step]), default) / 1000 * size
+                )
+        elif float(part) <= -GAP and start is not None:
+            state["runs"].append(_run(start, d, cm, tm))
+            start, d = None, d - float(part) / 1000 * size
+        else:
+            d -= float(part) / 1000 * size
+    if start is not None:
+        state["runs"].append(_run(start, d, cm, tm))
+
+
+def _run(start: float, end: float, cm: list[float], tm: list[float]) -> Run:
+    (x0, y), (x1, _) = _point(start, cm, tm), _point(end, cm, tm)
+    return round(y, 1), round(min(x0, x1), 1), round(max(x0, x1), 1)
+
+
+def _visitors(state: dict[str, Any]) -> tuple[Callable[..., None], Callable[..., None]]:
+    """Return the pypdf visitors that record runs and pieces and keep the time cap."""
+
+    def before(op: bytes, args: list[Any], cm: list[float], tm: list[float]) -> None:
+        if time.monotonic() > state["deadline"]:
+            state["late"] = True
+            raise ValueError(f"reading took longer than {MAX_SECONDS} seconds")
+        if op == b"Tf" and len(args) == 2:
+            state["font"], state["size"] = args[0], float(args[1])
+        elif op in (b"Tc", b"Tw") and args and float(args[0]) != 0:
+            state["fonts"] = {}  # spacing this reader does not model: no positions
+        elif op == b"Tz" and args and float(args[0]) != 100:
+            state["fonts"] = {}
+        elif op in (b"Tj", b"'") and args:
+            _show(state, [args[0]], cm, tm)
+        elif op == b"TJ" and args:
+            _show(state, list(args[0]), cm, tm)
+
+    def text(content: str, cm: list[float], tm: list[float], *_: Any) -> None:
+        if content.strip():
+            x, y = _point(0.0, cm, tm)
+            state["items"].append((round(y, 1), round(x, 1), content.strip()))
+
+    return before, text
+
+
+def _page(page: Any, deadline: float) -> tuple[str, list[Run], list[Item]]:
+    """Return a page's text, its glyph runs and the pieces pypdf read."""
+    fonts: dict[Any, Any] = {}
+    for name, ref in (page.get("/Resources") or {}).get("/Font", {}).items():
+        try:
+            fonts[name] = _widths(ref.get_object())
+        except ValueError:
+            continue  # this font's text gets no positions
+    state: dict[str, Any] = {"fonts": fonts, "runs": [], "items": [], "size": 0.0}
+    state["deadline"] = deadline
+    before, text = _visitors(state)
+    out = page.extract_text(visitor_operand_before=before, visitor_text=text)
+    if state.get("late"):  # pypdf may swallow the error inside a form XObject
+        raise ValueError(f"reading took longer than {MAX_SECONDS} seconds")
+    return out, state["runs"], state["items"]
+
+
+def pages_of(path: Path) -> list[tuple[str, list[Run], list[Item]]]:
+    """Return every page of a PDF within the page, content, text and time caps."""
+    deadline = time.monotonic() + MAX_SECONDS
     try:
         reader = pypdf.PdfReader(path)
-        pages = reader.pages
-        if len(pages) > MAX_PAGES:
+        if len(reader.pages) > MAX_PAGES:
             raise ValueError(f"{path.name} has more than {MAX_PAGES} pages")
-        text = ""
-        for page in pages:
-            text += page.extract_text() + "\n"
-            if len(text) > MAX_TEXT:
+        content = 0
+        for page in reader.pages:
+            stream = page.get_contents()
+            content += len(stream.get_data()) if stream is not None else 0
+            if content > MAX_CONTENT:
+                raise ValueError(
+                    f"{path.name} has more than {MAX_CONTENT} content bytes"
+                )
+        out, chars = [], 0
+        for page in reader.pages:
+            out.append(_page(page, deadline))
+            chars += len(out[-1][0])
+            if chars > MAX_TEXT:
                 raise ValueError(f"{path.name} holds more than {MAX_TEXT} characters")
     except _BROKEN as exc:
         raise ValueError(f"{path.name} is not a readable PDF: {exc}") from exc
-    return text
+    return out
 
 
-def split_row(line: str, where: str) -> Row:
+def split_row(line: str, where: str) -> tuple[str, int, str, list[float]]:
     """Split 'code count name parts... total' in linear time; raise when odd or long."""
     if len(line) > MAX_LINE:
         raise ValueError(f"{where}: a TACD line is longer than {MAX_LINE} characters")
@@ -64,10 +194,71 @@ def split_row(line: str, where: str) -> Row:
     return words[0], int(words[1].replace(",", "")), " ".join(name), numbers
 
 
+def _by_line(runs: list[Run], items: list[Item]) -> dict[float, tuple[list, list]]:
+    """Group runs and pieces by their line (y), each sorted left to right."""
+    lines: dict[float, tuple[list, list]] = {}
+    for run in runs:
+        lines.setdefault(run[0], ([], []))[0].append(run)
+    for item in items:
+        lines.setdefault(item[0], ([], []))[1].append(item)
+    return {
+        y: (sorted(r, key=lambda r: r[1]), sorted(i)) for y, (r, i) in lines.items()
+    }
+
+
+def _header(
+    lines: dict[float, tuple[list, list]], where: str
+) -> list[tuple[float, float]]:
+    """Return the left and right x of each column header label, in COLUMNS order."""
+    want = [label for _, label in COLUMNS]
+    for runs, items in lines.values():
+        if [t.replace("\u2019", "'") for _, _, t in items] != want:
+            continue
+        spans = [[r[1:] for r in runs if abs(r[1] - i[1]) < 0.5] for i in items]
+        if all(len(s) == 1 for s in spans):
+            return [s[0] for s in spans]
+    raise ValueError(f"{where}: the TACD column header changed or has no glyph widths")
+
+
+def _names(row: tuple[str, int, str, list[float]], starts: dict[str, list[list[Run]]],
+           header: list[tuple[float, float]], where: str) -> list[str]:  # fmt: skip
+    """Return the column name of each part of a row from where its glyphs sit."""
+    code, _, _, numbers = row
+    found = starts.get(code, [])
+    if len(found) != 1 or len(found[0]) != len(numbers) + 3:  # code, count, name
+        raise ValueError(f"{where}: cannot place the parts of code {code} in columns")
+    names = []
+    for _, left, right in found[0][3:-1]:
+        under = [i for i, (a, b) in enumerate(header) if left < b and a < right]
+        if len(under) != 1:
+            raise ValueError(
+                f"{where}: a part of code {code} is under {len(under)} columns"
+            )
+        names.append(" ".join(COLUMNS[under[0]]))
+    if len(set(names)) != len(names):
+        raise ValueError(f"{where}: two parts of code {code} share a column")
+    return names
+
+
 def read(path: Path) -> tuple[str | None, int | None, list[Row]]:
-    """Return the county named in the title, the roll year and every row line."""
-    text = text_of(path)
+    """Return the county named in the title, the roll year and every named row."""
+    pages = pages_of(path)
+    text = "\n".join(page[0] for page in pages)
     title, roll = _TITLE.search(text), _ROLL.search(text)
-    lines = (ln.strip() for ln in text.splitlines())
-    rows = [split_row(ln, path.name) for ln in lines if _START.match(ln)]
-    return title and title[1], roll and int(roll[1]), rows
+    out: list[Row] = []
+    for page_text, runs, items in pages:
+        lines = [ln.strip() for ln in page_text.splitlines()]
+        for ln in lines:  # a digit line that is not a row would drop a code silently
+            if ln[:1].isdigit() and not _START.match(ln) and not _ROLL.fullmatch(ln):
+                raise ValueError(f"{path.name}: cannot read the TACD line {ln!r}")
+        rows = [split_row(ln, path.name) for ln in lines if _START.match(ln)]
+        lines_at = _by_line(runs, items)
+        header = _header(lines_at, path.name) if rows else []
+        starts: dict[
+            str, list[list[Run]]
+        ] = {}  # the runs of each line by its first piece
+        for line_runs, line_items in lines_at.values():
+            if line_items:
+                starts.setdefault(line_items[0][2], []).append(line_runs)
+        out += [(*r, _names(r, starts, header, path.name)) for r in rows]
+    return title and title[1], roll and int(roll[1]), out

@@ -14,7 +14,15 @@ import openpyxl
 import pytest
 from b2p.registry import fetch_function
 from synth import REAL_LAYERS
-from synth_millage import TACD, TACD_ROWS, county_rows, county_xlsx, pdf, tacd_lines
+from synth_millage import (
+    TACD,
+    TACD_ROWS,
+    county_rows,
+    county_xlsx,
+    pdf,
+    tacd_lines,
+    tacd_pdf,
+)
 from synth_nal import API
 from test_layer_millage import ALACHUA_PDF, STANDARD, data, portal, rows, run, use
 
@@ -56,7 +64,7 @@ def test_millage_still_reads_a_tacd_name_that_ends_in_a_number(
     portal: dict[str, bytes], tmp_path: Path
 ) -> None:
     row = TACD_ROWS[1].replace("Gainesville", "Gainesville Unit 2")
-    use(portal, county_xlsx(), {ALACHUA_PDF: pdf(tacd_lines(rows=[row]))})
+    use(portal, county_xlsx(), {ALACHUA_PDF: tacd_pdf(rows=[row])})
     out, _ = run(tmp_path)
     [tacd] = rows(out, "tacd")
     assert tacd["name"] == "Gainesville Unit 2"
