@@ -21,11 +21,14 @@ def read_rows(
     """Return the first max_rows rows of a sheet, each max_cols cells wide.
 
     Refuse a sheet that states more than max_cols columns, holds a non-blank row below
-    max_rows, is missing or cannot be read; blank rows below the cap are ignored.
+    max_rows, has more than twice max_rows rows (blank or not), is missing or cannot
+    be read; blank rows between the two limits are ignored. The real HUD and BEBR
+    sheets hold no blank row elements (counted 2026-10-05), so the second limit only
+    stops a sheet of empty rows from being read one by one.
     """
     names: list[str] = []
     rows: list[tuple[Any, ...]] | None = None
-    wide, extra = None, False
+    wide, extra, blanks = None, False, False
     try:
         book = openpyxl.load_workbook(path, read_only=True, data_only=True)
         try:
@@ -38,11 +41,15 @@ def read_rows(
                 else:
                     ws.reset_dimensions()  # read every row, not only the stated ones
                     rows = []
-                    for row in ws.iter_rows(max_col=max_cols, values_only=True):
-                        if len(rows) < max_rows:
+                    cells = ws.iter_rows(max_col=max_cols, values_only=True)
+                    for n, row in enumerate(cells):
+                        if n < max_rows:
                             rows.append(tuple(row))
                         elif not _blank(row):
                             extra = True
+                            break
+                        elif n >= 2 * max_rows:
+                            blanks = True
                             break
         finally:
             book.close()
@@ -60,6 +67,11 @@ def read_rows(
         raise ValueError(
             f"{path.name} sheet {sheet!r} has more than {max_rows} rows of data; "
             "the old data is kept"
+        )
+    if blanks:
+        raise ValueError(
+            f"{path.name} sheet {sheet!r} has more than {2 * max_rows} rows, blank or "
+            "not; the old data is kept"
         )
     if rows is None:
         raise ValueError(f"{path.name} has no sheet {sheet!r} (sheets: {names})")

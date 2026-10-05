@@ -47,12 +47,24 @@ def test_reader_refuses_a_sheet_stated_wider_than_the_column_cap(
 
 def test_reader_refuses_a_sheet_with_data_below_the_row_cap(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="more than 10 rows"):
-        _read(tmp_path, with_row_below(_book(), 500))
+        _read(tmp_path, with_row_below(_book(), 15))
 
 
 def test_reader_ignores_blank_rows_below_the_row_cap(tmp_path: Path) -> None:
-    rows = _read(tmp_path, with_row_below(_book(), 500, text=""))
+    rows = _read(tmp_path, with_row_below(_book(), 15, text=""))
     assert len([r for r in rows if any(v not in (None, "") for v in r)]) == 4
+
+
+def test_reader_refuses_blank_rows_past_twice_the_row_cap(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="more than 20 rows, blank or not"):
+        _read(tmp_path, with_row_below(_book(), 500, text=""))
+
+
+def test_reader_reads_a_sheet_whose_last_blank_row_is_at_twice_the_row_cap(
+    tmp_path: Path,
+) -> None:
+    rows = _read(tmp_path, with_row_below(_book(), 20, text=""))
+    assert len(rows) == 10
 
 
 def test_reader_refuses_a_missing_sheet(tmp_path: Path) -> None:
