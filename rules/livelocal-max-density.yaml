@@ -13,7 +13,7 @@ statute_wording:
   sources:
     - "https://www.flsenate.gov/Laws/Statutes/2026/166.04151 (paragraph (7)(b)), fetched 2026-10-04"
     - "https://www.flsenate.gov/Laws/Statutes/2026/125.01055 (paragraph (7)(b)), fetched 2026-10-04"
-unit: du_per_acre
+unit: du per acre
 coverage: "10 of 478 Florida jurisdictions coded (411 active incorporated places in the Census 2025 Gazetteer plus 67 counties for unincorporated land)"
 coverage_sources:
   - "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2025_Gazetteer/2025_gaz_place_12.txt (411 places with FUNCSTAT A), fetched 2026-10-04"
