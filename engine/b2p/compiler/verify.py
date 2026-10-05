@@ -10,8 +10,9 @@ from __future__ import annotations
 import datetime as dt
 import math
 import re
+from collections import Counter
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -20,9 +21,6 @@ from b2p.compiler.ingest import ingest
 from b2p.compiler.split import Clause, split
 from b2p.fields import REGISTRY
 from b2p.rules import Rule, RulesFile, Scalar, YamlError, _fits, read_yaml
-
-if TYPE_CHECKING:
-    from b2p.compiler.assemble import CompileLog
 
 # A flag that caps the score at this value, because a person must look closer.
 DOUBT_CAP = 0.5
@@ -200,6 +198,8 @@ class GoldError(ValueError):
 
 
 class GoldRule(BaseModel):
+    """One labeled rule: the field, value and quote a correct draft would hold."""
+
     model_config = _GOLD
 
     clause: str
@@ -212,6 +212,8 @@ class GoldRule(BaseModel):
 
 
 class GoldSet(BaseModel):
+    """One gold file: its source fixtures, who labeled it, and its rules."""
+
     model_config = _GOLD
 
     id: str
@@ -223,6 +225,8 @@ class GoldSet(BaseModel):
 
 
 class FieldScore(BaseModel):
+    """Counts and scores for one field; a score is None when its divisor is zero."""
+
     field: str
     proposed: int
     gold: int
@@ -232,6 +236,8 @@ class FieldScore(BaseModel):
 
 
 class EvalResult(BaseModel):
+    """The whole evaluation: per-field rows, totals and the extra measures."""
+
     per_field: list[FieldScore]
     proposed: int
     gold: int
@@ -258,7 +264,10 @@ def gold_clause_texts(gold: GoldSet, fixtures_dir: Path) -> dict[str, str]:
         path = (root / name).resolve()
         if not path.is_relative_to(root):
             raise GoldError(f"{name} is outside the fixtures folder")
-        texts.update((c.id, c.text) for c in split(ingest(path)))
+        for clause in split(ingest(path)):
+            if clause.id in texts:
+                raise GoldError(f"clause {clause.id} is in both source fixtures")
+            texts[clause.id] = clause.text
     return texts
 
 
@@ -290,16 +299,42 @@ def _codes(note: str | None) -> set[str]:
     return {code.strip() for code in note.removeprefix("rejected: ").split(",")}
 
 
-def _hallucinations(rules: list[Rule], log: CompileLog | None) -> int:
+def _hallucinations(rules: list[Rule], rejected: list[dict[str, str]]) -> int:
+    """Rejected draft rules with a quote code, plus log entries not in the draft."""
     count = sum(
         bool(_codes(r.note) & HALLUCINATION_CODES)
         for r in rules
         if r.status == "rejected"
     )
-    for entry in log.rejected if log else []:
+    for entry in rejected:
         codes = {c.strip() for c in entry.get("codes", "").split(",")}
         count += entry.get("in_draft") == "no" and bool(codes & HALLUCINATION_CODES)
     return count
+
+
+def _match(r: Rule, open_gold: list[GoldRule]) -> GoldRule | None:
+    """The first unmatched gold rule with the same field, clause and value."""
+    for g in open_gold:
+        same_place = (g.field, g.clause) == (r.field, r.citation.clause)
+        if same_place and _norm(g.value) == _norm(r.value):
+            return g
+    return None
+
+
+def _field_rows(
+    proposed: Counter[str], gold_n: Counter[str], matched: Counter[str]
+) -> list[FieldScore]:
+    return [
+        FieldScore(
+            field=f,
+            proposed=proposed[f],
+            gold=gold_n[f],
+            matched=matched[f],
+            precision=_ratio(matched[f], proposed[f]),
+            recall=_ratio(matched[f], gold_n[f]),
+        )
+        for f in sorted(proposed.keys() | gold_n.keys())
+    ]
 
 
 def evaluate(
@@ -307,57 +342,34 @@ def evaluate(
     draft: RulesFile | None,
     clause_texts: dict[str, str],
     *,
-    log: CompileLog | None = None,
+    rejected: list[dict[str, str]] | None = None,
 ) -> EvalResult:
     """Score a draft against gold: per-field precision and recall, citation
-    accuracy, and the count of rejected hallucinations. No draft (a no_rules job)
-    proposes nothing."""
+    accuracy, and rejected hallucinations (rejected holds a compile log's entries).
+    No draft (a no_rules job) proposes nothing."""
     _check_gold(gold, clause_texts)
     rules = draft.rules if draft else []
+    kept = [r for r in rules if r.status != "rejected"]
     open_gold = list(gold.rules)
-    proposed: dict[str, int] = {}
-    matched: dict[str, int] = {}
+    matched: Counter[str] = Counter()
     cited = 0
-    for r in (r for r in rules if r.status != "rejected"):
-        proposed[r.field] = proposed.get(r.field, 0) + 1
-        hit = next(
-            (
-                g
-                for g in open_gold
-                if (g.field, g.clause) == (r.field, r.citation.clause)
-                and _norm(g.value) == _norm(r.value)
-            ),
-            None,
-        )
-        if hit is None:
-            continue
-        open_gold.remove(hit)
-        matched[r.field] = matched.get(r.field, 0) + 1
-        cited += quote_in_clause(r.evidence_quote or "", clause_texts[hit.clause])
-    gold_n: dict[str, int] = {}
-    for g in gold.rules:
-        gold_n[g.field] = gold_n.get(g.field, 0) + 1
-    rows = [
-        FieldScore(
-            field=f,
-            proposed=proposed.get(f, 0),
-            gold=gold_n.get(f, 0),
-            matched=matched.get(f, 0),
-            precision=_ratio(matched.get(f, 0), proposed.get(f, 0)),
-            recall=_ratio(matched.get(f, 0), gold_n.get(f, 0)),
-        )
-        for f in sorted(proposed.keys() | gold_n.keys())
-    ]
-    hits = sum(matched.values())
+    for r in kept:
+        hit = _match(r, open_gold)
+        if hit is not None:
+            open_gold.remove(hit)
+            matched[r.field] += 1
+            cited += quote_in_clause(r.evidence_quote or "", clause_texts[hit.clause])
+    proposed = Counter(r.field for r in kept)
+    hits = matched.total()
     return EvalResult(
-        per_field=rows,
-        proposed=sum(proposed.values()),
+        per_field=_field_rows(proposed, Counter(g.field for g in gold.rules), matched),
+        proposed=len(kept),
         gold=len(gold.rules),
         matched=hits,
-        precision=_ratio(hits, sum(proposed.values())),
+        precision=_ratio(hits, len(kept)),
         recall=_ratio(hits, len(gold.rules)),
         citation_accuracy=_ratio(cited, hits),
-        rejected_hallucinations=_hallucinations(rules, log),
+        rejected_hallucinations=_hallucinations(rules, rejected or []),
     )
 
 

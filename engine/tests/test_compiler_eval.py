@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from b2p.compiler.assemble import CompileLog
 from b2p.compiler.verify import (
     GoldError,
     GoldRule,
@@ -90,10 +89,25 @@ def test_the_livelocal_gold_loads_with_also_source_fixture_and_lookup_table() ->
     assert any(r.lookup_table == "livelocal-max-density" for r in g.rules)
 
 
-def test_every_gold_file_loads_including_the_empty_hallucination_gold() -> None:
-    loaded = {p.name: load_gold(p) for p in sorted(GOLD.glob("*.gold.yaml"))}
-    assert len(loaded) == 8
-    assert loaded["synthetic-hallucination.gold.yaml"].rules == []
+GOLD_NAMES = {
+    "livelocal",
+    "synthetic-adu",
+    "synthetic-contradiction",
+    "synthetic-fees",
+    "synthetic-hallucination",
+    "synthetic-missing-middle",
+    "synthetic-parking",
+    "synthetic-transit",
+}
+
+
+@pytest.mark.parametrize("name", sorted(GOLD_NAMES))
+def test_each_named_gold_file_loads(name: str) -> None:
+    assert load_gold(GOLD / f"{name}.gold.yaml").id
+
+
+def test_the_hallucination_gold_holds_no_rules() -> None:
+    assert load_gold(GOLD / "synthetic-hallucination.gold.yaml").rules == []
 
 
 def test_a_proposed_rule_matches_a_gold_rule_by_field_and_clause() -> None:
@@ -207,21 +221,12 @@ def test_rejected_hallucinations_count_rejected_rules_with_quote_codes() -> None
 
 def test_rejected_hallucinations_add_log_entries_not_in_the_draft_once() -> None:
     d = draft(rule("a", 1, status="rejected", note="rejected: quote_not_found"))
-    log = CompileLog(
-        provider="fake",
-        model="m",
-        rejected=[
-            {
-                "clause": CLAUSE,
-                "field": "a",
-                "codes": "quote_not_found",
-                "in_draft": "yes",
-            },
-            {"clause": CLAUSE, "field": "b", "codes": "empty_quote", "in_draft": "no"},
-            {"clause": CLAUSE, "field": "c", "codes": "wrong_type", "in_draft": "no"},
-        ],
-    )
-    assert evaluate(gold(), d, TEXTS, log=log).rejected_hallucinations == 2
+    rejected = [
+        {"clause": CLAUSE, "field": "a", "codes": "quote_not_found", "in_draft": "yes"},
+        {"clause": CLAUSE, "field": "b", "codes": "empty_quote", "in_draft": "no"},
+        {"clause": CLAUSE, "field": "c", "codes": "wrong_type", "in_draft": "no"},
+    ]
+    assert evaluate(gold(), d, TEXTS, rejected=rejected).rejected_hallucinations == 2
 
 
 def test_the_table_prints_one_row_per_field_plus_a_total_row() -> None:
@@ -262,10 +267,49 @@ def test_no_draft_proposes_nothing_and_counts_log_hallucinations() -> None:
         "codes": "quote_not_found",
         "in_draft": "no",
     }
-    log = CompileLog(provider="fake", model="m", rejected=[entry])
-    result = evaluate(gold(grule("f", 600)), None, TEXTS, log=log)
+    result = evaluate(gold(grule("f", 600)), None, TEXTS, rejected=[entry])
     assert (result.proposed, result.recall, result.rejected_hallucinations) == (
         0,
         0.0,
         1,
     )
+
+
+def fixture_gold(source: str, also: str | None = None) -> GoldSet:
+    return GoldSet(
+        id="g",
+        source_fixture=source,
+        also_source_fixture=also,
+        labeler="t",
+        notes="",
+        rules=[],
+    )
+
+
+def test_a_clause_id_shared_by_both_gold_source_fixtures_is_refused() -> None:
+    same = "statutes/166.04151-2026.txt"
+    with pytest.raises(GoldError, match="166.04151"):
+        gold_clause_texts(fixture_gold(same, same), FIXTURES)
+
+
+@pytest.mark.parametrize("escape", ["../outside.txt", "/etc/hosts"])
+def test_a_gold_source_fixture_outside_the_fixtures_folder_is_refused(
+    escape: str, tmp_path: Path
+) -> None:
+    inside = tmp_path / "fixtures"
+    inside.mkdir()
+    (tmp_path / "outside.txt").write_text("Section 1. Text.\n", encoding="utf-8")
+    with pytest.raises(GoldError, match="outside the fixtures folder"):
+        gold_clause_texts(fixture_gold(escape), inside)
+
+
+def test_a_gold_source_fixture_symlinked_out_of_the_fixtures_folder_is_refused(
+    tmp_path: Path,
+) -> None:
+    inside = tmp_path / "fixtures"
+    inside.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("Section 1. Text.\n", encoding="utf-8")
+    (inside / "link.txt").symlink_to(outside)
+    with pytest.raises(GoldError, match="outside the fixtures folder"):
+        gold_clause_texts(fixture_gold("link.txt"), inside)

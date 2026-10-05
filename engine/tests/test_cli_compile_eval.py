@@ -79,10 +79,11 @@ def test_b2p_compile_eval_on_a_broken_gold_file_exits_one(
 def test_b2p_compile_eval_with_log_adds_the_logs_rejected_hallucinations(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    draft, _, _ = compile_fixture("synthetic-adu", tmp_path)
+    draft, real_log, _ = compile_fixture("synthetic-adu", tmp_path)
     log = tmp_path / "planted.log.json"
     entry = {"clause": "x", "field": "f", "codes": "quote_not_found", "in_draft": "no"}
-    log.write_text(json.dumps({"provider": "fake", "model": "m", "rejected": [entry]}))
+    planted = json.loads(real_log.read_text(encoding="utf-8")) | {"rejected": [entry]}
+    log.write_text(json.dumps(planted))
     gold = GOLD / "synthetic-adu.gold.yaml"
     capsys.readouterr()
     run_eval(gold, draft)
@@ -132,4 +133,49 @@ def test_compile_then_evaluate_on_the_hallucination_bill_runs_end_to_end_offline
     capsys.readouterr()
     gold = GOLD / "synthetic-hallucination.gold.yaml"
     assert run_eval(gold, draft, "--log", str(log)) == 0
-    assert "TOTAL" in capsys.readouterr().out
+    assert "rejected hallucinations: 1" in capsys.readouterr().out
+
+
+def test_b2p_compile_eval_with_a_non_utf8_log_exits_one_without_a_traceback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    draft, _, _ = compile_fixture("synthetic-adu", tmp_path)
+    bad = tmp_path / "bad.log.json"
+    bad.write_bytes(b"\xff\xfe\x00bad")
+    gold = GOLD / "synthetic-adu.gold.yaml"
+    assert run_eval(gold, draft, "--log", str(bad)) == 1
+    assert "ERROR log: bad.log.json is not a compile log" in capsys.readouterr().err
+
+
+def test_b2p_compile_eval_refuses_a_log_over_the_size_cap(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    draft, log, _ = compile_fixture("synthetic-adu", tmp_path)
+    monkeypatch.setattr("b2p.cli.MAX_BYTES", log.stat().st_size - 1)
+    gold = GOLD / "synthetic-adu.gold.yaml"
+    assert run_eval(gold, draft, "--log", str(log)) == 1
+    assert "ERROR log: " in capsys.readouterr().err
+
+
+def test_b2p_compile_eval_refuses_a_log_from_another_compile_job(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    draft, _, _ = compile_fixture("synthetic-adu", tmp_path)
+    _, other_log, _ = compile_fixture("synthetic-hallucination", tmp_path)
+    gold = GOLD / "synthetic-adu.gold.yaml"
+    assert run_eval(gold, draft, "--log", str(other_log)) == 1
+    assert "ERROR log: " in capsys.readouterr().err
+
+
+def test_compile_then_evaluate_on_synthetic_adu_gives_the_recorded_total_precision(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    draft, log, _ = compile_fixture("synthetic-adu", tmp_path)
+    capsys.readouterr()
+    run_eval(GOLD / "synthetic-adu.gold.yaml", draft, "--log", str(log))
+    total = next(
+        line
+        for line in capsys.readouterr().out.splitlines()
+        if line.startswith("TOTAL")
+    )
+    assert total.split() == ["TOTAL", "6", "3", "2", "0.333", "0.667"]
