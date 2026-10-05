@@ -1,0 +1,106 @@
+# These tests check that the transit-gtfs fetch refuses hostile or broken feed zips
+# quickly and as a listed feed failure. Session 03 made them after a review: stops.txt
+# was read whole before any check, with no row cap and no cap on its own size.
+import io
+import zipfile
+from pathlib import Path
+
+import pytest
+from test_layer_transit import (
+    RTS,
+    STOPS_HEAD,
+    data,
+    gtfs_zip,
+    module,
+    routes,
+    run,
+    stop,
+    syn_stops,
+    two_feeds,
+)
+
+__all__ = ["data", "routes"]  # pytest fixtures used by name below
+
+
+def read(tmp_path: Path, body: bytes) -> list[dict[str, object]]:
+    """Write a feed zip under tmp_path and read it with the fetch's read_feed."""
+    path = tmp_path / "feed.zip"
+    path.write_bytes(body)
+    return list(module().read_feed(path, "syn"))
+
+
+def many_stops(count: int) -> str:
+    """Return a stops.txt body of count distinct synthetic stops."""
+    rows = (stop(str(i), "S", "29.6", "-82.3") for i in range(count))
+    return "\n".join([STOPS_HEAD, *rows]) + "\n"
+
+
+def test_a_stops_file_with_more_rows_than_the_cap_is_refused(tmp_path: Path) -> None:
+    cap = module().MAX_STOPS
+    with pytest.raises(ValueError, match=f"more than {cap:,} rows"):
+        read(tmp_path, gtfs_zip(stops_text=many_stops(cap + 1)))
+
+
+def test_a_stops_file_at_the_row_cap_is_read(tmp_path: Path) -> None:
+    cap = module().MAX_STOPS
+    assert len(read(tmp_path, gtfs_zip(stops_text=many_stops(cap)))) == cap
+
+
+def test_the_row_cap_is_far_above_the_measured_rts_feed() -> None:
+    assert module().MAX_STOPS >= 100 * 972  # RTS Fall 2026: 972 stops (2026-10-05)
+
+
+def test_a_repeated_stop_id_is_refused_before_the_rest_of_the_file_is_read(
+    tmp_path: Path,
+) -> None:
+    long = stop("200", "x" * 200_000, "29.6", "-82.3")  # over the csv field limit
+    body = "\n".join([STOPS_HEAD, *syn_stops(2), syn_stops(1)[0], long]) + "\n"
+    with pytest.raises(ValueError, match="duplicate stop_id 100"):
+        read(tmp_path, gtfs_zip(stops_text=body))
+
+
+def test_a_stops_member_larger_than_its_own_cap_is_refused(tmp_path: Path) -> None:
+    cap = module().MAX_STOPS_BYTES
+    body = STOPS_HEAD + "\n" + " " * cap
+    with pytest.raises(ValueError, match=f"stops.txt unpacks to more than {cap:,}"):
+        read(tmp_path, gtfs_zip(stops_text=body))
+
+
+def test_a_feed_unpacking_past_the_lowered_zip_cap_is_refused(tmp_path: Path) -> None:
+    cap = module().MAX_UNZIPPED_BYTES
+    assert cap <= 100_000_000  # RTS Fall 2026 unpacks to 7,477,081 bytes
+    filler = {"stop_times.txt": b"\0" * (cap + 1)}
+    with pytest.raises(ValueError, match="over the"):
+        read(tmp_path, gtfs_zip(extra=filler))
+
+
+def test_a_stops_field_over_the_csv_limit_is_reported_as_a_failed_feed(
+    routes: dict[str, bytes], tmp_path: Path
+) -> None:
+    routes[RTS] = gtfs_zip([*syn_stops(2), stop("9", "x" * 200_000, "29.6", "-82.3")])
+    with pytest.raises(ValueError, match="every GTFS feed failed.*cannot read"):
+        run(tmp_path)
+
+
+def test_a_zip_whose_checksum_does_not_match_is_reported_as_a_failed_feed(
+    routes: dict[str, bytes], tmp_path: Path
+) -> None:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        archive.writestr("stops.txt", "\n".join([STOPS_HEAD, *syn_stops(3)]) + "\n")
+    routes[RTS] = buffer.getvalue().replace(b"Synthetic Stop 1", b"Synthetic Stop X")
+    with pytest.raises(ValueError, match="every GTFS feed failed.*cannot read"):
+        run(tmp_path)
+
+
+def test_a_feed_with_a_bad_checksum_is_listed_and_the_other_feed_is_written(
+    routes: dict[str, bytes], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        archive.writestr("stops.txt", "\n".join([STOPS_HEAD, *syn_stops(3)]) + "\n")
+    routes["/bad.zip"] = buffer.getvalue().replace(b"Stop 1", b"Stop X")
+    routes["/second.zip"] = gtfs_zip([stop("S1", "Synthetic Second", "29.7", "-82.4")])
+    rows = two_feeds(tmp_path, "https://example.org/bad.zip")
+    assert [(r["stop_id"], r["feed"]) for r in rows] == [("S1", "syn-second")]
+    assert "feed bad.zip failed" in capsys.readouterr().err
