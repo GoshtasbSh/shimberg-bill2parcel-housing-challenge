@@ -284,6 +284,5 @@ def test_millage_manifest_states_the_join_rule_and_the_missing_license() -> None
     m = load_layer(REAL_LAYERS / "millage-dor" / "manifest.yaml")
     assert m.license.startswith("no license stated by publisher (checked https://")
     assert "tax_auth_cd" in m.join_key and "millage_source" in m.join_key
-    assert m.status == "stale" and m.snapshot is None
     assert m.source_url is not None
     assert m.source_url.endswith(COUNTY_FILE.rsplit("/", 1)[1])

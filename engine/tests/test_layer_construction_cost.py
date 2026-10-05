@@ -237,8 +237,11 @@ def test_fetch_layer_marks_the_layer_connected_statewide(
     assert saved.snapshot is not None and saved.snapshot.rows == 11 * 67 * 4
 
 
-def test_manifest_is_stale_until_fetched_and_scanned_without_an_index_entry() -> None:
-    state = next(s for s in scan(REAL_LAYERS) if s.id == LAYER)
+def test_manifest_is_stale_until_fetched_and_scanned_without_an_index_entry(
+    tmp_path: Path,
+) -> None:
+    layers = copy_real_layers(tmp_path / "layers")
+    state = next(s for s in scan(layers) if s.id == LAYER)
     assert (state.status, state.problem) == ("stale", None)
     assert state.manifest is not None and state.manifest.snapshot is None
 

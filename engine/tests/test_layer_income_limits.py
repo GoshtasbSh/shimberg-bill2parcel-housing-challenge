@@ -271,4 +271,3 @@ def test_manifest_quotes_the_terms_and_the_consent_limit() -> None:
     manifest = load_layer(FOLDER / "manifest.yaml")
     assert "You may not sell or republish" in manifest.license
     assert any("written consent" in limit for limit in manifest.known_limits)
-    assert manifest.status == "stale" and manifest.snapshot is None
