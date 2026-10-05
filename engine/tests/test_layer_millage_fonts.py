@@ -185,3 +185,117 @@ def test_a_font_shared_by_every_page_has_its_widths_read_once(
     path.write_bytes(pdf_with_font("0 10 500", pages=5))
     assert len(pdf_text.pages_of(path)) == 5
     assert len(calls) == 2  # the shared Type0 font and the shared Type1 font
+
+
+def raw_pdf(objects: list[bytes]) -> bytes:
+    """Return a one-file PDF of these numbered object bodies, the catalog first."""
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for n, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % n + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\n" % (len(objects) + 1)
+    return bytes(out + b"startxref\n%d\n%%%%EOF\n" % xref)
+
+
+def pdf_with_indirect_arrays(stream: bytes, numbers: bool = True) -> bytes:
+    """Return a PDF whose fonts keep /W and /Widths as references.
+
+    Some real 2025 TACD PDFs store these arrays as separate objects, the way a
+    '/W 7 0 R' entry does; the reader must follow the reference, not refuse the file.
+    With numbers, single widths and the default width are references as well.
+    """
+    num = b"11 0 R" if numbers else b"400"
+    return raw_pdf(
+        [
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Contents 4 0 R"
+            b" /Resources << /Font << /F1 5 0 R /F3 8 0 R >> >> >>",
+            b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream",
+            b"<< /Type /Font /Subtype /Type0 /BaseFont /Syn /Encoding /Identity-H"
+            b" /DescendantFonts 6 0 R >>",
+            b"[<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Syn /W 7 0 R"
+            b" /DW %s >>]" % (b"10 0 R" if numbers else b"1000"),
+            b"[65 [%s 600] 67 68 %s]" % (num, num),
+            b"<< /Type /Font /Subtype /TrueType /BaseFont /Syn2 /FirstChar %s"
+            b" /Widths 9 0 R >>" % (b"12 0 R" if numbers else b"65"),
+            b"[500 %s]" % num,
+            b"1000",
+            b"400",
+            b"65",
+        ]
+    )
+
+
+def first_font(path: Path, name: str) -> object:
+    """Return the font of the first page of a PDF under this resource name."""
+    import pypdf
+
+    return pypdf.PdfReader(path).pages[0]["/Resources"]["/Font"][name]
+
+
+def test_a_type0_font_whose_w_array_is_a_reference_keeps_its_widths(
+    tmp_path: Path,
+) -> None:
+    pdf_text = reader()
+    path = tmp_path / "indirect.pdf"
+    path.write_bytes(pdf_with_indirect_arrays(b""))
+    widths, default, step = pdf_text._widths(
+        first_font(path, "/F1"), time.monotonic() + 30
+    )
+    assert widths == {65: 400.0, 66: 600.0, 67: 400.0, 68: 400.0}
+    assert (default, step) == (1000.0, 2)
+
+
+def test_a_simple_font_whose_widths_array_is_a_reference_keeps_its_widths(
+    tmp_path: Path,
+) -> None:
+    pdf_text = reader()
+    path = tmp_path / "indirect.pdf"
+    path.write_bytes(pdf_with_indirect_arrays(b""))
+    widths, default, step = pdf_text._widths(
+        first_font(path, "/F3"), time.monotonic() + 30
+    )
+    assert widths == {65: 500.0, 66: 400.0}
+    assert (default, step) == (0.0, 1)
+
+
+def test_a_pdf_whose_font_arrays_are_references_is_read_with_glyph_positions(
+    tmp_path: Path,
+) -> None:
+    pdf_text = reader()
+    path = tmp_path / "indirect.pdf"
+    stream = (
+        b"BT /F3 10 Tf 72 500 Td (AB) Tj ET BT /F1 10 Tf 72 400 Td <00410042> Tj ET"
+    )
+    path.write_bytes(pdf_with_indirect_arrays(stream, numbers=False))
+    [(_, runs, _)] = pdf_text.pages_of(path)
+    assert sorted(runs) == [(400.0, 72.0, 82.0), (500.0, 72.0, 81.0)]
+
+
+def test_a_pdf_past_the_time_cap_inside_width_reading_with_no_operators_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pdf_text = reader()
+    monkeypatch.setattr(pdf_text, "MAX_SECONDS", -1.0)
+    path = tmp_path / "late.pdf"
+    path.write_bytes(pdf_with_indirect_arrays(b""))  # the page draws nothing
+    with pytest.raises(ValueError, match="longer than"):
+        pdf_text.pages_of(path)
+
+
+def test_a_font_given_directly_in_the_page_resources_is_not_cached_by_identity() -> (
+    None
+):
+    pdf_text = reader()
+    cache: dict[object, object] = {}
+    font = type0("10 [400]")
+    assert pdf_text._font(font, time.monotonic() + 30, cache) == (
+        {10: 400.0},
+        1000.0,
+        2,
+    )
+    assert cache == {}

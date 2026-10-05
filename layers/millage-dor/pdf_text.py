@@ -40,16 +40,8 @@ _LEAD = re.compile(r"(\d{4}) ([\d,]+) \S")
 _PART = re.compile(r"\d+\.\d{4}")
 _TITLE = re.compile(r"TAXING AUTHORITY CODE DESCRIPTION - (.+?) COUNTY")
 _ROLL = re.compile(r"(\d{4}) (?:FINAL|PRELIMINARY) TAX ROLL")
-_BROKEN = (
-    pypdf.errors.PyPdfError,
-    OSError,
-    KeyError,
-    TypeError,
-    IndexError,
-    AttributeError,
-    RecursionError,
-    ZeroDivisionError,
-)
+_BROKEN = (pypdf.errors.PyPdfError, OSError, KeyError, TypeError, IndexError,
+           AttributeError, RecursionError, ZeroDivisionError)  # fmt: skip
 Row = tuple[str, int, str, list[float], list[str]]
 Run = tuple[float, float, float]  # y, left x, right x of glyphs drawn without a gap
 Item = tuple[float, float, str]  # y, left x, text of one piece pypdf reads
@@ -63,22 +55,28 @@ def _late() -> _Late:
     return _Late(f"reading took longer than {MAX_SECONDS} seconds")
 
 
+def _get(obj: Any, key: str, default: Any = None) -> Any:
+    """Return a dictionary entry with references followed (real TACD fonts use them)."""
+    value = obj.get(key, default)  # pypdf's .get leaves a reference unresolved
+    return value.get_object() if hasattr(value, "get_object") else value
+
+
 def _widths(font: Any, deadline: float) -> tuple[dict[int, float], float, int]:
     """Return glyph widths by code, the default width and the bytes per code."""
-    if font.get("/Subtype") != "/Type0":
-        first, widths = int(font.get("/FirstChar", 0)), font.get("/Widths")
+    if _get(font, "/Subtype") != "/Type0":
+        first, widths = int(_get(font, "/FirstChar", 0)), _get(font, "/Widths")
         if widths is None:
             raise ValueError("a font has no glyph widths")
         if len(widths) > MAX_WIDTHS:
             raise ValueError(f"a font has more than {MAX_WIDTHS} glyph widths")
-        return {first + i: float(w) for i, w in enumerate(widths)}, 0.0, 1
-    if font.get("/Encoding") != "/Identity-H":
+        return {first + i: float(w.get_object()) for i, w in enumerate(widths)}, 0.0, 1
+    if _get(font, "/Encoding") != "/Identity-H":
         raise ValueError("a font is not Identity-H encoded")
     desc = font["/DescendantFonts"][0].get_object()
-    w = desc.get("/W", [])
+    w = _get(desc, "/W", [])
     if len(w) > MAX_W_ITEMS:
         raise ValueError(f"a font has more than {MAX_W_ITEMS} /W items")
-    w, i, total = list(w), 0, 0
+    w, i, total = [x.get_object() for x in w], 0, 0
     out: dict[int, float] = {}
     while i + 1 < len(w):
         if time.monotonic() > deadline:
@@ -93,11 +91,11 @@ def _widths(font: Any, deadline: float) -> tuple[dict[int, float], float, int]:
         if total > MAX_WIDTHS:
             raise ValueError(f"a font has more than {MAX_WIDTHS} glyph widths")
         if step == 2:
-            out |= {first + j: float(v) for j, v in enumerate(nxt)}
+            out |= {first + j: float(v.get_object()) for j, v in enumerate(nxt)}
         else:
             out |= dict.fromkeys(range(first, int(nxt) + 1), float(w[i + 2]))
         i += step
-    return out, float(desc.get("/DW", 1000)), 2
+    return out, float(_get(desc, "/DW", 1000)), 2
 
 
 def _point(d: float, cm: list[float], tm: list[float]) -> tuple[float, float]:
@@ -164,15 +162,21 @@ def _visitors(state: dict[str, Any]) -> tuple[Callable[..., None], Callable[...,
 
 
 def _font(ref: Any, deadline: float, cache: dict[Any, Any]) -> Any:
-    """Return a font's widths, read once per file for a font object pages share."""
-    key = (ref.idnum, ref.generation) if hasattr(ref, "idnum") else id(ref)
-    if key not in cache:
+    """Return a font's widths, read once per file when pages share a font reference.
+
+    An inline font has no stable identity, so it is read each time, not cached.
+    """
+    key = (ref.idnum, ref.generation) if hasattr(ref, "idnum") else None
+    if key is None or key not in cache:
         try:
-            cache[key] = _widths(ref.get_object(), deadline)
+            found = _widths(ref.get_object(), deadline)
         except _Late:
             raise
         except ValueError:
-            cache[key] = None  # this font's text gets no positions
+            found = None  # this font's text gets no positions
+        if key is None:
+            return found
+        cache[key] = found
     return cache[key]
 
 
@@ -299,9 +303,7 @@ def read(path: Path) -> tuple[str | None, int | None, list[Row]]:
         rows = [split_row(ln, path.name) for ln in lines if _START.match(ln)]
         lines_at = _by_line(runs, items)
         header = _header(lines_at, path.name) if rows else []
-        starts: dict[
-            str, list[list[Run]]
-        ] = {}  # the runs of each line by its first piece
+        starts: dict[str, list[list[Run]]] = {}  # each line's runs by its first piece
         for line_runs, line_items in lines_at.values():
             if line_items:
                 starts.setdefault(line_items[0][2], []).append(line_runs)
