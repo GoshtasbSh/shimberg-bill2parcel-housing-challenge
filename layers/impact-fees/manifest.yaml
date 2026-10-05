@@ -1,0 +1,49 @@
+# Layer manifest for the hand-collected residential impact fee table (layers/impact-fees/fees.yaml).
+# Session 03 made it; status stays stale until b2p data fetch impact-fees writes a snapshot.
+id: impact-fees
+name: Residential impact fees, hand-collected table (seven counties)
+source_url: null
+license: no license stated by publisher (checked the source_url of every row in layers/impact-fees/fees.yaml on 2026-10-04); the table is a hand transcription of public county and city ordinances, Municode code text, official fee schedules and Florida Legislature EDR workbooks, one source URL per row
+fetch_command: b2p data fetch impact-fees
+join_key: parcel place_geoid = place_geoid for rows with applies_in city; county_fips = county_fips for county rows with applies_in countywide (every parcel in the county) or unincorporated (parcels outside every place); rows with applies_in utility_service_area or not_stated are kept but need a service area or zone map before they can be joined; match housing_type to the option modeled
+fields:
+- co_no
+- county_fips
+- jurisdiction
+- place_geoid
+- place_name
+- applies_in
+- category
+- housing_type
+- status
+- amount
+- null_reason
+- basis
+- tiers
+- effective_date
+- date_note
+- source_url
+- page
+- quote
+- note
+- verify_votes
+consumer_steps:
+- pro_forma
+refresh_cadence: by hand when a jurisdiction adopts a new schedule; several rates step up each year (Alachua County each March 1, Orange County each January 1 and May 1, Newberry each October 1, Tampa each July 1, Hillsborough utilities each March 23)
+status: stale
+coverage: none
+snapshot: null
+known_limits:
+- Coverage is seven counties (Alachua, Miami-Dade, Broward, Orange, Hillsborough, Pinellas, Leon) and 15 cities, researched 2026-10-04; every other county has no row, so the layer is partial.
+- 'Status rules: found keeps the amount from the source; none_levied is 0 only with a quoted source that says so (or a code review plus EDR $0, stated in page and note); not_found has a NULL amount and a null_reason. A NULL is never coerced to 0.'
+- 'Rows a checker refuted are not_found with the checker finding in note: City of Alachua multifamily water and sewer (0 of 2: charged per meter, no per-unit figure), Waldo all city fees (1 of 2: per-ERU capacity charges set by an unfound resolution), Tallahassee all impact fees (1 of 2) and Tallahassee water and sewer system charges (0 of 2: the 10/1/2023 sheet is out of date under the Code Sec. 21-151 CPI rule).'
+- 'NOT FOUND (amount NULL): Gainesville mobility fee (draft only), City of Alachua transportation and parks, Micanopy, La Crosse, Waldo water and sewer capacity amounts, Broward County road impact fee, Miami-Dade school (a compound $612 per unit plus $0.918 per gross sq ft, so no single amount).'
+- 'Zone or district schedules keep the first column of the official table as amount, with every column in tiers: Alachua County mobility West districts ($3.42 per sq ft; East is $1.623), Miami-Dade Context Zone 1 and Park District 1, Orange Urban, Orlando Area 1A Downtown, Hillsborough Urban Zone and Northwest Service Area, Tampa Central Business District, Pinellas Schedule A (non-downtown). A parcel-level fee needs the zone map.'
+- 'Size and bedroom tiers use an assumed unit, named in page: sf about 1,500 to 2,499 sq ft (Newberry, Orange <2,000, Orlando 1,201-2,000, Hillsborough school 1,800-2,499 and parks 2,000-2,499, Fort Lauderdale 1,501-2,000, Pinellas 1,501-2,499, Tampa 1,500-2,499); multifamily units under 1,500 sq ft (Newberry), 501-1,000 sq ft (Fort Lauderdale), 900-1,299 sq ft (Hillsborough school), 1,000-1,249 sq ft (Hillsborough parks); Broward bedrooms 4 for sf and 2 or more for multifamily.'
+- Per-ERC water and sewer charges (High Springs, Hawthorne, City of Alachua, Hillsborough) are per equivalent connection, not per dwelling unit; multifamily ERCs come from flow tables or meter size. Water and sewer rows are utility capital charges, so a total of impact fees only must leave out categories water and sewer.
+- 'Effective dates both checkers corrected are applied with the reason in date_note: City of Orlando parks 2024-12-08 (Sec. 56.40; the row said 2024-09-09, the adoption date) and Hillsborough fire 2019-10-01 (county notice; the row said 2022-10-01, the sheet date). Where only one checker disagreed (Hawthorne, Hillsborough school and parks) the row date is kept and the other reading is in date_note. Miami-Dade fire, police and school columns print no date (PDF dated 2024-11-04), so effective_date is NULL.'
+- 'St. Petersburg transportation rows are left out on purpose: the city collects the Pinellas countywide multimodal fee (stpete.org, read 2026-10-04), which the Pinellas County countywide rows already hold, so adding them would count the fee twice.'
+- 'No adu rows: no source in the research pass gave an ADU-specific fee.'
+- 'Not researched: Miami-Dade water and sewer connection charges; Fort Lauderdale, Orlando, Tampa and St. Petersburg utility charges; Gainesville GRU connection charges; Orange County Utilities capital charges; Pinellas Schedule B (downtown) rows.'
+- The Alachua County mobility rate and the City of Alachua utility charges rest on a county calculator (an estimate tool) and an OCR read of a scanned ordinance; both are worth a visual check before publication.
+- fetch reads fees.yaml and downloads nothing; a request for a county with no rows is refused and the old data is kept.
