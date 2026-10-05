@@ -92,7 +92,7 @@ Master plan section 5:
 - [x] Screens touched: none (no `app/` change).
 - [x] No fixture number without label: synthetic bills say "SYNTHETIC TEST BILL (not a real Florida bill)"; 750 sqft in contradiction bill labeled invented; recordings labeled "Claude subagent ... recording, not a NaviGator answer"; every lookup row has URL + quote.
 - [x] No dataset committed (guard pass; largest file scanned-page.pdf 788 KB; `git ls-files .env` empty).
-- [~] CI on pushed commit: see push result after merge (recorded below NEXT).
+- [x] CI on main d250806: ci success https://github.com/GoshtasbSh/bill2parcel/actions/runs/37266282421 ; sbom success (run 37266282432); dependency graph updates success; CodeQL skipped while repo private (same as S00 to S02). Dependabot on.
 - [x] Graph updated (`graphify update .`, merged into `docs/graph/graph.json` in both checkouts).
 - [x] Report written.
 
