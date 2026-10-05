@@ -1,5 +1,6 @@
 # These tests check the stated tie rules of the parcel joins: classed zoning polygons
-# only, lowest objectid among equal areas, SFHA first, and stops of every county.
+# only, lowest objectid among equal areas, no confidence when covering polygons
+# disagree, SFHA first, and stops of every county.
 # Session 03 made them; every layer is synthetic and written into tmp_path at run time.
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ POINTS = {
     "EQUAL": (-82.25, 29.65),
     "SFHA": (-82.15, 29.65),
     "STOP": (-82.05, 29.65),
+    "AGREE": (-81.95, 29.65),
 }
 
 
@@ -33,12 +35,15 @@ def around(name: str, half: float) -> bytes:
 
 
 def write_zoning(data: Path) -> None:
-    """A small unclassed box inside a classed one; two equal boxes, higher id first."""
+    """A small unclassed box inside a classed one; two equal boxes of two classes,
+    higher id first; two boxes of one class, one inside the other."""
     rows = [
         (1, "0100R-1A", "single_family", around("UNCLASSED", 0.01)),
         (2, None, None, around("UNCLASSED", 0.001)),
         (9, "0103RH1", "multifamily", around("EQUAL", 0.01)),
         (4, "0100BW", "industrial", around("EQUAL", 0.01)),
+        (21, "0100R-1A", "single_family", around("AGREE", 0.01)),
+        (22, "0100R-1AA", "single_family", around("AGREE", 0.001)),
     ]
     write_part(
         data,
@@ -120,3 +125,25 @@ def test_a_special_flood_hazard_zone_outside_the_stated_order_beats_zone_x(
 def test_a_stop_across_the_county_line_counts_within_one_mile(sample: Path) -> None:
     dist, within = one(sample, "STOP", "transit_dist_m, transit_within_1mi")
     assert within is True and 400 < dist < 600
+
+
+def test_zoning_polygons_that_disagree_at_a_point_give_no_confidence_and_say_why(
+    sample: Path,
+) -> None:
+    columns = "zoning_class, zoning_source, zoning_confidence, zoning_reason"
+    why = "overlapping zoning polygons disagree (industrial, multifamily)"
+    assert one(sample, "EQUAL", columns) == ("industrial", "verified", None, why)
+
+
+def test_zoning_polygons_that_agree_at_a_point_keep_the_code_confidence(
+    sample: Path,
+) -> None:
+    columns = "zoning_class, zoning_source, zoning_confidence, zoning_reason"
+    assert one(sample, "AGREE", columns) == ("single_family", "verified", 1.0, None)
+
+
+def test_an_unclassed_polygon_over_a_classed_one_is_not_a_disagreement(
+    sample: Path,
+) -> None:
+    columns = "zoning_confidence, zoning_reason"
+    assert one(sample, "UNCLASSED", columns) == (1.0, None)
