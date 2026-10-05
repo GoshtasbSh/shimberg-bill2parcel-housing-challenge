@@ -7,6 +7,7 @@ Session 07 made it, the extract stage of the bill compiler.
 import hashlib
 import json
 import math
+import re
 from typing import Literal, cast, get_args
 
 from pydantic import BaseModel
@@ -161,6 +162,8 @@ MAX_VALUE_CHARS = 500
 MAX_NARROWING_ITEMS = 50
 MAX_QUOTE_CHARS = 2000
 MAX_RULES_PER_ANSWER = 50  # a clause yields a few rules; more is a flood
+_SNAKE = re.compile(r"[a-z][a-z0-9_]*")  # a field name, printed by b2p validate
+_SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")  # a lookup table name
 
 
 def _optional_text(item: dict[str, object], name: str) -> str | None:
@@ -177,6 +180,8 @@ def _problem(item: dict[str, object]) -> str | None:
     for name, limit in (("field", MAX_NAME_CHARS), ("unit", MAX_UNIT_CHARS)):
         if len(str(item[name])) > limit:
             return f"rule {name} is longer than the limit"
+    if not _SNAKE.fullmatch(str(item["field"])):
+        return "rule field is not a snake_case name"
     value = item["value"]
     try:
         if isinstance(value, int | float) and not math.isfinite(value):
@@ -211,6 +216,9 @@ def _clean_optionals(
     if lookup_table is not None and len(lookup_table) > MAX_NAME_CHARS:
         lookup_table = None
         notes.append("lookup_table dropped: name too long")
+    elif lookup_table is not None and not _SLUG.fullmatch(lookup_table):
+        lookup_table = None
+        notes.append("lookup_table dropped: not a lowercase hyphenated name")
     if not 0 <= confidence <= 1:
         clamped = min(max(confidence, 0.0), 1.0)
         notes.append(f"confidence {confidence} clamped to {clamped}")

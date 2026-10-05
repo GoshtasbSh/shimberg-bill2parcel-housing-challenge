@@ -20,6 +20,7 @@ from b2p.rules import _fits
 DOUBT_CAP = 0.5
 UNCONSUMED_FACTOR = 0.9
 _CAPPING = ("value_not_in_quote", "struck_text_possible")
+_SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")  # a lookup table name, read inside rules/
 _NUMBER = re.compile(r"\$?(\d[\d,]*(?:\.\d+)?)")
 _PERCENT = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(?:percent\b|%)", re.IGNORECASE)
 _WORDS = (  # noqa: SIM905 - one readable line beats twenty-one
@@ -103,14 +104,14 @@ def score(model_confidence: float, flags: list[str], accepted: bool) -> float:
         result *= UNCONSUMED_FACTOR
     if any(flag in flags for flag in _CAPPING):
         result = min(result, DOUBT_CAP)
-    return result
+    return round(result, 4)  # no float noise such as 0.7200000000000001
 
 
 def _type_reasons(p: Proposal) -> list[str]:
     """Check the value shape and, for a known field, the registry type and unit."""
     value, spec = p.value, REGISTRY.get(p.field)
     if value is None:  # only a principle may take its value from a lookup table
-        type_ok = p.kind == "principle" and bool(p.lookup_table)
+        type_ok = p.kind == "principle" and bool(_SLUG.fullmatch(p.lookup_table or ""))
     elif isinstance(value, bool | int | float | str):
         type_ok = spec is None or _fits(value, spec.value_type)
     else:

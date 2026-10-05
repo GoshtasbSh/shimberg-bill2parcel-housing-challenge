@@ -252,3 +252,30 @@ def test_a_reply_without_choices_still_raises_provider_error(
     seen = serve(servers, 200, b'{"error": "x"}')
     with pytest.raises(ProviderError, match="unexpected response shape"):
         openai_provider(make_config(str(seen["base"])))(chat_request)
+
+
+def test_an_answer_that_echoes_the_key_raises_answer_error_without_the_key(
+    servers: list[HTTPServer],
+    make_config: Callable[..., ProviderConfig],
+    chat_request: ChatRequest,
+    sentinel: str,
+) -> None:
+    seen = serve(
+        servers, 200, chat_body('{"rules": [], "note": "Bearer ' + sentinel + '"}')
+    )
+    ask = openai_provider(make_config(seen["base"]))
+    with pytest.raises(AnswerError) as caught:
+        ask(chat_request)
+    assert sentinel not in str(caught.value)
+
+
+def test_a_recording_folder_is_not_created_when_no_call_succeeds(
+    tmp_path: Path, chat_request: ChatRequest
+) -> None:
+    def broken(request: ChatRequest) -> dict[str, object]:
+        raise ProviderError("provider at example timed out")
+
+    out = tmp_path / "rec"
+    with pytest.raises(ProviderError):
+        recording_provider(broken, out, produced_by="test")(chat_request)
+    assert not out.exists()

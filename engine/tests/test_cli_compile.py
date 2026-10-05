@@ -180,6 +180,7 @@ def test_the_api_key_sentinel_never_appears_in_stdout_stderr_the_log_or_the_draf
         openai_env.setenv("B2P_LLM_BASE_URL", url)
         log = tmp_path / "log.json"
         argv = compile_args(tmp_path, "--provider", "openai", "--log", str(log))
+        argv.append("--force")  # the second run replaces the first run's files
         _, out, err = run(argv, capsys)
         texts += [out, err, log.read_text(encoding="utf-8")]
     texts.append((tmp_path / "draft.yaml").read_text(encoding="utf-8"))

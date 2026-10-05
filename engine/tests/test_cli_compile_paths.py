@@ -92,3 +92,64 @@ def test_recordings_with_the_openai_provider_is_refused_as_bad_args(
     argv += ["--recordings", str(tmp_path)]
     code, err = run(argv, capsys)
     assert code == 1 and "ERROR bad_args:" in err
+
+
+def test_an_existing_out_file_is_refused_and_kept(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    approved = tmp_path / "approved.yaml"
+    approved.write_text("APPROVED WORK\n", encoding="utf-8")
+    code, err = run(fake(tmp_path, "--out", str(approved)), capsys)
+    assert code == 1 and "ERROR unwritable:" in err and "--force" in err
+    assert approved.read_text(encoding="utf-8") == "APPROVED WORK\n"
+
+
+def test_an_existing_log_file_is_refused_without_force(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    log = tmp_path / "log.json"
+    log.write_text("{}\n", encoding="utf-8")
+    code, err = run(fake(tmp_path, "--log", str(log)), capsys)
+    assert code == 1 and "ERROR unwritable:" in err
+
+
+def test_force_lets_compile_replace_an_existing_out_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = tmp_path / "old.yaml"
+    old.write_text("old draft\n", encoding="utf-8")
+    code, err = run(fake(tmp_path, "--out", str(old), "--force"), capsys)
+    assert "ERROR unwritable:" not in err
+
+
+def test_the_fake_provider_without_recordings_is_refused_as_bad_args(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["compile", str(bill_copy(tmp_path)), "--provider", "fake"]
+    code, err = run(argv, capsys)
+    assert code == 1 and "ERROR bad_args:" in err
+
+
+def test_dumping_two_inputs_that_share_a_clause_id_prints_duplicate_clause(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    copy = bill_copy(tmp_path)
+    argv = ["compile", str(CONTRADICTION), str(copy), "--provider", "fake"]
+    argv += ["--dump-requests", str(tmp_path / "requests")]
+    code, err = run(argv, capsys)
+    assert code == 1 and "ERROR duplicate_clause:" in err
+
+
+def test_a_dump_into_a_read_only_folder_prints_unwritable(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(0o555)
+    argv = ["compile", str(bill_copy(tmp_path)), "--provider", "fake"]
+    argv += ["--dump-requests", str(locked / "requests")]
+    try:
+        code, err = run(argv, capsys)
+    finally:
+        locked.chmod(0o755)
+    assert code == 1 and "ERROR unwritable:" in err

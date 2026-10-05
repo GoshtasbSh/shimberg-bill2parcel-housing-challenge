@@ -16,7 +16,7 @@ from typing import Literal
 from pydantic import BaseModel, ValidationError
 
 from b2p.assumptions import AssumptionSet, assumptions_hash, missing_core_keys
-from b2p.compiler.assemble import CompileLog, compile_bill, dump_requests
+from b2p.compiler.assemble import CompileLog, JobError, compile_bill, dump_requests
 from b2p.compiler.ingest import IngestError
 from b2p.compiler.provider import (
     Ask,
@@ -161,8 +161,6 @@ def _summary(log: CompileLog) -> list[str]:
 def _ask(args: argparse.Namespace) -> tuple[Ask, str]:
     """Build the ask function and the model name the log records."""
     if args.provider == "fake":
-        if args.recordings is None:
-            raise ProviderError("--recordings DIR is needed with --provider fake")
         return fake_provider(args.recordings), "fake provider replaying recordings"
     config = load_config(env_file=Path(".env"))
     ask = openai_provider(config)
@@ -177,11 +175,14 @@ def _ask(args: argparse.Namespace) -> tuple[Ask, str]:
 def _target_problem(
     targets: list[Path], args: argparse.Namespace
 ) -> tuple[str, str] | None:
-    """Refuse mismatched provider flags and outputs that would overwrite other work."""
+    """Refuse mismatched provider flags and outputs that would overwrite other work;
+    an existing file is replaced only with --force."""
     if args.record is not None and args.provider != "openai":
         return "bad_args", "--record needs --provider openai"
     if args.recordings is not None and args.provider != "fake":
         return "bad_args", "--recordings needs --provider fake"
+    if args.recordings is None and args.provider == "fake" and not args.dump_requests:
+        return "bad_args", "--recordings DIR is needed with --provider fake"
     inputs = {Path(str(i)).resolve() for i in args.inputs if Path(str(i)).is_file()}
     seen: set[Path] = set()
     for target in targets:
@@ -191,6 +192,8 @@ def _target_problem(
             return "unwritable", f"{target.name} is a folder"
         if target.resolve() in inputs | seen:
             return "unwritable", f"{target.name} is an input or another output"
+        if target.is_file() and not args.force:
+            return "unwritable", f"{target.name} already exists (use --force)"
         seen.add(target.resolve())
     return None
 
@@ -243,6 +246,9 @@ def _compile_parser(sub: argparse._SubParsersAction) -> None:  # type: ignore[ty
     for flag in ("--recordings", "--record", "--out", "--log", "--statute-cache"):
         compile_.add_argument(flag, type=Path)
     compile_.add_argument("--dump-requests", type=Path)
+    compile_.add_argument(
+        "--force", action="store_true", help="replace an existing --out or --log file"
+    )
     for flag in ("--subsection", "--id", "--title"):
         compile_.add_argument(flag)
 
@@ -253,6 +259,9 @@ def _run_compile(args: argparse.Namespace) -> int:
         return _compile(args)
     except IngestError as exc:
         return _fail(exc.code, exc.message)
+    except JobError as exc:
+        code, _, message = str(exc).partition(": ")
+        return _fail(code, message)
     except ProviderError as exc:
         return _fail("provider_error", str(exc))
     except Exception as exc:  # noqa: BLE001 - only the type, never a message
