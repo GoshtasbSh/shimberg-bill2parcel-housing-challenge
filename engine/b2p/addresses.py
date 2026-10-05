@@ -41,9 +41,9 @@ def check_url(url: str, allow_local_http: bool) -> None:
         allow_local_http and host in _LOCAL_HOSTS
     ):
         raise ValueError(
-            f"refusing {url!r}: the address is in a private, loopback, link-local or"
-            " reserved range, an IPv4 address in a non-standard spelling, or a local"
-            " name (localhost, .localhost, .internal)"
+            f"refusing {url!r}: the address is in a private, loopback, link-local,"
+            " multicast or reserved range, an IPv4 address in a non-standard"
+            " spelling, or a local name (localhost, .localhost, .internal)"
         )
     if parts.port not in (None, _HTTPS_PORT) and not allow_local_http:
         raise ValueError(f"refusing {url!r}: only port 443 is allowed")
@@ -88,7 +88,10 @@ def _inside_address(host: str) -> bool:
 
 
 def _public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    """Return True when ip is a global address outside the IPv6 forms that hide IPv4."""
+    """Return True when ip is a global, not multicast, address outside the IPv6 forms
+    that hide IPv4."""
+    if ip.is_multicast:
+        return False
     if isinstance(ip, ipaddress.IPv6Address):
         hidden = (_NAT64, _IPV4_COMPAT, _IPV4_TRANSLATED)
         if any(ip in net for net in hidden) or ip.is_site_local:
