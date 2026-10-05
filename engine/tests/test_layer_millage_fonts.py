@@ -176,9 +176,9 @@ def test_a_font_shared_by_every_page_has_its_widths_read_once(
     calls: list[object] = []
     original = pdf_text._widths
 
-    def counted(font: object, deadline: float) -> object:
+    def counted(font: object, deadline: float, *used: object) -> object:
         calls.append(font)
-        return original(font, deadline)
+        return original(font, deadline, *used)
 
     monkeypatch.setattr(pdf_text, "_widths", counted)
     path = tmp_path / "shared.pdf"

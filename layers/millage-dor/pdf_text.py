@@ -1,12 +1,12 @@
 """This helper reads a DOR taxing authority code (TACD) PDF for millage-dor.
 
-It reads each row's text, then places every millage part under the column header it
-sits below, using glyph positions from the PDF, so each part gets its authority name.
-It caps pages, content, characters, font widths, line length and time, and checks
-every line's length before any pattern runs on it. Session 03 made it.
+It reads each page's text and the glyph positions of every text run, then hands them
+to pdf_columns.py next to it, which names each millage part by its column. It caps
+pages, content, characters, form calls, fonts and their widths per font and per file,
+and time. Session 03 made it.
 """
 
-import re
+import importlib.util
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -15,8 +15,7 @@ from typing import Any
 import pypdf
 
 # Chosen reading limits, far above the real file (2026-10-04): the 2025 Alachua TACD PDF
-# has 1 page, 31,844 bytes of page content, 1,485 characters, lines up to 139.
-MAX_LINE = 300
+# has 1 page, 31,844 bytes of page content and 1,485 characters.
 MAX_PAGES = 100
 MAX_TEXT = 1_000_000
 MAX_CONTENT = 5_000_000
@@ -29,29 +28,37 @@ MAX_FORM_CALLS = 1_000
 # MAX_WIDTH_ENTRY_COUNT; this reader checks it before it expands any range.
 MAX_W_ITEMS = 20_000
 MAX_WIDTHS = 100_000
-# The column headers of the 2025 Alachua TACD PDF (opened 2026-10-04) as group, label.
-# Each group heading (County, Library, School, City, WMD) is centered over its labels
-# to 0.3 points there; the name of a part is its group and label.
-COLUMNS = [("County", label) for label in ("Operating", "Children's Trust")]
-COLUMNS += [("County", f"MSTU-{label}") for label in ("Unincorp", "Law", "Fire")]
-COLUMNS += [("Library", "Operating"), ("Library", "Debt")]
-COLUMNS += [("School", label) for label in ("Required Local", "Discretionary", "Debt")]
-COLUMNS += [("City", "Operating"), ("WMD", "Suwannee"), ("WMD", "Saint Johns")]
+# Chosen file-wide font limits, far above all 58 2025 TACD PDFs (measured 2026-10-05):
+# at most 8 font reads and 7,833 width entries in one file (Flagler). A width entry
+# is each /W or /Widths item read plus each glyph width kept, charged before expanding.
+MAX_FONTS = 1_000
+MAX_FONT_ENTRIES = 200_000
 GAP = 200  # a TJ gap this wide (1/1000 of the font size) ends a number; real: 554+
-_START = re.compile(r"\d{3,4} [\d,]+ ")  # a line that looks like a TACD row
-_LEAD = re.compile(r"(\d{4}) ([\d,]+) \S")
-_PART = re.compile(r"\d+\.\d{4}")
-_TITLE = re.compile(r"TAXING AUTHORITY CODE DESCRIPTION - (.+?) COUNTY")
-_ROLL = re.compile(r"(\d{4}) (?:FINAL|PRELIMINARY) TAX ROLL")
 _BROKEN = (pypdf.errors.PyPdfError, OSError, KeyError, TypeError, IndexError,
            AttributeError, RecursionError, ZeroDivisionError)  # fmt: skip
-Row = tuple[str, int, str, list[float], list[str]]
 Run = tuple[float, float, float]  # y, left x, right x of glyphs drawn without a gap
 Item = tuple[float, float, str]  # y, left x, text of one piece pypdf reads
 
 
-class _Late(ValueError):
-    """Reading ran past the time cap; unlike a bad font, this stops the whole file."""
+def _helper(name: str) -> Any:
+    """Load a helper file next to this one; layers are not packages, so load by path."""
+    spec = importlib.util.spec_from_file_location(
+        f"b2p_millage_{name}", Path(__file__).resolve().with_name(f"{name}.py")
+    )
+    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    return module
+
+
+_COLUMNS = _helper("pdf_columns")
+
+
+class _Stop(ValueError):
+    """A file-wide cap was passed; unlike a bad font, this stops the whole file."""
+
+
+class _Late(_Stop):
+    """Reading ran past the time cap."""
 
 
 def _late() -> _Late:
@@ -64,21 +71,47 @@ def _get(obj: Any, key: str, default: Any = None) -> Any:
     return value.get_object() if hasattr(value, "get_object") else value
 
 
-def _widths(font: Any, deadline: float) -> tuple[dict[int, float], float, int]:
-    """Return glyph widths by code, the default width and the bytes per code."""
+def usage(name: str) -> dict[str, Any]:
+    """Return the file-wide counts the caps use, all zero, and no cap error yet."""
+    return {"name": name, "chars": 0, "forms": 0, "fonts": 0, "entries": 0, "cap": None}
+
+
+def _charge(used: dict[str, Any] | None, entries: int) -> None:
+    """Add width entries to the file's count; refuse the file once past the budget."""
+    if used is not None:
+        used["entries"] += entries
+        if used["entries"] > MAX_FONT_ENTRIES:
+            many = f"more than {MAX_FONT_ENTRIES} glyph width entries"
+            raise _Stop(f"{used['name']} has fonts with {many}")
+
+
+def _widths(
+    font: Any, deadline: float, used: dict[str, Any] | None = None
+) -> tuple[dict[int, float], float, int]:
+    """Return glyph widths by code, the default width and the bytes per code.
+
+    used, when given, holds the file's width entries so far and is charged here.
+    """
     if _get(font, "/Subtype") != "/Type0":
         first, widths = int(_get(font, "/FirstChar", 0)), _get(font, "/Widths")
         if widths is None:
             raise ValueError("a font has no glyph widths")
         if len(widths) > MAX_WIDTHS:
             raise ValueError(f"a font has more than {MAX_WIDTHS} glyph widths")
-        return {first + i: float(w.get_object()) for i, w in enumerate(widths)}, 0.0, 1
+        _charge(used, 2 * len(widths))  # each item read and each width kept
+        simple: dict[int, float] = {}
+        for i, width in enumerate(widths):
+            if time.monotonic() > deadline:
+                raise _late()
+            simple[first + i] = float(width.get_object())
+        return simple, 0.0, 1
     if _get(font, "/Encoding") != "/Identity-H":
         raise ValueError("a font is not Identity-H encoded")
     desc = font["/DescendantFonts"][0].get_object()
     w = _get(desc, "/W", [])
     if len(w) > MAX_W_ITEMS:
         raise ValueError(f"a font has more than {MAX_W_ITEMS} /W items")
+    _charge(used, len(w))
     w, i, total = [x.get_object() for x in w], 0, 0
     out: dict[int, float] = {}
     while i + 1 < len(w):
@@ -93,6 +126,7 @@ def _widths(font: Any, deadline: float) -> tuple[dict[int, float], float, int]:
             total, step = total + int(nxt) - first + 1, 3
         if total > MAX_WIDTHS:
             raise ValueError(f"a font has more than {MAX_WIDTHS} glyph widths")
+        _charge(used, len(nxt) if step == 2 else int(nxt) - first + 1)
         if step == 2:
             out |= {first + j: float(v.get_object()) for j, v in enumerate(nxt)}
         else:
@@ -178,16 +212,23 @@ def _visitors(state: dict[str, Any]) -> tuple[Callable[..., None], Callable[...,
     return before, text
 
 
-def _font(ref: Any, deadline: float, cache: dict[Any, Any]) -> Any:
+def _font(
+    ref: Any, deadline: float, cache: dict[Any, Any], used: dict[str, Any] | None = None
+) -> Any:
     """Return a font's widths, read once per file when pages share a font reference.
 
-    An inline font has no stable identity, so it is read each time, not cached.
+    An inline font has no stable identity, so it is read each time, not cached. used,
+    when given, counts the file's font reads and width entries against their caps.
     """
     key = (ref.idnum, ref.generation) if hasattr(ref, "idnum") else None
     if key is None or key not in cache:
+        if used is not None:
+            used["fonts"] += 1
+            if used["fonts"] > MAX_FONTS:
+                raise _Stop(f"{used['name']} reads more than {MAX_FONTS} fonts")
         try:
-            found = _widths(ref.get_object(), deadline)
-        except _Late:
+            found = _widths(ref.get_object(), deadline, used)
+        except _Stop:
             raise
         except ValueError:
             found = None  # this font's text gets no positions
@@ -202,11 +243,13 @@ def _page(
 ) -> tuple[str, list[Run], list[Item]]:
     """Return a page's text, its glyph runs and the pieces pypdf read.
 
-    used holds the file's name, its characters and form calls so far and a cap error.
+    used holds the file's name, its counts so far (see usage) and a cap error.
     """
     fonts: dict[Any, Any] = {}
     for name, ref in (page.get("/Resources") or {}).get("/Font", {}).items():
-        if (widths := _font(ref, deadline, cache)) is not None:
+        if time.monotonic() > deadline:
+            raise _late()
+        if (widths := _font(ref, deadline, cache, used)) is not None:
             fonts[name] = widths
     state: dict[str, Any] = {"fonts": fonts, "runs": [], "items": [], "size": 0.0}
     state["deadline"], state["used"] = deadline, used
@@ -233,7 +276,7 @@ def pages_of(path: Path) -> list[tuple[str, list[Run], list[Item]]]:
                     f"{path.name} has more than {MAX_CONTENT} content bytes"
                 )
         out, cache = [], dict[Any, Any]()
-        used = {"name": path.name, "chars": 0, "forms": 0, "cap": None}
+        used = usage(path.name)
         for page in reader.pages:
             out.append(_page(page, deadline, cache, used))
     except _BROKEN as exc:
@@ -241,89 +284,6 @@ def pages_of(path: Path) -> list[tuple[str, list[Run], list[Item]]]:
     return out
 
 
-def split_row(line: str, where: str) -> tuple[str, int, str, list[float]]:
-    """Split 'code count name parts... total' in linear time; raise when odd or long."""
-    if len(line) > MAX_LINE:
-        raise ValueError(f"{where}: a TACD line is longer than {MAX_LINE} characters")
-    words = line.split(" ")
-    end = len(words)
-    while end > 3 and _PART.fullmatch(words[end - 1]):
-        end -= 1
-    name = words[2:end]
-    if not _LEAD.match(line) or len(words) - end < 2 or not name or "" in name:
-        raise ValueError(f"{where}: cannot read the TACD line {line[:80]!r}")
-    numbers = [float(w) for w in words[end:]]
-    return words[0], int(words[1].replace(",", "")), " ".join(name), numbers
-
-
-def _by_line(runs: list[Run], items: list[Item]) -> dict[float, tuple[list, list]]:
-    """Group runs and pieces by their line (y), each sorted left to right."""
-    lines: dict[float, tuple[list, list]] = {}
-    for run in runs:
-        lines.setdefault(run[0], ([], []))[0].append(run)
-    for item in items:
-        lines.setdefault(item[0], ([], []))[1].append(item)
-    return {
-        y: (sorted(r, key=lambda r: r[1]), sorted(i)) for y, (r, i) in lines.items()
-    }
-
-
-def _header(
-    lines: dict[float, tuple[list, list]], where: str
-) -> list[tuple[float, float]]:
-    """Return the left and right x of each column header label, in COLUMNS order."""
-    want = [label for _, label in COLUMNS]
-    for runs, items in lines.values():
-        if [t.replace("\u2019", "'") for _, _, t in items] != want:
-            continue
-        spans = [[r[1:] for r in runs if abs(r[1] - i[1]) < 0.5] for i in items]
-        if all(len(s) == 1 for s in spans):
-            return [s[0] for s in spans]
-    raise ValueError(f"{where}: the TACD column header changed or has no glyph widths")
-
-
-def _names(row: tuple[str, int, str, list[float]], starts: dict[str, list[list[Run]]],
-           header: list[tuple[float, float]], where: str) -> list[str]:  # fmt: skip
-    """Return the column name of each part of a row from where its glyphs sit."""
-    code, _, _, numbers = row
-    found = starts.get(code, [])
-    if len(found) != 1 or len(found[0]) != len(numbers) + 3:  # code, count, name
-        raise ValueError(f"{where}: cannot place the parts of code {code} in columns")
-    names = []
-    for _, left, right in found[0][3:-1]:
-        under = [i for i, (a, b) in enumerate(header) if left < b and a < right]
-        if len(under) != 1:
-            raise ValueError(
-                f"{where}: a part of code {code} is under {len(under)} columns"
-            )
-        names.append(" ".join(COLUMNS[under[0]]))
-    if len(set(names)) != len(names):
-        raise ValueError(f"{where}: two parts of code {code} share a column")
-    return names
-
-
-def read(path: Path) -> tuple[str | None, int | None, list[Row]]:
+def read(path: Path) -> tuple[str | None, int | None, list[Any]]:
     """Return the county named in the title, the roll year and every named row."""
-    pages = pages_of(path)
-    texts = [[ln.strip() for ln in page[0].splitlines()] for page in pages]
-    if any(len(ln) > MAX_LINE for lines in texts for ln in lines):  # before any regex
-        raise ValueError(
-            f"{path.name}: a TACD line is longer than {MAX_LINE} characters"
-        )
-    every = [ln for lines in texts for ln in lines]
-    title = next((m for ln in every if (m := _TITLE.search(ln))), None)
-    roll = next((m for ln in every if (m := _ROLL.search(ln))), None)
-    out: list[Row] = []
-    for (_, runs, items), lines in zip(pages, texts, strict=True):
-        for ln in lines:  # a digit line that is not a row would drop a code silently
-            if ln[:1].isdigit() and not _START.match(ln) and not _ROLL.fullmatch(ln):
-                raise ValueError(f"{path.name}: cannot read the TACD line {ln[:80]!r}")
-        rows = [split_row(ln, path.name) for ln in lines if _START.match(ln)]
-        lines_at = _by_line(runs, items)
-        header = _header(lines_at, path.name) if rows else []
-        starts: dict[str, list[list[Run]]] = {}  # each line's runs by its first piece
-        for line_runs, line_items in lines_at.values():
-            if line_items:
-                starts.setdefault(line_items[0][2], []).append(line_runs)
-        out += [(*r, _names(r, starts, header, path.name)) for r in rows]
-    return title and title[1], roll and int(roll[1]), out
+    return _COLUMNS.read_pages(pages_of(path), path.name)  # type: ignore[no-any-return]
