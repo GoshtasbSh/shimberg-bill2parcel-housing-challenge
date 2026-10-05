@@ -2,6 +2,7 @@
 
 It counts the matching features, pages them as GeoJSON ordered by object id, and refuses
 error bodies, short, long or repeated reads and plain http. Session 03 made it.
+features_to_table lives in b2p.arcgis_table and is imported from here as before.
 """
 
 import datetime as dt
@@ -14,9 +15,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
-import pyarrow as pa  # type: ignore[import-untyped]
-import shapely.geometry  # type: ignore[import-untyped]
-
+from b2p.arcgis_table import features_to_table as features_to_table
 from b2p.download import DeadlinePassed, TooLarge, download, safe_child
 
 MAX_PAGE_BYTES = 100_000_000  # the data rule: no single download over 100 MB
@@ -273,25 +272,3 @@ def _check_complete(
         raise ValueError(f"{url}: a feature has no integer {oid}{KEPT}")
     if len(set(ids)) != total:
         raise ValueError(f"{url}: {len(set(ids)):,} distinct {oid} of {total:,}{KEPT}")
-
-
-def features_to_table(features: list[dict[str, Any]], columns: list[str]) -> pa.Table:
-    """Return the property columns plus geometry as WKB; anything missing is NULL.
-
-    Coordinates are kept as given (query_features asks for EPSG:4326 lon/lat).
-    """
-    if "geometry" in columns:
-        raise ValueError("geometry is added by features_to_table; do not list it")
-    props = [f.get("properties") or {} for f in features]
-    data = {}
-    for name in columns:
-        try:
-            data[name] = pa.array([p.get(name) for p in props])
-        except (pa.ArrowInvalid, pa.ArrowTypeError) as exc:
-            raise ValueError(f"column {name} mixes value types: {exc}") from exc
-    geoms = [f.get("geometry") for f in features]
-    wkb = [
-        None if g is None else shapely.to_wkb(shapely.geometry.shape(g)) for g in geoms
-    ]
-    data["geometry"] = pa.array(wkb, pa.binary())
-    return pa.table(data)
