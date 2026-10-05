@@ -25,7 +25,9 @@ SAFMR_FILE, SAFMR_SHEET = "FY27_safmrs.xlsx", "SAFMRs"
 USER_AGENT = "Mozilla/5.0 (compatible; bill2parcel-b2p)"
 MAX_XLSX_BYTES = 10_000_000  # the files were 375,708 and 4,388,722 bytes on 2026-10-04
 # Chosen, about twice the real Small Area file, which unpacked to 38,891,600 bytes (the
-# county file to 2,884,282; 2026-10-05); it also bounds openpyxl's parsing time.
+# county file to 2,884,282; 2026-10-05); it also bounds openpyxl's parsing time. Worst
+# cases a review measured near this cap (2026-10-05): 300 rows of 16,384 cells (75 MB
+# unpacked) took 12.9 s and 351 MB; a 3M-entry shared string table, 13.2 s and 516 MB.
 MAX_UNZIPPED_BYTES = 80_000_000
 # Chosen caps, not HUD figures: measured 2026-10-05, the Small Area sheet holds 51,872
 # rows of 18 columns and the county sheet 4,765 rows of 14 columns.
