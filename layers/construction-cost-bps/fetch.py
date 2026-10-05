@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
-from b2p.download import download, safe_child, snapshot_of
+from b2p.download import download, safe_child, snapshot_of, source_date
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
 
@@ -83,7 +83,7 @@ def parse_bps(text: str, year: int) -> list[Row]:
     return rows
 
 
-def _read(base: str, year: int, root: Path) -> tuple[list[Row], dt.date | None]:
+def _read(base: str, year: int, root: Path) -> tuple[list[Row], dt.date]:
     """Download one annual file, parse it and delete it (and any part file) whatever
     happens."""
     name = f"co{year}a.txt"
@@ -101,6 +101,7 @@ def _read(base: str, year: int, root: Path) -> tuple[list[Row], dt.date | None]:
     finally:
         part.unlink(missing_ok=True)
     try:
+        date = source_date(got, name)
         raw = got.path.read_bytes()
     finally:
         got.path.unlink(missing_ok=True)
@@ -110,7 +111,7 @@ def _read(base: str, year: int, root: Path) -> tuple[list[Row], dt.date | None]:
         raise ValueError(
             f"{name} is not plain ASCII text; the old data is kept"
         ) from exc
-    return parse_bps(text, year), got.last_modified
+    return parse_bps(text, year), date
 
 
 def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
@@ -123,7 +124,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     for year in YEARS:
         got, modified = _read(base, year, root)
         rows += got
-        dates += [modified] if modified else []
+        dates.append(modified)
     years, fips, structure, bldgs, units, value = (
         list(c) for c in zip(*rows, strict=True)
     )
@@ -146,4 +147,4 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
         ]
     )
     pq.write_table(table, out_dir / f"{LAYER}.parquet")
-    return snapshot_of(out_dir, max(dates, default=dt.date.today()))
+    return snapshot_of(out_dir, max(dates))

@@ -19,7 +19,14 @@ from urllib.parse import urlsplit
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
-from b2p.download import DownloadError, check_zip, download, safe_child, snapshot_of
+from b2p.download import (
+    DownloadError,
+    check_zip,
+    download,
+    safe_child,
+    snapshot_of,
+    source_date,
+)
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
 
@@ -161,15 +168,17 @@ def _source(url: str) -> tuple[str, bool]:
 
 def _one_feed(
     feed: str, url: str, root: Path
-) -> tuple[list[dict[str, object]], dt.date | None]:
-    """Download one feed zip, read its stops and delete the zip whatever happens."""
+) -> tuple[list[dict[str, object]], dt.date]:
+    """Download one feed zip, read its stops and delete the zip whatever happens;
+    a zip sent without a Last-Modified date fails like any other bad feed."""
     src, local = _source(url)
     dest = safe_child(root, f"tmp/transit-gtfs-{feed}.zip")
     try:
         got = download(
             src, dest, root=root, max_bytes=MAX_ZIP_BYTES, allow_local_http=local
         )
-        return read_feed(got.path, feed), got.last_modified
+        date = source_date(got, f"feed {feed} ({urlsplit(src).path})")
+        return read_feed(got.path, feed), date
     finally:
         dest.unlink(missing_ok=True)
         dest.with_suffix(".zip.part").unlink(missing_ok=True)
@@ -201,7 +210,7 @@ def fetch_feeds(
                 print(failures[-1], file=sys.stderr)
                 continue
             rows += stops
-            dates += [modified] if modified else []
+            dates.append(modified)
         if not rows:
             raise ValueError(
                 f"county {co_no}: every GTFS feed failed; the old data is kept: "
@@ -211,7 +220,7 @@ def fetch_feeds(
         target = out_dir / f"co_no={co_no:02d}" / "part.parquet"
         target.parent.mkdir(parents=True, exist_ok=True)
         pq.write_table(pa.Table.from_pylist(rows, schema=SCHEMA), target)
-    return snapshot_of(out_dir, max(dates, default=dt.date.today()))
+    return snapshot_of(out_dir, max(dates))
 
 
 def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:

@@ -18,7 +18,14 @@ from urllib.parse import quote, urlsplit
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
-from b2p.download import DownloadError, download, safe_child, snapshot_of
+from b2p.download import (
+    Downloaded,
+    DownloadError,
+    download,
+    safe_child,
+    snapshot_of,
+    source_date,
+)
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
 
@@ -112,16 +119,27 @@ def _warn(text: str) -> None:
     print(f"millage-dor: {text}", file=sys.stderr)
 
 
-def _get(base: str, path: str, name: str, accept: str = "") -> tuple[Path, dt.date]:
-    """Download base + quoted path to tmp/<name>; return the file and its date."""
+def _get(base: str, path: str, name: str, accept: str = "") -> Downloaded:
+    """Download base + quoted path to tmp/<name>. The folder listing is read this way;
+    its Last-Modified is the time of the answer, so it is not a source date."""
     root = data_dir()
     dest = safe_child(root, f"tmp/{name}")
     dest.with_name(dest.name + ".part").unlink(missing_ok=True)  # no stale resume
     local = urlsplit(base).hostname in {"127.0.0.1", "localhost"}  # test servers only
     url = base + quote(path, safe="/'()")
-    got = download(url, dest, root=root, max_bytes=MAX_BYTES, allow_local_http=local,
-                   accept=accept)  # fmt: skip
-    return got.path, got.last_modified or dt.date.today()
+    return download(url, dest, root=root, max_bytes=MAX_BYTES, allow_local_http=local,
+                    accept=accept)  # fmt: skip
+
+
+def _dated(base: str, path: str, name: str) -> tuple[Path, dt.date]:
+    """Download a source file as _get does; return it with its server Last-Modified
+    date, or delete it and refuse when the server sent none."""
+    got = _get(base, path, name)
+    try:
+        return got.path, source_date(got, Path(path).name)
+    except ValueError:
+        got.path.unlink(missing_ok=True)
+        raise
 
 
 def _read_sheet(path: Path, title: str | None, rows: int, cols: int) -> list[Any]:
@@ -197,7 +215,7 @@ def _tacd_xlsx(path: Path) -> list[dict[str, Any]]:
 
 def _tacd_files(base: str) -> dict[int, str]:
     """Return the TACD file name of each county listed in the year's folder."""
-    path, _ = _get(base, API.format(TACD), "millage-dor-files.json", JSON)
+    path = _get(base, API.format(TACD), "millage-dor-files.json", JSON).path
     try:
         entries = json.loads(path.read_bytes())["value"]
     except (ValueError, KeyError, TypeError, RecursionError) as exc:
@@ -225,7 +243,9 @@ def _tacd(
         raise ValueError(f"no TACD file for {co_no} {COUNTY_NAME[co_no]} in {TACD}")
     if name.lower().endswith(".xls"):
         raise ValueError(f"{name}: the old .xls format is not read; convert it by hand")
-    path, date = _get(base, f"{TACD}/{name}", f"millage-dor-{co_no}{Path(name).suffix}")
+    path, date = _dated(
+        base, f"{TACD}/{name}", f"millage-dor-{co_no}{Path(name).suffix}"
+    )
     try:
         pdf = name.lower().endswith(".pdf")
         rows = _tacd_pdf(path, co_no) if pdf else _tacd_xlsx(path)
@@ -263,7 +283,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     base = base or DEFAULT_BASE
     if urlsplit(base).hostname != urlsplit(DEFAULT_BASE).hostname:
         _warn(f"B2P_MILLAGE_DOR_BASE_URL is {base}, not floridarevenue.com")
-    path, date = _get(base, COUNTY_FILE, "millage-dor-counties.xlsx")
+    path, date = _dated(base, COUNTY_FILE, "millage-dor-counties.xlsx")
     try:
         rows = _county_rows(path)
     finally:

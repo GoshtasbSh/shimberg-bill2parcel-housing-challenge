@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
-from b2p.download import data_dir, download, safe_child, snapshot_of
+from b2p.download import data_dir, download, safe_child, snapshot_of, source_date
 from b2p.manifests import Snapshot
 
 DEFAULT_BASE = "https://www2.census.gov/econ/bps/County"
@@ -98,7 +98,7 @@ def _records(rows: list[list[str]], year: int, name: str) -> list[dict[str, obje
     return out
 
 
-def _read(base: str, name: str, root: Path) -> tuple[str, dt.date | None]:
+def _read(base: str, name: str, root: Path) -> tuple[str, dt.date]:
     """Download one annual file, return its text and Last-Modified date, delete it."""
     dest = safe_child(root, f"tmp/permits-bps/{name}")
     try:
@@ -109,7 +109,8 @@ def _read(base: str, name: str, root: Path) -> tuple[str, dt.date | None]:
             max_bytes=MAX_FILE_BYTES,
             allow_local_http=base != DEFAULT_BASE,
         )
-        return got.path.read_text(encoding="ascii"), got.last_modified
+        date = source_date(got, name)
+        return got.path.read_text(encoding="ascii"), date
     except UnicodeDecodeError as exc:
         raise ValueError(f"{name} is not ASCII text; the old data is kept") from exc
     finally:
@@ -128,12 +129,12 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
             name = f"co{year}a.txt"
             text, last = _read(base, name, root)
             records += _records(_rows(text, year, name), year, name)
-            modified += [last] if last else []
+            modified.append(last)
     finally:
         _remove_empty(root / "tmp" / "permits-bps", root)
     table = pa.Table.from_pylist(records, schema=_schema())
     pq.write_table(table, out_dir / "permits-bps.parquet")
-    return snapshot_of(out_dir, max(modified, default=dt.date.today()))
+    return snapshot_of(out_dir, max(modified))
 
 
 def _schema() -> pa.Schema:

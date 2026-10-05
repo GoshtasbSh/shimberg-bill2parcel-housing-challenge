@@ -13,7 +13,14 @@ from typing import Any
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
-from b2p.download import Downloaded, check_zip, download, safe_child, snapshot_of
+from b2p.download import (
+    Downloaded,
+    check_zip,
+    download,
+    safe_child,
+    snapshot_of,
+    source_date,
+)
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
 from b2p.xlsx_rows import read_rows
@@ -185,6 +192,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     try:
         for name in (COUNTY_FILE, SAFMR_FILE):
             got.append(_get(base, name))
+        dates = [source_date(g, g.path.name) for g in got]
         rows = _counties(got[0].path)
         rows += _zips(got[1].path, {r["hud_area_code"] for r in rows})
     finally:
@@ -193,5 +201,4 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     fixed = {"fiscal_year": FISCAL_YEAR, "effective_date": EFFECTIVE}
     table = pa.Table.from_pylist([r | fixed for r in rows], schema=SCHEMA)
     pq.write_table(table, out_dir / "rents-hud.parquet")
-    dates = [g.last_modified for g in got if g.last_modified is not None]
-    return snapshot_of(out_dir, max(dates, default=dt.date.today()))
+    return snapshot_of(out_dir, max(dates))

@@ -3,7 +3,8 @@
 It refuses unsafe URLs and destinations, resumes partial files, retries, and checks
 sizes and hashes. Session 02 made it with the standard library urllib; no shell. It
 also holds what the layer fetch.py files share: ManualStepsNeeded, data_dir, check_zip
-(from zip_guard.py); transport.py opens each exchange under its deadline and byte cap.
+(from zip_guard.py) and source_date (Session 03); transport.py opens each exchange
+under its deadline and byte cap.
 """
 
 import datetime as dt
@@ -53,6 +54,16 @@ class Downloaded:
     sha256: str
     bytes: int
     last_modified: dt.date | None = None
+
+
+def source_date(got: Downloaded, name: str) -> dt.date:
+    """Return the server Last-Modified date of a download, its layer's snapshot date;
+    refuse a file sent without one, so the fetch date never stands in for it."""
+    if got.last_modified is None:
+        raise ValueError(
+            f"{name} came without a Last-Modified date; the old data is kept"
+        )
+    return got.last_modified
 
 
 def data_dir() -> Path:
