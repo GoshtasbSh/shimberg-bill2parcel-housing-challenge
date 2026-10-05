@@ -17,6 +17,7 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pypdf
 from b2p.download import download, safe_child, snapshot_of
 from b2p.manifests import Snapshot
+from b2p.pdf_forms import TooManyForms, page_bytes
 from b2p.registry import data_dir
 from pypdf.errors import PyPdfError
 
@@ -32,7 +33,7 @@ MAX_PDF_BYTES = 20_000_000  # the 2026 file was 1,195,146 bytes on 2026-10-04
 # large content stream cannot run for hours. Measured 2026-10-04: 68 pages, 2,440,089
 # decoded content bytes, 220,262 characters, read in 5.9 seconds.
 MAX_PAGES = 100
-MAX_CONTENT = 5_000_000  # decoded page content bytes, summed over the pages
+MAX_CONTENT = 5_000_000  # decoded page and form content bytes, summed over pages
 MAX_TEXT = 1_000_000  # characters read, summed over the pages, counted while reading
 MAX_SECONDS = 30.0
 # Chosen cap on form XObject calls ('Do'), counted while reading: the real 2026 file
@@ -114,9 +115,11 @@ def _capped_texts(reader: pypdf.PdfReader, name: str) -> list[str]:
     if len(reader.pages) > MAX_PAGES:
         raise _Cap(f"{name} has more than {MAX_PAGES} pages")
     content = 0
-    for page in reader.pages:
-        stream = page.get_contents()
-        content += len(stream.get_data()) if stream is not None else 0
+    for page in reader.pages:  # forms count too: pypdf parses all of one at a Do
+        try:
+            content += page_bytes(page, MAX_CONTENT - content, MAX_FORM_CALLS)
+        except TooManyForms as exc:
+            raise _Cap(f"{name} {exc}") from exc
         if content > MAX_CONTENT:
             raise _Cap(f"{name} has more than {MAX_CONTENT} content bytes")
         if time.monotonic() > deadline:
