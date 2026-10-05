@@ -16,7 +16,7 @@ from b2p.registry import fetch_function, fetch_layer, scan
 from synth import Routes, copy_real_layers, local_server
 
 SERVICE = "/arcgis/rest/services/public/NFHL/MapServer"
-ZONES, PANELS = SERVICE + "/28", SERVICE + "/3"
+ZONES, PANELS, LOMRS = SERVICE + "/28", SERVICE + "/3", SERVICE + "/1"
 COLUMNS = ["fld_zone", "zone_subty", "sfha_tf", "static_bfe", "dfirm_id", "geometry"]
 _DFIRM = re.compile(r"DFIRM_ID\s*=\s*'([^']*)'")
 
@@ -56,6 +56,14 @@ PANEL_ROWS = [
     ("12001C", dt.date(2018, 11, 2)),
     ("12003C", dt.date(2009, 1, 2)),
 ]
+# LOMRs like NFHL layer 1 (DFIRM_ID, EFF_DATE, STATUS): by default one effective 12001C
+# LOMR older than the newest panel, one superseded and one of another county, both
+# newer, so the default snapshot stays the panel date.
+LOMR_ROWS = [
+    ("12001C", dt.date(2016, 6, 16), "Effective"),
+    ("12001C", dt.date(2025, 1, 6), "Superseded"),
+    ("12003C", dt.date(2026, 8, 3), "Effective"),
+]
 
 
 def feature(oid: int, props: dict[str, Any], x: float) -> dict[str, Any]:
@@ -81,6 +89,13 @@ def panel_features() -> list[dict[str, Any]]:
     return [
         feature(500 + i, {"DFIRM_ID": d, "EFF_DATE": epoch_ms(day)}, i / 100)
         for i, (d, day) in enumerate(PANEL_ROWS)
+    ]
+
+
+def lomr_features() -> list[dict[str, Any]]:
+    return [
+        feature(700 + i, {"DFIRM_ID": d, "EFF_DATE": epoch_ms(day), "STATUS": st}, 0.3)
+        for i, (d, day, st) in enumerate(LOMR_ROWS)
     ]
 
 
@@ -156,6 +171,10 @@ def state() -> dict[str, Any]:
                 "info": info("FIRM Panels", ["DFIRM_ID", "EFF_DATE"]),
                 "features": panel_features(),
             },
+            LOMRS: {
+                "info": info("LOMRs", ["DFIRM_ID", "EFF_DATE", "STATUS"]),
+                "features": lomr_features(),
+            },
         }
     }
 
@@ -201,8 +220,9 @@ def test_fetch_asks_the_zones_layer_only_for_the_county_dfirm_id(
     server: str, state: dict[str, Any], layers: Path, tmp_path: Path
 ) -> None:
     run_fetch(layers, tmp_path, [11])
-    wheres = {q["where"] for layer, q in state["requests"] if "where" in q}
-    assert wheres == {"DFIRM_ID='12001C'"}
+    asked = state["requests"]
+    wheres = {q["where"] for layer, q in asked if "where" in q and layer != LOMRS}
+    assert wheres == {"DFIRM_ID='12001C'"}  # the zones and panels layers
 
 
 def test_fetch_asks_for_zone_pages_of_500_features(
@@ -239,6 +259,33 @@ def test_snapshot_date_is_the_latest_firm_panel_effective_date_of_the_county(
 ) -> None:
     _, snap = run_fetch(layers, tmp_path, [11])
     assert snap.date == dt.date(2021, 9, 24)
+
+
+def test_snapshot_date_is_a_later_effective_lomr_date_of_the_county(
+    server: str, state: dict[str, Any], layers: Path, tmp_path: Path
+) -> None:
+    props = {"DFIRM_ID": "12001C", "EFF_DATE": epoch_ms(dt.date(2026, 4, 20))}
+    state["layers"][LOMRS]["features"].append(
+        feature(950, props | {"STATUS": "Effective"}, 0.6)
+    )
+    _, snap = run_fetch(layers, tmp_path, [11])
+    assert snap.date == dt.date(2026, 4, 20)
+
+
+def test_snapshot_date_ignores_superseded_lomrs_and_lomrs_of_other_counties(
+    server: str, state: dict[str, Any], layers: Path, tmp_path: Path
+) -> None:
+    state["layers"][LOMRS]["ignore_where"] = True  # the server sends every county
+    _, snap = run_fetch(layers, tmp_path, [11])
+    assert snap.date == dt.date(2021, 9, 24)
+
+
+def test_fetch_asks_the_lomr_layer_for_effective_lomrs_of_the_county(
+    server: str, state: dict[str, Any], layers: Path, tmp_path: Path
+) -> None:
+    run_fetch(layers, tmp_path, [11])
+    wheres = {q.get("where", "") for layer, q in state["requests"] if layer == LOMRS}
+    assert any("12001C" in w and "STATUS='Effective'" in w for w in wheres)
 
 
 def test_snapshot_date_skips_the_fema_null_date_9999_09_09(
