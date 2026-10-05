@@ -11,12 +11,12 @@ import re
 from pathlib import Path
 from typing import Any
 
-import openpyxl  # type: ignore[import-untyped]
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p.download import Downloaded, check_zip, download, safe_child, snapshot_of
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
+from b2p.xlsx_rows import read_rows
 
 DEFAULT_BASE = "https://www.huduser.gov/portal/datasets/fmr/fmr2027"
 COUNTY_FILE, COUNTY_SHEET = "FY27_FMRs.xlsx", "FY27_FMRs"
@@ -25,6 +25,10 @@ SAFMR_FILE, SAFMR_SHEET = "FY27_safmrs.xlsx", "SAFMRs"
 USER_AGENT = "Mozilla/5.0 (compatible; bill2parcel-b2p)"
 MAX_XLSX_BYTES = 10_000_000  # the files were 375,708 and 4,388,722 bytes on 2026-10-04
 MAX_UNZIPPED_BYTES = 100_000_000  # the Small Area file unpacks to 38,891,600 bytes
+# Chosen caps, not HUD figures: measured 2026-10-05, the Small Area sheet holds 51,872
+# rows of 18 columns and the county sheet 4,765 rows of 14 columns.
+MAX_ROWS = 100_000
+MAX_COLS = 30
 HEADER_ROWS = 10  # the header must be in the first rows; a title row above is skipped
 FISCAL_YEAR = 2027
 EFFECTIVE = dt.date(2026, 10, 1)  # 91 FR 56156
@@ -66,27 +70,10 @@ def _get(base: str, name: str) -> Downloaded:
 
 
 def _cells(path: Path, sheet: str) -> list[tuple[Any, ...]]:
-    """Return every row of one sheet as value tuples; refuse an unreadable workbook."""
+    """Return the rows of one sheet within the row and column caps; refuse an
+    unreadable or oversize workbook."""
     check_zip(path, MAX_UNZIPPED_BYTES)
-    try:
-        book = openpyxl.load_workbook(path, read_only=True, data_only=True)
-        try:
-            names = list(book.sheetnames)
-            rows = (
-                list(book[sheet].iter_rows(values_only=True))
-                if sheet in names
-                else None
-            )
-        finally:
-            book.close()
-    except Exception as exc:  # openpyxl raises many types for broken XML
-        raise ValueError(
-            f"{path.name} could not be read as an Excel workbook "
-            f"({type(exc).__name__}: {exc}); the old data is kept"
-        ) from exc
-    if rows is None:
-        raise ValueError(f"{path.name} has no sheet {sheet!r} (sheets: {names})")
-    return rows
+    return read_rows(path, sheet, MAX_ROWS, MAX_COLS)
 
 
 def _name(value: Any) -> str:

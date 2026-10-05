@@ -1,0 +1,69 @@
+"""This module edits the sheet XML of a synthetic xlsx workbook for the reader tests.
+
+It can state a different sheet size, put a cell far to the right of every row or add a
+row far below the data, the shapes that make openpyxl pad rows. Session 03 made it.
+"""
+
+import io
+import re
+import zipfile
+from collections.abc import Callable
+
+_DIMENSION = re.compile(rb"<dimension [^>]*/>")
+
+
+def _edit(xlsx: bytes, change: Callable[[bytes], bytes]) -> bytes:
+    """Return the workbook with change applied to every worksheet XML part."""
+    source = zipfile.ZipFile(io.BytesIO(xlsx))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+        for item in source.infolist():
+            body = source.read(item)
+            if item.filename.startswith("xl/worksheets/sheet"):
+                body = change(body)
+            target.writestr(item, body)
+    return out.getvalue()
+
+
+def with_dimension(xlsx: bytes, ref: str | None) -> bytes:
+    """State the sheet size as ref (for example A1:XFD10), or drop it when None.
+
+    A write-only openpyxl workbook states no size, so the element is then added where
+    the sheet schema puts it: after sheetPr, or first inside the worksheet element.
+    """
+    new = b"" if ref is None else b'<dimension ref="%s"/>' % ref.encode()
+
+    def change(body: bytes) -> bytes:
+        body = _DIMENSION.sub(b"", body, count=1)
+        if b"</sheetPr>" in body:
+            return body.replace(b"</sheetPr>", b"</sheetPr>" + new, 1)
+        return re.sub(rb"(<worksheet[^>]*>)", lambda m: m[1] + new, body, count=1)
+
+    return _edit(xlsx, change)
+
+
+def with_far_cells(xlsx: bytes) -> bytes:
+    """Drop the stated size and end every row with a number in the last column, XFD."""
+
+    def change(body: bytes) -> bytes:
+        body = _DIMENSION.sub(b"", body, count=1)
+        return re.sub(
+            rb'(<row r="(\d+)"[^>]*>.*?)</row>',
+            lambda m: m[1] + b'<c r="XFD%s"><v>7</v></c></row>' % m[2],
+            body,
+            flags=re.S,
+        )
+
+    return _edit(xlsx, change)
+
+
+def with_row_below(xlsx: bytes, row_no: int, text: str = "late") -> bytes:
+    """Add one row holding text in column A at row_no, below the data."""
+    cell = b'<row r="%d"><c r="A%d" t="inlineStr"><is><t>%s</t></is></c></row>' % (
+        row_no,
+        row_no,
+        text.encode(),
+    )
+    return _edit(
+        xlsx, lambda body: body.replace(b"</sheetData>", cell + b"</sheetData>")
+    )
