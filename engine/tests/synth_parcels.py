@@ -75,7 +75,7 @@ def write_rents(data: Path) -> None:
 
 def write_limits(data: Path) -> None:
     rows = [(80, False, 50_000, 1_500), (120, False, 75_000, 2_000)]
-    rows += [(80, True, 51_000, 1_600)]  # a HERA Special row that must not be used
+    rows += [(80, True, 49_000, 1_400)]  # HERA Special, lower: only the filter skips it
     columns: dict[str, Any] = {
         "county": ["Synthetic County A"] * 3,
         "county_fips": ["12001"] * 3,
