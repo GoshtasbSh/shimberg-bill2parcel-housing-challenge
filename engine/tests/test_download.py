@@ -28,6 +28,7 @@ class Handler(BaseHTTPRequestHandler):
                 "path": self.path,
                 "range": self.headers.get("Range"),
                 "accept": self.headers.get("Accept"),
+                "agent": self.headers.get("User-Agent"),
             }
         )
         number = len(cfg["seen"])
@@ -115,6 +116,15 @@ def test_download_sends_the_accept_header_it_is_given(
     fetch(server, tmp_path)
     accepts = [seen["accept"] for seen in server["seen"]]
     assert accepts == ["application/json;odata=nometadata", None]
+
+
+def test_download_sends_the_user_agent_it_is_given(
+    server: dict[str, Any], tmp_path: Path
+) -> None:
+    fetch(server, tmp_path, user_agent="Mozilla/5.0 (compatible; syn)")
+    fetch(server, tmp_path)
+    agents = [seen["agent"] for seen in server["seen"]]
+    assert agents == ["Mozilla/5.0 (compatible; syn)", "bill2parcel-b2p"]
 
 
 def test_download_resumes_a_partial_file_with_a_range_request(

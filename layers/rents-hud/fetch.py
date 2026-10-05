@@ -1,0 +1,206 @@
+"""This script fetches HUD FY2027 Fair Market Rents for Florida counties and ZIP codes.
+
+It downloads the HUD county and Small Area workbooks, keeps the 67 Florida county rows
+and the ZIP rows of Florida HUD areas, writes rents-hud.parquet and deletes the
+workbooks. Session 03 made it; b2p data fetch rents-hud runs it.
+"""
+
+import datetime as dt
+import os
+import re
+from pathlib import Path
+from typing import Any
+
+import openpyxl  # type: ignore[import-untyped]
+import pyarrow as pa  # type: ignore[import-untyped]
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
+from b2p.download import Downloaded, check_zip, download, safe_child, snapshot_of
+from b2p.manifests import Snapshot
+from b2p.registry import data_dir
+
+DEFAULT_BASE = "https://www.huduser.gov/portal/datasets/fmr/fmr2027"
+COUNTY_FILE, COUNTY_SHEET = "FY27_FMRs.xlsx", "FY27_FMRs"
+SAFMR_FILE, SAFMR_SHEET = "FY27_safmrs.xlsx", "SAFMRs"
+# huduser.gov answers a non-browser agent with an empty HTTP 202 (a bot challenge).
+USER_AGENT = "Mozilla/5.0 (compatible; bill2parcel-b2p)"
+MAX_XLSX_BYTES = 10_000_000  # the files were 375,708 and 4,388,722 bytes on 2026-10-04
+MAX_UNZIPPED_BYTES = 100_000_000  # the Small Area file unpacks to 38,891,600 bytes
+HEADER_ROWS = 10  # the header must be in the first rows; a title row above is skipped
+FISCAL_YEAR = 2027
+EFFECTIVE = dt.date(2026, 10, 1)  # 91 FR 56156
+FL_COUNTIES = 67
+RENTS = [f"fmr_{n}" for n in range(5)]
+COUNTY_COLS = ["stusps", "hud_area_code", "hud_area_name", "fips", *RENTS]
+SAFMR_COLS = ["ZIP Code", "HUD Area Code", "HUD Fair Market Rent Area Name"]
+SAFMR_RENTS = [f"SAFMR {n}BR" for n in range(5)]
+_FL_FIPS = re.compile(r"12\d{8}")
+_ZIP = re.compile(r"\d{5}")
+SCHEMA = pa.schema(
+    [("kind", pa.string()), ("county_fips", pa.string()), ("zip", pa.string())]
+    + [("hud_area_code", pa.string()), ("hud_area_name", pa.string())]
+    + [(name, pa.int32()) for name in RENTS]
+    + [("fiscal_year", pa.int16()), ("effective_date", pa.date32())]
+)
+
+
+def _get(base: str, name: str) -> Downloaded:
+    """Download base/name to tmp/<name> in the data folder; refuse an empty answer."""
+    root = data_dir()
+    dest = safe_child(root, f"tmp/{name}")
+    dest.with_name(dest.name + ".part").unlink(missing_ok=True)  # no stale resume
+    got = download(
+        f"{base.rstrip('/')}/{name}",
+        dest,
+        root=root,
+        max_bytes=MAX_XLSX_BYTES,
+        allow_local_http=base != DEFAULT_BASE,
+        user_agent=USER_AGENT,
+    )
+    if got.bytes == 0:
+        got.path.unlink(missing_ok=True)
+        raise ValueError(
+            f"HUD sent an empty answer for {name} (huduser.gov answers a bot "
+            "challenge with HTTP 202 and no body); the old data is kept"
+        )
+    return got
+
+
+def _cells(path: Path, sheet: str) -> list[tuple[Any, ...]]:
+    """Return every row of one sheet as value tuples; refuse an unreadable workbook."""
+    check_zip(path, MAX_UNZIPPED_BYTES)
+    try:
+        book = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        try:
+            names = list(book.sheetnames)
+            rows = (
+                list(book[sheet].iter_rows(values_only=True))
+                if sheet in names
+                else None
+            )
+        finally:
+            book.close()
+    except Exception as exc:  # openpyxl raises many types for broken XML
+        raise ValueError(
+            f"{path.name} could not be read as an Excel workbook "
+            f"({type(exc).__name__}: {exc}); the old data is kept"
+        ) from exc
+    if rows is None:
+        raise ValueError(f"{path.name} has no sheet {sheet!r} (sheets: {names})")
+    return rows
+
+
+def _name(value: Any) -> str:
+    """Return a header cell with line breaks and repeated spaces made single spaces."""
+    return " ".join(str(value).split()) if value is not None else ""
+
+
+def _records(path: Path, sheet: str, wanted: list[str]) -> list[dict[str, Any]]:
+    """Return the data rows under the header row as dicts of the wanted columns."""
+    rows = _cells(path, sheet)
+    best: list[str] = wanted
+    for i, row in enumerate(rows[:HEADER_ROWS]):
+        names = [_name(v) for v in row]
+        missing = [w for w in wanted if w not in names]
+        if not missing:
+            at = {w: names.index(w) for w in wanted}
+            body = (r for r in rows[i + 1 :] if any(v not in (None, "") for v in r))
+            return [
+                {w: r[j] if j < len(r) else None for w, j in at.items()} for r in body
+            ]
+        best = min(best, missing, key=len)
+    raise ValueError(
+        f"{path.name} sheet {sheet!r}: no header row in the first {HEADER_ROWS} rows "
+        f"has the columns {best}; the old data is kept"
+    )
+
+
+def _rent(value: Any, where: str) -> int | None:
+    """Return a whole-dollar rent; a blank cell is None, never 0; else refuse."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    raise ValueError(
+        f"{where}: rent {value!r} is not a whole number of dollars; old data is kept"
+    )
+
+
+def _text(value: Any) -> str:
+    return "" if value is None else str(value).strip()
+
+
+def _zip(value: Any, where: str) -> str:
+    """Return a five-digit ZIP; a number lost its leading zeros in Excel, so pad it."""
+    text = f"{value:05d}" if isinstance(value, int) else _text(value)
+    if not _ZIP.fullmatch(text):
+        raise ValueError(f"{where}: ZIP {value!r} is not five digits; old data is kept")
+    return text
+
+
+def _counties(path: Path) -> list[dict[str, Any]]:
+    """Return the Florida county rows, checked to be the 67 counties once each."""
+    out: dict[str, dict[str, Any]] = {}
+    for rec in _records(path, COUNTY_SHEET, COUNTY_COLS):
+        if _text(rec["stusps"]) != "FL":
+            continue
+        fips = _text(rec["fips"])
+        if not _FL_FIPS.fullmatch(fips):
+            raise ValueError(f"{path.name}: Florida fips {fips!r} is not 12 + 8 digits")
+        if fips[:5] in out:
+            raise ValueError(f"{path.name}: county {fips[:5]} appears more than once")
+        rents = {r: _rent(rec[r], f"{path.name} {fips} {r}") for r in RENTS}
+        out[fips[:5]] = {"kind": "county", "county_fips": fips[:5], "zip": None}
+        out[fips[:5]] |= {"hud_area_code": _text(rec["hud_area_code"])}
+        out[fips[:5]] |= {"hud_area_name": _text(rec["hud_area_name"]), **rents}
+    if len(out) != FL_COUNTIES:
+        raise ValueError(
+            f"{path.name} has {len(out)} Florida counties, expected {FL_COUNTIES}; "
+            "the old data is kept"
+        )
+    return [out[k] for k in sorted(out)]
+
+
+def _zips(path: Path, areas: set[str]) -> list[dict[str, Any]]:
+    """Return the Small Area rows of the given HUD areas, one per area and ZIP."""
+    out: dict[tuple[str, str], dict[str, Any]] = {}
+    for rec in _records(path, SAFMR_SHEET, SAFMR_COLS + SAFMR_RENTS):
+        area = _text(rec["HUD Area Code"])
+        if area not in areas:
+            continue
+        where = f"{path.name} {area}"
+        code = _zip(rec["ZIP Code"], where)
+        if (area, code) in out:
+            raise ValueError(f"{where}: ZIP {code} appears more than once")
+        rents = {
+            r: _rent(rec[s], f"{where} {code} {s}")
+            for r, s in zip(RENTS, SAFMR_RENTS, strict=True)
+        }
+        name = _text(rec["HUD Fair Market Rent Area Name"])
+        out[area, code] = {"kind": "zip", "county_fips": None, "zip": code}
+        out[area, code] |= {"hud_area_code": area, "hud_area_name": name, **rents}
+    if not out:
+        raise ValueError(f"{path.name} has no ZIP rows for Florida HUD areas")
+    return [out[k] for k in sorted(out)]
+
+
+def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
+    """Write out_dir/rents-hud.parquet; counties is ignored (always all of Florida)."""
+    base = os.environ.get("B2P_RENTS_HUD_BASE_URL", "").strip() or DEFAULT_BASE
+    got: list[Downloaded] = []
+    try:
+        for name in (COUNTY_FILE, SAFMR_FILE):
+            got.append(_get(base, name))
+        rows = _counties(got[0].path)
+        rows += _zips(got[1].path, {r["hud_area_code"] for r in rows})
+    finally:
+        for item in got:
+            item.path.unlink(missing_ok=True)
+    fixed = {"fiscal_year": FISCAL_YEAR, "effective_date": EFFECTIVE}
+    table = pa.Table.from_pylist([r | fixed for r in rows], schema=SCHEMA)
+    pq.write_table(table, out_dir / "rents-hud.parquet")
+    dates = [g.last_modified for g in got if g.last_modified is not None]
+    return snapshot_of(out_dir, max(dates, default=dt.date.today()))

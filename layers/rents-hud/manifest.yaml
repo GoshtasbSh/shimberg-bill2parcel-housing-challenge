@@ -1,0 +1,37 @@
+# Layer manifest for HUD FY2027 Fair Market Rents for the 67 Florida counties and the ZIP codes of Florida HUD areas.
+# Session 03 made it; status stays stale until b2p data fetch rents-hud writes a snapshot.
+id: rents-hud
+name: HUD FY2027 Fair Market Rents, county and Small Area (ZIP)
+source_url: https://www.huduser.gov/portal/datasets/fmr.html
+license: "no license stated by publisher (checked https://www.huduser.gov/portal/datasets/fmr.html, https://www.huduser.gov/portal/datasets/fmr/smallarea/index.html and https://www.huduser.gov/portal/about/disclaimer.html on 2026-10-04); the disclaimer page says: \"The U.S. Department of Housing and Urban Development maintains this website to enhance public access to the department's information.\""
+fetch_command: b2p data fetch rents-hud
+join_key: "Parcel phy_zipcd plus the HUD area of the parcel's county: take the county row with county_fips = the parcel's county FIPS to get hud_area_code, then the zip row with that hud_area_code and zip = phy_zipcd (rent_source 'zip'); when the ZIP is empty or has no row in that HUD area, use the county row (rent_source 'county_fmr'). Zip rows have no county_fips because one HUD area can cover several counties and one ZIP can lie in several HUD areas."
+fields:
+- kind
+- county_fips
+- zip
+- hud_area_code
+- hud_area_name
+- fmr_0
+- fmr_1
+- fmr_2
+- fmr_3
+- fmr_4
+- fiscal_year
+- effective_date
+consumer_steps:
+- pro_forma
+refresh_cadence: yearly; HUD publishes the next fiscal year's FMRs at least 30 days before they take effect on October 1 (https://www.huduser.gov/portal/datasets/fmr.html, read 2026-10-04)
+status: stale
+coverage: none
+snapshot: null
+known_limits:
+- "Sources: county file https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_FMRs.xlsx (375,708 bytes, Last-Modified 2026-08-26) and Small Area file https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_safmrs.xlsx (4,388,722 bytes, Last-Modified 2026-08-31), both checked 2026-10-04. Both workbooks are deleted after conversion."
+- "Effective date 2026-10-01: the FY2027 notice (91 FR 56156, https://www.govinfo.gov/content/pkg/FR-2026-09-01/pdf/2026-17891.pdf, read 2026-10-04) says \"Effective Date of FY 2027 FMRs: October 1, 2026, unless HUD receives a valid request for reevaluation of specific area FMRs\". A reevaluated area could change later; this layer does not track reevaluations."
+- "huduser.gov answers a non-browser User-Agent with HTTP 202 and an empty body (an AWS WAF challenge; seen 2026-10-04), so the fetch sends 'Mozilla/5.0 (compatible; bill2parcel-b2p)' and refuses an empty answer."
+- "FMRs are whole US dollars per month for 0 to 4 bedrooms (gross rent at the 40th percentile per 24 CFR 888.113, as the HUD FMR page states, read 2026-10-04). The 90% and 110% payment standard columns of the Small Area file are not kept."
+- "Small Area FMRs are mandatory only in some Florida HUD areas; Gainesville (METRO23540M23540, Alachua) is not one of them (Session 03 source check 2026-10-04: Fort Lauderdale, Jacksonville, North Port-Bradenton-Sarasota, Palm Bay, Tampa and West Palm Beach since 2016; Miami and Orlando since 2023). HUD still publishes Small Area rows for Gainesville ZIP codes, and this layer uses them as ZIP-level rent estimates, not as the legally binding payment standard."
+- "Alachua FY2027 county FMR (fips 1200199999, METRO23540M23540) in the 2026-08-26 county file: 0BR 1,197; 1BR 1,241; 2BR 1,471; 3BR 1,806; 4BR 1,933 (read 2026-10-04)."
+- "In the FY2027 files read 2026-10-04: 67 Florida county rows in 52 Florida HUD areas; 1,552 Small Area rows for those areas covering 1,390 distinct ZIP codes, 136 of which appear in more than one Florida HUD area; the Gainesville HUD area has 35 ZIP rows. No Florida-area ZIP also appears in a non-Florida HUD area."
+- "Parcels with an empty phy_zipcd (438 of 109,378 Alachua NAL rows, Session 03 lead check 2026-10-04) get the county FMR with rent_source 'county_fmr'."
+- "A blank rent cell stays NULL, never 0; a rent that is not a whole number stops the fetch and the old data is kept."
