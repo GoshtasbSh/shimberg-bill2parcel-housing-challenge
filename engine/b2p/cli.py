@@ -18,7 +18,7 @@ from pydantic import BaseModel, ValidationError
 from b2p.assumptions import AssumptionSet, assumptions_hash, missing_core_keys
 from b2p.download import ManualStepsNeeded
 from b2p.manifests import LayerManifest, RunManifest
-from b2p.parcels import proxy_accuracy
+from b2p.parcel_accuracy import proxy_accuracy
 from b2p.registry import (
     MANUAL,
     LayerState,

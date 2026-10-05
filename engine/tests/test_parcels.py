@@ -7,7 +7,7 @@ from typing import Any
 import pyarrow as pa
 import pytest
 from b2p.cli import main
-from b2p.parcels import proxy_accuracy
+from b2p.parcel_accuracy import proxy_accuracy
 from b2p.store import build_store, connect
 from synth_parcels import (
     COUNTY_A_FMR,
