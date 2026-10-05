@@ -313,10 +313,26 @@ def test_manifest_fields_match_the_written_columns() -> None:
     assert manifest.source_url == "https://go-rts.com" + RTS
 
 
-def test_manifest_cites_the_city_open_data_license_with_its_caveat() -> None:
-    manifest = load_layer(REAL_LAYERS / "transit-gtfs" / "manifest.yaml")
-    assert 'license field "Public Domain"' in manifest.license
-    assert "CAVEAT" in manifest.license and "2026-10-04" in manifest.license
+def _license() -> str:
+    return load_layer(REAL_LAYERS / "transit-gtfs" / "manifest.yaml").license
+
+
+def test_license_quotes_the_city_open_data_license_field() -> None:
+    assert 'license field "Public Domain"' in _license()
+
+
+def test_license_names_the_older_feed_and_date_the_city_listing_covers() -> None:
+    text = _license()
+    assert "last modified 2022-03-24" in text
+    assert "GoogleTransit_UFMarch_14Detours.zip" in text
+
+
+def test_license_says_the_fall_2026_zip_carries_no_license_statement() -> None:
+    assert "RTSGTFS_Fall2026-1.zip itself carries no license statement" in _license()
+
+
+def test_license_adds_no_interpretation_beyond_the_quoted_text() -> None:
+    assert "Recommendation" not in _license()
 
 
 def test_fetch_raises_when_every_feed_of_one_county_fails(
