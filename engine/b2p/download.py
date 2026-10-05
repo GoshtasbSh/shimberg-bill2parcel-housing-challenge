@@ -27,6 +27,10 @@ from b2p.manifests import Snapshot
 
 BACKOFF_S = 1.0  # wait before the first retry; it doubles each time; tests set it to 0
 _MAX_WAIT_S = 30.0
+# Chosen default deadline for a download whose caller gives none: a floor plus the size
+# cap at the slowest rate allowed, so a server sending one byte a minute is stopped.
+DEADLINE_FLOOR_S = 300.0
+MIN_BYTES_PER_S = 100_000
 _MAX_REDIRECTS = 5
 _CHUNK = 1 << 16
 _LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
@@ -232,6 +236,11 @@ def _attempt(
     return hasher.hexdigest(), size, modified
 
 
+def default_seconds(max_bytes: int) -> float:
+    """Return the seconds a download of up to max_bytes may take with no deadline."""
+    return DEADLINE_FLOOR_S + max_bytes / MIN_BYTES_PER_S
+
+
 def download(
     url: str,
     dest: Path,
@@ -253,11 +262,14 @@ def download(
     and matched expected_sha256 when given, so a failure leaves any old dest untouched.
     accept and user_agent, when given, are sent as the Accept and User-Agent headers
     (the DOR portal listings need Accept; huduser.gov refuses a non-browser agent).
-    deadline, a time.monotonic() value, ends the download with DeadlinePassed.
+    deadline, a time.monotonic() value, ends the download with DeadlinePassed; without
+    one, the deadline is default_seconds(max_bytes) from now.
     """
     _check_url(url, allow_local_http)
     if max_bytes <= 0 or retries < 0:
         raise ValueError("max_bytes must be positive and retries not negative")
+    if deadline is None:
+        deadline = time.monotonic() + default_seconds(max_bytes)
     final = _inside(root, dest)
     part = _inside(root, final.with_suffix(final.suffix + ".part"))
     final.parent.mkdir(parents=True, exist_ok=True)
