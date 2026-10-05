@@ -1,7 +1,8 @@
 """This helper reads cells of the DOR millage workbooks for millage-dor.
 
 It reads a sheet lazily within a row and column cap, turns a cell into a millage
-number (refusing text, negative, non-finite or huge values) and reads the rows of a
+number (refusing text, negative, non-finite values and values above a chosen
+ceiling) and reads the rows of a
 TACD workbook in the 2025 Lee layout. Session 03 made it.
 """
 
@@ -16,6 +17,9 @@ import openpyxl
 from b2p.download import DownloadError, check_zip
 from openpyxl.utils.exceptions import InvalidFileException
 
+# A chosen ceiling, not a DOR figure: 1,000 mills is a tax equal to the whole taxable
+# value. The 2025 Alachua TACD totals read on 2026-10-04 run 18.9855 to 25.5196.
+MAX_MILLAGE = 1000.0
 LEE_HEADER = ["District Code", "District Name", "Millage"]  # 2025 Lee TACD workbook
 # What a broken or hostile workbook raises while openpyxl opens or reads it; SyntaxError
 # covers the XML parse errors of both xml.etree and lxml.
@@ -74,6 +78,8 @@ def number(value: object, where: str) -> float | None:
         raise ValueError(f"{where}: {value!r} is not a finite millage number")
     if out < 0:
         raise ValueError(f"{where}: {value!r} is a negative millage number")
+    if out > MAX_MILLAGE:
+        raise ValueError(f"{where}: {out:.6g} mills is above the {MAX_MILLAGE:g} cap")
     return out
 
 

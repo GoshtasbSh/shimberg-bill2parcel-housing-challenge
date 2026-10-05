@@ -2,7 +2,8 @@
 
 It reads each row's text, then places every millage part under the column header it
 sits below, using glyph positions from the PDF, so each part gets its authority name.
-It caps pages, content, characters, line length and time. Session 03 made it.
+It caps pages, content, characters, line length and time, and checks every line's
+length before any pattern runs on it. Session 03 made it.
 """
 
 import re
@@ -189,7 +190,7 @@ def split_row(line: str, where: str) -> tuple[str, int, str, list[float]]:
         end -= 1
     name = words[2:end]
     if not _LEAD.match(line) or len(words) - end < 2 or not name or "" in name:
-        raise ValueError(f"{where}: cannot read the TACD line {line!r}")
+        raise ValueError(f"{where}: cannot read the TACD line {line[:80]!r}")
     numbers = [float(w) for w in words[end:]]
     return words[0], int(words[1].replace(",", "")), " ".join(name), numbers
 
@@ -243,14 +244,19 @@ def _names(row: tuple[str, int, str, list[float]], starts: dict[str, list[list[R
 def read(path: Path) -> tuple[str | None, int | None, list[Row]]:
     """Return the county named in the title, the roll year and every named row."""
     pages = pages_of(path)
-    text = "\n".join(page[0] for page in pages)
-    title, roll = _TITLE.search(text), _ROLL.search(text)
+    texts = [[ln.strip() for ln in page[0].splitlines()] for page in pages]
+    if any(len(ln) > MAX_LINE for lines in texts for ln in lines):  # before any regex
+        raise ValueError(
+            f"{path.name}: a TACD line is longer than {MAX_LINE} characters"
+        )
+    every = [ln for lines in texts for ln in lines]
+    title = next((m for ln in every if (m := _TITLE.search(ln))), None)
+    roll = next((m for ln in every if (m := _ROLL.search(ln))), None)
     out: list[Row] = []
-    for page_text, runs, items in pages:
-        lines = [ln.strip() for ln in page_text.splitlines()]
+    for (_, runs, items), lines in zip(pages, texts, strict=True):
         for ln in lines:  # a digit line that is not a row would drop a code silently
             if ln[:1].isdigit() and not _START.match(ln) and not _ROLL.fullmatch(ln):
-                raise ValueError(f"{path.name}: cannot read the TACD line {ln!r}")
+                raise ValueError(f"{path.name}: cannot read the TACD line {ln[:80]!r}")
         rows = [split_row(ln, path.name) for ln in lines if _START.match(ln)]
         lines_at = _by_line(runs, items)
         header = _header(lines_at, path.name) if rows else []

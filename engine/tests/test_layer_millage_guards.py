@@ -1,6 +1,7 @@
 # These tests check that the millage-dor fetch refuses hostile or broken files quickly.
 # Session 03 made them after a review: long PDF lines, sparse wide workbooks, odd
-# listings, infinite numbers and the local http switch, on the layer tests' fake portal.
+# listings, infinite or absurd numbers, the title phrase repeated on one line and the
+# local http switch, on the layer tests' fake portal.
 import contextlib
 import io
 import json
@@ -22,9 +23,11 @@ from synth_millage import (
     pdf,
     tacd_lines,
     tacd_pdf,
+    tacd_xlsx,
 )
 from synth_nal import API
 from test_layer_millage import ALACHUA_PDF, STANDARD, data, portal, rows, run, use
+from test_layer_millage_columns import LEE
 
 __all__ = ["data", "portal"]  # pytest fixtures used by name below
 
@@ -58,6 +61,36 @@ def test_millage_refuses_a_tacd_line_longer_than_any_real_row_without_hanging(
     with pytest.raises(ValueError, match="longer than"):
         run(tmp_path)
     assert time.perf_counter() - started < 2.0
+
+
+def test_millage_refuses_a_tacd_line_that_repeats_the_title_phrase_without_hanging(
+    portal: dict[str, bytes], tmp_path: Path
+) -> None:
+    hostile = "TAXING AUTHORITY CODE DESCRIPTION - " * 25000  # no COUNTY: slow regex
+    use(portal, county_xlsx(), {ALACHUA_PDF: pdf([hostile])})
+    started = time.perf_counter()
+    with pytest.raises(ValueError, match="longer than"):
+        run(tmp_path)
+    assert time.perf_counter() - started < 2.0
+
+
+def test_millage_shortens_a_refused_tacd_line_in_its_error_message(
+    portal: dict[str, bytes], tmp_path: Path
+) -> None:
+    odd = "12 " + "x" * 290  # starts with a digit, is not a row, fits the line cap
+    use(portal, county_xlsx(), {ALACHUA_PDF: pdf(tacd_lines(rows=[odd]))})
+    with pytest.raises(ValueError, match="cannot read the TACD line") as caught:
+        run(tmp_path)
+    assert len(str(caught.value)) < 200
+
+
+def test_millage_refuses_a_millage_above_its_chosen_ceiling(
+    portal: dict[str, bytes], tmp_path: Path
+) -> None:
+    big = tacd_xlsx([["003", "SYN BIG", 1e300, 1e300]])  # adds up, still absurd
+    use(portal, county_xlsx(), {LEE: big})
+    with pytest.raises(ValueError, match="above"):
+        run(tmp_path, [46])
 
 
 def test_millage_still_reads_a_tacd_name_that_ends_in_a_number(
