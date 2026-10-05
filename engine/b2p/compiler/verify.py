@@ -20,7 +20,8 @@ from b2p.rules import _fits
 DOUBT_CAP = 0.5
 UNCONSUMED_FACTOR = 0.9
 _CAPPING = ("value_not_in_quote", "struck_text_possible")
-_SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")  # a lookup table name, read inside rules/
+SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")  # a lookup table or rules file name
+SHORT_QUOTE_WORDS = 4  # fewer words is weak evidence, flagged for the reviewer
 # A comma counts only as a thousands separator, so "1,5" reads as 1 and 5, never 15.
 _DIGITS = r"(\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:\.\d+)?)"
 _NUMBER = re.compile(r"\$?" + _DIGITS)
@@ -87,9 +88,14 @@ def value_in_quote(value: object, unit: str, quote: str) -> bool:
         return _date_in(day, text)
     if isinstance(value, bool) or not isinstance(value, int | float):
         return True
-    number = float(value)
-    candidates = _numbers(text, _NUMBER)
-    candidates += [float(_WORDS.index(w.lower())) for w in _WORD.findall(text)]
+    try:
+        number = float(value)
+    except OverflowError:
+        return False
+    # A ratio is never the bare number of a percent: 40 in "40 percent" is 0.4.
+    plain = _PERCENT.sub(" ", text) if unit == "ratio" else text
+    candidates = _numbers(plain, _NUMBER)
+    candidates += [float(_WORDS.index(w.lower())) for w in _WORD.findall(plain)]
     if any(_same(number, found) for found in candidates):
         return True
     if unit == "ratio":
@@ -113,7 +119,7 @@ def _type_reasons(p: Proposal) -> list[str]:
     """Check the value shape and, for a known field, the registry type and unit."""
     value, spec = p.value, REGISTRY.get(p.field)
     if value is None:  # only a principle may take its value from a lookup table
-        type_ok = p.kind == "principle" and bool(_SLUG.fullmatch(p.lookup_table or ""))
+        type_ok = p.kind == "principle" and bool(SLUG.fullmatch(p.lookup_table or ""))
     elif isinstance(value, float) and not math.isfinite(value):
         type_ok = False  # NaN or infinity would fail the rules file schema later
     elif isinstance(value, bool | int | float | str):
@@ -144,6 +150,8 @@ def verify_proposal(
         flags.append("value_not_in_quote")
     if p.field not in REGISTRY:
         flags.append("not_consumed_by_engine")
+    if 0 < len(p.evidence_quote.split()) < SHORT_QUOTE_WORDS:
+        flags.append("short_quote")
     if p.kind == "scope" or p.threshold:
         flags.append("review_first")
     if struck_text_possible:

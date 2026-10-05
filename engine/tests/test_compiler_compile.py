@@ -320,3 +320,14 @@ def test_an_unexpected_exception_is_logged_as_internal_with_its_type_only(
 
     log = run(tmp_path, broken)
     assert log.error == "internal: RuntimeError"
+
+
+def test_the_verify_time_is_counted_once_not_on_every_verify_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ticks = iter(range(1000))
+    monkeypatch.setattr(assemble.time, "monotonic", lambda: float(next(ticks)))
+    log = run(tmp_path, quoting_ask())
+    seconds = {s.step: s.seconds for s in log.steps}
+    assert seconds["attach_quotes"] > 0
+    assert seconds["score"] == seconds["flag"] == 0

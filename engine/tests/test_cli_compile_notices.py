@@ -131,3 +131,11 @@ def test_a_compile_that_resolves_statutes_names_the_default_cache_folder(
     monkeypatch.delenv("B2P_DATA_DIR", raising=False)
     main(fake(tmp_path, source=HB1389))
     assert f"statute cache: {Path('data') / 'statutes'}" in capsys.readouterr().out
+
+
+def test_a_subsection_of_only_parentheses_is_bad_args_subsection_is_empty(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["compile", str(STATUTE), "--provider", "fake", "--subsection", "(("]
+    assert main(argv + ["--dump-requests", str(tmp_path / "d")]) == 1
+    assert "ERROR bad_args: subsection is empty" in capsys.readouterr().err

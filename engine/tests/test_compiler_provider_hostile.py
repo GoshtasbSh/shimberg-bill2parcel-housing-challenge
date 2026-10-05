@@ -279,3 +279,15 @@ def test_a_recording_folder_is_not_created_when_no_call_succeeds(
     with pytest.raises(ProviderError):
         recording_provider(broken, out, produced_by="test")(chat_request)
     assert not out.exists()
+
+
+def test_an_answer_that_echoes_a_key_holding_a_quote_raises_answer_error(
+    servers: list[HTTPServer],
+    make_config: Callable[..., ProviderConfig],
+    chat_request: ChatRequest,
+) -> None:
+    key = 'test-key-with-"quote"-and-\\backslash'
+    content = json.dumps({"rules": [], "note": key})  # the key arrives escaped
+    seen = serve(servers, 200, chat_body(content))
+    with pytest.raises(AnswerError, match="echoes the credential"):
+        openai_provider(make_config(seen["base"], key=key))(chat_request)

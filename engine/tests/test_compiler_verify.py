@@ -220,3 +220,30 @@ def test_an_infinite_value_is_rejected_as_wrong_type() -> None:
 
 def test_a_comma_between_two_digits_is_not_read_as_a_thousands_separator() -> None:
     assert not value_in_quote(15, "none", "in paragraphs 1,5 and 7")
+
+
+def test_a_ratio_value_of_40_written_as_40_percent_is_not_found() -> None:
+    assert not value_in_quote(40, "ratio", "40 percent of units")
+
+
+def test_a_ratio_value_above_one_is_found_when_written_as_a_larger_percent() -> None:
+    assert value_in_quote(1.5, "ratio", "below 150 percent of the highest")
+
+
+def test_a_ratio_value_written_as_a_plain_number_is_found() -> None:
+    assert value_in_quote(0.4, "ratio", "a share of 0.4 of the units")
+
+
+def test_an_integer_too_large_for_a_float_is_not_found_instead_of_raising() -> None:
+    assert not value_in_quote(10**400, "units", "at least 600 units")
+
+
+def test_a_quote_of_fewer_than_four_words_is_flagged_short_quote() -> None:
+    verdict = verify_proposal(proposal(evidence_quote="30 years"), CLAUSES)
+    assert verdict.accepted
+    assert "short_quote" in verdict.flags
+
+
+def test_a_quote_of_four_words_or_more_is_not_flagged_short_quote() -> None:
+    verdict = verify_proposal(proposal(), CLAUSES)
+    assert "short_quote" not in verdict.flags
