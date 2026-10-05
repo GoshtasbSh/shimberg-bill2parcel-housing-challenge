@@ -1,0 +1,1008 @@
+# Lookup from DOR use codes and 2020 future land use (FLU_L2) codes to the eight zoning classes.
+# Session 03 made it for the zoning-proxy layer. Descriptions and definitions are verbatim from the
+# sources below (runs of spaces from PDF layout collapsed to one); class, confidence and reason are
+# the builder's judgment, not measured, until Session 06 measures proxy accuracy.
+# Rule: a use code with decides use_code sets the class; one with decides flu takes the class of the
+# FLU polygon holding the parcel point (lowest objectid first, FLU rows without a class skipped,
+# classes in exclude skipped); with no usable polygon the use code class is the fallback.
+sources:
+  use_codes:
+    document: Florida Department of Revenue, 2026 NAL/SDF/NAP Users Guide, Field 8 DOR_UC
+    url: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/User%20Guides/2026%20Users%20guide%20and%20quick%20reference/2026_NAL_SDF_NAP_Users_Guide.pdf
+    pages: 5-7 (printed page numbers)
+    opened: '2026-10-04'
+  flu_l2:
+    document: FGDL metadata, Florida Level 2 Future Land Use 2020 - April 2022, attribute FLU_L2
+    url: https://fgdl.org/zips/metadata/xml/flu_l2_2020_apr22.xml
+    opened: '2026-10-04'
+classes:
+- single_family
+- two_family
+- multifamily
+- mixed
+- commercial
+- industrial
+- agricultural
+- other
+use_codes:
+  '000':
+    description: Vacant Residential – with/without extra features
+    heading: Residential
+    page: 5
+    decides: flu
+    class: single_family
+    confidence: 0.4
+    reason: Vacant residential land; the use code says nothing about the density zoned, so FLU decides;
+      most vacant residential lots sit in single family zones, the fallback.
+  '001':
+    description: Single Family
+    heading: Residential
+    page: 5
+    decides: use_code
+    class: single_family
+    confidence: 0.8
+    reason: A built single family house usually stands in a single family zone; Rule 12D-8.008(2)(a) warns
+      the use is not always the zoned use.
+  '002':
+    description: Mobile Homes
+    heading: Residential
+    page: 5
+    decides: flu
+    class: single_family
+    confidence: 0.3
+    reason: Mobile homes stand in single family, mobile home and agricultural zones alike, so FLU decides.
+  '003':
+    description: Multi-family - 10 units or more
+    heading: Commercial
+    page: 5
+    decides: use_code
+    class: multifamily
+    confidence: 0.8
+    reason: A built multi-family building of 10 or more units implies a multifamily zone.
+  '004':
+    description: Condominiums
+    heading: Residential
+    page: 5
+    decides: use_code
+    class: multifamily
+    confidence: 0.6
+    reason: Condominium is an ownership form; most condominium parcels are units in attached buildings,
+      so multifamily, with lower confidence.
+  '005':
+    description: Cooperatives
+    heading: Residential
+    page: 5
+    decides: use_code
+    class: multifamily
+    confidence: 0.6
+    reason: Cooperative is an ownership form of attached units, so multifamily, with lower confidence.
+  '006':
+    description: Retirement Homes not eligible for exemption
+    heading: Residential
+    page: 5
+    decides: flu
+    class: multifamily
+    confidence: 0.4
+    reason: Retirement homes stand in residential, commercial or institutional zones, so FLU decides.
+  '007':
+    description: Miscellaneous Residential (migrant camps, boarding homes, etc.)
+    heading: Residential
+    page: 5
+    decides: flu
+    class: other
+    confidence: 0.3
+    reason: Migrant camps and boarding homes have no single matching zone, so FLU decides.
+  008:
+    description: Multi-family - fewer than 10 units
+    heading: Residential
+    page: 5
+    decides: use_code
+    class: multifamily
+    confidence: 0.5
+    reason: 2 to 9 units; the guide has no separate duplex code, so duplexes fall here and two_family
+      cannot be told apart; multifamily with lower confidence.
+  009:
+    description: Residential Common Elements/Areas
+    heading: Residential
+    page: 5
+    decides: flu
+    class: other
+    confidence: 0.3
+    reason: Common areas take the zoning of the development around them, so FLU decides.
+  '010':
+    description: Vacant Commercial - with/without extra features
+    heading: Commercial
+    page: 5
+    decides: flu
+    class: commercial
+    confidence: 0.5
+    reason: Vacant commercial land; FLU decides, commercial is the fallback.
+  '011':
+    description: Stores, one story
+    heading: Commercial
+    page: 5
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '012':
+    description: Mixed use - store and office or store and residential combination
+    heading: Commercial
+    page: 5
+    decides: use_code
+    class: mixed
+    confidence: 0.7
+    reason: Store and office or store and residential combination is a mixed use.
+  '013':
+    description: Department Stores
+    heading: Commercial
+    page: 5
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '014':
+    description: Supermarkets
+    heading: Commercial
+    page: 5
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '015':
+    description: Regional Shopping Centers
+    heading: Commercial
+    page: 5
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '016':
+    description: Community Shopping Centers
+    heading: Commercial
+    page: 5
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '017':
+    description: Office buildings, non-professional service buildings, one story
+    heading: Commercial
+    page: 5
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  018:
+    description: Office buildings, non-professional service buildings, multi-story
+    heading: Commercial
+    page: 5
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  019:
+    description: Professional service buildings
+    heading: Commercial
+    page: 5
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '020':
+    description: Airports (private or commercial), bus terminals, marine terminals, piers, marinas
+    heading: Commercial
+    page: 6
+    decides: flu
+    class: commercial
+    confidence: 0.4
+    reason: Airports, terminals and marinas sit in commercial, industrial or public zones, so FLU decides.
+  '021':
+    description: Restaurants, cafeterias
+    heading: Commercial
+    page: 6
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '022':
+    description: Drive-in Restaurants
+    heading: Commercial
+    page: 6
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '023':
+    description: Financial institutions (banks, saving and loan companies, mortgage companies, credit
+      services)
+    heading: Commercial
+    page: 6
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '024':
+    description: Insurance company offices
+    heading: Commercial
+    page: 6
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '025':
+    description: Repair service shops (excluding automotive), radio and T.V. repair, refrigeration service,
+      electric repair, laundries, Laundromats
+    heading: Commercial
+    page: 6
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '026':
+    description: Service stations
+    heading: Commercial
+    page: 6
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '027':
+    description: Auto sales, auto repair and storage, auto service shops, body and fender shops, commercial
+      garages, farm and machinery sales and services, auto rental, marine equipment, trailers and related
+      equipment, mobile home sales, motorcycles, construction vehicle sales
+    heading: Commercial
+    page: 6
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  028:
+    description: Parking lots (commercial or patron), mobile home parks
+    heading: Commercial
+    page: 6
+    decides: flu
+    class: commercial
+    confidence: 0.3
+    reason: The code joins parking lots and mobile home parks, which are zoned very differently, so FLU
+      decides.
+  029:
+    description: Wholesale outlets, produce houses, manufacturing outlets
+    heading: Commercial
+    page: 6
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '030':
+    description: Florists, greenhouses
+    heading: Commercial
+    page: 6
+    decides: use_code
+    class: commercial
+    confidence: 0.6
+    reason: Florists are commercial; greenhouses may sit on agricultural land, so lower confidence.
+  '031':
+    description: Drive-in theaters, open stadiums
+    heading: Commercial
+    page: 6
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '032':
+    description: Enclosed theaters, enclosed auditoriums
+    heading: Commercial
+    page: 6
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '033':
+    description: Nightclubs, cocktail lounges, bars
+    heading: Commercial
+    page: 6
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '034':
+    description: Bowling alleys, skating rinks, pool halls, enclosed arenas
+    heading: Commercial
+    page: 6
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '035':
+    description: Tourist attractions, permanent exhibits, other entertainment facilities, fairgrounds
+      (privately owned)
+    heading: Commercial
+    page: 6
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '036':
+    description: Camps
+    heading: Commercial
+    page: 6
+    decides: flu
+    class: other
+    confidence: 0.3
+    reason: Camps usually sit on rural or agricultural land, so FLU decides.
+  '037':
+    description: Race tracks (horse, auto, or dog)
+    heading: Commercial
+    page: 6
+    decides: use_code
+    class: commercial
+    confidence: 0.5
+    reason: Race tracks are commercial uses but are often zoned by special district, so lower confidence.
+  038:
+    description: Golf courses, driving ranges
+    heading: Commercial
+    page: 6
+    decides: flu
+    class: other
+    confidence: 0.3
+    reason: Golf courses sit in residential developments, recreation or agricultural zones, so FLU decides.
+  039:
+    description: Hotels, motels
+    heading: Commercial
+    page: 6
+    decides: use_code
+    class: commercial
+    confidence: 0.7
+    reason: A built commercial use usually stands in a commercial zone.
+  '040':
+    description: Vacant Industrial -with/without extra features
+    heading: Industrial
+    page: 6
+    decides: flu
+    class: industrial
+    confidence: 0.5
+    reason: Vacant industrial land; FLU decides, industrial is the fallback.
+  '041':
+    description: Light manufacturing, small equipment manufacturing plants, small machine shops, instrument
+      manufacturing, printing plants
+    heading: Industrial
+    page: 6
+    decides: use_code
+    class: industrial
+    confidence: 0.7
+    reason: A built industrial use usually stands in an industrial zone.
+  '042':
+    description: Heavy industrial, heavy equipment manufacturing, large machine shops, foundries, steel
+      fabricating plants, auto or aircraft plants
+    heading: Industrial
+    page: 6
+    decides: use_code
+    class: industrial
+    confidence: 0.7
+    reason: A built industrial use usually stands in an industrial zone.
+  '043':
+    description: Lumber yards, sawmills, planing mills
+    heading: Industrial
+    page: 6
+    decides: use_code
+    class: industrial
+    confidence: 0.7
+    reason: A built industrial use usually stands in an industrial zone.
+  '044':
+    description: Packing plants, fruit and vegetable packing plants, meat packing plants
+    heading: Industrial
+    page: 6
+    decides: use_code
+    class: industrial
+    confidence: 0.7
+    reason: A built industrial use usually stands in an industrial zone.
+  '045':
+    description: Canneries, fruit and vegetable, bottlers and brewers, distilleries, wineries
+    heading: Industrial
+    page: 6
+    decides: use_code
+    class: industrial
+    confidence: 0.7
+    reason: A built industrial use usually stands in an industrial zone.
+  '046':
+    description: Other food processing, candy factories, bakeries, potato chip factories
+    heading: Industrial
+    page: 6
+    decides: use_code
+    class: industrial
+    confidence: 0.7
+    reason: A built industrial use usually stands in an industrial zone.
+  '047':
+    description: Mineral processing, phosphate processing, cement plants, refineries, clay plants, rock
+      and gravel plants
+    heading: Industrial
+    page: 6
+    decides: use_code
+    class: industrial
+    confidence: 0.7
+    reason: A built industrial use usually stands in an industrial zone.
+  048:
+    description: Warehousing, distribution terminals, trucking terminals, van and storage warehousing
+    heading: Industrial
+    page: 6
+    decides: use_code
+    class: industrial
+    confidence: 0.7
+    reason: A built industrial use usually stands in an industrial zone.
+  049:
+    description: Open storage, new and used building supplies, junk yards, auto wrecking, fuel storage,
+      equipment and material storage
+    heading: Industrial
+    page: 6
+    decides: use_code
+    class: industrial
+    confidence: 0.7
+    reason: A built industrial use usually stands in an industrial zone.
+  '050':
+    description: Improved agricultural
+    heading: Agricultural
+    page: 6
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  '051':
+    description: Cropland soil capability Class I
+    heading: Agricultural
+    page: 6
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  '052':
+    description: Cropland soil capability Class II
+    heading: Agricultural
+    page: 6
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  '053':
+    description: Cropland soil capability Class III
+    heading: Agricultural
+    page: 6
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  '054':
+    description: Timberland - site index 90 and above
+    heading: Agricultural
+    page: 6
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  '055':
+    description: Timberland - site index 80 to 89
+    heading: Agricultural
+    page: 6
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  '056':
+    description: Timberland - site index 70 to 79
+    heading: Agricultural
+    page: 6
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  '057':
+    description: Timberland - site index 60 to 69
+    heading: Agricultural
+    page: 6
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  058:
+    description: Timberland - site index 50 to 59
+    heading: Agricultural
+    page: 6
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  059:
+    description: Timberland not classified by site index to Pines
+    heading: Agricultural
+    page: 6
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  '060':
+    description: Grazing land soil capability Class I
+    heading: Agricultural
+    page: 6
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  '061':
+    description: Grazing land soil capability Class II
+    heading: Agricultural
+    page: 6
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  '062':
+    description: Grazing land soil capability Class III
+    heading: Agricultural
+    page: 6
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  '063':
+    description: Grazing land soil capability Class IV
+    heading: Agricultural
+    page: 6
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  '064':
+    description: Grazing land soil capability Class V
+    heading: Agricultural
+    page: 7
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  '065':
+    description: Grazing land soil capability Class VI
+    heading: Agricultural
+    page: 7
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  '066':
+    description: Orchard Groves, citrus, etc.
+    heading: Agricultural
+    page: 7
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  '067':
+    description: Poultry, bees, tropical fish, rabbits, etc.
+    heading: Agricultural
+    page: 7
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  068:
+    description: Dairies, feed lots
+    heading: Agricultural
+    page: 7
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  069:
+    description: Ornamentals, miscellaneous agricultural
+    heading: Agricultural
+    page: 7
+    decides: use_code
+    class: agricultural
+    confidence: 0.6
+    reason: Land in agricultural use; zoning usually lags the plan, so the agricultural use stands for
+      the zone, with lower confidence because some of it is zoned for development.
+  '070':
+    description: Vacant Institutional, with or without extra features
+    heading: Institutional
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.4
+    reason: Vacant institutional land; FLU decides.
+  '071':
+    description: Churches
+    heading: Institutional
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.3
+    reason: Churches, private schools, homes for the aged and clubs often stand in residential zones,
+      so FLU decides.
+  '072':
+    description: Private schools and colleges
+    heading: Institutional
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.3
+    reason: Churches, private schools, homes for the aged and clubs often stand in residential zones,
+      so FLU decides.
+  '073':
+    description: Privately owned hospitals
+    heading: Institutional
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.3
+    reason: Churches, private schools, homes for the aged and clubs often stand in residential zones,
+      so FLU decides.
+  '074':
+    description: Homes for the aged
+    heading: Institutional
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.3
+    reason: Churches, private schools, homes for the aged and clubs often stand in residential zones,
+      so FLU decides.
+  '075':
+    description: Orphanages, other non-profit or charitable services
+    heading: Institutional
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.3
+    reason: Churches, private schools, homes for the aged and clubs often stand in residential zones,
+      so FLU decides.
+  '076':
+    description: Mortuaries, cemeteries, crematoriums
+    heading: Institutional
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.3
+    reason: Churches, private schools, homes for the aged and clubs often stand in residential zones,
+      so FLU decides.
+  '077':
+    description: Clubs, lodges, union halls
+    heading: Institutional
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.3
+    reason: Churches, private schools, homes for the aged and clubs often stand in residential zones,
+      so FLU decides.
+  078:
+    description: Sanitariums, convalescent and rest homes
+    heading: Institutional
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.3
+    reason: Churches, private schools, homes for the aged and clubs often stand in residential zones,
+      so FLU decides.
+  079:
+    description: Cultural organizations, facilities
+    heading: Institutional
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.3
+    reason: Churches, private schools, homes for the aged and clubs often stand in residential zones,
+      so FLU decides.
+  080:
+    description: Vacant Governmental - with/without extra features for municipal, counties, state, federal
+      properties and water management district (including DOT/State of Florida retention and/or detention
+      areas)
+    heading: Governmental
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.4
+    reason: Vacant government land; FLU decides.
+  081:
+    description: Military
+    heading: Governmental
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.5
+    reason: Government land is often zoned public or institutional (other), but schools and offices also
+      stand in residential and commercial zones, so FLU decides.
+  082:
+    description: Forest, parks, recreational areas
+    heading: Governmental
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.5
+    reason: Government land is often zoned public or institutional (other), but schools and offices also
+      stand in residential and commercial zones, so FLU decides.
+  083:
+    description: Public county schools - including all property of Board of Public Instruction
+    heading: Governmental
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.5
+    reason: Government land is often zoned public or institutional (other), but schools and offices also
+      stand in residential and commercial zones, so FLU decides.
+  084:
+    description: Colleges (non-private)
+    heading: Governmental
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.5
+    reason: Government land is often zoned public or institutional (other), but schools and offices also
+      stand in residential and commercial zones, so FLU decides.
+  085:
+    description: Hospitals (non-private)
+    heading: Governmental
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.5
+    reason: Government land is often zoned public or institutional (other), but schools and offices also
+      stand in residential and commercial zones, so FLU decides.
+  086:
+    description: Counties (other than public schools, colleges, hospitals) including non-municipal government
+    heading: Governmental
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.5
+    reason: Government land is often zoned public or institutional (other), but schools and offices also
+      stand in residential and commercial zones, so FLU decides.
+  087:
+    description: State, other than military, forests, parks, recreational areas, colleges, hospitals
+    heading: Governmental
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.5
+    reason: Government land is often zoned public or institutional (other), but schools and offices also
+      stand in residential and commercial zones, so FLU decides.
+  088:
+    description: Federal, other than military, forests, parks, recreational areas, hospitals, colleges
+    heading: Governmental
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.5
+    reason: Government land is often zoned public or institutional (other), but schools and offices also
+      stand in residential and commercial zones, so FLU decides.
+  089:
+    description: Municipal, other than parks, recreational areas, colleges, hospitals
+    heading: Governmental
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.5
+    reason: Government land is often zoned public or institutional (other), but schools and offices also
+      stand in residential and commercial zones, so FLU decides.
+  090:
+    description: Leasehold interests (government-owned property leased by a non-governmental lessee)
+    heading: Miscellaneous
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.3
+    reason: A leasehold says nothing about the zone, so FLU decides.
+  091:
+    description: Utility, gas and electricity, telephone and telegraph, locally assessed railroads, water
+      and sewer service, pipelines, canals, radio/television communication
+    heading: Miscellaneous
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.4
+    reason: Utilities stand in many zones, so FLU decides.
+  092:
+    description: Mining lands, petroleum lands, or gas lands
+    heading: Miscellaneous
+    page: 7
+    decides: flu
+    class: industrial
+    confidence: 0.3
+    reason: Mining lands are often zoned agricultural with a special permit, so FLU decides.
+  093:
+    description: Subsurface rights
+    heading: Miscellaneous
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.2
+    reason: Subsurface rights say nothing about the surface zone, so FLU decides.
+  094:
+    description: Right-of-way, streets, roads, irrigation channel, ditch, etc.
+    heading: Miscellaneous
+    page: 7
+    decides: use_code
+    class: other
+    confidence: 0.6
+    reason: Rights-of-way and ditches are not building sites.
+  095:
+    description: Rivers and lakes, submerged lands
+    heading: Miscellaneous
+    page: 7
+    decides: use_code
+    class: other
+    confidence: 0.8
+    reason: Rivers, lakes and submerged lands are not building sites.
+  096:
+    description: Sewage disposal, solid waste, borrow pits, drainage reservoirs, waste land, marsh, sand
+      dunes, swamps
+    heading: Miscellaneous
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.4
+    reason: Waste land, marsh and borrow pits stand in many zones, so FLU decides.
+  097:
+    description: Outdoor recreational or parkland, or high-water recharge subject to classified use assessment
+    heading: Miscellaneous
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.3
+    reason: Classified use recreation or recharge land; FLU decides.
+  098:
+    description: Centrally assessed
+    heading: Centrally Assessed
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.3
+    reason: Centrally assessed property (railroads and the like) says nothing about the zone, so FLU decides.
+  099:
+    description: Acreage not zoned agricultural - with/without extra features
+    heading: Non-Agricultural Acreage
+    page: 7
+    decides: flu
+    class: other
+    confidence: 0.3
+    reason: The guide says this acreage is not zoned agricultural, so FLU decides but never the agricultural
+      class.
+    exclude:
+    - agricultural
+flu_l2:
+  AG:
+    definition: Agricultural or rural lands.
+    class: agricultural
+    confidence: 0.7
+    reason: Agricultural or rural lands are usually zoned agricultural.
+  COM:
+    definition: Commercial, business.
+    class: commercial
+    confidence: 0.6
+    reason: Commercial plan category; zones under it are mostly commercial.
+  CONS:
+    definition: Conservation, environmentally sensitive areas, preservation.
+    class: other
+    confidence: 0.6
+    reason: Conservation land is not a building zone.
+  FED:
+    definition: Federal government, military.
+    class: other
+    confidence: 0.6
+    reason: Federal and military land is public (other).
+    note: The FLU_L2_2020 service stores FED; the metadata XML lists the same definition under FEDERAL.
+  IND:
+    definition: Industrial, extractive, airports, freight terminals.
+    class: industrial
+    confidence: 0.7
+    reason: Industrial plan category; zones under it are mostly industrial.
+  INS:
+    definition: Institutional, government, education, public facilities.
+    class: other
+    confidence: 0.6
+    reason: Institutional and public facility land is zoned public or institutional (other).
+  MUD:
+    definition: Mixed use downtown centers, urban core centers, central business districts, etc.
+    class: mixed
+    confidence: 0.6
+    reason: Downtown mixed use plan category.
+  MUG:
+    definition: Mixed use general categories such as commercial, office, residential, recreation, etc.
+    class: mixed
+    confidence: 0.5
+    reason: General mixed use plan category; single use zones also fall under it.
+  MUN:
+    definition: Mixed use neighborhood centers, town centers, activity centers, etc.
+    class: mixed
+    confidence: 0.5
+    reason: Neighborhood and town center mixed use plan category; single use zones also fall under it.
+  MUR:
+    definition: Mixed use rural villages, rural town centers, etc.
+    class: mixed
+    confidence: 0.4
+    reason: Rural village mixed use; much of it is zoned agricultural or single family.
+  MUS:
+    definition: Mixed use designated for specific developments or purposes.
+    class: mixed
+    confidence: 0.4
+    reason: Mixed use for specific developments; the zones under it vary.
+  NL:
+    definition: Native American lands.
+    class: other
+    confidence: 0.5
+    reason: Native American lands are outside local zoning.
+  OFP:
+    definition: Office, professional.
+    class: commercial
+    confidence: 0.5
+    reason: Office and professional plan category; office zones are counted as commercial.
+  PD:
+    definition: Planned development.
+    class: other
+    confidence: 0.3
+    reason: Planned development says nothing about the use mix, so other with low confidence.
+  REC:
+    definition: Recreation, parks, open space.
+    class: other
+    confidence: 0.6
+    reason: Recreation and open space is not a building zone.
+  RH:
+    definition: High density residential (maximum allowable residential density is greater than 12 du/ac).
+    class: multifamily
+    confidence: 0.6
+    reason: More than 12 du/ac allows apartments.
+  RL:
+    definition: Low density residential (maximum allowable residential density is greater than 2 du/ac
+      and less than or equal to 5 du/ac).
+    class: single_family
+    confidence: 0.6
+    reason: More than 2 and up to 5 du/ac is typical of single family zones.
+  RM:
+    definition: Medium density residential (maximum allowable residential density is greater than 5 du/ac
+      and less than or equal to 12 du/ac).
+    class: multifamily
+    confidence: 0.4
+    reason: More than 5 and up to 12 du/ac covers small lot houses, duplexes, townhouses and small apartments;
+      multifamily with low confidence.
+  RR:
+    definition: Rural residential (maximum allowable residential density is less than or equal to 0.5
+      du/ac).
+    class: single_family
+    confidence: 0.4
+    reason: Up to 0.5 du/ac; rural residential land is often zoned agricultural, so low confidence.
+  RVL:
+    definition: Very low density residential (maximum allowable residential density is greater than 0.5
+      du/ac and less than or equal to 2 du/ac).
+    class: single_family
+    confidence: 0.6
+    reason: More than 0.5 and up to 2 du/ac is typical of large lot single family zones.
+  TR:
+    definition: Transportation, utilities.
+    class: other
+    confidence: 0.6
+    reason: Transportation and utility land is not a building zone.
+  UNK:
+    definition: Unknown.
+    class: null
+    confidence: null
+    reason: 'Unknown plan category: no class; the rule skips it.'
+  WAT:
+    definition: Water.
+    class: other
+    confidence: 0.8
+    reason: Water is not a building zone.
