@@ -1,5 +1,5 @@
 # These tests check that the layer index and status list carry the seventeen layers
-# honestly: names and steps match each manifest, and unfetched layers say stale.
+# honestly: names and steps match each manifest, and never fetched layers say stale.
 # Session 03 made them; they read the committed layers folder and touch no network.
 from pathlib import Path
 
@@ -7,7 +7,7 @@ import pytest
 from b2p.cli import main
 from b2p.manifests import load_layer
 from b2p.registry import read_index, scan
-from synth import REAL_LAYERS
+from synth import REAL_LAYERS, copy_real_layers
 
 NEW = [
     "rents-hud",
@@ -48,9 +48,12 @@ def test_index_names_and_steps_match_each_manifest() -> None:
         assert entry.consumer_steps == manifest.consumer_steps, entry.id
 
 
-def test_insurance_stays_proposed_and_new_layers_are_stale_until_fetched() -> None:
-    states = {s.id: s for s in scan()}
-    assert states["property-insurance"].status == "proposed"
+def test_insurance_stays_proposed() -> None:
+    assert {s.id: s.status for s in scan()}["property-insurance"] == "proposed"
+
+
+def test_new_layers_are_stale_in_a_layers_folder_never_fetched(tmp_path: Path) -> None:
+    states = {s.id: s for s in scan(copy_real_layers(tmp_path / "layers"))}
     for layer_id in NEW:
         manifest = states[layer_id].manifest
         assert manifest is not None

@@ -9,7 +9,7 @@ import pyarrow.parquet as pq
 import pytest
 from b2p.download import DownloadError
 from b2p.manifests import load_layer
-from b2p.registry import fetch_function, fetch_layer, scan
+from b2p.registry import fetch_function, fetch_layer
 from synth import REAL_LAYERS, copy_real_layers, local_server
 from synth_bebr import households_xlsx, projections_xlsx
 from synth_xlsx import with_dimension, with_row_below
@@ -235,11 +235,8 @@ def test_a_failed_fetch_keeps_the_old_data_and_manifest(
     assert pq.read_metadata(data / LAYER / OUT).num_rows == 67
 
 
-def test_manifest_is_stale_before_the_first_fetch_and_states_the_formula() -> None:
+def test_manifest_states_the_ceiling_formula_and_its_step() -> None:
     manifest = load_layer(REAL_LAYERS / LAYER / "manifest.yaml")
-    assert manifest.status in ("stale", "connected")
     assert "take_up" in manifest.consumer_steps
     assert "ceiling_units_per_year" in manifest.fields
     assert any("(medium_2030 - est_2025) / 5" in k for k in manifest.known_limits)
-    states = {s.id: s.status for s in scan(REAL_LAYERS)}
-    assert LAYER in states
