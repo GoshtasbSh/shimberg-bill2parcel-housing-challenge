@@ -6,6 +6,7 @@ trailers and body) counts against the cap. Session 03 made it from download.py.
 """
 
 import functools
+import ipaddress
 import socket
 import ssl
 import threading
@@ -37,7 +38,11 @@ class DeadlinePassed(DownloadError):
 
 
 def check_url(url: str, allow_local_http: bool) -> None:
-    """Allow https, and http to 127.0.0.1 or localhost only with allow_local_http."""
+    """Allow https, and http to 127.0.0.1 or localhost only with allow_local_http.
+
+    An https address written as a non-public IP is refused too (a redirect from an
+    official host to a metadata or internal address), except 127.0.0.1 in tests.
+    """
     parts = urlsplit(url)
     scheme, host = parts.scheme.lower(), (parts.hostname or "").lower()
     plain_ok = scheme == "http" and allow_local_http and host in _LOCAL_HOSTS
@@ -46,6 +51,25 @@ def check_url(url: str, allow_local_http: bool) -> None:
             f"refusing {url!r}: only https, or http to 127.0.0.1 or localhost in tests,"
             " with no user name in the address"
         )
+    if _inside_address(host) and not (allow_local_http and host in _LOCAL_HOSTS):
+        raise ValueError(
+            f"refusing {url!r}: the address is in a private, loopback, link-local or"
+            " reserved range"
+        )
+
+
+def _inside_address(host: str) -> bool:
+    """Return True when host is an IP literal that is not a public address.
+
+    Host names are not resolved, so a name that points inside is not caught here.
+    """
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return not ip.is_global
 
 
 def wire_budget(max_bytes: int) -> int:
@@ -97,7 +121,11 @@ class Guard:
 
 
 def _shut(sock: socket.socket) -> None:
-    """Shut the plain socket under any TLS layer, so a blocked read returns at once."""
+    """Shut a socket at the OS level, so a blocked read returns at once.
+
+    socket.socket.shutdown is called directly, so on a TLS socket the TLS layer is not
+    torn down from this thread; the blocked read simply sees the connection end.
+    """
     try:
         socket.socket.shutdown(sock, socket.SHUT_RDWR)
     except OSError:
@@ -147,6 +175,18 @@ def _maker(base: type[HTTPConnection], guard: Guard) -> Any:
         conn = base(host, **kwargs)
         create = conn._create_connection  # type: ignore[attr-defined]
         conn._create_connection = lambda *a, **k: guard.attach(create(*a, **k))  # type: ignore[attr-defined]
+        connect = conn.connect
+
+        def connect_then_attach() -> None:
+            # HTTPSConnection.connect wraps the plain socket in TLS, which detaches it
+            # (its fileno becomes -1), so the watchdog must also hold the TLS socket.
+            # The TLS handshake itself runs under the socket timeout, which _exchange
+            # never sets past the deadline.
+            connect()
+            if conn.sock is not None:
+                guard.attach(conn.sock)
+
+        conn.connect = connect_then_attach  # type: ignore[method-assign]
         conn.response_class = functools.partial(_Response, guard=guard)  # type: ignore[assignment]
         return conn
 
@@ -162,9 +202,17 @@ class _HttpHandler(urllib.request.HTTPHandler):
         return self.do_open(_maker(HTTPConnection, self.guard), req)
 
 
+def tls_context() -> ssl.SSLContext:
+    """Return the TLS context for https: system trust store, hostname checked.
+
+    Tests replace this function to trust a throwaway certificate made in tmp_path.
+    """
+    return ssl.create_default_context()
+
+
 class _HttpsHandler(urllib.request.HTTPSHandler):
     def __init__(self, guard: Guard) -> None:
-        self.ctx = ssl.create_default_context()
+        self.ctx = tls_context()
         super().__init__(context=self.ctx)
         self.guard = guard
 
