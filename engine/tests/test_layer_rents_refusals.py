@@ -1,10 +1,11 @@
 # These tests check that the rents-hud fetch refuses an odd county or ZIP row instead of
 # writing it: a ZIP that is not five digits, a bad county fips, a repeated ZIP and no
-# ZIP rows, and a workbook unpacking past 80,000,000 bytes. Session 03 made them;
+# ZIP rows, a workbook unpacking past 80,000,000 bytes and one holding more than
+# 2,000,000 cells and shared strings. Session 03 made them;
 # synthetic workbooks are served from 127.0.0.1.
 import pytest
 from b2p.download import DownloadError
-from synth_xlsx import padded
+from synth_xlsx import padded, with_strings
 from test_layer_rents import (
     AREA_A,
     AREA_GA,
@@ -59,4 +60,14 @@ def test_a_small_area_workbook_unpacking_past_eighty_million_bytes_is_refused(
 ) -> None:
     routes[SAFMR] = padded(safmr_book(), 80_000_000)
     with pytest.raises(DownloadError, match="over the 80,000,000 limit"):
+        run()
+
+
+def test_a_small_area_workbook_of_more_than_two_million_shared_strings_is_refused(
+    routes: Files,
+) -> None:
+    routes[SAFMR] = with_strings(safmr_book(), 2_000_001)
+    with pytest.raises(
+        ValueError, match="more than 2,000,000 cells and shared strings"
+    ):
         run()

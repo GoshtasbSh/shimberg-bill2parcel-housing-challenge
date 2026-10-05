@@ -32,16 +32,22 @@ SAFMR_FILE, SAFMR_SHEET = "FY27_safmrs.xlsx", "SAFMRs"
 USER_AGENT = "Mozilla/5.0 (compatible; bill2parcel-b2p)"
 MAX_XLSX_BYTES = 10_000_000  # the files were 375,708 and 4,388,722 bytes on 2026-10-04
 # Chosen, about twice the real Small Area file, which unpacked to 38,891,600 bytes (the
-# county file to 2,884,282; 2026-10-05); it also bounds openpyxl's parsing time. Worst
-# cases a review measured near this cap (2026-10-05): 300 rows of 16,384 cells (75 MB
-# unpacked) took 12.9 s and 351 MB; a 3M-entry shared string table, 13.2 s and 516 MB.
-# These bounds hold only because read_rows refuses a part with a DTD first: internal
-# entities could grow the parsed text to about 100 times this cap (review, 2026-10-05).
+# county file to 2,884,282; 2026-10-05). The byte cap alone does not bound openpyxl: a
+# review on 2026-10-05 found empty <c/> cells cost about 330 bytes each while parsed, so
+# 20M of them would fit this cap and take about 6.6 GB. read_rows therefore counts cells
+# first (check_cells) and refuses a DTD, whose entities would grow past any byte cap.
 MAX_UNZIPPED_BYTES = 80_000_000
 # Chosen caps, not HUD figures: measured 2026-10-05, the Small Area sheet holds 51,872
-# rows of 18 columns and the county sheet 4,765 rows of 14 columns.
+# rows of 18 columns and the county sheet 4,765 rows of 14 columns. A row of any sheet
+# may hold at most MAX_COLS cells.
 MAX_ROWS = 100_000
 MAX_COLS = 30
+# Chosen, about twice the real Small Area workbook: 933,696 cells and 43,818 shared
+# strings (977,514; the county workbook 80,072), counted 2026-10-05. Measured that day
+# on throwaway files just under this cap: 66,101 rows of 30 full cells read in 7.8 s and
+# 93 MB, 1,919,000 shared strings in 9.1 s and 281 MB; the real Small Area file read in
+# 3.1 s and 122 MB. A 1,000,000-cell row is refused before openpyxl opens the file.
+MAX_CELLS = 2_000_000
 HEADER_ROWS = 10  # the header must be in the first rows; a title row above is skipped
 FISCAL_YEAR = 2027
 EFFECTIVE = dt.date(2026, 10, 1)  # 91 FR 56156
@@ -86,7 +92,7 @@ def _cells(path: Path, sheet: str) -> list[tuple[Any, ...]]:
     """Return the rows of one sheet within the row and column caps; refuse an
     unreadable or oversize workbook."""
     check_zip(path, MAX_UNZIPPED_BYTES)
-    return read_rows(path, sheet, MAX_ROWS, MAX_COLS)
+    return read_rows(path, sheet, MAX_ROWS, MAX_COLS, MAX_CELLS)
 
 
 def _name(value: Any) -> str:

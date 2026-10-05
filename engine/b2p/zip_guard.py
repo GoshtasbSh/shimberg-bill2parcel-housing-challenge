@@ -4,7 +4,8 @@ check_zip refuses too many members, unsafe member names, compression other than 
 or deflate, and a member that unpacks to more or fewer bytes than it declares, reading
 it a piece at a time. refuse_dtd refuses an xlsx whose XML parts declare a DTD before
 openpyxl reads it. Session 02 made check_zip; Session 03 moved it here and added the
-size and member count checks and refuse_dtd.
+size and member count checks, refuse_dtd and check_cells (which also caps the cells
+and shared strings openpyxl would parse).
 """
 
 import copy
@@ -154,8 +155,49 @@ class _HasDtd(Exception):
     """Raised inside the expat handlers when a part declares a DTD or an entity."""
 
 
+class _TooMany(Exception):
+    """Raised inside the expat handlers when a cell or string cap is passed."""
+
+
 def _stop(*_args: object) -> None:
     raise _HasDtd
+
+
+class _Cells:
+    """Count the cells of each row, and all cells and shared strings, as expat reads.
+
+    A cell counts only inside a row element, so the calc chain's <c> entries do not.
+    Open rows are kept on a stack, so a cell after a nested row still counts toward the
+    outer row. Names are compared without a namespace prefix.
+    """
+
+    def __init__(self, max_row_cells: int, max_cells: int) -> None:
+        self.max_row_cells, self.max_cells = max_row_cells, max_cells
+        self.rows: list[int] = []
+        self.total = 0
+
+    def start(self, name: str, _attrs: object) -> None:
+        local = name.rpartition(":")[2]
+        if local == "c" and self.rows:
+            self.rows[-1] += 1
+            if self.rows[-1] > self.max_row_cells:
+                raise _TooMany(f"a row of more than {self.max_row_cells:,} cells")
+            self._count()
+        elif local == "row":
+            self.rows.append(0)
+        elif local == "si":
+            self._count()
+
+    def end(self, name: str) -> None:
+        if name.rpartition(":")[2] == "row" and self.rows:
+            self.rows.pop()
+
+    def _count(self) -> None:
+        self.total += 1
+        if self.total > self.max_cells:
+            raise _TooMany(
+                f"more than {self.max_cells:,} cells and shared strings in all"
+            )
 
 
 def refuse_dtd(path: Path) -> None:
@@ -166,21 +208,45 @@ def refuse_dtd(path: Path) -> None:
     parts never carry a DTD. Each member is fed to expat a piece at a time (expat reads
     the part's own encoding, so a UTF-16 part is checked too) and refused at the first
     DOCTYPE or entity declaration. A member expat cannot parse is left alone: openpyxl
-    uses the same parser, so it would stop at the same place before any DTD.
+    uses the same parser, so it would stop at the same place before any DTD. Every
+    member is unpacked in full, so check_zip must have passed the file first (it caps
+    the unpacked bytes); every caller in this repository runs it first.
     """
+    _scan_all(path, None)
+
+
+def check_cells(path: Path, max_row_cells: int, max_cells: int) -> None:
+    """Refuse a DTD as refuse_dtd does, and count cells before openpyxl reads them.
+
+    openpyxl parses every cell of a row before a column cap cuts it, and loads the whole
+    shared string table, so a few KB of zip holding a million empty cells cost hundreds
+    of MB (review, 2026-10-05). Raise ValueError when a row of any sheet holds more than
+    max_row_cells cells, or the cells of all rows plus the shared string items pass
+    max_cells. check_zip must have passed the file first, as for refuse_dtd.
+    """
+    _scan_all(path, _Cells(max_row_cells, max_cells))
+
+
+def _scan_all(path: Path, cells: _Cells | None) -> None:
     try:
         with zipfile.ZipFile(path) as archive:
             for member in archive.infolist():
-                _scan(path.name, archive, member)
+                _scan(path.name, archive, member, cells)
     except (zipfile.BadZipFile, zlib.error, OSError, EOFError) as exc:
         raise ValueError(f"{path.name} is not a readable zip: {exc}") from exc
 
 
-def _scan(name: str, archive: zipfile.ZipFile, member: zipfile.ZipInfo) -> None:
-    """Feed one member to expat; raise ValueError at a DOCTYPE or entity declaration."""
+def _scan(
+    name: str, archive: zipfile.ZipFile, member: zipfile.ZipInfo, cells: _Cells | None
+) -> None:
+    """Feed one member to expat; raise ValueError at a DOCTYPE or entity declaration,
+    or when cells passes a cap."""
     parser = xml.parsers.expat.ParserCreate()
     parser.StartDoctypeDeclHandler = _stop
     parser.EntityDeclHandler = _stop
+    if cells is not None:
+        parser.StartElementHandler = cells.start
+        parser.EndElementHandler = cells.end
     try:
         with archive.open(member) as stream:
             while piece := stream.read(_PIECE):
@@ -190,6 +256,10 @@ def _scan(name: str, archive: zipfile.ZipFile, member: zipfile.ZipInfo) -> None:
         raise ValueError(
             f"{name} member {member.filename!r} declares a DTD or an entity, which "
             "no real workbook part does; the old data is kept"
+        ) from None
+    except _TooMany as exc:
+        raise ValueError(
+            f"{name} member {member.filename!r} holds {exc}; the old data is kept"
         ) from None
     except xml.parsers.expat.ExpatError:
         return

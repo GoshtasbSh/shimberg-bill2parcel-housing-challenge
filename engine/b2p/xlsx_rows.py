@@ -2,11 +2,11 @@
 
 openpyxl in read-only mode pads every row to the width the sheet states (up to 16,384
 columns), so a small hostile file could fill memory; the caps keep each row and the row
-count bounded. openpyxl still parses every cell of a row before the column cap cuts it,
-so a very wide row or a large shared string table costs time and memory up to the
-fetch's unpacked size cap (check_zip), which each fetch sets near its real files. A part
-that declares a DTD is refused first (refuse_dtd), since its entities would grow
-without that bound.
+count bounded. openpyxl still parses every cell of a row before the column cap cuts it
+and loads the whole shared string table, so check_cells counts them first with expat
+and refuses a row of more than max_cols cells or more than max_cells cells and shared
+strings in all; it also refuses a part that declares a DTD, whose entities would grow
+past any byte cap.
 Session 03 made it for the rents-hud and bebr-projections fetches.
 """
 
@@ -15,7 +15,7 @@ from typing import Any
 
 import openpyxl  # type: ignore[import-untyped]
 
-from b2p.zip_guard import refuse_dtd
+from b2p.zip_guard import check_cells
 
 
 def _blank(row: tuple[Any, ...]) -> bool:
@@ -23,18 +23,21 @@ def _blank(row: tuple[Any, ...]) -> bool:
 
 
 def read_rows(
-    path: Path, sheet: str, max_rows: int, max_cols: int
+    path: Path, sheet: str, max_rows: int, max_cols: int, max_cells: int | None = None
 ) -> list[tuple[Any, ...]]:
     """Return the first max_rows rows of a sheet, each max_cols cells wide.
 
-    Refuse a workbook with a part that declares a DTD, and a sheet that states more
+    The caller runs check_zip first. Refuse a workbook with a part that declares a DTD,
+    a row of any sheet with more than max_cols cells, more than max_cells (default
+    max_rows * max_cols) cells and shared strings in all, and a sheet that states more
     than max_cols columns, holds a non-blank row below max_rows, has more than twice
     max_rows rows (blank or not), is missing or cannot be read; blank rows between
     the two limits are ignored. The real HUD and BEBR sheets hold no blank row
     elements (counted 2026-10-05), so the second limit only stops a sheet of empty
     rows from being read one by one.
     """
-    refuse_dtd(path)  # before openpyxl, which would expand a DTD's entities
+    # Before openpyxl, which would expand a DTD's entities and parse every row's cells.
+    check_cells(path, max_cols, max_rows * max_cols if max_cells is None else max_cells)
     names: list[str] = []
     rows: list[tuple[Any, ...]] | None = None
     wide, extra, blanks = None, False, False

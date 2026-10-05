@@ -15,12 +15,17 @@ from typing import Any
 
 import openpyxl
 from b2p.download import DownloadError, check_zip
-from b2p.zip_guard import refuse_dtd
+from b2p.zip_guard import check_cells
 from openpyxl.utils.exceptions import InvalidFileException
 
 # A chosen ceiling, not a DOR figure: 1,000 mills is a tax equal to the whole taxable
 # value. The 2025 Alachua TACD totals read on 2026-10-04 run 18.9855 to 25.5196.
 MAX_MILLAGE = 1000.0
+# Chosen caps on what openpyxl would parse, checked first by check_cells. Counted on the
+# real workbooks 2026-10-05: at most 89 cells in a row (2025 Lee TACD) and 129,779
+# cells and shared strings in all ('Orange County City' TACD; the county file 3,632).
+MAX_ROW_CELLS = 1_000
+MAX_CELLS = 500_000
 LEE_HEADER = ["District Code", "District Name", "Millage"]  # 2025 Lee TACD workbook
 # What a broken or hostile workbook raises while openpyxl opens or reads it; SyntaxError
 # covers the XML parse errors of both xml.etree and lxml.
@@ -48,7 +53,8 @@ def read_sheet(
     lines: list[Any] | None = None
     try:
         check_zip(path, max_unzipped)
-        refuse_dtd(path)  # before openpyxl, which would expand a DTD's entities
+        # Before openpyxl, which would expand a DTD's entities and parse every cell.
+        check_cells(path, MAX_ROW_CELLS, MAX_CELLS)
         book = openpyxl.load_workbook(path, read_only=True, data_only=True)
         try:
             sheets = [s for s in book.worksheets if title in (None, s.title)]
