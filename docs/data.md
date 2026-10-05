@@ -367,7 +367,7 @@ Areas of Critical State Concern, FDEP Map Direct. Session 03 added this layer; t
 
 ## Parcels view columns added in Session 03
 
-The `parcels` view keeps one row per parcel polygon row; every Session 03 join is a LEFT JOIN on a key that is unique on the joined side, so no join adds or drops a parcel. A layer that is not fetched leaves its columns NULL (typed), never 0. The SQL is `engine/b2p/parcels_view.sql`; the spatial joins are `engine/b2p/parcels.py`.
+The `parcels` view keeps one row per parcel polygon row; every Session 03 join is a LEFT JOIN on a key that is unique on the joined side, so no join adds or drops a parcel. A layer that is not fetched leaves its columns NULL (typed), never 0. The SQL is `engine/b2p/parcels_view.sql`; the spatial joins are `engine/b2p/parcels.py`. The spatial joins (flood, transit, zoning, ACSC) are keyed by parcel id, so a polygon row without a parcel id (the FGIO source has such rows; Alachua had none on 2026-10-05) gets no spatial join: its `flood_reason` and `zoning_reason` say `no parcel id, so no parcel joins` (`flood_reason` says `no parcel point` when it also has no point), and its zoning class and source, transit and ACSC columns are NULL. Such a row is the one exception to a zoning class for every parcel with a point.
 
 - `phy_zipcd`, `tax_auth_cd`: from the NAL row picked for the parcel.
 - `rent_0br` to `rent_4br`, `rent_source`: the Small Area FMR row of the parcel's ZIP (first five characters of `phy_zipcd`) inside the HUD area of the parcel's county, used only when all five rents are present (`rent_source` `zip`); otherwise the county FMR row (`county_fmr`). A blank, missing or unlisted ZIP, or a ZIP listed only under another HUD area, gets the county FMR.

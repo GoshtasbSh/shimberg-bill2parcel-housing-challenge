@@ -1,5 +1,6 @@
 -- The parcels view: every parcel polygon row once, with Session 02 attributes and places
 -- and the Session 03 rents, limits, millage, impact fees, ceiling and parcel joins.
+-- Parcel joins are keyed by parcel id, so a row without one gets a reason, not joins.
 -- Session 03 made it; parcels.py fills the names in braces and adds typed empty stand-ins.
 CREATE VIEW parcels AS WITH {empty}
 base AS (SELECT p.parcel_id, p.co_no, f.county_fips, {place} AS place_geoid,
@@ -55,9 +56,11 @@ SELECT b.*,
   bb.ceiling_units_per_year, j.flood_zone, j.sfha,
   CASE WHEN j.flood_zone IS NULL THEN coalesce(j.flood_reason,
     CASE WHEN b.lon IS NULL OR b.lat IS NULL THEN 'no parcel point'
+      WHEN b.parcel_id IS NULL THEN 'no parcel id, so no parcel joins'
       ELSE 'no flood-nfhl data for this county' END) END AS flood_reason,
   j.transit_dist_m, j.transit_within_1mi, j.zoning_class, j.zoning_source,
-  j.zoning_confidence, j.zoning_reason, j.in_acsc, j.acsc_name
+  j.zoning_confidence, CASE WHEN b.parcel_id IS NULL
+    THEN 'no parcel id, so no parcel joins' ELSE j.zoning_reason END AS zoning_reason, j.in_acsc, j.acsc_name
 FROM base AS b
 LEFT JOIN (SELECT * FROM rents WHERE kind = 'county' QUALIFY row_number() OVER
   (PARTITION BY county_fips ORDER BY hud_area_code) = 1) AS rc
