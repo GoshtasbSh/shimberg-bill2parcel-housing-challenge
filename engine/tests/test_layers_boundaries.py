@@ -68,7 +68,10 @@ def data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture
 def layers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Copy the real layers; only the Census fetchers run, all against 127.0.0.1."""
+    """Copy the real layers; only the Census fetchers run, all against 127.0.0.1.
+
+    Session 03 made it drop every other fetch.py, so new layers never reach the network.
+    """
     folder = copy_real_layers(tmp_path / "layers")
     for script in folder.glob("*/fetch.py"):  # every other layer calls a real source
         if script.parent.name not in {"counties-census", "places-census"}:
