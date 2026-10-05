@@ -1,0 +1,33 @@
+# Layer manifest for Census Building Permits Survey county permits, Florida, 2015 to 2025.
+# Session 03 made it; status stays stale until b2p data fetch permits-bps writes a snapshot.
+id: permits-bps
+name: Census Building Permits Survey, Florida county annual permits 2015 to 2025
+source_url: https://www2.census.gov/econ/bps/County/co2025a.txt
+license: 'no license stated by publisher (checked https://www.census.gov/construction/bps/index.html, https://www.census.gov/about/policies/citation.html and https://www2.census.gov/econ/bps/Documentation/cntyasc.pdf on 2026-10-04); the Census citation page says: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only."'
+fetch_command: b2p data fetch permits-bps
+join_key: county_fips (12 plus the 3-digit FIPS county code) equals the parcel's county FIPS; one row per year, county and structure type; not joined to single parcels, read only by the calibration step
+fields:
+- year
+- county_fips
+- county_name
+- structure
+- bldgs
+- units
+- bldgs_reported
+- units_reported
+consumer_steps:
+- calibration
+refresh_cadence: yearly, when the Census Bureau publishes the next annual county file co{YYYY}a.txt (co2025a.txt had Last-Modified 2026-05-14 when checked on 2026-10-04)
+status: stale
+coverage: none
+snapshot: null
+known_limits:
+- Source files are https://www2.census.gov/econ/bps/County/co2015a.txt to co2025a.txt (11 files, 366,773 to 375,314 bytes each, every one HTTP 200 with 67 Florida county rows of 30 fields when read on 2026-10-04); they are deleted after conversion.
+- 'Annual files only. The session file asks for monthly permits, but the monthly county files leave out counties that do not report that month: co1806c.txt held 26 Florida counties and no Alachua row, co2206c.txt held all 67 (read 2026-10-04). Monthly series: NOT DONE.'
+- 'bldgs and units are the "Estimates with Imputation" columns (fields 7 to 18), which the layout document https://www2.census.gov/econ/bps/Documentation/cntyasc.pdf (dated 2022-02-09, read 2026-10-04) says "includes reported data for monthly respondents and imputed data for nonrespondents"; bldgs_reported and units_reported are the "Reported Only" columns (fields 19 to 30), "includes only reported data for respondents".'
+- 'Scope per the same document: "building permit statistics on new privately-owned residential construction", "the County totals for all counties in which permit offices are requested to report". By that wording publicly owned construction and work that is not new construction are not counted.'
+- Valuation (the Value columns) is left out of this layer; construction-cost-bps carries it.
+- Structure types are the document's codes 101 (1-unit), 103 (2-units), 104 (3-4 units) and 105 (5+ units); there is no separate ADU type.
+- 'Alachua (12001) units, imputed, read from the files on 2026-10-04: 2024 1-unit 822, 2-units 6, 3-4 units 0, 5+ units 922; 2025 1-unit 689, 2-units 10, 3-4 units 8, 5+ units 2,629.'
+- The 2015 and 2016 files use Windows line endings; 2017 onward use Unix line endings; the header rows are otherwise identical.
+- Status is connected because the one file holds all 67 Florida counties; the --counties option does not narrow it.
