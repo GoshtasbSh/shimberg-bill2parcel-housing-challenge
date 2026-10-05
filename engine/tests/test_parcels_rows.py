@@ -147,3 +147,25 @@ def test_duplicate_millage_rows_take_the_latest_tax_year(doubled: Path) -> None:
 def test_duplicate_projection_rows_take_the_lowest_ceiling(doubled: Path) -> None:
     sql = "SELECT ceiling_units_per_year FROM parcels WHERE parcel_id = 'SYN-11004'"
     assert rows(doubled, sql) == [(1389.2,)]
+
+
+def test_impact_fee_reason_lists_its_parts_in_one_fixed_order(data: Path) -> None:
+    write_polygons(data)
+    write_polygon_part(data, NO_POINT[0], [(NO_POINT[1], None, None)])  # type: ignore[list-item]
+    write_attributes(data)
+    write_places(data, [CITY_A, CITY_B])
+    write_new_layers(data)
+    path = data / "impact-fees" / "co_no=11" / "part.parquet"
+    table = pq.read_table(path)
+    names = [f"Body {n:02d}" for n in (7, 31, 2, 19, 40, 11, 26, 3, 35, 14, 22, 9)]
+    school = table.slice(0, 1).to_pylist()[0]  # the countywide school row
+    changed = {"status": "not_found", "amount": None, "basis": None}
+    copies = [school | changed | {"jurisdiction": name} for name in names]
+    pq.write_table(
+        pa.concat_tables([table, pa.Table.from_pylist(copies, table.schema)]), path
+    )
+    build_store(data)
+    [(why,)] = rows(data, "SELECT impact_fee_reason FROM parcels "
+                    "WHERE parcel_id = 'SYN-11036'")  # fmt: skip
+    expected = [f"{name} school: not_found, no amount" for name in sorted(names)]
+    assert why == "not summed: " + "; ".join(expected)
