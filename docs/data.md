@@ -382,7 +382,7 @@ The `parcels` view keeps one row per parcel polygon row; every Session 03 join i
 
 ## Sample run
 
-The Session 03 layers were each sample-fetched by their builder into a scratch folder that was then deleted (figures in each manifest's known limits); they are not yet in the shared data folder, so their manifests say stale. The run below is the Session 02 run.
+The 12 Session 03 layers are fetched into the shared data folder `~/code/b2p-data` (map layers for Alachua, county 11, only; the Florida tables whole). Each manifest records its snapshot date and row count and says `connected` (Florida tables and ACSC, all Florida rows) or `partial` (`1 of 67 counties (11)`: flood-nfhl, transit-gtfs, zoning-verified, zoning-proxy, impact-fees). On 2026-10-05 the row count of every layer file in `~/code/b2p-data` matched its manifest's snapshot rows: rents-hud 1,619, income-limits-fhfc 1,329, millage-dor 82, bebr-projections 67, impact-fees 87, flood-nfhl 3,391, transit-gtfs 972, zoning-verified 7,948, zoning-proxy 4,243, acsc-boundaries 5, construction-cost-bps 2,948, permits-bps 2,948. The run below is the Session 02 run.
 
 Run on 2026-10-03 on the project machine with `B2P_DATA_DIR=~/code/b2p-data` and `B2P_FGIO_GDB=~/Desktop/Parcels.gdb` (the 2025 File Geodatabase, layer `CADASTRAL_DOR`):
 
