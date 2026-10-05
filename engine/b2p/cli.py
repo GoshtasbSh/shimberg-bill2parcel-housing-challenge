@@ -473,6 +473,9 @@ def _compile_eval(args: argparse.Namespace) -> int:
         return _fail(*exc.args)
     except (GoldError, IngestError) as exc:
         return _fail("gold", str(exc))
+    except Exception as exc:  # noqa: BLE001 - only the type, never a message
+        print(f"ERROR internal: {type(exc).__name__}", file=sys.stderr)
+        return 1
     if draft is None:
         print("no draft: the compile failed with no_rules; scored as no proposals")
     print(format_eval_table(result))
