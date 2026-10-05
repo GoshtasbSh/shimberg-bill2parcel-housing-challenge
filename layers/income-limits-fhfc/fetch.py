@@ -69,6 +69,24 @@ _EFFECTIVE = re.compile(r"Effective:\s+(\d{1,2})/(\d{1,2})/(\d{4})")
 _MEDIAN = re.compile(r"Median:\s+(\d{1,3}(?:,\d{3})*)$")
 
 
+class _Cap(ValueError):
+    """A reading cap was passed; its message is kept as it is."""
+
+
+# Errors pypdf can raise on a broken file; each becomes a clear 'not a readable PDF'.
+_BROKEN = (
+    PyPdfError,
+    OSError,
+    KeyError,
+    TypeError,
+    ValueError,
+    IndexError,
+    AttributeError,
+    RecursionError,
+    ZeroDivisionError,
+)
+
+
 def page_texts(path: Path) -> list[str]:
     """Return the text of every page of a PDF; refuse a file that is not a PDF.
 
@@ -80,7 +98,9 @@ def page_texts(path: Path) -> list[str]:
             raise ValueError(f"{path.name} is not a PDF; the old data is kept")
     try:
         return _capped_texts(pypdf.PdfReader(path), path.name)
-    except (PyPdfError, OSError, KeyError, TypeError, RecursionError) as exc:
+    except _Cap:
+        raise
+    except _BROKEN as exc:
         raise ValueError(f"{path.name} is not a readable PDF: {exc}") from exc
 
 
@@ -89,30 +109,30 @@ def _capped_texts(reader: pypdf.PdfReader, name: str) -> list[str]:
     deadline = time.monotonic() + MAX_SECONDS
     late = f"{name}: reading took longer than {MAX_SECONDS} seconds"
     if len(reader.pages) > MAX_PAGES:
-        raise ValueError(f"{name} has more than {MAX_PAGES} pages")
+        raise _Cap(f"{name} has more than {MAX_PAGES} pages")
     content = 0
     for page in reader.pages:
         stream = page.get_contents()
         content += len(stream.get_data()) if stream is not None else 0
         if content > MAX_CONTENT:
-            raise ValueError(f"{name} has more than {MAX_CONTENT} content bytes")
+            raise _Cap(f"{name} has more than {MAX_CONTENT} content bytes")
         if time.monotonic() > deadline:
-            raise ValueError(late)
+            raise _Cap(late)
     state = {"late": False}
 
     def check(*_: Any) -> None:
         if time.monotonic() > deadline:
             state["late"] = True
-            raise ValueError(late)
+            raise _Cap(late)
 
     out, chars = [], 0
     for page in reader.pages:
         out.append(page.extract_text(visitor_operand_before=check))
         if state["late"]:  # pypdf may swallow the error inside a form XObject
-            raise ValueError(late)
+            raise _Cap(late)
         chars += len(out[-1])
         if chars > MAX_TEXT:
-            raise ValueError(f"{name} holds more than {MAX_TEXT} characters")
+            raise _Cap(f"{name} holds more than {MAX_TEXT} characters")
     return out
 
 
