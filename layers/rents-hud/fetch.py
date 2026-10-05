@@ -24,7 +24,9 @@ SAFMR_FILE, SAFMR_SHEET = "FY27_safmrs.xlsx", "SAFMRs"
 # huduser.gov answers a non-browser agent with an empty HTTP 202 (a bot challenge).
 USER_AGENT = "Mozilla/5.0 (compatible; bill2parcel-b2p)"
 MAX_XLSX_BYTES = 10_000_000  # the files were 375,708 and 4,388,722 bytes on 2026-10-04
-MAX_UNZIPPED_BYTES = 100_000_000  # the Small Area file unpacks to 38,891,600 bytes
+# Chosen, about twice the real Small Area file, which unpacked to 38,891,600 bytes (the
+# county file to 2,884,282; 2026-10-05); it also bounds openpyxl's parsing time.
+MAX_UNZIPPED_BYTES = 80_000_000
 # Chosen caps, not HUD figures: measured 2026-10-05, the Small Area sheet holds 51,872
 # rows of 18 columns and the county sheet 4,765 rows of 14 columns.
 MAX_ROWS = 100_000
