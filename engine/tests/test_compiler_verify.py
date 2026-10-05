@@ -247,3 +247,41 @@ def test_a_quote_of_fewer_than_four_words_is_flagged_short_quote() -> None:
 def test_a_quote_of_four_words_or_more_is_not_flagged_short_quote() -> None:
     verdict = verify_proposal(proposal(), CLAUSES)
     assert "short_quote" not in verdict.flags
+
+
+def test_a_value_equal_to_a_subsection_number_in_the_quote_is_not_found() -> None:
+    assert not value_in_quote(
+        7, "none", "as provided in subsection (7), parking applies"
+    )
+
+
+def test_a_value_equal_to_a_marker_inside_a_section_citation_is_not_found() -> None:
+    assert not value_in_quote(7, "none", "under s. 166.04151(7)(a), the city approves")
+
+
+def test_a_value_equal_to_a_section_number_in_the_quote_is_not_found() -> None:
+    assert not value_in_quote(
+        553.73, "none", "as defined in s. 553.73, the code applies"
+    )
+
+
+def test_a_value_equal_to_the_leading_clause_marker_is_not_found() -> None:
+    assert not value_in_quote(4, "none", "(4) The fee is waived for the development")
+
+
+def test_a_value_of_one_is_not_found_when_the_quote_only_says_no_one() -> None:
+    assert not value_in_quote(
+        1, "spaces", "no one may occupy the unit before inspection"
+    )
+
+
+def test_one_used_as_a_count_is_still_found() -> None:
+    assert value_in_quote(1, "spaces", "one parking space for each unit")
+
+
+def test_a_number_restated_in_parentheses_after_its_words_is_still_found() -> None:
+    assert value_in_quote(48, "du per acre", "is forty-eight (48) units per acre")
+
+
+def test_a_decimal_value_written_in_the_quote_is_still_found() -> None:
+    assert value_in_quote(0.65, "ratio", "a share of 0.65 of the floor area")
