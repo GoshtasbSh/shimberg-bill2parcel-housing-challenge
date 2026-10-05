@@ -138,7 +138,7 @@ def _validate(path: Path) -> int:
 
 # Codes for inputs a person can still give as pasted text.
 PASTE_CODES = frozenset({"unreadable", "ocr_unavailable", "empty"})
-_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+_SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
 
 
 def _fail(code: str, message: str) -> int:
@@ -174,16 +174,36 @@ def _ask(args: argparse.Namespace) -> tuple[Ask, str]:
     return ask, config.model
 
 
+def _target_problem(
+    targets: list[Path], args: argparse.Namespace
+) -> tuple[str, str] | None:
+    """Refuse mismatched provider flags and outputs that would overwrite other work."""
+    if args.record is not None and args.provider != "openai":
+        return "bad_args", "--record needs --provider openai"
+    if args.recordings is not None and args.provider != "fake":
+        return "bad_args", "--recordings needs --provider fake"
+    inputs = {Path(str(i)).resolve() for i in args.inputs if Path(str(i)).is_file()}
+    seen: set[Path] = set()
+    for target in targets:
+        if not target.parent.is_dir():
+            return "unwritable", f"folder for {target.name} does not exist"
+        if target.is_dir() and target != args.dump_requests:
+            return "unwritable", f"{target.name} is a folder"
+        if target.resolve() in inputs | seen:
+            return "unwritable", f"{target.name} is an input or another output"
+        seen.add(target.resolve())
+    return None
+
+
 def _compile(args: argparse.Namespace) -> int:
     stem = Path(urllib.parse.urlsplit(str(args.inputs[0])).path).stem.lower()
     rules_id = args.id or re.sub(r"[^a-z0-9]+", "-", stem).strip("-") or "draft"
-    if not _SLUG.match(rules_id):
+    if not _SLUG.fullmatch(rules_id):
         return _fail("bad_id", f"{rules_id!r} is not a lowercase slug")
     out = args.out or Path(f"{rules_id}-draft.yaml")
     targets = [args.dump_requests] if args.dump_requests else [out, args.log]
-    for target in (t for t in targets if t is not None):
-        if not target.parent.is_dir():
-            return _fail("unwritable", f"folder for {target.name} does not exist")
+    if problem := _target_problem([t for t in targets if t is not None], args):
+        return _fail(*problem)
     if args.dump_requests:
         if args.dump_requests.exists():
             return _fail("unwritable", f"{args.dump_requests.name} already exists")

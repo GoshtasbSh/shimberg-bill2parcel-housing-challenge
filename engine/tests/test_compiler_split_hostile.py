@@ -1,7 +1,9 @@
 # These tests check the compiler splitter on hostile, huge or oddly wrapped input.
 # Session 07 made them; each test checks one behavior of b2p.compiler.split.
-# Timing limits are loose bounds that only a quadratic slowdown would break.
+# Timing limits are loose bounds that only a quadratic slowdown would break; the
+# linear-time tests compare two input sizes so a busy machine does not fail them.
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -15,6 +17,14 @@ def seconds(run: object) -> float:
     start = time.perf_counter()
     run()  # type: ignore[operator]
     return time.perf_counter() - start
+
+
+def growth(make: Callable[[int], Callable[[], object]], size: int) -> float:
+    """Best time on four times the input over best time on the input: linear work
+    gives about 4, quadratic work about 16."""
+    small = min(seconds(make(size)) for _ in range(3))
+    large = min(seconds(make(4 * size)) for _ in range(3))
+    return large / max(small, 1e-6)
 
 
 def test_a_one_megabyte_whitespace_line_in_a_trailing_number_bill_splits_fast() -> None:
@@ -37,13 +47,19 @@ def test_a_one_megabyte_tab_and_space_line_in_a_trailing_number_bill_splits_fast
 
 
 def test_a_statute_clause_of_many_lines_splits_in_linear_time() -> None:
-    text = "166.99 Title.-\n(1) Start\n" + "word\n" * 800_000
-    assert seconds(lambda: split_statute(text, "166.99")) < 5.0
+    def make(n: int) -> Callable[[], object]:
+        text = "166.99 Title.-\n(1) Start\n" + "word\n" * n
+        return lambda: split_statute(text, "166.99")
+
+    assert growth(make, 20_000) < 10.0
 
 
 def test_an_unnumbered_bill_section_of_many_lines_splits_in_linear_time() -> None:
-    text = "Section 1. An act.\n" + "word\n" * 400_000
-    assert seconds(lambda: split_bill(text)) < 5.0
+    def make(n: int) -> Callable[[], object]:
+        text = "Section 1. An act.\n" + "word\n" * n
+        return lambda: split_bill(text)
+
+    assert growth(make, 20_000) < 10.0
 
 
 def test_a_wrapped_line_starting_with_an_s_citation_joins_the_previous_clause() -> None:

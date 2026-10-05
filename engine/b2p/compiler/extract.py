@@ -238,6 +238,10 @@ def _proposal(item: object, clause: Clause) -> tuple[Proposal | None, str | None
     missing = [name for name in _REQUIRED if name not in item]
     if missing:
         return None, f"rule lacks {', '.join(missing)}"
+    try:  # a lone surrogate from a JSON escape would break the draft and the log
+        json.dumps(item, ensure_ascii=False).encode("utf-8")
+    except (UnicodeEncodeError, RecursionError, TypeError, ValueError):
+        return None, "rule holds text that is not valid UTF-8"
     if not isinstance(item["kind"], str) or item["kind"] not in _KINDS:
         return None, "rule kind is not one of the five kinds"
     if (problem := _problem(item)) is not None:
