@@ -1,5 +1,5 @@
 # These tests check that the layer index and status list carry the seventeen layers
-# honestly: names and steps match each manifest, and never fetched layers say stale.
+# honestly: names and steps match each manifest, and status says partial or connected.
 # Session 03 made them; they read the committed layers folder and touch no network.
 from pathlib import Path
 
@@ -7,7 +7,7 @@ import pytest
 from b2p.cli import main
 from b2p.manifests import load_layer
 from b2p.registry import read_index, scan
-from synth import REAL_LAYERS, copy_real_layers
+from synth import REAL_LAYERS
 
 NEW = [
     "rents-hud",
@@ -52,16 +52,24 @@ def test_insurance_stays_proposed() -> None:
     assert {s.id: s.status for s in scan()}["property-insurance"] == "proposed"
 
 
-def test_new_layers_are_stale_in_a_layers_folder_never_fetched(tmp_path: Path) -> None:
-    states = {s.id: s for s in scan(copy_real_layers(tmp_path / "layers"))}
+PARTIAL = {"flood-nfhl", "transit-gtfs", "impact-fees", "zoning-verified"}
+PARTIAL |= {"zoning-proxy"}  # map layers and hand tables of some counties only
+
+
+def test_committed_status_is_partial_for_some_counties_and_connected_for_all_florida() -> (
+    None
+):
     for layer_id in NEW:
-        manifest = states[layer_id].manifest
-        assert manifest is not None
-        assert (manifest.status, manifest.coverage, manifest.snapshot) == (
-            "stale",
-            "none",
-            None,
-        ), layer_id
+        manifest = load_layer(Path(REAL_LAYERS) / layer_id / "manifest.yaml")
+        assert manifest.snapshot is not None, layer_id
+        if layer_id in PARTIAL:
+            assert manifest.status == "partial", layer_id
+            assert manifest.coverage.endswith(" of 67 counties (11)"), layer_id
+        else:
+            assert (manifest.status, manifest.coverage) == (
+                "connected",
+                "statewide",
+            ), layer_id
 
 
 def test_every_new_manifest_names_its_license_and_a_dated_check() -> None:
