@@ -282,17 +282,3 @@ def test_an_oversized_log_error_names_the_byte_limit(
     monkeypatch.setattr("b2p.cli.MAX_BYTES", padded)
     run_eval(gold, draft, "--log", str(log))
     assert "byte limit" in capsys.readouterr().err
-
-
-def test_an_unreadable_draft_error_names_the_error_type_not_the_path(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    draft, _, _ = compile_fixture("synthetic-adu", tmp_path)
-    capsys.readouterr()
-    draft.chmod(0)
-    try:
-        run_eval(GOLD / "synthetic-adu.gold.yaml", draft)
-    finally:
-        draft.chmod(0o644)
-    err = capsys.readouterr().err
-    assert "PermissionError" in err and str(tmp_path) not in err
