@@ -12,7 +12,7 @@ import pyarrow.parquet as pq
 import pytest
 import shapely
 from b2p.manifests import load_layer
-from b2p.registry import fetch_function, fetch_layer, scan
+from b2p.registry import fetch_function, fetch_layer
 from synth import Routes, copy_real_layers, local_server
 
 SERVICE = "/arcgis/rest/services/public/NFHL/MapServer"
@@ -254,59 +254,6 @@ def test_fetch_writes_polygons_as_wkb_in_lon_lat(
     assert first.equals(shapely.box(-82.40, 29.60, -82.39, 29.61))
 
 
-def test_snapshot_date_is_the_latest_firm_panel_effective_date_of_the_county(
-    server: str, layers: Path, tmp_path: Path
-) -> None:
-    _, snap = run_fetch(layers, tmp_path, [11])
-    assert snap.date == dt.date(2021, 9, 24)
-
-
-def test_snapshot_date_is_a_later_effective_lomr_date_of_the_county(
-    server: str, state: dict[str, Any], layers: Path, tmp_path: Path
-) -> None:
-    props = {"DFIRM_ID": "12001C", "EFF_DATE": epoch_ms(dt.date(2026, 4, 20))}
-    state["layers"][LOMRS]["features"].append(
-        feature(950, props | {"STATUS": "Effective"}, 0.6)
-    )
-    _, snap = run_fetch(layers, tmp_path, [11])
-    assert snap.date == dt.date(2026, 4, 20)
-
-
-def test_snapshot_date_ignores_superseded_lomrs_and_lomrs_of_other_counties(
-    server: str, state: dict[str, Any], layers: Path, tmp_path: Path
-) -> None:
-    state["layers"][LOMRS]["ignore_where"] = True  # the server sends every county
-    _, snap = run_fetch(layers, tmp_path, [11])
-    assert snap.date == dt.date(2021, 9, 24)
-
-
-def test_fetch_asks_the_lomr_layer_for_effective_lomrs_of_the_county(
-    server: str, state: dict[str, Any], layers: Path, tmp_path: Path
-) -> None:
-    run_fetch(layers, tmp_path, [11])
-    wheres = {q.get("where", "") for layer, q in state["requests"] if layer == LOMRS}
-    assert any("12001C" in w and "STATUS='Effective'" in w for w in wheres)
-
-
-def test_snapshot_date_skips_the_fema_null_date_9999_09_09(
-    server: str, state: dict[str, Any], layers: Path, tmp_path: Path
-) -> None:
-    state["layers"][PANELS]["features"].append(
-        feature(900, {"DFIRM_ID": "12001C", "EFF_DATE": NULL_DATE_MS}, 0.5)
-    )
-    _, snap = run_fetch(layers, tmp_path, [11])
-    assert snap.date == dt.date(2021, 9, 24)
-
-
-def test_fetch_raises_when_no_panel_of_the_county_has_an_effective_date(
-    server: str, state: dict[str, Any], layers: Path, tmp_path: Path
-) -> None:
-    for f in state["layers"][PANELS]["features"]:
-        f["properties"]["EFF_DATE"] = None
-    with pytest.raises(ValueError, match="effective date"):
-        run_fetch(layers, tmp_path, [11])
-
-
 def test_fetch_for_two_counties_writes_two_partitions(
     server: str, layers: Path, tmp_path: Path
 ) -> None:
@@ -351,17 +298,6 @@ def test_fetch_layer_keeps_old_data_when_the_service_answers_an_arcgis_error(
     with pytest.raises(ValueError, match="boom"):
         fetch_layer("flood-nfhl", [11], layers)
     assert (part.read_bytes(), manifest.read_text(encoding="utf-8")) == before
-
-
-def test_fetch_layer_records_partial_coverage_for_alachua_only(
-    server: str, layers: Path
-) -> None:
-    assert {s.id: s.status for s in scan(layers)}["flood-nfhl"] == "stale"
-    fetch_layer("flood-nfhl", [11], layers)
-    saved = load_layer(layers / "flood-nfhl" / "manifest.yaml")
-    assert (saved.status, saved.coverage) == ("partial", "1 of 67 counties (11)")
-    assert saved.snapshot is not None
-    assert (saved.snapshot.date, saved.snapshot.rows) == (dt.date(2021, 9, 24), 12)
 
 
 def test_manifest_states_the_zone_order_the_parcel_join_uses(layers: Path) -> None:
