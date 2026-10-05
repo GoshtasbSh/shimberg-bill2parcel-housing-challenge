@@ -12,7 +12,14 @@ from b2p.manifests import load_layer
 from b2p.registry import fetch_layer
 from b2p.store import COUNTY_FIPS
 from synth import REAL_LAYERS, copy_real_layers, local_server
-from synth_fhfc import COUNTIES, county_lines, fhfc_pdf, numbers, pdf_bytes
+from synth_fhfc import (
+    COUNTIES,
+    county_lines,
+    fhfc_pdf,
+    numbers,
+    pdf_bytes,
+    shared_stream_pdf,
+)
 
 LAYER = "income-limits-fhfc"
 FOLDER = REAL_LAYERS / LAYER
@@ -119,6 +126,34 @@ def test_parser_maps_saint_johns_and_miami_dade_to_census_fips(tmp_path: Path) -
 def test_parser_skips_the_usda_rural_page(tmp_path: Path) -> None:
     rows = _rows(fhfc_pdf(["Baker"]), tmp_path)
     assert {r["county"] for r in rows} == {"Baker County"}
+
+
+def test_reader_refuses_a_pdf_with_more_pages_than_the_cap(tmp_path: Path) -> None:
+    pdf = shared_stream_pdf(FHFC.MAX_PAGES + 1, b"BT /F1 9 Tf 10 10 Td (x) Tj ET")
+    with pytest.raises(ValueError, match="more than 100 pages"):
+        _pages(pdf, tmp_path)
+
+
+def test_reader_refuses_pages_sharing_one_large_content_stream(tmp_path: Path) -> None:
+    content = b"BT /F1 9 Tf 10 10 Td (x) Tj ET\n" * 40_000  # about 1.2 MB a page
+    with pytest.raises(ValueError, match="content bytes"):
+        _pages(shared_stream_pdf(10, content), tmp_path)
+
+
+def test_reader_refuses_a_pdf_holding_more_text_than_the_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(FHFC, "MAX_TEXT", 100)
+    with pytest.raises(ValueError, match="more than 100 characters"):
+        _pages(fhfc_pdf(["Baker"]), tmp_path)
+
+
+def test_reader_stops_when_reading_runs_past_the_time_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(FHFC, "MAX_SECONDS", -1.0)
+    with pytest.raises(ValueError, match="longer than"):
+        _pages(fhfc_pdf(["Baker"]), tmp_path)
 
 
 def test_county_table_holds_the_67_fips_codes_of_the_store() -> None:

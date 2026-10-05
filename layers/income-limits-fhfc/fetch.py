@@ -8,6 +8,7 @@ Florida Housing terms forbid republishing, so the table stays in the local data 
 import datetime as dt
 import os
 import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,13 @@ PDF_PATH = (
     "?sfvrsn=21bc8923_1"
 )
 MAX_PDF_BYTES = 20_000_000  # the 2026 file was 1,195,146 bytes on 2026-10-04
+# Chosen reading limits above the real 2026 file, so a small PDF whose pages share one
+# large content stream cannot run for hours. Measured 2026-10-04: 68 pages, 2,440,089
+# decoded content bytes, 220,262 characters, read in 5.9 seconds.
+MAX_PAGES = 100
+MAX_CONTENT = 5_000_000  # decoded page content bytes, summed over the pages
+MAX_TEXT = 1_000_000  # characters read, summed over the pages
+MAX_SECONDS = 30.0
 # Census county codes for Florida, from
 # https://www2.census.gov/geo/docs/reference/codes2020/cou/st12_fl_cou2020.txt
 # (opened 2026-10-04). The PDF spells St. Johns and St. Lucie as Saint; see _key.
@@ -71,9 +79,41 @@ def page_texts(path: Path) -> list[str]:
         if handle.read(5) != b"%PDF-":
             raise ValueError(f"{path.name} is not a PDF; the old data is kept")
     try:
-        return [page.extract_text() for page in pypdf.PdfReader(path).pages]
-    except PyPdfError as exc:
+        return _capped_texts(pypdf.PdfReader(path), path.name)
+    except (PyPdfError, OSError, KeyError, TypeError, RecursionError) as exc:
         raise ValueError(f"{path.name} is not a readable PDF: {exc}") from exc
+
+
+def _capped_texts(reader: pypdf.PdfReader, name: str) -> list[str]:
+    """Return each page's text within the page, content, text and time caps."""
+    deadline = time.monotonic() + MAX_SECONDS
+    late = f"{name}: reading took longer than {MAX_SECONDS} seconds"
+    if len(reader.pages) > MAX_PAGES:
+        raise ValueError(f"{name} has more than {MAX_PAGES} pages")
+    content = 0
+    for page in reader.pages:
+        stream = page.get_contents()
+        content += len(stream.get_data()) if stream is not None else 0
+        if content > MAX_CONTENT:
+            raise ValueError(f"{name} has more than {MAX_CONTENT} content bytes")
+        if time.monotonic() > deadline:
+            raise ValueError(late)
+    state = {"late": False}
+
+    def check(*_: Any) -> None:
+        if time.monotonic() > deadline:
+            state["late"] = True
+            raise ValueError(late)
+
+    out, chars = [], 0
+    for page in reader.pages:
+        out.append(page.extract_text(visitor_operand_before=check))
+        if state["late"]:  # pypdf may swallow the error inside a form XObject
+            raise ValueError(late)
+        chars += len(out[-1])
+        if chars > MAX_TEXT:
+            raise ValueError(f"{name} holds more than {MAX_TEXT} characters")
+    return out
 
 
 def _split_row(line: str, where: str) -> tuple[str, int, str, list[int]] | None:
