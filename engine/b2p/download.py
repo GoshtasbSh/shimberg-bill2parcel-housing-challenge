@@ -153,7 +153,8 @@ def _attempt(
         part.unlink(missing_ok=True)
         raise
     except (OSError, HTTPException) as err:
-        if guard.fired:
+        # The socket timeout is the time left, so it may beat the watchdog to it.
+        if guard.fired or (deadline is not None and time.monotonic() >= deadline):
             raise DeadlinePassed(f"{url} did not finish before its deadline") from err
         raise
     finally:

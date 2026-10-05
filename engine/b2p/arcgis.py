@@ -92,6 +92,16 @@ def _wkid(info: dict[str, Any]) -> int | None:
     return wkid if isinstance(wkid, int) else None
 
 
+def _edit_date(edit: Any) -> dt.date | None:
+    """Return an ArcGIS lastEditDate (ms since 1970, UTC) as a date, else None."""
+    if not isinstance(edit, int | float) or isinstance(edit, bool):
+        return None
+    try:
+        return dt.datetime.fromtimestamp(edit / 1000, dt.UTC).date()
+    except (OverflowError, OSError, ValueError):  # a year past 9999 or before 1
+        return None
+
+
 def layer_info(
     layer_url: str, *, root: Path, allow_local_http: bool = False
 ) -> dict[str, Any]:
@@ -109,11 +119,7 @@ def layer_info(
         "maxRecordCount": body.get("maxRecordCount"),
         "fields": [f.get("name") for f in fields],
         "spatialReference": _wkid(body),
-        "lastEditDate": (
-            dt.datetime.fromtimestamp(edit / 1000, dt.UTC).date()
-            if isinstance(edit, int | float) and not isinstance(edit, bool)
-            else None
-        ),
+        "lastEditDate": _edit_date(edit),
         "objectIdField": oid,
         "supportsPagination": paging,
     }
