@@ -1,0 +1,48 @@
+{
+  "request_sha256": "aeffc8e06b7462b858d9ba68e8b179dd624c6f0935905dd0781e7b5f4cad4bcc",
+  "prompt_version": "extract-v1",
+  "clause_id": "166.04151(7)(e)1.",
+  "clause_sha256": "28014f8638c37bd180c1a6cfdfdde45a70d2b37c3cd18459e35b3d444e4daa94",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "approval_by_right",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "must be administratively approved without further action by the governing body of the municipality or any quasi-judicial or administrative board or reviewing body",
+        "confidence": 0.9,
+        "note": "Applies if the development meets multifamily land development regulations and is otherwise consistent with the comprehensive plan."
+      },
+      {
+        "kind": "exemption",
+        "field": "exempt_military_installation_proximity",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "A proposed development located within one-quarter mile of a military installation identified in s. 163.3175(2) may not be administratively approved",
+        "confidence": 0.85,
+        "note": "Excludes only administrative approval, not the development itself."
+      },
+      {
+        "kind": "parameter",
+        "field": "military_installation_distance_miles",
+        "value": 0.25,
+        "unit": "miles",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "within one-quarter mile of a military installation",
+        "confidence": 0.8,
+        "note": null
+      }
+    ]
+  }
+}

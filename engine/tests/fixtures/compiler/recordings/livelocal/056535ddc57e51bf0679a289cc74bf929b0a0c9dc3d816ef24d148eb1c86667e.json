@@ -1,0 +1,24 @@
+{
+  "request_sha256": "056535ddc57e51bf0679a289cc74bf929b0a0c9dc3d816ef24d148eb1c86667e",
+  "prompt_version": "extract-v1",
+  "clause_id": "125.01055(7)(f)1.a.",
+  "clause_sha256": "5e5d48d9d013cbc75a37e5eb95fe72bdf466ae7a865825bffd9c2042259fa20d",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "transit_stop_distance_miles",
+        "value": 0.25,
+        "unit": "miles",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "within one-quarter mile of a transit stop",
+        "confidence": 0.8,
+        "note": "Transit stop must also be accessible from the development; qualifies for a parking reduction."
+      }
+    ]
+  }
+}

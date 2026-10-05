@@ -1,0 +1,24 @@
+{
+  "request_sha256": "438c1ebfcc95536f855dde76fdfdc4cead60d52cad81038ca46c358f50461a36",
+  "prompt_version": "extract-v1",
+  "clause_id": "125.01055(7)(h)",
+  "clause_sha256": "ee2c6d208dda2d36d4443cba903038ee9eec8b266cfbbeb51c0fe4cb2b1f75cc",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "scope",
+        "field": "tod_mixed_use_residential_required",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "must be mixed-use residential",
+        "confidence": 0.7,
+        "note": "Applies only when the development is within a transit-oriented development or area recognized by the county."
+      }
+    ]
+  }
+}

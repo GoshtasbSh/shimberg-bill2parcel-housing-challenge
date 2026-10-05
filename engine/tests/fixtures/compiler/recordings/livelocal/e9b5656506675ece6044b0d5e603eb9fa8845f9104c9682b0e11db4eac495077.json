@@ -1,0 +1,24 @@
+{
+  "request_sha256": "e9b5656506675ece6044b0d5e603eb9fa8845f9104c9682b0e11db4eac495077",
+  "prompt_version": "extract-v1",
+  "clause_id": "166.04151(7)(o)3.",
+  "clause_sha256": "f8664cdab0797ebafe72e723aca8197fd0c1f3ee5c476a12c1585de7dc42176e",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "exemption",
+        "field": "exempt_wekiva_study_area",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "The Wekiva Study Area",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  }
+}

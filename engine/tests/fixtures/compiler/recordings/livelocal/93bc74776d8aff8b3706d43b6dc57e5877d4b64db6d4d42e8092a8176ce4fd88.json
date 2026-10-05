@@ -1,0 +1,36 @@
+{
+  "request_sha256": "93bc74776d8aff8b3706d43b6dc57e5877d4b64db6d4d42e8092a8176ce4fd88",
+  "prompt_version": "extract-v1",
+  "clause_id": "125.01055(7)(d)1.",
+  "clause_sha256": "de0c002c1a1128380a81f51f4b6a0c1366435dcb5201925359df2a800e595a5b",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "principle",
+        "field": "height_max_stories",
+        "value": null,
+        "unit": "stories",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": "max-height",
+        "evidence_quote": "below the highest currently allowed, or allowed on July 1, 2023, height for a commercial or residential building located in its jurisdiction within 1 mile of the proposed development",
+        "confidence": 0.85,
+        "note": "Height floor is the greater of this lookup or three stories; July 1, 2023 is an alternative reference date."
+      },
+      {
+        "kind": "parameter",
+        "field": "height_max_stories",
+        "value": 3,
+        "unit": "stories",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "three stories, whichever is higher",
+        "confidence": 0.85,
+        "note": "Minimum height floor the county may not restrict below."
+      }
+    ]
+  }
+}

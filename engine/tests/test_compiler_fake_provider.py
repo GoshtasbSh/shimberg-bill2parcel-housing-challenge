@@ -25,7 +25,7 @@ def request() -> ChatRequest:
 
 def save(folder: Path, req: ChatRequest, **changes: object) -> Path:
     data: dict[str, object] = {
-        "key": req.key,
+        "request_sha256": req.key,
         "prompt_version": req.prompt_version,
         "clause_id": req.clause_id,
         "clause_sha256": req.clause_sha256,
@@ -68,7 +68,7 @@ def test_a_recording_whose_stored_key_differs_from_its_file_name_is_refused(
     tmp_path: Path,
 ) -> None:
     req = request()
-    save(tmp_path, req, key="f" * 64)
+    save(tmp_path, req, request_sha256="f" * 64)
     with pytest.raises(ProviderError):
         fake_provider(tmp_path)(req)
 

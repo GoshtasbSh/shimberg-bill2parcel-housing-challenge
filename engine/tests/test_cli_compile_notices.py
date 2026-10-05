@@ -34,7 +34,8 @@ def recordings(source: Path, folder: Path) -> Path:
                 rule = {"kind": "parameter", "field": "adu_min_size_sqft"}
                 rule |= {"value": value, "unit": "sqft", "evidence_quote": quote}
                 rules.append(rule | {"confidence": 0.8})
-        data = request.model_dump(exclude={"system", "user"})
+        data = request.model_dump(exclude={"system", "user", "key"})
+        data["request_sha256"] = request.key
         data |= {
             "produced_by": "test recording written by test_cli_compile_notices",
             "recorded_on": "2026-10-04",

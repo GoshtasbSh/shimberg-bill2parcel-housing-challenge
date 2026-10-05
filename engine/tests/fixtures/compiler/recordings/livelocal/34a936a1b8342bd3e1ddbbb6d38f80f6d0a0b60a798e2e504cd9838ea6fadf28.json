@@ -1,0 +1,24 @@
+{
+  "request_sha256": "34a936a1b8342bd3e1ddbbb6d38f80f6d0a0b60a798e2e504cd9838ea6fadf28",
+  "prompt_version": "extract-v1",
+  "clause_id": "125.01055(7)(f)2.",
+  "clause_sha256": "d5d2204c0ced9e3700c6783ffc020807a0cac76c980d512883a62c39b8814d92",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "parking_requirements_eliminated",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "A county must eliminate parking requirements for a proposed mixed-use residential development authorized under this subsection within an area recognized by the county as a transit-oriented development or area",
+        "confidence": 0.85,
+        "note": "Limited to mixed-use residential developments within a county-recognized transit-oriented development or area."
+      }
+    ]
+  }
+}

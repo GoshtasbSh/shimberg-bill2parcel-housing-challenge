@@ -154,7 +154,7 @@ def test_a_base_url_holding_a_query_or_fragment_is_refused(url: str) -> None:
 
 def save(folder: Path, req: ChatRequest, **changes: object) -> None:
     data: dict[str, object] = {
-        "key": req.key,
+        "request_sha256": req.key,
         "prompt_version": req.prompt_version,
         "clause_id": req.clause_id,
         "clause_sha256": req.clause_sha256,

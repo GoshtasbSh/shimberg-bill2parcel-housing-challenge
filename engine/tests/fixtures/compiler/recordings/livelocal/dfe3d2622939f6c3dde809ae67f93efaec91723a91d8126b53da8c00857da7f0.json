@@ -1,0 +1,24 @@
+{
+  "request_sha256": "dfe3d2622939f6c3dde809ae67f93efaec91723a91d8126b53da8c00857da7f0",
+  "prompt_version": "extract-v1",
+  "clause_id": "125.01055(7)(b)",
+  "clause_sha256": "1b90b9cb74f14a494fa3ac58ca00cb7405c3b2d610d75656dea6e95f31998e8c",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "principle",
+        "field": "max_density_du_per_acre",
+        "value": null,
+        "unit": "du per acre",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": "max-density",
+        "evidence_quote": "A county may not restrict the density of a proposed development authorized under this subsection below the highest currently allowed, or allowed on July 1, 2023, density on any unincorporated land in the county where residential development is allowed",
+        "confidence": 0.9,
+        "note": "Baseline is whichever of the current or July 1, 2023 highest density is least restrictive."
+      }
+    ]
+  }
+}

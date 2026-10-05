@@ -260,7 +260,14 @@ def recording_key(prompt_version: str, clause_id: str, clause_text: str) -> str:
     return hashlib.sha256(joined.encode("utf-8")).hexdigest()
 
 
-_MATCHED_KEYS = ("key", "prompt_version", "clause_id", "clause_sha256")
+# Recording field -> request attribute. The hash is stored as request_sha256, not
+# key, so a secret scanner does not read every recording as a leaked api key.
+_MATCHED_KEYS = {
+    "request_sha256": "key",
+    "prompt_version": "prompt_version",
+    "clause_id": "clause_id",
+    "clause_sha256": "clause_sha256",
+}
 _RECORDING_KEYS = (*_MATCHED_KEYS, "recorded_on", "answer")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 
@@ -289,7 +296,7 @@ def recording_provider(ask: Ask, out_dir: Path, *, produced_by: str) -> Ask:
             answer = ask(request)
         except AnswerError as bad:
             error = str(bad)
-        data = {name: getattr(request, name) for name in _MATCHED_KEYS}
+        data = {name: getattr(request, attr) for name, attr in _MATCHED_KEYS.items()}
         data |= {"produced_by": produced_by, "answer": answer}
         data["recorded_on"] = dt.date.today().isoformat()
         if error is not None:
@@ -324,8 +331,8 @@ def _load_recording(path: Path, request: ChatRequest) -> dict[str, object]:
     missing = [name for name in _RECORDING_KEYS if name not in data]
     if missing or not (isinstance(label, str) and label.strip()):
         raise ProviderError(f"{where} lacks {', '.join(missing) or 'produced_by'}")
-    for name in _MATCHED_KEYS:
-        if data[name] != getattr(request, name):
+    for name, attr in _MATCHED_KEYS.items():
+        if data[name] != getattr(request, attr):
             raise ProviderError(f"{where} does not match its key ({name} differs)")
     return data
 

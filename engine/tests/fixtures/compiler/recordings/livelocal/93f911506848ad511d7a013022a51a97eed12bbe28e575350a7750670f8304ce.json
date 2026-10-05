@@ -1,0 +1,33 @@
+{
+  "request_sha256": "93f911506848ad511d7a013022a51a97eed12bbe28e575350a7750670f8304ce",
+  "prompt_version": "extract-v1",
+  "clause_id": "125.01055(7)(o)5.",
+  "clause_sha256": "c031ddd56a339bf226bf0bdd360ef50f1ae7f660d9489cea4a1d783378d907ec",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "exemption",
+        "field": "exempt_open_space_districts",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [],
+          "zoning_classes": [
+            "open space districts",
+            "open space recreation districts",
+            "open use estate districts",
+            "open use rural districts",
+            "park and open space districts"
+          ]
+        },
+        "lookup_table": null,
+        "evidence_quote": "intended to retain the open character of land",
+        "confidence": 0.85,
+        "note": "Applies to such regulations in existence before July 1, 2026."
+      }
+    ]
+  }
+}
