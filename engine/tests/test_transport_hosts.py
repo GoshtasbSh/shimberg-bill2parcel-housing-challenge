@@ -90,3 +90,9 @@ def test_check_url_refuses_a_local_name_a_unicode_ip_or_a_nat64_address(
 ) -> None:
     with pytest.raises(ValueError, match="refusing"):
         check_url(url, allow_local_http=False)
+
+
+@pytest.mark.parametrize("url", ["https://224.0.0.1/x", "https://[ff02::1]/x"])
+def test_check_url_refuses_a_multicast_address(url: str) -> None:
+    with pytest.raises(ValueError, match="multicast"):
+        check_url(url, allow_local_http=False)
