@@ -22,6 +22,18 @@ TABLE = Path(__file__).with_name("fees.yaml")
 CO_NO = {fips: n for n, fips in COUNTY_FIPS.items()}
 Text = Annotated[str, StringConstraints(min_length=1)]
 HousingType = Literal["sf", "mf_low", "mf_mid", "mf_high", "adu"]
+# The building each housing type stands for (chosen 2026-10-05). A fee row keeps an
+# amount for a type only when the source class covers that building; else NULL.
+HOUSING_TYPES: dict[str, str] = {
+    "sf": "a detached single family house holding one dwelling unit",
+    "mf_low": "a rental apartment building of 2 floors above ground with 3 or more "
+    "units, each unit on one floor (a garden or walk-up building)",
+    "mf_mid": "a rental apartment building of 4 to 10 floors above ground, not "
+    "counting parking levels, with 10 or more units",
+    "mf_high": "a rental apartment building of 11 or more floors above ground, not "
+    "counting parking levels, with 10 or more units",
+    "adu": "an accessory dwelling unit on a single family lot (no row has one yet)",
+}
 _STRICT = ConfigDict(extra="forbid", allow_inf_nan=False, frozen=True)
 
 
