@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: setup test guard-tests lint guard sbom public-gates fetch run reproduce report up
+.PHONY: setup test guard-tests lint guard sbom public-gates fetch fetch-sample run reproduce report up
 
 NODE_MIN := 22.22.2
 PW_DEPS := $(if $(CI),--with-deps,)
@@ -50,8 +50,12 @@ public-gates:
 		-f 'security_and_analysis[secret_scanning_push_protection][status]=enabled' \
 		--jq '.security_and_analysis'
 
+# Session 02: fetch every layer for all 67 counties, or only Alachua (DOR county 11).
+# Data goes to B2P_DATA_DIR (default data/); docs/data.md explains each layer.
 fetch:
-	@echo "make fetch is available from Session 02"
+	uv run b2p data fetch --all
+fetch-sample:
+	uv run b2p data fetch --all --counties 11
 run:
 	@echo "make run is available from Session 05"
 reproduce:

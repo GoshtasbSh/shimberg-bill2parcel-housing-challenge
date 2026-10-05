@@ -1,0 +1,19 @@
+# The list of every known data layer with its name and the steps that use it.
+# Session 02 made it so a layer folder deleted by hand shows as missing with its dependents.
+# b2p data add and b2p data remove keep this list in step with the layer folders.
+layers:
+  - id: counties-census
+    name: Census county boundaries, TIGER/Line 2025
+    consumer_steps: [map, scope, eligibility]
+  - id: places-census
+    name: Census incorporated places, TIGER/Line 2025
+    consumer_steps: [scope, eligibility]
+  - id: parcels-fgio
+    name: FGIO statewide parcel polygons
+    consumer_steps: [map, scope, eligibility, envelope]
+  - id: nal-dor
+    name: Florida DOR NAL roll parcel attributes
+    consumer_steps: [eligibility, pro_forma]
+  - id: property-insurance
+    name: Property insurance cost
+    consumer_steps: [pro_forma]
