@@ -1,0 +1,81 @@
+"""This module checks every PDF stream pypdf is about to decode, before it decodes it.
+
+check_stream refuses a stream whose /Filter lists more than MAX_FILTERS filters, and
+any stream once the reader's deadline has passed. guarded_decoding runs it before
+every decode pypdf makes while it is open (cross-reference and object streams, page
+content, forms, fonts). The millage-dor and income-limits-fhfc readers read inside
+it. Session 03 made it after a review found pypdf applies every filter a stream
+lists, with no cap on how many: a 277 KB file with one form of 3,000 /FlateDecode
+stages read for 13.2 s and passed, because each stage inflated tens of MB while the
+last gave a few bytes, so the content cap never tripped.
+"""
+
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any
+
+import pypdf.filters
+
+# Chosen, above every real file: measured 2026-10-05 over every stream of the 2026
+# FHFC PDF and the 58 2025 TACD PDFs (1,736 streams), at most 2 filters on one stream
+# (one DeSoto image, [/FlateDecode /DCTDecode]); none had an indirect /Filter.
+MAX_FILTERS = 4
+
+
+class TooManyFilters(ValueError):
+    """A stream lists more filters than the reader allows."""
+
+
+class TooSlow(ValueError):
+    """Reading ran past the reader's deadline."""
+
+
+def check_stream(stream: Any, deadline: float | None) -> None:
+    """Refuse a stream with more than MAX_FILTERS filters, or one past deadline.
+
+    deadline is a time.monotonic() value, or None for no deadline. Nothing is decoded
+    here; a /Filter given by reference is followed, as pypdf 6.19.0 does.
+    """
+    if deadline is not None and time.monotonic() > deadline:
+        raise TooSlow("took longer than the reading time cap")
+    found: Any = stream.get("/Filter") if hasattr(stream, "get") else None
+    found = found.get_object() if hasattr(found, "get_object") else found
+    if isinstance(found, list) and len(found) > MAX_FILTERS:
+        raise TooManyFilters(f"has a stream with more than {MAX_FILTERS} filters")
+
+
+@contextmanager
+def guarded_decoding(deadline: float | None) -> Iterator[None]:
+    """Run check_stream before every stream decode pypdf makes while this is open.
+
+    pypdf 6.19.0 decodes every stream through pypdf.filters.decode_stream_data, which
+    it looks up at each decode, so that is the one name replaced here and put back at
+    the end. pypdf catches some errors itself (around a form it cannot read, or while
+    it rebuilds a broken cross-reference), so after the first refusal every later
+    decode is refused too, and the refusal is raised when the block ends.
+    """
+    original = pypdf.filters.decode_stream_data
+    refused: list[ValueError] = []
+
+    def guarded(stream: Any) -> bytes:
+        if refused:
+            raise refused[0]
+        try:
+            check_stream(stream, deadline)
+        except ValueError as exc:
+            refused.append(exc)
+            raise
+        return original(stream)
+
+    pypdf.filters.decode_stream_data = guarded
+    try:
+        yield
+    except Exception as exc:
+        if refused and exc is not refused[0]:
+            raise refused[0] from exc
+        raise
+    finally:
+        pypdf.filters.decode_stream_data = original
+    if refused:
+        raise refused[0]

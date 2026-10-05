@@ -9,6 +9,8 @@ then font /ToUnicode streams, then the /Differences, /CharProcs and /W arrays py
 walks for every font name, outside the content cap. A later review found many forms
 sharing one long /XObject dictionary walked it once per form, so each dictionary is
 now walked once per page, every visit is charged and the walk checks a deadline.
+Every stream is checked by b2p.pdf_decode.check_stream (filter count and deadline)
+before it is decoded.
 """
 
 import re
@@ -16,6 +18,8 @@ import time
 from collections.abc import Iterable, Iterator, Sequence, Sized
 from itertools import islice
 from typing import Any
+
+from b2p.pdf_decode import TooSlow, check_stream
 
 
 class TooManyForms(ValueError):
@@ -26,12 +30,14 @@ class TooManyFonts(ValueError):
     """A page names more fonts than the reader allows."""
 
 
-class TooSlow(ValueError):
-    """Measuring a page ran past the reader's deadline."""
-
-
 def _resolved(value: Any) -> Any:
     return value.get_object() if hasattr(value, "get_object") else value
+
+
+def _data(stream: Any, deadline: float | None) -> bytes:
+    """Return a stream's decoded bytes once check_stream lets it be decoded."""
+    check_stream(stream, deadline)
+    return stream.get_data()  # type: ignore[no-any-return]
 
 
 def _key(ref: Any) -> Any:
@@ -84,15 +90,18 @@ def _ranges(cmap: bytes) -> int:
     return total
 
 
-def _stream_units(ref: Any, sizes: dict[Any, int], cmap: bool, limit: int) -> int:
+def _stream_units(
+    ref: Any, sizes: dict[Any, int], cmap: bool, limits: tuple[int, float | None]
+) -> int:
     """Return a stream's decoded length (plus its bfrange codes for a CMap), once.
 
-    A stream longer than limit is over the caller's cap already, so it is not scanned.
+    limits is the caller's (cap, deadline). A stream longer than the cap is over it
+    already, so it is not scanned.
     """
-    key = _key(ref)
+    key, (limit, deadline) = _key(ref), limits
     if key not in sizes:
         stream = _resolved(ref)
-        data = stream.get_data() if hasattr(stream, "get_data") else b""
+        data = _data(stream, deadline) if hasattr(stream, "get_data") else b""
         scan = cmap and len(data) <= limit
         sizes[key] = len(data) + (_ranges(data) if scan else 0)
     return sizes[key]
@@ -172,7 +181,9 @@ def _arrays(font: Any) -> int:
     return total
 
 
-def font_units(font_ref: Any, sizes: dict[Any, int], limit: int) -> int:
+def font_units(
+    font_ref: Any, sizes: dict[Any, int], limit: int, deadline: float | None = None
+) -> int:
     """Return the work pypdf does to build one font, in content-byte units.
 
     That is FONT_UNITS, the /ToUnicode stream's decoded bytes and bfrange codes (or,
@@ -181,21 +192,22 @@ def font_units(font_ref: Any, sizes: dict[Any, int], limit: int) -> int:
     (_arrays) and a Type0 font's /W elements and the glyph widths they expand to.
     pypdf builds a font again for every font name a page or form lists, even
     when names share one stream, so the caller charges this once per name. limit is
-    the caller's cap: a stream longer than it is counted but not scanned.
+    the caller's cap: a stream longer than it is counted but not scanned. A stream
+    is decoded only once check_stream allows it under deadline.
     """
     font = _resolved(font_ref)
     if not hasattr(font, "get"):
         return FONT_UNITS
-    units = FONT_UNITS + _arrays(font)
+    units, limits = FONT_UNITS + _arrays(font), (limit, deadline)
     units += _widths(font, sizes) if font.get("/Subtype") == "/Type0" else 0
     if "/ToUnicode" in font:
-        return units + _stream_units(font.get("/ToUnicode"), sizes, True, limit)
+        return units + _stream_units(font.get("/ToUnicode"), sizes, True, limits)
     descriptor = _resolved(font.get("/FontDescriptor"))
     if font.get("/Subtype") != "/Type1" or not hasattr(descriptor, "get"):
         return units
     for name in ("/FontFile", "/FontFile3"):
         if name in descriptor:
-            return units + _stream_units(descriptor.get(name), sizes, False, limit)
+            return units + _stream_units(descriptor.get(name), sizes, False, limits)
     return units
 
 
@@ -212,8 +224,14 @@ def page_cost(
     /XObject dictionary shared by many resources is walked once; its later visits are
     only charged. A page reaching more than max_forms forms raises TooManyForms,
     naming more than max_fonts fonts TooManyFonts, and running past deadline (a
-    time.monotonic() value) TooSlow.
+    time.monotonic() value) TooSlow. Every stream, the page content too, is checked
+    by check_stream before it is decoded, so one listing more than MAX_FILTERS
+    filters raises TooManyFilters.
     """
+    contents = _resolved(page.get("/Contents"))
+    parts = [] if contents is None else [contents]
+    for part in contents if isinstance(contents, list) else parts:
+        check_stream(_resolved(part), deadline)
     stream = page.get_contents()
     total = len(stream.get_data()) if stream is not None else 0
     seen: set[Any] = set()
@@ -230,7 +248,7 @@ def page_cost(
             fonts += 1
             if fonts > max_fonts:
                 raise TooManyFonts(f"names more than {max_fonts} fonts on one page")
-            total += font_units(ref, sizes, limit)
+            total += font_units(ref, sizes, limit, deadline)
             if total > limit:
                 return total
         raw = resources.get("/XObject")
@@ -255,8 +273,9 @@ def _walk(
 ) -> int:
     """Add the decoded bytes of each new form in one /XObject dictionary to total.
 
-    counts is (total, limit, max_forms). Each new form's /Resources goes on todo. The
-    deadline is checked every CHECK_EVERY entries.
+    counts is (total, limit, max_forms). Each new form's /Resources goes on todo, so
+    every dictionary after the page's own is reached through a form decode. The
+    deadline is checked before each form is decoded and every CHECK_EVERY entries.
     """
     total, limit, max_forms = counts
     for n, ref in enumerate(xobjects.values(), start=1):
@@ -272,7 +291,7 @@ def _walk(
         seen.add(key)
         if len(seen) > max_forms:
             raise TooManyForms(f"reaches more than {max_forms} form XObjects")
-        total += len(form.get_data())
+        total += len(_data(form, deadline))
         if total > limit:
             break
         todo.append(form.get("/Resources"))

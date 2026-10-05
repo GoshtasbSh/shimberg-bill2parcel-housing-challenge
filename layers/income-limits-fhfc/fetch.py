@@ -17,7 +17,8 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pypdf
 from b2p.download import download, safe_child, snapshot_of
 from b2p.manifests import Snapshot
-from b2p.pdf_forms import TooManyFonts, TooManyForms, TooSlow, page_cost
+from b2p.pdf_decode import TooManyFilters, TooSlow, guarded_decoding
+from b2p.pdf_forms import TooManyFonts, TooManyForms, page_cost
 from b2p.registry import data_dir
 from pypdf.errors import PyPdfError
 
@@ -40,7 +41,7 @@ MAX_PAGES = 100
 MAX_CONTENT = 5_000_000
 MAX_PAGE_FONTS = 200  # chosen, far above the 7 font names on one real page
 MAX_TEXT = 1_000_000  # characters read, summed over the pages, counted while reading
-MAX_SECONDS = 30.0  # not checked inside pypdf's parse of one stream; see millage-dor
+MAX_SECONDS = 30.0  # checked before each stream decode, not inside it; see millage-dor
 # Chosen cap on form XObject calls ('Do'), counted while reading: the real 2026 file
 # has none (measured 2026-10-05), so a page cannot re-read one form without end.
 MAX_FORM_CALLS = 1_000
@@ -105,30 +106,31 @@ def page_texts(path: Path) -> list[str]:
     with path.open("rb") as handle:
         if handle.read(5) != b"%PDF-":
             raise ValueError(f"{path.name} is not a PDF; the old data is kept")
-    try:
-        return _capped_texts(pypdf.PdfReader(path), path.name)
+    deadline = time.monotonic() + MAX_SECONDS
+    try:  # every stream pypdf decodes is checked first (b2p.pdf_decode)
+        with guarded_decoding(deadline):
+            return _capped_texts(pypdf.PdfReader(path), path.name, deadline)
     except _Cap:
         raise
+    except (TooManyForms, TooManyFonts, TooManyFilters) as exc:
+        raise _Cap(f"{path.name} {exc}") from exc
+    except TooSlow as exc:
+        late = f"{path.name}: reading took longer than {MAX_SECONDS} seconds"
+        raise _Cap(late) from exc
     except _BROKEN as exc:
         raise ValueError(f"{path.name} is not a readable PDF: {exc}") from exc
 
 
-def _capped_texts(reader: pypdf.PdfReader, name: str) -> list[str]:
+def _capped_texts(reader: pypdf.PdfReader, name: str, deadline: float) -> list[str]:
     """Return each page's text within the page, content, text and time caps."""
-    deadline = time.monotonic() + MAX_SECONDS
     late = f"{name}: reading took longer than {MAX_SECONDS} seconds"
     if len(reader.pages) > MAX_PAGES:
         raise _Cap(f"{name} has more than {MAX_PAGES} pages")
     content = 0
     for page in reader.pages:  # forms and fonts too: pypdf builds them before reading
-        try:
-            left = MAX_CONTENT - content
-            args = (page, left, MAX_FORM_CALLS, MAX_PAGE_FONTS)
-            content += page_cost(*args, deadline=deadline)
-        except (TooManyForms, TooManyFonts) as exc:
-            raise _Cap(f"{name} {exc}") from exc
-        except TooSlow as exc:
-            raise _Cap(late) from exc
+        left = MAX_CONTENT - content
+        args = (page, left, MAX_FORM_CALLS, MAX_PAGE_FONTS)
+        content += page_cost(*args, deadline=deadline)
         if content > MAX_CONTENT:
             raise _Cap(
                 f"{name} has more than {MAX_CONTENT} content bytes, fonts included"

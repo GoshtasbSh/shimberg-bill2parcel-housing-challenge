@@ -4,8 +4,9 @@ In form_calls_pdf the text pypdf reads grows with every call of one form; in
 dense_form_pdf one compressed form holds many operators; in shared_font_map_pdf many
 fonts share one /ToUnicode stream; in one_font_pdf many names share one font with a
 long /Differences, /W or /CharProcs; in shared_xobjects_pdf many forms share one
-/Resources with a long /XObject dictionary. These are the shapes the PDF readers'
-form call, character, content, font and time caps refuse. Session 03 made it.
+/Resources with a long /XObject dictionary; in chained_pdf one stream lists many
+/FlateDecode filters. These are the shapes the PDF readers' form call, character,
+content, font, filter and time caps refuse. Session 03 made it.
 """
 
 import zlib
@@ -169,3 +170,51 @@ def shared_xobjects_pdf(junk: int, forms: int) -> bytes:
         b"/Length 0 >>\nstream\n\nendstream"
     ] * forms
     return _file(objects)
+
+
+def _stream(data: bytes, stages: int, head: bytes = b"") -> bytes:
+    """Return a stream object holding data compressed stages times, one filter each."""
+    for _ in range(stages):
+        data = zlib.compress(data)
+    chain = b"/Filter [%s ] " % (b" /FlateDecode" * stages) if stages else b""
+    return b"<< %s%s/Length %d >>\nstream\n%s\nendstream" % (
+        head,
+        chain,
+        len(data),
+        data,
+    )
+
+
+def chained_pdf(stages: int, where: str) -> bytes:
+    """Return a one-page PDF whose where stream lists stages /FlateDecode filters.
+
+    where is 'contents' (the page content), 'form' (form X0, which the page draws),
+    'font' (the /ToUnicode of font F0, which the page shows A in) or 'xref' (the
+    cross-reference stream). Every other stream is stored without a filter.
+    """
+    on = {name: stages if name == where else 0 for name in ("contents", "form", "font")}
+    text = b"BT /F0 12 Tf 10 10 Td (A) Tj ET\n/X0 Do\n"
+    objects: list[bytes] = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources << /Font << /F0 5 0 R >> /XObject << /X0 6 0 R >> >> >>",
+        _stream(text, on["contents"]),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 7 0 R >>",
+        _stream(b"", on["form"], b"/Type /XObject /Subtype /Form /BBox [0 0 1 1] "),
+        _stream(char_map(1), on["font"]),
+    ]
+    if where != "xref":
+        return _file(objects)
+    out, offsets = bytearray(b"%PDF-1.5\n"), []
+    for n, obj in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (n, obj)
+    offsets.append(len(out))  # the cross-reference stream is the last object
+    rows = b"\x00\x00\x00\x00\x00\xff\xff"
+    rows += b"".join(b"\x01" + o.to_bytes(4, "big") + b"\x00\x00" for o in offsets)
+    size = len(offsets) + 1
+    head = b"/Type /XRef /Size %d /W [1 4 2] /Root 1 0 R " % size
+    out += b"%d 0 obj\n%s\nendobj\n" % (size - 1, _stream(rows, stages, head))
+    out += b"startxref\n%d\n%%%%EOF\n" % offsets[-1]
+    return bytes(out)
