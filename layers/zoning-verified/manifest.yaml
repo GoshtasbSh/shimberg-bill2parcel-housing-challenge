@@ -1,0 +1,37 @@
+# Layer manifest for verified zoning: county and city zoning polygons with one of eight classes.
+# Session 03 made it; status stays stale until b2p data fetch zoning-verified --counties 11 writes a snapshot.
+id: zoning-verified
+name: Verified zoning districts from county and city open data (Alachua fetched)
+source_url: https://services1.arcgis.com/MiBZ4u97DWldovjI/arcgis/rest/services/ZoningCountyWide/FeatureServer/0
+license: no license stated by publisher (checked https://www.arcgis.com/sharing/rest/content/items/332ad4907889456cae9d8e17265d4514?f=json and https://www.arcgis.com/sharing/rest/content/items/23d627f3386b447cae8521404af7bd57?f=json, licenseInfo and accessInformation empty, on 2026-10-04; S03-sources.md records that growth-management.alachuacounty.us/gis cites s.119.011 F.S.)
+fetch_command: b2p data fetch zoning-verified
+join_key: 'parcel point in polygon within the same co_no; when several polygons hold the point (overlap or shared edge), take the one with a non-null zclass, then the smallest polygon area, then the lowest objectid; a parcel in no polygon or only in polygons with a null zclass has no verified class and falls back to zoning-proxy'
+fields:
+- objectid
+- juris_code
+- juris_name
+- zone_code
+- zone_district
+- zone_desc
+- zclass
+- geometry
+consumer_steps:
+- map
+- eligibility
+refresh_cadence: monthly; the Alachua layer is updated from approved zoning applications (last edit read from the layer at each fetch)
+status: stale
+coverage: none
+snapshot: null
+known_limits:
+- 'Data rule (user decision 2026-10-04): only Alachua (DOR CO_NO 11) is fetched. The endpoints for Miami-Dade, Broward, Orange, Hillsborough, Pinellas and Leon are recorded in fetch.py from S03-sources.md and are not fetched; a request for those counties or a statewide request is refused. NOT DONE: statewide deferred by user decision.'
+- 'Pinellas: no single endpoint URL is recorded in S03-sources.md (county plus 10 county-hosted city views plus four city services, about 82% of area); NOT FOUND as one URL.'
+- 'zclass comes from layers/zoning-verified/classes.yaml: all 169 distinct non-null Alachua ZONECODE values (read from the layer on 2026-10-04 by a group-by query) map to one of single_family, two_family, multifamily, mixed, commercial, industrial, agricultural, other, each citing a verbatim passage of the adopting code with its URL. Counts by class: other 33, commercial 31, single_family 31, mixed 27, industrial 19, multifamily 17, agricultural 10, two_family 1. A new code not in the table makes the fetch fail; the old data is kept.'
+- 'Only one district is two_family: Gainesville RC (Table V-4 note 1, no more than two dwelling units per building). Mobile home districts are single_family because their texts say single-family or one-family dwellings.'
+- 'Waldo regulates by Future Land Use district (Waldo LDC Article 2, Sec. 2.01.02), not by zoning; its Future Land Use Element text was NOT FOUND online (checked https://waldo-fl.com/comprehensive-plan/ on 2026-10-04). Agriculture, Commercial and Light Industrial follow the name; Residential Low Density, Residential Medium Density, City Center and Waldo/301 Special Area Study are other.'
+- 'Gainesville RH1 and RH2 appear in the layer but not in Sec. 30-4.1 of the Land Development Code read on 2026-10-04; they are classed multifamily from the layer name.'
+- 'Planned development districts (county PD, Gainesville PD, Alachua PUD and PD-R, Hawthorne PUD, High Springs PD, Newberry PD, PRD and PRRD) are other because each development ordinance sets its own uses.'
+- 'On 2026-10-04 the layer held 7,948 polygons and 39 of them (4 in Alachua city, 35 in Gainesville) had no ZONECODE; those keep zone_code and zclass NULL, never a guessed class.'
+- 'Layer read on 2026-10-04: SR 3857 (queried as EPSG:4326 lon/lat), maxRecordCount 2000, JURIS coded domain 0 Alachua County, 100 Alachua, 200 Archer, 300 Gainesville, 400 Hawthorne, 500 High Springs, 600 Lacrosse, 700 Micanopy, 800 Newberry, 900 Waldo, 1000 Undefined; juris_name is read from that domain at each fetch.'
+- 'ZONECODE is prefixed by the source jurisdiction (0100 county, 0101 Alachua, 0102 Archer, 0103 Gainesville, 0104 Hawthorne, 0105 High Springs, 0106 LaCrosse, 0107 Micanopy, 0108 Newberry, 0109 Waldo); some county codes (0100A and others) lie inside city limits, so the class follows the code, not JURIS.'
+- 'Alachua sample fetch on 2026-10-04 (scratch data dir, deleted after): 7,948 rows, snapshot 2026-08-26 (layer lastEditDate), 15.2 s wall time, 7.2 MB on disk. Rows by class: single_family 2,500, agricultural 1,908, other 1,106, mixed 780, commercial 767, multifamily 476, industrial 273, two_family 99, NULL 39.'
+- 'Geometry in that fetch: 7,393 Polygon and 554 MultiPolygon; 1 feature has no geometry (objectid 3474, 0100BW); 141 geometries are invalid by shapely is_valid and 820 polygon pairs overlap after make_valid. The parcels join must repair geometry (shapely make_valid) and apply the tie rule in join_key.'
