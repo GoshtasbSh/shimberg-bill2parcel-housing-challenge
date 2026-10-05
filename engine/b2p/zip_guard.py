@@ -1,8 +1,9 @@
 """This module checks a downloaded zip before any layer unpacks it (a zip bomb guard).
 
-check_zip refuses unsafe member names, compression other than stored or deflate, and
-a member that unpacks to more or fewer bytes than it declares, reading it a piece at a
-time. Session 02 made check_zip; Session 03 moved it here and added the size checks.
+check_zip refuses too many members, unsafe member names, compression other than stored
+or deflate, and a member that unpacks to more or fewer bytes than it declares, reading
+it a piece at a time. Session 02 made check_zip; Session 03 moved it here and added
+the size and member count checks.
 """
 
 import copy
@@ -14,6 +15,32 @@ from b2p.transport import DownloadError
 
 _PIECE = 1 << 16
 _SAFE_METHODS = frozenset({zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED})
+# Chosen caps on the member list, checked before zipfile builds it. The largest real
+# archive, measured 2026-10-05 from its end record (HUD FY27_FMRs.xlsx), has 26 members
+# and a 1,718 byte central directory; TIGER, BEBR and RTS GTFS archives have fewer.
+MAX_MEMBERS = 10_000
+MAX_CENTRAL_BYTES = 1 << 20
+
+
+def _check_end_record(name: str, path: Path) -> None:
+    """Refuse a zip whose end record declares too many members or directory bytes.
+
+    zipfile reads the whole central directory when it opens a zip, so a directory of
+    many tiny (or overlapping) entries is refused here first. zipfile._EndRecData is
+    the standard library's own end record reader; it also reads the ZIP64 record.
+    """
+    with path.open("rb") as handle:
+        end = zipfile._EndRecData(handle)  # type: ignore[attr-defined]
+    if end is None:
+        raise zipfile.BadZipFile("no end of central directory record")
+    entries, size = end[zipfile._ECD_ENTRIES_TOTAL], end[zipfile._ECD_SIZE]  # type: ignore[attr-defined]
+    if size > MAX_CENTRAL_BYTES:
+        raise DownloadError(
+            f"{name} has a {size:,} byte central directory, over the "
+            f"{MAX_CENTRAL_BYTES:,} limit"
+        )
+    if entries > MAX_MEMBERS:
+        raise DownloadError(f"{name} has more than {MAX_MEMBERS:,} members")
 
 
 def _deflate_room(size: int) -> int:
@@ -97,13 +124,19 @@ def _check_names(name: str, members: list[zipfile.ZipInfo], max_unzipped: int) -
 def check_zip(path: Path, max_unzipped: int) -> list[str]:
     """Return the member names of a zip; raise DownloadError when it is not a safe zip.
 
-    It is refused when unreadable, when a member name is absolute or has a drive or ..,
-    when the members would unpack to more than max_unzipped bytes, or when a member is
-    not stored or deflate or does not unpack to exactly the size it declares.
+    It is refused when unreadable, when it has more than MAX_MEMBERS members or a
+    central directory over MAX_CENTRAL_BYTES, when a member name is absolute or has a
+    drive or .., when the members would unpack to more than max_unzipped bytes, or
+    when a member is not stored or deflate or does not unpack to its declared size.
     """
     try:
+        _check_end_record(path.name, path)
         with zipfile.ZipFile(path) as archive:
             members = archive.infolist()
+            if len(members) > MAX_MEMBERS:
+                raise DownloadError(
+                    f"{path.name} has more than {MAX_MEMBERS:,} members"
+                )
             _check_names(path.name, members, max_unzipped)
             for member in members:
                 _check_header(path.name, member)
