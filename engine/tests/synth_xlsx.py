@@ -2,7 +2,7 @@
 
 It can state a different sheet size, put a cell far to the right of every row or add a
 row far below the data, the shapes that make openpyxl pad rows, or pad it so it unpacks
-larger than a cap. Session 03 made it.
+larger than a cap, or add many cells, shared strings or a DTD. Session 03 made it.
 """
 
 import io
@@ -108,5 +108,55 @@ def with_entity(xlsx: bytes, comment: int = 0, encoding: str = "utf-8") -> bytes
         text = (head + dtd + body).decode("utf-8")
         declaration = f'<?xml version="1.0" encoding="{encoding}"?>'
         return (declaration + text).encode(encoding)
+
+    return _edit(xlsx, change)
+
+
+def with_wide_row(xlsx: bytes, cells: int, row_no: int = 50) -> bytes:
+    """Add one row of cells empty <c/> elements at row_no, below the data.
+
+    Each empty cell is 4 bytes of XML, so a million of them pack to a few KB.
+    """
+    row = b'<row r="%d">%s</row>' % (row_no, b"<c/>" * cells)
+    return _edit(
+        xlsx, lambda body: body.replace(b"</sheetData>", row + b"</sheetData>")
+    )
+
+
+def with_rows(xlsx: bytes, rows: int, cells: int) -> bytes:
+    """Add rows rows of cells empty <c/> elements each, below the data (from row 50)."""
+    body = b"".join(
+        b'<row r="%d">%s</row>' % (50 + n, b"<c/>" * cells) for n in range(rows)
+    )
+    return _edit(
+        xlsx, lambda part: part.replace(b"</sheetData>", body + b"</sheetData>")
+    )
+
+
+def with_member(xlsx: bytes, name: str, body: bytes) -> bytes:
+    """Return a workbook with one more member name holding body."""
+    buffer = io.BytesIO(xlsx)
+    with zipfile.ZipFile(buffer, "a", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(name, body)
+    return buffer.getvalue()
+
+
+def with_strings(xlsx: bytes, count: int) -> bytes:
+    """Add a shared string table of count empty <si/> items.
+
+    openpyxl writes no table for these workbooks, so the member is added; the guard
+    reads every member, so it need not be listed in the content types.
+    """
+    ns = b"http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    table = b'<sst xmlns="%s">%s</sst>' % (ns, b"<si/>" * count)
+    return with_member(xlsx, "xl/sharedStrings.xml", table)
+
+
+def with_doctype(xlsx: bytes, doctype: bytes) -> bytes:
+    """Put doctype (a DOCTYPE with no entity declaration) at the top of every sheet."""
+
+    def change(body: bytes) -> bytes:
+        body = re.sub(rb"^<\?xml[^>]*\?>\s*", b"", body)
+        return b'<?xml version="1.0" encoding="utf-8"?>' + doctype + body
 
     return _edit(xlsx, change)
