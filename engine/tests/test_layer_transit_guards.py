@@ -132,3 +132,11 @@ def test_a_feed_with_only_stations_and_no_boarding_stops_is_refused(
     body = gtfs_zip([stop("1", "Station", "29.6", "-82.3", "1")])
     with pytest.raises(ValueError, match="syn has no stops with location_type 0"):
         read(tmp_path, body)
+
+
+def test_a_stops_file_that_is_not_utf8_names_the_file_and_feed(tmp_path: Path) -> None:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("stops.txt", STOPS_HEAD.encode() + b"\n1,S\xff,29.6,-82.3\n")
+    with pytest.raises(ValueError, match="^cannot read feed.zip of syn: 'utf-8' codec"):
+        read(tmp_path, buffer.getvalue())
