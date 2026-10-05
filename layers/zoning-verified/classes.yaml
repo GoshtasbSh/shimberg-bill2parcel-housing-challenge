@@ -32,6 +32,7 @@ sources:
   county_uses: {name: Alachua County ULDC Chapter 404 Article II Use Table, url: "https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA", read: "2026-10-05"}
   alachua_uses: {name: City of Alachua LDR Article 4 Use Regulations (Table 4.1-1), url: "https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE", read: "2026-10-05"}
   gainesville_pd: {name: City of Gainesville LDC Chapter 30 Article III Division 4 Planned Developments, url: "https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIIIHGU", read: "2026-10-05"}
+  gainesville_uses: {name: "City of Gainesville LDC Chapter 30 Article IV Zoning, Table V-9 Permitted Uses in Special Districts", url: "https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO", read: "2026-10-05"}
   layer: {name: Alachua County ZoningCountyWide layer (ZONEDEFIN field), url: "https://services1.arcgis.com/MiBZ4u97DWldovjI/arcgis/rest/services/ZoningCountyWide/FeatureServer/0", read: "2026-10-04"}
 evidence:
   cty-a: {source: county, at: "Sec. 403.03(a)", text: "The agricultural district (A) implements the rural/agriculture designation on the Future Land Use Map"}
@@ -86,7 +87,7 @@ evidence:
   gnv-com: {source: gainesville, at: "Sec. 30-4.1", text: "OF General Office; CP Corporate Park; BUS General Business; BA Automotive-Oriented Business; BT Tourist-Oriented Business"}
   gnv-ind: {source: gainesville, at: "Sec. 30-4.1", text: "BI Business Industrial; W Warehousing and Wholesaling; I-1 Limited Industrial; I-2 General Industrial"}
   gnv-agr: {source: gainesville, at: "Sec. 30-4.22", text: "The AGR district is established for the purpose of providing for a diversity of agricultural activities"}
-  gnv-con: {source: gainesville, at: "Sec. 30-4.23, Table V-9", text: "The following table contains the list of uses allowed, and specifies whether the uses are allowed by right (P), accessory to a principal use (A), or by special use permit approval (S).", why: "Table V-9 marks Single-family dwelling P in CON and no other dwelling type"}
+  gnv-con: {source: gainesville_uses, at: "Sec. 30-4.23, Table V-9", text: "Table V-9: Permitted Uses in Special Districts. Use | Use Standards | AGR | AF | CON | ED | MD | PS*; Single-family dwelling | | P | - | P | - | - | -", why: "Table V-9 (P = allowed by right) marks Single-family dwelling P in CON and no other dwelling type; Accessory dwelling unit is - in CON"}
   gnv-ed: {source: gainesville, at: "Sec. 30-4.22", text: "The ED district is established to identify and locate public educational facilities at appropriate locations throughout the community."}
   gnv-md: {source: gainesville, at: "Sec. 30-4.22", text: "The MD district is established to provide adequate space in appropriate locations suitable for accommodating the health and related medical needs of the community.", why: institutional}
   gnv-ps: {source: gainesville, at: "Sec. 30-4.22", text: "The public services and operations (PS) district is established for the purpose of identifying and providing suitable locations for the necessary public and private utility"}

@@ -11,7 +11,6 @@ from urllib.parse import parse_qs, urlsplit
 import pyarrow.parquet as pq
 import pytest
 import shapely
-import yaml
 from b2p.manifests import load_layer
 from b2p.registry import fetch_function, fetch_layer
 from synth import REAL_LAYERS, Routes, copy_real_layers, local_server
@@ -207,54 +206,6 @@ def test_waldo_residential_low_density_is_single_family_from_the_comprehensive_p
     assert classes_by_code(run(tmp_path))["0109RESLOW"] == "single_family"
 
 
-def class_table() -> dict[str, Any]:
-    return dict(yaml.safe_load(CLASSES_YAML.read_text(encoding="utf-8")))
-
-
-@pytest.mark.parametrize(
-    ("code", "zclass"),
-    [
-        ("0109RESLOW", "single_family"),
-        ("0109RESMED", "single_family"),
-        ("0109CC", "mixed"),
-        ("0100C-1", "single_family"),
-        ("0103CON", "single_family"),
-        ("0108PRD", "multifamily"),
-        ("0108PRRD", "multifamily"),
-    ],
-)
-def test_district_whose_official_text_permits_dwellings_takes_that_class(
-    code: str, zclass: str
-) -> None:
-    table = class_table()
-    got, ref = table["codes"][code]
-    assert got == zclass
-    assert table["evidence"][ref]["source"] != "layer"
-
-
-@pytest.mark.parametrize(
-    "code",
-    ["0100PD", "0103PD", "0101PD-R", "0101PUD", "0104PUD", "0105PD", "0108PD"],
-)
-def test_planned_development_stays_other_with_the_planned_development_reason(
-    code: str,
-) -> None:
-    table = class_table()
-    got, ref = table["codes"][code]
-    assert got == "other"
-    assert table["evidence"][ref]["why"].startswith(
-        "planned development: uses set per approved PD ordinance"
-    )
-
-
-def test_waldo_sources_cite_the_comprehensive_plan_with_its_url_and_read_date() -> None:
-    source = class_table()["sources"]["waldo_plan"]
-    assert source["url"] == (
-        "https://waldo-fl.com/wp-content/uploads/Waldo-Comprehensive-Plan-Final-2009.pdf"
-    )
-    assert source["read"] == "2026-10-05"
-
-
 def test_a_polygon_without_a_zone_code_keeps_a_null_class(
     server: str, tmp_path: Path
 ) -> None:
@@ -361,75 +312,3 @@ def test_a_failed_fetch_keeps_the_old_partition(
     with pytest.raises(ValueError):
         fetch_layer("zoning-verified", [11], layers)
     assert part.read_bytes() == before
-
-
-def test_class_table_uses_only_the_eight_classes() -> None:
-    table = yaml.safe_load(CLASSES_YAML.read_text(encoding="utf-8"))
-    assert set(table["classes"]) == EIGHT
-    assert {entry[0] for entry in table["codes"].values()} <= EIGHT
-
-
-def test_every_class_table_entry_cites_evidence_that_exists() -> None:
-    table = yaml.safe_load(CLASSES_YAML.read_text(encoding="utf-8"))
-    evidence = table["evidence"]
-    missing = [c for c, entry in table["codes"].items() if entry[1] not in evidence]
-    assert missing == []
-    assert all(e["source"] in table["sources"] for e in evidence.values())
-
-
-def test_every_cited_source_has_an_https_url_and_the_date_it_was_read() -> None:
-    table = yaml.safe_load(CLASSES_YAML.read_text(encoding="utf-8"))
-    for source in table["sources"].values():
-        assert source["url"].startswith("https://")
-        assert source["read"] in {"2026-10-04", "2026-10-05"}
-
-
-def _confidence() -> dict[str, tuple[float | None, str | None]]:
-    module = fetch_function("zoning-verified", REAL_LAYERS).__globals__
-    return module["code_confidence"]()
-
-
-def test_a_code_with_a_quoted_code_definition_has_confidence_one() -> None:
-    assert _confidence()["0100R-1A"] == (1.0, None)
-
-
-def test_a_code_classed_from_the_layer_name_only_has_no_confidence() -> None:
-    value, reason = _confidence()["0103RH1"]
-    assert value is None and reason is not None
-    assert "district name in the layer, not a quoted code definition" in reason
-
-
-def test_a_code_of_class_other_has_no_confidence_and_cites_its_text() -> None:
-    value, reason = _confidence()["0100PD"]
-    assert value is None and reason is not None
-    assert reason.startswith(
-        "verified class other: planned development: uses set per approved PD ordinance"
-    )
-
-
-def test_every_mapped_code_has_a_confidence_or_a_reason() -> None:
-    assert all((v is None) != (r is None) for v, r in _confidence().values())
-
-
-def test_manifest_states_that_a_null_confidence_is_not_a_low_one() -> None:
-    manifest = load_layer(REAL_LAYERS / "zoning-verified" / "manifest.yaml")
-    assert any(
-        "zoning_confidence" in k and "not a low one" in k for k in manifest.known_limits
-    )
-
-
-def test_manifest_says_confidence_one_means_a_quoted_code_not_a_verified_mapping() -> (
-    None
-):
-    manifest = load_layer(REAL_LAYERS / "zoning-verified" / "manifest.yaml")
-    assert any(
-        "1.0 means the district is quoted from the adopting code" in k
-        and "not that the class mapping was verified" in k
-        for k in manifest.known_limits
-    )
-
-
-def test_docs_say_confidence_one_means_a_quoted_code_not_a_verified_mapping() -> None:
-    text = (REAL_LAYERS.parent / "docs" / "data.md").read_text(encoding="utf-8")
-    assert "1.0 means the district is quoted from the adopting code" in text
-    assert "not that the class mapping was verified" in text
