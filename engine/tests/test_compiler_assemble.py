@@ -216,3 +216,8 @@ def test_two_accepted_rules_that_disagree_on_one_field_are_a_value_conflict() ->
 def test_a_threshold_whose_value_is_not_in_its_quote_is_not_copied_into_scope() -> None:
     rf = draft(prop(threshold=True, value=800))
     assert rf.scope.thresholds == {}
+
+
+def test_a_model_note_loses_bidi_overrides_and_control_characters() -> None:
+    rf = draft(prop(note="safe‮ txet\x1b[31m\nred​"))
+    assert rf.rules[0].note == "model note: safe txet[31m red"

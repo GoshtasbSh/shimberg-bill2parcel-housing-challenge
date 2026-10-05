@@ -186,6 +186,21 @@ def _read_body(resp: http.client.HTTPResponse, host: str, deadline: float) -> by
     return b"".join(chunks)
 
 
+def _holds_key(answer: object, key: SecretStr) -> bool:
+    """True when any string in the parsed answer holds the key; a loop, not recursion,
+    so a deeply nested answer cannot exhaust the stack."""
+    stack = [answer]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str) and key.get_secret_value() in item:
+            return True
+        if isinstance(item, dict):
+            stack += [*item.keys(), *item.values()]
+        elif isinstance(item, list):
+            stack += item
+    return False
+
+
 def openai_provider(
     config: ProviderConfig,
     *,
@@ -231,7 +246,10 @@ def openai_provider(
             raise ProviderError(failure)
         if config.api_key.get_secret_value().encode("utf-8") in raw:
             raise AnswerError("answer echoes the credential")
-        return parse_content(_content(raw, host))
+        answer = parse_content(_content(raw, host))
+        if _holds_key(answer, config.api_key):  # a key JSON escaped in the raw bytes
+            raise AnswerError("answer echoes the credential")
+        return answer
 
     return ask
 

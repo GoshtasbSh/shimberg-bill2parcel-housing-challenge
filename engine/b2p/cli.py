@@ -34,6 +34,7 @@ from b2p.compiler.provider import (
     openai_provider,
     recording_provider,
 )
+from b2p.compiler.verify import SLUG
 from b2p.manifests import LayerManifest, RunManifest
 from b2p.rules import (
     RulesFile,
@@ -146,7 +147,6 @@ def _validate(path: Path) -> int:
 
 # Codes for inputs a person can still give as pasted text.
 PASTE_CODES = frozenset({"unreadable", "ocr_unavailable", "empty"})
-_SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
 
 
 def _fail(code: str, message: str, subsection: str | None = None) -> int:
@@ -257,12 +257,12 @@ def _cache_note(log: CompileLog, args: argparse.Namespace) -> list[str]:
     return [f"statute cache: {folder}"] if fetched and not args.statute_cache else []
 
 
-def _compile(args: argparse.Namespace) -> int:
-    if args.subsection:
-        args.subsection = args.subsection.strip().strip("()")
+def _compile(args: argparse.Namespace, subsection: str | None) -> int:
+    if subsection == "":
+        return _fail("bad_args", "subsection is empty")
     stem = Path(urllib.parse.urlsplit(str(args.inputs[0])).path).stem.lower()
     rules_id = args.id or re.sub(r"[^a-z0-9]+", "-", stem).strip("-") or "draft"
-    if not _SLUG.fullmatch(rules_id):
+    if not SLUG.fullmatch(rules_id):
         return _fail("bad_id", f"{rules_id!r} is not a lowercase slug")
     out = args.out or Path(f"{rules_id}-draft.yaml")
     targets = [args.dump_requests] if args.dump_requests else [out, args.log]
@@ -274,7 +274,7 @@ def _compile(args: argparse.Namespace) -> int:
         count = dump_requests(
             args.inputs,
             args.dump_requests,
-            subsection=args.subsection,
+            subsection=subsection,
             statute_cache=args.statute_cache,
         )
         print(f"wrote {count} request files to {args.dump_requests}")
@@ -289,13 +289,13 @@ def _compile(args: argparse.Namespace) -> int:
         title=args.title or f"Draft compiled from {stem}",
         out=out,
         log=args.log,
-        subsection=args.subsection,
+        subsection=subsection,
         statute_cache=args.statute_cache,
     )
     print("\n".join(_summary(log) + _cache_note(log, args)))
     if log.status == "failed":
         code, _, message = (log.error or "internal: unknown").partition(": ")
-        return _fail(code, message, args.subsection)
+        return _fail(code, message, subsection)
     print(f"draft: {out}")
     return 0
 
@@ -329,10 +329,13 @@ def _compile_parser(sub: SubParsers) -> None:
 
 def _run_compile(args: argparse.Namespace) -> int:
     """Run compile; an error prints one line and a type only, never a traceback."""
+    subsection = args.subsection
+    if subsection is not None:  # "(7)" and "7" name the same subsection
+        subsection = subsection.strip().strip("()")
     try:
-        return _compile(args)
+        return _compile(args, subsection)
     except IngestError as exc:
-        return _fail(exc.code, exc.message, args.subsection)
+        return _fail(exc.code, exc.message, subsection)
     except JobError as exc:
         code, _, message = str(exc).partition(": ")
         return _fail(code, message)

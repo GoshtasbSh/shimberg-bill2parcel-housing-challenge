@@ -12,6 +12,7 @@ import os
 import shutil
 import tempfile
 import time
+import unicodedata
 import urllib.request
 from collections import Counter
 from collections.abc import Sequence
@@ -44,7 +45,12 @@ from b2p.rules import (
 
 DRAFT_VERSION = "0.1.0"
 REVIEW_FIRST = "REVIEW FIRST"
-_NOTED_FLAGS = ("value_not_in_quote", "not_consumed_by_engine", "struck_text_possible")
+_NOTED_FLAGS = (
+    "value_not_in_quote",
+    "not_consumed_by_engine",
+    "struck_text_possible",
+    "short_quote",
+)
 # A design limit on the current statute text shown to the model with one clause.
 MAX_CONTEXT_CHARS = 20_000
 _QUOTE_REASONS = frozenset({"empty_quote", "quote_not_found", "clause_not_found"})
@@ -77,6 +83,11 @@ def rejected_entries(verdicts: list[Verdict]) -> list[dict[str, str]]:
     ]
 
 
+def _plain(text: str) -> str:
+    """Model text without control or format characters (bidi overrides included)."""
+    return "".join(c for c in normalize_ws(text) if unicodedata.category(c)[0] != "C")
+
+
 def _note(verdict: Verdict) -> str | None:
     if not verdict.accepted:
         return "rejected: " + ", ".join(verdict.reasons)
@@ -88,7 +99,7 @@ def _note(verdict: Verdict) -> str | None:
     if flagged:
         parts.append("flags: " + ", ".join(flagged))
     if verdict.proposal.note:
-        parts.append(f"model note: {verdict.proposal.note}")
+        parts.append(f"model note: {_plain(verdict.proposal.note)}")
     return "; ".join(parts) or None
 
 
@@ -360,6 +371,7 @@ def _prepare(
 
 
 def _verify_steps(verdicts: list[Verdict], start: float) -> list[StepLog]:
+    """One verify pass does all three steps, so its time goes on the first only."""
     quoted = [v for v in verdicts if not _QUOTE_REASONS & set(v.reasons)]
     accepted = [v for v in verdicts if v.accepted]
     mean = sum(v.confidence for v in accepted) / len(accepted) if accepted else 0.0
@@ -369,9 +381,18 @@ def _verify_steps(verdicts: list[Verdict], start: float) -> list[StepLog]:
     flagged = sum(1 for v in verdicts if v.flags)
     return [
         _step("attach_quotes", len(quoted), missing, start),
-        _step("score", len(accepted), f"mean confidence {mean:.2f}", start),
-        _step(
-            "flag", flagged, rejected, start, [f"{f}: {n}" for f, n in flags.items()]
+        StepLog(
+            step="score",
+            count=len(accepted),
+            detail=f"mean confidence {mean:.2f}",
+            seconds=0.0,
+        ),
+        StepLog(
+            step="flag",
+            count=flagged,
+            detail=rejected,
+            seconds=0.0,
+            warnings=[f"{f}: {n}" for f, n in flags.items()],
         ),
     ]
 
