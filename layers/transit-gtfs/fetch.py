@@ -1,0 +1,182 @@
+"""This script fetches transit stops from the GTFS feed zips listed per county below.
+
+It downloads each feed zip, reads stops.txt and feed_info.txt, keeps stops and
+platforms (location_type 0 or empty), writes co_no=NN/part.parquet and deletes the zip.
+Session 03 made it; b2p data fetch transit-gtfs runs it.
+"""
+
+import csv
+import datetime as dt
+import io
+import math
+import os
+import sys
+import zipfile
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import pyarrow as pa  # type: ignore[import-untyped]
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
+from b2p.download import DownloadError, check_zip, download, safe_child, snapshot_of
+from b2p.manifests import Snapshot
+from b2p.registry import data_dir
+
+# RTS Fall 2026 feed, linked from https://go-rts.com/rts-data/ (opened 2026-10-04):
+# 845,201 bytes, Last-Modified 2026-08-24, feed 20260817 to 20270502, 972 stops.
+DEFAULT_RTS = "https://go-rts.com/wp-content/uploads/2026/08/RTSGTFS_Fall2026-1.zip"
+# DOR county number -> (feed name, zip URL). Only Alachua is listed under the data rule.
+FEEDS: dict[int, list[tuple[str, str]]] = {11: [("rts-fall-2026", DEFAULT_RTS)]}
+BASE_ENV = "B2P_TRANSIT_GTFS_BASE_URL"
+MAX_ZIP_BYTES = 50_000_000
+MAX_UNZIPPED_BYTES = 300_000_000
+# GTFS Schedule reference (https://gtfs.org/documentation/schedule/reference/, read
+# 2026-10-04): location_type 0 or empty is a stop or platform; 1 station, 2 entrance
+# or exit, 3 generic node, 4 boarding area. Only 0 and empty are boarding points.
+STOP_TYPES = frozenset({"", "0"})
+KNOWN_TYPES = frozenset({"", "0", "1", "2", "3", "4"})
+REQUIRED = ("stop_id", "stop_name", "stop_lat", "stop_lon")
+SCHEMA = pa.schema(
+    [
+        ("stop_id", pa.string()),
+        ("stop_name", pa.string()),
+        ("lat", pa.float64()),
+        ("lon", pa.float64()),
+        ("feed", pa.string()),
+        ("feed_start", pa.date32()),
+        ("feed_end", pa.date32()),
+    ]
+)
+
+
+def _rows(archive: zipfile.ZipFile, name: str) -> list[dict[str, str]]:
+    """Return the rows of one GTFS text file (UTF-8, byte-order mark allowed)."""
+    with archive.open(name) as raw:
+        text = io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")
+        reader = csv.DictReader(text)
+        reader.fieldnames = [f.strip() for f in reader.fieldnames or []]
+        return [{k: (v or "").strip() for k, v in r.items() if k} for r in reader]
+
+
+def _date(value: str, what: str) -> dt.date | None:
+    """Return a GTFS YYYYMMDD date, None when empty; raise when unreadable."""
+    if not value:
+        return None
+    try:
+        return dt.datetime.strptime(value, "%Y%m%d").date()
+    except ValueError as exc:
+        raise ValueError(f"feed_info.txt {what} {value!r} is not YYYYMMDD") from exc
+
+
+def _coord(value: str, limit: float) -> float | None:
+    try:
+        number = float(value)
+    except ValueError:
+        return None
+    return number if math.isfinite(number) and -limit <= number <= limit else None
+
+
+def read_feed(path: Path, feed: str) -> list[dict[str, object]]:
+    """Return the stop rows of one GTFS zip; raise ValueError on a broken feed."""
+    try:
+        names = check_zip(path, MAX_UNZIPPED_BYTES)
+    except DownloadError as exc:
+        raise ValueError(str(exc)) from exc
+    if "stops.txt" not in names:
+        raise ValueError(f"{path.name} has no stops.txt")
+    with zipfile.ZipFile(path) as archive:
+        stops = _rows(archive, "stops.txt")
+        info = _rows(archive, "feed_info.txt") if "feed_info.txt" in names else []
+    if stops and (missing := [c for c in REQUIRED if c not in stops[0]]):
+        raise ValueError(f"stops.txt lacks {', '.join(missing)}")
+    start = _date(info[0].get("feed_start_date", ""), "start") if info else None
+    end = _date(info[0].get("feed_end_date", ""), "end") if info else None
+    out, seen = [], set()
+    for row in stops:
+        stop_id, kind = row["stop_id"], row.get("location_type", "")
+        if stop_id in seen:
+            raise ValueError(f"duplicate stop_id {stop_id} in {feed}")
+        seen.add(stop_id)
+        if kind not in KNOWN_TYPES:
+            raise ValueError(f"stop {stop_id} has unknown location_type {kind!r}")
+        if kind not in STOP_TYPES:
+            continue
+        lat, lon = _coord(row["stop_lat"], 90.0), _coord(row["stop_lon"], 180.0)
+        if not stop_id or lat is None or lon is None:
+            raise ValueError(f"stop {stop_id} has no valid coordinates in {feed}")
+        if not row["stop_name"]:
+            raise ValueError(f"stop {stop_id} has no stop_name in {feed}")
+        out.append(
+            {"stop_id": stop_id, "stop_name": row["stop_name"], "lat": lat, "lon": lon}
+            | {"feed": feed, "feed_start": start, "feed_end": end}
+        )
+    if not out:
+        raise ValueError(f"{feed} has no stops with location_type 0 or empty")
+    return out
+
+
+def _source(url: str) -> tuple[str, bool]:
+    """Return the URL to download (base override keeps the path) and local http."""
+    base = os.environ.get(BASE_ENV, "").strip()
+    if not base:
+        return url, False
+    return base.rstrip("/") + urlsplit(url).path, True
+
+
+def _one_feed(
+    feed: str, url: str, root: Path
+) -> tuple[list[dict[str, object]], dt.date | None]:
+    """Download one feed zip, read its stops and delete the zip whatever happens."""
+    src, local = _source(url)
+    dest = safe_child(root, f"tmp/transit-gtfs-{feed}.zip")
+    try:
+        got = download(
+            src, dest, root=root, max_bytes=MAX_ZIP_BYTES, allow_local_http=local
+        )
+        return read_feed(got.path, feed), got.last_modified
+    finally:
+        dest.unlink(missing_ok=True)
+        dest.with_suffix(".zip.part").unlink(missing_ok=True)
+
+
+def fetch_feeds(
+    out_dir: Path, feeds: dict[int, list[tuple[str, str]]], counties: list[int] | None
+) -> Snapshot:
+    """Write one partition per county from its feeds; a failed feed is reported.
+
+    The fetch raises (so the registry keeps the old data) when a requested county has
+    no listed feed or when every feed of a county failed; otherwise failures go to
+    stderr. A county left without stops would lose its old partition on a full fetch.
+    """
+    wanted = sorted(feeds) if counties is None else sorted(set(counties))
+    if unlisted := [n for n in wanted if n not in feeds]:
+        raise ValueError(
+            f"no GTFS feed is listed for county {', '.join(map(str, unlisted))}; "
+            "add it to FEEDS in layers/transit-gtfs/fetch.py"
+        )
+    root, failures, dates = data_dir(), [], []
+    for co_no in wanted:
+        rows: list[dict[str, object]] = []
+        for feed, url in feeds[co_no]:
+            try:
+                stops, modified = _one_feed(feed, url, root)
+            except (DownloadError, ValueError, OSError) as exc:
+                failures.append(f"feed {feed} failed: {exc}")
+                print(failures[-1], file=sys.stderr)
+                continue
+            rows += stops
+            dates += [modified] if modified else []
+        if not rows:
+            raise ValueError(
+                f"county {co_no}: every GTFS feed failed; the old data is kept: "
+                + "; ".join(failures)
+            )
+        rows.sort(key=lambda r: (str(r["feed"]), str(r["stop_id"])))
+        target = out_dir / f"co_no={co_no:02d}" / "part.parquet"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        pq.write_table(pa.Table.from_pylist(rows, schema=SCHEMA), target)
+    return snapshot_of(out_dir, max(dates, default=dt.date.today()))
+
+
+def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
+    """Write out_dir/co_no=NN/part.parquet for the requested counties' feeds."""
+    return fetch_feeds(out_dir, FEEDS, counties)
