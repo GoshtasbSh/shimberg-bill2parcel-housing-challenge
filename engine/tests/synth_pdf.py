@@ -1,8 +1,11 @@
-"""This module writes a small hostile PDF whose page draws one form XObject many times.
+"""This module writes small hostile PDFs whose pages draw form XObjects.
 
-The file stays tiny while the text pypdf reads from it grows with every call, the shape
-the PDF readers' form call and character caps refuse. Session 03 made it.
+In form_calls_pdf the text pypdf reads grows with every call of one form; in
+dense_form_pdf one compressed form holds many operators. These are the shapes the PDF
+readers' form call, character and content caps refuse. Session 03 made it.
 """
+
+import zlib
 
 
 def form_calls_pdf(calls: int, text_len: int) -> bytes:
@@ -23,6 +26,11 @@ def form_calls_pdf(calls: int, text_len: int) -> bytes:
         b"<< /Font << /F1 3 0 R >> >> /Length %d >>\nstream\n%s\nendstream"
         % (len(form), form),
     ]
+    return _file(objects)
+
+
+def _file(objects: list[bytes]) -> bytes:
+    """Return a PDF holding objects 1, 2, ... in order, with its xref table."""
     out, offsets = bytearray(b"%PDF-1.4\n"), []
     for n, obj in enumerate(objects, start=1):
         offsets.append(len(out))
@@ -33,3 +41,37 @@ def form_calls_pdf(calls: int, text_len: int) -> bytes:
     out += b"trailer\n<< /Size %d /Root 1 0 R >>\n" % (len(objects) + 1)
     out += b"startxref\n%d\n%%%%EOF\n" % xref
     return bytes(out)
+
+
+def _flate_form(content: bytes, resources: bytes) -> bytes:
+    packed = zlib.compress(content, 9)
+    return (
+        b"<< /Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources %s "
+        b"/Filter /FlateDecode /Length %d >>\nstream\n%s\nendstream"
+        % (resources, len(packed), packed)
+    )
+
+
+def dense_form_pdf(ops: int, nested: bool = False) -> bytes:
+    """Return a one-page PDF whose page runs '/X0 Do' once.
+
+    Form X0 holds ops moveto operators ('0 0 m', 6 bytes each), compressed. With
+    nested, X0 only draws form X1, which holds them and lists X0 again (a cycle).
+    """
+    dense = b"0 0 m\n" * ops
+    content = b"/X0 Do\n"
+    if nested:
+        x0 = _flate_form(b"/X1 Do", b"<< /XObject << /X1 6 0 R >> >>")
+        x1 = _flate_form(dense, b"<< /XObject << /X0 5 0 R >> >>")
+    else:
+        x0, x1 = _flate_form(dense, b"<< >>"), _flate_form(b"", b"<< >>")
+    objects: list[bytes] = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources << /XObject << /X0 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content),
+        x0,
+        x1,
+    ]
+    return _file(objects)

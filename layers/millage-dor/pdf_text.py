@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pypdf
+from b2p.pdf_forms import TooManyForms, page_bytes
 
 # Chosen reading limits, far above the real file (2026-10-04): the 2025 Alachua TACD PDF
 # has 1 page, 31,844 bytes of page content and 1,485 characters.
@@ -268,9 +269,11 @@ def pages_of(path: Path) -> list[tuple[str, list[Run], list[Item]]]:
         if len(reader.pages) > MAX_PAGES:
             raise ValueError(f"{path.name} has more than {MAX_PAGES} pages")
         content = 0
-        for page in reader.pages:
-            stream = page.get_contents()
-            content += len(stream.get_data()) if stream is not None else 0
+        for page in reader.pages:  # forms count too: pypdf parses all of one at a Do
+            try:
+                content += page_bytes(page, MAX_CONTENT - content, MAX_FORM_CALLS)
+            except TooManyForms as exc:
+                raise ValueError(f"{path.name} {exc}") from exc
             if content > MAX_CONTENT:
                 raise ValueError(
                     f"{path.name} has more than {MAX_CONTENT} content bytes"
