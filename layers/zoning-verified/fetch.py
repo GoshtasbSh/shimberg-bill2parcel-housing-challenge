@@ -5,7 +5,6 @@ layer's coded domain, maps every zone code through classes.yaml and writes one c
 partition. Session 03 made it; b2p data fetch zoning-verified --counties 11 runs it.
 """
 
-import datetime as dt
 import os
 from pathlib import Path
 from typing import Any
@@ -142,8 +141,25 @@ def _juris_domain(url: str, root: Path, local: bool) -> dict[int, str]:
     for field in body.get("fields") or []:
         if isinstance(field, dict) and field.get("name") == "JURIS":
             values = (field.get("domain") or {}).get("codedValues") or []
-            return {int(v["code"]): str(v["name"]) for v in values}
+            return dict(_coded_value(url, v) for v in values)
     raise ValueError(f"{url} has no JURIS coded domain{KEPT}")
+
+
+def _is_int(value: object) -> bool:
+    """Return whether value is a plain integer (not a bool, float or string)."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _coded_value(url: str, entry: object) -> tuple[int, str]:
+    """Return (code, name) of one JURIS codedValues entry; refuse anything else."""
+    if isinstance(entry, dict):
+        code, name = entry.get("code"), entry.get("name")
+        if _is_int(code) and isinstance(name, str) and name.strip():
+            return code, name.strip()  # type: ignore[return-value]
+    raise ValueError(
+        f"{url}: a JURIS codedValues entry needs an integer code and a name, "
+        f"got {entry!r:.100}{KEPT}"
+    )
 
 
 def _text(value: object) -> str | None:
@@ -159,14 +175,14 @@ def _rows(
     for feature in features:
         props = feature.get("properties") or {}
         juris, code = props.get("JURIS"), _text(props.get("ZONECODE"))
-        if juris not in domain:
+        if not _is_int(juris) or juris not in domain:
             bad_juris.add(repr(juris))
         if code is not None and code not in classes:
             unmapped.add(code)
         new = {
             "objectid": props.get("OBJECTID"),
             "juris_code": juris,
-            "juris_name": domain.get(juris) if isinstance(juris, int) else None,
+            "juris_name": domain.get(juris) if _is_int(juris) else None,
             "zone_code": code,
             "zone_district": _text(props.get("ZONEDISTRICT")),
             "zone_desc": _text(props.get("ZONEDEFIN")),
@@ -190,6 +206,8 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     local, root = url != ALACHUA_URL, data_dir()
     classes = load_classes()
     info = layer_info(url, root=root, allow_local_http=local)
+    if info["lastEditDate"] is None:
+        raise ValueError(f"{url} states no last edit date to date the snapshot{KEPT}")
     domain = _juris_domain(url, root, local)
     features = query_features(
         url, "1=1", FIELDS, root=root, max_features=MAX_FEATURES, allow_local_http=local
@@ -201,4 +219,4 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     part = out_dir / f"co_no={ALACHUA:02d}" / "part.parquet"
     part.parent.mkdir(parents=True, exist_ok=True)
     pq.write_table(table.sort_by("objectid"), part)
-    return snapshot_of(out_dir, info["lastEditDate"] or dt.date.today())
+    return snapshot_of(out_dir, info["lastEditDate"])
