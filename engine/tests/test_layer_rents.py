@@ -15,7 +15,7 @@ import pytest
 from b2p.download import DownloadError
 from b2p.manifests import load_layer
 from b2p.registry import fetch_function, fetch_layer
-from synth import SYN_COUNTIES, Routes, copy_real_layers, local_server
+from synth import REAL_LAYERS, SYN_COUNTIES, Routes, copy_real_layers, local_server
 from synth_xlsx import with_dimension, with_row_below
 
 COUNTY = "/FY27_FMRs.xlsx"
@@ -314,3 +314,15 @@ def test_a_failed_fetch_keeps_the_old_rents_and_manifest(
     with pytest.raises(ValueError):
         fetch_layer("rents-hud", None, layers)
     assert (parquet.read_bytes(), manifest.read_text(encoding="utf-8")) == before
+
+
+def test_manifest_source_url_is_the_county_workbook_the_fetch_downloads() -> None:
+    module = fetch_function("rents-hud", REAL_LAYERS).__globals__
+    manifest = load_layer(REAL_LAYERS / "rents-hud" / "manifest.yaml")
+    assert manifest.source_url == f"{module['DEFAULT_BASE']}/{module['COUNTY_FILE']}"
+
+
+def test_manifest_keeps_the_hud_landing_page_in_known_limits() -> None:
+    manifest = load_layer(REAL_LAYERS / "rents-hud" / "manifest.yaml")
+    page = "https://www.huduser.gov/portal/datasets/fmr.html"
+    assert any(page in limit for limit in manifest.known_limits)

@@ -2,7 +2,7 @@
 # Session 03 made it; status stays stale until b2p data fetch impact-fees writes a snapshot.
 id: impact-fees
 name: Residential impact fees, hand-collected table (seven counties)
-source_url: null
+source_url: https://growth-management.alachuacounty.us/ImpactFeeCalculator
 license: 'no license stated by publisher (checked https://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0100-0199/0119/0119.html on 2026-10-04). Every row comes from a public government document: an adopted ordinance, an official fee schedule or a government report from a Florida county or city. Their individual URLs are in the impact-fees research report and were not re-opened in this pass. s.119.01(1), F.S.: "It is the policy of this state that all state, county, and municipal records are open for personal inspection and copying by any person. Providing access to public records is a duty of each agency." s.119.011(12), F.S.: "''Public records'' means all documents, papers, letters, maps, books, tapes, photographs, films, sound recordings, data processing software, or other material, regardless of the physical form, characteristics, or means of transmission, made or received pursuant to law or ordinance or in connection with the transaction of official business by
   any agency."'
 fetch_command: b2p data fetch impact-fees
@@ -55,3 +55,4 @@ known_limits:
 - The Alachua County mobility rate and the City of Alachua utility charges rest on a county calculator (an estimate tool) and an OCR read of a scanned ordinance; both are worth a visual check before publication.
 - 'place_geoid is checked only for the Florida 12 prefix, not against county_fips: a Census place GEOID does not encode its county and a place can span counties, so Task 13 must confirm the county when it joins rows to parcels (place inside the parcel county).'
 - fetch reads fees.yaml and downloads nothing; a request for a county with no rows is refused and the old data is kept.
+- source_url is the Alachua County Impact Fee Calculator page (opened 2026-10-05; it says "Capacity Charges calculated are valid for permits submitted on or after March 1, 2026 through February 28, 2027"), the official county page behind the Alachua mobility row. The layer is a hand table of many documents, so each fee row carries its own source_url, page and quote in fees.yaml; no single file holds the whole layer.

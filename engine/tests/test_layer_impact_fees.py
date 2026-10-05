@@ -10,10 +10,12 @@ from typing import Any
 import pyarrow.parquet as pq
 import pytest
 import yaml
+from b2p.manifests import load_layer
 from b2p.registry import fetch_function, fetch_layer
 from synth import REAL_LAYERS, copy_real_layers
 
 LAYER = "impact-fees"
+ALACHUA_CALCULATOR = "https://growth-management.alachuacounty.us/ImpactFeeCalculator"
 TYPES = ("sf", "mf_low", "mf_mid", "mf_high")
 
 
@@ -315,3 +317,18 @@ def test_the_committed_table_has_an_amount_in_every_found_group() -> None:
         if r["status"] == "found" and r["amount"] is not None
     }
     assert found - priced == set()
+
+
+def test_manifest_source_url_is_the_alachua_county_impact_fee_page_in_the_table() -> (
+    None
+):
+    manifest = load_layer(REAL_LAYERS / LAYER / "manifest.yaml")
+    table = yaml.safe_load((REAL_LAYERS / LAYER / "fees.yaml").read_text("utf-8"))
+    alachua = {g["source_url"] for g in table["groups"] if g["county_fips"] == "12001"}
+    assert manifest.source_url == ALACHUA_CALCULATOR
+    assert ALACHUA_CALCULATOR in alachua
+
+
+def test_manifest_says_each_fee_row_carries_its_own_source_url() -> None:
+    manifest = load_layer(REAL_LAYERS / LAYER / "manifest.yaml")
+    assert any("own source_url" in limit for limit in manifest.known_limits)

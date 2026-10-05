@@ -240,3 +240,18 @@ def test_manifest_states_the_ceiling_formula_and_its_step() -> None:
     assert "take_up" in manifest.consumer_steps
     assert "ceiling_units_per_year" in manifest.fields
     assert any("(medium_2030 - est_2025) / 5" in k for k in manifest.known_limits)
+
+
+def test_manifest_source_url_is_the_projection_workbook_the_fetch_downloads() -> None:
+    module = fetch_function(LAYER, REAL_LAYERS).__globals__
+    manifest = load_layer(REAL_LAYERS / LAYER / "manifest.yaml")
+    assert manifest.source_url == f"{module['DEFAULT_BASE']}/{module['PROJECTIONS']}"
+
+
+def test_manifest_keeps_the_bebr_landing_page_in_known_limits() -> None:
+    manifest = load_layer(REAL_LAYERS / LAYER / "manifest.yaml")
+    page = (
+        "https://bebr.ufl.edu/projections-of-florida-population-by-county-"
+        "2030-2050-with-estimates-for-2025/"
+    )
+    assert any(page in limit for limit in manifest.known_limits)
