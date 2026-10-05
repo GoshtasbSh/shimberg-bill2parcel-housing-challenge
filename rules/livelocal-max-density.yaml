@@ -44,6 +44,7 @@ rows:
     district: "C-1 and C-2 zoning districts, multi-family as principal use"
     # This quote is a flattened Municode table row (cells joined with "|"), not verbatim prose.
     quote: "Maximum Density of Multi-Family Units (Dwelling Units/Acre) ... As principal uses: | | | | | 12 | 12 | |"
+    quote_form: flattened_table_row
     source_url: "https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIIIZO_S19DI_S19.01TAREDI"
     fetched: "2026-10-04"
     verified: true
@@ -72,6 +73,7 @@ rows:
     district: "C-1, C-2 and C-3 zoning districts, multi-family units"
     # This quote is a flattened Municode table row (cells joined with "|"), not verbatim prose.
     quote: "Maximum density of multi-family units (d.u.a.) as principal uses as accessory uses | | | | | 12 * | 12 * | 12 * |"
+    quote_form: flattened_table_row
     source_url: "https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.02.00ZODIPEDIST_S7.02.01DEARHEBUST"
     fetched: "2026-10-04"
     verified: true

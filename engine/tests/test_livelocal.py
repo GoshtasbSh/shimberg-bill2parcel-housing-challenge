@@ -3,6 +3,7 @@
 # 125.01055 (2026 text) and stays pending until the user reviews it by hand.
 import re
 from pathlib import Path
+from typing import Any
 
 from b2p.compiler.ingest import ingest
 from b2p.compiler.split import split
@@ -28,7 +29,7 @@ def clause_texts() -> dict[str, str]:
     }
 
 
-def lookup() -> dict[str, object]:
+def lookup() -> dict[str, Any]:
     return read_yaml(LOOKUP)
 
 
@@ -88,9 +89,7 @@ def test_every_draft_rule_is_pending() -> None:
     assert {r.status for r in draft().rules} == {"pending"}
 
 
-def test_principle_rules_with_a_lookup_keep_the_registry_field_name_and_carry_lookup_table() -> (  # noqa: E501
-    None
-):
+def test_principle_rules_with_a_lookup_keep_registry_field_and_carry_a_table() -> None:
     principles = [r for r in draft().rules if r.kind == "principle" and r.value is None]
     assert principles
     bad = [r.id for r in principles if r.field not in REGISTRY or not r.lookup_table]
@@ -98,14 +97,16 @@ def test_principle_rules_with_a_lookup_keep_the_registry_field_name_and_carry_lo
 
 
 def test_the_lookup_file_has_a_coverage_line_counting_its_rows() -> None:
-    coverage = str(lookup()["coverage"])
-    found = re.match(r"(\d+) of ", coverage)
-    assert found is not None
-    assert int(found.group(1)) == len(lookup_rows())
+    found = re.match(r"(\d+) of ", str(lookup()["coverage"]))
+    assert found is not None and int(found.group(1)) == len(lookup_rows())
+
+
+def test_the_lookup_coverage_denominator_is_411_places_plus_67_counties() -> None:
+    assert re.match(r"\d+ of 478\b", str(lookup()["coverage"])) is not None
 
 
 def test_the_lookup_coverage_denominator_names_its_census_sources() -> None:
-    sources = " ".join(str(s) for s in lookup()["coverage_sources"])  # type: ignore[attr-defined]
+    sources = " ".join(str(s) for s in lookup()["coverage_sources"])
     assert "2025_gaz_place_12.txt" in sources
     assert "st12_fl_cou2020.txt" in sources
 
@@ -123,19 +124,44 @@ def test_every_lookup_row_has_a_source_url_an_opened_date_and_a_quote() -> None:
     assert incomplete == []
 
 
-def test_every_lookup_row_unit_is_du_per_acre() -> None:
+def test_the_lookup_file_unit_equals_the_registry_unit_of_max_density() -> None:
     assert lookup()["unit"] == REGISTRY["max_density_du_per_acre"].unit
-    assert all(
-        isinstance(row["max_density_du_per_acre"], int | float) for row in lookup_rows()
-    )
 
 
-def test_the_principle_rule_for_maximum_density_points_to_the_lookup_file() -> None:
-    density = [
+def test_every_lookup_row_density_is_a_number() -> None:
+    bad = [
+        row["name"]
+        for row in lookup_rows()
+        if not isinstance(row["max_density_du_per_acre"], int | float)
+        or isinstance(row["max_density_du_per_acre"], bool)
+    ]
+    assert bad == []
+
+
+def density_principles() -> list[Any]:
+    return [
         r
         for r in draft().rules
         if r.kind == "principle" and r.field == "max_density_du_per_acre"
     ]
-    assert density
-    assert {r.lookup_table for r in density} == {lookup()["id"]}
+
+
+def test_the_draft_holds_a_principle_rule_for_maximum_density() -> None:
+    assert density_principles() != []
+
+
+def test_every_maximum_density_principle_rule_names_the_lookup_id() -> None:
+    assert {r.lookup_table for r in density_principles()} == {lookup()["id"]}
+
+
+def test_the_lookup_file_name_equals_its_id() -> None:
     assert LOOKUP.stem == lookup()["id"]
+
+
+def test_every_lookup_quote_holding_a_pipe_is_marked_a_flattened_table_row() -> None:
+    unmarked = [
+        row["name"]
+        for row in lookup_rows()
+        if "|" in str(row["quote"]) and row.get("quote_form") != "flattened_table_row"
+    ]
+    assert unmarked == []

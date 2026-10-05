@@ -1,7 +1,9 @@
 # These tests check the compiler splitter on hostile, huge or oddly wrapped input.
 # Session 07 made them; each test checks one behavior of b2p.compiler.split.
 # Timing limits are loose bounds that only a quadratic slowdown would break; the
-# linear-time tests compare two input sizes so a busy machine does not fail them.
+# linear-time tests compare two input sizes with the garbage collector off and keep
+# the best of three tries, so heap pressure late in a long run does not fail them.
+import gc
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -13,18 +15,28 @@ from b2p.compiler.split import split, split_bill, split_statute
 BILLS = Path(__file__).parent / "fixtures" / "compiler" / "bills"
 
 
-def seconds(run: object) -> float:
-    start = time.perf_counter()
-    run()  # type: ignore[operator]
-    return time.perf_counter() - start
+def seconds(run: Callable[[], object]) -> float:
+    gc.collect()
+    gc.disable()
+    try:
+        start = time.perf_counter()
+        run()
+        return time.perf_counter() - start
+    finally:
+        gc.enable()
 
 
 def growth(make: Callable[[int], Callable[[], object]], size: int) -> float:
-    """Best time on four times the input over best time on the input: linear work
-    gives about 4, quadratic work about 16."""
-    small = min(seconds(make(size)) for _ in range(3))
-    large = min(seconds(make(4 * size)) for _ in range(3))
-    return large / max(small, 1e-6)
+    """Best time on four times the input over best time on the input, lowest of
+    three tries: linear work gives about 4, quadratic work about 16 on every try."""
+    ratios = []
+    for _ in range(3):
+        small = min(seconds(make(size)) for _ in range(5))
+        large = min(seconds(make(4 * size)) for _ in range(5))
+        ratios.append(large / max(small, 1e-6))
+        if ratios[-1] < 10.0:
+            break
+    return min(ratios)
 
 
 def test_a_one_megabyte_whitespace_line_in_a_trailing_number_bill_splits_fast() -> None:
