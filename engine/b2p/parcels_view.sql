@@ -13,21 +13,23 @@ base AS (SELECT p.parcel_id, p.co_no, f.county_fips, {place} AS place_geoid,
   LEFT JOIN parcel_place AS pp ON pp.co_no = p.co_no AND pp.parcel_id = p.parcel_id),
 -- Impact fees per county and place: countywide and not_stated rows, unincorporated rows
 -- outside every place, city rows of that place; utility service area rows need a map.
-fee_totals AS (SELECT k.county_fips, k.place_geoid, count(r.status) AS n,
-    sum(r.amount) AS total, string_agg(DISTINCT CASE
+fee_totals AS (SELECT county_fips, place_geoid, count(status) AS n,
+    sum(amount) AS total, string_agg(DISTINCT part, '; ' ORDER BY part) AS why
+  FROM (SELECT k.county_fips, k.place_geoid, r.status, r.amount, CASE
       WHEN r.applies_in = 'not_stated' THEN r.jurisdiction || ' ' || r.category
         || ': area not stated'
       WHEN r.amount IS NULL THEN r.jurisdiction || ' ' || r.category || ': '
         || r.status || ', no amount'
       WHEN r.basis IS DISTINCT FROM 'per_unit' THEN r.jurisdiction || ' '
-        || r.category || ': basis ' || coalesce(r.basis, 'none') END, '; ') AS why
-  FROM (SELECT DISTINCT county_fips, place_geoid FROM base
-    WHERE place_geoid IS NOT NULL) AS k
-  LEFT JOIN impact_fees AS r ON r.housing_type = 'sf'
-    AND r.county_fips = k.county_fips AND (r.applies_in IN ('countywide', 'not_stated')
-    OR (r.applies_in = 'unincorporated' AND k.place_geoid = '')
-    OR (r.applies_in = 'city' AND r.place_geoid = k.place_geoid))
-  GROUP BY k.county_fips, k.place_geoid),
+        || r.category || ': basis ' || coalesce(r.basis, 'none') END AS part
+    FROM (SELECT DISTINCT county_fips, place_geoid FROM base
+      WHERE place_geoid IS NOT NULL) AS k
+    LEFT JOIN impact_fees AS r ON r.housing_type = 'sf'
+      AND r.county_fips = k.county_fips
+      AND (r.applies_in IN ('countywide', 'not_stated')
+      OR (r.applies_in = 'unincorporated' AND k.place_geoid = '')
+      OR (r.applies_in = 'city' AND r.place_geoid = k.place_geoid)))
+  GROUP BY county_fips, place_geoid),
 limits AS (SELECT * FROM income_limits WHERE NOT hera_special
   QUALIFY row_number() OVER (PARTITION BY county_fips, category_pct
   ORDER BY income_p4) = 1)
