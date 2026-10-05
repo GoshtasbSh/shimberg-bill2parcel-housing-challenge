@@ -6,7 +6,9 @@ Session 07 added compile, which turns a bill into a draft rules file.
 """
 
 import argparse
+import contextlib
 import json
+import os
 import re
 import sys
 import urllib.parse
@@ -16,7 +18,13 @@ from typing import Literal
 from pydantic import BaseModel, ValidationError
 
 from b2p.assumptions import AssumptionSet, assumptions_hash, missing_core_keys
-from b2p.compiler.assemble import CompileLog, JobError, compile_bill, dump_requests
+from b2p.compiler.assemble import (
+    CompileLog,
+    JobError,
+    compile_bill,
+    dump_requests,
+    write_atomic,
+)
 from b2p.compiler.ingest import IngestError
 from b2p.compiler.provider import (
     Ask,
@@ -141,7 +149,9 @@ PASTE_CODES = frozenset({"unreadable", "ocr_unavailable", "empty"})
 _SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
 
 
-def _fail(code: str, message: str) -> int:
+def _fail(code: str, message: str, subsection: str | None = None) -> int:
+    if code == "empty" and subsection is not None:
+        code, message = "bad_args", f"subsection {subsection} matched no clause"
     print(f"ERROR {code}: {message}", file=sys.stderr)
     if code in PASTE_CODES:
         print("Paste text instead.", file=sys.stderr)
@@ -153,6 +163,8 @@ def _summary(log: CompileLog) -> list[str]:
     for step in log.steps:
         lines.append(f"{step.step}: {step.count} ({step.detail}, {step.seconds:.2f} s)")
         lines += [f"  warning {w}" for w in step.warnings]
+    shown = {w for step in log.steps for w in step.warnings}
+    lines += [f"warning {w}" for w in log.warnings if w not in shown]
     lines += [
         f"rejected {r['clause']} {r['field']}: {r['codes']} (in draft: {r['in_draft']})"
         for r in log.rejected
@@ -167,6 +179,9 @@ def _ask(args: argparse.Namespace) -> tuple[Ask, str]:
     if args.provider == "fake":
         return fake_provider(args.recordings), "fake provider replaying recordings"
     config = load_config(env_file=Path(".env"))
+    key = config.api_key.get_secret_value()
+    if key in config.model or key in config.base_url:
+        raise ProviderError("B2P_LLM_MODEL or B2P_LLM_BASE_URL holds the API key")
     ask = openai_provider(config)
     if args.record is not None:
         host = urllib.parse.urlsplit(config.base_url).hostname
@@ -196,6 +211,15 @@ def _target_problem(
     if args.recordings is None and args.provider == "fake" and not args.dump_requests:
         return "bad_args", "--recordings DIR is needed with --provider fake"
     inputs = {Path(str(i)).resolve() for i in args.inputs if _is_file(Path(str(i)))}
+    try:
+        return _clash(targets, args, inputs)
+    except OSError:
+        return "unwritable", "an output name the system refuses (too long?)"
+
+
+def _clash(
+    targets: list[Path], args: argparse.Namespace, inputs: set[Path]
+) -> tuple[str, str] | None:
     seen: set[Path] = set()
     for target in targets:
         if not target.parent.is_dir():
@@ -210,7 +234,32 @@ def _target_problem(
     return None
 
 
+def _ask_or_log(args: argparse.Namespace) -> tuple[Ask, str]:
+    """Build the ask; a config error still leaves a failed log at --log."""
+    try:
+        return _ask(args)
+    except ProviderError as exc:
+        if args.log is not None:
+            log = CompileLog(provider=args.provider, model="unknown")
+            log.error = f"provider_error: {exc}"
+            with contextlib.suppress(OSError):
+                write_atomic(args.log, log.model_dump_json(indent=2) + "\n")
+        raise
+
+
+def _cache_note(log: CompileLog, args: argparse.Namespace) -> list[str]:
+    """Name the default statute cache folder when the compile looked statutes up."""
+    folder = Path(os.environ.get("B2P_DATA_DIR", "data")) / "statutes"
+    looked = [s for s in log.steps if s.step == "resolve_statute"]
+    fetched = any(
+        s.count or [w for w in s.warnings if "new_section" not in w] for s in looked
+    )
+    return [f"statute cache: {folder}"] if fetched and not args.statute_cache else []
+
+
 def _compile(args: argparse.Namespace) -> int:
+    if args.subsection:
+        args.subsection = args.subsection.strip().strip("()")
     stem = Path(urllib.parse.urlsplit(str(args.inputs[0])).path).stem.lower()
     rules_id = args.id or re.sub(r"[^a-z0-9]+", "-", stem).strip("-") or "draft"
     if not _SLUG.fullmatch(rules_id):
@@ -230,7 +279,7 @@ def _compile(args: argparse.Namespace) -> int:
         )
         print(f"wrote {count} request files to {args.dump_requests}")
         return 0
-    ask, model = _ask(args)
+    ask, model = _ask_or_log(args)
     log = compile_bill(
         args.inputs,
         ask,
@@ -243,10 +292,10 @@ def _compile(args: argparse.Namespace) -> int:
         subsection=args.subsection,
         statute_cache=args.statute_cache,
     )
-    print("\n".join(_summary(log)))
+    print("\n".join(_summary(log) + _cache_note(log, args)))
     if log.status == "failed":
         code, _, message = (log.error or "internal: unknown").partition(": ")
-        return _fail(code, message)
+        return _fail(code, message, args.subsection)
     print(f"draft: {out}")
     return 0
 
@@ -271,7 +320,10 @@ def _compile_parser(sub: SubParsers) -> None:
     compile_.add_argument(
         "--force", action="store_true", help="replace an existing --out or --log file"
     )
-    for flag in ("--subsection", "--id", "--title"):
+    compile_.add_argument(
+        "--subsection", help="statute subsection number, e.g. 7 (parentheses allowed)"
+    )
+    for flag in ("--id", "--title"):
         compile_.add_argument(flag)
 
 
@@ -280,7 +332,7 @@ def _run_compile(args: argparse.Namespace) -> int:
     try:
         return _compile(args)
     except IngestError as exc:
-        return _fail(exc.code, exc.message)
+        return _fail(exc.code, exc.message, args.subsection)
     except JobError as exc:
         code, _, message = str(exc).partition(": ")
         return _fail(code, message)
