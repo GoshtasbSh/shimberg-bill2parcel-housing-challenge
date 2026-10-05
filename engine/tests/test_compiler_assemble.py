@@ -211,3 +211,8 @@ def test_two_accepted_rules_that_disagree_on_one_field_are_a_value_conflict() ->
     assert value_conflicts(verdicts) == [
         "value_conflict adu_min_size_sqft: ['600', '750']"
     ]
+
+
+def test_a_threshold_whose_value_is_not_in_its_quote_is_not_copied_into_scope() -> None:
+    rf = draft(prop(threshold=True, value=800))
+    assert rf.scope.thresholds == {}

@@ -128,12 +128,15 @@ def _ordered(verdicts: list[Verdict]) -> list[Verdict]:
 
 
 def _thresholds(verdicts: list[Verdict]) -> dict[str, Scalar]:
-    """Copy numeric threshold values; provisional until a person approves them."""
+    """Copy numeric threshold values found in their quotes; provisional until a
+    person approves them."""
     found: dict[str, Scalar] = {}
     for v in verdicts:
-        value = _scalar(v.proposal.value)
-        numeric = isinstance(value, int | float) and not isinstance(value, bool)
-        if v.accepted and v.proposal.threshold and numeric and value is not None:
+        value = v.proposal.value
+        if not isinstance(value, int | float) or isinstance(value, bool):
+            continue
+        quoted = "value_not_in_quote" not in v.flags
+        if v.accepted and v.proposal.threshold and quoted:
             found.setdefault(v.proposal.field, value)
     return found
 
@@ -252,6 +255,7 @@ def statute_year(bill: BillText) -> int:
 
 
 def serialize_draft(rf: RulesFile) -> str:
+    """The draft as YAML text, keys in model order."""
     return yaml.safe_dump(
         rf.model_dump(mode="json"), sort_keys=False, allow_unicode=True
     )
