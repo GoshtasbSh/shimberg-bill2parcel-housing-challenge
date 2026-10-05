@@ -30,6 +30,7 @@ SPATIAL = ("flood-nfhl", "transit-gtfs", "zoning-verified", "zoning-proxy")
 _METERS = Transformer.from_crs(4326, 6439, always_xy=True)  # NAD83(2011) FL Albers
 _NO_POINT = "no parcel point"
 _NO_ZONING = "no verified class at the point and no zoning-proxy data"
+_JUDGED = "proxy: confidence is a lookup judgment, not measured; basis "
 _NO_PROXY = "no use code in lookup.yaml and no classed FLU polygon at the point"
 _TYPES = {"co_no": pa.int16(), "sfha": pa.bool_(), "in_acsc": pa.bool_()}
 _TYPES |= {"transit_dist_m": pa.float64(), "transit_within_1mi": pa.bool_()}
@@ -109,16 +110,23 @@ def _transit(lon: np.ndarray, lat: np.ndarray, stops: pa.Table | None) -> Column
 
 def _verified(points: np.ndarray, table: pa.Table | None) -> Columns:
     """Class and code of the covering zoning polygon: classed only, smallest area,
-    lowest id."""
+    lowest id; mixed lists the classes when covering classed polygons disagree."""
     if table is None:
-        return {"zclass": [None] * len(points), "zone_code": [None] * len(points)}
+        return {k: [None] * len(points) for k in ("zclass", "zone_code", "mixed")}
     table = table.filter(pc.is_valid(table["zclass"]))
     shapes = _shapes(table)
     meters = shapely.transform(
         shapes, lambda xy: np.column_stack(_METERS.transform(*xy.T))
     )
     best = _best(points, shapes, [table["objectid"].to_numpy(), shapely.area(meters)])
-    return {k: _pick(table[k].to_pylist(), best) for k in ("zclass", "zone_code")}
+    classes = table["zclass"].to_pylist()
+    seen: list[set[str]] = [set() for _ in points]
+    hits = shapely.STRtree(shapes).query(points, predicate="covered_by")
+    for p, s in zip(*hits, strict=True):
+        seen[p].add(classes[s])
+    mixed = [", ".join(sorted(c)) if len(c) > 1 else None for c in seen]
+    found = {k: _pick(table[k].to_pylist(), best) for k in ("zclass", "zone_code")}
+    return found | {"mixed": mixed}
 
 
 def _rule(layer_id: str = "zoning-proxy") -> Any:
@@ -152,14 +160,25 @@ def _proxy(points: np.ndarray, uses: list[Any], table: pa.Table | None) -> Colum
     return {k: [g[k] for g in got] for k in keys}
 
 
+def _disagree(coded: tuple[Any, Any], mixed: str | None) -> tuple[Any, Any]:
+    """Return (confidence, reason) of a code, NULL first when polygons disagree."""
+    if mixed is None:
+        return coded
+    why = f"overlapping zoning polygons disagree ({mixed})"
+    return None, "; ".join(w for w in (why, coded[1]) if w)
+
+
 def _zoning(found: Columns, proxy: Columns) -> Columns:
     """Verified class when there is one, else the proxy class with its confidence.
 
-    A verified class has the confidence of its code (1.0 or NULL with a reason)."""
+    A verified class has the confidence of its code (1.0 or NULL with a reason), and
+    NULL with a reason when the classed polygons covering the point disagree. A proxy
+    row keeps its lookup.yaml confidence, with a reason saying it is not measured."""
     verified = found["zclass"]
     rule = _rule("zoning-verified").code_confidence() if any(verified) else {}
     coded = [
-        rule.get(c, (None, "zone code not in classes.yaml")) for c in found["zone_code"]
+        _disagree(rule.get(c, (None, "zone code not in classes.yaml")), m)
+        for c, m in zip(found["zone_code"], found["mixed"], strict=True)
     ]
     source = [
         "verified" if v else ("proxy" if c else None)
@@ -170,7 +189,9 @@ def _zoning(found: Columns, proxy: Columns) -> Columns:
         for c, s, k in zip(proxy["confidence"], source, coded, strict=True)
     ]
     why = [
-        k[1] if s == "verified" else (None if s else (_NO_PROXY if b else _NO_ZONING))
+        k[1]
+        if s == "verified"
+        else (_JUDGED + b if s else (_NO_PROXY if b else _NO_ZONING))
         for s, k, b in zip(source, coded, proxy["basis"], strict=True)
     ]
     return {

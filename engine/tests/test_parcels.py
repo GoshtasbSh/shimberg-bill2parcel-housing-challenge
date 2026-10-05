@@ -241,9 +241,12 @@ def test_verified_class_other_has_null_confidence_and_a_reason(sample: Path) -> 
     assert got[3].startswith("verified class other:")
 
 
-def test_proxy_row_with_a_confidence_has_no_zoning_reason(sample: Path) -> None:
+def test_proxy_row_says_its_confidence_is_a_lookup_judgment_and_names_the_basis(
+    sample: Path,
+) -> None:
     columns = "zoning_source, zoning_confidence, zoning_reason"
-    assert one(sample, 11, "SYN-11020", columns) == ("proxy", 0.8, None)
+    why = "proxy: confidence is a lookup judgment, not measured; basis use_code"
+    assert one(sample, 11, "SYN-11020", columns) == ("proxy", 0.8, why)
 
 
 def test_parcel_with_no_zoning_class_has_a_zoning_reason(sample: Path) -> None:
