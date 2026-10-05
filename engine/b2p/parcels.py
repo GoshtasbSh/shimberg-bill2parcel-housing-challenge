@@ -262,8 +262,31 @@ def build_parcel_joins(data: Path) -> dict[str, int]:
     return counts
 
 
+def _share(pairs: list[tuple[str, str]]) -> dict[str, Any]:
+    """Compared, matched and share (None when nothing is compared) for class pairs."""
+    matches = sum(v == p for v, p in pairs)
+    share = matches / len(pairs) if pairs else None
+    return {"compared": len(pairs), "matches": matches, "share": share}
+
+
+def _two_family_note(pairs: list[tuple[str, str]]) -> str | None:
+    """Why verified two_family parcels never match, or None when there are none."""
+    n = sum(v == "two_family" for v, _ in pairs)
+    if not n:
+        return None
+    return (
+        f"{n:,} parcel{'' if n == 1 else 's'} verified two_family never match: the "
+        "proxy never predicts two_family because the DOR use codes have no duplex "
+        "code (2026 NAL/SDF/NAP Users Guide, Field 8; duplexes fall under 008 "
+        "Multi-family - fewer than 10 units)"
+    )
+
+
 def proxy_accuracy(data: Path, co_no: int) -> dict[str, Any]:
-    """Share of parcels with both classes where proxy equals verified, with counts."""
+    """Share of parcels with both classes where proxy equals verified, with counts.
+
+    excluding_other repeats the share over parcels whose verified class is not other.
+    """
     path = data / JOINS / f"co_no={co_no:02d}" / "part.parquet"
     if not path.is_file():
         raise ValueError(
@@ -274,14 +297,13 @@ def proxy_accuracy(data: Path, co_no: int) -> dict[str, Any]:
     confusion: dict[str, dict[str, int]] = {}
     for v, p in pairs:
         confusion.setdefault(v, {})[p] = confusion.get(v, {}).get(p, 0) + 1
-    matches = sum(v == p for v, p in pairs)
-    share = matches / len(pairs) if pairs else None
-    return {
-        "co_no": co_no,
-        "compared": len(pairs),
-        "matches": matches,
-        "share": share,
-    } | {"confusion": confusion}
+    kept = [(v, p) for v, p in pairs if v != "other"]
+    return (
+        {"co_no": co_no}
+        | _share(pairs)
+        | {"excluding_other": _share(kept), "two_family_note": _two_family_note(pairs)}
+        | {"confusion": confusion}
+    )
 
 
 # One attribute row per parcel, so a duplicate NAL id cannot add parcels to the view;

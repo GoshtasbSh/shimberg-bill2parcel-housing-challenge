@@ -342,3 +342,57 @@ def test_proxy_accuracy_command_prints_the_share(
     out = capsys.readouterr().out
     assert "county 11: 3 of 4 parcels match (75.0%)" in out
     assert "single_family -> multifamily: 1" in out
+
+
+OTHER_PAIRS: list[tuple[str | None, str | None]] = [
+    *PAIRS,
+    ("other", "single_family"),
+    ("other", "other"),
+    ("two_family", "multifamily"),
+]
+
+
+def test_proxy_accuracy_also_reports_parcels_whose_verified_class_is_not_other(
+    data: Path,
+) -> None:
+    write_joins(data, OTHER_PAIRS)
+    got = proxy_accuracy(data, 11)
+    assert (got["compared"], got["matches"]) == (7, 4)
+    kept = got["excluding_other"]
+    assert (kept["compared"], kept["matches"]) == (5, 3)
+    assert kept["share"] == pytest.approx(0.6)
+
+
+def test_proxy_accuracy_excluding_other_is_null_when_every_verified_class_is_other(
+    data: Path,
+) -> None:
+    write_joins(data, [("other", "single_family")])
+    kept = proxy_accuracy(data, 11)["excluding_other"]
+    assert (kept["compared"], kept["matches"], kept["share"]) == (0, 0, None)
+
+
+def test_proxy_accuracy_notes_that_the_proxy_never_predicts_two_family(
+    data: Path,
+) -> None:
+    write_joins(data, OTHER_PAIRS)
+    note = proxy_accuracy(data, 11)["two_family_note"]
+    assert note.startswith("1 parcel verified two_family")
+    assert "no duplex code" in note and "never predicts two_family" in note
+
+
+def test_proxy_accuracy_has_no_two_family_note_without_two_family_parcels(
+    data: Path,
+) -> None:
+    write_joins(data, PAIRS)
+    assert proxy_accuracy(data, 11)["two_family_note"] is None
+
+
+def test_proxy_accuracy_command_prints_the_share_without_other_and_the_note(
+    data: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_joins(data, OTHER_PAIRS)
+    assert main(["data", "proxy-accuracy", "--county", "11"]) == 0
+    out = capsys.readouterr().out
+    assert "4 of 7 parcels match (57.1%)" in out
+    assert "verified class not other: 3 of 5 parcels match (60.0%)" in out
+    assert "never predicts two_family" in out

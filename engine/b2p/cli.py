@@ -10,7 +10,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import duckdb
 from pydantic import BaseModel, ValidationError
@@ -220,14 +220,20 @@ def _data_fetch(args: argparse.Namespace) -> int:
     return code
 
 
+def _matched(got: dict[str, Any]) -> str:
+    """Return 'M of N parcels match (S%)', or say that nothing was compared."""
+    share = "no parcel has both classes" if got["share"] is None else ""
+    share = share or f"({100 * got['share']:.1f}%)"
+    return f"{got['matches']} of {got['compared']} parcels match {share}"
+
+
 def _proxy_accuracy(co_no: int) -> int:
     """Print the share of parcels whose proxy class equals the verified class."""
     got = proxy_accuracy(data_dir(), co_no)
-    share = "no parcel has both classes" if got["share"] is None else ""
-    share = share or f"({100 * got['share']:.1f}%)"
-    print(
-        f"county {co_no}: {got['matches']} of {got['compared']} parcels match {share}"
-    )
+    print(f"county {co_no}: {_matched(got)}")
+    print(f"  verified class not other: {_matched(got['excluding_other'])}")
+    if got["two_family_note"]:
+        print(f"  note: {got['two_family_note']}")
     for verified, row in sorted(got["confusion"].items()):
         for proxy, count in sorted(row.items()):
             print(f"  {verified} -> {proxy}: {count:,}")
