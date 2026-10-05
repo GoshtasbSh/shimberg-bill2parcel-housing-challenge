@@ -333,3 +333,8 @@ def test_a_gold_source_fixture_symlinked_out_of_the_fixtures_folder_is_refused(
     (inside / "link.txt").symlink_to(outside)
     with pytest.raises(GoldError, match="outside the fixtures folder"):
         gold_clause_texts(fixture_gold("link.txt"), inside)
+
+
+def test_a_huge_integer_draft_value_does_not_crash_evaluation() -> None:
+    result = evaluate(gold(grule("f", 600)), draft(rule("f", 10**400)), TEXTS)
+    assert result.matched == 0

@@ -48,9 +48,16 @@ def test_b2p_compile_eval_prints_the_table_and_exits_zero(
     draft, _, _ = compile_fixture("synthetic-adu", tmp_path)
     capsys.readouterr()
     assert run_eval(GOLD / "synthetic-adu.gold.yaml", draft) == 0
-    out = capsys.readouterr().out
-    assert "TOTAL" in out
-    assert "citation accuracy" in out
+    assert "TOTAL" in capsys.readouterr().out
+
+
+def test_b2p_compile_eval_prints_the_citation_accuracy_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    draft, _, _ = compile_fixture("synthetic-adu", tmp_path)
+    capsys.readouterr()
+    run_eval(GOLD / "synthetic-adu.gold.yaml", draft)
+    assert "citation accuracy" in capsys.readouterr().out
 
 
 def test_b2p_compile_eval_on_a_missing_file_exits_one(
@@ -100,11 +107,20 @@ def test_b2p_compile_eval_with_log_adds_the_logs_rejected_hallucinations(
     assert "rejected hallucinations: 1" in with_log
 
 
+def test_compile_of_the_hallucination_bill_writes_no_draft(tmp_path: Path) -> None:
+    draft, _, _ = compile_fixture("synthetic-hallucination", tmp_path)
+    assert not draft.exists()
+
+
+def test_compile_of_the_hallucination_bill_exits_one(tmp_path: Path) -> None:
+    _, _, code = compile_fixture("synthetic-hallucination", tmp_path)
+    assert code == 1
+
+
 def test_compile_eval_scores_a_no_rules_job_from_its_log(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    draft, log, code = compile_fixture("synthetic-hallucination", tmp_path)
-    assert (code, draft.exists()) == (1, False)
+    draft, log, _ = compile_fixture("synthetic-hallucination", tmp_path)
     capsys.readouterr()
     gold = GOLD / "synthetic-hallucination.gold.yaml"
     assert run_eval(gold, draft, "--log", str(log)) == 0
@@ -225,3 +241,44 @@ def test_compile_eval_refuses_a_gold_file_over_the_size_cap(
     monkeypatch.setattr("b2p.cli.MAX_BYTES", gold.stat().st_size - 1)
     assert run_eval(gold, tmp_path / "none.yaml") == 1
     assert "ERROR gold: " in capsys.readouterr().err
+
+
+def empty_no_rules_log(tmp_path: Path) -> Path:
+    """A no_rules log of the hallucination bill with its rejected list emptied."""
+    _, log, _ = compile_fixture("synthetic-hallucination", tmp_path)
+    data = json.loads(log.read_text(encoding="utf-8")) | {"rejected": []}
+    log.write_text(json.dumps(data), encoding="utf-8")
+    return log
+
+
+def test_compile_eval_refuses_a_no_rules_log_with_no_rejected_entries_from_another_bill(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    log = empty_no_rules_log(tmp_path)
+    gold = GOLD / "synthetic-adu.gold.yaml"
+    assert run_eval(gold, tmp_path / "none.yaml", "--log", str(log)) == 1
+    assert "ERROR log: not compiled from bills/synthetic-adu.txt" in (
+        capsys.readouterr().err
+    )
+
+
+def test_a_refused_no_rules_log_prints_no_success_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    log = empty_no_rules_log(tmp_path)
+    capsys.readouterr()
+    gold = GOLD / "synthetic-adu.gold.yaml"
+    run_eval(gold, tmp_path / "none.yaml", "--log", str(log))
+    assert capsys.readouterr().out == ""
+
+
+def test_an_oversized_log_error_names_the_byte_limit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    draft, log, _ = compile_fixture("synthetic-adu", tmp_path)
+    gold = GOLD / "synthetic-adu.gold.yaml"
+    padded = gold.stat().st_size + draft.stat().st_size
+    log.write_text(log.read_text(encoding="utf-8") + " " * padded, "utf-8")
+    monkeypatch.setattr("b2p.cli.MAX_BYTES", padded)
+    run_eval(gold, draft, "--log", str(log))
+    assert "byte limit" in capsys.readouterr().err
