@@ -134,13 +134,27 @@ def test_parcel_inside_a_flood_zone_has_no_flood_reason(sample: Path) -> None:
     assert one(sample, 11, "SYN-11003", "flood_zone, flood_reason") == ("AE", None)
 
 
+def test_x_zone_beats_d_zone_where_both_cover_the_point(sample: Path) -> None:
+    assert one(sample, 11, parcel_id(11, 21), "flood_zone, sfha") == ("X", False)
+
+
 def test_parcel_outside_every_flood_zone_gets_null_zone_with_reason(
     sample: Path,
 ) -> None:
     got = one(sample, 11, "SYN-11020", "flood_zone, sfha, flood_reason")
     assert got == (None, None, "outside every flood zone polygon")
+
+
+def test_parcel_in_a_county_without_flood_data_gets_null_zone_with_reason(
+    sample: Path,
+) -> None:
     got = one(sample, 12, "SYN-12001", "flood_zone, flood_reason")
     assert got == (None, "no flood-nfhl data for this county")
+
+
+def test_parcel_without_a_point_gets_null_zone_with_reason(sample: Path) -> None:
+    got = one(sample, 13, NO_POINT[1], "flood_zone, sfha, flood_reason")
+    assert got == (None, None, "no parcel point")
 
 
 def test_parcel_without_a_point_keeps_its_row_with_reasons(sample: Path) -> None:
