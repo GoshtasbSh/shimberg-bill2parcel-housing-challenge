@@ -229,6 +229,8 @@ def openai_provider(
             failure = _failure(error, host, timeout_s)
         if failure is not None:  # raised here so no exception context holds headers
             raise ProviderError(failure)
+        if config.api_key.get_secret_value().encode("utf-8") in raw:
+            raise AnswerError("answer echoes the credential")
         return parse_content(_content(raw, host))
 
     return ask
@@ -259,8 +261,8 @@ def _write_json_atomic(path: Path, data: object) -> None:
 
 
 def recording_provider(ask: Ask, out_dir: Path, *, produced_by: str) -> Ask:
-    """Wrap an ask so every answer is also saved as a recording named by its key."""
-    out_dir.mkdir(parents=True, exist_ok=True)
+    """Wrap an ask so every answer is also saved as a recording named by its key;
+    the folder is made at the first answer, so a run with none leaves no folder."""
 
     def record(request: ChatRequest) -> dict[str, object]:
         _check_key(request)
@@ -274,6 +276,7 @@ def recording_provider(ask: Ask, out_dir: Path, *, produced_by: str) -> Ask:
         data["recorded_on"] = dt.date.today().isoformat()
         if error is not None:
             data["answer_error"] = error
+        out_dir.mkdir(parents=True, exist_ok=True)
         _write_json_atomic(out_dir / f"{request.key}.json", data)
         if answer is None:
             raise AnswerError(error or "no answer")

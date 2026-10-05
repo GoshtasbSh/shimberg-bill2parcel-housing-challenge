@@ -45,6 +45,11 @@ from b2p.rules import (
 DRAFT_VERSION = "0.1.0"
 REVIEW_FIRST = "REVIEW FIRST"
 _NOTED_FLAGS = ("value_not_in_quote", "not_consumed_by_engine", "struck_text_possible")
+# A design limit on the current statute text shown to the model with one clause.
+MAX_CONTEXT_CHARS = 20_000
+_QUOTE_REASONS = frozenset({"empty_quote", "quote_not_found", "clause_not_found"})
+Handlers = Sequence[urllib.request.BaseHandler]
+Step = Literal["split", "resolve_statute", "extract", "attach_quotes", "score", "flag"]
 
 
 def text_hash(input_hashes: list[str]) -> str:
@@ -204,13 +209,6 @@ def assemble_draft(
     )
 
 
-# A design limit on the current statute text shown to the model with one clause.
-MAX_CONTEXT_CHARS = 20_000
-_QUOTE_REASONS = frozenset({"empty_quote", "quote_not_found", "clause_not_found"})
-Handlers = Sequence[urllib.request.BaseHandler]
-Step = Literal["split", "resolve_statute", "extract", "attach_quotes", "score", "flag"]
-
-
 class StepLog(BaseModel):
     """One compile step as the Compile screen shows it."""
 
@@ -236,7 +234,7 @@ class CompileLog(BaseModel):
     elapsed_s: float = 0.0
 
 
-class _JobError(Exception):
+class JobError(Exception):
     """A compile that cannot give a draft: no accepted rule, or clashing inputs."""
 
 
@@ -341,7 +339,7 @@ def _prepare(
     for found in per_bill:
         shared = seen & {c.id for c in found}
         if shared:
-            raise _JobError(f"duplicate_clause: inputs share {sorted(shared)[0]}")
+            raise JobError(f"duplicate_clause: inputs share {sorted(shared)[0]}")
         seen |= {c.id for c in found}
     for bill, found in zip(bills, per_bill, strict=True):
         is_bill = bill.format == "bill"
@@ -399,26 +397,26 @@ def compile_bill(
         result.rejected = rejected_entries(verdicts)
         result.warnings += threshold_conflicts(verdicts)
         if not any(v.accepted for v in verdicts):
-            raise _JobError("no_rules: no rule survived verification")
+            raise JobError("no_rules: no rule survived verification")
         draft = assemble_draft(
             verdicts, clauses, bills, rules_id=rules_id, title=title, model=model
         )
         text = serialize_draft(draft)
         RulesFile.model_validate(yaml.safe_load(text))
         result.status = "ok"
-        _write_log(
-            log, result, start
-        )  # the log first, so a log failure leaves no draft
+        _write_log(log, result, start)  # the log first: a log failure leaves no draft
         _write(out, text)
         return result
-    except (IngestError, _JobError) as exc:
+    except (IngestError, JobError) as exc:
         result.error = str(exc)
     except ProviderError as exc:
         result.error = f"provider_error: {exc}"
     except Exception as exc:  # noqa: BLE001 - only the type, never a message
         result.error = f"internal: {type(exc).__name__}"
     result.status = "failed"
-    with contextlib.suppress(_JobError):  # an unwritable log; the result says why
+    # No draft is written, so no rejected proposal is in one.
+    result.rejected = [dict(r, in_draft="no") for r in result.rejected]
+    with contextlib.suppress(JobError):  # an unwritable log; the result says why
         _write_log(log, result, start)
     return result
 
@@ -427,7 +425,7 @@ def _write(path: Path, text: str) -> None:
     try:
         write_atomic(path, text)
     except OSError as exc:
-        raise _JobError(f"unwritable: {path.name} ({type(exc).__name__})") from None
+        raise JobError(f"unwritable: {path.name} ({type(exc).__name__})") from None
 
 
 def _write_log(log: Path | None, result: CompileLog, start: float) -> None:
@@ -447,7 +445,10 @@ def dump_requests(
     """Write one request JSON per clause into out_dir, all at once or not at all."""
     log = CompileLog(provider="none", model="none")
     _, clauses, _ = _prepare(inputs, log, subsection, statute_cache, handlers)
-    temp = Path(tempfile.mkdtemp(prefix=".b2p-", suffix=".tmp", dir=out_dir.parent))
+    try:
+        temp = Path(tempfile.mkdtemp(prefix=".b2p-", suffix=".tmp", dir=out_dir.parent))
+    except OSError as exc:
+        raise JobError(f"unwritable: {out_dir.name} ({type(exc).__name__})") from None
     try:
         for clause in clauses:
             request = build_request(clause)
@@ -455,6 +456,9 @@ def dump_requests(
             (temp / f"{request.key}.json").write_text(text, encoding="utf-8")
         os.chmod(temp, 0o755)  # noqa: S103 - shared with a subagent, like 0644 files
         os.rename(temp, out_dir)
+    except OSError as exc:
+        shutil.rmtree(temp, ignore_errors=True)
+        raise JobError(f"unwritable: {out_dir.name} ({type(exc).__name__})") from None
     except BaseException:
         shutil.rmtree(temp, ignore_errors=True)
         raise

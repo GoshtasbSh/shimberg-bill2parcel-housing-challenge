@@ -195,3 +195,14 @@ def test_score_never_exceeds_the_model_confidence() -> None:
 
 def test_a_rejected_proposal_scores_zero() -> None:
     assert score(0.9, [], False) == 0.0
+
+
+def test_a_score_carries_no_float_noise_into_the_draft() -> None:
+    assert str(score(0.8, ["not_consumed_by_engine"], True)) == "0.72"
+
+
+def test_a_principle_null_value_with_a_lookup_name_that_is_not_a_slug_is_rejected() -> (
+    None
+):
+    p = proposal(kind="principle", value=None, lookup_table="../../../etc/passwd")
+    assert verify_proposal(p, CLAUSES).reasons == ["wrong_type"]

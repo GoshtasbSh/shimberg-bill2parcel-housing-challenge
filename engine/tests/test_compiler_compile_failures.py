@@ -147,3 +147,11 @@ def test_a_dumped_request_folder_is_readable_by_group_and_others(
     dump_requests([CONTRADICTION], out, statute_cache=tmp_path / "cache")
     assert stat.S_IMODE(out.stat().st_mode) == 0o755
     shutil.rmtree(out)
+
+
+def test_a_failed_job_lists_every_rejected_proposal_with_in_draft_no(
+    tmp_path: Path,
+) -> None:
+    log = run(tmp_path, answer("words that appear in no clause of this bill"))
+    assert log.status == "failed"
+    assert log.rejected and {r["in_draft"] for r in log.rejected} == {"no"}

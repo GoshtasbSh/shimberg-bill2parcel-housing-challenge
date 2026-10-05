@@ -195,3 +195,16 @@ def test_a_rule_with_a_lone_surrogate_in_its_quote_is_skipped_with_an_error() ->
 
 def test_a_rule_with_a_lone_surrogate_in_its_note_is_skipped_with_an_error() -> None:
     assert "UTF-8" in skipped(note="bad \udfff note")[0]
+
+
+def test_a_rule_whose_field_is_not_a_snake_case_name_is_skipped_with_an_error() -> None:
+    errors = skipped(field="x\nstatus: approved")
+    assert errors[0].endswith("rule field is not a snake_case name")
+
+
+def test_a_lookup_table_name_that_is_not_a_slug_is_dropped_with_a_note() -> None:
+    proposals, _ = parse_answer(
+        {"rules": [rule(lookup_table="../../etc/passwd")]}, clause()
+    )
+    assert proposals[0].lookup_table is None
+    assert "lookup_table dropped" in (proposals[0].note or "")
