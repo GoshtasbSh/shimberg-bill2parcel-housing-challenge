@@ -6,19 +6,20 @@ statewide millage-dor.parquet and deletes the downloads. Session 03 made it.
 """
 
 import datetime as dt
+import importlib.util
 import json
+import math
 import os
 import re
 import sys
 import zipfile
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import openpyxl
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
-import pypdf
 from b2p.download import DownloadError, check_zip, download, safe_child, snapshot_of
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
@@ -34,6 +35,9 @@ API = "/property/dataportal/_api/web/GetFolderByServerRelativeUrl('{}')/Files"
 JSON = "application/json;odata=nometadata"
 MAX_BYTES = 5_000_000  # largest 2025 TACD file was 1,533,987 bytes (2026-10-04)
 MAX_UNZIPPED_BYTES = 50_000_000
+# Chosen limits, far above the real 2025 Lee TACD sheet (A1:CK110, 2026-10-04).
+MAX_TACD_ROWS, MAX_TACD_COLUMNS = 5_000, 200
+MAX_COUNTY_ROWS = 200
 ALL_COUNTIES = range(11, 78)  # DOR county numbers
 # DOR county names in county number order, 11 to 77 (2026 NAL users guide, field 1).
 _NAMES = (
@@ -81,9 +85,14 @@ SCHEMA = pa.schema(
     ]
 )
 LEE_HEADER = ["District Code", "District Name", "Millage"]  # 2025 Lee TACD workbook
-_ROW = re.compile(r"(\d{4}) ([\d,]+) (\S.*?) ((?:\d+\.\d{4} )+\d+\.\d{4})")
-_TITLE = re.compile(r"TAXING AUTHORITY CODE DESCRIPTION - (.+?) COUNTY")
-_ROLL = re.compile(r"(\d{4}) (?:FINAL|PRELIMINARY) TAX ROLL")
+
+
+# The TACD PDF reader sits next to this file; layers are not packages, so load by path.
+_SPEC = importlib.util.spec_from_file_location(
+    "b2p_millage_pdf_text", Path(__file__).resolve().with_name("pdf_text.py")
+)
+_PDF: Any = importlib.util.module_from_spec(_SPEC)  # type: ignore[arg-type]
+_SPEC.loader.exec_module(_PDF)  # type: ignore[union-attr]
 
 
 def _key(name: str) -> str:
@@ -102,25 +111,29 @@ def _get(base: str, path: str, name: str, accept: str = "") -> tuple[Path, dt.da
     root = data_dir()
     dest = safe_child(root, f"tmp/{name}")
     dest.with_name(dest.name + ".part").unlink(missing_ok=True)  # no stale resume
-    got = download(
-        base + quote(path, safe="/'()"),
-        dest,
-        root=root,
-        max_bytes=MAX_BYTES,
-        allow_local_http=base != DEFAULT_BASE,
-        accept=accept,
-    )
+    local = urlsplit(base).hostname in {"127.0.0.1", "localhost"}  # test servers only
+    url = base + quote(path, safe="/'()")
+    got = download(url, dest, root=root, max_bytes=MAX_BYTES, allow_local_http=local,
+                   accept=accept)  # fmt: skip
     return got.path, got.last_modified or dt.date.today()
 
 
-def _sheets(path: Path) -> list[Any]:
-    """Open an xlsx read only after the zip guard; raise ValueError when unreadable."""
+def _read_sheet(path: Path, title: str | None, rows: int, cols: int) -> list[Any]:
+    """Return up to rows + 1 rows of cols cells of a sheet (None: the first), read
+    lazily so a sparse wide sheet stays small; ValueError when unreadable."""
     try:
         check_zip(path, MAX_UNZIPPED_BYTES)
         book = openpyxl.load_workbook(path, read_only=True, data_only=True)
     except (DownloadError, InvalidFileException, zipfile.BadZipFile, OSError) as exc:
         raise ValueError(f"{path.name} is not a readable xlsx workbook: {exc}") from exc
-    return list(book.worksheets)
+    try:
+        sheets = [s for s in book.worksheets if title in (None, s.title)]
+        if not sheets:
+            raise ValueError(f"{path.name} has no {title!r} sheet")
+        cells = sheets[0].iter_rows(max_row=rows + 1, max_col=cols, values_only=True)
+        return [tuple(line) for line in cells]
+    finally:
+        book.close()
 
 
 def _number(value: object, where: str) -> float | None:
@@ -129,6 +142,8 @@ def _number(value: object, where: str) -> float | None:
         return None
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise ValueError(f"{where}: {value!r} is not a millage number")
+    if not math.isfinite(value):
+        raise ValueError(f"{where}: {value!r} is not a finite millage number")
     return float(value)
 
 
@@ -139,10 +154,8 @@ def _adds_up(parts: list[float | None], total: float | None, where: str) -> None
 
 def _county_rows(path: Path) -> list[dict[str, Any]]:
     """Return the 67 county rows of the 'Millage Rates' sheet, checked to add up."""
-    sheet = next((s for s in _sheets(path) if s.title == "Millage Rates"), None)
-    if sheet is None:
-        raise ValueError(f"{path.name} has no 'Millage Rates' sheet")
-    lines = [*sheet.iter_rows(values_only=True), (), (), (), ()]
+    sheet = _read_sheet(path, "Millage Rates", MAX_COUNTY_ROWS, 15)
+    lines = [*sheet, (), (), (), ()]
     header = [" ".join(str(c or "").split()) for c in lines[3][:15]]
     want = ["County", *(label for label, _ in HEADER)]
     if lines[1][:1] != (TAX_YEAR,) or header != want:
@@ -176,32 +189,24 @@ def _tacd_row(code: str, name: str, total: float, parts: list[float]) -> dict[st
 
 def _tacd_pdf(path: Path, co_no: int) -> list[dict[str, Any]]:
     """Read a TACD PDF in the Alachua layout; refuse another county or an odd line."""
-    try:
-        text = "\n".join(p.extract_text() for p in pypdf.PdfReader(path).pages)
-    except (pypdf.errors.PyPdfError, OSError, ValueError) as exc:
-        raise ValueError(f"{path.name} is not a readable PDF: {exc}") from exc
-    title, roll = _TITLE.search(text), _ROLL.search(text)
+    title, roll, lines = _PDF.read(path)
     county = COUNTY_NAME[co_no].upper()
-    if not title or _BY_NAME.get(_key(title[1])) != co_no:
+    if not title or _BY_NAME.get(_key(title)) != co_no:
         raise ValueError(f"{path.name} does not describe {county} COUNTY")
-    if not roll or int(roll[1]) != TAX_YEAR:
+    if roll != TAX_YEAR:
         raise ValueError(f"{path.name} is not the {TAX_YEAR} tax roll")
     rows = []
-    for line in (ln.strip() for ln in text.splitlines()):
-        if not re.match(r"\d{3,4} [\d,]+ ", line):
-            continue
-        match = _ROW.fullmatch(line)
-        if match is None:
-            raise ValueError(f"{path.name}: cannot read the TACD line {line!r}")
-        numbers = [float(n) for n in match[4].split()]
-        row = _tacd_row(match[1], match[3], numbers[-1], numbers[:-1])
-        rows.append(row | {"parcel_count": int(match[2].replace(",", ""))})
+    for code, count, name, numbers in lines:
+        row = _tacd_row(code, name, numbers[-1], numbers[:-1])
+        rows.append(row | {"parcel_count": count})
     return rows
 
 
 def _tacd_xlsx(path: Path) -> list[dict[str, Any]]:
     """Read a TACD workbook in the 2025 Lee layout (District Code, Name, Millage)."""
-    lines = list(_sheets(path)[0].iter_rows(values_only=True)) or [()]
+    lines = _read_sheet(path, None, MAX_TACD_ROWS, MAX_TACD_COLUMNS) or [()]
+    if len(lines) > MAX_TACD_ROWS:
+        raise ValueError(f"{path.name} has more than {MAX_TACD_ROWS} rows")
     if [str(c).strip() for c in lines[0][:3]] != LEE_HEADER:
         raise ValueError(f"{path.name}: TACD workbook layout not recognized")
     rows = []
@@ -228,6 +233,8 @@ def _tacd_files(base: str) -> dict[int, str]:
         path.unlink(missing_ok=True)
     found: dict[int, str] = {}
     pattern = re.compile(rf"{TAX_YEAR} (.+?) TACD\.(pdf|xlsx|xls)", re.IGNORECASE)
+    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+        raise ValueError("the TACD folder listing is not a list of file entries")
     for entry in entries:
         name = str(entry.get("Name", ""))
         if str(entry.get("ServerRelativeUrl", "")) != f"{TACD}/{name}" or "/" in name:
