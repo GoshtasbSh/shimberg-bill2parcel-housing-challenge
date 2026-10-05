@@ -1,18 +1,31 @@
-"""This module is the b2p command line, with the validate and schemas export commands.
+"""This module is the b2p command line, with the validate, schemas and compile commands.
 
 Validate checks one rules file, assumption set, layer manifest or run manifest.
-Session 01 made it so authors can check a file and export the JSON Schemas.
+Session 01 made it so authors can check a file and export the JSON Schemas;
+Session 07 added compile, which turns a bill into a draft rules file.
 """
 
 import argparse
 import json
+import re
 import sys
+import urllib.parse
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
 from b2p.assumptions import AssumptionSet, assumptions_hash, missing_core_keys
+from b2p.compiler.assemble import CompileLog, compile_bill, dump_requests
+from b2p.compiler.ingest import IngestError
+from b2p.compiler.provider import (
+    Ask,
+    ProviderError,
+    fake_provider,
+    load_config,
+    openai_provider,
+    recording_provider,
+)
 from b2p.manifests import LayerManifest, RunManifest
 from b2p.rules import (
     RulesFile,
@@ -123,6 +136,110 @@ def _validate(path: Path) -> int:
     return 0
 
 
+# Codes for inputs a person can still give as pasted text.
+PASTE_CODES = frozenset({"unreadable", "ocr_unavailable", "empty"})
+_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+
+def _fail(code: str, message: str) -> int:
+    print(f"ERROR {code}: {message}", file=sys.stderr)
+    if code in PASTE_CODES:
+        print("Paste text instead.", file=sys.stderr)
+    return 1
+
+
+def _summary(log: CompileLog) -> list[str]:
+    lines = []
+    for step in log.steps:
+        lines.append(f"{step.step}: {step.count} ({step.detail}, {step.seconds:.2f} s)")
+        lines += [f"  warning {w}" for w in step.warnings]
+    lines.append(f"model: {log.model}; prompt: {log.prompt_version}")
+    lines.append(f"elapsed: {log.elapsed_s:.2f} s; status: {log.status}")
+    return lines
+
+
+def _ask(args: argparse.Namespace) -> tuple[Ask, str]:
+    """Build the ask function and the model name the log records."""
+    if args.provider == "fake":
+        if args.recordings is None:
+            raise ProviderError("--recordings DIR is needed with --provider fake")
+        return fake_provider(args.recordings), "fake provider replaying recordings"
+    config = load_config(env_file=Path(".env"))
+    ask = openai_provider(config)
+    if args.record is not None:
+        host = urllib.parse.urlsplit(config.base_url).hostname
+        ask = recording_provider(
+            ask, args.record, produced_by=f"{config.model} via {host}"
+        )
+    return ask, config.model
+
+
+def _compile(args: argparse.Namespace) -> int:
+    stem = Path(urllib.parse.urlsplit(str(args.inputs[0])).path).stem.lower()
+    rules_id = args.id or re.sub(r"[^a-z0-9]+", "-", stem).strip("-") or "draft"
+    if not _SLUG.match(rules_id):
+        return _fail("bad_id", f"{rules_id!r} is not a lowercase slug")
+    out = args.out or Path(f"{rules_id}-draft.yaml")
+    targets = [args.dump_requests] if args.dump_requests else [out, args.log]
+    for target in (t for t in targets if t is not None):
+        if not target.parent.is_dir():
+            return _fail("unwritable", f"folder for {target.name} does not exist")
+    if args.dump_requests:
+        if args.dump_requests.exists():
+            return _fail("unwritable", f"{args.dump_requests.name} already exists")
+        count = dump_requests(
+            args.inputs,
+            args.dump_requests,
+            subsection=args.subsection,
+            statute_cache=args.statute_cache,
+        )
+        print(f"wrote {count} request files to {args.dump_requests}")
+        return 0
+    ask, model = _ask(args)
+    log = compile_bill(
+        args.inputs,
+        ask,
+        provider=args.provider,
+        model=model,
+        rules_id=rules_id,
+        title=args.title or f"Draft compiled from {stem}",
+        out=out,
+        log=args.log,
+        subsection=args.subsection,
+        statute_cache=args.statute_cache,
+    )
+    print("\n".join(_summary(log)))
+    if log.status == "failed":
+        code, _, message = (log.error or "internal: unknown").partition(": ")
+        return _fail(code, message)
+    print(f"draft: {out}")
+    return 0
+
+
+def _compile_parser(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    compile_ = sub.add_parser("compile", help="compile a bill into a draft rules file")
+    compile_.add_argument("inputs", nargs="+")
+    compile_.add_argument("--provider", choices=("fake", "openai"), required=True)
+    for flag in ("--recordings", "--record", "--out", "--log", "--statute-cache"):
+        compile_.add_argument(flag, type=Path)
+    compile_.add_argument("--dump-requests", type=Path)
+    for flag in ("--subsection", "--id", "--title"):
+        compile_.add_argument(flag)
+
+
+def _run_compile(args: argparse.Namespace) -> int:
+    """Run compile; an error prints one line and a type only, never a traceback."""
+    try:
+        return _compile(args)
+    except IngestError as exc:
+        return _fail(exc.code, exc.message)
+    except ProviderError as exc:
+        return _fail("provider_error", str(exc))
+    except Exception as exc:  # noqa: BLE001 - only the type, never a message
+        print(f"ERROR internal: {type(exc).__name__}", file=sys.stderr)
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the b2p command line and return the exit code."""
     parser = argparse.ArgumentParser(prog="b2p")
@@ -133,9 +250,12 @@ def main(argv: list[str] | None = None) -> int:
     schemas_sub = schemas.add_subparsers(dest="action", required=True)
     export = schemas_sub.add_parser("export", help="write the JSON Schemas")
     export.add_argument("dir", type=Path)
+    _compile_parser(sub)
     args = parser.parse_args(argv)
     if args.command == "validate":
         return _validate(args.file)
+    if args.command == "compile":
+        return _run_compile(args)
     for path in export_schemas(args.dir):
         print(path)
     return 0
