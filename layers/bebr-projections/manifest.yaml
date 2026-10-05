@@ -1,0 +1,47 @@
+# Layer manifest for BEBR county population projections (Bulletin 203) and 2025 household sizes (Bulletin 202).
+# Session 03 made it; status stays stale until b2p data fetch bebr-projections writes a snapshot.
+id: bebr-projections
+name: BEBR county population projections 2030-2050 and demand ceiling
+source_url: https://bebr.ufl.edu/projections-of-florida-population-by-county-2030-2050-with-estimates-for-2025/
+license: "no license stated by publisher (checked https://bebr.ufl.edu/projections-of-florida-population-by-county-2030-2050-with-estimates-for-2025/, https://bebr.ufl.edu/florida-number-of-households-and-average-household-size-2025/, https://bebr.ufl.edu/population/faq/ and https://bebr.ufl.edu/ on 2026-10-04); Bulletin 203 says \"Copyright © 2026 by the University of Florida.\" and Bulletin 202 says \"Copyright © 2025 by the University of Florida.\"; the FAQ says estimates and projections are available for download free of charge"
+fetch_command: b2p data fetch bebr-projections
+join_key: "county_fips (and co_no): every parcel of a county gets that county's row, joined on the parcel's DOR county number co_no or its county FIPS. The layer has one row per county and nothing below county level."
+fields:
+- county_fips
+- co_no
+- county
+- est_2025
+- low_2030
+- low_2035
+- low_2040
+- low_2045
+- low_2050
+- medium_2030
+- medium_2035
+- medium_2040
+- medium_2045
+- medium_2050
+- high_2030
+- high_2035
+- high_2040
+- high_2045
+- high_2050
+- households_2025
+- avg_household_size_2025
+- ceiling_units_per_year
+consumer_steps:
+- take_up
+refresh_cadence: yearly; BEBR publishes the county projections (Bulletin 203, February 2026 edition) and the household estimates (Bulletin 202, December 2025 edition) once a year
+status: stale
+coverage: none
+snapshot: null
+known_limits:
+- "Sources: Bulletin 203 workbook https://bebr.ufl.edu/wp-content/uploads/2026/02/projections_2026.xlsx (22,680 bytes, Last-Modified 2026-02-03) and Bulletin 202 workbook https://bebr.ufl.edu/wp-content/uploads/2025/12/households_2025.xlsx (26,957 bytes, Last-Modified 2025-12-10), both checked 2026-10-04. Both workbooks are deleted after conversion. The snapshot date is the later Last-Modified date of the two."
+- "ceiling_units_per_year is an estimate made here, not a BEBR figure: (medium_2030 - est_2025) / 5 / avg_household_size_2025, that is the projected medium-series population growth from the April 1, 2025 estimate to the April 1, 2030 projection, spread evenly over five years and turned into households with the 2025 average household size. It is NULL when any input is blank, never 0. Alachua: (314,600 - 298,485) / 5 / 2.32 = 1,389.2 units per year."
+- "BEBR publishes no household projections (Session 03 source check 2026-10-04), so the 2025 average household size is held constant to 2030; a falling household size would raise the ceiling. The household size is rounded to two decimals in the workbook."
+- "Bulletin 203 (p.1, read 2026-10-04): \"We recommend using the medium series for most purposes; this series has historically provided the most accurate forecasts for Florida counties.\" The low and high series \"provide an indication of the uncertainty surrounding the medium county projections\" and \"indicate the range into which approximately three-quarters of future county populations will fall\" (p.3); they are kept but the ceiling uses medium only."
+- "2025 is a BEBR estimate, not a projection; projections are for April 1 of 2030, 2035, 2040, 2045 and 2050 and refer to the resident population only, without temporary or seasonal residents (Bulletin 203 p.1)."
+- "The ceiling counts net new households from population growth only; it ignores vacancy, second homes, replacement of lost units and pent-up demand, and a county whose medium 2030 projection is below its 2025 estimate gets a negative ceiling (kept as computed, not set to 0)."
+- "Alachua values read 2026-10-04: estimate 2025 298,485; medium 2030 314,600, 2035 326,500, 2040 334,700, 2045 340,500, 2050 345,200; households 2025 120,809; average household size 2025 2.32 (Census 2020 2.31). Alachua is one of the counties whose institutional population (students, inmates) BEBR projected separately (Bulletin 203 p.3)."
+- "Sample fetch of 2026-10-04 (67 rows, snapshot 2026-02-03): no county had a blank input or a negative ceiling; the smallest ceiling was Calhoun (13,655 to 13,700, size 2.46, 3.7 units per year) and the largest Orange (1,536,045 to 1,652,800, size 2.68, 8,713.1 units per year); the ceilings sum to 123,789.3 units per year. The 67 county rows add up to the workbook's FLORIDA rows for est_2025 (23,379,261), medium_2030 (24,909,000), medium_2050 (28,250,100) and households_2025 (9,292,338); low and high series do not add up to the state low and high (low_2030 counties 23,427,700 against state 23,912,700), as BEBR builds them from county-level error ranges. The FLORIDA rows are not kept."
+- "The county names are matched to DOR county numbers by name (St. read as Saint, a trailing * footnote mark dropped); an unknown or repeated name, a missing county, changed projection years or a household table not dated April 1, 2025 stops the fetch and the old data is kept."
