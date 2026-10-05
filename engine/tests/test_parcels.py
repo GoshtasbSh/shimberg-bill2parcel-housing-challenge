@@ -119,6 +119,21 @@ def test_point_in_two_flood_zones_takes_the_special_flood_hazard_zone(
     assert one(sample, 11, "SYN-11004", "flood_zone, sfha") == ("X", False)
 
 
+def test_point_in_two_special_flood_hazard_zones_takes_the_first_in_the_stated_order(
+    sample: Path,
+) -> None:
+    assert one(sample, 11, parcel_id(11, 2), "flood_zone, sfha") == ("VE", True)
+
+
+def test_a_zone_beats_ae_zone_where_both_cover_the_point(sample: Path) -> None:
+    assert one(sample, 11, parcel_id(11, 1), "flood_zone, sfha") == ("A", True)
+
+
+def test_parcel_inside_a_flood_zone_has_no_flood_reason(sample: Path) -> None:
+    assert one(sample, 11, "SYN-11004", "flood_zone, flood_reason") == ("X", None)
+    assert one(sample, 11, "SYN-11003", "flood_zone, flood_reason") == ("AE", None)
+
+
 def test_parcel_outside_every_flood_zone_gets_null_zone_with_reason(
     sample: Path,
 ) -> None:
