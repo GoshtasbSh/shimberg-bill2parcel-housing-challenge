@@ -34,6 +34,7 @@ _REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
 _RETRY_CODES = frozenset({408, 429})
 _CONTENT_RANGE = re.compile(r"bytes (\d+)-(\d+)/(\d+|\*)")
 _HEADERS = {"User-Agent": "bill2parcel-b2p", "Accept-Encoding": "identity"}
+Headers = dict[str, str]
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -168,12 +169,11 @@ def _too_big(part: Path, url: str, max_bytes: int) -> DownloadError:
 
 
 def _attempt(
-    url: str, part: Path, max_bytes: int, local: bool, timeout_s: float, accept: str
+    url: str, part: Path, max_bytes: int, local: bool, timeout_s: float, extra: Headers
 ) -> tuple[str, int, dt.date | None]:
     """Fetch once into part, resuming when possible; return (sha256, size, modified)."""
     have = part.stat().st_size if part.exists() else 0
-    headers = _HEADERS | ({"Accept": accept} if accept else {})
-    headers |= {"Range": f"bytes={have}-"} if have else {}
+    headers = _HEADERS | extra | ({"Range": f"bytes={have}-"} if have else {})
     try:
         resp = _open(url, headers, local, timeout_s)
     except urllib.error.HTTPError as err:
@@ -212,13 +212,15 @@ def download(
     allow_local_http: bool = False,
     timeout_s: float = 60,
     accept: str = "",
+    user_agent: str = "",
 ) -> Downloaded:
     """Download url to dest in root via dest.part; raise ValueError or DownloadError.
 
     Network errors and 5xx, 408 or 429 answers are retried with backoff, resuming the
     part file with a Range request. dest is replaced only after the whole body arrived
     and matched expected_sha256 when given, so a failure leaves any old dest untouched.
-    accept, when given, is sent as the Accept header (the DOR portal listings need it).
+    accept and user_agent, when given, are sent as the Accept and User-Agent headers
+    (the DOR portal listings need Accept; huduser.gov refuses a non-browser agent).
     """
     _check_url(url, allow_local_http)
     if max_bytes <= 0 or retries < 0:
@@ -226,13 +228,14 @@ def download(
     final = _inside(root, dest)
     part = _inside(root, final.with_suffix(final.suffix + ".part"))
     final.parent.mkdir(parents=True, exist_ok=True)
+    extra = {k: v for k, v in (("Accept", accept), ("User-Agent", user_agent)) if v}
     last: Exception | None = None
     for attempt in range(retries + 1):
         if attempt:
             time.sleep(min(BACKOFF_S * 2 ** (attempt - 1), _MAX_WAIT_S))
         try:
             digest, size, modified = _attempt(
-                url, part, max_bytes, allow_local_http, timeout_s, accept
+                url, part, max_bytes, allow_local_http, timeout_s, extra
             )
             break
         except urllib.error.HTTPError as err:
