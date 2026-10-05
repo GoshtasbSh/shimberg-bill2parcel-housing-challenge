@@ -2,10 +2,8 @@
 # Session 07 made them; the chat calls go to a local stub server, never a real endpoint.
 # A sentinel key stands in for a real key so a leak is easy to find.
 import json
-import socket
 import threading
-import traceback
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
@@ -20,29 +18,8 @@ from b2p.compiler.provider import (
     load_config,
     openai_provider,
     read_env_file,
-    recording_key,
     recording_provider,
 )
-from pydantic import SecretStr
-
-SENTINEL = "sk-test-SENTINEL-0000"
-ENV = {
-    "B2P_LLM_BASE_URL": "https://llm.example.edu/v1",
-    "B2P_LLM_API_KEY": SENTINEL,
-    "B2P_LLM_MODEL": "test-model",
-}
-
-
-def request() -> ChatRequest:
-    return ChatRequest(
-        key=recording_key("extract-v1", "Section 1(2)", "Text."),
-        prompt_version="extract-v1",
-        system="system text",
-        user="user text",
-        clause_id="Section 1(2)",
-        clause_sha256="0" * 64,
-    )
-
 
 Reply = Callable[[BaseHTTPRequestHandler, dict[str, Any]], None]
 
@@ -60,8 +37,10 @@ def json_reply(content: str) -> Reply:
 
 
 @pytest.fixture
-def stub() -> Iterator[Callable[[Reply], tuple[str, dict[str, Any]]]]:
-    servers: list[HTTPServer] = []
+def stub(
+    servers: list[HTTPServer],
+) -> Callable[[Reply], tuple[str, dict[str, Any]]]:
+    """Start a stub chat server that answers with reply; servers shuts it down."""
 
     def start(reply: Reply) -> tuple[str, dict[str, Any]]:
         seen: dict[str, Any] = {}
@@ -82,56 +61,45 @@ def stub() -> Iterator[Callable[[Reply], tuple[str, dict[str, Any]]]]:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         return f"http://127.0.0.1:{server.server_port}/v1", seen
 
-    yield start
-    for server in servers:
-        server.shutdown()
-        server.server_close()
+    return start
 
 
-def config(base_url: str) -> ProviderConfig:
-    return ProviderConfig(
-        base_url=base_url, model="test-model", api_key=SecretStr(SENTINEL)
-    )
-
-
-def dead_port() -> int:
-    sock = socket.socket()
-    sock.bind(("127.0.0.1", 0))
-    port: int = sock.getsockname()[1]
-    sock.close()
-    return port
-
-
-def all_text(error: BaseException) -> str:
-    return str(error) + repr(error) + "".join(traceback.format_exception(error))
-
-
-def test_config_reads_the_three_environment_variables() -> None:
-    cfg = load_config(ENV)
+def test_config_reads_the_three_environment_variables(
+    sentinel: str, provider_env: dict[str, str]
+) -> None:
+    cfg = load_config(provider_env)
     assert (cfg.base_url, cfg.model) == ("https://llm.example.edu/v1", "test-model")
-    assert cfg.api_key.get_secret_value() == SENTINEL
+    assert cfg.api_key.get_secret_value() == sentinel
 
 
-def test_a_missing_variable_is_named_in_the_error_without_any_value() -> None:
-    env = {k: v for k, v in ENV.items() if k != "B2P_LLM_MODEL"}
+def test_a_missing_variable_is_named_in_the_error_without_any_value(
+    sentinel: str,
+    provider_env: dict[str, str],
+    leak_text: Callable[[BaseException], str],
+) -> None:
+    env = {k: v for k, v in provider_env.items() if k != "B2P_LLM_MODEL"}
     with pytest.raises(ProviderError) as info:
         load_config(env)
     assert "B2P_LLM_MODEL" in str(info.value)
-    assert SENTINEL not in all_text(info.value)
+    assert sentinel not in leak_text(info.value)
     assert "llm.example.edu" not in str(info.value)
 
 
 def test_the_env_file_is_read_when_the_process_environment_lacks_the_variables(
-    tmp_path: Path,
+    tmp_path: Path, provider_env: dict[str, str]
 ) -> None:
     env_file = tmp_path / ".env"
-    env_file.write_text("# comment\n" + "".join(f"{k}={v}\n" for k, v in ENV.items()))
+    env_file.write_text(
+        "# comment\n" + "".join(f"{k}={v}\n" for k, v in provider_env.items())
+    )
     assert load_config({}, env_file).model == "test-model"
 
 
-def test_the_process_environment_wins_over_the_env_file(tmp_path: Path) -> None:
+def test_the_process_environment_wins_over_the_env_file(
+    tmp_path: Path, provider_env: dict[str, str]
+) -> None:
     env_file = tmp_path / ".env"
-    env_file.write_text("".join(f"{k}={v}\n" for k, v in ENV.items()))
+    env_file.write_text("".join(f"{k}={v}\n" for k, v in provider_env.items()))
     assert load_config({"B2P_LLM_MODEL": "other"}, env_file).model == "other"
 
 
@@ -141,10 +109,12 @@ def test_the_env_file_reader_skips_comments_and_blank_lines(tmp_path: Path) -> N
     assert read_env_file(env_file) == {"A": "1", "B": "two"}
 
 
-def test_the_api_key_never_appears_in_the_config_repr_or_str() -> None:
-    cfg = load_config(ENV)
-    assert SENTINEL not in repr(cfg)
-    assert SENTINEL not in str(cfg)
+def test_the_api_key_never_appears_in_the_config_repr_or_str(
+    sentinel: str, provider_env: dict[str, str]
+) -> None:
+    cfg = load_config(provider_env)
+    assert sentinel not in repr(cfg)
+    assert sentinel not in str(cfg)
 
 
 def test_an_http_base_url_to_a_remote_host_is_refused() -> None:
@@ -159,11 +129,14 @@ def test_an_http_base_url_to_localhost_is_allowed() -> None:
 
 def test_a_chat_call_posts_model_messages_and_temperature_zero_to_the_chat_endpoint(
     stub: Callable[[Reply], tuple[str, dict[str, Any]]],
+    sentinel: str,
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
 ) -> None:
     base, seen = stub(json_reply('{"rules": []}'))
-    openai_provider(config(base))(request())
+    openai_provider(make_config(base))(chat_request)
     assert seen["path"] == "/v1/chat/completions"
-    assert seen["auth"] == f"Bearer {SENTINEL}"
+    assert seen["auth"] == f"Bearer {sentinel}"
     assert seen["body"] == {
         "model": "test-model",
         "messages": [
@@ -176,36 +149,52 @@ def test_a_chat_call_posts_model_messages_and_temperature_zero_to_the_chat_endpo
 
 def test_the_answer_content_is_parsed_as_json(
     stub: Callable[[Reply], tuple[str, dict[str, Any]]],
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
 ) -> None:
     base, _ = stub(json_reply('{"rules": [{"field": "x"}]}'))
-    assert openai_provider(config(base))(request()) == {"rules": [{"field": "x"}]}
+    assert openai_provider(make_config(base))(chat_request) == {
+        "rules": [{"field": "x"}]
+    }
 
 
 def test_content_wrapped_in_a_json_code_fence_is_still_parsed(
     stub: Callable[[Reply], tuple[str, dict[str, Any]]],
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
 ) -> None:
     base, _ = stub(json_reply('```json\n{"rules": []}\n```'))
-    assert openai_provider(config(base))(request()) == {"rules": []}
+    assert openai_provider(make_config(base))(chat_request) == {"rules": []}
 
 
 def test_content_that_is_not_a_json_object_raises_answer_error(
     stub: Callable[[Reply], tuple[str, dict[str, Any]]],
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
 ) -> None:
     base, _ = stub(json_reply("I could not find a rule."))
     with pytest.raises(AnswerError):
-        openai_provider(config(base))(request())
+        openai_provider(make_config(base))(chat_request)
 
 
-def test_an_unreachable_endpoint_raises_provider_error_with_a_clear_message() -> None:
-    ask = openai_provider(config(f"http://127.0.0.1:{dead_port()}/v1"), timeout_s=2)
+def test_an_unreachable_endpoint_raises_provider_error_with_a_clear_message(
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
+    dead_port: int,
+) -> None:
+    ask = openai_provider(make_config(f"http://127.0.0.1:{dead_port}/v1"), timeout_s=2)
     with pytest.raises(ProviderError) as info:
-        ask(request())
+        ask(chat_request)
     assert "could not reach" in str(info.value)
     assert "127.0.0.1" in str(info.value)
 
 
 def test_a_401_response_raises_provider_error_without_the_key_even_when_echoed(
     stub: Callable[[Reply], tuple[str, dict[str, Any]]],
+    sentinel: str,
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
+    leak_text: Callable[[BaseException], str],
 ) -> None:
     def echo(handler: BaseHTTPRequestHandler, seen: dict[str, Any]) -> None:
         body = f"bad key {seen['auth']}".encode()
@@ -217,13 +206,15 @@ def test_a_401_response_raises_provider_error_without_the_key_even_when_echoed(
 
     base, _ = stub(echo)
     with pytest.raises(ProviderError) as info:
-        openai_provider(config(base))(request())
+        openai_provider(make_config(base))(chat_request)
     assert "401" in str(info.value)
-    assert SENTINEL not in all_text(info.value)
+    assert sentinel not in leak_text(info.value)
 
 
 def test_a_timeout_raises_provider_error(
     stub: Callable[[Reply], tuple[str, dict[str, Any]]],
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
 ) -> None:
     gate = threading.Event()
 
@@ -233,26 +224,32 @@ def test_a_timeout_raises_provider_error(
     base, _ = stub(stall)
     try:
         with pytest.raises(ProviderError) as info:
-            openai_provider(config(base), timeout_s=0.3)(request())
+            openai_provider(make_config(base), timeout_s=0.3)(chat_request)
     finally:
         gate.set()
     assert "timed out" in str(info.value)
 
 
-def test_the_key_never_appears_in_the_exception_text_repr_or_traceback_string() -> None:
-    ask = openai_provider(config(f"http://127.0.0.1:{dead_port()}/v1"), timeout_s=2)
+def test_the_key_never_appears_in_the_exception_text_repr_or_traceback_string(
+    sentinel: str,
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
+    dead_port: int,
+    leak_text: Callable[[BaseException], str],
+) -> None:
+    ask = openai_provider(make_config(f"http://127.0.0.1:{dead_port}/v1"), timeout_s=2)
     with pytest.raises(ProviderError) as info:
-        ask(request())
-    assert SENTINEL not in all_text(info.value)
+        ask(chat_request)
+    assert sentinel not in leak_text(info.value)
 
 
 def test_a_recording_holds_the_request_labels_and_answer_without_the_key(
-    tmp_path: Path,
+    tmp_path: Path, sentinel: str, chat_request: ChatRequest
 ) -> None:
     def ask(req: ChatRequest) -> dict[str, object]:
         return {"rules": []}
 
-    req = request()
+    req = chat_request
     recording_provider(ask, tmp_path, produced_by="test producer")(req)
     files = list(tmp_path.iterdir())
     assert [f.name for f in files] == [f"{req.key}.json"]
@@ -269,5 +266,5 @@ def test_a_recording_holds_the_request_labels_and_answer_without_the_key(
     }
     assert (saved["key"], saved["produced_by"]) == (req.key, "test producer")
     assert saved["answer"] == {"rules": []}
-    assert SENTINEL not in text
+    assert sentinel not in text
     assert "Bearer" not in text

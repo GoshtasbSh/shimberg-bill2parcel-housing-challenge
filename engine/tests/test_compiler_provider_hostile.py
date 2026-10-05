@@ -4,8 +4,7 @@
 import json
 import socket
 import threading
-import traceback
-from collections.abc import Iterator
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -21,46 +20,10 @@ from b2p.compiler.provider import (
     openai_provider,
     parse_content,
     read_env_file,
-    recording_key,
     recording_provider,
 )
-from pydantic import SecretStr
 
-SENTINEL = "sk-test-SENTINEL-0000"
-ENV = {
-    "B2P_LLM_BASE_URL": "https://llm.example.edu/v1",
-    "B2P_LLM_API_KEY": SENTINEL,
-    "B2P_LLM_MODEL": "test-model",
-}
 NESTED = "[" * 100_000 + "]" * 100_000
-
-
-def request() -> ChatRequest:
-    return ChatRequest(
-        key=recording_key("extract-v1", "Section 1(2)", "Text."),
-        prompt_version="extract-v1",
-        system="system text",
-        user="user text",
-        clause_id="Section 1(2)",
-        clause_sha256="0" * 64,
-    )
-
-
-def config(base_url: str, key: str = SENTINEL) -> ProviderConfig:
-    return ProviderConfig(base_url=base_url, model="test-model", api_key=SecretStr(key))
-
-
-def all_text(error: BaseException) -> str:
-    return str(error) + repr(error) + "".join(traceback.format_exception(error))
-
-
-@pytest.fixture
-def servers() -> Iterator[list[HTTPServer]]:
-    started: list[HTTPServer] = []
-    yield started
-    for server in started:
-        server.shutdown()
-        server.server_close()
 
 
 def serve(
@@ -98,39 +61,60 @@ def chat_body(content: str) -> bytes:
 
 def test_a_redirect_from_the_provider_is_refused_and_the_target_never_sees_the_key(
     servers: list[HTTPServer],
+    sentinel: str,
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
+    leak_text: Callable[[BaseException], str],
 ) -> None:
     target = serve(servers, 200, chat_body('{"rules": []}'))
     first = serve(servers, 302, b"", Location=f"{target['base']}/steal")
     with pytest.raises(ProviderError) as info:
-        openai_provider(config(str(first["base"])))(request())
+        openai_provider(make_config(str(first["base"])))(chat_request)
     assert "redirect" in str(info.value)
     assert "auth" not in target
-    assert SENTINEL not in all_text(info.value)
+    assert sentinel not in leak_text(info.value)
 
 
-def test_a_key_holding_a_newline_is_refused_without_showing_the_key() -> None:
+def test_a_key_holding_a_newline_is_refused_without_showing_the_key(
+    sentinel: str,
+    provider_env: dict[str, str],
+    leak_text: Callable[[BaseException], str],
+) -> None:
     with pytest.raises(ProviderError) as info:
-        load_config({**ENV, "B2P_LLM_API_KEY": SENTINEL + "\nX-Evil: 1"})
+        load_config({**provider_env, "B2P_LLM_API_KEY": sentinel + "\nX-Evil: 1"})
     assert "B2P_LLM_API_KEY" in str(info.value)
-    assert SENTINEL not in all_text(info.value)
+    assert sentinel not in leak_text(info.value)
 
 
-def test_a_key_holding_a_curly_quote_is_refused_without_showing_the_key() -> None:
+def test_a_key_holding_a_curly_quote_is_refused_without_showing_the_key(
+    sentinel: str,
+    provider_env: dict[str, str],
+    leak_text: Callable[[BaseException], str],
+) -> None:
     with pytest.raises(ProviderError) as info:
-        load_config({**ENV, "B2P_LLM_API_KEY": "“" + SENTINEL + "”"})
-    assert SENTINEL not in all_text(info.value)
+        load_config({**provider_env, "B2P_LLM_API_KEY": "“" + sentinel + "”"})
+    assert sentinel not in leak_text(info.value)
 
 
 def test_a_key_that_cannot_be_sent_raises_provider_error_without_the_key(
     servers: list[HTTPServer],
+    sentinel: str,
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
+    leak_text: Callable[[BaseException], str],
 ) -> None:
     seen = serve(servers, 200, chat_body('{"rules": []}'))
     with pytest.raises(ProviderError) as info:
-        openai_provider(config(str(seen["base"]), SENTINEL + "”"))(request())
-    assert SENTINEL not in all_text(info.value)
+        openai_provider(make_config(str(seen["base"]), sentinel + "”"))(chat_request)
+    assert sentinel not in leak_text(info.value)
 
 
-def test_an_endpoint_that_does_not_speak_http_raises_provider_error() -> None:
+def test_an_endpoint_that_does_not_speak_http_raises_provider_error(
+    sentinel: str,
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
+    leak_text: Callable[[BaseException], str],
+) -> None:
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
     listener.listen(1)
@@ -145,18 +129,22 @@ def test_an_endpoint_that_does_not_speak_http_raises_provider_error() -> None:
     port = listener.getsockname()[1]
     try:
         with pytest.raises(ProviderError) as info:
-            openai_provider(config(f"http://127.0.0.1:{port}/v1"), timeout_s=2)(
-                request()
+            openai_provider(make_config(f"http://127.0.0.1:{port}/v1"), timeout_s=2)(
+                chat_request
             )
     finally:
         listener.close()
     assert "127.0.0.1" in str(info.value)
-    assert SENTINEL not in all_text(info.value)
+    assert sentinel not in leak_text(info.value)
 
 
-def test_a_base_url_with_a_port_out_of_range_is_refused() -> None:
+def test_a_base_url_with_a_port_out_of_range_is_refused(
+    provider_env: dict[str, str],
+) -> None:
     with pytest.raises(ProviderError):
-        load_config({**ENV, "B2P_LLM_BASE_URL": "https://llm.example.edu:99999/v1"})
+        load_config(
+            {**provider_env, "B2P_LLM_BASE_URL": "https://llm.example.edu:99999/v1"}
+        )
 
 
 def test_a_deeply_nested_answer_raises_answer_error() -> None:
@@ -166,19 +154,24 @@ def test_a_deeply_nested_answer_raises_answer_error() -> None:
 
 def test_a_deeply_nested_response_body_raises_provider_error(
     servers: list[HTTPServer],
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
 ) -> None:
     seen = serve(servers, 200, NESTED.encode())
     with pytest.raises(ProviderError):
-        openai_provider(config(str(seen["base"])))(request())
+        openai_provider(make_config(str(seen["base"])))(chat_request)
 
 
 def test_a_response_over_the_size_limit_raises_provider_error(
-    servers: list[HTTPServer], monkeypatch: pytest.MonkeyPatch
+    servers: list[HTTPServer],
+    monkeypatch: pytest.MonkeyPatch,
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
 ) -> None:
     monkeypatch.setattr(provider, "MAX_RESPONSE_BYTES", 100)
     seen = serve(servers, 200, chat_body("x" * 200))
     with pytest.raises(ProviderError) as info:
-        openai_provider(config(str(seen["base"])))(request())
+        openai_provider(make_config(str(seen["base"])))(chat_request)
     assert "limit" in str(info.value)
 
 
@@ -191,10 +184,10 @@ def test_an_export_prefix_in_the_env_file_is_not_part_of_the_name(
 
 
 def test_a_recording_is_not_written_for_a_request_key_that_is_not_a_sha256(
-    tmp_path: Path,
+    tmp_path: Path, chat_request: ChatRequest
 ) -> None:
     out = tmp_path / "out"
-    bad = request().model_copy(update={"key": "../escaped"})
+    bad = chat_request.model_copy(update={"key": "../escaped"})
     with pytest.raises(ProviderError):
         recording_provider(lambda req: {"rules": []}, out, produced_by="test")(bad)
     assert not (tmp_path / "escaped.json").exists()
@@ -206,26 +199,30 @@ def save(folder: Path, req: ChatRequest, text: str) -> Path:
     return path
 
 
-def test_a_deeply_nested_recording_file_is_refused(tmp_path: Path) -> None:
-    req = request()
+def test_a_deeply_nested_recording_file_is_refused(
+    tmp_path: Path, chat_request: ChatRequest
+) -> None:
+    req = chat_request
     save(tmp_path, req, NESTED)
     with pytest.raises(ProviderError):
         fake_provider(tmp_path)(req)
 
 
 def test_a_recording_file_over_the_size_limit_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, chat_request: ChatRequest
 ) -> None:
     monkeypatch.setattr(provider, "MAX_RESPONSE_BYTES", 10)
-    req = request()
+    req = chat_request
     save(tmp_path, req, json.dumps({"key": req.key, "padding": "x" * 100}))
     with pytest.raises(ProviderError) as info:
         fake_provider(tmp_path)(req)
     assert "limit" in str(info.value)
 
 
-def test_a_recording_that_is_a_symlink_is_refused(tmp_path: Path) -> None:
-    req = request()
+def test_a_recording_that_is_a_symlink_is_refused(
+    tmp_path: Path, chat_request: ChatRequest
+) -> None:
+    req = chat_request
     real = tmp_path / "elsewhere.json"
     real.write_text("{}")
     (tmp_path / f"{req.key}.json").symlink_to(real)
@@ -236,17 +233,22 @@ def test_a_recording_that_is_a_symlink_is_refused(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("content", [None, 7, ["text"]])
 def test_a_reply_without_text_content_raises_answer_error_so_the_job_goes_on(
-    servers: list[HTTPServer], content: object
+    servers: list[HTTPServer],
+    content: object,
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
 ) -> None:
     body = json.dumps({"choices": [{"message": {"content": content}}]}).encode()
     seen = serve(servers, 200, body)
     with pytest.raises(AnswerError, match="no text content"):
-        openai_provider(config(str(seen["base"])))(request())
+        openai_provider(make_config(str(seen["base"])))(chat_request)
 
 
 def test_a_reply_without_choices_still_raises_provider_error(
     servers: list[HTTPServer],
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
 ) -> None:
     seen = serve(servers, 200, b'{"error": "x"}')
     with pytest.raises(ProviderError, match="unexpected response shape"):
-        openai_provider(config(str(seen["base"])))(request())
+        openai_provider(make_config(str(seen["base"])))(chat_request)
