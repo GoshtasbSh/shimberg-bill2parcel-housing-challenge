@@ -53,9 +53,9 @@ SELECT b.*,
     WHEN coalesce(ft.n, 0) = 0 THEN 'no impact fee row for this county or place'
     WHEN ft.why IS NOT NULL THEN 'not summed: ' || ft.why END AS impact_fee_reason,
   bb.ceiling_units_per_year, j.flood_zone, j.sfha,
-  coalesce(j.flood_reason, CASE WHEN b.lon IS NULL OR b.lat IS NULL
-    THEN 'no parcel point' ELSE 'no flood-nfhl data for this county' END)
-    AS flood_reason,
+  CASE WHEN j.flood_zone IS NULL THEN coalesce(j.flood_reason,
+    CASE WHEN b.lon IS NULL OR b.lat IS NULL THEN 'no parcel point'
+      ELSE 'no flood-nfhl data for this county' END) END AS flood_reason,
   j.transit_dist_m, j.transit_within_1mi, j.zoning_class, j.zoning_source,
   j.zoning_confidence, j.in_acsc, j.acsc_name
 FROM base AS b

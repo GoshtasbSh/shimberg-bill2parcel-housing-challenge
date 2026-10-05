@@ -144,10 +144,16 @@ def write_bebr(data: Path) -> None:
 
 
 def write_flood(data: Path) -> None:
-    """X over city A; AE (SFHA) over its west strip, so west parcels sit in both."""
+    """X over city A; AE (SFHA) over its west strip, so west parcels sit in both.
+
+    Inside the AE strip, A covers row 1 and VE covers row 2. Both come after AE in the
+    file, so only the stated zone order (V, VE, A, AE, ...) can pick them over AE.
+    """
     rows = [
         ("X", "F", (-82.40, 29.60, -82.30, 29.70)),
         ("AE", "T", (-82.40, 29.60, -82.375, 29.70)),
+        ("VE", "T", (-82.384, 29.60, -82.380, 29.70)),
+        ("A", "T", (-82.388, 29.60, -82.384, 29.70)),
     ]
     write_part(
         data,
