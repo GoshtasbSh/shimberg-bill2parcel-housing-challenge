@@ -6,6 +6,7 @@ To answer, fill the last column of each row with approve, edit to ... (the new v
 
 Compile: `b2p compile` on `engine/tests/fixtures/compiler/statutes/166.04151-2026.html` and `125.01055-2026.html` with `--subsection 7`, provider `fake` (fake provider replaying recordings), prompt `extract-v1`. The recordings are answers written by a Claude subagent following the extraction prompt; no real model endpoint was called.
 Values and quotes below are copied from the draft and the statute text; no other figure appears on this sheet except where a source is named.
+Citation line numbers (`line_start`, `line_end`) count lines of the text extracted from the HTML fixtures by the compiler, not lines of the statute `.txt` fixtures; to find a cited clause in a `.txt` file, search for its marker or quote instead of its line number.
 
 ## Questions for you
 
@@ -15,6 +16,7 @@ Values and quotes below are copied from the draft and the statute text; no other
 4. Sunset date. Paragraph (p) of both sections reads "This subsection expires October 1, 2033." The compiler set `source.sunset_date` to 2033-10-01; it was cleared to empty in the draft because the plan sets it only after you confirm. Should `source.sunset_date` be 2033-10-01? Note also that 166.04151(7)(a)2. and 125.01055(7)(a)2. say "This subparagraph expires July 1, 2030." (the assemblage rule only); the compiler proposed that as `sunset_date` too (rules r034 and r072), which conflicts with (p). Edit those two rules to a subparagraph-level field, or reject them?
 5. Gold spot-check. Please tick the ten items in `engine/tests/fixtures/compiler/gold/livelocal-spotcheck.md` (scope, two thresholds, the density and height principles, approval by right, transit distance, the under-20-percent carve-out, the working waterfront exemption, and the 2033 sunset). The report labels the gold as "agent-labeled, user spot-checked" only after you do.
 6. Two field names for the same number. The compiler gave the city and county twins different field names: r014 `parking_reduction_available_parking_distance_ft` (166.04151(7)(f)1.c.) and r029 `available_parking_distance_ft` (125.01055(7)(f)1.c.), both 600 feet; r015 `commercial_industrial_land_share_max` and r030 `district_commercial_industrial_land_share_max`, both 20 percent. Each pair also appears twice in `scope.thresholds`. Pick one field name for each pair (the other rule is edited to it and its threshold key removed), or keep both?
+7. Field name and unit for the residential share, and share units. r007 and r023 use `mixed_use_residential_sqft_min` with unit percent and value 65, but the name says square feet while the value is a share of floor area. The gold labels name this field `mixed_use_min_residential_share`. Proposed edit: rename both rules to `mixed_use_min_residential_share` with unit ratio and value 0.65. `scope.thresholds` also mixes a ratio (`affordability_share` 0.4) with percent values (the 65 above and the land share maximums at 20). Proposed edit: write every share threshold as a ratio (0.65, 0.2), matching `affordability_share`. Accept both proposed edits, or keep the draft as is?
 
 ## Warnings
 

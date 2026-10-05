@@ -37,6 +37,20 @@ _WORDS = (  # noqa: SIM905 - one readable line beats twenty-one
     "fourteen fifteen sixteen seventeen eighteen nineteen twenty"
 ).split()
 _WORD = re.compile(r"\b(" + "|".join(_WORDS) + r")\b", re.IGNORECASE)
+# Citation markers are not values: "subsection (7)", "s. 166.04151(7)(a)", a leading
+# "(4)" and "no one" are removed before numbers are read, so 7, 166.04151, 4 and 1
+# cannot be grounded by them. A restated number such as "forty-eight (48)" is kept.
+_MARK = r"(?:\([0-9A-Za-z]{1,4}\))+(?:\d+\.)?(?:[a-z]\.)?"
+_SECTION = r"\d{1,4}\.\d{2,6}[A-Za-z]?"
+_CITATION = re.compile(
+    rf"\b{_SECTION}(?:{_MARK})+"
+    rf"|\b(?:ss?\.|sections?|chapter)\s+{_SECTION}(?:{_MARK})?"
+    rf"|\b(?:sub)?(?:section|paragraph|subparagraph)s?\s+(?:{_MARK}|\d+\.)"
+    rf"(?:\s*(?:,|and|or|through|to)\s*(?:{_MARK}|\d+\.))*"
+    rf"|^\s*{_MARK}",
+    re.IGNORECASE,
+)
+_PRONOUN_ONE = re.compile(r"\b(?:no|any|every|each|some)\s+one\b", re.IGNORECASE)
 _MONTHS = (  # noqa: SIM905
     "January February March April May June July August September October November "
     "December"
@@ -99,6 +113,7 @@ def value_in_quote(value: object, unit: str, quote: str) -> bool:
     except OverflowError:
         return False
     # A ratio is never the bare number of a percent: 40 in "40 percent" is 0.4.
+    text = _PRONOUN_ONE.sub(" ", _CITATION.sub(" ", text))
     plain = _PERCENT.sub(" ", text) if unit == "ratio" else text
     candidates = _numbers(plain, _NUMBER)
     candidates += [float(_WORDS.index(w.lower())) for w in _WORD.findall(plain)]
