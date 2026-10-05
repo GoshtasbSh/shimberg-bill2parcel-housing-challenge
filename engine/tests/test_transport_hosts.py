@@ -80,6 +80,7 @@ NAMED_INSIDE = [
     "https://１２７。０。０。１/x",
     "https://１２７．０．０．１/x",
     "https://[64:ff9b::a9fe:a9fe]/x",  # NAT64 for 169.254.169.254
+    "https://[::ffff:0:a9fe:a9fe]/x",  # IPv4-translated (SIIT) for 169.254.169.254
 ]
 
 

@@ -21,7 +21,7 @@ from b2p.pdf_decode import (
     guarded_decoding,
 )
 from b2p.pdf_forms import page_cost
-from pypdf.generic import ArrayObject, DictionaryObject, NameObject
+from pypdf.generic import ArrayObject, DictionaryObject, NameObject, StreamObject
 from synth import REAL_LAYERS
 from synth_pdf import chained_pdf, dense_form_pdf
 
@@ -75,6 +75,22 @@ def test_check_stream_refuses_a_stream_with_more_filters_than_the_cap() -> None:
     check_stream(_filters(*["/FlateDecode"] * MAX_FILTERS), None)
     with pytest.raises(TooManyFilters, match=f"more than {MAX_FILTERS} filters"):
         check_stream(_filters(*["/FlateDecode"] * (MAX_FILTERS + 1)), None)
+
+
+def _by_ref(count: int) -> StreamObject:
+    """Return a stream whose /Filter is a reference to an array of count filters."""
+    chain = ArrayObject([NameObject("/FlateDecode")] * count)
+    stream = StreamObject()
+    stream[NameObject("/Filter")] = pypdf.PdfWriter()._add_object(chain)
+    return stream
+
+
+def test_check_stream_follows_a_filter_given_by_reference() -> None:
+    check_stream(_by_ref(MAX_FILTERS), None)
+    with pytest.raises(TooManyFilters, match=f"more than {MAX_FILTERS} filters"):
+        check_stream(_by_ref(MAX_FILTERS + 1), None)
+    with pytest.raises(TooManyFilters):
+        check_stream(_by_ref(STAGES), None)
 
 
 def test_check_stream_refuses_once_the_deadline_has_passed() -> None:
@@ -153,6 +169,19 @@ def test_both_readers_refuse_a_stream_with_a_long_filter_chain(
 ) -> None:
     pdf = tmp_path / "chain.pdf"
     pdf.write_bytes(chained_pdf(STAGES, where))
+    refused = f"^chain.pdf has a stream with more than {MAX_FILTERS} filters"
+    with pytest.raises(ValueError, match=refused):
+        read(pdf)
+    assert STAGES not in decodes
+
+
+@pytest.mark.parametrize("where", ["contents", "form", "font"])
+@pytest.mark.parametrize(("module", "read"), READERS)
+def test_both_readers_refuse_a_long_filter_chain_given_by_reference(
+    tmp_path: Path, decodes: list[int], module: ModuleType, read: Any, where: str
+) -> None:
+    pdf = tmp_path / "chain.pdf"
+    pdf.write_bytes(chained_pdf(STAGES, where, by_ref=True))
     refused = f"^chain.pdf has a stream with more than {MAX_FILTERS} filters"
     with pytest.raises(ValueError, match=refused):
         read(pdf)
