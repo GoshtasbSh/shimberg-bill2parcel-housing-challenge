@@ -1,9 +1,14 @@
 # These tests check that answer parsing survives hostile model answers without crashing.
 # Session 07 made them after the WP3 checks; a bad rule is skipped and logged.
 # Each test checks one behavior of b2p.compiler.extract.parse_answer or extract_all.
-from b2p.compiler.extract import extract_all, parse_answer
+from pathlib import Path
+
+from b2p.compiler.extract import MAX_QUOTE_CHARS, extract_all, parse_answer
+from b2p.compiler.ingest import ingest
 from b2p.compiler.provider import ChatRequest, parse_content
-from b2p.compiler.split import Clause
+from b2p.compiler.split import Clause, split
+
+FIXTURES = Path(__file__).parent / "fixtures" / "compiler"
 
 
 def clause() -> Clause:
@@ -56,8 +61,34 @@ def test_a_huge_integer_confidence_is_skipped_with_an_error() -> None:
     assert "finite" in skipped(confidence=10**400)[0]
 
 
-def test_a_quote_longer_than_the_clause_text_is_skipped_with_an_error() -> None:
-    assert "longer than the clause" in skipped(evidence_quote="x" * 500)[0]
+def test_a_quote_longer_than_the_clause_text_is_kept_for_the_verifier_to_reject() -> (
+    None
+):
+    quote = "x" * 500
+    proposals, errors = parse_answer({"rules": [rule(evidence_quote=quote)]}, clause())
+    assert errors == []
+    assert proposals[0].evidence_quote == quote
+
+
+def test_a_quote_over_the_quote_limit_is_truncated_with_a_note() -> None:
+    quote = "x" * (MAX_QUOTE_CHARS + 10)
+    answer = {"rules": [rule(evidence_quote=quote)]}
+    proposal = parse_answer(answer, clause())[0][0]
+    assert proposal.evidence_quote == "x" * MAX_QUOTE_CHARS
+    assert proposal.note is not None
+    assert "evidence_quote truncated" in proposal.note
+
+
+def test_a_planted_quote_on_the_hallucination_bill_yields_one_proposal() -> None:
+    bill = ingest(FIXTURES / "bills" / "synthetic-hallucination.txt")
+    first = next(c for c in split(bill) if c.id == "Section 1, 163.9907(1)")
+    planted = (
+        "A local government shall allow at least 30 dwelling units per acre"
+        " on any parcel zoned commercial."
+    )
+    proposals, errors = parse_answer({"rules": [rule(evidence_quote=planted)]}, first)
+    assert errors == []
+    assert [p.evidence_quote for p in proposals] == [planted]
 
 
 def test_a_valid_narrowing_is_kept_in_the_proposal() -> None:
