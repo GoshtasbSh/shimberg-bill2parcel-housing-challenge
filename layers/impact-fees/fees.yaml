@@ -1,6 +1,6 @@
 # Hand-collected residential impact fees and utility capital charges for seven Florida counties and their cities.
 # Session 03 made it from the deep research pass of 2026-10-04 (two independent adversarial checkers per row); fetch.py turns it into Parquet.
-# Rules: a verified row keeps its amount; a row a checker refuted is not_found with the finding in note; NULL is never 0; 0 only for none_levied with a quoted official sentence saying no fee is levied.
+# Rules: a verified row keeps its amount; a row a checker refuted is not_found with the finding in note; NULL is never 0; 0 only for none_levied with a quoted official sentence saying no fee is levied. A found group has at least one amount.
 # Em dashes in quoted code text are written as hyphens. Place codes are Census TIGER/Line 2025 place GEOIDs read from the places-census layer on 2026-10-04.
 researched_on: 2026-10-04
 groups:
@@ -570,17 +570,17 @@ groups:
   place_name: null
   applies_in: countywide
   category: school
-  status: found
+  status: not_found
   basis: tiered
   amounts: {sf: null, mf_low: null, mf_mid: null, mf_high: null}
-  null_reason: "compound fee: $612 per unit plus $0.918 per gross sq ft, so no single amount"
+  null_reason: "compound fee: $612 per unit plus $0.918 per gross sq ft, so no single per-unit amount without an assumed floor area"
   effective_date: null
   date_note: "schedule PDF dated 2024-11-04; one checker reads the header December 31, 2024 - December 30, 2027 as covering the SCHOOL column, the other found the alignment ambiguous"
   tiers: "$612 per unit; $0.918 per gsf (same for Single-Family Detached/Attached and Multi-Family Low-, Mid-, High-Rise; blank for senior adult housing)"
   source_url: https://www.miamidade.gov/resources/economy/zoning/documents/impact-fee-rates.pdf
   page: "Impact Fees Rate Schedule, SCHOOL column"
   quote: $612 per unit; $0.918 per gsf
-  note: The county page says school impact fees are paid countywide to Miami-Dade County.
+  note: "The county page says school impact fees are paid countywide to Miami-Dade County. Was status found with NULL amounts until the 2026-10-04 review; changed to not_found because found must carry an amount. The two rates are verified (2/2) and kept in tiers and quote; a consumer can compute 612 + 0.918 x gross sq ft for a modeled unit."
   verify_votes: 2/2
 - jurisdiction: Miami-Dade County
   county_fips: '12086'
@@ -1120,7 +1120,7 @@ groups:
   amounts: {sf: 0, mf_low: 0, mf_mid: 0, mf_high: 0}
   null_reason: null
   effective_date: null
-  date_note: "FAQ PDF created 2026-08-18 (PDF metadata), read 2026-10-04; the statement describes current practice and gives no start date"
+  date_note: "FAQ PDF created 2026-08-18 (PDF metadata), re-read 2026-10-04 (quote confirmed verbatim at question 30); S03-sources.md dates the FAQ 2026-06-02, but this copy cites events of Aug. 4 and Aug. 13, 2026; the statement describes current practice and gives no start date"
   tiers: null
   source_url: https://cms.leoncountyfl.gov/Portals/0/DeptFiles/Admin/FAQs%20-%20Property%20Tax%20Reform%20Impacts%20to%20Leon%20County.pdf
   page: "Leon County Property Tax Amendment FAQs (Leon County Board of County Commissioners), questions 9 and 30; corroborated by Leon County BOCC Agenda Item #14, Feb 8 2022 (https://www2.leoncountyfl.gov/coadmin/agenda/view.asp?item_no=%2714%27&meeting_date=2%2F8%2F2022&meeting_id=1412) and EDR county impact fee revenue LFY 2024 row Leon = 0"

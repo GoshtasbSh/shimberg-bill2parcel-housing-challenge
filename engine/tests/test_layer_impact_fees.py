@@ -159,6 +159,13 @@ def test_a_found_row_with_a_zero_amount_is_refused(
         run(layers, tmp_path / "out")
 
 
+def test_a_found_row_with_no_amount_is_refused(layers: Path, tmp_path: Path) -> None:
+    bad = group(amounts={t: None for t in TYPES}, null_reason="compound fee")
+    write_table(layers, [bad])
+    with pytest.raises(ValueError, match="found group needs at least one amount"):
+        run(layers, tmp_path / "out")
+
+
 def test_a_negative_amount_is_refused(layers: Path, tmp_path: Path) -> None:
     write_table(layers, [group(amounts={"sf": -5.0})])
     with pytest.raises(ValueError, match="negative"):
@@ -295,3 +302,16 @@ def test_the_committed_table_keeps_zero_only_where_a_source_says_none_is_levied(
 def test_the_committed_table_holds_no_amount_on_a_not_found_row() -> None:
     table = fetch_module().fee_rows(REAL_LAYERS / LAYER / "fees.yaml").to_pylist()
     assert all(r["amount"] is None for r in table if r["status"] == "not_found")
+
+
+def test_the_committed_table_has_an_amount_in_every_found_group() -> None:
+    table = fetch_module().fee_rows(REAL_LAYERS / LAYER / "fees.yaml").to_pylist()
+    found = {
+        r["jurisdiction"] + " " + r["category"] for r in table if r["status"] == "found"
+    }
+    priced = {
+        r["jurisdiction"] + " " + r["category"]
+        for r in table
+        if r["status"] == "found" and r["amount"] is not None
+    }
+    assert found - priced == set()

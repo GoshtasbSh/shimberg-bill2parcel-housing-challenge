@@ -64,6 +64,10 @@ class FeeGroup(BaseModel):
             raise ValueError("a none_levied group needs the quote that says so")
         if any(v is not None and v < 0 for v in values):
             raise ValueError("an amount is never negative")
+        if None in values and self.null_reason is None:
+            raise ValueError("a null amount needs a null_reason")
+        if self.status == "found" and all(v is None for v in values):
+            raise ValueError("a found group needs at least one amount; else not_found")
         if self.status == "found" and any(v is not None and v == 0 for v in values):
             raise ValueError("a 0 amount must be none_levied with its quote, not found")
         if (
@@ -72,8 +76,6 @@ class FeeGroup(BaseModel):
             and self.date_note is None
         ):
             raise ValueError("a NULL effective_date needs a date_note saying why")
-        if None in values and self.null_reason is None:
-            raise ValueError("a null amount needs a null_reason")
         if self.county_fips not in CO_NO:
             raise ValueError(f"county_fips {self.county_fips} is not a Florida county")
         if (self.applies_in == "city") != (self.place_geoid is not None):
