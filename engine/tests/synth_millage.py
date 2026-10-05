@@ -113,20 +113,101 @@ def tacd_lines(county: str = "ALACHUA", rows: list[str] = TACD_ROWS) -> list[str
     ]
 
 
+def _esc(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
 def pdf(lines: list[str]) -> bytes:
     """Return a one-page PDF (Helvetica text, one line each) built by hand."""
-    esc = [
-        ln.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") for ln in lines
-    ]
-    text = " ".join(f"({ln}) Tj T*" for ln in esc)
-    stream = f"BT /F1 6 Tf 20 580 Td 9 TL {text} ET".encode("latin-1")
+    text = " ".join(f"({_esc(ln)}) Tj T*" for ln in lines)
+    return pdf_page(f"BT /F1 6 Tf 20 580 Td 9 TL {text} ET")
+
+
+# Column labels of the 2025 Alachua TACD PDF and their left x (points), read with pypdf
+# from the real file on 2026-10-04; RIGHT is where a column's numbers end there (the
+# real file had no number in columns 2, 4, 6 and 9, so those four are made up).
+LABELS = "Operating,Children's Trust,MSTU-Unincorp,MSTU-Law,MSTU-Fire,Operating,Debt"
+LABELS += ",Required Local,Discretionary,Debt,Operating,Suwannee,Saint Johns"
+LEFT = [196.9, 236.0, 291.4, 347.0, 385.9, 424.2, 460.2, 481.0, 532.8, 579.1, 599.2]
+LEFT += [635.9, 673.7]
+RIGHT = [230.2, 285.6, 341.0, 380.8, 419.0, 455.9, 476.0, 527.8, 574.9, 595.0, 630.9]
+RIGHT += [669.0, 709.0]
+TOTAL_RIGHT = 737.0
+# The column of each part of the TACD_ROWS codes, as placed in the real PDF.
+COLUMNS = {
+    "0200": [0, 1, 3, 5, 7, 8, 12],
+    "3600": [0, 1, 5, 7, 8, 10, 12],
+    "3700": [0, 1, 5, 7, 8, 10, 11],
+    "5700": [0, 1, 5, 7, 8, 10, 11],
+}
+SIZE, GLYPH = 7.3, 450  # synthetic font size and glyph width (1/1000 of the size)
+
+
+def _width(text: str) -> float:
+    return len(text) * GLYPH / 1000 * SIZE
+
+
+def _at(x: float, y: float, text: str) -> str:
+    return f"BT /F1 {SIZE} Tf 1 0 0 1 {x:.1f} {y:.1f} Tm ({_esc(text)}) Tj ET"
+
+
+def _numbers(y: float, words: list[str], ends: list[float]) -> str:
+    """Return one TJ that right-aligns each word to its end x, as DOR spaces them."""
+    starts = [end - _width(w) for end, w in zip(ends, words, strict=True)]
+    parts = [f"({words[0]})"]
+    for i in range(1, len(words)):
+        gap = starts[i] - (starts[i - 1] + _width(words[i - 1]))
+        parts.append(f"{-gap / SIZE * 1000:.1f} ({words[i]})")
+    return (
+        f"BT /F1 {SIZE} Tf 1 0 0 1 {starts[0]:.1f} {y:.1f} Tm [{' '.join(parts)}] TJ ET"
+    )
+
+
+def tacd_pdf(
+    county: str = "ALACHUA",
+    rows: list[str] = TACD_ROWS,
+    labels: str = LABELS,
+    columns: dict[str, list[int]] = COLUMNS,
+    right: list[float] = RIGHT,
+) -> bytes:
+    """Return a one-page TACD PDF laid out like the 2025 Alachua file: each piece at
+    its real x, the parts of a row in one TJ spaced by adjustments, as DOR draws it."""
+    ops = [_at(302.8, 550.1, f"TAXING AUTHORITY CODE DESCRIPTION - {county} COUNTY")]
+    ops.append(_at(362.6, 540.4, "2025 FINAL TAX ROLL"))
+    for x, word in [(296.8, "County"), (438.7, "Library"), (526.7, "School")]:
+        ops.append(_at(x, 520.6, word))
+    ops += [_at(608.6, 520.6, "City"), _at(663.0, 520.6, "WMD")]
+    ops += [_at(53.6, 515.5, "TAXAUTH COUNT (RSID) Taxing Authority")]
+    ops += [_at(715.0, 515.5, "TOTAL")]
+    ops += [_at(x, 510.4, w) for x, w in zip(LEFT, labels.split(","), strict=True)]
+    for i, line in enumerate(rows):
+        y = 500.0 - 9.7 * i
+        words = line.split(" ")
+        tail = len(words)
+        while tail > 3 and "." in words[tail - 1]:
+            tail -= 1
+        numbers = words[tail:]
+        cols = columns.get(words[0], list(range(len(numbers) - 1)))
+        ops += [_at(61.3, y, words[0]), _at(121.4 - _width(words[1]), y, words[1])]
+        ops += [_at(136.9, y, " ".join(words[2:tail]))]
+        ends = [right[c] if c < len(right) else 0.0 for c in cols] + [TOTAL_RIGHT]
+        ops += [_numbers(y, numbers, ends[-len(numbers) :])] if numbers else []
+    return pdf_page("\n".join(ops), widths=True)
+
+
+def pdf_page(stream_text: str, widths: bool = False) -> bytes:
+    """Return a one-page PDF with the given content stream, built by hand."""
+    stream = stream_text.encode("latin-1")
+    font = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica"
+    if widths:
+        font += b" /FirstChar 32 /LastChar 126 /Widths [%s]" % (b"450 " * 95)
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Contents 4 0 R"
         b" /Resources << /Font << /F1 5 0 R >> >> >>",
         b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        font + b" >>",
     ]
     out, offsets = bytearray(b"%PDF-1.4\n"), []
     for n, body in enumerate(objects, 1):

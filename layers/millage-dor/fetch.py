@@ -1,29 +1,26 @@
 """This script fetches Florida DOR millage: county totals and per authority code rates.
 
 It reads the 2025 Data Book millage workbook (67 counties) and, for the requested
-counties, the 2025 TACD file (PDF or xlsx), checks that every row adds up, writes one
-statewide millage-dor.parquet and deletes the downloads. Session 03 made it.
+counties, the 2025 TACD file (PDF or xlsx), names each part by its column, checks that
+every row adds up, writes one statewide millage-dor.parquet and deletes the downloads.
+Session 03 made it; pdf_text.py and xlsx_cells.py next to it do the file reading.
 """
 
 import datetime as dt
 import importlib.util
 import json
-import math
 import os
 import re
 import sys
-import zipfile
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
 
-import openpyxl
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
-from b2p.download import DownloadError, check_zip, download, safe_child, snapshot_of
+from b2p.download import DownloadError, download, safe_child, snapshot_of
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
-from openpyxl.utils.exceptions import InvalidFileException
 
 DEFAULT_BASE = "https://floridarevenue.com"
 TAX_YEAR = 2025
@@ -81,18 +78,24 @@ SCHEMA = pa.schema(
         ("total_millage", pa.float64()),
         *[(p, pa.float64()) for p in PARTS if p != "total_millage"],
         ("components", pa.list_(pa.float64())),
+        ("component_names", pa.list_(pa.string())),
         ("source_file", pa.string()),
     ]
 )
-LEE_HEADER = ["District Code", "District Name", "Millage"]  # 2025 Lee TACD workbook
 
 
-# The TACD PDF reader sits next to this file; layers are not packages, so load by path.
-_SPEC = importlib.util.spec_from_file_location(
-    "b2p_millage_pdf_text", Path(__file__).resolve().with_name("pdf_text.py")
-)
-_PDF: Any = importlib.util.module_from_spec(_SPEC)  # type: ignore[arg-type]
-_SPEC.loader.exec_module(_PDF)  # type: ignore[union-attr]
+def _helper(name: str) -> Any:
+    """Load a helper file next to this one; layers are not packages, so load by path."""
+    spec = importlib.util.spec_from_file_location(
+        f"b2p_millage_{name}", Path(__file__).resolve().with_name(f"{name}.py")
+    )
+    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    return module
+
+
+_PDF, _XLSX = _helper("pdf_text"), _helper("xlsx_cells")
+_number = _XLSX.number
 
 
 def _key(name: str) -> str:
@@ -119,32 +122,7 @@ def _get(base: str, path: str, name: str, accept: str = "") -> tuple[Path, dt.da
 
 
 def _read_sheet(path: Path, title: str | None, rows: int, cols: int) -> list[Any]:
-    """Return up to rows + 1 rows of cols cells of a sheet (None: the first), read
-    lazily so a sparse wide sheet stays small; ValueError when unreadable."""
-    try:
-        check_zip(path, MAX_UNZIPPED_BYTES)
-        book = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    except (DownloadError, InvalidFileException, zipfile.BadZipFile, OSError) as exc:
-        raise ValueError(f"{path.name} is not a readable xlsx workbook: {exc}") from exc
-    try:
-        sheets = [s for s in book.worksheets if title in (None, s.title)]
-        if not sheets:
-            raise ValueError(f"{path.name} has no {title!r} sheet")
-        cells = sheets[0].iter_rows(max_row=rows + 1, max_col=cols, values_only=True)
-        return [tuple(line) for line in cells]
-    finally:
-        book.close()
-
-
-def _number(value: object, where: str) -> float | None:
-    """Return a cell as a float, blank as None; raise on text."""
-    if value is None or (isinstance(value, str) and not value.strip()):
-        return None
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        raise ValueError(f"{where}: {value!r} is not a millage number")
-    if not math.isfinite(value):
-        raise ValueError(f"{where}: {value!r} is not a finite millage number")
-    return float(value)
+    return _XLSX.read_sheet(path, title, rows, cols, MAX_UNZIPPED_BYTES)  # type: ignore[no-any-return]
 
 
 def _adds_up(parts: list[float | None], total: float | None, where: str) -> None:
@@ -179,12 +157,14 @@ def _county_rows(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
-def _tacd_row(code: str, name: str, total: float, parts: list[float]) -> dict[str, Any]:
+def _tacd_row(
+    code: str, name: str, total: float, parts: list[float], names: list[str]
+) -> dict[str, Any]:
     """Return one tacd row; a numeric code is zero padded to 4 characters."""
     _adds_up(list(parts), total, f"TACD code {code}")
     padded = code.zfill(4) if code.isdigit() else code
     row = {"kind": "tacd", "tax_auth_cd": padded, "name": name.strip()}
-    return row | {"total_millage": total, "components": parts}
+    return row | {"total_millage": total, "components": parts, "component_names": names}
 
 
 def _tacd_pdf(path: Path, co_no: int) -> list[dict[str, Any]]:
@@ -196,30 +176,18 @@ def _tacd_pdf(path: Path, co_no: int) -> list[dict[str, Any]]:
     if roll != TAX_YEAR:
         raise ValueError(f"{path.name} is not the {TAX_YEAR} tax roll")
     rows = []
-    for code, count, name, numbers in lines:
-        row = _tacd_row(code, name, numbers[-1], numbers[:-1])
+    for code, count, name, numbers, names in lines:
+        row = _tacd_row(code, name, numbers[-1], numbers[:-1], names)
         rows.append(row | {"parcel_count": count})
     return rows
 
 
 def _tacd_xlsx(path: Path) -> list[dict[str, Any]]:
     """Read a TACD workbook in the 2025 Lee layout (District Code, Name, Millage)."""
-    lines = _read_sheet(path, None, MAX_TACD_ROWS, MAX_TACD_COLUMNS) or [()]
+    lines = _read_sheet(path, None, MAX_TACD_ROWS, MAX_TACD_COLUMNS)
     if len(lines) > MAX_TACD_ROWS:
         raise ValueError(f"{path.name} has more than {MAX_TACD_ROWS} rows")
-    if [str(c).strip() for c in lines[0][:3]] != LEE_HEADER:
-        raise ValueError(f"{path.name}: TACD workbook layout not recognized")
-    rows = []
-    for line in lines[1:]:
-        if line[0] is None or not str(line[0]).strip():
-            continue
-        where = f"{path.name} code {line[0]}"
-        total = _number(line[2], where)
-        parts = [n for v in line[3:] if (n := _number(v, where)) is not None]
-        if total is None:
-            raise ValueError(f"{where}: no millage")
-        rows.append(_tacd_row(str(line[0]).strip(), str(line[1] or ""), total, parts))
-    return rows
+    return [_tacd_row(*row) for row in _XLSX.lee_rows(lines, path.name)]
 
 
 def _tacd_files(base: str) -> dict[int, str]:
@@ -227,7 +195,7 @@ def _tacd_files(base: str) -> dict[int, str]:
     path, _ = _get(base, API.format(TACD), "millage-dor-files.json", JSON)
     try:
         entries = json.loads(path.read_bytes())["value"]
-    except (ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError, RecursionError) as exc:
         raise ValueError(f"the TACD folder listing is not readable: {exc}") from exc
     finally:
         path.unlink(missing_ok=True)
@@ -269,8 +237,12 @@ def _earlier(skip: set[int]) -> list[dict[str, Any]]:
     """Return the tacd rows of other counties from the earlier fetch, if readable."""
     old = data_dir() / "millage-dor" / "millage-dor.parquet"
     try:
-        table = pq.read_table(old).cast(SCHEMA) if old.is_file() else None
-    except (pa.ArrowInvalid, ValueError, OSError) as exc:
+        table = pq.read_table(old) if old.is_file() else None
+        for field in SCHEMA if table is not None else []:
+            if field.name not in table.column_names:  # a file from an older fetch
+                table = table.append_column(field, pa.nulls(len(table), field.type))
+        table = table.select(SCHEMA.names).cast(SCHEMA) if table is not None else None
+    except (pa.ArrowInvalid, ValueError, KeyError, OSError) as exc:
         _warn(f"not keeping earlier TACD rows ({exc})")
         return []
     rows = table.to_pylist() if table is not None else []
@@ -284,6 +256,8 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
         raise ValueError(f"DOR county numbers run from 11 to 77, not {wanted}")
     base = os.environ.get("B2P_MILLAGE_DOR_BASE_URL", "").strip().rstrip("/")
     base = base or DEFAULT_BASE
+    if urlsplit(base).hostname != urlsplit(DEFAULT_BASE).hostname:
+        _warn(f"B2P_MILLAGE_DOR_BASE_URL is {base}, not floridarevenue.com")
     path, date = _get(base, COUNTY_FILE, "millage-dor-counties.xlsx")
     try:
         rows = _county_rows(path)
