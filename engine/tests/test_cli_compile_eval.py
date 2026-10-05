@@ -1,0 +1,135 @@
+# These tests check the b2p compile-eval command, which scores a draft against gold.
+# Session 07 made them; each test checks one behavior, offline with the fake provider
+# replaying the committed recordings.
+import json
+from pathlib import Path
+
+import pytest
+from b2p.cli import main
+
+FIXTURES = Path(__file__).parent / "fixtures" / "compiler"
+GOLD = FIXTURES / "gold"
+SYNTHETIC = [
+    "synthetic-adu",
+    "synthetic-fees",
+    "synthetic-missing-middle",
+    "synthetic-parking",
+    "synthetic-transit",
+    "synthetic-contradiction",
+]
+
+
+def compile_fixture(stem: str, tmp_path: Path) -> tuple[Path, Path, int]:
+    out, log = tmp_path / f"{stem}.yaml", tmp_path / f"{stem}.log.json"
+    code = main(
+        [
+            "compile",
+            str(FIXTURES / "bills" / f"{stem}.txt"),
+            "--provider",
+            "fake",
+            "--recordings",
+            str(FIXTURES / "recordings" / stem),
+            "--out",
+            str(out),
+            "--log",
+            str(log),
+        ]
+    )
+    return out, log, code
+
+
+def run_eval(gold: Path, draft: Path, *extra: str) -> int:
+    return main(["compile-eval", str(gold), str(draft), *extra])
+
+
+def test_b2p_compile_eval_prints_the_table_and_exits_zero(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    draft, _, _ = compile_fixture("synthetic-adu", tmp_path)
+    capsys.readouterr()
+    assert run_eval(GOLD / "synthetic-adu.gold.yaml", draft) == 0
+    out = capsys.readouterr().out
+    assert "TOTAL" in out
+    assert "citation accuracy" in out
+
+
+def test_b2p_compile_eval_on_a_missing_file_exits_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_eval(GOLD / "synthetic-adu.gold.yaml", tmp_path / "none.yaml") == 1
+    assert "not found" in capsys.readouterr().err
+
+
+def test_b2p_compile_eval_on_a_broken_gold_file_exits_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    draft, _, _ = compile_fixture("synthetic-adu", tmp_path)
+    text = (GOLD / "synthetic-adu.gold.yaml").read_text(encoding="utf-8")
+    broken = tmp_path / "broken.gold.yaml"
+    broken.write_text(text.replace("600 square feet", "601 square feet"), "utf-8")
+    broken_fixture = tmp_path / "bills"
+    broken_fixture.mkdir()
+    (broken_fixture / "synthetic-adu.txt").write_bytes(
+        (FIXTURES / "bills" / "synthetic-adu.txt").read_bytes()
+    )
+    assert run_eval(broken, draft, "--fixtures", str(tmp_path)) == 1
+    assert "ERROR gold" in capsys.readouterr().err
+
+
+def test_b2p_compile_eval_with_log_adds_the_logs_rejected_hallucinations(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    draft, _, _ = compile_fixture("synthetic-adu", tmp_path)
+    log = tmp_path / "planted.log.json"
+    entry = {"clause": "x", "field": "f", "codes": "quote_not_found", "in_draft": "no"}
+    log.write_text(json.dumps({"provider": "fake", "model": "m", "rejected": [entry]}))
+    gold = GOLD / "synthetic-adu.gold.yaml"
+    capsys.readouterr()
+    run_eval(gold, draft)
+    without = capsys.readouterr().out
+    run_eval(gold, draft, "--log", str(log))
+    with_log = capsys.readouterr().out
+    assert "rejected hallucinations: 0" in without
+    assert "rejected hallucinations: 1" in with_log
+
+
+def test_compile_eval_scores_a_no_rules_job_from_its_log(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    draft, log, code = compile_fixture("synthetic-hallucination", tmp_path)
+    assert (code, draft.exists()) == (1, False)
+    capsys.readouterr()
+    gold = GOLD / "synthetic-hallucination.gold.yaml"
+    assert run_eval(gold, draft, "--log", str(log)) == 0
+    assert "rejected hallucinations: 1" in capsys.readouterr().out
+
+
+def test_compile_eval_refuses_a_missing_draft_unless_the_log_says_no_rules(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    log = tmp_path / "ok.log.json"
+    log.write_text(json.dumps({"status": "ok", "provider": "fake", "model": "m"}))
+    gold = GOLD / "synthetic-adu.gold.yaml"
+    assert run_eval(gold, tmp_path / "none.yaml", "--log", str(log)) == 1
+    assert "not found" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("stem", SYNTHETIC)
+def test_compile_then_evaluate_on_each_synthetic_bill_runs_end_to_end_offline(
+    stem: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    draft, log, code = compile_fixture(stem, tmp_path)
+    assert code == 0
+    capsys.readouterr()
+    assert run_eval(GOLD / f"{stem}.gold.yaml", draft, "--log", str(log)) == 0
+    assert "TOTAL" in capsys.readouterr().out
+
+
+def test_compile_then_evaluate_on_the_hallucination_bill_runs_end_to_end_offline(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    draft, log, _ = compile_fixture("synthetic-hallucination", tmp_path)
+    capsys.readouterr()
+    gold = GOLD / "synthetic-hallucination.gold.yaml"
+    assert run_eval(gold, draft, "--log", str(log)) == 0
+    assert "TOTAL" in capsys.readouterr().out

@@ -1,8 +1,9 @@
-"""This module is the b2p command line, with the validate, schemas and compile commands.
+"""This module is the b2p command line: validate, schemas, compile and compile-eval.
 
 Validate checks one rules file, assumption set, layer manifest or run manifest.
 Session 01 made it so authors can check a file and export the JSON Schemas;
-Session 07 added compile, which turns a bill into a draft rules file.
+Session 07 added compile (a bill to a draft rules file) and compile-eval
+(a draft scored against gold labels).
 """
 
 import argparse
@@ -34,7 +35,14 @@ from b2p.compiler.provider import (
     openai_provider,
     recording_provider,
 )
-from b2p.compiler.verify import SLUG
+from b2p.compiler.verify import (
+    SLUG,
+    GoldError,
+    evaluate,
+    format_eval_table,
+    gold_clause_texts,
+    load_gold,
+)
 from b2p.manifests import LayerManifest, RunManifest
 from b2p.rules import (
     RulesFile,
@@ -346,6 +354,61 @@ def _run_compile(args: argparse.Namespace) -> int:
         return 1
 
 
+# The gold fixtures folder of this checkout, so compile-eval works from any folder.
+FIXTURES_DIR = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "compiler"
+
+
+def _eval_parser(sub: SubParsers) -> None:
+    eval_ = sub.add_parser("compile-eval", help="score a draft against gold labels")
+    eval_.add_argument("gold", type=Path)
+    eval_.add_argument("draft", type=Path)
+    eval_.add_argument("--log", type=Path, help="compile log; adds its rejections")
+    eval_.add_argument("--fixtures", type=Path, default=FIXTURES_DIR)
+
+
+def _no_rules(log: CompileLog | None) -> bool:
+    """A job that failed with no_rules wrote no draft; it proposed nothing."""
+    return bool(
+        log and log.status == "failed" and (log.error or "").startswith("no_rules:")
+    )
+
+
+def _compile_eval(args: argparse.Namespace) -> int:
+    for path in (args.gold, args.log):
+        if path is not None and not _is_file(path):
+            return _fail("not_found", f"{path} not found")
+    try:
+        gold = load_gold(args.gold)
+        texts = gold_clause_texts(gold, args.fixtures)
+    except (GoldError, IngestError) as exc:
+        return _fail("gold", str(exc))
+    try:
+        log = None
+        if args.log is not None:
+            text = args.log.read_text(encoding="utf-8")
+            log = CompileLog.model_validate_json(text)
+    except (OSError, ValidationError) as exc:
+        return _fail(
+            "log", f"{args.log.name} is not a compile log ({type(exc).__name__})"
+        )
+    draft = None
+    if _is_file(args.draft):
+        try:
+            draft = RulesFile.model_validate(read_yaml(args.draft))
+        except (YamlError, ValidationError, OSError) as exc:
+            return _fail("draft", f"{args.draft.name}: {type(exc).__name__}")
+    elif not _no_rules(log):
+        return _fail("not_found", f"{args.draft} not found")
+    else:
+        print("no draft: the compile failed with no_rules; scored as no proposals")
+    try:
+        result = evaluate(gold, draft, texts, log=log)
+    except GoldError as exc:
+        return _fail("gold", str(exc))
+    print(format_eval_table(result))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the b2p command line and return the exit code."""
     parser = argparse.ArgumentParser(prog="b2p")
@@ -357,11 +420,14 @@ def main(argv: list[str] | None = None) -> int:
     export = schemas_sub.add_parser("export", help="write the JSON Schemas")
     export.add_argument("dir", type=Path)
     _compile_parser(sub)
+    _eval_parser(sub)
     args = parser.parse_args(argv)
     if args.command == "validate":
         return _validate(args.file)
     if args.command == "compile":
         return _run_compile(args)
+    if args.command == "compile-eval":
+        return _compile_eval(args)
     for path in export_schemas(args.dir):
         print(path)
     return 0
