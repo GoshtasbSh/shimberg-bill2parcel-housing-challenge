@@ -1,0 +1,41 @@
+# Layer manifest for proxy zoning: 2020 future land use polygons plus a DOR use code lookup.
+# Session 03 made it; status stays stale until b2p data fetch zoning-proxy writes a snapshot.
+id: zoning-proxy
+name: Proxy zoning from DOR use codes and 2020 future land use (FLU_L2)
+source_url: https://services.arcgis.com/LBbVDC0hKPAnLRpO/arcgis/rest/services/FLU_L2_2020/FeatureServer/0
+license: 'no license stated by publisher (checked https://www.arcgis.com/sharing/rest/content/items/a53ce1ffb46a4c919e2dd8e3753371c7 and https://fgdl.org/zips/metadata/xml/flu_l2_2020_apr22.xml on 2026-10-04). Use constraints (metadata): ''None. Please check sources, scale, accuracy, currentness and other available information. Please confirm that you are using the most recent copy of both data and metadata.'' Access constraints: ''None''. Item license info: "the GIS data available in the FGDL are provided ''as is''." DOR use code wording is from the Florida Department of Revenue 2026 NAL/SDF/NAP Users Guide (public record).'
+fetch_command: b2p data fetch zoning-proxy
+join_key: 'parcel point (co_no + parcel_id) in FLU polygon, then layers/zoning-proxy/lookup.yaml by the parcel''s DOR use code (NAL dor_uc): a use code with decides use_code sets the class; one with decides flu takes the class of the polygon holding the point, lowest objectid first, skipping polygons whose FLU_L2 has no class (UNK) and classes the use code excludes; with no usable polygon the use code class is the fallback (basis use_code_fallback); a parcel with neither gets other at confidence 0 (basis none). The rule is proxy_class in fetch.py.'
+fields:
+- objectid
+- flu_id
+- jurisdict
+- county
+- flu_l2
+- flu_l2_desc
+- res
+- fluhorizon
+- zclass
+- confidence
+- geometry
+consumer_steps:
+- eligibility
+- map
+refresh_cadence: when UF GeoPlan publishes a new statewide FLU vintage (the 2020 layer was last edited 2021-04-01); the lookup changes only with a new DOR Users Guide
+status: partial
+coverage: 1 of 67 counties (11)
+snapshot:
+  date: '2021-04-01'
+  sha256: 30603e45eb62d9257782b98cf9562c8c83bfcaac384613cd0f72f4fb187f4265
+  rows: 4243
+known_limits:
+- 'Proxy only: Rule 12D-8.008(2)(a), F.A.C. (https://www.flrules.org/gateway/ruleNo.asp?id=12D-8.008, read 2026-10-04) says of the DOR use code: "This use will not always be the use for which the property is zoned or the use for which the improvements were designed". Future land use is a plan category, not a zone. No published DOR or FLU to zoning crosswalk was found.'
+- Every class and confidence in lookup.yaml is the builder's judgment, not measured; Session 06 proxy accuracy against zoning-verified (Alachua) is the first measurement.
+- The proxy never assigns two_family; the DOR guide has no duplex code (008 is "Multi-family - fewer than 10 units") and no FLU_L2 code separates duplexes.
+- FLU_L2_2020 was last edited 2021-04-01 (layer info read 2026-10-04); Alachua rows carry FLUHORIZON 2030 and DATASOURCE ALACHUA COUNTY. Alachua County's own FluCountyWidePublic layer (5,973 features, edited 2026-08-26) is newer but uses local codes and is not used.
+- The service holds 303,235 polygons statewide and 4,243 with COUNTY 'ALACHUA' (counts read 2026-10-04). Alachua has 1 UNK polygon (no class) and no FLU_L2 null.
+- The service stores the Federal code as FED; the FGDL metadata XML lists the same definition under FEDERAL. RES is YES or null in the service (no NO values on 2026-10-04).
+- Five COUNTY values name several counties (for example 'GILCHRIST, LEVY', 'FLAGLER, VOLUSIA'), so the where clause is COUNTY LIKE '%NAME%'; no county name is part of another. Such a polygon is written to every county it names.
+- Polygons are kept in EPSG:4326 lon/lat as served (the layer's own reference is EPSG:3087). Overlapping or shared-edge polygons are resolved at join time by lowest objectid.
+- 11 of the 4,243 Alachua polygons are not valid geometries (shapely is_valid, sample fetch 2026-10-04); the parcel join should repair them (shapely make_valid) before point-in-polygon.
+- 'Data rule (2026-10-04): only Alachua (CO_NO 11) is fetched; the statewide fetch is coded but not run (statewide deferred by user decision).'
