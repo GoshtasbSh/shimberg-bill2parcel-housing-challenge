@@ -13,9 +13,11 @@ base AS (SELECT p.parcel_id, p.co_no, f.county_fips, {place} AS place_geoid,
   LEFT JOIN parcel_place AS pp ON pp.co_no = p.co_no AND pp.parcel_id = p.parcel_id),
 -- Impact fees per county and place: countywide and not_stated rows, unincorporated rows
 -- outside every place, city rows of that place; utility service area rows need a map.
+-- A place (or the unincorporated area) counts as researched only with a row of its own.
 fee_totals AS (SELECT county_fips, place_geoid, count(status) AS n,
+    count(CASE WHEN applies_in IN ('city', 'unincorporated') THEN 1 END) AS n_area,
     sum(amount) AS total, string_agg(DISTINCT part, '; ' ORDER BY part) AS why
-  FROM (SELECT k.county_fips, k.place_geoid, r.status, r.amount, CASE
+  FROM (SELECT k.county_fips, k.place_geoid, r.status, r.amount, r.applies_in, CASE
       WHEN r.applies_in = 'not_stated' THEN r.jurisdiction || ' ' || r.category
         || ': area not stated'
       WHEN r.amount IS NULL THEN r.jurisdiction || ' ' || r.category || ': '
@@ -50,10 +52,13 @@ SELECT b.*,
   coalesce(mt.total_millage, mc.total_millage) AS total_millage,
   CASE WHEN mt.total_millage IS NOT NULL THEN 'tacd'
     WHEN mc.total_millage IS NOT NULL THEN 'county' END AS millage_source,
-  CASE WHEN ft.why IS NULL THEN ft.total END AS impact_fee_total_sf,
+  CASE WHEN ft.why IS NULL AND ft.n_area > 0 THEN ft.total END AS impact_fee_total_sf,
   CASE WHEN b.place_geoid IS NULL
       THEN 'no place code, so city or unincorporated is unknown'
     WHEN coalesce(ft.n, 0) = 0 THEN 'no impact fee row for this county or place'
+    WHEN ft.n_area = 0 THEN CASE WHEN b.place_geoid = '' THEN 'unincorporated'
+      ELSE 'city' END || ' impact fees not researched'
+      || coalesce('; not summed: ' || ft.why, '')
     WHEN ft.why IS NOT NULL THEN 'not summed: ' || ft.why END AS impact_fee_reason,
   bb.ceiling_units_per_year, j.flood_zone, j.sfha,
   CASE WHEN j.flood_zone IS NULL THEN coalesce(j.flood_reason,
