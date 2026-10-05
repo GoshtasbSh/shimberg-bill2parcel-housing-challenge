@@ -17,7 +17,7 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pypdf
 from b2p.download import download, safe_child, snapshot_of
 from b2p.manifests import Snapshot
-from b2p.pdf_forms import TooManyFonts, TooManyForms, page_cost
+from b2p.pdf_forms import TooManyFonts, TooManyForms, TooSlow, page_cost
 from b2p.registry import data_dir
 from pypdf.errors import PyPdfError
 
@@ -36,11 +36,11 @@ MAX_PAGES = 100
 # Decoded page and form content bytes plus font work (b2p.pdf_forms.font_units),
 # summed over pages. Measured 2026-10-05 on the 2026 file: 2,844,188 units, of which
 # 361,399 are /ToUnicode bytes of 427 font names (at most 7 on a page); read in 1.7 s.
-# The same total with font arrays charged too (re-measured 2026-10-05).
+# The same total with font arrays and /XObject entries charged (re-measured 2026-10-05).
 MAX_CONTENT = 5_000_000
 MAX_PAGE_FONTS = 200  # chosen, far above the 7 font names on one real page
 MAX_TEXT = 1_000_000  # characters read, summed over the pages, counted while reading
-MAX_SECONDS = 30.0
+MAX_SECONDS = 30.0  # not checked inside pypdf's parse of one stream; see millage-dor
 # Chosen cap on form XObject calls ('Do'), counted while reading: the real 2026 file
 # has none (measured 2026-10-05), so a page cannot re-read one form without end.
 MAX_FORM_CALLS = 1_000
@@ -123,9 +123,12 @@ def _capped_texts(reader: pypdf.PdfReader, name: str) -> list[str]:
     for page in reader.pages:  # forms and fonts too: pypdf builds them before reading
         try:
             left = MAX_CONTENT - content
-            content += page_cost(page, left, MAX_FORM_CALLS, MAX_PAGE_FONTS)
+            args = (page, left, MAX_FORM_CALLS, MAX_PAGE_FONTS)
+            content += page_cost(*args, deadline=deadline)
         except (TooManyForms, TooManyFonts) as exc:
             raise _Cap(f"{name} {exc}") from exc
+        except TooSlow as exc:
+            raise _Cap(late) from exc
         if content > MAX_CONTENT:
             raise _Cap(
                 f"{name} has more than {MAX_CONTENT} content bytes, fonts included"

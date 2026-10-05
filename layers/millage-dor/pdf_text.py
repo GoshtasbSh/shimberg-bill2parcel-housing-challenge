@@ -13,17 +13,22 @@ from pathlib import Path
 from typing import Any
 
 import pypdf
-from b2p.pdf_forms import TooManyFonts, TooManyForms, page_cost
+from b2p.pdf_forms import TooManyFonts, TooManyForms, TooSlow, page_cost
 
 # Chosen reading limits, far above the real file (2026-10-04): the 2025 Alachua TACD PDF
 # has 1 page, 31,844 bytes of page content and 1,485 characters.
 MAX_PAGES = 100
 MAX_TEXT = 1_000_000
 # MAX_CONTENT counts decoded page and form bytes plus font work (b2p.pdf_forms
-# font_units). Measured 2026-10-05 over the 58 2025 TACD PDFs: at most 1,335,848
-# units in one file (Collier, 64 pages, read in 0.5 s) and 6 font names on one page.
+# font_units) and /XObject entries. Measured 2026-10-05 over the 58 2025 TACD PDFs: at
+# most 1,335,912 units in one file (Collier, 64 pages, read in 0.56 s) and 6 font
+# names on one page.
 MAX_CONTENT = 5_000_000
 MAX_PAGE_FONTS = 200  # chosen, far above the 6 font names on one real page
+# Checked per operator, between pages and while page_cost walks /XObject entries, but
+# not inside pypdf's parse of one content stream or its count of the page tree: a
+# review (2026-10-05) parsed a 4.9 MB stream of '<<' in 22 s, so the worst case is
+# about 30 s plus that parse.
 MAX_SECONDS = 30.0
 # Chosen cap on form XObject calls ('Do') per file, far above all 58 2025 TACD PDFs
 # (measured 2026-10-05): 193 calls in all, at most 64 in one file (Flagler 26, Leon 18).
@@ -276,9 +281,12 @@ def pages_of(path: Path) -> list[tuple[str, list[Run], list[Item]]]:
         for page in reader.pages:  # forms and fonts too: pypdf builds them first
             try:
                 left = MAX_CONTENT - content
-                content += page_cost(page, left, MAX_FORM_CALLS, MAX_PAGE_FONTS)
+                args = (page, left, MAX_FORM_CALLS, MAX_PAGE_FONTS)
+                content += page_cost(*args, deadline=deadline)
             except (TooManyForms, TooManyFonts) as exc:
                 raise ValueError(f"{path.name} {exc}") from exc
+            except TooSlow as exc:
+                raise _late() from exc
             if content > MAX_CONTENT:
                 many = f"more than {MAX_CONTENT} content bytes, fonts included"
                 raise ValueError(f"{path.name} has {many}")
