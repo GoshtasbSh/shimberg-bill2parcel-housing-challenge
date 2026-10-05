@@ -1,8 +1,8 @@
 # These tests check that check_url, which also vets every redirect target, refuses an
 # https address written as a private, loopback, link-local or reserved IP, so an
 # official host cannot redirect a fetch to a cloud metadata or internal address.
-# Session 03 made them after a review; host names are not resolved, so a DNS name that
-# points inside is still a known limit.
+# Session 03 made them after a review. Host names are not resolved here; the address a
+# socket really reached is checked by the guard (test_transport_peer.py).
 import pytest
 from b2p.transport import check_url
 

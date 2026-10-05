@@ -6,22 +6,21 @@ trailers and body) counts against the cap. Session 03 made it from download.py.
 """
 
 import functools
-import ipaddress
-import re
 import socket
 import ssl
 import threading
 import time
-import unicodedata
 import urllib.error
 import urllib.request
 from http.client import HTTPConnection, HTTPResponse, HTTPSConnection
 from typing import Any, cast
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin
+
+from b2p.addresses import check_url, vet_peer
+
+__all__ = ["DeadlinePassed", "DownloadError", "Guard", "TooLarge", "check_url"]
 
 _MAX_REDIRECTS = 5
-_LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
-_NAT64 = ipaddress.IPv6Network("64:ff9b::/96")  # RFC 6052 well-known prefix
 _REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
 # Chosen room for the bytes around a body: headers, chunk lines and trailers may add
 # 1 MiB plus one byte per hundred of the body cap before the exchange is refused.
@@ -40,84 +39,23 @@ class DeadlinePassed(DownloadError):
     """A download stopped because the deadline it was given passed."""
 
 
-def check_url(url: str, allow_local_http: bool) -> None:
-    """Allow https, and http to 127.0.0.1 or localhost only with allow_local_http.
-
-    An https address written as a non-public IP (after the IDNA codec's own mapping
-    of fullwidth digits and full stops) or a local name is refused too (a redirect
-    from an official host to a metadata or internal address), except 127.0.0.1 and
-    localhost in tests.
-    """
-    parts = urlsplit(url)
-    scheme, host = parts.scheme.lower(), (parts.hostname or "").lower()
-    plain_ok = scheme == "http" and allow_local_http and host in _LOCAL_HOSTS
-    if "@" in parts.netloc or not host or not (scheme == "https" or plain_ok):
-        raise ValueError(
-            f"refusing {url!r}: only https, or http to 127.0.0.1 or localhost in tests,"
-            " with no user name in the address"
-        )
-    if (_inside_address(_ascii_host(host)) or _local_name(host)) and not (
-        allow_local_http and host in _LOCAL_HOSTS
-    ):
-        raise ValueError(
-            f"refusing {url!r}: the address is in a private, loopback, link-local or"
-            " reserved range, an IPv4 address in a non-standard spelling, or a local"
-            " name (localhost, .localhost, .internal)"
-        )
-
-
-def _ascii_host(host: str) -> str:
-    """Return host as the IDNA codec sends it: NFKC digits, any full stop as a dot."""
-    host = unicodedata.normalize("NFKC", host)
-    return re.sub("[\u3002\uff0e\uff61]", ".", host)
-
-
-def _local_name(host: str) -> bool:
-    """Return True for localhost, or a name under .localhost or .internal."""
-    name = _ascii_host(host).rstrip(".")
-    return name == "localhost" or name.endswith((".localhost", ".internal"))
-
-
-def _inside_address(host: str) -> bool:
-    """Return True when host is an IP literal that is not a public address.
-
-    A legacy IPv4 spelling the system resolver accepts but ipaddress does not (one
-    number, hex or octal parts, fewer than four parts, as in 2852039166 or 10.1) counts
-    as inside whatever it points at, as does any other host of only digits and dots.
-    Host names are not resolved, so a name that points inside is not caught here.
-    """
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        return _legacy_ipv4(host)
-    if isinstance(ip, ipaddress.IPv6Address) and ip in _NAT64:
-        return True  # ipaddress counts the NAT64 prefix as global
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
-    return not ip.is_global
-
-
-def _legacy_ipv4(host: str) -> bool:
-    """Return True when host is an IPv4 address that is not in dotted-quad form."""
-    if re.fullmatch(r"[0-9.]+", host):
-        return True
-    try:
-        socket.inet_aton(host)
-    except OSError:
-        return False
-    return True
-
-
 def wire_budget(max_bytes: int) -> int:
     """Return the bytes one exchange may read in all for a body cap of max_bytes."""
     return max_bytes + max_bytes // 100 + OVERHEAD_FLOOR
 
 
 class Guard:
-    """Shuts every socket of one fetch attempt at the deadline and counts bytes read."""
+    """Shuts every socket of one fetch attempt at the deadline and counts bytes read.
 
-    def __init__(self, url: str, deadline: float | None, budget: int) -> None:
+    It also refuses a socket whose peer is not a public address (loopback only with
+    allow_local), before any byte is sent on it.
+    """
+
+    def __init__(
+        self, url: str, deadline: float | None, budget: int, allow_local: bool = False
+    ) -> None:
         self.url, self.budget, self.read, self.fired = url, budget, 0, False
+        self.allow_local = allow_local
         self._socks: list[socket.socket] = []
         self._lock = threading.Lock()
         self._timer: threading.Timer | None = None
@@ -127,6 +65,10 @@ class Guard:
             )
             self._timer.daemon = True
             self._timer.start()
+
+    def vet(self, sock: socket.socket) -> socket.socket:
+        vet_peer(sock, self.url, self.allow_local)
+        return sock
 
     def attach(self, sock: socket.socket) -> socket.socket:
         with self._lock:
@@ -210,7 +152,12 @@ def _maker(base: type[HTTPConnection], guard: Guard) -> Any:
     def make(host: str, **kwargs: Any) -> HTTPConnection:
         conn = base(host, **kwargs)
         create = conn._create_connection  # type: ignore[attr-defined]
-        conn._create_connection = lambda *a, **k: guard.attach(create(*a, **k))  # type: ignore[attr-defined]
+
+        def vetted(*a: Any, **k: Any) -> socket.socket:
+            # The peer is checked on the plain socket, before TLS sends a ClientHello.
+            return guard.attach(guard.vet(create(*a, **k)))
+
+        conn._create_connection = vetted  # type: ignore[attr-defined]
         connect = conn.connect
 
         def connect_then_attach() -> None:
