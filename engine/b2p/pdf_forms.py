@@ -5,11 +5,13 @@ its resources (nested forms too, each form once) and every font those resources 
 The millage-dor and income-limits-fhfc readers count it against their content and font
 caps, so a small file whose forms or fonts unpack to millions of bytes is refused
 before pypdf parses any of them. Session 03 made it after reviews found form streams,
-then font /ToUnicode streams, outside the content cap.
+then font /ToUnicode streams, then the /Differences, /CharProcs and /W arrays pypdf
+walks for every font name, outside the content cap.
 """
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Sequence, Sized
+from itertools import islice
 from typing import Any
 
 
@@ -37,7 +39,9 @@ def _key(ref: Any) -> Any:
 # (2 to 3.5 us a code) and a plain Helvetica font in about 146 us, so FONT_UNITS is
 # charged per font name.
 PYPDF_ENTRY_LIMIT = 100_000
+WALK = 3 * (PYPDF_ENTRY_LIMIT + 1)
 FONT_UNITS = 100
+_NUMBER = (int, float)
 _TOKEN = re.compile(rb"<([0-9A-Fa-f]{0,16})>|\[|\]")
 
 
@@ -86,20 +90,78 @@ def _stream_units(ref: Any, sizes: dict[Any, int], cmap: bool, limit: int) -> in
     return sizes[key]
 
 
-def _widths(font: Any) -> int:
-    """Return the glyph widths a Type0 font's /W expands to, capped per font."""
-    total = 0
-    for descendant in _resolved(font.get("/DescendantFonts")) or []:
-        w = [_resolved(x) for x in _resolved(_resolved(descendant).get("/W")) or []]
-        i = 0
-        while i + 1 < len(w) and total <= PYPDF_ENTRY_LIMIT:
-            if isinstance(w[i + 1], list):
-                total, i = total + len(w[i + 1]), i + 2
-            elif i + 2 < len(w) and all(isinstance(x, int) for x in w[i : i + 2]):
-                total, i = total + max(w[i + 1] - w[i], 0) + 1, i + 3
+def _expanded(w: Any) -> int:
+    """Return the glyph widths one /W array expands to, reading at most WALK elements.
+
+    The steps follow pypdf 6.19.0 Font._collect_cid_character_widths: a number then a
+    sequence, or three numbers, is one entry, and anything else is skipped. pypdf
+    stops once it passes PYPDF_ENTRY_LIMIT widths, after at most three elements a
+    width, so this walk stops there too and never copies the array.
+    """
+    total, held = 0, list[Any]()
+    for item in islice(w, WALK):
+        held.append(_resolved(item))
+        while held and total <= PYPDF_ENTRY_LIMIT:
+            if not isinstance(held[0], _NUMBER):
+                del held[0]
+            elif len(held) < 2:
+                break
+            elif isinstance(held[1], Sequence):
+                total, held = total + len(held[1]), held[2:]
+            elif not isinstance(held[1], _NUMBER):
+                del held[0]
+            elif len(held) < 3:
+                break
+            elif isinstance(held[2], _NUMBER):
+                span = max(int(held[1]) - int(held[0]), 0) + 1
+                total, held = total + span, held[3:]
             else:
-                i += 1
+                del held[0]
+        if total > PYPDF_ENTRY_LIMIT:
+            break
     return min(total, PYPDF_ENTRY_LIMIT + 1)
+
+
+def _widths(font: Any, sizes: dict[Any, int]) -> int:
+    """Return a Type0 font's descendant count, /W lengths and the widths they expand to.
+
+    pypdf visits every descendant and every /W element (it only warns on a stray
+    one), so each is one unit, and each width a /W expands to is one more. The count
+    is kept per /DescendantFonts array and per /W, so each is walked once.
+    """
+    descendants = _resolved(font.get("/DescendantFonts"))
+    if not isinstance(descendants, list):
+        return 0
+    key = ("/DescendantFonts", id(descendants))
+    if key not in sizes:
+        total = len(descendants)
+        for descendant in descendants:
+            found = _resolved(descendant)
+            w = _resolved(found.get("/W")) if hasattr(found, "get") else None
+            if isinstance(w, Sized) and isinstance(w, Iterable):
+                if ("/W", id(w)) not in sizes:  # descendants may share one /W
+                    sizes["/W", id(w)] = len(w) + _expanded(w)
+                total += sizes["/W", id(w)]
+        sizes[key] = total
+    return sizes[key]
+
+
+def _arrays(font: Any) -> int:
+    """Return the /Encoding /Differences length plus a Type3 font's /CharProcs count.
+
+    pypdf 6.19.0 _cmap._parse_encoding walks the whole /Differences array, and a
+    Type3 font without /ToUnicode has every /CharProcs name looked up, each time it
+    builds the font; both are taken by len, so nothing is walked here.
+    """
+    total = 0
+    encoding = _resolved(font.get("/Encoding"))
+    if hasattr(encoding, "get"):
+        differences = _resolved(encoding.get("/Differences"))
+        total += len(differences) if isinstance(differences, list) else 0
+    if font.get("/Subtype") == "/Type3" and "/ToUnicode" not in font:
+        procs = _resolved(font.get("/CharProcs"))
+        total += len(procs) if hasattr(procs, "keys") else 0
+    return total
 
 
 def font_units(font_ref: Any, sizes: dict[Any, int], limit: int) -> int:
@@ -107,15 +169,17 @@ def font_units(font_ref: Any, sizes: dict[Any, int], limit: int) -> int:
 
     That is FONT_UNITS, the /ToUnicode stream's decoded bytes and bfrange codes (or,
     for a Type1 font without one, its embedded /FontFile or /FontFile3, which pypdf
-    6.19.0 _cmap.build_char_map then reads) and the glyph widths of a Type0 font's
-    /W. pypdf builds a font again for every font name a page or form lists, even
+    6.19.0 _cmap.build_char_map then reads), the /Differences and /CharProcs entries
+    (_arrays) and a Type0 font's /W elements and the glyph widths they expand to.
+    pypdf builds a font again for every font name a page or form lists, even
     when names share one stream, so the caller charges this once per name. limit is
     the caller's cap: a stream longer than it is counted but not scanned.
     """
     font = _resolved(font_ref)
     if not hasattr(font, "get"):
         return FONT_UNITS
-    units = FONT_UNITS + (_widths(font) if font.get("/Subtype") == "/Type0" else 0)
+    units = FONT_UNITS + _arrays(font)
+    units += _widths(font, sizes) if font.get("/Subtype") == "/Type0" else 0
     if "/ToUnicode" in font:
         return units + _stream_units(font.get("/ToUnicode"), sizes, True, limit)
     descriptor = _resolved(font.get("/FontDescriptor"))
