@@ -156,6 +156,28 @@ def test_reader_stops_when_reading_runs_past_the_time_cap(
         _pages(fhfc_pdf(["Baker"]), tmp_path)
 
 
+@pytest.mark.parametrize(
+    "error", [ValueError, IndexError, AttributeError, ZeroDivisionError]
+)
+def test_reader_reports_an_internal_pdf_library_error_as_an_unreadable_pdf(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: type[Exception]
+) -> None:
+    def broken(*_: object, **__: object) -> None:
+        raise error("synthetic library failure")
+
+    monkeypatch.setattr(FHFC.pypdf, "PdfReader", broken)
+    with pytest.raises(ValueError, match="limits.pdf is not a readable PDF: synth"):
+        _pages(fhfc_pdf(["Baker"]), tmp_path)
+
+
+def test_reader_keeps_its_own_cap_message_without_the_unreadable_prefix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(FHFC, "MAX_TEXT", 100)
+    with pytest.raises(ValueError, match="^limits.pdf holds more than 100 characters"):
+        _pages(fhfc_pdf(["Baker"]), tmp_path)
+
+
 def test_county_table_holds_the_67_fips_codes_of_the_store() -> None:
     assert sorted(FHFC.COUNTY_FIPS_BY_NAME.values()) == sorted(COUNTY_FIPS.values())
 
