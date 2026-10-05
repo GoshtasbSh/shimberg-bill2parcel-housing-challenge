@@ -1,8 +1,8 @@
 """This script fetches transit stops from the GTFS feed zips listed per county below.
 
-It downloads each feed zip, reads stops.txt and feed_info.txt, keeps stops and
-platforms (location_type 0 or empty), writes co_no=NN/part.parquet and deletes the zip.
-Session 03 made it; b2p data fetch transit-gtfs runs it.
+It downloads each feed zip, reads stops.txt row by row within a row and size cap,
+keeps stops and platforms (location_type 0 or empty), writes co_no=NN/part.parquet
+and deletes the zip. Session 03 made it; b2p data fetch transit-gtfs runs it.
 """
 
 import csv
@@ -12,6 +12,8 @@ import math
 import os
 import sys
 import zipfile
+import zlib
+from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -28,7 +30,12 @@ DEFAULT_RTS = "https://go-rts.com/wp-content/uploads/2026/08/RTSGTFS_Fall2026-1.
 FEEDS: dict[int, list[tuple[str, str]]] = {11: [("rts-fall-2026", DEFAULT_RTS)]}
 BASE_ENV = "B2P_TRANSIT_GTFS_BASE_URL"
 MAX_ZIP_BYTES = 50_000_000
-MAX_UNZIPPED_BYTES = 300_000_000
+# Chosen limits, far above the RTS Fall 2026 feed (measured 2026-10-05): it unpacks to
+# 7,477,081 bytes, and its stops.txt is 106,795 bytes holding 972 stops.
+MAX_UNZIPPED_BYTES = 100_000_000
+MAX_STOPS_BYTES = 20_000_000
+MAX_INFO_BYTES = 1_000_000
+MAX_STOPS = 100_000
 # GTFS Schedule reference (https://gtfs.org/documentation/schedule/reference/, read
 # 2026-10-04): location_type 0 or empty is a stop or platform; 1 station, 2 entrance
 # or exit, 3 generic node, 4 boarding area. Only 0 and empty are boarding points.
@@ -48,13 +55,19 @@ SCHEMA = pa.schema(
 )
 
 
-def _rows(archive: zipfile.ZipFile, name: str) -> list[dict[str, str]]:
-    """Return the rows of one GTFS text file (UTF-8, byte-order mark allowed)."""
+def _rows(archive: zipfile.ZipFile, name: str, cap: int) -> Iterator[dict[str, str]]:
+    """Yield the rows of one GTFS text file (UTF-8, byte-order mark allowed) in turn.
+
+    A member that unpacks to more than cap bytes is refused before it is read.
+    """
+    if (size := archive.getinfo(name).file_size) > cap:
+        raise ValueError(f"{name} unpacks to more than {cap:,} bytes ({size:,})")
     with archive.open(name) as raw:
         text = io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")
         reader = csv.DictReader(text)
         reader.fieldnames = [f.strip() for f in reader.fieldnames or []]
-        return [{k: (v or "").strip() for k, v in r.items() if k} for r in reader]
+        for r in reader:
+            yield {k: (v or "").strip() for k, v in r.items() if k}
 
 
 def _date(value: str, what: str) -> dt.date | None:
@@ -75,23 +88,20 @@ def _coord(value: str, limit: float) -> float | None:
     return number if math.isfinite(number) and -limit <= number <= limit else None
 
 
-def read_feed(path: Path, feed: str) -> list[dict[str, object]]:
-    """Return the stop rows of one GTFS zip; raise ValueError on a broken feed."""
-    try:
-        names = check_zip(path, MAX_UNZIPPED_BYTES)
-    except DownloadError as exc:
-        raise ValueError(str(exc)) from exc
-    if "stops.txt" not in names:
-        raise ValueError(f"{path.name} has no stops.txt")
-    with zipfile.ZipFile(path) as archive:
-        stops = _rows(archive, "stops.txt")
-        info = _rows(archive, "feed_info.txt") if "feed_info.txt" in names else []
-    if stops and (missing := [c for c in REQUIRED if c not in stops[0]]):
-        raise ValueError(f"stops.txt lacks {', '.join(missing)}")
-    start = _date(info[0].get("feed_start_date", ""), "start") if info else None
-    end = _date(info[0].get("feed_end_date", ""), "end") if info else None
-    out, seen = [], set()
-    for row in stops:
+def _stops(
+    rows: Iterator[dict[str, str]],
+    feed: str,
+    start: dt.date | None,
+    end: dt.date | None,
+) -> list[dict[str, object]]:
+    """Return the boarding stops of stops.txt, checking each row as it is read."""
+    out: list[dict[str, object]] = []
+    seen: set[str] = set()
+    for n, row in enumerate(rows):
+        if n == 0 and (missing := [c for c in REQUIRED if c not in row]):
+            raise ValueError(f"stops.txt lacks {', '.join(missing)}")
+        if n >= MAX_STOPS:
+            raise ValueError(f"stops.txt has more than {MAX_STOPS:,} rows in {feed}")
         stop_id, kind = row["stop_id"], row.get("location_type", "")
         if stop_id in seen:
             raise ValueError(f"duplicate stop_id {stop_id} in {feed}")
@@ -109,6 +119,27 @@ def read_feed(path: Path, feed: str) -> list[dict[str, object]]:
             {"stop_id": stop_id, "stop_name": row["stop_name"], "lat": lat, "lon": lon}
             | {"feed": feed, "feed_start": start, "feed_end": end}
         )
+    return out
+
+
+def read_feed(path: Path, feed: str) -> list[dict[str, object]]:
+    """Return the stop rows of one GTFS zip; raise ValueError on a broken feed."""
+    try:
+        names = check_zip(path, MAX_UNZIPPED_BYTES)
+    except DownloadError as exc:
+        raise ValueError(str(exc)) from exc
+    if "stops.txt" not in names:
+        raise ValueError(f"{path.name} has no stops.txt")
+    try:
+        with zipfile.ZipFile(path) as archive:
+            info: dict[str, str] = {}
+            if "feed_info.txt" in names:
+                info = next(_rows(archive, "feed_info.txt", MAX_INFO_BYTES), {})
+            start = _date(info.get("feed_start_date", ""), "start")
+            end = _date(info.get("feed_end_date", ""), "end")
+            out = _stops(_rows(archive, "stops.txt", MAX_STOPS_BYTES), feed, start, end)
+    except (csv.Error, zipfile.BadZipFile, zlib.error, EOFError) as exc:
+        raise ValueError(f"cannot read {path.name} of {feed}: {exc}") from exc
     if not out:
         raise ValueError(f"{feed} has no stops with location_type 0 or empty")
     return out

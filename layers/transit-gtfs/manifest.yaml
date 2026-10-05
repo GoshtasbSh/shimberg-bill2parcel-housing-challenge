@@ -31,6 +31,7 @@ known_limits:
 - Only stops and platforms (GTFS location_type 0 or empty) are kept; stations, entrances, generic nodes and boarding areas are dropped (GTFS Schedule reference, https://gtfs.org/documentation/schedule/reference/, read 2026-10-04). In the RTS Fall 2026 feed all 972 stops.txt rows are location_type 0.
 - Stops are not clipped to the county boundary; every stop of a county's feeds is kept so parcels near the county line see stops across it.
 - A feed that fails to download or parse is printed by the fetch and must be listed here; the layer then stays partial. When every feed of a requested county fails the fetch raises and the old data is kept. No feed failed on the 2026-10-04 sample fetch.
+- The fetch reads stops.txt row by row and refuses a feed past chosen caps of 100,000 stops.txt rows, 20,000,000 bytes for stops.txt, 1,000,000 bytes for feed_info.txt and 100,000,000 bytes for the whole zip unpacked. The RTS Fall 2026 zip unpacks to 7,477,081 bytes with a 106,795-byte stops.txt (measured 2026-10-05).
 - feed_start and feed_end come from feed_info.txt, which the GTFS reference calls recommended, not required; they are NULL for a feed without it.
 - The 1 mile distance threshold of the join rule is the session plan value, not a statutory figure.
 - GTFS coordinates are WGS84 decimal degrees; the parcel join reprojects them to EPSG:6439 meters.
