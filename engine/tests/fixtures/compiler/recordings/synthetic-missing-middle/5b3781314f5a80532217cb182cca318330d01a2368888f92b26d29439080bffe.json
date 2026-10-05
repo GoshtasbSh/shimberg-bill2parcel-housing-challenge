@@ -1,0 +1,63 @@
+{
+  "request_sha256": "5b3781314f5a80532217cb182cca318330d01a2368888f92b26d29439080bffe",
+  "prompt_version": "extract-v1",
+  "clause_id": "Section 1, 163.9902(2)(a)",
+  "clause_sha256": "cbf3ec5ab7e75ba7a6a33ef4fc5b35540c8a57ac093cab5aa73b6b7263ec9538",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "mm_max_units",
+        "value": 6,
+        "unit": "units per lot",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [],
+          "zoning_classes": [
+            "single-family"
+          ]
+        },
+        "lookup_table": null,
+        "evidence_quote": "2–6 dwelling units",
+        "confidence": 0.55,
+        "note": "Clause directs modeling the effect rather than plainly enacting the allowance."
+      },
+      {
+        "kind": "parameter",
+        "field": "mm_min_units",
+        "value": 2,
+        "unit": "units per lot",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [],
+          "zoning_classes": [
+            "single-family"
+          ]
+        },
+        "lookup_table": null,
+        "evidence_quote": "2–6 dwelling units",
+        "confidence": 0.5,
+        "note": "Lower end of the stated unit range; clause wording is to model the effect."
+      },
+      {
+        "kind": "parameter",
+        "field": "mm_max_stories",
+        "value": 3,
+        "unit": "stories",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [],
+          "zoning_classes": [
+            "single-family"
+          ]
+        },
+        "lookup_table": null,
+        "evidence_quote": "building heights up to three stories",
+        "confidence": 0.55,
+        "note": "Clause directs modeling the effect rather than plainly enacting the limit."
+      }
+    ]
+  }
+}

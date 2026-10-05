@@ -1,0 +1,60 @@
+{
+  "request_sha256": "8608dbb1ebbd11f09fafca89349c31b4b30cff67e8a67de8c0c3a9ebf7a604d9",
+  "prompt_version": "extract-v1",
+  "clause_id": "Section 1, 163.9901(2)",
+  "clause_sha256": "2a1685488349403caca3c9389da9ba2ffd1dbde0ffc548c2184c89b28b865bc7",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "adu_allowed_by_right",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "shall allow one accessory dwelling unit by right",
+        "confidence": 0.95,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "adu_max_per_parcel",
+        "value": 1,
+        "unit": "units per parcel",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "one accessory dwelling unit by right on each parcel",
+        "confidence": 0.85,
+        "note": null
+      },
+      {
+        "kind": "scope",
+        "field": "applies_to_parcel",
+        "value": "parcel with an existing single-family building",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "each parcel with an existing single-family building",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "scope",
+        "field": "jurisdiction_level",
+        "value": "local government",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "A local government shall allow",
+        "confidence": 0.85,
+        "note": null
+      }
+    ]
+  }
+}

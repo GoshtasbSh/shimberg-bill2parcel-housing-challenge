@@ -1,0 +1,24 @@
+{
+  "request_sha256": "b067c12500f4bb4c39f86ae309f50306fead5cfea930d2c7b518882c1d9cb516",
+  "prompt_version": "extract-v1",
+  "clause_id": "125.01055(7)(e)2.",
+  "clause_sha256": "ec65fb4e580f66fe792700679205874dfbda7fbb57246415b6d59c39e56b106a",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "demolition_administrative_approval",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "The county must administratively approve the demolition of an existing structure",
+        "confidence": 0.85,
+        "note": "Applies only if the proposed demolition otherwise complies with all state and local regulations."
+      }
+    ]
+  }
+}

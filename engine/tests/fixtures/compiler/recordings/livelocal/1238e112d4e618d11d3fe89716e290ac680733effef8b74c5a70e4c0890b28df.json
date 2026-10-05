@@ -1,0 +1,24 @@
+{
+  "request_sha256": "1238e112d4e618d11d3fe89716e290ac680733effef8b74c5a70e4c0890b28df",
+  "prompt_version": "extract-v1",
+  "clause_id": "125.01055(7)(o)1.",
+  "clause_sha256": "947f335a996c6b34f8d6389a1497ed70d9940dcd09db7aee664c587ae6fbed38",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "exemption",
+        "field": "exempt_airport_zone",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "Airport-impacted areas",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  }
+}

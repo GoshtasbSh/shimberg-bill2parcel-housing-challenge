@@ -1,0 +1,36 @@
+{
+  "request_sha256": "a6164a4cede26f289f4865264e89ad9d1ecc38327a1c78c55bdbce4002027a07",
+  "prompt_version": "extract-v1",
+  "clause_id": "166.04151(7)(j)2.",
+  "clause_sha256": "94e0ae7fc1ab62f8b4b9644ee85228626aaabafcb1eaa804f40466e2f2ecc77c",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "bonus_eligible",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "Nothing in this subsection precludes a proposed development authorized under this subsection from receiving a bonus for density, height, or floor area ratio",
+        "confidence": 0.8,
+        "note": "Development must satisfy the local bonus conditions except those conflicting with this subsection."
+      },
+      {
+        "kind": "parameter",
+        "field": "bonus_approval_by_right",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "the bonus must be administratively approved by the municipality",
+        "confidence": 0.85,
+        "note": null
+      }
+    ]
+  }
+}

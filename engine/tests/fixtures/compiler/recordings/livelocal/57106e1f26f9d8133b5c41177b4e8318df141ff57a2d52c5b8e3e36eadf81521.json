@@ -1,0 +1,24 @@
+{
+  "request_sha256": "57106e1f26f9d8133b5c41177b4e8318df141ff57a2d52c5b8e3e36eadf81521",
+  "prompt_version": "extract-v1",
+  "clause_id": "166.04151(7)(k)",
+  "clause_sha256": "b462433c9d34630c9835d27d8248a5ec2d13c44e78986392a59f40fadd1ace37",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "adjacent_parcel_inclusion_allowed",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "a municipality may allow an adjacent parcel of land to be included within a proposed multifamily development",
+        "confidence": 0.75,
+        "note": "Inclusion is at the municipality's discretion."
+      }
+    ]
+  }
+}

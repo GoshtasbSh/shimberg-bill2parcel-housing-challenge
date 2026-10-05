@@ -1,0 +1,18 @@
+SYNTHETIC TEST BILL (not a real Florida bill)
+    1                          A bill to be entitled
+    2           An act relating to synthetic transit-oriented density
+    3           (SYNTHETIC TEST BILL, not a real Florida bill); creating
+    4           s. 163.9903, F.S.; providing a short title; providing
+    5           a definition; allowing additional dwelling units near
+    6           major transit stops; providing an effective date.
+    7
+    8  Be It Enacted by the Legislature of the State of Florida:
+    9
+   10         Section 1. Section 163.9903, Florida Statutes, is created to
+   11  read:
+   12         163.9903 Transit-oriented density; synthetic benchmark.--
+   13         (1) This section may be cited as the "Synthetic Transit-Oriented Density Benchmark Act."
+   14         (2) As used in this section, the term "major transit stop" means a stop identified
+   15         as such in the transit layer adopted by the department.
+   16         (3) Teams should define major transit stops and justify their transit proximity threshold. For purposes of this section, a parcel zoned for residential use that lies within 800 meters of a major transit stop may be developed with up to 6 dwelling units per lot and building heights up to 3 stories.
+   17         Section 2. This act shall take effect upon becoming a law.

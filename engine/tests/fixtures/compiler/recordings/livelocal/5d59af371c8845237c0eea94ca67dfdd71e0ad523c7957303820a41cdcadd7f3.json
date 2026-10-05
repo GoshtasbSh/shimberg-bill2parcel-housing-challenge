@@ -1,0 +1,24 @@
+{
+  "request_sha256": "5d59af371c8845237c0eea94ca67dfdd71e0ad523c7957303820a41cdcadd7f3",
+  "prompt_version": "extract-v1",
+  "clause_id": "125.01055(7)(j)1.",
+  "clause_sha256": "16a6429682f46699ad0bc7f26524d8874d26d93fc7b6c4c463d00056e924b940",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "local_height_density_far_bonus_allowed",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "Nothing in this subsection precludes a county from granting a bonus, variance, conditional use, or other special exception for height, density, or floor area ratio",
+        "confidence": 0.65,
+        "note": "Discretionary local bonus in addition to the subsection's requirements."
+      }
+    ]
+  }
+}
