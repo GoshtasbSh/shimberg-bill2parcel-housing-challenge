@@ -1,5 +1,6 @@
 # These tests check the DuckDB store, the parcel to place lookup and the parcels view.
 # Session 02 made them; each test writes a clearly synthetic data folder at run time.
+# Session 03 added the Session 03 column list.
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +54,29 @@ COLUMNS = [
     "homestead",
     "lon",
     "lat",
+    # Session 03 columns
+    "phy_zipcd",
+    "tax_auth_cd",
+    *[f"rent_{n}br" for n in range(5)],
+    "rent_source",
+    "income_limit_80_p4",
+    "income_limit_120_p4",
+    *[f"rent_limit_{p}_{n}br" for p in (80, 120) for n in range(5)],
+    "total_millage",
+    "millage_source",
+    "impact_fee_total_sf",
+    "impact_fee_reason",
+    "ceiling_units_per_year",
+    "flood_zone",
+    "sfha",
+    "flood_reason",
+    "transit_dist_m",
+    "transit_within_1mi",
+    "zoning_class",
+    "zoning_source",
+    "zoning_confidence",
+    "in_acsc",
+    "acsc_name",
 ]
 EXPECTED_REPORT = {
     "polygons": 50,

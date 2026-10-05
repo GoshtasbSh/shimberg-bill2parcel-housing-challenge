@@ -264,8 +264,8 @@ def test_manifest_is_stale_and_feeds_calibration_only(layers: Path) -> None:
     assert (state.status, state.steps) == ("stale", ("calibration",))
 
 
-def test_manifest_license_says_no_license_was_stated() -> None:
+def test_manifest_license_quotes_the_census_terms_with_the_check_date() -> None:
     real = Path(__file__).resolve().parents[2] / "layers" / LAYER / "manifest.yaml"
     text = load_layer(real).license
-    assert text.startswith("no license stated by publisher (checked https://")
-    assert "on 2026-10-04)" in text
+    assert text.startswith("Same Census Bureau statements as construction-cost-bps.")
+    assert "Checked on 2026-10-04: https://www2.census.gov/" in text

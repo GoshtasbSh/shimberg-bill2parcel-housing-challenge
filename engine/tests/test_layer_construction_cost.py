@@ -243,9 +243,10 @@ def test_manifest_is_stale_until_fetched_and_scanned_without_an_index_entry() ->
     assert state.manifest is not None and state.manifest.snapshot is None
 
 
-def test_manifest_names_no_license_and_states_the_estimate_limits() -> None:
-    m = load_layer(REAL_LAYERS / LAYER / "manifest.yaml")
-    assert m.license.startswith("no license stated by publisher (checked ")
+def test_manifest_quotes_the_census_terms_and_states_the_estimate_limits() -> None:
+    m = load_layer(REAL_LAYERS / LAYER / "manifest.yaml")  # terms read 2026-10-04
+    assert m.license.startswith("U.S. Census Bureau Data Stewardship Policy DS027")
+    assert "https://www2.census.gov/foia/ds_policies/ds027.pdf" in m.license
     assert m.consumer_steps == ["pro_forma"]
     limits = " ".join(m.known_limits)
     for phrase in ("estimate", "conversions", "dollars", "2026-10-04"):

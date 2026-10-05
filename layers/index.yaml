@@ -1,6 +1,7 @@
 # The list of every known data layer with its name and the steps that use it.
 # Session 02 made it so a layer folder deleted by hand shows as missing with its dependents.
 # b2p data add and b2p data remove keep this list in step with the layer folders.
+# Session 03 added its twelve layers, names and steps copied from their manifests.
 layers:
   - id: counties-census
     name: Census county boundaries, TIGER/Line 2025
@@ -17,3 +18,39 @@ layers:
   - id: property-insurance
     name: Property insurance cost
     consumer_steps: [pro_forma]
+  - id: rents-hud
+    name: HUD FY2027 Fair Market Rents, county and Small Area (ZIP)
+    consumer_steps: [pro_forma]
+  - id: income-limits-fhfc
+    name: Florida Housing income and rent limits, 2026 (effective 2026-05-01)
+    consumer_steps: [pro_forma]
+  - id: construction-cost-bps
+    name: Census BPS permit valuation per unit by county, 2015 to 2025
+    consumer_steps: [pro_forma]
+  - id: permits-bps
+    name: Census Building Permits Survey, Florida county annual permits 2015 to 2025
+    consumer_steps: [calibration]
+  - id: flood-nfhl
+    name: FEMA National Flood Hazard Layer flood zones
+    consumer_steps: [map, eligibility]
+  - id: transit-gtfs
+    name: Transit stops from GTFS feeds
+    consumer_steps: [eligibility, map]
+  - id: millage-dor
+    name: Florida DOR millage rates by county and by taxing authority code, 2025
+    consumer_steps: [pro_forma]
+  - id: impact-fees
+    name: Residential impact fees, hand-collected table (seven counties)
+    consumer_steps: [pro_forma]
+  - id: zoning-verified
+    name: Verified zoning districts from county and city open data (Alachua fetched)
+    consumer_steps: [map, eligibility]
+  - id: zoning-proxy
+    name: Proxy zoning from DOR use codes and 2020 future land use (FLU_L2)
+    consumer_steps: [eligibility, map]
+  - id: bebr-projections
+    name: BEBR county population projections 2030-2050 and demand ceiling
+    consumer_steps: [take_up]
+  - id: acsc-boundaries
+    name: Areas of Critical State Concern, FDEP Map Direct
+    consumer_steps: [map, eligibility]

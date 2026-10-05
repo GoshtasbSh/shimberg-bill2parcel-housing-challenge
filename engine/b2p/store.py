@@ -3,6 +3,7 @@
 The parcels view starts from the parcel polygons, so a parcel without NAL attributes or
 outside every municipality is kept and counted. Session 02 made it; b2p data
 build-store runs it, and b2p data fetch runs it after a fetch that succeeded.
+Session 03 added twelve layer views and moved the parcels view SQL to parcels.py.
 """
 
 import os
@@ -34,41 +35,21 @@ LAYER_VIEWS = {
     "places": "places-census",
     "parcel_polygons": "parcels-fgio",
     "parcel_attributes": "nal-dor",
+    "rents": "rents-hud",
+    "income_limits": "income-limits-fhfc",
+    "construction_cost": "construction-cost-bps",
+    "permits": "permits-bps",
+    "flood_zones": "flood-nfhl",
+    "transit_stops": "transit-gtfs",
+    "millage": "millage-dor",
+    "impact_fees": "impact-fees",
+    "zoning_verified": "zoning-verified",
+    "zoning_proxy": "zoning-proxy",
+    "bebr_projections": "bebr-projections",
+    "acsc_areas": "acsc-boundaries",
 }
 _PARTITION = re.compile(r"co_no=(\d{2})")
 _GLOB = re.compile(r"[*?\[\]{}]")
-# The view's attribute columns when the NAL layer is absent: typed, with no rows.
-_NO_ATTRIBUTES = (
-    "SELECT NULL::SMALLINT AS co_no, NULL::VARCHAR AS parcel_id, "
-    "NULL::VARCHAR AS dor_uc, NULL::BIGINT AS jv, NULL::BIGINT AS lnd_val, "
-    "NULL::BIGINT AS tot_lvg_area, NULL::BIGINT AS act_yr_blt, "
-    "NULL::BOOLEAN AS homestead WHERE false"
-)
-# One attribute row per parcel, so a duplicate NAL id cannot add parcels to the view;
-# the order makes the pick the same on every build.
-_ATTRIBUTES = (
-    "SELECT co_no, parcel_id, dor_uc, jv, lnd_val, tot_lvg_area, act_yr_blt, "
-    "homestead FROM parcel_attributes QUALIFY row_number() OVER (PARTITION BY co_no, "
-    "parcel_id ORDER BY asmnt_yr DESC, dor_uc, jv, lnd_val, tot_lvg_area, "
-    "act_yr_blt, homestead) = 1"
-)
-_PARCELS = """CREATE VIEW parcels AS
-SELECT p.parcel_id, p.co_no, f.county_fips, {place} AS place_geoid,
-    a.dor_uc AS use_code, p.lot_area_m2, p.lot_area_m2 * {sqft} AS lot_sqft,
-    a.jv AS just_value, a.lnd_val AS land_value, a.tot_lvg_area AS living_area,
-    a.act_yr_blt AS year_built, a.homestead, p.lon, p.lat
-FROM parcel_polygons AS p
-LEFT JOIN (VALUES {fips}) AS f(co_no, county_fips) ON f.co_no = p.co_no
-LEFT JOIN ({attributes}) AS a ON a.co_no = p.co_no AND a.parcel_id = p.parcel_id
-{place_join}"""
-# Empty means the point lies outside every place; null means no point or no id.
-_PLACE = (
-    "CASE WHEN p.lon IS NULL OR p.lat IS NULL OR p.parcel_id IS NULL THEN NULL "
-    "ELSE coalesce(pp.place_geoid, '') END"
-)
-_PLACE_JOIN = (
-    "LEFT JOIN parcel_place AS pp ON pp.co_no = p.co_no AND pp.parcel_id = p.parcel_id"
-)
 
 
 def partitions(folder: Path) -> list[Path]:
@@ -198,21 +179,25 @@ def _create_views(
     con: duckdb.DuckDBPyConnection, sources: dict[str, list[Path]]
 ) -> None:
     """Create one view per layer with data, then the parcels view over the polygons."""
+    from b2p.parcels import parcels_sql  # parcels.py imports this module
+
     for view, files in sources.items():
         source = _source(files)  # quoted absolute paths; view is a fixed name
         con.execute(f"CREATE VIEW {view} AS SELECT * FROM {source}")  # noqa: S608
-    if "parcel_polygons" not in sources:
-        return
-    with_places = "parcel_place" in sources
-    fips = ", ".join(f"({n}, '{code}')" for n, code in COUNTY_FIPS.items())
-    sql = _PARCELS.format(
-        place=_PLACE if with_places else "NULL::VARCHAR",
-        sqft=repr(SQFT_PER_M2),
-        fips=fips,
-        attributes=_ATTRIBUTES if "parcel_attributes" in sources else _NO_ATTRIBUTES,
-        place_join=_PLACE_JOIN if with_places else "",
-    )
-    con.execute(sql)
+    if "parcel_polygons" in sources:
+        con.execute(parcels_sql(set(sources)))
+
+
+def _add_joins(root: Path, sources: dict[str, list[Path]]) -> None:
+    """Build the Session 03 parcel joins when polygons and a spatial layer are there."""
+    from b2p.parcels import JOINS, SPATIAL, build_parcel_joins
+
+    spatial = any(_layer_files(root, i) for i in (*SPATIAL, "acsc-boundaries"))
+    if "parcel_polygons" in sources and spatial:
+        build_parcel_joins(root)
+        sources["parcel_joins"] = partitions(safe_child(root, JOINS))
+    else:
+        shutil.rmtree(safe_child(root, JOINS), ignore_errors=True)
 
 
 def build_store(data: Path | None = None) -> Path:
@@ -230,6 +215,7 @@ def build_store(data: Path | None = None) -> Path:
         sources["parcel_place"] = partitions(safe_child(root, LOOKUP))
     else:
         shutil.rmtree(safe_child(root, LOOKUP), ignore_errors=True)
+    _add_joins(root, sources)
     folder = scratch_folder(root, "store-")
     final = root / STORE
     try:
