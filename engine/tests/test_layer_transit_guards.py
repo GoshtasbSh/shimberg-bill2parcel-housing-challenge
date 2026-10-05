@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from test_layer_transit import (
+    FEED_INFO,
     RTS,
     STOPS_HEAD,
     data,
@@ -140,3 +141,40 @@ def test_a_stops_file_that_is_not_utf8_names_the_file_and_feed(tmp_path: Path) -
         archive.writestr("stops.txt", STOPS_HEAD.encode() + b"\n1,S\xff,29.6,-82.3\n")
     with pytest.raises(ValueError, match="^cannot read feed.zip of syn: 'utf-8' codec"):
         read(tmp_path, buffer.getvalue())
+
+
+def wide(head: str, total: int) -> str:
+    """Return head with filler columns added so it names total columns."""
+    have = len(head.split(","))
+    return ",".join([head, *(f"c{i}" for i in range(total - have))])
+
+
+def test_a_stops_header_wider_than_the_column_cap_is_refused_before_any_row(
+    tmp_path: Path,
+) -> None:
+    cap = module().MAX_COLUMNS
+    rows = [stop("7", "S", "29.6", "-82.3", "9")]  # would fail if any row were read
+    body = "\n".join([wide(STOPS_HEAD, cap + 1), *rows]) + "\n"
+    with pytest.raises(ValueError, match=f"stops.txt has {cap + 1:,} columns"):
+        read(tmp_path, gtfs_zip(stops_text=body))
+
+
+def test_a_stops_header_at_the_column_cap_is_read(tmp_path: Path) -> None:
+    cap = module().MAX_COLUMNS
+    body = "\n".join([wide(STOPS_HEAD, cap), *syn_stops(2)]) + "\n"
+    assert len(read(tmp_path, gtfs_zip(stops_text=body))) == 2
+
+
+def test_a_feed_info_header_wider_than_the_column_cap_is_refused(
+    tmp_path: Path,
+) -> None:
+    cap = module().MAX_COLUMNS
+    head, rest = FEED_INFO.split("\n", 1)
+    info = wide(head, cap + 1) + "\n" + rest
+    with pytest.raises(ValueError, match=f"feed_info.txt has {cap + 1:,} columns"):
+        read(tmp_path, gtfs_zip(feed_info=info))
+
+
+def test_the_column_cap_is_far_above_the_measured_rts_feed() -> None:
+    # RTS Fall 2026 (measured 2026-10-05): stops.txt 14 columns, feed_info.txt 8.
+    assert module().MAX_COLUMNS >= 5 * 14

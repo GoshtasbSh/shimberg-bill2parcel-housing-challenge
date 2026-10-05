@@ -43,6 +43,10 @@ MAX_UNZIPPED_BYTES = 100_000_000
 MAX_STOPS_BYTES = 20_000_000
 MAX_INFO_BYTES = 1_000_000
 MAX_STOPS = 100_000
+# Chosen, far above the RTS Fall 2026 feed (measured 2026-10-05: stops.txt has 14
+# columns, feed_info.txt 8). csv.DictReader builds a dict over every header name for
+# every row, so a hostile header of a million names made each row cost 0.3 s.
+MAX_COLUMNS = 100
 # GTFS Schedule reference (https://gtfs.org/documentation/schedule/reference/, read
 # 2026-10-04): location_type 0 or empty is a stop or platform; 1 station, 2 entrance
 # or exit, 3 generic node, 4 boarding area. Only 0 and empty are boarding points.
@@ -65,14 +69,21 @@ SCHEMA = pa.schema(
 def _rows(archive: zipfile.ZipFile, name: str, cap: int) -> Iterator[dict[str, str]]:
     """Yield the rows of one GTFS text file (UTF-8, byte-order mark allowed) in turn.
 
-    A member that unpacks to more than cap bytes is refused before it is read.
+    A member that unpacks to more than cap bytes is refused before it is read, and
+    one whose header names more than MAX_COLUMNS columns before any row is read.
     """
     if (size := archive.getinfo(name).file_size) > cap:
         raise ValueError(f"{name} unpacks to more than {cap:,} bytes ({size:,})")
     with archive.open(name) as raw:
         text = io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")
         reader = csv.DictReader(text)
-        reader.fieldnames = [f.strip() for f in reader.fieldnames or []]
+        header = [f.strip() for f in reader.fieldnames or []]
+        if len(header) > MAX_COLUMNS:
+            raise ValueError(
+                f"{name} has {len(header):,} columns, more than the cap of "
+                f"{MAX_COLUMNS}"
+            )
+        reader.fieldnames = header
         for r in reader:
             yield {k: (v or "").strip() for k, v in r.items() if k}
 
