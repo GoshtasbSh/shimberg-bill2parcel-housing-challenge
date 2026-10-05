@@ -89,8 +89,9 @@ def _http_date(value: str | None) -> dt.date | None:
 
 
 def _length(resp: HTTPResponse) -> int | None:
+    """Return the Content-Length as a number, or None when it is not 1 to 18 digits."""
     value = (resp.headers.get("Content-Length") or "").strip()
-    return int(value) if value.isdigit() else None
+    return int(value) if re.fullmatch(r"[0-9]{1,18}", value) else None
 
 
 def _body_start(resp: HTTPResponse, have: int, part: Path) -> tuple[int, int | None]:

@@ -42,3 +42,29 @@ def test_check_url_allows_https_to_a_public_host(url: str) -> None:
 def test_check_url_refuses_a_private_address_even_when_local_is_allowed() -> None:
     with pytest.raises(ValueError, match="private"):
         check_url("https://169.254.169.254/x", allow_local_http=True)
+
+
+# Legacy IPv4 spellings that ipaddress rejects but the system resolver accepts; each
+# resolved to the address in the comment on this machine (getaddrinfo, 2026-10-05).
+LEGACY = [
+    "https://2852039166/x",  # 169.254.169.254
+    "https://0xa9.0xfe.0xa9.0xfe/x",  # 169.254.169.254
+    "https://0251.0376.0251.0376/x",  # 169.254.169.254
+    "https://10.1/x",  # 10.0.0.1
+    "https://2130706433/",  # 127.0.0.1
+    "https://0x7f000001/",  # 127.0.0.1
+    "https://127.1/",  # 127.0.0.1
+    "https://08.1.1.1/",  # 8.1.1.1, but not a standard spelling
+]
+
+
+@pytest.mark.parametrize("url", LEGACY)
+def test_check_url_refuses_an_ip_written_in_a_legacy_ipv4_spelling(url: str) -> None:
+    with pytest.raises(ValueError, match="refusing"):
+        check_url(url, allow_local_http=False)
+    with pytest.raises(ValueError, match="refusing"):
+        check_url(url, allow_local_http=True)
+
+
+def test_check_url_still_allows_a_host_name_made_of_hex_letters() -> None:
+    check_url("https://bad.ad/x", allow_local_http=False)
