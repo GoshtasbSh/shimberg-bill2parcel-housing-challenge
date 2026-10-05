@@ -1,5 +1,7 @@
 # The class table for the zoning-verified layer: every Alachua ZONECODE mapped to one of eight classes.
-# Session 03 made it; each code cites a verbatim passage (evidence) from the code text named in sources.
+# Session 03 made it; each code cites a verbatim passage (evidence) from a text named in sources;
+# adopting_code says whether that text is an adopted zoning code (only those support confidence 1.0);
+# a source that is not gives the reason shown with its NULL confidence.
 # Rule: the class follows the district's stated purpose or title; see the rule key below.
 rule: >-
   1. The class follows the purpose statement or title of the district in the adopting code.
@@ -18,22 +20,22 @@ rule: >-
   is unambiguous (agriculture, commercial, industrial); otherwise other.
 classes: [single_family, two_family, multifamily, mixed, commercial, industrial, agricultural, other]
 sources:
-  county: {name: Alachua County ULDC Chapter 403 Zoning Districts, url: "https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI", read: "2026-10-04"}
-  alachua: {name: City of Alachua LDR Article 3 Zone Districts, url: "https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART3ZODI", read: "2026-10-04"}
-  archer: {name: City of Archer LDC Section 15 Zoning Districts, url: "https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIIIZO_S15ZODI", read: "2026-10-04"}
-  gainesville: {name: City of Gainesville LDC Chapter 30 Article IV Zoning, url: "https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO", read: "2026-10-04"}
-  hawthorne: {name: City of Hawthorne LDR Article Four Zoning Regulations, url: "https://library.municode.com/fl/hawthorne/codes/code_of_ordinances?nodeId=PTIIILADERE_ARTFOURZORE", read: "2026-10-04"}
-  high_springs: {name: City of High Springs LDC Part 2.01.00, url: "https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTIIZODISPUS_PT2.01.00LAUSZORE", read: "2026-10-04"}
-  lacrosse: {name: Town of LaCrosse LDR (NCFRPC copy, Ordinance No. 89 as amended), url: "https://ncfrpc.org/MapsAndPlans/CitiesAndTowns/LaCrosse/LDR_LaCrosse_20_Canary.pdf", read: "2026-10-04"}
-  micanopy: {name: Town of Micanopy LDC (Ordinance 2013-09), url: "https://www.micanopytown.com/media/101", read: "2026-10-04"}
-  newberry: {name: City of Newberry LDR Article 4 Zoning Regulations, url: "https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE", read: "2026-10-04"}
-  waldo: {name: City of Waldo LDC Article 2 Land Use, url: "https://waldo-fl.com/wp-content/uploads/Article20220Land20Use20Adoption.pdf", read: "2026-10-04"}
-  waldo_plan: {name: "City of Waldo Comprehensive Plan, Future Land Use Element (file Waldo-Comprehensive-Plan-Final-2009.pdf, server Last-Modified 2020-11-23)", url: "https://waldo-fl.com/wp-content/uploads/Waldo-Comprehensive-Plan-Final-2009.pdf", read: "2026-10-05"}
-  county_uses: {name: Alachua County ULDC Chapter 404 Article II Use Table, url: "https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA", read: "2026-10-05"}
-  alachua_uses: {name: City of Alachua LDR Article 4 Use Regulations (Table 4.1-1), url: "https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE", read: "2026-10-05"}
-  gainesville_pd: {name: City of Gainesville LDC Chapter 30 Article III Division 4 Planned Developments, url: "https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIIIHGU", read: "2026-10-05"}
-  gainesville_uses: {name: "City of Gainesville LDC Chapter 30 Article IV Zoning, Table V-9 Permitted Uses in Special Districts", url: "https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO", read: "2026-10-05"}
-  layer: {name: Alachua County ZoningCountyWide layer (ZONEDEFIN field), url: "https://services1.arcgis.com/MiBZ4u97DWldovjI/arcgis/rest/services/ZoningCountyWide/FeatureServer/0", read: "2026-10-04"}
+  county: {name: Alachua County ULDC Chapter 403 Zoning Districts, url: "https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI", read: "2026-10-04", adopting_code: true}
+  alachua: {name: City of Alachua LDR Article 3 Zone Districts, url: "https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART3ZODI", read: "2026-10-04", adopting_code: true}
+  archer: {name: City of Archer LDC Section 15 Zoning Districts, url: "https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIIIZO_S15ZODI", read: "2026-10-04", adopting_code: true}
+  gainesville: {name: City of Gainesville LDC Chapter 30 Article IV Zoning, url: "https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO", read: "2026-10-04", adopting_code: true}
+  hawthorne: {name: City of Hawthorne LDR Article Four Zoning Regulations, url: "https://library.municode.com/fl/hawthorne/codes/code_of_ordinances?nodeId=PTIIILADERE_ARTFOURZORE", read: "2026-10-04", adopting_code: true}
+  high_springs: {name: City of High Springs LDC Part 2.01.00, url: "https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTIIZODISPUS_PT2.01.00LAUSZORE", read: "2026-10-04", adopting_code: true}
+  lacrosse: {name: Town of LaCrosse LDR (NCFRPC copy, Ordinance No. 89 as amended), url: "https://ncfrpc.org/MapsAndPlans/CitiesAndTowns/LaCrosse/LDR_LaCrosse_20_Canary.pdf", read: "2026-10-04", adopting_code: true}
+  micanopy: {name: Town of Micanopy LDC (Ordinance 2013-09), url: "https://www.micanopytown.com/media/101", read: "2026-10-04", adopting_code: true}
+  newberry: {name: City of Newberry LDR Article 4 Zoning Regulations, url: "https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE", read: "2026-10-04", adopting_code: true}
+  waldo: {name: City of Waldo LDC Article 2 Land Use, url: "https://waldo-fl.com/wp-content/uploads/Article20220Land20Use20Adoption.pdf", read: "2026-10-04", adopting_code: true}
+  waldo_plan: {name: "City of Waldo Comprehensive Plan, Future Land Use Element (file Waldo-Comprehensive-Plan-Final-2009.pdf, server Last-Modified 2020-11-23)", url: "https://waldo-fl.com/wp-content/uploads/Waldo-Comprehensive-Plan-Final-2009.pdf", read: "2026-10-05", adopting_code: false, reason: "class from a comprehensive plan file whose adoption was not confirmed with the city, not from an adopting zoning code"}
+  county_uses: {name: Alachua County ULDC Chapter 404 Article II Use Table, url: "https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA", read: "2026-10-05", adopting_code: true}
+  alachua_uses: {name: City of Alachua LDR Article 4 Use Regulations (Table 4.1-1), url: "https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE", read: "2026-10-05", adopting_code: true}
+  gainesville_pd: {name: City of Gainesville LDC Chapter 30 Article III Division 4 Planned Developments, url: "https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIIIHGU", read: "2026-10-05", adopting_code: true}
+  gainesville_uses: {name: "City of Gainesville LDC Chapter 30 Article IV Zoning, Table V-9 Permitted Uses in Special Districts", url: "https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO", read: "2026-10-05", adopting_code: true}
+  layer: {name: Alachua County ZoningCountyWide layer (ZONEDEFIN field), url: "https://services1.arcgis.com/MiBZ4u97DWldovjI/arcgis/rest/services/ZoningCountyWide/FeatureServer/0", read: "2026-10-04", adopting_code: false, reason: "class from the district name in the layer, not a quoted code definition"}
 evidence:
   cty-a: {source: county, at: "Sec. 403.03(a)", text: "The agricultural district (A) implements the rural/agriculture designation on the Future Land Use Map"}
   cty-arb: {source: county, at: "Sec. 403.03(b)", text: "to provide for those commercial or other uses on a limited scale serving or ancillary to agricultural activities"}
