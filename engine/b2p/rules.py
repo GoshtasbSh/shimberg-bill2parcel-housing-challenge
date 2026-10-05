@@ -282,7 +282,9 @@ def _value_problems(rule: Rule) -> list[str]:
         return []
     problems = []
     if rule.value is None:
-        problems.append(f"rule {rule.id} has no value for {rule.field}")
+        # A principle rule takes its value from a lookup table (Session 07 ruling).
+        if not (rule.kind == "principle" and rule.lookup_table):
+            problems.append(f"rule {rule.id} has no value for {rule.field}")
     elif not _fits(rule.value, spec.value_type):
         problems.append(
             f"rule {rule.id} value {rule.value!r} is not a {spec.value_type}"

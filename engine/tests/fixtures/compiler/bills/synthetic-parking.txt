@@ -1,0 +1,17 @@
+SYNTHETIC TEST BILL (not a real Florida bill)
+    1                          A bill to be entitled
+    2           An act relating to synthetic parking requirements
+    3           (SYNTHETIC TEST BILL, not a real Florida bill); creating
+    4           s. 163.9904, F.S.; providing a short title; prohibiting
+    5           minimum parking requirements for new residential
+    6           development; providing an effective date.
+    7
+    8  Be It Enacted by the Legislature of the State of Florida:
+    9
+   10         Section 1. Section 163.9904, Florida Statutes, is created to
+   11  read:
+   12         163.9904 Residential parking requirements; synthetic benchmark.--
+   13         (1) This section may be cited as the "Synthetic Parking Reform Benchmark Act."
+   14         (2) Model the effects of reducing or eliminating minimum parking requirements for new residential development. A local government may not require any minimum number of off-street parking spaces for a new dwelling unit.
+   15         (3) This section does not prohibit a developer from voluntarily providing parking.
+   16         Section 2. This act shall take effect upon becoming a law.

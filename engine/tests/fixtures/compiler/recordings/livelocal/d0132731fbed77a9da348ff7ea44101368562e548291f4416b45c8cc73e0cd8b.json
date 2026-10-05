@@ -1,0 +1,60 @@
+{
+  "request_sha256": "d0132731fbed77a9da348ff7ea44101368562e548291f4416b45c8cc73e0cd8b",
+  "prompt_version": "extract-v1",
+  "clause_id": "166.04151(7)(d)3.",
+  "clause_sha256": "b8cde32f8cc8c47825d5e6d69fe8b0fb9c069654fb72152074f7c0897eda90fa",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "principle",
+        "field": "height_max_stories",
+        "value": null,
+        "unit": "stories",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": "max-height",
+        "evidence_quote": "the highest currently allowed, or allowed on July 1, 2023, height for a commercial or residential building located in its jurisdiction",
+        "confidence": 0.7,
+        "note": "Optional municipal height restriction for parcels with National Register historic structures."
+      },
+      {
+        "kind": "parameter",
+        "field": "historic_height_floor_stories",
+        "value": 3,
+        "unit": "stories",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "or three stories, whichever is higher",
+        "confidence": 0.75,
+        "note": "Restricted height may not be lower than three stories."
+      },
+      {
+        "kind": "parameter",
+        "field": "historic_height_lookup_radius_mi",
+        "value": 0.75,
+        "unit": "miles",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "within three-fourths of a mile of the proposed development",
+        "confidence": 0.7,
+        "note": null
+      },
+      {
+        "kind": "date",
+        "field": "historic_height_reference_date",
+        "value": "2023-07-01",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "allowed on July 1, 2023",
+        "confidence": 0.7,
+        "note": "Alternative reference date for the highest allowed height, not an effective date."
+      }
+    ]
+  }
+}

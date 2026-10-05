@@ -1,0 +1,24 @@
+{
+  "request_sha256": "a169545d7b9abaf14ef90b89b2fa9af1ca9294b5d5354487c85100af5ae376de",
+  "prompt_version": "extract-v1",
+  "clause_id": "166.04151(7)(m)",
+  "clause_sha256": "4e96d1ed8c30fd622deb64ebbda15e6f160f64654ed35c02512e540c9d9e0370",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "attorney_fee_award_cap_usd",
+        "value": 250000,
+        "unit": "USD",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "may not exceed $250,000",
+        "confidence": 0.8,
+        "note": null
+      }
+    ]
+  }
+}

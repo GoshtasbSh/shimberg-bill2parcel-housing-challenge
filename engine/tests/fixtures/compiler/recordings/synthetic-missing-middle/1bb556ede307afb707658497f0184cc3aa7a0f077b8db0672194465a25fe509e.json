@@ -1,0 +1,11 @@
+{
+  "request_sha256": "1bb556ede307afb707658497f0184cc3aa7a0f077b8db0672194465a25fe509e",
+  "prompt_version": "extract-v1",
+  "clause_id": "Section 1, 163.9902(1)",
+  "clause_sha256": "a5267a8e3da07d5fd0c230580aca7291fc2becbb4c6a816b9bcaff3908948ca6",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": []
+  }
+}

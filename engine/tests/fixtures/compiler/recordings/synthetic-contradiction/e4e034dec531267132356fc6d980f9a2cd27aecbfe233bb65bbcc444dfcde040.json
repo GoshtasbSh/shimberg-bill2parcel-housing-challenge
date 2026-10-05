@@ -1,0 +1,24 @@
+{
+  "request_sha256": "e4e034dec531267132356fc6d980f9a2cd27aecbfe233bb65bbcc444dfcde040",
+  "prompt_version": "extract-v1",
+  "clause_id": "Section 1, 163.9906(2)",
+  "clause_sha256": "322ea463d1ffd06e417248804187a13e978929c450dc11a4598d2873e409c8ff",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "adu_min_size_sqft",
+        "value": 600,
+        "unit": "sqft",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "minimum floor area of at least 600 square feet",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "request_sha256": "ea943a3274e52cfdb300811b0d9000f9fc32751764773ca60f567669767516cc",
+  "prompt_version": "extract-v1",
+  "clause_id": "125.01055(7)(f)1.c.",
+  "clause_sha256": "7282996a9264db6a5e935b76214a6a7e10257f253dba4027d15060803285f0f2",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "available_parking_distance_ft",
+        "value": 600,
+        "unit": "feet",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "within 600 feet of the proposed development",
+        "confidence": 0.85,
+        "note": "Distance test for qualifying for the parking reduction stated in the parent context."
+      }
+    ]
+  }
+}

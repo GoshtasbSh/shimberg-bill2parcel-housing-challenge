@@ -1,0 +1,287 @@
+# These tests check the verifier, which decides mechanically whether a proposal stands.
+# Session 07 made them; each test checks one behavior of b2p.compiler.verify.
+from typing import Any
+
+from b2p.compiler.extract import Proposal
+from b2p.compiler.split import Clause
+from b2p.compiler.verify import score, value_in_quote, verify_all, verify_proposal
+
+CLAUSE_TEXT = (
+    "A county must authorize multifamily development if at least 40 percent of the "
+    "units are “affordable” for a period of at least 30 years and the "
+    "fee is $1,250 per unit. This act takes effect July 1, 2026; "
+    "buildings of up to three stories."
+)
+CLAUSE = Clause(
+    id="125.01055(7)(a)",
+    text=CLAUSE_TEXT,
+    line_start=3,
+    line_end=4,
+    parent_context="",
+    section="125.01055",
+)
+CLAUSES = {CLAUSE.id: CLAUSE}
+
+
+def proposal(**changes: Any) -> Proposal:
+    data: dict[str, Any] = {
+        "clause_id": CLAUSE.id,
+        "kind": "parameter",
+        "field": "affordability_term_years",
+        "value": 30,
+        "unit": "years",
+        "evidence_quote": "for a period of at least 30 years",
+        "confidence": 0.9,
+    }
+    data.update(changes)
+    return Proposal(**data)
+
+
+def test_a_planted_hallucinated_quote_is_rejected_with_reason_quote_not_found() -> None:
+    verdict = verify_proposal(
+        proposal(evidence_quote="for a period of at least 99 years"), CLAUSES
+    )
+    assert not verdict.accepted
+    assert verdict.reasons == ["quote_not_found"]
+
+
+def test_a_quote_that_differs_only_by_whitespace_is_accepted() -> None:
+    verdict = verify_proposal(
+        proposal(evidence_quote="  for a period\n of   at least 30\tyears "), CLAUSES
+    )
+    assert verdict.accepted
+
+
+def test_a_quote_that_differs_by_an_em_space_versus_a_space_is_accepted() -> None:
+    verdict = verify_proposal(
+        proposal(evidence_quote="for a period of at least 30 years"), CLAUSES
+    )
+    assert verdict.accepted
+
+
+def test_a_quote_with_straight_quotes_where_the_clause_has_curly_ones_is_rejected() -> (
+    None
+):
+    verdict = verify_proposal(
+        proposal(evidence_quote='units are "affordable" for a period'), CLAUSES
+    )
+    assert verdict.reasons == ["quote_not_found"]
+
+
+def test_a_quote_with_a_dash_change_is_rejected() -> None:
+    verdict = verify_proposal(
+        proposal(evidence_quote="for a period of at least 30 years - and"), CLAUSES
+    )
+    assert verdict.reasons == ["quote_not_found"]
+
+
+def test_an_empty_quote_is_rejected_with_reason_empty_quote() -> None:
+    verdict = verify_proposal(proposal(evidence_quote="   "), CLAUSES)
+    assert verdict.reasons == ["empty_quote"]
+
+
+def test_a_proposal_for_an_unknown_clause_id_is_rejected() -> None:
+    verdict = verify_proposal(proposal(clause_id="999.99(1)"), CLAUSES)
+    assert verdict.reasons == ["clause_not_found"]
+
+
+def test_a_numeric_value_missing_from_the_quote_is_flagged_and_confidence_capped() -> (
+    None
+):
+    verdict = verify_proposal(proposal(value=35), CLAUSES)
+    assert verdict.accepted
+    assert "value_not_in_quote" in verdict.flags
+    assert verdict.confidence <= 0.5
+
+
+def test_a_ratio_value_is_found_in_the_quote_when_written_as_percent() -> None:
+    assert value_in_quote(0.4, "ratio", "at least 40 percent of the units")
+
+
+def test_a_ratio_value_is_found_in_the_quote_when_written_with_a_percent_sign() -> None:
+    assert value_in_quote(0.4, "ratio", "at least 40% of the units")
+
+
+def test_a_dollar_amount_with_commas_matches_the_plain_number() -> None:
+    assert value_in_quote(1250, "USD per unit", "the fee is $1,250 per unit")
+
+
+def test_a_date_value_matches_a_month_day_year_phrase() -> None:
+    assert value_in_quote("2026-07-01", "none", "This act takes effect July 1, 2026")
+
+
+def test_a_date_value_missing_from_the_quote_is_not_found() -> None:
+    assert not value_in_quote("2026-07-02", "none", "takes effect July 1, 2026")
+
+
+def test_a_number_word_matches_its_value() -> None:
+    assert value_in_quote(3, "stories", "buildings of up to three stories")
+
+
+def test_an_unknown_field_is_kept_and_flagged_not_consumed_by_engine() -> None:
+    verdict = verify_proposal(proposal(field="study_term_years"), CLAUSES)
+    assert verdict.accepted
+    assert "not_consumed_by_engine" in verdict.flags
+
+
+def test_a_known_int_field_with_value_2_0_is_rejected_with_wrong_type() -> None:
+    verdict = verify_proposal(proposal(value=30.0), CLAUSES)
+    assert verdict.reasons == ["wrong_type"]
+
+
+def test_a_known_field_with_a_non_registry_unit_is_rejected_with_wrong_unit() -> None:
+    verdict = verify_proposal(proposal(unit="yrs"), CLAUSES)
+    assert verdict.reasons == ["wrong_unit"]
+
+
+def test_a_list_or_mapping_value_is_rejected_with_wrong_type() -> None:
+    for value in ([30], {"a": 1}):
+        verdict = verify_proposal(proposal(field="other_term", value=value), CLAUSES)
+        assert verdict.reasons == ["wrong_type"]
+
+
+def test_a_principle_proposal_with_null_value_and_a_lookup_table_is_accepted() -> None:
+    verdict = verify_proposal(
+        proposal(
+            kind="principle",
+            field="max_density_du_per_acre",
+            value=None,
+            unit="du per acre",
+            lookup_table="livelocal-max-density",
+        ),
+        CLAUSES,
+    )
+    assert verdict.accepted
+    assert verdict.proposal.field == "max_density_du_per_acre"
+
+
+def test_a_null_value_without_a_lookup_table_is_rejected_with_wrong_type() -> None:
+    verdict = verify_proposal(proposal(kind="principle", value=None), CLAUSES)
+    assert verdict.reasons == ["wrong_type"]
+
+
+def test_a_scope_proposal_is_flagged_review_first() -> None:
+    verdict = verify_proposal(proposal(kind="scope"), CLAUSES)
+    assert "review_first" in verdict.flags
+
+
+def test_a_parameter_proposal_with_threshold_true_is_flagged_review_first() -> None:
+    verdict = verify_proposal(proposal(threshold=True), CLAUSES)
+    assert "review_first" in verdict.flags
+
+
+def test_a_parameter_proposal_with_threshold_false_is_not_flagged_review_first() -> (
+    None
+):
+    verdict = verify_proposal(proposal(threshold=False), CLAUSES)
+    assert "review_first" not in verdict.flags
+
+
+def test_a_proposal_from_a_struck_input_is_flagged_struck_text_possible() -> None:
+    verdicts = verify_all([proposal()], [CLAUSE], struck_clauses={CLAUSE.id})
+    assert "struck_text_possible" in verdicts[0].flags
+    assert verdicts[0].confidence <= 0.5
+
+
+def test_a_proposal_from_a_clean_input_is_not_flagged_struck_text_possible() -> None:
+    verdicts = verify_all([proposal()], [CLAUSE])
+    assert "struck_text_possible" not in verdicts[0].flags
+
+
+def test_score_never_exceeds_the_model_confidence() -> None:
+    for flags in ([], ["not_consumed_by_engine"], ["value_not_in_quote"]):
+        assert score(0.3, flags, True) <= 0.3
+
+
+def test_a_rejected_proposal_scores_zero() -> None:
+    assert score(0.9, [], False) == 0.0
+
+
+def test_a_score_carries_no_float_noise_into_the_draft() -> None:
+    assert str(score(0.8, ["not_consumed_by_engine"], True)) == "0.72"
+
+
+def test_a_principle_null_value_with_a_lookup_name_that_is_not_a_slug_is_rejected() -> (
+    None
+):
+    p = proposal(kind="principle", value=None, lookup_table="../../../etc/passwd")
+    assert verify_proposal(p, CLAUSES).reasons == ["wrong_type"]
+
+
+def test_a_not_a_number_value_is_rejected_as_wrong_type() -> None:
+    verdict = verify_proposal(proposal(value=float("nan"), field="x_ratio"), CLAUSES)
+    assert verdict.reasons == ["wrong_type"]
+
+
+def test_an_infinite_value_is_rejected_as_wrong_type() -> None:
+    verdict = verify_proposal(proposal(value=float("inf"), field="x_ratio"), CLAUSES)
+    assert verdict.reasons == ["wrong_type"]
+
+
+def test_a_comma_between_two_digits_is_not_read_as_a_thousands_separator() -> None:
+    assert not value_in_quote(15, "none", "in paragraphs 1,5 and 7")
+
+
+def test_a_ratio_value_of_40_written_as_40_percent_is_not_found() -> None:
+    assert not value_in_quote(40, "ratio", "40 percent of units")
+
+
+def test_a_ratio_value_above_one_is_found_when_written_as_a_larger_percent() -> None:
+    assert value_in_quote(1.5, "ratio", "below 150 percent of the highest")
+
+
+def test_a_ratio_value_written_as_a_plain_number_is_found() -> None:
+    assert value_in_quote(0.4, "ratio", "a share of 0.4 of the units")
+
+
+def test_an_integer_too_large_for_a_float_is_not_found_instead_of_raising() -> None:
+    assert not value_in_quote(10**400, "units", "at least 600 units")
+
+
+def test_a_quote_of_fewer_than_four_words_is_flagged_short_quote() -> None:
+    verdict = verify_proposal(proposal(evidence_quote="30 years"), CLAUSES)
+    assert verdict.accepted
+    assert "short_quote" in verdict.flags
+
+
+def test_a_quote_of_four_words_or_more_is_not_flagged_short_quote() -> None:
+    verdict = verify_proposal(proposal(), CLAUSES)
+    assert "short_quote" not in verdict.flags
+
+
+def test_a_value_equal_to_a_subsection_number_in_the_quote_is_not_found() -> None:
+    assert not value_in_quote(
+        7, "none", "as provided in subsection (7), parking applies"
+    )
+
+
+def test_a_value_equal_to_a_marker_inside_a_section_citation_is_not_found() -> None:
+    assert not value_in_quote(7, "none", "under s. 166.04151(7)(a), the city approves")
+
+
+def test_a_value_equal_to_a_section_number_in_the_quote_is_not_found() -> None:
+    assert not value_in_quote(
+        553.73, "none", "as defined in s. 553.73, the code applies"
+    )
+
+
+def test_a_value_equal_to_the_leading_clause_marker_is_not_found() -> None:
+    assert not value_in_quote(4, "none", "(4) The fee is waived for the development")
+
+
+def test_a_value_of_one_is_not_found_when_the_quote_only_says_no_one() -> None:
+    assert not value_in_quote(
+        1, "spaces", "no one may occupy the unit before inspection"
+    )
+
+
+def test_one_used_as_a_count_is_still_found() -> None:
+    assert value_in_quote(1, "spaces", "one parking space for each unit")
+
+
+def test_a_number_restated_in_parentheses_after_its_words_is_still_found() -> None:
+    assert value_in_quote(48, "du per acre", "is forty-eight (48) units per acre")
+
+
+def test_a_decimal_value_written_in_the_quote_is_still_found() -> None:
+    assert value_in_quote(0.65, "ratio", "a share of 0.65 of the floor area")

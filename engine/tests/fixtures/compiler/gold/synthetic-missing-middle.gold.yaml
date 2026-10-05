@@ -1,0 +1,19 @@
+# Gold labels for a synthetic test bill (not a real Florida bill).
+# Values, fields and units mirror the matching benchmark rules file; quotes are verbatim from the bill.
+id: synthetic-missing-middle
+source_fixture: bills/synthetic-missing-middle.txt
+labeler: Claude subagent (prep agent, s07), 2026-10-04; written alongside the synthetic bill from the benchmark rules files
+notes: 'Synthetic bill restating handbook benchmark 2. Both rules share clause (2)(a). mm_max_units = 6 is the upper end of ''2–6''; mm_max_stories = 3 comes from ''three stories'' (spelled out, no numeral). Distractors carrying no rule: (1) short title, (2)(b) legislative finding, Section 2 effective date.'
+rules:
+- clause: Section 1, 163.9902(2)(a)
+  kind: parameter
+  field: mm_max_units
+  value: 6
+  unit: units per lot
+  evidence_quote: Model the effect of allowing 2–6 dwelling units on parcels currently restricted to single-family use, with building heights up to three stories.
+- clause: Section 1, 163.9902(2)(a)
+  kind: parameter
+  field: mm_max_stories
+  value: 3
+  unit: stories
+  evidence_quote: Model the effect of allowing 2–6 dwelling units on parcels currently restricted to single-family use, with building heights up to three stories.

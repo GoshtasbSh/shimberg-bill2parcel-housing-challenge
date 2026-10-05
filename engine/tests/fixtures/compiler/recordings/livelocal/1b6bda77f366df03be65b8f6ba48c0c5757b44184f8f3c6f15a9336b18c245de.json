@@ -1,0 +1,24 @@
+{
+  "request_sha256": "1b6bda77f366df03be65b8f6ba48c0c5757b44184f8f3c6f15a9336b18c245de",
+  "prompt_version": "extract-v1",
+  "clause_id": "125.01055(7)(o)6.",
+  "clause_sha256": "774593a3945fb9a49303698a22142fb3cd1ccf2380ae34e3c9a15ef7ec5f32e8",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "exemption",
+        "field": "exempt_critical_state_concern",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "Any area of critical state concern",
+        "confidence": 0.95,
+        "note": null
+      }
+    ]
+  }
+}

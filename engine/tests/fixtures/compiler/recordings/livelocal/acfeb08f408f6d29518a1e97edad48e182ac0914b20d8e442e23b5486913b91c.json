@@ -1,0 +1,42 @@
+{
+  "request_sha256": "acfeb08f408f6d29518a1e97edad48e182ac0914b20d8e442e23b5486913b91c",
+  "prompt_version": "extract-v1",
+  "clause_id": "166.04151(7)(g)",
+  "clause_sha256": "e58b4bfeca50a9412bd9abf2047a76aa9e41062beebaf4ddfce550d9ab8fb3f6",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "commercial_industrial_land_share_max",
+        "value": 20,
+        "unit": "percent",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "less than 20 percent of the land area within its jurisdiction for commercial or industrial use",
+        "confidence": 0.85,
+        "note": "Municipal land-area test that triggers the mixed-use requirement."
+      },
+      {
+        "kind": "parameter",
+        "field": "mixed_use_required",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [],
+          "zoning_classes": [
+            "commercial",
+            "industrial"
+          ]
+        },
+        "lookup_table": null,
+        "evidence_quote": "only if the proposed multifamily development is mixed-use residential",
+        "confidence": 0.85,
+        "note": "Applies only where the municipality designates less than 20 percent of land for commercial or industrial use."
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "request_sha256": "e8fbd0a5f9ae84ba953b7816a782ea05dcf8859b029b17c60b74d9ab9fd02458",
+  "prompt_version": "extract-v1",
+  "clause_id": "125.01055(7)(p)",
+  "clause_sha256": "ecd7b0caff72d6a5275e3c50273633a377d6530f049b0ad9691d0e29601806e2",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "date",
+        "field": "sunset_date",
+        "value": "2033-10-01",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "This subsection expires October 1, 2033.",
+        "confidence": 0.95,
+        "note": null
+      }
+    ]
+  }
+}

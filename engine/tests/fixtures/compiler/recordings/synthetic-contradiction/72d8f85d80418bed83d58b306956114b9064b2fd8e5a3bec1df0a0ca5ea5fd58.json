@@ -1,0 +1,24 @@
+{
+  "request_sha256": "72d8f85d80418bed83d58b306956114b9064b2fd8e5a3bec1df0a0ca5ea5fd58",
+  "prompt_version": "extract-v1",
+  "clause_id": "Section 1, 163.9906(4)",
+  "clause_sha256": "3a20231fbe55a72f0bf41c192f7c3abd8f8735596006329d1faf1743ad47bf29",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "adu_min_size_sqft",
+        "value": 750,
+        "unit": "sqft",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "the minimum floor area of an accessory dwelling unit allowed under this section is 750 square feet",
+        "confidence": 0.9,
+        "note": "Stated as applying notwithstanding subsection (2)."
+      }
+    ]
+  }
+}

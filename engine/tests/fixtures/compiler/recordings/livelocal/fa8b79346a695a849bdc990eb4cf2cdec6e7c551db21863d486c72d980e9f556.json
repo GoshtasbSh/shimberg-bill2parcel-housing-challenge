@@ -1,0 +1,24 @@
+{
+  "request_sha256": "fa8b79346a695a849bdc990eb4cf2cdec6e7c551db21863d486c72d980e9f556",
+  "prompt_version": "extract-v1",
+  "clause_id": "125.01055(7)(j)2.",
+  "clause_sha256": "f67b18245c913ba6717979df2169f678766f160a9beaa0739859bf8d1a2e2d8e",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "bonus_administrative_approval",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "the bonus must be administratively approved by the county",
+        "confidence": 0.8,
+        "note": "Applies to density, height, or floor area ratio bonuses under local ordinance."
+      }
+    ]
+  }
+}

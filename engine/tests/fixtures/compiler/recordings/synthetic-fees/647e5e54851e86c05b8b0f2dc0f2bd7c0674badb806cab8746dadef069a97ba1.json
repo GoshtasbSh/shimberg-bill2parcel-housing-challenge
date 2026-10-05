@@ -1,0 +1,24 @@
+{
+  "request_sha256": "647e5e54851e86c05b8b0f2dc0f2bd7c0674badb806cab8746dadef069a97ba1",
+  "prompt_version": "extract-v1",
+  "clause_id": "Section 1, 163.9905(3)",
+  "clause_sha256": "3f36e0aeeae7c031384dd48967a39792be83299dac26403da7fcdaebfa23ef51",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "fee_per_unit_usd",
+        "value": 50000,
+        "unit": "USD per unit",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "$50,000 per unit",
+        "confidence": 0.85,
+        "note": "Stated as an assumed baseline for comparability, not a mandated fee."
+      }
+    ]
+  }
+}

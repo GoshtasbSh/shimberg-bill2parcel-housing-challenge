@@ -1,0 +1,116 @@
+# This is the lookup table for the Live Local principle rule: the highest residential density currently allowed anywhere in a jurisdiction.
+# Session 07 made it for Alachua County and its nine municipalities, citing only pages that were opened on 2026-10-04.
+# A value appears only on a verified row; every value is a base maximum without bonuses, special use permits or special exceptions, because the statute excludes those.
+id: livelocal-max-density
+title: "Live Local highest currently allowed density by jurisdiction (Alachua County pilot)"
+version: "0.1.0"
+applies_to_rule: "principle rule for highest allowed density under 125.01055(7) and 166.04151(7)"
+# statute_wording is lookup metadata, not an evidence_quote; its curly quotes and apostrophes were folded to straight ASCII ones.
+statute_wording:
+  municipality: "A municipality may not restrict the density of a proposed development authorized under this subsection below the highest currently allowed, or allowed on July 1, 2023, density on any land in the municipality where residential development is allowed under the municipality's land development regulations."
+  county: "A county may not restrict the density of a proposed development authorized under this subsection below the highest currently allowed, or allowed on July 1, 2023, density on any unincorporated land in the county where residential development is allowed under the county's land development regulations."
+  exclusion: "For purposes of this paragraph, the term \"highest currently allowed density\" does not include the density of any building that met the requirements of this subsection or the density of any building that has received any bonus, variance, or other special exception for density provided in the municipality's land development regulations as an incentive for development."
+  sources:
+    - "https://www.flsenate.gov/Laws/Statutes/2026/166.04151 (paragraph (7)(b)), fetched 2026-10-04"
+    - "https://www.flsenate.gov/Laws/Statutes/2026/125.01055 (paragraph (7)(b)), fetched 2026-10-04"
+unit: du per acre
+coverage: "10 of 478 Florida jurisdictions coded (411 active incorporated places in the Census 2025 Gazetteer plus 67 counties for unincorporated land)"
+coverage_sources:
+  - "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2025_Gazetteer/2025_gaz_place_12.txt (411 places with FUNCSTAT A), fetched 2026-10-04"
+  - "https://www2.census.gov/geo/docs/reference/codes2020/cou/st12_fl_cou2020.txt (67 counties), fetched 2026-10-04"
+  - "https://www2.census.gov/geo/docs/reference/codes2020/place/st12_fl_place2020.txt (place FIPS and county membership for Alachua County), fetched 2026-10-04"
+rows:
+  - jurisdiction: "12001"
+    name: "Alachua County (unincorporated)"
+    max_density_du_per_acre: 24
+    district: "High Density Residential (future land use category)"
+    quote: "Policy 1.3.10 High Density Residential shall provide for a gross density of 14 to 24 dwelling units per acre."
+    source_url: "https://growth-management.alachuacounty.us/compplan/futurelanduse"
+    fetched: "2026-10-04"
+    verified: true
+    note: "Policy 1.7.5.2 on the same page sets a 48 units per acre maximum inside a Transit Oriented Development Village Center, and Policy 1.3.10.4 says densities above 24 may be considered in activity centers, TND, TOD and affordable housing bonus cases. The reviewer must decide whether the TOD Village Center value of 48 is a base allowance or a special exception."
+  - jurisdiction: "1200375"
+    name: "City of Alachua"
+    max_density_du_per_acre: 20
+    district: "Central Business District future land use category, mixed-use development"
+    quote: "Density. Residential uses are limited to a density of 15 dwelling units per acre in the Community Commercial and Commercial future land use categories and 20 dwelling units per acre in the Central Business District land use category."
+    source_url: "https://www.cityofalachua.com/DocumentCenter/View/1173/04A-Future-Land-Use-Element"
+    fetched: "2026-10-04"
+    verified: true
+    note: "Policy 1.3.e.2.a. The highest residential category is High Density Residential at 8 to 15 dwelling units per acre (Policy 1.2.d). Plan pages are marked Effective December 9, 2024; the July 1, 2023 value was not checked."
+  - jurisdiction: "1201775"
+    name: "City of Archer"
+    max_density_du_per_acre: 12
+    district: "C-1 and C-2 zoning districts, multi-family as principal use"
+    # This quote is a flattened Municode table row (cells joined with "|"), not verbatim prose.
+    quote: "Maximum Density of Multi-Family Units (Dwelling Units/Acre) ... As principal uses: | | | | | 12 | 12 | |"
+    quote_form: flattened_table_row
+    source_url: "https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIIIZO_S19DI_S19.01TAREDI"
+    fetched: "2026-10-04"
+    verified: true
+    note: "Table 19.01 columns are A, R-1, R-2, R-3, C-1, C-2, ILW, I; the 12 values fall under C-1 and C-2. Read through the Municode API (api.municode.com CodesContent, product 12718). The Future Land Use Element in the same code (Objective I.1) also lists C-2 at 4 to 12 dwelling units per acre."
+  - jurisdiction: "1225175"
+    name: "City of Gainesville"
+    max_density_du_per_acre: 150
+    district: "Urban Core (UC) future land use category"
+    quote: "Residential densities up to 150 units per acre shall be permitted with provisions to add up to 25 additional units per acre by Special Use Permit as specified in the land development regulations."
+    source_url: "https://www.gainesvillefl.gov/files/assets/public/v/1/sustainable-development/planning-department/documents/currently-adopted-comp-plan/goals-objectives-and-policies-future-land-use.pdf"
+    fetched: "2026-10-04"
+    verified: true
+    note: "The extra 25 units per acre is by Special Use Permit, so it is left out under the statute's exclusion. The PDF revision list ends at 04/07/16. The city's new plan (ImagineGNV) had an April 2026 draft; whether it was adopted and changed this value was not verified. Under the statute the July 1, 2023 value counts if it is less restrictive."
+  - jurisdiction: "1229275"
+    name: "City of Hawthorne"
+    max_density_du_per_acre: 20
+    district: "RMF-2 residential, multiple-family zoning district"
+    quote: "RMF-2: 2,178 square feet. (Density: 20 dwelling units per acre)"
+    source_url: "https://library.municode.com/fl/hawthorne/codes/code_of_ordinances?nodeId=PTIIILADERE_ARTFOURZORE_S4.9RMREMUMI"
+    fetched: "2026-10-04"
+    verified: true
+    note: "Read through the Municode API (product 13633). C-CBD allows multiple-family dwellings but no density number appears in the zoning text. The Hawthorne comprehensive plan was not found online, so a higher future land use limit cannot be ruled out."
+  - jurisdiction: "1230525"
+    name: "City of High Springs"
+    max_density_du_per_acre: 12
+    district: "C-1, C-2 and C-3 zoning districts, multi-family units"
+    # This quote is a flattened Municode table row (cells joined with "|"), not verbatim prose.
+    quote: "Maximum density of multi-family units (d.u.a.) as principal uses as accessory uses | | | | | 12 * | 12 * | 12 * |"
+    quote_form: flattened_table_row
+    source_url: "https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.02.00ZODIPEDIST_S7.02.01DEARHEBUST"
+    fetched: "2026-10-04"
+    verified: true
+    note: "Table 7.02.01 columns are R-1, R-1A, R-2, R-3, C-1, C-2, C-3, IND. Read through the Municode API (product 13258). The comprehensive plan (amended June 25, 2015, hosted at https://ncfrpc.org/MapsAndPlans/CitiesAndTowns/HighSprings/CP_HS15a_White.pdf) states for C2: Gross residential density shall not exceed twelve (12.0) dwelling units per acre. TND bonus of 2 units per acre is excluded as a bonus."
+  - jurisdiction: "1237300"
+    name: "Town of LaCrosse"
+    max_density_du_per_acre: 2
+    district: "Residential low density future land use category"
+    quote: "Residential low density shall be limited to a density of less than or equal to 2.0 dwelling units per acre."
+    source_url: "https://ncfrpc.org/MapsAndPlans/CitiesAndTowns/LaCrosse/CP_LACROS_23_Canary.pdf"
+    fetched: "2026-10-04"
+    verified: true
+    note: "Comprehensive plan amended through August 9, 2022 (Ordinance 22-01-B), hosted by the North Central Florida Regional Planning Council, not the town. Commercial category allows only residential units that existed at plan adoption."
+  - jurisdiction: "1245225"
+    name: "Town of Micanopy"
+    max_density_du_per_acre: 12
+    district: "Residential future land use category, apartment complexes with on-site sewage treatment"
+    quote: "4 - 12 dwelling units per acre, shall be permitted for apartment complexes with on-site sewage treatment plants"
+    source_url: "https://ncfrpc.org/MapsAndPlans/CitiesAndTowns/Micanopy/CP_Micanopy_22_Green.pdf"
+    fetched: "2026-10-04"
+    verified: true
+    note: "Policy 1.2.1 lists Residential as Less than 1 to 12 dwelling units per acre. Plan amended through February 8, 2022 (Ordinance 2021-04), hosted by the North Central Florida Regional Planning Council, not the town. The Micanopy Municode library returned no search hits."
+  - jurisdiction: "1248200"
+    name: "City of Newberry"
+    max_density_du_per_acre: 20
+    district: "Residential High Density future land use category (RMF-2 zoning); Mixed Use multiple family"
+    quote: "Residential high density shall be limited to a density of less than or equal to 20.0 dwelling units per acre."
+    source_url: "https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXACOPL_ARTIFULAUSEL"
+    fetched: "2026-10-04"
+    verified: true
+    note: "Read through the Municode API (product 13872). The same element's table gives Mixed Use multiple family at 20 du/ac, and LDR section 4.19 allows integrated multiple-family up to 20 dwelling units per acre."
+  - jurisdiction: "1274925"
+    name: "City of Waldo"
+    max_density_du_per_acre: 4
+    district: "Medium-density residential and Center City future land use categories"
+    quote: "The minimum density is 2.01 dwelling units per acre and the maximum density is 4.0 dwelling units per acre."
+    source_url: "https://waldo.municipalcodeonline.com/book?type=ordinances#name=PART_IV_-_COMPREHENSIVE_PLAN"
+    fetched: "2026-10-04"
+    verified: true
+    note: "Future Land Use Element Policy I.1.3, read in a browser because the page loads by script. Center City is also limited to a density of less than or equal to 4 dwelling units per acre."

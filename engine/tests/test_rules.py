@@ -314,3 +314,37 @@ def test_unquoted_yaml_date_value_is_refused_with_a_quote_hint(
     )
     with pytest.raises(ValidationError, match="quoted"):
         load_rules(write_text(tmp_path, text))
+
+
+def test_an_approved_principle_rule_with_null_value_and_a_lookup_table_is_runnable(
+    tmp_path: Path,
+) -> None:
+    data = fixture_data()
+    data["rules"][0].update(
+        {
+            "kind": "principle",
+            "field": "max_density_du_per_acre",
+            "value": None,
+            "unit": "du per acre",
+            "lookup_table": "livelocal-max-density",
+        }
+    )
+    rf = load_rules(write_yaml(tmp_path, data))
+    assert is_runnable(rf)
+
+
+def test_an_approved_parameter_rule_with_null_value_still_blocks_runnable(
+    tmp_path: Path,
+) -> None:
+    data = fixture_data()
+    data["rules"][0].update(
+        {
+            "kind": "parameter",
+            "field": "max_density_du_per_acre",
+            "value": None,
+            "unit": "du per acre",
+            "lookup_table": "livelocal-max-density",
+        }
+    )
+    rf = load_rules(write_yaml(tmp_path, data))
+    assert any("no value" in p for p in runnable_problems(rf))

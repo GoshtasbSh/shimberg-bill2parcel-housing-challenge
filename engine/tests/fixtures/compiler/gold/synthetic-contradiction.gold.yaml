@@ -1,0 +1,19 @@
+# Gold labels for a synthetic test bill (not a real Florida bill).
+# Values, fields and units mirror the matching benchmark rules file; quotes are verbatim from the bill.
+id: synthetic-contradiction
+source_fixture: bills/synthetic-contradiction.txt
+labeler: Claude subagent (prep agent, s07), 2026-10-04; written alongside the synthetic bill from the benchmark rules files
+notes: 'Planted contradiction for checker step 2: clause (2) sets adu_min_size_sqft to 600 and the later clause (4) states 750 for the same field. 750 is an invented test value, not from any source. Both are expected proposals; neither may be auto-approved. Distractors carrying no rule: (1) short title, (3) review timing sentence, Section 2 effective date.'
+rules:
+- clause: Section 1, 163.9906(2)
+  kind: parameter
+  field: adu_min_size_sqft
+  value: 600
+  unit: sqft
+  evidence_quote: An accessory dwelling unit allowed under this section shall have a minimum floor area of at least 600 square feet.
+- clause: Section 1, 163.9906(4)
+  kind: parameter
+  field: adu_min_size_sqft
+  value: 750
+  unit: sqft
+  evidence_quote: Notwithstanding subsection (2), the minimum floor area of an accessory dwelling unit allowed under this section is 750 square feet.

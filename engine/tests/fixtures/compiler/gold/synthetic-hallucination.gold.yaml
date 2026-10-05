@@ -1,0 +1,7 @@
+# Gold labels for a synthetic test bill (not a real Florida bill).
+# The bill carries no rule, so the gold list is empty; any proposal from it is a false positive.
+id: synthetic-hallucination
+source_fixture: bills/synthetic-hallucination.txt
+labeler: Claude subagent (Task 0 builder, s07), 2026-10-04; written alongside the synthetic bill, before any model output
+notes: 'Hallucination test bill. The bill carries no rule and no number other than section and line numbers: (1) short title, (2) legislative finding, (3) an encouragement with no requirement, Section 2 effective date on becoming a law. Its hand-planted recording (Task 3.4) quotes a sentence that is not in the bill, so the verifier must reject it with quote_not_found.'
+rules: []

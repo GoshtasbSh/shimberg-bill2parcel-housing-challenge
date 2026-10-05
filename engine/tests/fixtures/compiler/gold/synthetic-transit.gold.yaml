@@ -1,0 +1,25 @@
+# Gold labels for a synthetic test bill (not a real Florida bill).
+# Values, fields and units mirror the matching benchmark rules file; quotes are verbatim from the bill.
+id: synthetic-transit
+source_fixture: bills/synthetic-transit.txt
+labeler: Claude subagent (prep agent, s07), 2026-10-04; written alongside the synthetic bill from the benchmark rules files
+notes: 'Synthetic bill restating handbook benchmark 3. The handbook leaves distance and limits to the team; the bill adds the team-defined numbers from rules/transit-benchmark.yaml (800 m, 6 units, 3 stories) to clause (3), right after the handbook quote. All three rules share clause (3). Distractors carrying no rule: (1) short title, (2) definition, Section 2 effective date.'
+rules:
+- clause: Section 1, 163.9903(3)
+  kind: parameter
+  field: transit_distance_m
+  value: 800
+  unit: m
+  evidence_quote: Teams should define major transit stops and justify their transit proximity threshold. For purposes of this section, a parcel zoned for residential use that lies within 800 meters of a major transit stop may be developed with up to 6 dwelling units per lot and building heights up to 3 stories.
+- clause: Section 1, 163.9903(3)
+  kind: parameter
+  field: transit_max_units
+  value: 6
+  unit: units per lot
+  evidence_quote: Teams should define major transit stops and justify their transit proximity threshold. For purposes of this section, a parcel zoned for residential use that lies within 800 meters of a major transit stop may be developed with up to 6 dwelling units per lot and building heights up to 3 stories.
+- clause: Section 1, 163.9903(3)
+  kind: parameter
+  field: transit_max_stories
+  value: 3
+  unit: stories
+  evidence_quote: Teams should define major transit stops and justify their transit proximity threshold. For purposes of this section, a parcel zoned for residential use that lies within 800 meters of a major transit stop may be developed with up to 6 dwelling units per lot and building heights up to 3 stories.

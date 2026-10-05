@@ -1,14 +1,19 @@
-"""This module is the b2p command line: validate, schemas export and the data commands.
+"""This module is the b2p command line: validate, schemas, data, compile, compile-eval.
 
 Validate checks one rules file, assumption set, layer manifest or run manifest.
 Session 01 made it; Session 02 added data status, validate, add, remove, fetch and
 build-store, and made a fetch that succeeded rebuild the store. Session 03 added
-data proxy-accuracy.
+data proxy-accuracy. Session 07 added compile (a bill to a draft rules file) and
+compile-eval (a draft scored against gold labels).
 """
 
 import argparse
+import contextlib
 import json
+import os
+import re
 import sys
+import urllib.parse
 from pathlib import Path
 from typing import Any, Literal
 
@@ -16,6 +21,33 @@ import duckdb
 from pydantic import BaseModel, ValidationError
 
 from b2p.assumptions import AssumptionSet, assumptions_hash, missing_core_keys
+from b2p.compiler.assemble import (
+    CompileLog,
+    JobError,
+    compile_bill,
+    dump_requests,
+    text_hash,
+    write_atomic,
+)
+from b2p.compiler.ingest import MAX_BYTES, IngestError
+from b2p.compiler.provider import (
+    Ask,
+    ProviderError,
+    fake_provider,
+    load_config,
+    openai_provider,
+    recording_provider,
+)
+from b2p.compiler.verify import (
+    SLUG,
+    GoldError,
+    GoldSet,
+    evaluate,
+    format_eval_table,
+    gold_clause_texts,
+    gold_sources,
+    load_gold,
+)
 from b2p.download import ManualStepsNeeded
 from b2p.manifests import LayerManifest, RunManifest
 from b2p.parcel_accuracy import proxy_accuracy
@@ -130,6 +162,332 @@ def _validate(path: Path) -> int:
             print(line, file=sys.stderr)
         return 1
     print("\n".join(lines))
+    return 0
+
+
+# Codes for inputs a person can still give as pasted text.
+PASTE_CODES = frozenset({"unreadable", "ocr_unavailable", "empty"})
+
+
+def _fail(code: str, message: str, subsection: str | None = None) -> int:
+    if code == "empty" and subsection is not None:
+        code, message = "bad_args", f"subsection {subsection} matched no clause"
+    print(f"ERROR {code}: {message}", file=sys.stderr)
+    if code in PASTE_CODES:
+        print("Paste text instead.", file=sys.stderr)
+    return 1
+
+
+def _summary(log: CompileLog) -> list[str]:
+    lines = []
+    for step in log.steps:
+        lines.append(f"{step.step}: {step.count} ({step.detail}, {step.seconds:.2f} s)")
+        lines += [f"  warning {w}" for w in step.warnings]
+    shown = {w for step in log.steps for w in step.warnings}
+    lines += [f"warning {w}" for w in log.warnings if w not in shown]
+    lines += [
+        f"rejected {r['clause']} {r['field']}: {r['codes']} (in draft: {r['in_draft']})"
+        for r in log.rejected
+    ]
+    lines.append(f"model: {log.model}; prompt: {log.prompt_version}")
+    lines.append(f"elapsed: {log.elapsed_s:.2f} s; status: {log.status}")
+    return lines
+
+
+def _ask(args: argparse.Namespace) -> tuple[Ask, str]:
+    """Build the ask function and the model name the log records."""
+    if args.provider == "fake":
+        return fake_provider(args.recordings), "fake provider replaying recordings"
+    config = load_config(env_file=Path(".env"))
+    key = config.api_key.get_secret_value()
+    if key in config.model or key in config.base_url:
+        raise ProviderError("B2P_LLM_MODEL or B2P_LLM_BASE_URL holds the API key")
+    ask = openai_provider(config)
+    if args.record is not None:
+        host = urllib.parse.urlsplit(config.base_url).hostname
+        ask = recording_provider(
+            ask, args.record, produced_by=f"{config.model} via {host}"
+        )
+    return ask, config.model
+
+
+def _is_file(path: Path) -> bool:
+    """Path.is_file, but a name the system refuses (too long) is simply not a file."""
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
+def _target_problem(
+    targets: list[Path], args: argparse.Namespace
+) -> tuple[str, str] | None:
+    """Refuse mismatched provider flags and outputs that would overwrite other work;
+    an existing file is replaced only with --force."""
+    if args.record is not None and args.provider != "openai":
+        return "bad_args", "--record needs --provider openai"
+    if args.recordings is not None and args.provider != "fake":
+        return "bad_args", "--recordings needs --provider fake"
+    if args.recordings is None and args.provider == "fake" and not args.dump_requests:
+        return "bad_args", "--recordings DIR is needed with --provider fake"
+    inputs = {Path(str(i)).resolve() for i in args.inputs if _is_file(Path(str(i)))}
+    try:
+        return _clash(targets, args, inputs)
+    except OSError:
+        return "unwritable", "an output name the system refuses (too long?)"
+
+
+def _clash(
+    targets: list[Path], args: argparse.Namespace, inputs: set[Path]
+) -> tuple[str, str] | None:
+    seen: set[Path] = set()
+    for target in targets:
+        if not target.parent.is_dir():
+            return "unwritable", f"folder for {target.name} does not exist"
+        if target.is_dir() and target != args.dump_requests:
+            return "unwritable", f"{target.name} is a folder"
+        if target.resolve() in inputs | seen:
+            return "unwritable", f"{target.name} is an input or another output"
+        if target.is_file() and not args.force:
+            return "unwritable", f"{target.name} already exists (use --force)"
+        seen.add(target.resolve())
+    return None
+
+
+def _ask_or_log(args: argparse.Namespace) -> tuple[Ask, str]:
+    """Build the ask; a config error still leaves a failed log at --log."""
+    try:
+        return _ask(args)
+    except ProviderError as exc:
+        if args.log is not None:
+            log = CompileLog(provider=args.provider, model="unknown")
+            log.error = f"provider_error: {exc}"
+            with contextlib.suppress(OSError):
+                write_atomic(args.log, log.model_dump_json(indent=2) + "\n")
+        raise
+
+
+def _cache_note(log: CompileLog, args: argparse.Namespace) -> list[str]:
+    """Name the default statute cache folder when the compile looked statutes up."""
+    folder = Path(os.environ.get("B2P_DATA_DIR", "data")) / "statutes"
+    looked = [s for s in log.steps if s.step == "resolve_statute"]
+    fetched = any(
+        s.count or [w for w in s.warnings if "new_section" not in w] for s in looked
+    )
+    return [f"statute cache: {folder}"] if fetched and not args.statute_cache else []
+
+
+def _compile(args: argparse.Namespace, subsection: str | None) -> int:
+    if subsection == "":
+        return _fail("bad_args", "subsection is empty")
+    stem = Path(urllib.parse.urlsplit(str(args.inputs[0])).path).stem.lower()
+    rules_id = args.id or re.sub(r"[^a-z0-9]+", "-", stem).strip("-") or "draft"
+    if not SLUG.fullmatch(rules_id):
+        return _fail("bad_id", f"{rules_id!r} is not a lowercase slug")
+    out = args.out or Path(f"{rules_id}-draft.yaml")
+    targets = [args.dump_requests] if args.dump_requests else [out, args.log]
+    if problem := _target_problem([t for t in targets if t is not None], args):
+        return _fail(*problem)
+    if args.dump_requests:
+        if args.dump_requests.exists():
+            return _fail("unwritable", f"{args.dump_requests.name} already exists")
+        count = dump_requests(
+            args.inputs,
+            args.dump_requests,
+            subsection=subsection,
+            statute_cache=args.statute_cache,
+        )
+        print(f"wrote {count} request files to {args.dump_requests}")
+        return 0
+    ask, model = _ask_or_log(args)
+    log = compile_bill(
+        args.inputs,
+        ask,
+        provider=args.provider,
+        model=model,
+        rules_id=rules_id,
+        title=args.title or f"Draft compiled from {stem}",
+        out=out,
+        log=args.log,
+        subsection=subsection,
+        statute_cache=args.statute_cache,
+    )
+    print("\n".join(_summary(log) + _cache_note(log, args)))
+    if log.status == "failed":
+        code, _, message = (log.error or "internal: unknown").partition(": ")
+        return _fail(code, message, subsection)
+    print(f"draft: {out}")
+    return 0
+
+
+# argparse names its subparser type privately; the alias keeps it in one place.
+type SubParsers = argparse._SubParsersAction[argparse.ArgumentParser]
+
+
+def _compile_parser(sub: SubParsers) -> None:
+    compile_ = sub.add_parser("compile", help="compile a bill into a draft rules file")
+    compile_.add_argument("inputs", nargs="+")
+    compile_.add_argument(
+        "--provider",
+        choices=("fake", "openai"),
+        required=True,
+        help="openai reads B2P_LLM_* from the environment or from .env in the "
+        "current folder",
+    )
+    for flag in ("--recordings", "--record", "--out", "--log", "--statute-cache"):
+        compile_.add_argument(flag, type=Path)
+    compile_.add_argument("--dump-requests", type=Path)
+    compile_.add_argument(
+        "--force", action="store_true", help="replace an existing --out or --log file"
+    )
+    compile_.add_argument(
+        "--subsection", help="statute subsection number, e.g. 7 (parentheses allowed)"
+    )
+    for flag in ("--id", "--title"):
+        compile_.add_argument(flag)
+
+
+def _run_compile(args: argparse.Namespace) -> int:
+    """Run compile; an error prints one line and a type only, never a traceback."""
+    subsection = args.subsection
+    if subsection is not None:  # "(7)" and "7" name the same subsection
+        subsection = subsection.strip().strip("()")
+    try:
+        return _compile(args, subsection)
+    except IngestError as exc:
+        return _fail(exc.code, exc.message, subsection)
+    except JobError as exc:
+        code, _, message = str(exc).partition(": ")
+        return _fail(code, message)
+    except ProviderError as exc:
+        return _fail("provider_error", str(exc))
+    except Exception as exc:  # noqa: BLE001 - only the type, never a message
+        print(f"ERROR internal: {type(exc).__name__}", file=sys.stderr)
+        return 1
+
+
+# The gold fixtures folder of this checkout, so compile-eval works from any folder.
+FIXTURES_DIR = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "compiler"
+
+
+def _eval_parser(sub: SubParsers) -> None:
+    eval_ = sub.add_parser("compile-eval", help="score a draft against gold labels")
+    eval_.add_argument("gold", type=Path)
+    eval_.add_argument("draft", type=Path)
+    eval_.add_argument("--log", type=Path, help="compile log; adds its rejections")
+    eval_.add_argument("--fixtures", type=Path, default=FIXTURES_DIR)
+
+
+class EvalInputError(Exception):
+    """An eval input that cannot be used; args are the _fail code and message."""
+
+
+class TooLargeError(Exception):
+    """A file over MAX_BYTES; its message is safe to print (no path)."""
+
+
+def _check_size(path: Path) -> None:
+    """Refuse a file over MAX_BYTES before it is read."""
+    size = path.stat().st_size
+    if size > MAX_BYTES:
+        raise TooLargeError(f"{size} bytes is over the {MAX_BYTES} byte limit")
+
+
+def _why(exc: Exception) -> str:
+    """The size message for a TooLargeError, else only the type name."""
+    return str(exc) if isinstance(exc, TooLargeError) else type(exc).__name__
+
+
+def _read_log(path: Path) -> CompileLog:
+    """Read a compile log; a file over MAX_BYTES is refused before it is read."""
+    _check_size(path)
+    return CompileLog.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def _no_rules(log: CompileLog | None) -> bool:
+    """A job that failed with no_rules wrote no draft; it proposed nothing."""
+    return bool(
+        log and log.status == "failed" and (log.error or "").startswith("no_rules:")
+    )
+
+
+def _foreign(clauses: list[str], texts: dict[str, str]) -> str | None:
+    """The first clause id that is not in the gold's source fixtures, if any."""
+    return next((c for c in clauses if c not in texts), None)
+
+
+def _load_eval_inputs(
+    args: argparse.Namespace,
+) -> tuple[GoldSet, dict[str, str], CompileLog | None, RulesFile | None]:
+    """Read gold, log and draft; the draft is None for a no_rules job."""
+    for path in (args.gold, args.log):
+        if path is not None and not _is_file(path):
+            raise EvalInputError("not_found", f"{path.name} not found")
+    try:
+        _check_size(args.gold)
+        gold = load_gold(args.gold)
+        texts = gold_clause_texts(gold, args.fixtures)
+    except (GoldError, IngestError) as exc:
+        raise EvalInputError("gold", str(exc)) from exc
+    except (OSError, TooLargeError) as exc:
+        raise EvalInputError("gold", _why(exc)) from exc
+    try:
+        log = None if args.log is None else _read_log(args.log)
+    except (OSError, TooLargeError, UnicodeDecodeError, ValidationError) as exc:
+        msg = f"{args.log.name} is not a compile log ({_why(exc)})"
+        raise EvalInputError("log", msg) from exc
+    if not _is_file(args.draft):
+        if not _no_rules(log):
+            raise EvalInputError("not_found", f"{args.draft.name} not found")
+        return gold, texts, log, None
+    try:
+        _check_size(args.draft)
+        draft = RulesFile.model_validate(read_yaml(args.draft))
+    except (YamlError, ValidationError, OSError, TooLargeError) as exc:
+        raise EvalInputError("draft", f"{args.draft.name}: {_why(exc)}") from exc
+    return gold, texts, log, draft
+
+
+def _check_sources(
+    args: argparse.Namespace,
+    gold: GoldSet,
+    texts: dict[str, str],
+    log: CompileLog | None,
+    draft: RulesFile | None,
+) -> None:
+    """Refuse a draft or log compiled from inputs other than the gold's sources,
+    and a failed log given with a draft (so no rejection is counted twice).
+    With no draft, the log's input hashes must all be hashes of gold sources."""
+    source = gold.source_fixture
+    if draft and log and log.status == "failed":  # a failed job wrote no draft
+        raise EvalInputError("log", f"{args.log.name} is the log of a failed job")
+    if draft and log and text_hash(log.input_sha256) != draft.source.text_hash:
+        raise EvalInputError("log", f"{args.log.name} is the log of another job")
+    if draft and (bad := _foreign([r.citation.clause for r in draft.rules], texts)):
+        raise EvalInputError("draft", f"not compiled from {source} (clause {bad})")
+    if log and (bad := _foreign([e.get("clause", "") for e in log.rejected], texts)):
+        raise EvalInputError("log", f"not compiled from {source} (clause {bad})")
+    if log and draft is None:
+        hashes = {s.sha256 for s in gold_sources(gold, args.fixtures)}
+        if not log.input_sha256 or not set(log.input_sha256) <= hashes:
+            raise EvalInputError("log", f"not compiled from {source}")
+
+
+def _compile_eval(args: argparse.Namespace) -> int:
+    try:
+        gold, texts, log, draft = _load_eval_inputs(args)
+        _check_sources(args, gold, texts, log, draft)
+        result = evaluate(gold, draft, texts, rejected=log.rejected if log else [])
+    except EvalInputError as exc:
+        return _fail(*exc.args)
+    except (GoldError, IngestError) as exc:
+        return _fail("gold", str(exc))
+    except Exception as exc:  # noqa: BLE001 - only the type, never a message
+        print(f"ERROR internal: {type(exc).__name__}", file=sys.stderr)
+        return 1
+    if draft is None:
+        print("no draft: the compile failed with no_rules; scored as no proposals")
+    print(format_eval_table(result))
     return 0
 
 
@@ -297,11 +655,17 @@ def main(argv: list[str] | None = None) -> int:
     accuracy.add_argument(
         "--county", type=int, required=True, help="DOR number, e.g. 11"
     )
+    _compile_parser(sub)
+    _eval_parser(sub)
     args = parser.parse_args(argv)
     if args.command == "validate":
         return _validate(args.file)
     if args.command == "data":
         return _data(args.action, args)
+    if args.command == "compile":
+        return _run_compile(args)
+    if args.command == "compile-eval":
+        return _compile_eval(args)
     for path in export_schemas(args.dir):
         print(path)
     return 0
