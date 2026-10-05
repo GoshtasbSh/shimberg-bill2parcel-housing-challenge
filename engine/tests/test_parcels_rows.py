@@ -169,3 +169,29 @@ def test_impact_fee_reason_lists_its_parts_in_one_fixed_order(data: Path) -> Non
                     "WHERE parcel_id = 'SYN-11036'")  # fmt: skip
     expected = [f"{name} school: not_found, no amount" for name in sorted(names)]
     assert why == "not summed: " + "; ".join(expected)
+
+
+def test_a_parcel_with_two_assessment_years_shows_the_newest_year(data: Path) -> None:
+    write_sample(data)
+    part = data / "nal-dor" / "co_no=11" / "part.parquet"
+    table = pq.read_table(part)
+    at = table.column("parcel_id").to_pylist().index("SYN-11010")
+    older = table.slice(at, 1)
+    newest_jv = older.column("jv")[0].as_py()
+    for name, value in (("asmnt_yr", 2025), ("jv", 1)):  # lower jv: no tie break win
+        i = older.schema.get_field_index(name)
+        older = older.set_column(i, name, pa.array([value], older.schema.field(i).type))
+    pq.write_table(pa.concat_tables([older, table]), part)
+    build_store(data)
+    sql = "SELECT just_value FROM parcels WHERE parcel_id = 'SYN-11010'"
+    assert rows(data, sql) == [(newest_jv,)]
+
+
+def test_polygon_row_without_a_parcel_id_has_no_place_code_and_says_so(
+    data: Path,
+) -> None:
+    write_sample(data)  # the row without an id sits inside Synthetic City A
+    build_store(data)
+    sql = "SELECT place_geoid, impact_fee_reason FROM parcels WHERE parcel_id IS NULL"
+    why = "no place code, so city or unincorporated is unknown"
+    assert rows(data, sql) == [(None, why)]
