@@ -21,8 +21,10 @@ DOUBT_CAP = 0.5
 UNCONSUMED_FACTOR = 0.9
 _CAPPING = ("value_not_in_quote", "struck_text_possible")
 _SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")  # a lookup table name, read inside rules/
-_NUMBER = re.compile(r"\$?(\d[\d,]*(?:\.\d+)?)")
-_PERCENT = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(?:percent\b|%)", re.IGNORECASE)
+# A comma counts only as a thousands separator, so "1,5" reads as 1 and 5, never 15.
+_DIGITS = r"(\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:\.\d+)?)"
+_NUMBER = re.compile(r"\$?" + _DIGITS)
+_PERCENT = re.compile(_DIGITS + r"\s*(?:percent\b|%)", re.IGNORECASE)
 _WORDS = (  # noqa: SIM905 - one readable line beats twenty-one
     "zero one two three four five six seven eight nine ten eleven twelve thirteen "
     "fourteen fifteen sixteen seventeen eighteen nineteen twenty"
@@ -112,6 +114,8 @@ def _type_reasons(p: Proposal) -> list[str]:
     value, spec = p.value, REGISTRY.get(p.field)
     if value is None:  # only a principle may take its value from a lookup table
         type_ok = p.kind == "principle" and bool(_SLUG.fullmatch(p.lookup_table or ""))
+    elif isinstance(value, float) and not math.isfinite(value):
+        type_ok = False  # NaN or infinity would fail the rules file schema later
     elif isinstance(value, bool | int | float | str):
         type_ok = spec is None or _fits(value, spec.value_type)
     else:

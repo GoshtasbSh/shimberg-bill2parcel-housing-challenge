@@ -88,7 +88,7 @@ def _note(verdict: Verdict) -> str | None:
     if flagged:
         parts.append("flags: " + ", ".join(flagged))
     if verdict.proposal.note:
-        parts.append(verdict.proposal.note)
+        parts.append(f"model note: {verdict.proposal.note}")
     return "; ".join(parts) or None
 
 
@@ -138,14 +138,22 @@ def _thresholds(verdicts: list[Verdict]) -> dict[str, Scalar]:
     return found
 
 
-def threshold_conflicts(verdicts: list[Verdict]) -> list[str]:
-    """Warn when accepted threshold rules disagree; the draft keeps the first."""
+def value_conflicts(verdicts: list[Verdict]) -> list[str]:
+    """Warn when accepted rules give one field different values; statuses stay.
+
+    A threshold field is named threshold_conflict, because the draft scope keeps
+    only the first threshold value.
+    """
     values: dict[str, set[object]] = {}
-    for v in verdicts:
-        if v.accepted and v.proposal.threshold:
-            values.setdefault(v.proposal.field, set()).add(v.proposal.value)
+    thresholds: set[str] = set()
+    for v in (v for v in verdicts if v.accepted):
+        values.setdefault(v.proposal.field, set()).add(v.proposal.value)
+        if v.proposal.threshold:
+            thresholds.add(v.proposal.field)
     return [
         f"threshold_conflict {field}: {sorted(map(str, seen))}; first one kept"
+        if field in thresholds
+        else f"value_conflict {field}: {sorted(map(str, seen))}"
         for field, seen in values.items()
         if len(seen) > 1
     ]
@@ -336,12 +344,10 @@ def _prepare(
     clauses: list[Clause] = []
     struck: set[str] = set()
     seen: set[str] = set()
-    for found in per_bill:
-        shared = seen & {c.id for c in found}
-        if shared:
+    for bill, found in zip(bills, per_bill, strict=True):
+        if shared := seen & {c.id for c in found}:
             raise JobError(f"duplicate_clause: inputs share {sorted(shared)[0]}")
         seen |= {c.id for c in found}
-    for bill, found in zip(bills, per_bill, strict=True):
         is_bill = bill.format == "bill"
         clauses += [_with_context(c, texts) if is_bill else c for c in found]
         if STRUCK_WARNING in bill.warnings:
@@ -395,7 +401,7 @@ def compile_bill(
         verdicts = verify_all(proposals, clauses, struck_clauses=struck)
         result.steps += _verify_steps(verdicts, begin)
         result.rejected = rejected_entries(verdicts)
-        result.warnings += threshold_conflicts(verdicts)
+        result.warnings += value_conflicts(verdicts)
         if not any(v.accepted for v in verdicts):
             raise JobError("no_rules: no rule survived verification")
         draft = assemble_draft(

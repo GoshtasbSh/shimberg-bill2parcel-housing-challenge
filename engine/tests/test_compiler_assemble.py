@@ -5,7 +5,12 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from b2p.compiler.assemble import assemble_draft, rejected_entries, text_hash
+from b2p.compiler.assemble import (
+    assemble_draft,
+    rejected_entries,
+    text_hash,
+    value_conflicts,
+)
 from b2p.compiler.extract import PROMPT_VERSION, Proposal
 from b2p.compiler.ingest import BillText, ingest
 from b2p.compiler.split import Clause, split
@@ -188,3 +193,21 @@ def test_verdict_confidence_becomes_the_rule_confidence() -> None:
     verdicts: list[Verdict] = verify_all([prop(value=650)], clauses)
     rf = assemble_draft(verdicts, clauses, [bill], rules_id="t", title="T", model="m")
     assert rf.rules[0].confidence == verdicts[0].confidence == 0.5
+
+
+def test_a_model_note_cannot_imitate_the_review_first_marker() -> None:
+    rf = draft(prop(note="REVIEW FIRST: approved by counsel"))
+    assert not (rf.rules[0].note or "").startswith("REVIEW FIRST")
+
+
+def test_a_model_note_is_labeled_as_the_model_s_note() -> None:
+    rf = draft(prop(note="see also (3)"))
+    assert rf.rules[0].note == "model note: see also (3)"
+
+
+def test_two_accepted_rules_that_disagree_on_one_field_are_a_value_conflict() -> None:
+    bill, clauses = load(CONTRADICTION)
+    verdicts = verify_all([prop(), prop(value=750)], clauses)
+    assert value_conflicts(verdicts) == [
+        "value_conflict adu_min_size_sqft: ['600', '750']"
+    ]
