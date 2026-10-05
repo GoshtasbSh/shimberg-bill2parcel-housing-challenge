@@ -149,11 +149,13 @@ def load_lookup(path: Path = LOOKUP) -> dict[str, Any]:
 def proxy_class(
     dor_uc: str | None, flu: list[tuple[int, str]], lookup: dict[str, Any]
 ) -> dict[str, Any]:
-    """Return zclass, confidence and basis for one parcel; never an empty class.
+    """Return zclass, confidence and basis for one parcel.
 
     flu holds (objectid, FLU_L2) of every FLU polygon holding the parcel point. A use
     code that decides keeps its class; else the lowest objectid polygon with a class
-    not excluded by the use code wins; else the use code class is the fallback.
+    not excluded by the use code wins; else the use code class is the fallback. With
+    no use code in the lookup and no classed polygon, class and confidence are None
+    (basis none): no information is not a class.
     """
     codes = lookup["flu_l2"]
     unknown = sorted({code for _, code in flu if code not in codes})
@@ -182,7 +184,7 @@ def proxy_class(
             "confidence": conf,
             "basis": "use_code_fallback",
         }
-    return {"zclass": "other", "confidence": 0.0, "basis": "none"}
+    return {"zclass": None, "confidence": None, "basis": "none"}
 
 
 def _county_table(layer: str, co_no: int, lookup: dict[str, Any], local: bool) -> Any:
