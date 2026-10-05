@@ -153,6 +153,10 @@ def _summary(log: CompileLog) -> list[str]:
     for step in log.steps:
         lines.append(f"{step.step}: {step.count} ({step.detail}, {step.seconds:.2f} s)")
         lines += [f"  warning {w}" for w in step.warnings]
+    lines += [
+        f"rejected {r['clause']} {r['field']}: {r['codes']} (in draft: {r['in_draft']})"
+        for r in log.rejected
+    ]
     lines.append(f"model: {log.model}; prompt: {log.prompt_version}")
     lines.append(f"elapsed: {log.elapsed_s:.2f} s; status: {log.status}")
     return lines
@@ -172,6 +176,14 @@ def _ask(args: argparse.Namespace) -> tuple[Ask, str]:
     return ask, config.model
 
 
+def _is_file(path: Path) -> bool:
+    """Path.is_file, but a name the system refuses (too long) is simply not a file."""
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def _target_problem(
     targets: list[Path], args: argparse.Namespace
 ) -> tuple[str, str] | None:
@@ -183,7 +195,7 @@ def _target_problem(
         return "bad_args", "--recordings needs --provider fake"
     if args.recordings is None and args.provider == "fake" and not args.dump_requests:
         return "bad_args", "--recordings DIR is needed with --provider fake"
-    inputs = {Path(str(i)).resolve() for i in args.inputs if Path(str(i)).is_file()}
+    inputs = {Path(str(i)).resolve() for i in args.inputs if _is_file(Path(str(i)))}
     seen: set[Path] = set()
     for target in targets:
         if not target.parent.is_dir():
@@ -239,10 +251,20 @@ def _compile(args: argparse.Namespace) -> int:
     return 0
 
 
-def _compile_parser(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+# argparse names its subparser type privately; the alias keeps it in one place.
+type SubParsers = argparse._SubParsersAction[argparse.ArgumentParser]
+
+
+def _compile_parser(sub: SubParsers) -> None:
     compile_ = sub.add_parser("compile", help="compile a bill into a draft rules file")
     compile_.add_argument("inputs", nargs="+")
-    compile_.add_argument("--provider", choices=("fake", "openai"), required=True)
+    compile_.add_argument(
+        "--provider",
+        choices=("fake", "openai"),
+        required=True,
+        help="openai reads B2P_LLM_* from the environment or from .env in the "
+        "current folder",
+    )
     for flag in ("--recordings", "--record", "--out", "--log", "--statute-cache"):
         compile_.add_argument(flag, type=Path)
     compile_.add_argument("--dump-requests", type=Path)

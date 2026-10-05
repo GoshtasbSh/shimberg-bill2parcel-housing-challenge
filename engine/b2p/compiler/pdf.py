@@ -4,12 +4,15 @@ It enforces the page, content, pixel and time limits on every PDF it opens.
 Session 07 made it by splitting the PDF code out of the ingest stage.
 """
 
+import contextlib
 import io
+import logging
 import math
 import shutil
 import subprocess
 import tempfile
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 from pypdf import PageObject, PdfReader
@@ -35,6 +38,18 @@ PDF_MAX_PAGE_CONTENT = 512 * 1024
 _clock = time.monotonic
 
 
+@contextlib.contextmanager
+def _quiet_pypdf() -> Iterator[None]:
+    """Hide pypdf warnings such as "EOF marker not found"; our own error says it."""
+    logger = logging.getLogger("pypdf")
+    level = logger.level
+    logger.setLevel(logging.ERROR)
+    try:
+        yield
+    finally:
+        logger.setLevel(level)
+
+
 def _pdf_reader(data: bytes, name: str) -> tuple[PdfReader, int]:
     """Open PDF bytes after a size check, then check the page count before any page."""
     check_size(len(data), name)
@@ -50,7 +65,8 @@ def _pdf_reader(data: bytes, name: str) -> tuple[PdfReader, int]:
 
 def pdf_text(path: Path) -> str:
     """Extract the text layer of a PDF after checking its size and page count."""
-    return _extract(_pdf_reader(_ingest.read_file(path), path.name)[0], path.name)
+    with _quiet_pypdf():
+        return _extract(_pdf_reader(_ingest.read_file(path), path.name)[0], path.name)
 
 
 def _forms_size(page: PageObject, allowance: int, start: float) -> int:
@@ -177,11 +193,12 @@ def ocr_pdf(path: Path) -> str:
 
 def pdf_bill_text(data: bytes, name: str) -> str:
     """Read PDF bytes through their text layer, or OCR a private copy of them."""
-    reader, pages = _pdf_reader(data, name)
-    text = _extract(reader, name)
-    if len(text.strip()) < MIN_TEXT_CHARS_PER_PAGE * pages:
-        with tempfile.TemporaryDirectory(prefix="b2p-pdf-") as tmp:
-            copy = Path(tmp) / "input.pdf"
-            copy.write_bytes(data)
-            text = ocr_pdf(copy)
+    with _quiet_pypdf():
+        reader, pages = _pdf_reader(data, name)
+        text = _extract(reader, name)
+        if len(text.strip()) < MIN_TEXT_CHARS_PER_PAGE * pages:
+            with tempfile.TemporaryDirectory(prefix="b2p-pdf-") as tmp:
+                copy = Path(tmp) / "input.pdf"
+                copy.write_bytes(data)
+                text = ocr_pdf(copy)
     return text

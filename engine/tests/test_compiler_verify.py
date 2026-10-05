@@ -206,3 +206,17 @@ def test_a_principle_null_value_with_a_lookup_name_that_is_not_a_slug_is_rejecte
 ):
     p = proposal(kind="principle", value=None, lookup_table="../../../etc/passwd")
     assert verify_proposal(p, CLAUSES).reasons == ["wrong_type"]
+
+
+def test_a_not_a_number_value_is_rejected_as_wrong_type() -> None:
+    verdict = verify_proposal(proposal(value=float("nan"), field="x_ratio"), CLAUSES)
+    assert verdict.reasons == ["wrong_type"]
+
+
+def test_an_infinite_value_is_rejected_as_wrong_type() -> None:
+    verdict = verify_proposal(proposal(value=float("inf"), field="x_ratio"), CLAUSES)
+    assert verdict.reasons == ["wrong_type"]
+
+
+def test_a_comma_between_two_digits_is_not_read_as_a_thousands_separator() -> None:
+    assert not value_in_quote(15, "none", "in paragraphs 1,5 and 7")
