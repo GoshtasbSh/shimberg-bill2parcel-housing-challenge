@@ -1,12 +1,15 @@
-"""This module measures the decoded content pypdf will parse for one PDF page.
+"""This module measures the decoded content and fonts pypdf will parse for one PDF page.
 
-page_bytes adds the page content stream and every form XObject the page can reach
-through its resources, nested forms too, each form once. The millage-dor and
-income-limits-fhfc readers count it against their content cap, so a small file whose
-forms hold millions of operators is refused before pypdf parses any of them.
-Session 03 made it after a review found form streams outside the content cap.
+page_cost adds the page content stream, every form XObject the page can reach through
+its resources (nested forms too, each form once) and every font those resources name.
+The millage-dor and income-limits-fhfc readers count it against their content and font
+caps, so a small file whose forms or fonts unpack to millions of bytes is refused
+before pypdf parses any of them. Session 03 made it after reviews found form streams,
+then font /ToUnicode streams, outside the content cap.
 """
 
+import re
+from collections.abc import Iterator
 from typing import Any
 
 
@@ -14,29 +17,147 @@ class TooManyForms(ValueError):
     """A page reaches more form XObjects than the reader allows."""
 
 
+class TooManyFonts(ValueError):
+    """A page names more fonts than the reader allows."""
+
+
 def _resolved(value: Any) -> Any:
     return value.get_object() if hasattr(value, "get_object") else value
 
 
-def page_bytes(page: Any, limit: int, max_forms: int) -> int:
-    """Return the decoded bytes of page's content and reachable forms.
+def _key(ref: Any) -> Any:
+    return (ref.idnum, ref.generation) if hasattr(ref, "idnum") else id(ref)
 
-    The count stops once it passes limit, so the caller sees a number over its cap
-    without every form being decoded. A form reached twice (or in a cycle) is counted
-    once; a page reaching more than max_forms forms raises TooManyForms.
+
+# pypdf 6.19.0 refuses a font whose character map or glyph widths pass 100,000 entries
+# (_cmap.MAPPING_DICTIONARY_SIZE_LIMIT, _font MAX_WIDTH_ENTRY_COUNT); a range is
+# charged up to one past that. One unit is about one content byte: pypdf read the
+# 2026 FHFC file's 2,440,089 content bytes in 5.9 s (2026-10-04, about 2.4 us a byte),
+# and here (2026-10-05) built a one-line bfrange of 65,536 codes in 0.15 to 0.23 s
+# (2 to 3.5 us a code) and a plain Helvetica font in about 146 us, so FONT_UNITS is
+# charged per font name.
+PYPDF_ENTRY_LIMIT = 100_000
+FONT_UNITS = 100
+_TOKEN = re.compile(rb"<([0-9A-Fa-f]{0,16})>|\[|\]")
+
+
+def _codes(section: bytes) -> Iterator[bytes]:
+    """Yield a bfrange section's hex strings, with each top-level array as b''."""
+    depth = 0
+    for token in _TOKEN.finditer(section):
+        if token[0] == b"[":
+            depth += 1
+            if depth == 1:
+                yield b""
+        elif token[0] == b"]":
+            depth = max(depth - 1, 0)
+        elif depth == 0:
+            yield token[1]
+
+
+def _ranges(cmap: bytes) -> int:
+    """Return the character codes a CMap's bfrange lines expand to, capped per font.
+
+    Each bfrange entry is <first> <last> and a target, a hex string or an array.
+    """
+    total, at = 0, 0
+    while (start := cmap.find(b"beginbfrange", at)) >= 0:
+        end = cmap.find(b"endbfrange", start)
+        at = len(cmap) if end < 0 else end  # pypdf reads an open section to the end
+        codes = _codes(cmap[start + 12 : at])
+        for low, high, _ in zip(codes, codes, codes, strict=False):
+            total += max(int(high or b"0", 16) - int(low or b"0", 16), 0) + 1
+            if total > PYPDF_ENTRY_LIMIT:
+                return PYPDF_ENTRY_LIMIT + 1
+    return total
+
+
+def _stream_units(ref: Any, sizes: dict[Any, int], cmap: bool, limit: int) -> int:
+    """Return a stream's decoded length (plus its bfrange codes for a CMap), once.
+
+    A stream longer than limit is over the caller's cap already, so it is not scanned.
+    """
+    key = _key(ref)
+    if key not in sizes:
+        stream = _resolved(ref)
+        data = stream.get_data() if hasattr(stream, "get_data") else b""
+        scan = cmap and len(data) <= limit
+        sizes[key] = len(data) + (_ranges(data) if scan else 0)
+    return sizes[key]
+
+
+def _widths(font: Any) -> int:
+    """Return the glyph widths a Type0 font's /W expands to, capped per font."""
+    total = 0
+    for descendant in _resolved(font.get("/DescendantFonts")) or []:
+        w = [_resolved(x) for x in _resolved(_resolved(descendant).get("/W")) or []]
+        i = 0
+        while i + 1 < len(w) and total <= PYPDF_ENTRY_LIMIT:
+            if isinstance(w[i + 1], list):
+                total, i = total + len(w[i + 1]), i + 2
+            elif i + 2 < len(w) and all(isinstance(x, int) for x in w[i : i + 2]):
+                total, i = total + max(w[i + 1] - w[i], 0) + 1, i + 3
+            else:
+                i += 1
+    return min(total, PYPDF_ENTRY_LIMIT + 1)
+
+
+def font_units(font_ref: Any, sizes: dict[Any, int], limit: int) -> int:
+    """Return the work pypdf does to build one font, in content-byte units.
+
+    That is FONT_UNITS, the /ToUnicode stream's decoded bytes and bfrange codes (or,
+    for a Type1 font without one, its embedded /FontFile or /FontFile3, which pypdf
+    6.19.0 _cmap.build_char_map then reads) and the glyph widths of a Type0 font's
+    /W. pypdf builds a font again for every font name a page or form lists, even
+    when names share one stream, so the caller charges this once per name. limit is
+    the caller's cap: a stream longer than it is counted but not scanned.
+    """
+    font = _resolved(font_ref)
+    if not hasattr(font, "get"):
+        return FONT_UNITS
+    units = FONT_UNITS + (_widths(font) if font.get("/Subtype") == "/Type0" else 0)
+    if "/ToUnicode" in font:
+        return units + _stream_units(font.get("/ToUnicode"), sizes, True, limit)
+    descriptor = _resolved(font.get("/FontDescriptor"))
+    if font.get("/Subtype") != "/Type1" or not hasattr(descriptor, "get"):
+        return units
+    for name in ("/FontFile", "/FontFile3"):
+        if name in descriptor:
+            return units + _stream_units(descriptor.get(name), sizes, False, limit)
+    return units
+
+
+def page_cost(page: Any, limit: int, max_forms: int, max_fonts: int) -> int:
+    """Return the work pypdf does to read a page, in content-byte units.
+
+    That is the decoded bytes of the page content and of every form it reaches, plus
+    font_units of every font name in the page's or a form's resources. The count stops
+    once it passes limit, so the caller sees a number over its cap without every
+    stream being decoded. A form reached twice (or in a cycle) is counted once. A page
+    reaching more than max_forms forms raises TooManyForms, naming more than max_fonts
+    fonts TooManyFonts.
     """
     stream = page.get_contents()
     total = len(stream.get_data()) if stream is not None else 0
     seen: set[Any] = set()
+    sizes: dict[Any, int] = {}
+    fonts = 0
     todo = [page.get("/Resources")]
     while todo and total <= limit:
         resources = _resolved(todo.pop())
         if not hasattr(resources, "get"):
             continue
+        named = _resolved(resources.get("/Font"))
+        for ref in named.values() if hasattr(named, "values") else []:
+            fonts += 1
+            if fonts > max_fonts:
+                raise TooManyFonts(f"names more than {max_fonts} fonts on one page")
+            total += font_units(ref, sizes, limit)
+            if total > limit:
+                return total
         xobjects = _resolved(resources.get("/XObject"))
         for ref in xobjects.values() if hasattr(xobjects, "values") else []:
-            key = (ref.idnum, ref.generation) if hasattr(ref, "idnum") else id(ref)
-            form = _resolved(ref)
+            key, form = _key(ref), _resolved(ref)
             if (
                 key in seen
                 or not hasattr(form, "get")

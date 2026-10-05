@@ -1,8 +1,9 @@
-"""This module writes small hostile PDFs whose pages draw form XObjects.
+"""This module writes small hostile PDFs whose pages draw form XObjects or name fonts.
 
 In form_calls_pdf the text pypdf reads grows with every call of one form; in
-dense_form_pdf one compressed form holds many operators. These are the shapes the PDF
-readers' form call, character and content caps refuse. Session 03 made it.
+dense_form_pdf one compressed form holds many operators; in shared_font_map_pdf many
+fonts share one /ToUnicode stream. These are the shapes the PDF readers' form call,
+character, content and font caps refuse. Session 03 made it.
 """
 
 import zlib
@@ -75,3 +76,43 @@ def dense_form_pdf(ops: int, nested: bool = False) -> bytes:
         x1,
     ]
     return _file(objects)
+
+
+def shared_font_map_pdf(fonts: int, cmap: bytes, in_form: bool = False) -> bytes:
+    """Return a one-page PDF naming fonts F0 ... F(fonts-1), all with one /ToUnicode.
+
+    Every font is its own Helvetica dictionary pointing at the same compressed
+    /ToUnicode stream holding cmap. With in_form, the page lists no fonts itself and
+    draws form X0, which lists them all.
+    """
+    names = b" ".join(b"/F%d %d 0 R" % (n, 7 + n) for n in range(fonts))
+    content = b"/X0 Do\n" if in_form else b"BT /F0 12 Tf 10 10 Td (A) Tj ET\n"
+    page_res = b"<< /XObject << /X0 5 0 R >> >>" if in_form else b"<< /Font << %s >> >>"
+    form_res = b"<< /Font << %s >> >>" % names if in_form else b"<< >>"
+    form = b"BT /F0 12 Tf 10 10 Td (A) Tj ET" if in_form else b""
+    packed = zlib.compress(cmap, 9)
+    objects: list[bytes] = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources " + (page_res if in_form else page_res % names) + b" >>",
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content),
+        _flate_form(form, form_res),
+        b"<< /Filter /FlateDecode /Length %d >>\nstream\n%s\nendstream"
+        % (len(packed), packed),
+    ]
+    objects += [
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R >>"
+    ] * fonts
+    return _file(objects)
+
+
+def char_map(entries: int) -> bytes:
+    """Return a /ToUnicode CMap of entries bfchar lines, about 16 bytes each."""
+    lines = b"".join(
+        b"<%04X> <%04X>\n" % (n % 65536, 65 + n % 26) for n in range(entries)
+    )
+    return (
+        b"begincmap\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n"
+        b"%d beginbfchar\n%sendbfchar\nendcmap\n" % (entries, lines)
+    )

@@ -13,13 +13,17 @@ from pathlib import Path
 from typing import Any
 
 import pypdf
-from b2p.pdf_forms import TooManyForms, page_bytes
+from b2p.pdf_forms import TooManyFonts, TooManyForms, page_cost
 
 # Chosen reading limits, far above the real file (2026-10-04): the 2025 Alachua TACD PDF
 # has 1 page, 31,844 bytes of page content and 1,485 characters.
 MAX_PAGES = 100
 MAX_TEXT = 1_000_000
+# MAX_CONTENT counts decoded page and form bytes plus font work (b2p.pdf_forms
+# font_units). Measured 2026-10-05 over the 58 2025 TACD PDFs: at most 1,335,848
+# units in one file (Collier, 64 pages, read in 0.5 s) and 6 font names on one page.
 MAX_CONTENT = 5_000_000
+MAX_PAGE_FONTS = 200  # chosen, far above the 6 font names on one real page
 MAX_SECONDS = 30.0
 # Chosen cap on form XObject calls ('Do') per file, far above all 58 2025 TACD PDFs
 # (measured 2026-10-05): 193 calls in all, at most 64 in one file (Flagler 26, Leon 18).
@@ -269,15 +273,15 @@ def pages_of(path: Path) -> list[tuple[str, list[Run], list[Item]]]:
         if len(reader.pages) > MAX_PAGES:
             raise ValueError(f"{path.name} has more than {MAX_PAGES} pages")
         content = 0
-        for page in reader.pages:  # forms count too: pypdf parses all of one at a Do
+        for page in reader.pages:  # forms and fonts too: pypdf builds them first
             try:
-                content += page_bytes(page, MAX_CONTENT - content, MAX_FORM_CALLS)
-            except TooManyForms as exc:
+                left = MAX_CONTENT - content
+                content += page_cost(page, left, MAX_FORM_CALLS, MAX_PAGE_FONTS)
+            except (TooManyForms, TooManyFonts) as exc:
                 raise ValueError(f"{path.name} {exc}") from exc
             if content > MAX_CONTENT:
-                raise ValueError(
-                    f"{path.name} has more than {MAX_CONTENT} content bytes"
-                )
+                many = f"more than {MAX_CONTENT} content bytes, fonts included"
+                raise ValueError(f"{path.name} has {many}")
         out, cache = [], dict[Any, Any]()
         used = usage(path.name)
         for page in reader.pages:
