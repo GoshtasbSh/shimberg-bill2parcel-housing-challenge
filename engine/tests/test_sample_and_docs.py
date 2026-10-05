@@ -91,3 +91,10 @@ def test_docs_data_names_the_data_folder_and_geodatabase_variables() -> None:
     text = DATA_DOC.read_text(encoding="utf-8")
     for name in ("B2P_DATA_DIR", "B2P_FGIO_GDB", "B2P_FGIO_LAYER", "incoming/nal-dor"):
         assert name in text, name
+
+
+def test_docs_data_states_the_layer_count_of_the_index_and_its_parts() -> None:
+    text = " ".join(DATA_DOC.read_text(encoding="utf-8").split())
+    count = len(read_index(ROOT / "layers"))
+    assert f"The index lists {count} layers" in text
+    assert "property-insurance" in text.split(f"The index lists {count} layers")[1]

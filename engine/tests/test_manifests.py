@@ -17,6 +17,7 @@ from b2p.manifests import (
     load_layer,
     load_run_manifest,
 )
+from b2p.registry import write_manifest
 from pydantic import ValidationError
 
 INSURANCE = (
@@ -191,3 +192,16 @@ def test_parcel_result_rejects_probability_above_one() -> None:
     }
     with pytest.raises(ValidationError, match="p_profit"):
         ParcelResult.model_validate(data)
+
+
+def test_every_committed_manifest_is_byte_identical_to_write_manifest_output(
+    tmp_path: Path,
+) -> None:
+    layers = Path(__file__).parents[2] / "layers"
+    paths = sorted(layers.glob("*/manifest.yaml"))
+    assert len(paths) == 17
+    for path in paths:
+        copy_path = tmp_path / f"{path.parent.name}.yaml"
+        copy_path.write_bytes(path.read_bytes())
+        write_manifest(copy_path, load_layer(path))
+        assert copy_path.read_bytes() == path.read_bytes(), path.parent.name

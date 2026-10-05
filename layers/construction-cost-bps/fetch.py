@@ -121,10 +121,13 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     root = data_dir()
     rows: list[Row] = []
     dates: list[dt.date] = []
-    for year in YEARS:
-        got, modified = _read(base, year, root)
-        rows += got
-        dates.append(modified)
+    try:
+        for year in YEARS:
+            got, modified = _read(base, year, root)
+            rows += got
+            dates.append(modified)
+    finally:
+        _remove_empty(root / "tmp" / LAYER, root)
     years, fips, structure, bldgs, units, value = (
         list(c) for c in zip(*rows, strict=True)
     )
@@ -148,3 +151,10 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     )
     pq.write_table(table, out_dir / f"{LAYER}.parquet")
     return snapshot_of(out_dir, max(dates))
+
+
+def _remove_empty(folder: Path, root: Path) -> None:
+    """Remove the download folder and an empty tmp folder above it, nothing else."""
+    for path in (folder, folder.parent):
+        if path != root and path.is_dir() and not any(path.iterdir()):
+            path.rmdir()

@@ -1,7 +1,7 @@
 # These tests check that the construction-cost-bps fetch never resumes a .part file
-# left by an earlier run and leaves none behind when a download fails. Session 03 made
-# them after a review; they were moved here from test_layer_construction_cost.py to
-# keep that file under about 300 lines.
+# left by an earlier run, leaves none behind when a download fails, and removes its own
+# empty download folder. Session 03 made them after reviews; they live here to keep
+# test_layer_construction_cost.py under about 300 lines.
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -10,7 +10,14 @@ import pytest
 from b2p import download as dl
 from b2p.download import DownloadError
 from synth import LAST_MODIFIED, Routes, local_server
-from test_layer_construction_cost import LAYER, data, pick, run, standard_routes
+from test_layer_construction_cost import (
+    LAYER,
+    bps_text,
+    data,
+    pick,
+    run,
+    standard_routes,
+)
 
 __all__ = ["data"]  # the autouse pytest fixture, used by name below
 
@@ -65,3 +72,27 @@ def test_a_failed_fetch_leaves_no_part_file_behind(
     with ranged_server(monkeypatch, cut=True), pytest.raises(DownloadError):
         run(tmp_path)
     assert list((data / "tmp").rglob("*.part")) == []
+
+
+def test_a_successful_fetch_removes_its_empty_download_folder(
+    tmp_path: Path, data: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keep = data / "tmp" / "other-layer" / "keep.txt"
+    keep.parent.mkdir(parents=True)
+    keep.write_text("kept", encoding="utf-8")
+    with ranged_server(monkeypatch, cut=False):
+        run(tmp_path)
+    assert not (data / "tmp" / LAYER).exists()
+    assert keep.read_text(encoding="utf-8") == "kept"
+
+
+def test_a_failed_fetch_removes_its_empty_download_folder(
+    tmp_path: Path, data: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = standard_routes()
+    files["/County/co2020a.txt"] = bps_text(2020, rows=[])
+    with local_server(files) as base:
+        monkeypatch.setenv("B2P_CONSTRUCTION_COST_BPS_BASE_URL", base)
+        with pytest.raises(ValueError):
+            run(tmp_path)
+    assert not (data / "tmp" / LAYER).exists()
