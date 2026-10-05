@@ -1,0 +1,50 @@
+# Layer manifest for Florida DOR millage: county totals and per taxing authority code rates.
+# Session 03 made it; status stays stale until b2p data fetch millage-dor writes a snapshot.
+id: millage-dor
+name: Florida DOR millage rates by county and by taxing authority code, 2025
+source_url: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Databook%20Historical%20Data/2025DataBookFiles/millage_taxes_levied.xlsx
+license: no license stated by publisher (checked https://floridarevenue.com/property/dataportal/Pages/default.aspx, https://floridarevenue.com/Pages/privacy.aspx and the TACD History folder https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/TACD%20History on 2026-10-04)
+fetch_command: b2p data fetch millage-dor
+join_key: co_no + tax_auth_cd. A parcel's NAL tax_auth_cd equals the tax_auth_cd of a kind 'tacd' row of the same co_no and takes that row's total_millage with millage_source 'tacd'; a parcel whose county has no tacd rows, whose code is not listed, or whose code is empty takes the kind 'county' row's total_millage with millage_source 'county'.
+fields:
+- kind
+- co_no
+- county
+- tax_year
+- tax_auth_cd
+- name
+- parcel_count
+- total_millage
+- cw_county_operating
+- cw_county_debt_service
+- cw_county_dependent_district
+- cw_school_operating
+- cw_school_debt_service
+- cw_independent_districts
+- cw_subtotal
+- ltcw_county_operating
+- ltcw_county_dependent_district
+- ltcw_independent_districts
+- ltcw_mstu
+- ltcw_municipal
+- ltcw_subtotal
+- components
+- source_file
+consumer_steps:
+- pro_forma
+refresh_cadence: yearly; DOR posts the Data Book millage workbook and the TACD files after the final roll (the 2025 workbook had Last-Modified 2025-12-30 and the 2025 TACD files 2026-02-05 when checked on 2026-10-04)
+status: stale
+coverage: none
+snapshot: null
+known_limits:
+- County rows (kind 'county') come from the 'Millage Rates' sheet of the 2025 Data Book file millage_taxes_levied.xlsx (53,016 bytes, Last-Modified 2025-12-30, 'Data Extract November 2025', opened 2026-10-04). The fetch refuses the file unless it holds all 67 counties and every row adds up (county-wide parts to their subtotal, less than county-wide parts to theirs, the two subtotals to the total, to 4 decimals); all 67 rows added up on 2026-10-04.
+- The county total is not the rate any one parcel pays. The sheet says aggregate millage rates are calculated by dividing total taxes levied by the county-wide taxable value, and school millages use the school taxable value. Alachua 2025 total 20.8894 while its TACD totals run from 18.9855 to 25.5196 (2025 Alachua TACD, read 2026-10-04).
+- A blank levy cell in the county sheet is kept as null, never 0. The sheet spells Miami-Dade as Dade and marks Orange and Osceola with a footnote digit (Orange1, Osceola1); names are mapped to DOR county numbers 11 to 77.
+- Per parcel rates (kind 'tacd') come from the per-county files in the DOR folder 'TACD History/2025 Taxing Authority Code Descriptions', which on 2026-10-04 held 67 files in mixed formats (pdf for most, xlsx for Brevard, Broward, Gadsden, Lee, Palm Beach, Sarasota and an Orange County City workbook, xls for Baker and Hernando). Only two layouts are read, the Alachua PDF layout (TAXAUTH, COUNT (RSID), Taxing Authority, millage parts, TOTAL) and the Lee workbook layout (District Code, District Name, Millage); .xls files and other layouts are refused with a message. In a fetch of named counties a refused file stops the fetch (old data kept); in a fetch of every county it is skipped with a warning and that county falls back to its county row. Only Alachua was fetched under the data rule.
+- The 2025 Alachua TACD PDF (335,203 bytes, opened 2026-10-04) lists 15 codes; 3600 Gainesville totals 22.1474 and 3700 Gainesville 22.2493. Every row's parts must add to its TOTAL to 4 decimals or the fetch stops; all 15 Alachua rows and all 107 Lee rows added up on 2026-10-04.
+- The PDF text gives each row's millage parts as one run without positions, so components keeps the parts in published order without naming the authority of each; a part's authority is not inferred.
+- Numeric codes are zero padded to 4 characters (Lee's 001 becomes 0001). NAL TAX_AUTH_CD equals the TACD code for all 15 Alachua codes (NAL 2026P, checked 2026-10-04); for other counties the match is not verified.
+- Roll years differ, the 2025 final TACD and county rates against the 2026 preliminary NAL, so a code created for 2026 falls back to the county row.
+- parcel_count is the file's COUNT (RSID) column (Alachua only); it is a count from the 2025 roll, not the NAL row count.
+- A fetch for some counties keeps the tacd rows of other counties from the earlier fetch.
+- Alachua sample fetch on 2026-10-04 (b2p data fetch millage-dor --counties 11) wrote 82 rows, 67 county rows and 15 Alachua tacd rows, snapshot date 2026-02-05 (the TACD file's Last-Modified), 14,296 bytes of Parquet; TACD for the other 66 counties is NOT DONE, statewide deferred by user decision.
