@@ -123,7 +123,8 @@ def test_font_units_counts_the_glyph_widths_a_type0_range_expands_to() -> None:
             NameObject("/DescendantFonts"): ArrayObject([descendant]),
         }
     )
-    assert font_units(font, {}, 1_000) == FONT_UNITS + 10 + 4
+    # 1 descendant, 5 /W elements, then 10 widths from the range and 4 from the list
+    assert font_units(font, {}, 1_000) == FONT_UNITS + 1 + 5 + 10 + 4
 
 
 def test_the_page_font_caps_sit_far_above_the_real_files() -> None:

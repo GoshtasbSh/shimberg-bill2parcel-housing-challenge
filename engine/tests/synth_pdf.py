@@ -2,8 +2,9 @@
 
 In form_calls_pdf the text pypdf reads grows with every call of one form; in
 dense_form_pdf one compressed form holds many operators; in shared_font_map_pdf many
-fonts share one /ToUnicode stream. These are the shapes the PDF readers' form call,
-character, content and font caps refuse. Session 03 made it.
+fonts share one /ToUnicode stream; in one_font_pdf many names share one font with a
+long /Differences, /W or /CharProcs. These are the shapes the PDF readers' form call,
+character, content, font and time caps refuse. Session 03 made it.
 """
 
 import zlib
@@ -116,3 +117,27 @@ def char_map(entries: int) -> bytes:
         b"begincmap\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n"
         b"%d beginbfchar\n%sendbfchar\nendcmap\n" % (entries, lines)
     )
+
+
+def one_font_pdf(names: int, font: bytes, part: bytes, pages: int = 1) -> bytes:
+    """Return a PDF of pages pages, each naming one font object names times.
+
+    Object 4 is the font dictionary font and object 5 is part, which font can point at
+    as 5 0 R (an /Encoding, a descendant font or a /CharProcs dictionary). Every page
+    shares one content stream, empty when pages is more than 1.
+    """
+    named = b" ".join(b"/F%d 4 0 R" % n for n in range(names))
+    content = b"BT /F0 12 Tf 10 10 Td (A) Tj ET\n" if pages == 1 else b""
+    kids = b" ".join(b"%d 0 R" % (6 + n) for n in range(pages))
+    objects: list[bytes] = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [%s] /Count %d >>" % (kids, pages),
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content),
+        font,
+        part,
+    ]
+    objects += [
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 3 0 R "
+        b"/Resources << /Font << %s >> >> >>" % named
+    ] * pages
+    return _file(objects)

@@ -36,6 +36,7 @@ MAX_PAGES = 100
 # Decoded page and form content bytes plus font work (b2p.pdf_forms.font_units),
 # summed over pages. Measured 2026-10-05 on the 2026 file: 2,844,188 units, of which
 # 361,399 are /ToUnicode bytes of 427 font names (at most 7 on a page); read in 1.7 s.
+# The same total with font arrays charged too (re-measured 2026-10-05).
 MAX_CONTENT = 5_000_000
 MAX_PAGE_FONTS = 200  # chosen, far above the 7 font names on one real page
 MAX_TEXT = 1_000_000  # characters read, summed over the pages, counted while reading
@@ -152,10 +153,10 @@ def _capped_texts(reader: pypdf.PdfReader, name: str) -> list[str]:
             stop(f"{name} holds more than {MAX_TEXT} characters")
 
     out = []
-    for page in reader.pages:
+    for page in reader.pages:  # a page with no operators never calls check
         out.append(page.extract_text(visitor_operand_before=check, visitor_text=count))
-        if state["cap"]:
-            raise _Cap(state["cap"])
+        if state["cap"] or time.monotonic() > deadline:
+            raise _Cap(state["cap"] or late)
     return out
 
 
