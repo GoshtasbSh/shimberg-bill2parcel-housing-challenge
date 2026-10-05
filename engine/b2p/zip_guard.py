@@ -2,11 +2,13 @@
 
 check_zip refuses too many members, unsafe member names, compression other than stored
 or deflate, and a member that unpacks to more or fewer bytes than it declares, reading
-it a piece at a time. Session 02 made check_zip; Session 03 moved it here and added
-the size and member count checks.
+it a piece at a time. refuse_dtd refuses an xlsx whose XML parts declare a DTD before
+openpyxl reads it. Session 02 made check_zip; Session 03 moved it here and added the
+size and member count checks and refuse_dtd.
 """
 
 import copy
+import xml.parsers.expat
 import zipfile
 import zlib
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -146,3 +148,48 @@ def check_zip(path: Path, max_unzipped: int) -> list[str]:
     except (zipfile.BadZipFile, zlib.error, OSError, EOFError) as exc:
         raise DownloadError(f"{path.name} is not a readable zip: {exc}") from exc
     return [m.filename for m in members]
+
+
+class _HasDtd(Exception):
+    """Raised inside the expat handlers when a part declares a DTD or an entity."""
+
+
+def _stop(*_args: object) -> None:
+    raise _HasDtd
+
+
+def refuse_dtd(path: Path) -> None:
+    """Raise ValueError when a member of a zip declares a DTD (before openpyxl reads).
+
+    openpyxl parses workbook XML with the standard library, which expands internal
+    entities, so a tiny part could grow to gigabytes in memory. Real Office Open XML
+    parts never carry a DTD. Each member is fed to expat a piece at a time (expat reads
+    the part's own encoding, so a UTF-16 part is checked too) and refused at the first
+    DOCTYPE or entity declaration. A member expat cannot parse is left alone: openpyxl
+    uses the same parser, so it would stop at the same place before any DTD.
+    """
+    try:
+        with zipfile.ZipFile(path) as archive:
+            for member in archive.infolist():
+                _scan(path.name, archive, member)
+    except (zipfile.BadZipFile, zlib.error, OSError, EOFError) as exc:
+        raise ValueError(f"{path.name} is not a readable zip: {exc}") from exc
+
+
+def _scan(name: str, archive: zipfile.ZipFile, member: zipfile.ZipInfo) -> None:
+    """Feed one member to expat; raise ValueError at a DOCTYPE or entity declaration."""
+    parser = xml.parsers.expat.ParserCreate()
+    parser.StartDoctypeDeclHandler = _stop
+    parser.EntityDeclHandler = _stop
+    try:
+        with archive.open(member) as stream:
+            while piece := stream.read(_PIECE):
+                parser.Parse(piece, False)
+            parser.Parse(b"", True)
+    except _HasDtd:
+        raise ValueError(
+            f"{name} member {member.filename!r} declares a DTD or an entity, which "
+            "no real workbook part does; the old data is kept"
+        ) from None
+    except xml.parsers.expat.ExpatError:
+        return
