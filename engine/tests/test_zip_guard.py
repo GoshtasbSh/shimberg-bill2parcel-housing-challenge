@@ -133,3 +133,15 @@ def test_the_member_caps_sit_far_above_the_real_archives() -> None:
     # 26 members and a 1,718 byte central directory.
     assert zip_guard.MAX_MEMBERS >= 100 * 26
     assert zip_guard.MAX_CENTRAL_BYTES >= 100 * 1_718
+
+
+def test_the_end_record_alone_refuses_a_declared_member_count_over_the_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # This also fails loudly if a Python upgrade drops zipfile._EndRecData or the
+    # _ECD_ names the check reads.
+    monkeypatch.setattr(zip_guard, "MAX_MEMBERS", 3)
+    path = many_members(tmp_path / "m.zip", 4)
+    with pytest.raises(DownloadError, match="more than 3 members"):
+        zip_guard._check_end_record("m.zip", path)
+    zip_guard._check_end_record("ok.zip", many_members(tmp_path / "ok.zip", 3))
