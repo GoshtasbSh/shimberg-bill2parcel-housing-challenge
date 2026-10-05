@@ -2,19 +2,27 @@
 
 A quote must be found in its clause after whitespace is collapsed, a known field must
 carry the registry type and unit, and doubtful values are flagged with a lower score.
-Session 07 made it, the verify stage of the bill compiler.
+Session 07 made it, the verify stage of the bill compiler, and its gold evaluation.
 """
+
+from __future__ import annotations
 
 import datetime as dt
 import math
 import re
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from b2p.compiler.extract import Proposal
-from b2p.compiler.split import Clause
+from b2p.compiler.ingest import ingest
+from b2p.compiler.split import Clause, split
 from b2p.fields import REGISTRY
-from b2p.rules import _fits
+from b2p.rules import Rule, RulesFile, Scalar, YamlError, _fits, read_yaml
+
+if TYPE_CHECKING:
+    from b2p.compiler.assemble import CompileLog
 
 # A flag that caps the score at this value, because a person must look closer.
 DOUBT_CAP = 0.5
@@ -179,3 +187,201 @@ def verify_all(
         verify_proposal(p, by_id, struck_text_possible=p.clause_id in struck_clauses)
         for p in proposals
     ]
+
+
+# Gold evaluation (WP5): a draft rule matches a gold rule by field and clause, and
+# counts as correct only when the values are equal after type normalization.
+HALLUCINATION_CODES = frozenset({"quote_not_found", "empty_quote"})
+_GOLD = ConfigDict(extra="forbid")
+
+
+class GoldError(ValueError):
+    """A gold file that cannot be loaded or whose quote is not in its clause."""
+
+
+class GoldRule(BaseModel):
+    model_config = _GOLD
+
+    clause: str
+    kind: Literal["parameter", "exemption", "principle", "scope", "date"]
+    field: str
+    value: Scalar | None
+    unit: str
+    evidence_quote: str
+    lookup_table: str | None = None
+
+
+class GoldSet(BaseModel):
+    model_config = _GOLD
+
+    id: str
+    source_fixture: str
+    also_source_fixture: str | None = None
+    labeler: str
+    notes: str
+    rules: list[GoldRule]
+
+
+class FieldScore(BaseModel):
+    field: str
+    proposed: int
+    gold: int
+    matched: int
+    precision: float | None
+    recall: float | None
+
+
+class EvalResult(BaseModel):
+    per_field: list[FieldScore]
+    proposed: int
+    gold: int
+    matched: int
+    precision: float | None
+    recall: float | None
+    citation_accuracy: float | None
+    rejected_hallucinations: int
+
+
+def load_gold(path: Path) -> GoldSet:
+    """Read one gold label file; unknown keys and wrong types are refused."""
+    try:
+        return GoldSet.model_validate(read_yaml(path))
+    except (YamlError, ValidationError, OSError) as exc:
+        raise GoldError(f"{path.name}: {exc}") from exc
+
+
+def gold_clause_texts(gold: GoldSet, fixtures_dir: Path) -> dict[str, str]:
+    """Re-split the gold's source fixtures and map each clause id to its text."""
+    texts: dict[str, str] = {}
+    root = fixtures_dir.resolve()
+    for name in filter(None, (gold.source_fixture, gold.also_source_fixture)):
+        path = (root / name).resolve()
+        if not path.is_relative_to(root):
+            raise GoldError(f"{name} is outside the fixtures folder")
+        texts.update((c.id, c.text) for c in split(ingest(path)))
+    return texts
+
+
+def _norm(value: object) -> tuple[str, object]:
+    """Numbers compare as floats (600 equals 600.0); a bool is never a number."""
+    if isinstance(value, bool) or value is None or isinstance(value, str):
+        return type(value).__name__, value
+    if isinstance(value, int | float):
+        return "number", float(value)
+    return type(value).__name__, value
+
+
+def _ratio(top: int, bottom: int) -> float | None:
+    return round(top / bottom, 4) if bottom else None
+
+
+def _check_gold(gold: GoldSet, clause_texts: dict[str, str]) -> None:
+    for g in gold.rules:
+        if g.clause not in clause_texts:
+            raise GoldError(f"gold {gold.id}: clause {g.clause} not found")
+        if not quote_in_clause(g.evidence_quote, clause_texts[g.clause]):
+            raise GoldError(f"gold {gold.id}: quote not in clause {g.clause}")
+
+
+def _codes(note: str | None) -> set[str]:
+    """Codes from the fixed note format 'rejected: <code>[, <code>]' only."""
+    if not note or not note.startswith("rejected: "):
+        return set()
+    return {code.strip() for code in note.removeprefix("rejected: ").split(",")}
+
+
+def _hallucinations(rules: list[Rule], log: CompileLog | None) -> int:
+    count = sum(
+        bool(_codes(r.note) & HALLUCINATION_CODES)
+        for r in rules
+        if r.status == "rejected"
+    )
+    for entry in log.rejected if log else []:
+        codes = {c.strip() for c in entry.get("codes", "").split(",")}
+        count += entry.get("in_draft") == "no" and bool(codes & HALLUCINATION_CODES)
+    return count
+
+
+def evaluate(
+    gold: GoldSet,
+    draft: RulesFile | None,
+    clause_texts: dict[str, str],
+    *,
+    log: CompileLog | None = None,
+) -> EvalResult:
+    """Score a draft against gold: per-field precision and recall, citation
+    accuracy, and the count of rejected hallucinations. No draft (a no_rules job)
+    proposes nothing."""
+    _check_gold(gold, clause_texts)
+    rules = draft.rules if draft else []
+    open_gold = list(gold.rules)
+    proposed: dict[str, int] = {}
+    matched: dict[str, int] = {}
+    cited = 0
+    for r in (r for r in rules if r.status != "rejected"):
+        proposed[r.field] = proposed.get(r.field, 0) + 1
+        hit = next(
+            (
+                g
+                for g in open_gold
+                if (g.field, g.clause) == (r.field, r.citation.clause)
+                and _norm(g.value) == _norm(r.value)
+            ),
+            None,
+        )
+        if hit is None:
+            continue
+        open_gold.remove(hit)
+        matched[r.field] = matched.get(r.field, 0) + 1
+        cited += quote_in_clause(r.evidence_quote or "", clause_texts[hit.clause])
+    gold_n: dict[str, int] = {}
+    for g in gold.rules:
+        gold_n[g.field] = gold_n.get(g.field, 0) + 1
+    rows = [
+        FieldScore(
+            field=f,
+            proposed=proposed.get(f, 0),
+            gold=gold_n.get(f, 0),
+            matched=matched.get(f, 0),
+            precision=_ratio(matched.get(f, 0), proposed.get(f, 0)),
+            recall=_ratio(matched.get(f, 0), gold_n.get(f, 0)),
+        )
+        for f in sorted(proposed.keys() | gold_n.keys())
+    ]
+    hits = sum(matched.values())
+    return EvalResult(
+        per_field=rows,
+        proposed=sum(proposed.values()),
+        gold=len(gold.rules),
+        matched=hits,
+        precision=_ratio(hits, sum(proposed.values())),
+        recall=_ratio(hits, len(gold.rules)),
+        citation_accuracy=_ratio(cited, hits),
+        rejected_hallucinations=_hallucinations(rules, log),
+    )
+
+
+def _cell(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.3f}"
+
+
+def format_eval_table(result: EvalResult) -> str:
+    """One row per field plus a total row, then citation accuracy and hallucinations."""
+    width = max([len("field"), len("TOTAL")] + [len(r.field) for r in result.per_field])
+    head = f"{'field':<{width}}  proposed  gold  matched  precision  recall"
+    rows = [
+        (r.field, r.proposed, r.gold, r.matched, r.precision, r.recall)
+        for r in result.per_field
+    ]
+    rows.append(
+        ("TOTAL", result.proposed, result.gold, result.matched)
+        + (result.precision, result.recall)
+    )
+    lines = [head, "-" * len(head)]
+    lines += [
+        f"{f:<{width}}  {p:>8}  {g:>4}  {m:>7}  {_cell(pr):>9}  {_cell(rc):>6}"
+        for f, p, g, m, pr, rc in rows
+    ]
+    lines.append(f"citation accuracy: {_cell(result.citation_accuracy)}")
+    lines.append(f"rejected hallucinations: {result.rejected_hallucinations}")
+    return "\n".join(lines)
