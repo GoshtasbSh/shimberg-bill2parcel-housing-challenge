@@ -62,6 +62,16 @@ class FeeGroup(BaseModel):
             raise ValueError("a none_levied group has amount 0 for every type")
         if self.status == "none_levied" and self.quote is None:
             raise ValueError("a none_levied group needs the quote that says so")
+        if any(v is not None and v < 0 for v in values):
+            raise ValueError("an amount is never negative")
+        if self.status == "found" and any(v is not None and v == 0 for v in values):
+            raise ValueError("a 0 amount must be none_levied with its quote, not found")
+        if (
+            self.status != "not_found"
+            and self.effective_date is None
+            and self.date_note is None
+        ):
+            raise ValueError("a NULL effective_date needs a date_note saying why")
         if None in values and self.null_reason is None:
             raise ValueError("a null amount needs a null_reason")
         if self.county_fips not in CO_NO:
@@ -139,7 +149,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     researched_on, groups = read_table(TABLE)
     table = _rows(groups)
     present = sorted(set(table["co_no"].to_pylist()))
-    wanted = present if counties is None else sorted(counties)
+    wanted = present if counties is None else sorted(set(counties))
     missing = [n for n in wanted if n not in present]
     if missing:
         have = ", ".join(map(str, present))
@@ -149,6 +159,9 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
         )
     for co_no in wanted:
         part = out_dir / f"co_no={co_no:02d}" / "part.parquet"
-        part.parent.mkdir(parents=True)
+        try:
+            part.parent.mkdir(parents=True)
+        except FileExistsError as err:
+            raise ValueError(f"{out_dir} already has co_no={co_no:02d}") from err
         pq.write_table(table.filter(pc.equal(table["co_no"], co_no)), part)
     return snapshot_of(out_dir, researched_on)

@@ -151,6 +151,36 @@ def test_a_null_amount_without_a_reason_is_refused(
         run(layers, tmp_path / "out")
 
 
+def test_a_found_row_with_a_zero_amount_is_refused(
+    layers: Path, tmp_path: Path
+) -> None:
+    write_table(layers, [group(amounts={"sf": 0.0})])
+    with pytest.raises(ValueError, match="none_levied"):
+        run(layers, tmp_path / "out")
+
+
+def test_a_negative_amount_is_refused(layers: Path, tmp_path: Path) -> None:
+    write_table(layers, [group(amounts={"sf": -5.0})])
+    with pytest.raises(ValueError, match="negative"):
+        run(layers, tmp_path / "out")
+
+
+def test_a_found_row_without_a_date_or_a_date_note_is_refused(
+    layers: Path, tmp_path: Path
+) -> None:
+    write_table(layers, [group(effective_date=None)])
+    with pytest.raises(ValueError, match="date_note"):
+        run(layers, tmp_path / "out")
+
+
+def test_a_repeated_county_in_the_request_is_written_once(
+    layers: Path, tmp_path: Path
+) -> None:
+    write_table(layers, [group()])
+    run(layers, tmp_path / "out", [11, 11])
+    assert len(rows(tmp_path / "out")) == len(TYPES)
+
+
 def test_an_unknown_housing_type_is_refused(layers: Path, tmp_path: Path) -> None:
     write_table(layers, [group(amounts={"villa": 1.0})])
     with pytest.raises(ValueError, match="villa"):
@@ -252,6 +282,14 @@ def test_the_committed_table_keeps_the_alachua_county_fire_rate() -> None:
     table = fetch_module().fee_rows(REAL_LAYERS / LAYER / "fees.yaml").to_pylist()
     fire = [r for r in table if r["county_fips"] == "12001" and r["category"] == "fire"]
     assert {r["amount"] for r in fire} == {0.1045}
+
+
+def test_the_committed_table_keeps_zero_only_where_a_source_says_none_is_levied() -> (
+    None
+):
+    groups = fetch_module().read_table(REAL_LAYERS / LAYER / "fees.yaml")[1]
+    zeros = {g.jurisdiction for g in groups if g.status == "none_levied"}
+    assert zeros == {"City of Gainesville", "City of St. Petersburg", "Leon County"}
 
 
 def test_the_committed_table_holds_no_amount_on_a_not_found_row() -> None:
