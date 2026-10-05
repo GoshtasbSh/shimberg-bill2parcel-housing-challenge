@@ -5,6 +5,8 @@ Each page carries the header and one county block placed at the x positions of t
 income-limits-fhfc tests; every number is made up except the two Alachua rows checked.
 """
 
+import zlib
+
 # (column x, text) per segment of a line; rows step down 13.6 points as in the PDF.
 Line = list[tuple[float, str]]
 HEADER: list[Line] = [
@@ -177,3 +179,35 @@ def fhfc_pdf(names: list[str] | None = None) -> bytes:
     """Return the synthetic limits PDF: the rural page, then one page per county."""
     blocks = [county_lines(n, hera=i % 3 == 0) for i, n in enumerate(names or COUNTIES)]
     return pdf_bytes([rural_lines(), *blocks])
+
+
+def shared_stream_pdf(count: int, content: bytes) -> bytes:
+    """Return a PDF of count pages that all draw one Flate-compressed content stream.
+
+    The file stays small however large the content is, the shape of a decompression
+    and reparse bomb.
+    """
+    body = zlib.compress(content, 9)
+    kids = " ".join(f"{5 + i} 0 R" for i in range(count))
+    objects: list[bytes] = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        f"<< /Type /Pages /Kids [{kids}] /Count {count} >>".encode(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Length %d /Filter /FlateDecode >>\nstream\n%s\nendstream"
+        % (len(body), body),
+    ]
+    page = (
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 3 0 R >> >> >>"
+    )
+    objects += [page] * count
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for n, obj in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (n, obj)
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\n" % (len(objects) + 1)
+    out += b"startxref\n%d\n%%%%EOF\n" % xref
+    return bytes(out)
