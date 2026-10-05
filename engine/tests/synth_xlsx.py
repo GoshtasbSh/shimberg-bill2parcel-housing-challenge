@@ -2,7 +2,8 @@
 
 It can state a different sheet size, put a cell far to the right of every row or add a
 row far below the data, the shapes that make openpyxl pad rows, or pad it so it unpacks
-larger than a cap, or add many cells, shared strings or a DTD. Session 03 made it.
+larger than a cap, or add many cells, shared strings, other elements or a DTD.
+Session 03 made it.
 """
 
 import io
@@ -13,14 +14,17 @@ from collections.abc import Callable
 _DIMENSION = re.compile(rb"<dimension [^>]*/>")
 
 
-def _edit(xlsx: bytes, change: Callable[[bytes], bytes]) -> bytes:
-    """Return the workbook with change applied to every worksheet XML part."""
+def _edit(
+    xlsx: bytes, change: Callable[[bytes], bytes], prefix: str = "xl/worksheets/sheet"
+) -> bytes:
+    """Return the workbook with change applied to every part whose name starts with
+    prefix (by default every worksheet XML part)."""
     source = zipfile.ZipFile(io.BytesIO(xlsx))
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
         for item in source.infolist():
             body = source.read(item)
-            if item.filename.startswith("xl/worksheets/sheet"):
+            if item.filename.startswith(prefix):
                 body = change(body)
             target.writestr(item, body)
     return out.getvalue()
@@ -160,3 +164,16 @@ def with_doctype(xlsx: bytes, doctype: bytes) -> bytes:
         return b'<?xml version="1.0" encoding="utf-8"?>' + doctype + body
 
     return _edit(xlsx, change)
+
+
+def with_part(xlsx: bytes, name: str, old: bytes, new: bytes) -> bytes:
+    """Replace the first old with new in the existing member name (for example put a
+    flood of <xf/> elements into xl/styles.xml)."""
+    return _edit(xlsx, lambda body: body.replace(old, new, 1), prefix=name)
+
+
+def in_sheet_data(xlsx: bytes, body: bytes) -> bytes:
+    """Put body directly inside every sheet's sheetData, after its rows."""
+    return _edit(
+        xlsx, lambda part: part.replace(b"</sheetData>", body + b"</sheetData>")
+    )

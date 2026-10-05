@@ -4,8 +4,8 @@ check_zip refuses too many members, unsafe member names, compression other than 
 or deflate, and a member that unpacks to more or fewer bytes than it declares, reading
 it a piece at a time. refuse_dtd refuses an xlsx whose XML parts declare a DTD before
 openpyxl reads it. Session 02 made check_zip; Session 03 moved it here and added the
-size and member count checks, refuse_dtd and check_cells (which also caps the cells
-and shared strings openpyxl would parse).
+size and member count checks, refuse_dtd and check_cells (which also caps the cells,
+shared strings and other elements openpyxl would parse).
 """
 
 import copy
@@ -26,12 +26,9 @@ MAX_CENTRAL_BYTES = 1 << 20
 
 
 def _check_end_record(name: str, path: Path) -> None:
-    """Refuse a zip whose end record declares too many members or directory bytes.
-
-    zipfile reads the whole central directory when it opens a zip, so a directory of
-    many tiny (or overlapping) entries is refused here first. zipfile._EndRecData is
-    the standard library's own end record reader; it also reads the ZIP64 record.
-    """
+    """Refuse a zip whose end record declares too many members or directory bytes,
+    before zipfile reads the whole central directory (zipfile._EndRecData is the
+    standard library's own end record reader; it also reads the ZIP64 record)."""
     with path.open("rb") as handle:
         end = zipfile._EndRecData(handle)  # type: ignore[attr-defined]
     if end is None:
@@ -47,11 +44,8 @@ def _check_end_record(name: str, path: Path) -> None:
 
 
 def _deflate_room(size: int) -> int:
-    """Return the most compressed bytes a deflate stream of size bytes may take.
-
-    Deflate adds at most 5 bytes per 65,535 stored bytes, so this chosen margin (one
-    byte per thousand plus 1,024) is never too small for a real stream.
-    """
+    """Return the most compressed bytes a deflate stream of size bytes may take: deflate
+    adds at most 5 bytes per 65,535, so this chosen margin is never too small."""
     return size + size // 1000 + 1024
 
 
@@ -156,47 +150,87 @@ class _HasDtd(Exception):
 
 
 class _TooMany(Exception):
-    """Raised inside the expat handlers when a cell or string cap is passed."""
+    """Raised inside the expat handlers when an element cap is passed."""
 
 
 def _stop(*_args: object) -> None:
     raise _HasDtd
 
 
-class _Cells:
-    """Count the cells of each row, and all cells and shared strings, as expat reads.
+# Chosen caps, not publisher figures. Counted 2026-10-05 over the real HUD, BEBR and DOR
+# workbooks (2025 TACD ones included): a cell or shared string holds at most 15
+# elements (DOR county file), and the other elements (rows and shared string runs
+# included) number at most 96,122 (HUD FY27_safmrs.xlsx; 'Orange County City' 58,540).
+# openpyxl keeps such elements in memory: a review measured 1.69 GB for 3,900,000 <xf/>;
+# 199,000 <xf/> read in 1.5 s and 191 MB (2026-10-05).
+MAX_ITEM_ELEMENTS = 100
+MAX_OTHER_ELEMENTS = 200_000
 
-    A cell counts only inside a row element, so the calc chain's <c> entries do not.
-    Open rows are kept on a stack, so a cell after a nested row still counts toward the
-    outer row. Names are compared without a namespace prefix.
+
+class _Cells:
+    """Count, as expat reads, the cells of each row, all cells and shared strings, the
+    elements inside each one, and every other element.
+
+    A cell counts only inside a row element, so the calc chain's <c> entries count as
+    other elements. Open rows are kept on a stack, so a cell after a nested row still
+    counts toward the outer row. Names are compared without a namespace prefix.
     """
 
     def __init__(self, max_row_cells: int, max_cells: int) -> None:
         self.max_row_cells, self.max_cells = max_row_cells, max_cells
+        self.total = self.other = 0
+        self.part()
+
+    def part(self) -> None:
+        """Start a new member: no open row, and not inside a cell or shared string."""
         self.rows: list[int] = []
-        self.total = 0
+        self.depth = self.inside = 0  # depth in the current cell or <si>; its elements
+        self.string = False
 
     def start(self, name: str, _attrs: object) -> None:
+        if self.depth:
+            self.depth += 1
+            self.inside += 1
+            if self.inside > MAX_ITEM_ELEMENTS:
+                raise _TooMany(
+                    f"a cell or shared string of more than {MAX_ITEM_ELEMENTS} elements"
+                )
+            if self.string:  # openpyxl keeps every shared string's runs
+                self._other()
+            return
         local = name.rpartition(":")[2]
         if local == "c" and self.rows:
             self.rows[-1] += 1
             if self.rows[-1] > self.max_row_cells:
                 raise _TooMany(f"a row of more than {self.max_row_cells:,} cells")
-            self._count()
-        elif local == "row":
-            self.rows.append(0)
+            self._item(string=False)
         elif local == "si":
-            self._count()
+            self._item(string=True)
+        else:
+            if local == "row":
+                self.rows.append(0)
+            self._other()
 
     def end(self, name: str) -> None:
-        if name.rpartition(":")[2] == "row" and self.rows:
+        if self.depth:
+            self.depth -= 1
+        elif name.rpartition(":")[2] == "row" and self.rows:
             self.rows.pop()
 
-    def _count(self) -> None:
+    def _item(self, string: bool) -> None:
+        self.depth, self.inside, self.string = 1, 0, string
         self.total += 1
         if self.total > self.max_cells:
             raise _TooMany(
                 f"more than {self.max_cells:,} cells and shared strings in all"
+            )
+
+    def _other(self) -> None:
+        self.other += 1
+        if self.other > MAX_OTHER_ELEMENTS:
+            raise _TooMany(
+                f"more than {MAX_OTHER_ELEMENTS:,} elements outside cells and shared "
+                "strings in all"
             )
 
 
@@ -216,13 +250,16 @@ def refuse_dtd(path: Path) -> None:
 
 
 def check_cells(path: Path, max_row_cells: int, max_cells: int) -> None:
-    """Refuse a DTD as refuse_dtd does, and count cells before openpyxl reads them.
+    """Refuse a DTD as refuse_dtd does, and count elements before openpyxl reads them.
 
-    openpyxl parses every cell of a row before a column cap cuts it, and loads the whole
-    shared string table, so a few KB of zip holding a million empty cells cost hundreds
-    of MB (review, 2026-10-05). Raise ValueError when a row of any sheet holds more than
-    max_row_cells cells, or the cells of all rows plus the shared string items pass
-    max_cells. check_zip must have passed the file first, as for refuse_dtd.
+    openpyxl parses every cell of a row before a column cap cuts it, loads the whole
+    shared string table and style list, and keeps elements it does not use, so a few KB
+    of zip holding a million empty elements cost hundreds of MB or more (reviews,
+    2026-10-05). Every start element of every member is counted. Raise ValueError when
+    a row of any sheet holds more than max_row_cells cells, the cells of all rows plus
+    the shared string items pass max_cells, one of them holds more than
+    MAX_ITEM_ELEMENTS elements, or all other elements pass MAX_OTHER_ELEMENTS. check_zip
+    must have passed the file first, as for refuse_dtd.
     """
     _scan_all(path, _Cells(max_row_cells, max_cells))
 
@@ -245,6 +282,7 @@ def _scan(
     parser.StartDoctypeDeclHandler = _stop
     parser.EntityDeclHandler = _stop
     if cells is not None:
+        cells.part()
         parser.StartElementHandler = cells.start
         parser.EndElementHandler = cells.end
     try:
