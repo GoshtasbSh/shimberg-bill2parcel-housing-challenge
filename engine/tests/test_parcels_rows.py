@@ -70,3 +70,80 @@ def test_polygon_row_without_a_parcel_id_says_why_flood_and_zoning_are_null(
         "zoning_source, zoning_reason FROM parcels WHERE parcel_id IS NULL"
     )
     assert rows(data, sql) == [(True, None, NO_ID, None, None, NO_ID)]
+
+
+def add_copy(data: Path, layer_id: str, row: int, changes: dict[str, Any]) -> None:
+    """Append a copy of one row of a statewide synthetic table with some values changed."""
+    path = data / layer_id / f"{layer_id}.parquet"
+    table = pq.read_table(path)
+    copy = table.slice(row, 1)
+    for name, value in changes.items():
+        i = copy.schema.get_field_index(name)
+        copy = copy.set_column(i, name, pa.array([value], copy.schema.field(i).type))
+    pq.write_table(pa.concat_tables([table, copy]), path)
+
+
+def write_duplicates(data: Path) -> None:
+    """A second row for every key the parcels view must pick one row for.
+
+    Rents: county 12001 under a later area code, and ZIP 32601 again with higher rents.
+    Limits: a second standard 80% row. Millage: a newer TACD 0100 row and an older
+    county 11 row. BEBR: a second 12001 row with a higher ceiling.
+    """
+    add_copy(data, "rents-hud", 0, {"hud_area_code": "METRO-SYN-Z", "fmr_2": 7002})
+    add_copy(data, "rents-hud", 2, {"fmr_2": 1202})
+    add_copy(data, "income-limits-fhfc", 0, {"income_p4": 52_004})
+    add_copy(data, "millage-dor", 2, {"tax_year": 2026, "total_millage": 23.5})
+    add_copy(data, "millage-dor", 0, {"tax_year": 2024, "total_millage": 99.0})
+    add_copy(data, "bebr-projections", 0, {"ceiling_units_per_year": 9999.0})
+
+
+@pytest.fixture
+def doubled(data: Path) -> Path:
+    write_polygons(data)
+    write_polygon_part(data, NO_POINT[0], [(NO_POINT[1], None, None)])  # type: ignore[list-item]
+    write_attributes(data)
+    write_places(data, [CITY_A, CITY_B])
+    write_new_layers(data)
+    write_duplicates(data)
+    build_store(data)
+    return data
+
+
+def test_duplicate_keys_in_joined_tables_add_no_parcel_rows(doubled: Path) -> None:
+    assert rows(doubled, "SELECT count(*) FROM parcels") == [(51,)]
+
+
+def test_duplicate_county_rent_rows_take_the_lowest_hud_area_code(
+    doubled: Path,
+) -> None:
+    sql = "SELECT rent_2br, rent_source FROM parcels WHERE parcel_id = 'SYN-11012'"
+    assert rows(doubled, sql) == [(1002, "county_fmr")]
+
+
+def test_duplicate_zip_rent_rows_take_the_lowest_two_bedroom_rent(
+    doubled: Path,
+) -> None:
+    sql = "SELECT rent_2br, rent_source FROM parcels WHERE parcel_id = 'SYN-11004'"
+    assert rows(doubled, sql) == [(1102, "zip")]
+
+
+def test_duplicate_limit_rows_take_the_lowest_income_limit(doubled: Path) -> None:
+    sql = "SELECT income_limit_80_p4 FROM parcels WHERE parcel_id = 'SYN-11004'"
+    assert rows(doubled, sql) == [(50_004,)]
+
+
+def test_duplicate_millage_rows_take_the_latest_tax_year(doubled: Path) -> None:
+    sql = (
+        "SELECT parcel_id, total_millage, millage_source FROM parcels "
+        "WHERE parcel_id IN ('SYN-11004', 'SYN-11020') ORDER BY parcel_id"
+    )
+    assert rows(doubled, sql) == [
+        ("SYN-11004", 23.5, "tacd"),
+        ("SYN-11020", 20.0, "county"),
+    ]
+
+
+def test_duplicate_projection_rows_take_the_lowest_ceiling(doubled: Path) -> None:
+    sql = "SELECT ceiling_units_per_year FROM parcels WHERE parcel_id = 'SYN-11004'"
+    assert rows(doubled, sql) == [(1389.2,)]
