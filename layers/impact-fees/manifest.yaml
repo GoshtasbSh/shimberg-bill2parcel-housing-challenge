@@ -3,7 +3,8 @@
 id: impact-fees
 name: Residential impact fees, hand-collected table (seven counties)
 source_url: null
-license: no license stated by publisher (checked the source_url of every row in layers/impact-fees/fees.yaml on 2026-10-04); the table is a hand transcription of public county and city ordinances, Municode code text, official fee schedules and Florida Legislature EDR workbooks, one source URL per row
+license: 'no license stated by publisher (checked https://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0100-0199/0119/0119.html on 2026-10-04). Every row comes from a public government document: an adopted ordinance, an official fee schedule or a government report from a Florida county or city. Their individual URLs are in the impact-fees research report and were not re-opened in this pass. s.119.01(1), F.S.: "It is the policy of this state that all state, county, and municipal records are open for personal inspection and copying by any person. Providing access to public records is a duty of each agency." s.119.011(12), F.S.: "''Public records'' means all documents, papers, letters, maps, books, tapes, photographs, films, sound recordings, data processing software, or other material, regardless of the physical form, characteristics, or means of transmission, made or received pursuant to law or ordinance or in connection with the transaction of official business by
+  any agency."'
 fetch_command: b2p data fetch impact-fees
 join_key: parcel place_geoid = place_geoid for rows with applies_in city; county_fips = county_fips for county rows with applies_in countywide (every parcel in the county) or unincorporated (parcels outside every place); rows with applies_in utility_service_area or not_stated are kept but need a service area or zone map before they can be joined; match housing_type to the option modeled
 fields:

@@ -1,5 +1,6 @@
 # Default Florida assumption set for the pro forma and take-up steps, third quarter 2026.
-# Session 01 made it; every value is an unverified estimate to calibrate in Session 06.
+# Session 01 made it; every value is an unverified estimate to calibrate in Session 06,
+# except the two Session 03 entries that cite the HUD rent and Florida Housing limit files.
 # Distributions marked other than fixed are sampled by the simulation in file order.
 id: fl-2026q3
 version: 1.0.0
@@ -80,6 +81,28 @@ assumptions:
       low: 0.05
       high: 0.15
     note: estimate, calibrate in Session 06
+  - key: market_rent_fmr_fiscal_year
+    value: 2027
+    unit: HUD fiscal year of the Fair Market Rents each parcel takes from the rents-hud layer
+    step: pro_forma
+    source:
+      kind: citation
+      ref: "HUD FY2027 Fair Market Rents, county file https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_FMRs.xlsx and Small Area file https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_safmrs.xlsx, effective 2026-10-01 (91 FR 56156); opened 2026-10-04"
+      verified: true
+    distribution:
+      kind: fixed
+    note: rents are per parcel in the rents-hud layer (ZIP Small Area FMR, else county FMR); this key names the edition read
+  - key: income_rent_limits_year
+    value: 2026
+    unit: year of the Florida Housing income and rent limits each parcel takes from the income-limits-fhfc layer
+    step: pro_forma
+    source:
+      kind: citation
+      ref: "Florida Housing Finance Corporation 2026 income and rent limits PDF, header \"HUD release: 5/1/2026, Effective: 5/1/2026\", https://www.floridahousing.org/docs/default-source/developers-and-property-managers/compliance/limits/florida-housing-rental-programs---2026-income-and-rent-limits-(eff-5-1-2026).pdf?sfvrsn=21bc8923_1; opened 2026-10-04"
+      verified: true
+    distribution:
+      kind: fixed
+    note: limits are per county in the income-limits-fhfc layer; not for public display without Florida Housing written consent
   - key: annual_take_up_rate
     value: 0.004
     unit: share of eligible lots per year

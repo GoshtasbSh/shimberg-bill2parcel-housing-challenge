@@ -1,5 +1,6 @@
 # These tests check the assumption set model, its loader, its hash and the default set.
 # Session 01 made them; each test checks one behavior of b2p.assumptions.
+# Session 03 added the HUD rent and Florida Housing limit citations of the default set.
 import copy
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,14 @@ from b2p.assumptions import (
 from pydantic import ValidationError
 
 DEFAULT = Path(__file__).parents[2] / "assumptions" / "fl-2026q3.yaml"
+CITED = {"market_rent_fmr_fiscal_year", "income_rent_limits_year"}
+HUD_FMR = "https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_FMRs.xlsx"
+HUD_SAFMR = "https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_safmrs.xlsx"
+FHFC_PDF = (
+    "https://www.floridahousing.org/docs/default-source/developers-and-property-"
+    "managers/compliance/limits/florida-housing-rental-programs---2026-income-and-"
+    "rent-limits-(eff-5-1-2026).pdf?sfvrsn=21bc8923_1"
+)
 
 
 def default_data() -> dict[str, Any]:
@@ -49,13 +58,29 @@ def test_default_set_loads_with_every_core_key() -> None:
     assert s.id == "fl-2026q3"
     assert s.version == "1.0.0"
     assert missing_core_keys(s) == []
-    assert {a.key for a in s.assumptions} == set(CORE_KEYS)
+    assert {a.key for a in s.assumptions} == set(CORE_KEYS) | CITED
 
 
-def test_default_set_sources_are_all_estimates_and_unverified() -> None:
+def test_default_set_sources_are_estimates_except_the_two_citations() -> None:
     s = load_assumptions(DEFAULT)
-    assert all(a.source.kind == "estimate" for a in s.assumptions)
-    assert not any(a.source.verified for a in s.assumptions)
+    rest = [a for a in s.assumptions if a.key not in CITED]
+    assert all(a.source.kind == "estimate" for a in rest)
+    assert not any(a.source.verified for a in rest)
+
+
+def test_assumption_set_cites_hud_and_fhfc_with_dates() -> None:
+    s = load_assumptions(DEFAULT)
+    by_key = {a.key: a for a in s.assumptions}
+    rent, limits = (
+        by_key["market_rent_fmr_fiscal_year"],
+        by_key["income_rent_limits_year"],
+    )
+    assert (rent.value, limits.value) == (2027, 2026)
+    for item, urls in ((rent, [HUD_FMR, HUD_SAFMR]), (limits, [FHFC_PDF])):
+        assert item.source.kind == "citation" and item.source.verified
+        ref = item.source.ref or ""
+        assert all(url in ref for url in urls), item.key
+        assert "opened 2026-10-04" in ref, item.key
 
 
 def test_stochastic_order_equals_file_order() -> None:

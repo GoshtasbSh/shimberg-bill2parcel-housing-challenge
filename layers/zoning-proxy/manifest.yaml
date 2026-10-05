@@ -3,7 +3,9 @@
 id: zoning-proxy
 name: Proxy zoning from DOR use codes and 2020 future land use (FLU_L2)
 source_url: https://services.arcgis.com/LBbVDC0hKPAnLRpO/arcgis/rest/services/FLU_L2_2020/FeatureServer/0
-license: 'no license stated by publisher (checked https://www.arcgis.com/sharing/rest/content/items/a53ce1ffb46a4c919e2dd8e3753371c7 and https://fgdl.org/zips/metadata/xml/flu_l2_2020_apr22.xml on 2026-10-04). Use constraints (metadata): ''None. Please check sources, scale, accuracy, currentness and other available information. Please confirm that you are using the most recent copy of both data and metadata.'' Access constraints: ''None''. Item license info: "the GIS data available in the FGDL are provided ''as is''." DOR use code wording is from the Florida Department of Revenue 2026 NAL/SDF/NAP Users Guide (public record).'
+license: 'FLU_L2_2020 polygons (UF GeoPlan Center, FGDL): FGDL metadata flu_l2_2020_apr22.xml: Access constraints: "None". Use constraints: "None. Please check sources, scale, accuracy, currentness and other available information. Please confirm that you are using the most recent copy of both data and metadata." Distribution liability, also the licenseInfo of ArcGIS item a53ce1ffb46a4c919e2dd8e3753371c7 (owner UF.GeoPlan), which backs the FLU_L2_2020 FeatureServer: "... Furthermore, the GIS data available in the FGDL are provided ''as is''. The University of Florida GeoPlan Center makes no warranties, guaranties or representations as to the truth, accuracy or completeness of the data provided by the data sources. The University of Florida GeoPlan Center makes no representations or warranties about the quality or suitability of the materials, either expressly or implied, including but not limited to any implied warranties of merchantability, fitness for a particular purpose, or non-infringement.
+  The University of Florida GeoPlan Center shall not be liable for any damages suffered as a result of using, modifying, contributing or distributing the materials." Checked on 2026-10-04: https://fgdl.org/zips/metadata/xml/flu_l2_2020_apr22.xml, https://services.arcgis.com/LBbVDC0hKPAnLRpO/arcgis/rest/services/FLU_L2_2020/FeatureServer/info/itemInfo?f=json, https://services.arcgis.com/LBbVDC0hKPAnLRpO/arcgis/rest/services/FLU_L2_2020/FeatureServer?f=json, https://services.arcgis.com/LBbVDC0hKPAnLRpO/arcgis/rest/services/FLU_L2_2020/FeatureServer/0?f=json, https://www.arcgis.com/sharing/rest/content/items/a53ce1ffb46a4c919e2dd8e3753371c7?f=json, https://fgdl.org/. DOR use code descriptions (2026 NAL/SDF/NAP Users Guide): no license stated by publisher (checked https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/User%20Guides/2026%20Users%20guide%20and%20quick%20reference/2026_NAL_SDF_NAP_Users_Guide.pdf, https://floridarevenue.com/Pages/privacy.aspx on 2026-10-04).
+  The Users Guide has no copyright or terms text. It states that the files ''do not contain confidential records, such as any social security numbers and the records of property owners exempt from public records disclosure under s. 119.071, F.S.'' DOR Privacy Notice: "Information obtained by Revenue is considered a public record by law, and it must be disclosed upon request unless specifically confidential and exempt from disclosure by law."'
 fetch_command: b2p data fetch zoning-proxy
 join_key: 'parcel point (co_no + parcel_id) in FLU polygon, then layers/zoning-proxy/lookup.yaml by the parcel''s DOR use code (NAL dor_uc): a use code with decides use_code sets the class; one with decides flu takes the class of the polygon holding the point, lowest objectid first, skipping polygons whose FLU_L2 has no class (UNK) and classes the use code excludes; with no usable polygon the use code class is the fallback (basis use_code_fallback); a parcel with neither gets other at confidence 0 (basis none). The rule is proxy_class in fetch.py.'
 fields:
@@ -22,12 +24,9 @@ consumer_steps:
 - eligibility
 - map
 refresh_cadence: when UF GeoPlan publishes a new statewide FLU vintage (the 2020 layer was last edited 2021-04-01); the lookup changes only with a new DOR Users Guide
-status: partial
-coverage: 1 of 67 counties (11)
-snapshot:
-  date: '2021-04-01'
-  sha256: 30603e45eb62d9257782b98cf9562c8c83bfcaac384613cd0f72f4fb187f4265
-  rows: 4243
+status: stale
+coverage: none
+snapshot: null
 known_limits:
 - 'Proxy only: Rule 12D-8.008(2)(a), F.A.C. (https://www.flrules.org/gateway/ruleNo.asp?id=12D-8.008, read 2026-10-04) says of the DOR use code: "This use will not always be the use for which the property is zoned or the use for which the improvements were designed". Future land use is a plan category, not a zone. No published DOR or FLU to zoning crosswalk was found.'
 - Every class and confidence in lookup.yaml is the builder's judgment, not measured; Session 06 proxy accuracy against zoning-verified (Alachua) is the first measurement.

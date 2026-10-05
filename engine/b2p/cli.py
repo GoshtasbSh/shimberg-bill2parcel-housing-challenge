@@ -2,7 +2,8 @@
 
 Validate checks one rules file, assumption set, layer manifest or run manifest.
 Session 01 made it; Session 02 added data status, validate, add, remove, fetch and
-build-store, and made a fetch that succeeded rebuild the store.
+build-store, and made a fetch that succeeded rebuild the store. Session 03 added
+data proxy-accuracy.
 """
 
 import argparse
@@ -17,6 +18,7 @@ from pydantic import BaseModel, ValidationError
 from b2p.assumptions import AssumptionSet, assumptions_hash, missing_core_keys
 from b2p.download import ManualStepsNeeded
 from b2p.manifests import LayerManifest, RunManifest
+from b2p.parcels import proxy_accuracy
 from b2p.registry import (
     MANUAL,
     LayerState,
@@ -218,6 +220,20 @@ def _data_fetch(args: argparse.Namespace) -> int:
     return code
 
 
+def _proxy_accuracy(co_no: int) -> int:
+    """Print the share of parcels whose proxy class equals the verified class."""
+    got = proxy_accuracy(data_dir(), co_no)
+    share = "no parcel has both classes" if got["share"] is None else ""
+    share = share or f"({100 * got['share']:.1f}%)"
+    print(
+        f"county {co_no}: {got['matches']} of {got['compared']} parcels match {share}"
+    )
+    for verified, row in sorted(got["confusion"].items()):
+        for proxy, count in sorted(row.items()):
+            print(f"  {verified} -> {proxy}: {count:,}")
+    return 0
+
+
 def _data(action: str, args: argparse.Namespace) -> int:
     """Run one b2p data action and turn refusals into exit code 1."""
     try:
@@ -230,6 +246,8 @@ def _data(action: str, args: argparse.Namespace) -> int:
             return _build_store()
         if action == "fetch":
             return _data_fetch(args)
+        if action == "proxy-accuracy":
+            return _proxy_accuracy(args.county)
         if action == "add":
             state = add_layer(args.form)
             print(f"added {state.id} as {state.status} in {layers_dir() / state.id}")
@@ -267,6 +285,12 @@ def main(argv: list[str] | None = None) -> int:
     fetch.add_argument("id", nargs="?")
     fetch.add_argument("--all", action="store_true", help="every layer with a fetch")
     fetch.add_argument("--counties", type=_county_list, help="DOR numbers, e.g. 11,12")
+    accuracy = data_sub.add_parser(
+        "proxy-accuracy", help="proxy versus verified zoning"
+    )
+    accuracy.add_argument(
+        "--county", type=int, required=True, help="DOR number, e.g. 11"
+    )
     args = parser.parse_args(argv)
     if args.command == "validate":
         return _validate(args.file)
