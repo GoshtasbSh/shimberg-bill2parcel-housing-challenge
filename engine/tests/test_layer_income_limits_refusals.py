@@ -1,9 +1,12 @@
 # These tests check that the income-limits-fhfc reader refuses a county block without
 # its 80% or 120% row or with a category printed twice, and checks the time cap while
-# page contents are measured. Session 03 made them; the PDFs are synthetic.
+# page contents are measured, and that a fetch does not resume a stale download.
+# Session 03 made them; the PDFs are synthetic.
 from pathlib import Path
 
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pytest
+from synth import LAST_MODIFIED, Routes, local_server
 from synth_fhfc import county_lines, fhfc_pdf, pdf_bytes
 from test_layer_income_limits import FHFC, _rows, data
 
@@ -43,3 +46,36 @@ def test_the_time_cap_stops_the_reader_before_any_page_text_is_read(
     path.write_bytes(fhfc_pdf(["Baker"]))
     with pytest.raises(ValueError, match="longer than"):
         FHFC.page_texts(path)
+
+
+class Resumes(Routes):
+    """Answers a Range request with the rest of the file, the way a real server may."""
+
+    def do_GET(self) -> None:
+        body = self.server.routes[self.path]  # type: ignore[attr-defined]
+        asked = self.headers.get("Range")
+        start = int(asked.removeprefix("bytes=").rstrip("-")) if asked else 0
+        self.send_response(206 if start else 200)
+        if start:
+            self.send_header(
+                "Content-Range", f"bytes {start}-{len(body) - 1}/{len(body)}"
+            )
+        self.send_header("Content-Length", str(len(body) - start))
+        self.send_header("Last-Modified", LAST_MODIFIED)
+        self.end_headers()
+        self.wfile.write(body[start:])
+
+
+def test_fetch_ignores_a_stale_part_file_left_by_a_failed_run(
+    tmp_path: Path, data: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stale = data / "tmp" / "income-limits-fhfc.pdf.part"
+    stale.parent.mkdir(parents=True)
+    stale.write_bytes(b"%PDF-1.4 stale bytes of another version of the file\n")
+    with local_server({FHFC.PDF_PATH: fhfc_pdf()}, Resumes) as base:
+        monkeypatch.setenv("B2P_INCOME_LIMITS_FHFC_BASE_URL", base)
+        out = tmp_path / "out"
+        out.mkdir()
+        snap = FHFC.fetch(out, None)
+    assert snap.rows == pq.read_table(out / "income-limits-fhfc.parquet").num_rows
+    assert not list(data.rglob("*.part"))
