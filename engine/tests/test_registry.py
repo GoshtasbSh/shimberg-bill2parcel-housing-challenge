@@ -62,13 +62,11 @@ def test_data_dir_defaults_to_repo_data_folder(
 
 
 def test_scan_lists_every_layer_folder_with_its_status(layers: Path) -> None:
-    assert by_id(layers) == {
-        "counties-census": "stale",
-        "places-census": "stale",
-        "parcels-fgio": "stale",
-        "nal-dor": "stale",
-        "property-insurance": "proposed",
-    }
+    found = by_id(layers)  # Session 03 layers join the first five, all stale
+    first = ["counties-census", "places-census", "parcels-fgio", "nal-dor"]
+    assert list(found)[:5] == [*first, "property-insurance"]
+    assert found.pop("property-insurance") == "proposed"
+    assert set(found.values()) == {"stale"}
 
 
 def test_proposed_insurance_layer_is_not_active(layers: Path) -> None:
