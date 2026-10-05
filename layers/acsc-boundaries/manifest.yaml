@@ -1,0 +1,26 @@
+# Layer manifest for the Florida Areas of Critical State Concern from FDEP Map Direct.
+# Session 03 made it; status stays stale until b2p data fetch acsc-boundaries writes a snapshot.
+id: acsc-boundaries
+name: Areas of Critical State Concern, FDEP Map Direct
+source_url: https://ca.dep.state.fl.us/arcgis/rest/services/Map_Direct/Program_Support/MapServer/5
+license: 'no license stated by publisher (checked https://ca.dep.state.fl.us/arcgis/rest/services/Map_Direct/Program_Support/MapServer/5?f=json, whose copyrightText is empty, and https://www.arcgis.com/sharing/rest/content/items/a110f363200c49d7b12ac9b9d4ca0bc5?f=json on 2026-10-04). The item licenseInfo is an FDEP disclaimer, quoted in part: "The boundaries depicted on this map document are approximate. This map document is intended for use only at the published scale. These data are intended for informational use only and should not be considered authoritative for navigation, engineering, legal, or other site-specific purpose." and "These data are provided without warranty of any kind, either expressed or implied."'
+fetch_command: b2p data fetch acsc-boundaries
+join_key: 'parcel point in polygon (EPSG:4326 lon/lat): a parcel whose point lies inside or on the edge of an area gets in_acsc true and acsc_name; a point covered by more than one area (FLORIDA KEYS and KEY WEST share an edge) takes the name first in alphabetical order; a point in no area gets in_acsc false and acsc_name NULL'
+fields:
+- name
+- counties
+- geometry
+consumer_steps:
+- map
+- eligibility
+refresh_cadence: when FDEP updates the Map Direct layer (the item was last modified 2018-11-26 when checked on 2026-10-04)
+status: stale
+coverage: none
+snapshot: null
+known_limits:
+- 'The layer held 5 areas when queried on 2026-10-04: APALACHICOLA (FRANKLIN), GREEN SWAMP (POLK,LAKE), FLORIDA KEYS (MONROE), KEY WEST (MONROE), BIG CYPRESS (COLLIER, MONROE, MIAMI-DADE). The fetch keeps every area whatever counties are asked for, so the layer is statewide.'
+- 'Vintage: every FGDLAQDATE is 2010-04-19 and the item credits the Florida Department of Community Affairs; the ArcGIS item a110f363200c49d7b12ac9b9d4ca0bc5 was last modified 2018-11-26 (read 2026-10-04). Later boundary changes are not in this layer.'
+- 'The APALACHICOLA polygon spans only lon -85.004 to -84.979, lat 29.712 to 29.747 (measured 2026-10-04), the City of Apalachicola, not Franklin County. That matches current law as stated by the Florida Senate staff analysis of SB 702 (2023-04-24, https://www.flsenate.gov/Session/Bill/2023/702/Analyses/2023s00702.fp.PDF, read 2026-10-04): "In 1993, all of that designation was repealed except for the City of Apalachicola." The FDEP item description also lists "City of Apalachicola".'
+- 'The KEY WEST polygon has a ring self-intersection in EPSG:4326 (shapely is_valid false, measured 2026-10-04); the fetch repairs any invalid area with shapely make_valid (structure method) and keeps only its polygon parts. FLORIDA KEYS and KEY WEST touch along an edge with zero shared area.'
+- 'FDEP calls the boundaries approximate and for informational use only; in_acsc is a screening flag, not a legal determination.'
+- 'Alachua County (CO_NO 11) intersects no area (checked against the TIGERweb Alachua extent lon -82.6586 to -82.0491, lat 29.4171 to 29.9453 on 2026-10-04), so every Alachua parcel gets in_acsc false.'
