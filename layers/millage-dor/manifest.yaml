@@ -35,9 +35,12 @@ fields:
 consumer_steps:
 - pro_forma
 refresh_cadence: yearly; DOR posts the Data Book millage workbook and the TACD files after the final roll (the 2025 workbook had Last-Modified 2025-12-30 and the 2025 TACD files 2026-02-05 when checked on 2026-10-04)
-status: stale
-coverage: none
-snapshot: null
+status: connected
+coverage: statewide
+snapshot:
+  date: '2026-02-05'
+  sha256: bb5a7230eab9d9f09e55bb9783de4208630216cd44c7de4e7a0b6fb748a561d4
+  rows: 82
 known_limits:
 - County rows (kind 'county') come from the 'Millage Rates' sheet of the 2025 Data Book file millage_taxes_levied.xlsx (53,016 bytes, Last-Modified 2025-12-30, 'Data Extract November 2025', opened 2026-10-04). The fetch refuses the file unless it holds all 67 counties and every row adds up (county-wide parts to their subtotal, less than county-wide parts to theirs, the two subtotals to the total, to 4 decimals); all 67 rows added up on 2026-10-04.
 - The county total is not the rate any one parcel pays. The sheet says aggregate millage rates are calculated by dividing total taxes levied by the county-wide taxable value, and school millages use the school taxable value. Alachua 2025 total 20.8894 while its TACD totals run from 18.9855 to 25.5196 (2025 Alachua TACD, read 2026-10-04).

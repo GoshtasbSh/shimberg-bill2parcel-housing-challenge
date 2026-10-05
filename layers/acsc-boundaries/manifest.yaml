@@ -16,9 +16,12 @@ consumer_steps:
 - map
 - eligibility
 refresh_cadence: when FDEP updates the Map Direct layer (the item was last modified 2018-11-26 when checked on 2026-10-04)
-status: stale
-coverage: none
-snapshot: null
+status: connected
+coverage: statewide
+snapshot:
+  date: '2010-04-19'
+  sha256: 26858f7e89b847ff563218ac58d5195d126f9407283162d433315489dde6ae57
+  rows: 5
 known_limits:
 - 'The layer held 5 areas when queried on 2026-10-04: APALACHICOLA (FRANKLIN), GREEN SWAMP (POLK,LAKE), FLORIDA KEYS (MONROE), KEY WEST (MONROE), BIG CYPRESS (COLLIER, MONROE, MIAMI-DADE). The fetch keeps every area whatever counties are asked for, so the layer is statewide.'
 - 'Vintage: every FGDLAQDATE is 2010-04-19 and the item credits the Florida Department of Community Affairs; the ArcGIS item a110f363200c49d7b12ac9b9d4ca0bc5 was last modified 2018-11-26 (read 2026-10-04). Later boundary changes are not in this layer.'

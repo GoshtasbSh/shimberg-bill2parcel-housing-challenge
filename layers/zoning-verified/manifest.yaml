@@ -20,9 +20,12 @@ consumer_steps:
 - map
 - eligibility
 refresh_cadence: monthly; the Alachua layer is updated from approved zoning applications (last edit read from the layer at each fetch)
-status: stale
-coverage: none
-snapshot: null
+status: partial
+coverage: 1 of 67 counties (11)
+snapshot:
+  date: '2026-08-26'
+  sha256: f7936c3e4ffaba69519240697cf664d0dbc6effb4c05eade28c1761e09fc34d6
+  rows: 7948
 known_limits:
 - 'Data rule (user decision 2026-10-04): only Alachua (DOR CO_NO 11) is fetched. The endpoints for Miami-Dade, Broward, Orange, Hillsborough, Pinellas and Leon are recorded in fetch.py from S03-sources.md and are not fetched; a request for those counties or a statewide request is refused. NOT DONE: statewide deferred by user decision.'
 - 'Pinellas: no single endpoint URL is recorded in S03-sources.md (county plus 10 county-hosted city views plus four city services, about 82% of area); NOT FOUND as one URL.'
