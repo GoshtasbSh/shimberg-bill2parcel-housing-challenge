@@ -187,3 +187,11 @@ def test_an_answer_over_the_rule_limit_keeps_the_first_rules_and_logs_once() -> 
     proposals, errors = parse_answer({"rules": rules}, clause())
     assert [p.value for p in proposals] == list(range(50))
     assert errors == ["166.04151(7)(b): answer has 80 rules; only the first 50 kept"]
+
+
+def test_a_rule_with_a_lone_surrogate_in_its_quote_is_skipped_with_an_error() -> None:
+    assert "UTF-8" in skipped(evidence_quote="the highest \ud800 density")[0]
+
+
+def test_a_rule_with_a_lone_surrogate_in_its_note_is_skipped_with_an_error() -> None:
+    assert "UTF-8" in skipped(note="bad \udfff note")[0]

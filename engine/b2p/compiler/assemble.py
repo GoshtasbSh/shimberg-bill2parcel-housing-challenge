@@ -5,6 +5,7 @@ draft is written atomically so a failed job leaves nothing behind.
 Session 07 made it, the assemble stage of the bill compiler.
 """
 
+import contextlib
 import datetime as dt
 import hashlib
 import os
@@ -125,11 +126,24 @@ def _thresholds(verdicts: list[Verdict]) -> dict[str, Scalar]:
     """Copy numeric threshold values; provisional until a person approves them."""
     found: dict[str, Scalar] = {}
     for v in verdicts:
-        value = v.proposal.value
+        value = _scalar(v.proposal.value)
         numeric = isinstance(value, int | float) and not isinstance(value, bool)
-        if v.accepted and v.proposal.threshold and numeric:
-            found.setdefault(v.proposal.field, value)  # type: ignore[arg-type]
+        if v.accepted and v.proposal.threshold and numeric and value is not None:
+            found.setdefault(v.proposal.field, value)
     return found
+
+
+def threshold_conflicts(verdicts: list[Verdict]) -> list[str]:
+    """Warn when accepted threshold rules disagree; the draft keeps the first."""
+    values: dict[str, set[object]] = {}
+    for v in verdicts:
+        if v.accepted and v.proposal.threshold:
+            values.setdefault(v.proposal.field, set()).add(v.proposal.value)
+    return [
+        f"threshold_conflict {field}: {sorted(map(str, seen))}; first one kept"
+        for field, seen in values.items()
+        if len(seen) > 1
+    ]
 
 
 def _source(bills: list[BillText]) -> Source:
@@ -170,6 +184,9 @@ def assemble_draft(
         f"Draft compiled by b2p compile with prompt {prompt_version} and model "
         f"{model}; every rule is pending review."
     )
+    source = _source(bills)
+    if source.status == "filed" and not any(b.metadata.status for b in bills):
+        note += " Source status not found in the input; filed assumed."
     return RulesFile(
         id=rules_id,
         title=title,
@@ -177,7 +194,8 @@ def assemble_draft(
         changelog=[
             ChangelogEntry(version=DRAFT_VERSION, date=dt.date.today(), note=note)
         ],
-        source=_source(bills),
+        source=source,
+        # A bill names no county or city codes, so the draft scope is statewide.
         scope=Scope(
             applies_to="state", jurisdictions=["12"], thresholds=_thresholds(ordered)
         ),
@@ -218,8 +236,8 @@ class CompileLog(BaseModel):
     elapsed_s: float = 0.0
 
 
-class _NoRules(Exception):
-    """No rule could enter the draft."""
+class _JobError(Exception):
+    """A compile that cannot give a draft: no accepted rule, or clashing inputs."""
 
 
 def statute_year(bill: BillText) -> int:
@@ -319,6 +337,12 @@ def _prepare(
     log.steps.append(_step("resolve_statute", len(texts), detail, start, warnings))
     clauses: list[Clause] = []
     struck: set[str] = set()
+    seen: set[str] = set()
+    for found in per_bill:
+        shared = seen & {c.id for c in found}
+        if shared:
+            raise _JobError(f"duplicate_clause: inputs share {sorted(shared)[0]}")
+        seen |= {c.id for c in found}
     for bill, found in zip(bills, per_bill, strict=True):
         is_bill = bill.format == "bill"
         clauses += [_with_context(c, texts) if is_bill else c for c in found]
@@ -373,25 +397,43 @@ def compile_bill(
         verdicts = verify_all(proposals, clauses, struck_clauses=struck)
         result.steps += _verify_steps(verdicts, begin)
         result.rejected = rejected_entries(verdicts)
-        if not any(_in_draft(v) for v in verdicts):
-            raise _NoRules("no_rules: no rule survived verification")
+        result.warnings += threshold_conflicts(verdicts)
+        if not any(v.accepted for v in verdicts):
+            raise _JobError("no_rules: no rule survived verification")
         draft = assemble_draft(
             verdicts, clauses, bills, rules_id=rules_id, title=title, model=model
         )
         text = serialize_draft(draft)
         RulesFile.model_validate(yaml.safe_load(text))
-        write_atomic(out, text)
         result.status = "ok"
-    except (IngestError, _NoRules) as exc:
+        _write_log(
+            log, result, start
+        )  # the log first, so a log failure leaves no draft
+        _write(out, text)
+        return result
+    except (IngestError, _JobError) as exc:
         result.error = str(exc)
     except ProviderError as exc:
         result.error = f"provider_error: {exc}"
     except Exception as exc:  # noqa: BLE001 - only the type, never a message
         result.error = f"internal: {type(exc).__name__}"
+    result.status = "failed"
+    with contextlib.suppress(_JobError):  # an unwritable log; the result says why
+        _write_log(log, result, start)
+    return result
+
+
+def _write(path: Path, text: str) -> None:
+    try:
+        write_atomic(path, text)
+    except OSError as exc:
+        raise _JobError(f"unwritable: {path.name} ({type(exc).__name__})") from None
+
+
+def _write_log(log: Path | None, result: CompileLog, start: float) -> None:
     result.elapsed_s = round(time.monotonic() - start, 3)
     if log is not None:
-        write_atomic(log, result.model_dump_json(indent=2) + "\n")
-    return result
+        _write(log, result.model_dump_json(indent=2) + "\n")
 
 
 def dump_requests(
@@ -411,6 +453,7 @@ def dump_requests(
             request = build_request(clause)
             text = request.model_dump_json(indent=2) + "\n"
             (temp / f"{request.key}.json").write_text(text, encoding="utf-8")
+        os.chmod(temp, 0o755)  # noqa: S103 - shared with a subagent, like 0644 files
         os.rename(temp, out_dir)
     except BaseException:
         shutil.rmtree(temp, ignore_errors=True)
