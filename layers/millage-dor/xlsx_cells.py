@@ -24,6 +24,9 @@ MAX_MILLAGE = 1000.0
 # Chosen caps on what openpyxl would parse, checked first by check_cells. Counted on the
 # real workbooks 2026-10-05: at most 89 cells in a row (2025 Lee TACD) and 129,779
 # cells and shared strings in all ('Orange County City' TACD; the county file 3,632).
+# check_cells also caps the elements inside a cell or shared string (100) and all other
+# elements (200,000; the real most 58,540, Orange County City): 199,000 <xf/> in the
+# styles read here in 1.5 s and 191 MB, not the 1.69 GB a review measured for 3,900,000.
 MAX_ROW_CELLS = 1_000
 MAX_CELLS = 500_000
 LEE_HEADER = ["District Code", "District Name", "Millage"]  # 2025 Lee TACD workbook

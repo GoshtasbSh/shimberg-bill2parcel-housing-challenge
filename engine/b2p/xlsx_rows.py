@@ -3,10 +3,11 @@
 openpyxl in read-only mode pads every row to the width the sheet states (up to 16,384
 columns), so a small hostile file could fill memory; the caps keep each row and the row
 count bounded. openpyxl still parses every cell of a row before the column cap cuts it
-and loads the whole shared string table, so check_cells counts them first with expat
-and refuses a row of more than max_cols cells or more than max_cells cells and shared
-strings in all; it also refuses a part that declares a DTD, whose entities would grow
-past any byte cap.
+and keeps the shared strings, styles and other elements it reads, so check_cells counts
+every element first with expat and refuses a row of more than max_cols cells, more
+than max_cells cells and shared strings in all, or too many elements of other kinds;
+it also refuses a part that declares a DTD, whose entities would grow past any byte
+cap.
 Session 03 made it for the rents-hud and bebr-projections fetches.
 """
 
@@ -29,7 +30,9 @@ def read_rows(
 
     The caller runs check_zip first. Refuse a workbook with a part that declares a DTD,
     a row of any sheet with more than max_cols cells, more than max_cells (default
-    max_rows * max_cols) cells and shared strings in all, and a sheet that states more
+    max_rows * max_cols) cells and shared strings in all, a cell or shared string of
+    more than MAX_ITEM_ELEMENTS elements, more than MAX_OTHER_ELEMENTS other elements
+    (both in b2p.zip_guard), and a sheet that states more
     than max_cols columns, holds a non-blank row below max_rows, has more than twice
     max_rows rows (blank or not), is missing or cannot be read; blank rows between
     the two limits are ignored. The real HUD and BEBR sheets hold no blank row

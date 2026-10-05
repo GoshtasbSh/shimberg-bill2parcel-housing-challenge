@@ -37,8 +37,10 @@ HOUSEHOLD_HEADER = ["and County", "Households", "Size"]
 MAX_XLSX_BYTES = 5_000_000  # the files were 22,680 and 26,957 bytes on 2026-10-04
 # Chosen, far above the real workbooks: they unpacked to 117,622 and 116,578 bytes
 # (2026-10-05). The byte cap alone does not bound openpyxl, which parses every cell of
-# a row (about 330 bytes per empty <c/> cell, review 2026-10-05), so read_rows counts
-# cells first (check_cells).
+# a row (about 330 bytes per empty <c/> cell, review 2026-10-05) and keeps the styles
+# and other elements it reads, so read_rows counts every element first (check_cells;
+# at most 200,000 elements outside cells and shared strings, the real ones 752 and
+# 847, counted 2026-10-05).
 MAX_UNZIPPED_BYTES = 5_000_000
 # Chosen caps, not BEBR figures: measured 2026-10-05, the projection sheet holds 342
 # rows of 8 columns and the household sheet 76 rows of 9 columns. read_rows also

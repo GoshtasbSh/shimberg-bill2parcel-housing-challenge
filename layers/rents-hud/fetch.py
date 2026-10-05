@@ -34,8 +34,10 @@ MAX_XLSX_BYTES = 10_000_000  # the files were 375,708 and 4,388,722 bytes on 202
 # Chosen, about twice the real Small Area file, which unpacked to 38,891,600 bytes (the
 # county file to 2,884,282; 2026-10-05). The byte cap alone does not bound openpyxl: a
 # review on 2026-10-05 found empty <c/> cells cost about 330 bytes each while parsed, so
-# 20M of them would fit this cap and take about 6.6 GB. read_rows therefore counts cells
-# first (check_cells) and refuses a DTD, whose entities would grow past any byte cap.
+# 20M of them would fit this cap and take about 6.6 GB, and 19M loose <x/> elements in
+# sheetData took 1.7 GB. read_rows therefore counts every element first (check_cells:
+# cells, shared strings, the elements inside each, and all others such as styles) and
+# refuses a DTD, whose entities would grow past any byte cap.
 MAX_UNZIPPED_BYTES = 80_000_000
 # Chosen caps, not HUD figures: measured 2026-10-05, the Small Area sheet holds 51,872
 # rows of 18 columns and the county sheet 4,765 rows of 14 columns. A row of any sheet
@@ -47,6 +49,9 @@ MAX_COLS = 30
 # on throwaway files just under this cap: 66,101 rows of 30 full cells read in 7.8 s and
 # 93 MB, 1,919,000 shared strings in 9.1 s and 281 MB; the real Small Area file read in
 # 3.1 s and 122 MB. A 1,000,000-cell row is refused before openpyxl opens the file.
+# The other elements are capped at 200,000 (the real file holds 96,122): 199,000 <xf/>
+# read in 1.5 s and 163 MB; 6,400 rows of 30 cells of 100 elements each (78 MB
+# unpacked) in 11.3 s and 42 MB (2026-10-05).
 MAX_CELLS = 2_000_000
 HEADER_ROWS = 10  # the header must be in the first rows; a title row above is skipped
 FISCAL_YEAR = 2027
