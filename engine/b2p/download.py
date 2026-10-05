@@ -42,6 +42,14 @@ class DownloadError(Exception):
     """A download that failed for good: size limit, bad hash, client error, retries."""
 
 
+class TooLarge(DownloadError):
+    """A download refused because its body passed the byte limit it was given."""
+
+
+class DeadlinePassed(DownloadError):
+    """A download stopped because the deadline it was given passed."""
+
+
 class ManualStepsNeeded(Exception):
     """Raised by a layer fetch when data must be placed by hand; the message says how.
 
@@ -165,13 +173,34 @@ def _hasher_for(part: Path, start: int) -> "hashlib._Hash":
 
 def _too_big(part: Path, url: str, max_bytes: int) -> DownloadError:
     part.unlink(missing_ok=True)
-    return DownloadError(f"{url} is larger than the {max_bytes:,} byte limit")
+    return TooLarge(f"{url} is larger than the {max_bytes:,} byte limit")
+
+
+def _time_left(url: str, timeout_s: float, deadline: float | None) -> float:
+    """Return the socket timeout to use; raise DeadlinePassed once deadline passed."""
+    if deadline is None:
+        return timeout_s
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise DeadlinePassed(f"{url} did not finish before its deadline")
+    return min(timeout_s, left)
 
 
 def _attempt(
-    url: str, part: Path, max_bytes: int, local: bool, timeout_s: float, extra: Headers
+    url: str,
+    part: Path,
+    max_bytes: int,
+    local: bool,
+    timeout_s: float,
+    extra: Headers,
+    deadline: float | None = None,
 ) -> tuple[str, int, dt.date | None]:
-    """Fetch once into part, resuming when possible; return (sha256, size, modified)."""
+    """Fetch once into part, resuming when possible; return (sha256, size, modified).
+
+    With a deadline (time.monotonic seconds) each read returns what has arrived, and
+    the deadline is checked between reads, so a slow drip cannot hold it open.
+    """
+    timeout_s = _time_left(url, timeout_s, deadline)
     have = part.stat().st_size if part.exists() else 0
     headers = _HEADERS | extra | ({"Range": f"bytes={have}-"} if have else {})
     try:
@@ -189,11 +218,13 @@ def _attempt(
         if total is not None and total > max_bytes:
             raise _too_big(part, url, max_bytes)
         hasher, size = _hasher_for(part, start), start
+        read = resp.read if deadline is None else resp.read1
         with part.open("ab" if start else "wb") as out:
-            while (chunk := resp.read(_CHUNK)) and size + len(chunk) <= max_bytes:
+            while (chunk := read(_CHUNK)) and size + len(chunk) <= max_bytes:
                 hasher.update(chunk)
                 out.write(chunk)
                 size += len(chunk)
+                _time_left(url, timeout_s, deadline)
         if chunk:
             raise _too_big(part, url, max_bytes)
     if total is not None and size != total:
@@ -213,6 +244,7 @@ def download(
     timeout_s: float = 60,
     accept: str = "",
     user_agent: str = "",
+    deadline: float | None = None,
 ) -> Downloaded:
     """Download url to dest in root via dest.part; raise ValueError or DownloadError.
 
@@ -221,6 +253,7 @@ def download(
     and matched expected_sha256 when given, so a failure leaves any old dest untouched.
     accept and user_agent, when given, are sent as the Accept and User-Agent headers
     (the DOR portal listings need Accept; huduser.gov refuses a non-browser agent).
+    deadline, a time.monotonic() value, ends the download with DeadlinePassed.
     """
     _check_url(url, allow_local_http)
     if max_bytes <= 0 or retries < 0:
@@ -235,7 +268,7 @@ def download(
             time.sleep(min(BACKOFF_S * 2 ** (attempt - 1), _MAX_WAIT_S))
         try:
             digest, size, modified = _attempt(
-                url, part, max_bytes, allow_local_http, timeout_s, extra
+                url, part, max_bytes, allow_local_http, timeout_s, extra, deadline
             )
             break
         except urllib.error.HTTPError as err:
