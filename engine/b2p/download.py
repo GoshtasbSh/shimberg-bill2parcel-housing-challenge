@@ -144,7 +144,7 @@ def _attempt(
     inside a header, chunk line or trailer read, so a slow drip cannot hold it open; and
     every byte read counts against the cap with room for headers (wire_budget).
     """
-    guard = Guard(url, deadline, wire_budget(max_bytes))
+    guard = Guard(url, deadline, wire_budget(max_bytes), local)
     try:
         result = _exchange(
             url, part, max_bytes, local, timeout_s, extra, deadline, guard
