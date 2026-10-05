@@ -1,0 +1,291 @@
+# These tests check the zoning-proxy layer: the DOR use code and FLU lookup, the proxy
+# class rule and the fetch of 2020 future land use polygons. Session 03 made them; a
+# synthetic ArcGIS-like FLU layer is served from 127.0.0.1.
+import datetime as dt
+import importlib.util
+from collections.abc import Iterator
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pyarrow.parquet as pq
+import pytest
+import shapely
+import yaml
+from b2p.manifests import load_layer
+from b2p.registry import fetch_layer
+from synth import REAL_LAYERS, copy_real_layers, local_server
+from test_arcgis import LAYER, ArcgisLike, syn_info
+
+FOLDER = REAL_LAYERS / "zoning-proxy"
+CLASSES = {
+    "single_family",
+    "two_family",
+    "multifamily",
+    "mixed",
+    "commercial",
+    "industrial",
+    "agricultural",
+    "other",
+}
+FLU_CODES = ["AG", "COM", "CONS", "FED", "IND", "INS", "MUD", "MUG", "MUN", "MUR"]
+FLU_CODES += ["MUS", "NL", "OFP", "PD", "REC", "RH", "RL", "RM", "RR", "RVL", "TR"]
+FLU_CODES += ["UNK", "WAT"]
+SYN_CODES = ["RL", "RM", "AG", "COM", "MUD", "UNK", "IND", "CONS", "RH", "INS", "PD"]
+
+
+def load_module() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("zp_fetch", FOLDER / "fetch.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+zp = load_module()
+LOOKUP = zp.load_lookup()
+
+
+def flu_features(codes: list[str], county: str = "ALACHUA") -> list[dict[str, Any]]:
+    """Return one synthetic FLU polygon per code, shaped like FLU_L2_2020 features."""
+    return [
+        {
+            "type": "Feature",
+            "properties": {
+                "OBJECTID": i + 1,
+                "FLU_ID": "00100000",
+                "JURISDICT": "SYNTHETIC TOWN",
+                "COUNTY": county,
+                "FLU_L2": code,
+                "FLU_L2_DESC": f"Synthetic {code}",
+                "RES": "YES" if code.startswith("R") else None,
+                "FLUHORIZON": "2030",
+            },
+            "geometry": shapely.geometry.mapping(
+                shapely.box(-82.5 + i / 100, 29.6, -82.495 + i / 100, 29.605)
+            ),
+        }
+        for i, code in enumerate(codes)
+    ]
+
+
+@pytest.fixture(autouse=True)
+def data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    folder = tmp_path / "data"
+    monkeypatch.setenv("B2P_DATA_DIR", str(folder))
+    return folder
+
+
+@pytest.fixture
+def state() -> dict[str, Any]:
+    fields = ["OBJECTID", "FLU_ID", "JURISDICT", "COUNTY", "FLU_L2", "FLU_L2_DESC"]
+    info = syn_info(fields=[{"name": n, "type": "esriFieldTypeString"} for n in fields])
+    return {"info": info, "features": flu_features(SYN_CODES)}
+
+
+@pytest.fixture
+def server(state: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    with local_server(state, ArcgisLike) as url:  # type: ignore[arg-type]
+        monkeypatch.setenv("B2P_ZONING_PROXY_BASE_URL", url + LAYER)
+        yield url + LAYER
+
+
+@pytest.fixture
+def layers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    folder = copy_real_layers(tmp_path / "layers")
+    monkeypatch.setenv("B2P_LAYERS_DIR", str(folder))
+    return folder
+
+
+def test_lookup_lists_all_one_hundred_dor_use_codes() -> None:
+    assert sorted(LOOKUP["use_codes"]) == [f"{n:03d}" for n in range(100)]
+
+
+def test_lookup_keeps_the_users_guide_wording_and_heading_of_use_codes() -> None:
+    codes = LOOKUP["use_codes"]
+    assert codes["003"]["description"] == "Multi-family - 10 units or more"
+    assert codes["003"]["heading"] == "Commercial"
+    assert codes["008"]["description"] == "Multi-family - fewer than 10 units"
+    assert codes["099"]["description"] == (
+        "Acreage not zoned agricultural - with/without extra features"
+    )
+    assert {row["page"] for row in codes.values()} == {5, 6, 7}
+
+
+def test_lookup_lists_the_twenty_three_flu_level_two_codes() -> None:
+    assert sorted(LOOKUP["flu_l2"]) == sorted(FLU_CODES)
+    assert LOOKUP["flu_l2"]["RL"]["definition"].startswith("Low density residential")
+
+
+def test_every_lookup_row_has_a_known_class_a_confidence_and_a_reason() -> None:
+    rows = [*LOOKUP["use_codes"].values(), *LOOKUP["flu_l2"].values()]
+    for row in rows:
+        assert row["class"] in CLASSES | {None}
+        assert row["class"] is None or 0 <= row["confidence"] <= 1
+        assert row["reason"].strip()
+    assert {r["decides"] for r in LOOKUP["use_codes"].values()} == {"use_code", "flu"}
+
+
+def test_load_lookup_refuses_a_class_outside_the_eight_classes(tmp_path: Path) -> None:
+    data = yaml.safe_load((FOLDER / "lookup.yaml").read_text(encoding="utf-8"))
+    data["use_codes"]["001"]["class"] = "duplex"
+    bad = tmp_path / "lookup.yaml"
+    bad.write_text(yaml.safe_dump(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="001"):
+        zp.load_lookup(bad)
+
+
+def test_load_lookup_refuses_a_missing_use_code(tmp_path: Path) -> None:
+    data = yaml.safe_load((FOLDER / "lookup.yaml").read_text(encoding="utf-8"))
+    del data["use_codes"]["050"]
+    bad = tmp_path / "lookup.yaml"
+    bad.write_text(yaml.safe_dump(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="050"):
+        zp.load_lookup(bad)
+
+
+def test_use_code_decides_for_a_developed_single_family_parcel() -> None:
+    got = zp.proxy_class("001", [(1, "COM")], LOOKUP)
+    assert (got["zclass"], got["basis"]) == ("single_family", "use_code")
+
+
+def test_flu_decides_for_a_vacant_residential_parcel() -> None:
+    got = zp.proxy_class("000", [(1, "RH")], LOOKUP)
+    assert (got["zclass"], got["basis"]) == ("multifamily", "flu")
+    assert got["confidence"] == LOOKUP["flu_l2"]["RH"]["confidence"]
+
+
+def test_vacant_parcel_outside_every_flu_polygon_gets_the_use_code_fallback() -> None:
+    got = zp.proxy_class("010", [], LOOKUP)
+    assert (got["zclass"], got["basis"]) == ("commercial", "use_code_fallback")
+    assert got["confidence"] == LOOKUP["use_codes"]["010"]["confidence"]
+
+
+def test_parcel_in_two_overlapping_flu_polygons_takes_the_lowest_object_id() -> None:
+    assert zp.proxy_class("000", [(9, "IND"), (4, "RL")], LOOKUP)["zclass"] == (
+        "single_family"
+    )
+    assert zp.proxy_class("000", [(4, "IND"), (9, "RL")], LOOKUP)["zclass"] == (
+        "industrial"
+    )
+
+
+def test_an_unknown_flu_polygon_is_skipped_for_the_next_one() -> None:
+    got = zp.proxy_class("000", [(1, "UNK"), (2, "RL")], LOOKUP)
+    assert (got["zclass"], got["basis"]) == ("single_family", "flu")
+
+
+def test_acreage_not_zoned_agricultural_never_gets_the_agricultural_class() -> None:
+    got = zp.proxy_class("099", [(1, "AG")], LOOKUP)
+    assert got["zclass"] != "agricultural"
+    assert got["basis"] == "use_code_fallback"
+
+
+def test_parcel_without_use_code_or_flu_polygon_gets_other_with_zero_confidence() -> (
+    None
+):
+    got = zp.proxy_class(None, [], LOOKUP)
+    assert (got["zclass"], got["confidence"], got["basis"]) == ("other", 0.0, "none")
+
+
+def test_proxy_class_refuses_a_flu_code_missing_from_the_lookup() -> None:
+    with pytest.raises(ValueError, match="XYZ"):
+        zp.proxy_class("000", [(1, "XYZ")], LOOKUP)
+
+
+def test_county_names_cover_the_sixty_seven_counties_and_none_is_part_of_another() -> (
+    None
+):
+    names = zp.COUNTY_NAMES
+    assert sorted(names) == list(range(11, 78)) and names[11] == "ALACHUA"
+    assert not [
+        (a, b) for a in names.values() for b in names.values() if a != b and a in b
+    ]
+
+
+def test_fetch_writes_the_alachua_partition_with_classes_from_the_lookup(
+    server: str, tmp_path: Path
+) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    snap = zp.fetch(out, [11])
+    table = pq.read_table(out / "co_no=11" / "part.parquet")
+    assert table.num_rows == snap.rows == len(SYN_CODES)
+    assert table.column("flu_l2").to_pylist() == SYN_CODES
+    classes = table.column("zclass").to_pylist()
+    assert classes == [LOOKUP["flu_l2"][c]["class"] for c in SYN_CODES]
+    assert classes[SYN_CODES.index("UNK")] is None
+    shapes = shapely.from_wkb(table.column("geometry").to_pylist())
+    assert all(s.geom_type == "Polygon" for s in shapes)
+    assert snap.date == dt.date(2026, 8, 26)
+
+
+def test_fetch_asks_only_for_the_requested_county(
+    server: str, state: dict[str, Any], tmp_path: Path
+) -> None:
+    zp.fetch(tmp_path, [11])
+    wheres = {r["where"] for r in state["requests"] if "where" in r}
+    assert wheres == {"COUNTY LIKE '%ALACHUA%'"}
+    assert [p.parent.name for p in tmp_path.glob("co_no=*/part.parquet")] == [
+        "co_no=11"
+    ]
+
+
+def test_fetch_refuses_a_flu_code_missing_from_the_lookup(
+    server: str, state: dict[str, Any], tmp_path: Path
+) -> None:
+    state["features"] = flu_features(["RL", "XYZ"])
+    with pytest.raises(ValueError, match="XYZ"):
+        zp.fetch(tmp_path, [11])
+    assert not list(tmp_path.glob("co_no=*"))
+
+
+def test_fetch_raises_when_the_county_has_no_features(
+    server: str, state: dict[str, Any], tmp_path: Path
+) -> None:
+    state["features"] = []
+    with pytest.raises(ValueError, match="ALACHUA"):
+        zp.fetch(tmp_path, [11])
+
+
+def test_fetch_refuses_a_county_number_outside_eleven_to_seventy_seven(
+    server: str, tmp_path: Path
+) -> None:
+    with pytest.raises(ValueError, match="78"):
+        zp.fetch(tmp_path, [78])
+
+
+def test_fetch_through_the_registry_records_a_partial_snapshot(
+    server: str, layers: Path, data: Path
+) -> None:
+    state = fetch_layer("zoning-proxy", [11], layers)
+    assert (state.status, state.manifest and state.manifest.coverage) == (
+        "partial",
+        "1 of 67 counties (11)",
+    )
+    assert (data / "zoning-proxy" / "co_no=11" / "part.parquet").is_file()
+
+
+def test_an_arcgis_error_body_keeps_the_old_data(
+    server: str, state: dict[str, Any], layers: Path, data: Path
+) -> None:
+    fetch_layer("zoning-proxy", [11], layers)
+    part = data / "zoning-proxy" / "co_no=11" / "part.parquet"
+    before = part.read_bytes()
+    state["raw"] = {"error": {"code": 500, "message": "Synthetic failure"}}
+    with pytest.raises(ValueError, match="Synthetic failure"):
+        fetch_layer("zoning-proxy", [11], layers)
+    assert part.read_bytes() == before
+
+
+def test_manifest_states_the_join_rule_terms_and_the_lookup_sources() -> None:
+    m = load_layer(FOLDER / "manifest.yaml")
+    assert m.id == "zoning-proxy" and m.fetch_command == "b2p data fetch zoning-proxy"
+    assert "lowest objectid" in m.join_key and "use code" in m.join_key
+    assert "Use constraints" in m.license
+    assert m.source_url == (
+        "https://services.arcgis.com/LBbVDC0hKPAnLRpO/arcgis/rest/services/"
+        "FLU_L2_2020/FeatureServer/0"
+    )
+    text = " ".join(m.known_limits)
+    assert "12D-8.008" in text and "two_family" in text
