@@ -70,8 +70,9 @@ def data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def layers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Copy the real layers; only the Census fetchers run, all against 127.0.0.1."""
     folder = copy_real_layers(tmp_path / "layers")
-    for other in ("parcels-fgio", "nal-dor"):
-        (folder / other / "fetch.py").unlink(missing_ok=True)
+    for script in folder.glob("*/fetch.py"):  # every other layer calls a real source
+        if script.parent.name not in {"counties-census", "places-census"}:
+            script.unlink()
     monkeypatch.setenv("B2P_LAYERS_DIR", str(folder))
     return folder
 
@@ -87,6 +88,13 @@ def routes(
     with local_server(files) as base:
         monkeypatch.setenv("B2P_CENSUS_BASE_URL", base)
         yield files
+
+
+def test_boundary_tests_keep_only_the_census_fetchers_so_no_real_source_is_called(
+    layers: Path,
+) -> None:
+    kept = {p.parent.name for p in layers.glob("*/fetch.py")}
+    assert kept == {"counties-census", "places-census"}
 
 
 def synthetic_layer(layers: Path, layer_id: str, script: str) -> Path:
