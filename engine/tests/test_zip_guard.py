@@ -1,7 +1,8 @@
 # These tests check the zip bomb guard check_zip: only stored and deflated members are
 # read, and each member must unpack to exactly the size it declares, checked a piece at
 # a time. Session 03 made them after a review found a bzip2 member and a deflate member
-# that declared 100 bytes passing the guard and then filling memory.
+# that declared 100 bytes passing the guard and then filling memory; an encrypted member
+# and an absolute member name are refused too.
 import os
 import struct
 import zipfile
@@ -145,3 +146,23 @@ def test_the_end_record_alone_refuses_a_declared_member_count_over_the_cap(
     with pytest.raises(DownloadError, match="more than 3 members"):
         zip_guard._check_end_record("m.zip", path)
     zip_guard._check_end_record("ok.zip", many_members(tmp_path / "ok.zip", 3))
+
+
+def test_check_zip_refuses_an_encrypted_member(tmp_path: Path) -> None:
+    path = one_member(tmp_path / "e.zip", b"stop_id\n1\n", zipfile.ZIP_DEFLATED)
+    raw = bytearray(path.read_bytes())
+    for mark, at in ((LOCAL, 6), (CENTRAL, 8)):  # general purpose bit flag
+        start = raw.index(mark) + at
+        flags = struct.unpack("<H", raw[start : start + 2])[0] | 0x1
+        raw[start : start + 2] = struct.pack("<H", flags)
+    path.write_bytes(bytes(raw))
+    with pytest.raises(DownloadError, match="'stops.txt' is encrypted"):
+        check_zip(path, 1000)
+
+
+def test_check_zip_refuses_an_absolute_member_name(tmp_path: Path) -> None:
+    path = tmp_path / "a.zip"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(zipfile.ZipInfo("/etc/x"), b"x")
+    with pytest.raises(DownloadError, match="unsafe member name '/etc/x'"):
+        check_zip(path, 1000)
