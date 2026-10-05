@@ -53,7 +53,9 @@ def guarded_decoding(deadline: float | None) -> Iterator[None]:
     it looks up at each decode, so that is the one name replaced here and put back at
     the end. pypdf catches some errors itself (around a form it cannot read, or while
     it rebuilds a broken cross-reference), so after the first refusal every later
-    decode is refused too, and the refusal is raised when the block ends.
+    decode is refused too, and the refusal is raised when the block ends. It swaps a
+    module-wide name, so it is neither reentrant nor thread-safe: the fetchers read one
+    PDF at a time, and concurrent reads would need a lock around it.
     """
     original = pypdf.filters.decode_stream_data
     refused: list[ValueError] = []

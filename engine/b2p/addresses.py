@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 _LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
 _NAT64 = ipaddress.IPv6Network("64:ff9b::/96")  # RFC 6052 well-known prefix
 _IPV4_COMPAT = ipaddress.IPv6Network("::/96")  # RFC 4291 deprecated IPv4-compatible
+_IPV4_TRANSLATED = ipaddress.IPv6Network("::ffff:0:0:0/96")  # RFC 2765 s2 (SIIT)
 _HTTPS_PORT = 443
 
 
@@ -89,7 +90,8 @@ def _inside_address(host: str) -> bool:
 def _public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     """Return True when ip is a global address outside the IPv6 forms that hide IPv4."""
     if isinstance(ip, ipaddress.IPv6Address):
-        if ip in _NAT64 or ip in _IPV4_COMPAT or ip.is_site_local:
+        hidden = (_NAT64, _IPV4_COMPAT, _IPV4_TRANSLATED)
+        if any(ip in net for net in hidden) or ip.is_site_local:
             return False  # ipaddress counts these as global
         if ip.ipv4_mapped is not None:
             return ip.ipv4_mapped.is_global

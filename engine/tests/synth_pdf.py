@@ -172,11 +172,15 @@ def shared_xobjects_pdf(junk: int, forms: int) -> bytes:
     return _file(objects)
 
 
-def _stream(data: bytes, stages: int, head: bytes = b"") -> bytes:
-    """Return a stream object holding data compressed stages times, one filter each."""
+def _stream(data: bytes, stages: int, head: bytes = b"", ref: int = 0) -> bytes:
+    """Return a stream object holding data compressed stages times, one filter each.
+
+    With ref, /Filter points at object ref, which must hold the filter array.
+    """
     for _ in range(stages):
         data = zlib.compress(data)
     chain = b"/Filter [%s ] " % (b" /FlateDecode" * stages) if stages else b""
+    chain = b"/Filter %d 0 R " % ref if stages and ref else chain
     return b"<< %s%s/Length %d >>\nstream\n%s\nendstream" % (
         head,
         chain,
@@ -185,25 +189,32 @@ def _stream(data: bytes, stages: int, head: bytes = b"") -> bytes:
     )
 
 
-def chained_pdf(stages: int, where: str) -> bytes:
+FORM_HEAD = b"/Type /XObject /Subtype /Form /BBox [0 0 1 1] "
+
+
+def chained_pdf(stages: int, where: str, by_ref: bool = False) -> bytes:
     """Return a one-page PDF whose where stream lists stages /FlateDecode filters.
 
     where is 'contents' (the page content), 'form' (form X0, which the page draws),
     'font' (the /ToUnicode of font F0, which the page shows A in) or 'xref' (the
-    cross-reference stream). Every other stream is stored without a filter.
+    cross-reference stream). Every other stream is stored without a filter. With
+    by_ref (not for 'xref') the chain's /Filter is a reference to object 8, an array.
     """
     on = {name: stages if name == where else 0 for name in ("contents", "form", "font")}
+    ref = 8 if by_ref else 0
     text = b"BT /F0 12 Tf 10 10 Td (A) Tj ET\n/X0 Do\n"
     objects: list[bytes] = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
         b"/Resources << /Font << /F0 5 0 R >> /XObject << /X0 6 0 R >> >> >>",
-        _stream(text, on["contents"]),
+        _stream(text, on["contents"], ref=ref),
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 7 0 R >>",
-        _stream(b"", on["form"], b"/Type /XObject /Subtype /Form /BBox [0 0 1 1] "),
-        _stream(char_map(1), on["font"]),
+        _stream(b"", on["form"], FORM_HEAD, ref),
+        _stream(char_map(1), on["font"], ref=ref),
     ]
+    if by_ref:
+        objects.append(b"[%s ]" % (b" /FlateDecode" * stages))
     if where != "xref":
         return _file(objects)
     out, offsets = bytearray(b"%PDF-1.5\n"), []
