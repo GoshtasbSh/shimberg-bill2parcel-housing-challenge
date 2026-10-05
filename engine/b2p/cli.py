@@ -369,11 +369,24 @@ def _eval_parser(sub: SubParsers) -> None:
     eval_.add_argument("--fixtures", type=Path, default=FIXTURES_DIR)
 
 
+class EvalInputError(Exception):
+    """An eval input that cannot be used; args are the _fail code and message."""
+
+
+class TooLargeError(Exception):
+    """A file over MAX_BYTES; its message is safe to print (no path)."""
+
+
 def _check_size(path: Path) -> None:
     """Refuse a file over MAX_BYTES before it is read."""
     size = path.stat().st_size
     if size > MAX_BYTES:
-        raise OSError(f"{size} bytes is over the {MAX_BYTES} byte limit")
+        raise TooLargeError(f"{size} bytes is over the {MAX_BYTES} byte limit")
+
+
+def _why(exc: Exception) -> str:
+    """The size message for a TooLargeError, else only the type name."""
+    return str(exc) if isinstance(exc, TooLargeError) else type(exc).__name__
 
 
 def _read_log(path: Path) -> CompileLog:
@@ -394,10 +407,6 @@ def _foreign(clauses: list[str], texts: dict[str, str]) -> str | None:
     return next((c for c in clauses if c not in texts), None)
 
 
-class EvalInputError(Exception):
-    """An eval input that cannot be used; args are the _fail code and message."""
-
-
 def _load_eval_inputs(
     args: argparse.Namespace,
 ) -> tuple[GoldSet, dict[str, str], CompileLog | None, RulesFile | None]:
@@ -409,13 +418,14 @@ def _load_eval_inputs(
         _check_size(args.gold)
         gold = load_gold(args.gold)
         texts = gold_clause_texts(gold, args.fixtures)
-    except (GoldError, IngestError, OSError) as exc:
+    except (GoldError, IngestError) as exc:
         raise EvalInputError("gold", str(exc)) from exc
+    except (OSError, TooLargeError) as exc:
+        raise EvalInputError("gold", _why(exc)) from exc
     try:
         log = None if args.log is None else _read_log(args.log)
-    except (OSError, UnicodeDecodeError, ValidationError) as exc:
-        why = str(exc) if isinstance(exc, OSError) else type(exc).__name__
-        msg = f"{args.log.name} is not a compile log ({why})"
+    except (OSError, TooLargeError, UnicodeDecodeError, ValidationError) as exc:
+        msg = f"{args.log.name} is not a compile log ({_why(exc)})"
         raise EvalInputError("log", msg) from exc
     if not _is_file(args.draft):
         if not _no_rules(log):
@@ -424,9 +434,8 @@ def _load_eval_inputs(
     try:
         _check_size(args.draft)
         draft = RulesFile.model_validate(read_yaml(args.draft))
-    except (YamlError, ValidationError, OSError) as exc:
-        why = str(exc) if isinstance(exc, OSError) else type(exc).__name__
-        raise EvalInputError("draft", f"{args.draft.name}: {why}") from exc
+    except (YamlError, ValidationError, OSError, TooLargeError) as exc:
+        raise EvalInputError("draft", f"{args.draft.name}: {_why(exc)}") from exc
     return gold, texts, log, draft
 
 
