@@ -1,6 +1,6 @@
 # Hand-collected residential impact fees and utility capital charges for seven Florida counties and their cities.
 # Session 03 made it from the deep research pass of 2026-10-04 (two independent adversarial checkers per row); fetch.py turns it into Parquet.
-# Rules: a verified row keeps its amount; a row a checker refuted is not_found with the finding in note; NULL is never 0; 0 only with a quoted none-levied source.
+# Rules: a verified row keeps its amount; a row a checker refuted is not_found with the finding in note; NULL is never 0; 0 only for none_levied with a quoted official sentence saying no fee is levied.
 # Em dashes in quoted code text are written as hyphens. Place codes are Census TIGER/Line 2025 place GEOIDs read from the places-census layer on 2026-10-04.
 researched_on: 2026-10-04
 groups:
@@ -65,17 +65,17 @@ groups:
   place_name: null
   applies_in: countywide
   category: school
-  status: none_levied
-  basis: per_unit
-  amounts: {sf: 0, mf_low: 0, mf_mid: 0, mf_high: 0}
-  null_reason: null
+  status: not_found
+  basis: null
+  amounts: {sf: null, mf_low: null, mf_mid: null, mf_high: null}
+  null_reason: "no official sentence found saying no school impact fee is levied; EDR reports 0 revenue for SFY 1998 to 2025, but revenue is not the levy, so the amount is left NULL rather than 0"
   effective_date: null
   date_note: EDR coverage State Fiscal Years 1998 to 2025 (coverage period, not an effective date)
   tiers: null
   source_url: https://edr.state.fl.us/Content/local-government/data/data-a-to-z/impfeesd.xlsx
   page: "Florida Legislature EDR workbook 'Impact Fee Revenue Reported in School Districts Capital Project Funds', sheet Totals by Fiscal Year, row Alachua; corroborated by Alachua County Code Title 36 (Municode), which has only fire, transportation, mobility and park impact fee chapters"
   quote: "Alachua 0 0 0 ... 0 (every State Fiscal Year 1998 through 2025)"
-  note: "EDR reports revenue collected, not the levy, and stops at June 2025. The county calculator (effective 2026-03-01) returns only mobility, fire and park charges, and the county Capacity Fees page lists only those three. School capacity is handled by concurrency and proportionate-share mitigation."
+  note: "Was none_levied (0) until the 2026-10-04 review; changed to not_found because the 0 is an inference from revenue data, not a quoted statement. EDR reports revenue collected, not the levy, and stops at June 2025. The county calculator (effective 2026-03-01) returns only mobility, fire and park charges, and the county Capacity Fees page lists only those three. School capacity is handled by concurrency and proportionate-share mitigation."
   verify_votes: 2/2
 - jurisdiction: City of Gainesville
   county_fips: '12001'
@@ -407,17 +407,17 @@ groups:
   place_name: Archer
   applies_in: city
   category: all_city_impact_fees
-  status: none_levied
-  basis: per_unit
-  amounts: {sf: 0, mf_low: 0, mf_mid: 0, mf_high: 0}
-  null_reason: null
+  status: not_found
+  basis: null
+  amounts: {sf: null, mf_low: null, mf_mid: null, mf_high: null}
+  null_reason: "no official sentence found saying the City levies no impact fee; the code holds only a road-fee exemption (Sec. 2-166) and EDR reports 0 revenue, so the amount is left NULL rather than 0"
   effective_date: null
   date_note: Sec. 2-166 is Ord. 296-94 (1994-12-12); code current through Ord. 02-2023 (2023-12-11)
   tiers: null
   source_url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIICOOR_CH2AD_ARTVIIMFE_DIV2ROIMFE_S2-166EXCOLADEROIMFE
   page: "Code Ch. 2, Art. VI 'Impact Fees' contains only Sec. 2-166 plus reserved sections; LDC Part III fee sections are administrative only; EDR municipal impact fee revenue LFY 2024 row Archer = 0"
   quote: "The city manager or designee shall issue a building permit ... without complying with the requirements imposed by the county land development road impact fee ordinance."
-  note: "None levied is an inference from the code (only Sec. 2-166 and reserved sections) plus EDR $0 for LFY 1993 to 2024, not a sentence in the source. Sec. 32-29 water meter deposit and installation charge are cost recovery, not impact fees. The 2026-04-13 commission packet only proposes hiring a consultant for future capacity and impact fees; recheck later."
+  note: "Was none_levied (0) until the 2026-10-04 review; changed to not_found because none levied is an inference from the code (only Sec. 2-166 and reserved sections) plus EDR $0 for LFY 1993 to 2024, not a sentence in the source. Sec. 32-29 water meter deposit and installation charge are cost recovery, not impact fees. The 2026-04-13 commission packet only proposes hiring a consultant for future capacity and impact fees; recheck later."
   verify_votes: 2/2
 - jurisdiction: City of Waldo
   county_fips: '12001'
@@ -1078,17 +1078,17 @@ groups:
   place_name: null
   applies_in: countywide
   category: school
-  status: none_levied
-  basis: per_unit
-  amounts: {sf: 0, mf_low: 0, mf_mid: 0, mf_high: 0}
-  null_reason: null
+  status: not_found
+  basis: null
+  amounts: {sf: null, mf_low: null, mf_mid: null, mf_high: null}
+  null_reason: "no Pinellas County or Pinellas County Schools sentence found saying no school impact fee is levied; EDR reports 0 revenue, which is not the levy, so the amount is left NULL rather than 0"
   effective_date: null
   date_note: EDR coverage SFY 2022 to 2025 quoted; checkers saw 0 in every year SFY 1998 to 2025
   tiers: null
   source_url: https://edr.state.fl.us/Content/local-government/data/data-a-to-z/impfeesd.xlsx
   page: "EDR school district impact fee revenue workbook, row Pinellas; Pinellas Code Ch. 150 contains only multimodal impact fees; St. Petersburg states it collects no school impact fees"
   quote: "Pinellas 0 0 0 0 (SFY 2022, 2023, 2024, 2025)"
-  note: EDR reports revenue, not an ordinance; with the code review it supports none levied.
+  note: "Was none_levied (0) until the 2026-10-04 review; changed to not_found because EDR reports revenue, not an ordinance, and the code review is an inference. The St. Petersburg fees page (see the St. Petersburg row) says the city collects no school impact fee, which covers that city only."
   verify_votes: 2/2
 - jurisdiction: City of St. Petersburg
   county_fips: '12103'
@@ -1120,13 +1120,31 @@ groups:
   amounts: {sf: 0, mf_low: 0, mf_mid: 0, mf_high: 0}
   null_reason: null
   effective_date: null
-  date_note: 2022-02-08 agenda date; EDR LFY 2024 = 0
+  date_note: "FAQ PDF created 2026-08-18 (PDF metadata), read 2026-10-04; the statement describes current practice and gives no start date"
   tiers: null
-  source_url: https://www2.leoncountyfl.gov/coadmin/agenda/view.asp?item_no=%2714%27&meeting_date=2%2F8%2F2022&meeting_id=1412
-  page: "Leon County BOCC Agenda Item #14, Feb 8 2022 (Building Plan Review and Inspection User Fee Study); corroborated by EDR county impact fee revenue LFY 2024 row Leon = 0 and EDR school district row Leon = 0 (SFY 2022-2025)"
-  quote: "With the exception of Leon County and the City of Tallahassee, all of the jurisdictions included in the study assess minimum impact fees that range between $2,800 - $22,000."
-  note: "One checker found a newer county FAQ (cms.leoncountyfl.gov, created 2026-06-02) saying the county is charging no impact fees; the first research pass could not find it again. Case-by-case transportation proportionate-share concurrency payments still apply. A replacement mobility fee was in progress in the FY2026 budget; an adoption between Feb and Oct 2026 could not be ruled out."
+  source_url: https://cms.leoncountyfl.gov/Portals/0/DeptFiles/Admin/FAQs%20-%20Property%20Tax%20Reform%20Impacts%20to%20Leon%20County.pdf
+  page: "Leon County Property Tax Amendment FAQs (Leon County Board of County Commissioners), questions 9 and 30; corroborated by Leon County BOCC Agenda Item #14, Feb 8 2022 (https://www2.leoncountyfl.gov/coadmin/agenda/view.asp?item_no=%2714%27&meeting_date=2%2F8%2F2022&meeting_id=1412) and EDR county impact fee revenue LFY 2024 row Leon = 0"
+  quote: "The County has also held its millage flat for 14 years and charges no impact fees."
+  note: "Covers fees levied by the Leon County Board of County Commissioners. Question 9 of the same FAQ says the county is 'charging no impact fees'. The 2022 agenda item says the same ('With the exception of Leon County and the City of Tallahassee, all of the jurisdictions included in the study assess minimum impact fees'). Case-by-case transportation proportionate-share concurrency payments still apply. The FY2026 budget (Department of PLACE, strategic initiative 2022-14) lists an evaluation of transportation fee alternatives to replace the concurrency system of mobility fees; recheck when adopted. The Leon County School Board is not covered by this sentence."
   verify_votes: 2/2
+- jurisdiction: School Board of Leon County (Leon County Schools)
+  county_fips: '12073'
+  place_geoid: null
+  place_name: null
+  applies_in: countywide
+  category: school
+  status: not_found
+  basis: null
+  amounts: {sf: null, mf_low: null, mf_mid: null, mf_high: null}
+  null_reason: "no official sentence found saying no school impact fee is levied; the Leon County FAQ covers the Board of County Commissioners only, and EDR revenue of 0 is not the levy, so the amount is left NULL rather than 0"
+  effective_date: null
+  date_note: null
+  tiers: null
+  source_url: https://edr.state.fl.us/Content/local-government/data/data-a-to-z/impfeesd.xlsx
+  page: "EDR school district impact fee revenue workbook, sheet Totals by Fiscal Year, row Leon (0 in all 28 columns, SFY 1998 to 2025, read 2026-10-04)"
+  quote: null
+  note: "Added in the 2026-10-04 review so that the county-only none_levied row is not read as covering school fees."
+  verify_votes: n/a (not_found)
 - jurisdiction: City of Tallahassee
   county_fips: '12073'
   place_geoid: '1270600'
