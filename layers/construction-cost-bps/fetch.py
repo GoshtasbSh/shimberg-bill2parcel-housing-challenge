@@ -84,15 +84,22 @@ def parse_bps(text: str, year: int) -> list[Row]:
 
 
 def _read(base: str, year: int, root: Path) -> tuple[list[Row], dt.date | None]:
-    """Download one annual file, parse it and delete it whatever happens."""
+    """Download one annual file, parse it and delete it (and any part file) whatever
+    happens."""
     name = f"co{year}a.txt"
-    got = download(
-        f"{base.rstrip('/')}/County/{name}",
-        safe_child(root, f"tmp/{LAYER}/{name}"),
-        root=root,
-        max_bytes=MAX_BYTES,
-        allow_local_http=base != DEFAULT_BASE,
-    )
+    dest = safe_child(root, f"tmp/{LAYER}/{name}")
+    part = dest.with_name(dest.name + ".part")
+    part.unlink(missing_ok=True)  # never resume a part file from an earlier run
+    try:
+        got = download(
+            f"{base.rstrip('/')}/County/{name}",
+            dest,
+            root=root,
+            max_bytes=MAX_BYTES,
+            allow_local_http=base != DEFAULT_BASE,
+        )
+    finally:
+        part.unlink(missing_ok=True)
     try:
         raw = got.path.read_bytes()
     finally:
