@@ -1,0 +1,300 @@
+"""This module builds the DuckDB store: one view per fetched layer and the parcels view.
+
+The parcels view starts from the parcel polygons, so a parcel without NAL attributes or
+outside every municipality is kept and counted. Session 02 made it; b2p data
+build-store runs it, and b2p data fetch runs it after a fetch that succeeded.
+"""
+
+import os
+import re
+import shutil
+import tempfile
+from pathlib import Path
+
+import duckdb
+import numpy as np
+import pyarrow as pa  # type: ignore[import-untyped]
+import pyarrow.compute as pc  # type: ignore[import-untyped]
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
+import shapely  # type: ignore[import-untyped]
+
+from b2p.download import data_dir, safe_child
+
+STORE = "b2p.duckdb"
+LOOKUP = "store/parcel_place"
+SQFT_PER_M2 = 1 / 0.3048**2  # the international foot is exactly 0.3048 m
+# DOR county numbers 11 to 77 are alphabetical with Dade at 23, so the FIPS code is the
+# odd number 2 * (co_no - 10) - 1, except Miami-Dade, whose FIPS code is 086.
+COUNTY_FIPS = {
+    n: "12086" if n == 23 else f"12{2 * (n - 10) - 1:03d}" for n in range(11, 78)
+}
+# View name -> layer id; each view reads that layer's folder in the data dir.
+LAYER_VIEWS = {
+    "counties": "counties-census",
+    "places": "places-census",
+    "parcel_polygons": "parcels-fgio",
+    "parcel_attributes": "nal-dor",
+}
+_PARTITION = re.compile(r"co_no=(\d{2})")
+_GLOB = re.compile(r"[*?\[\]{}]")
+# The view's attribute columns when the NAL layer is absent: typed, with no rows.
+_NO_ATTRIBUTES = (
+    "SELECT NULL::SMALLINT AS co_no, NULL::VARCHAR AS parcel_id, "
+    "NULL::VARCHAR AS dor_uc, NULL::BIGINT AS jv, NULL::BIGINT AS lnd_val, "
+    "NULL::BIGINT AS tot_lvg_area, NULL::BIGINT AS act_yr_blt, "
+    "NULL::BOOLEAN AS homestead WHERE false"
+)
+# One attribute row per parcel, so a duplicate NAL id cannot add parcels to the view;
+# the order makes the pick the same on every build.
+_ATTRIBUTES = (
+    "SELECT co_no, parcel_id, dor_uc, jv, lnd_val, tot_lvg_area, act_yr_blt, "
+    "homestead FROM parcel_attributes QUALIFY row_number() OVER (PARTITION BY co_no, "
+    "parcel_id ORDER BY asmnt_yr DESC, dor_uc, jv, lnd_val, tot_lvg_area, "
+    "act_yr_blt, homestead) = 1"
+)
+_PARCELS = """CREATE VIEW parcels AS
+SELECT p.parcel_id, p.co_no, f.county_fips, {place} AS place_geoid,
+    a.dor_uc AS use_code, p.lot_area_m2, p.lot_area_m2 * {sqft} AS lot_sqft,
+    a.jv AS just_value, a.lnd_val AS land_value, a.tot_lvg_area AS living_area,
+    a.act_yr_blt AS year_built, a.homestead, p.lon, p.lat
+FROM parcel_polygons AS p
+LEFT JOIN (VALUES {fips}) AS f(co_no, county_fips) ON f.co_no = p.co_no
+LEFT JOIN ({attributes}) AS a ON a.co_no = p.co_no AND a.parcel_id = p.parcel_id
+{place_join}"""
+# Empty means the point lies outside every place; null means no point or no id.
+_PLACE = (
+    "CASE WHEN p.lon IS NULL OR p.lat IS NULL OR p.parcel_id IS NULL THEN NULL "
+    "ELSE coalesce(pp.place_geoid, '') END"
+)
+_PLACE_JOIN = (
+    "LEFT JOIN parcel_place AS pp ON pp.co_no = p.co_no AND pp.parcel_id = p.parcel_id"
+)
+
+
+def partitions(folder: Path) -> list[Path]:
+    """Return folder/co_no=NN/part.parquet for DOR county numbers 11 to 77, in order."""
+    found = folder.glob("co_no=*/part.parquet") if folder.is_dir() else []
+    matches = ((p, _PARTITION.fullmatch(p.parent.name)) for p in found)
+    return sorted(p for p, m in matches if m and 11 <= int(m[1]) <= 77)
+
+
+def _layer_files(root: Path, layer_id: str) -> list[Path]:
+    """Return the layer's statewide Parquet file, else its county partitions."""
+    statewide = root / layer_id / f"{layer_id}.parquet"
+    return [statewide] if statewide.is_file() else partitions(root / layer_id)
+
+
+def scratch_folder(data: Path, prefix: str) -> Path:
+    """Return a new empty folder under data/tmp for work that is swapped in later."""
+    scratch = safe_child(data, "tmp")
+    scratch.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix=prefix, dir=scratch))
+
+
+def swap_in(new: Path, final: Path, merge: bool = False) -> None:
+    """Put folder new in final's place by renames; merge keeps final's partitions."""
+    for part in final.glob("co_no=*") if merge else []:
+        if not (new / part.name).exists():
+            shutil.copytree(part, new / part.name, copy_function=os.link)
+    old = new.with_name(new.name + "-old")
+    final.parent.mkdir(parents=True, exist_ok=True)
+    if final.exists():
+        os.replace(final, old)
+    try:
+        os.replace(new, final)
+    except OSError:
+        if old.exists():
+            os.replace(old, final)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def _place_tree(path: Path) -> tuple[shapely.STRtree, np.ndarray]:
+    """Return a tree of the place shapes in place_geoid order and the geoids."""
+    table = pq.read_table(path, columns=["place_geoid", "geometry"])
+    table = table.filter(pc.is_valid(table["place_geoid"])).sort_by("place_geoid")
+    shapes = shapely.from_wkb(table["geometry"].to_numpy(zero_copy_only=False))
+    bad = ~shapely.is_missing(shapes) & ~shapely.is_valid(shapes)
+    shapes[bad] = shapely.make_valid(shapes[bad])
+    geoids = np.array(table["place_geoid"].to_pylist(), dtype=object)
+    return shapely.STRtree(shapes), geoids
+
+
+def _first_rows(ids: pa.ChunkedArray) -> np.ndarray:
+    """Return the row numbers of the first row of each parcel id, nulls left out."""
+    rows = pa.table({"parcel_id": ids, "i": np.arange(len(ids))})
+    first = rows.group_by("parcel_id", use_threads=False).aggregate([("i", "min")])
+    first = first.filter(pc.is_valid(first["parcel_id"]))
+    return np.sort(first["i_min"].to_numpy())
+
+
+def _lookup(table: pa.Table, tree: shapely.STRtree, geoids: np.ndarray) -> pa.Table:
+    """Return co_no, parcel_id, place_geoid for one county, one row per parcel id.
+
+    A point on a boundary counts as inside (covered_by); among overlapping places the
+    lowest place_geoid wins. A parcel without a point or outside every place gets null.
+    """
+    keep = _first_rows(table["parcel_id"])
+    lon = table["lon"].to_numpy(zero_copy_only=False)[keep].astype(float)
+    lat = table["lat"].to_numpy(zero_copy_only=False)[keep].astype(float)
+    has = np.isfinite(lon) & np.isfinite(lat)
+    points = np.full(len(keep), None, dtype=object)
+    points[has] = shapely.points(lon[has], lat[has])
+    point_no, place_no = tree.query(points, predicate="covered_by")
+    best = np.full(len(keep), len(geoids))
+    np.minimum.at(best, point_no, place_no)
+    found = best < len(geoids)
+    place = np.full(len(keep), None, dtype=object)
+    place[found] = geoids[best[found]]
+    return pa.table(
+        {
+            "co_no": table["co_no"].take(keep).cast(pa.int16()),
+            "parcel_id": table["parcel_id"].take(keep).cast(pa.string()),
+            "place_geoid": pa.array(place, pa.string()),
+        }
+    )
+
+
+def build_place_lookup(data: Path) -> int:
+    """Write store/parcel_place/co_no=NN/part.parquet from parcel points and places.
+
+    The whole lookup is written to a temp folder first, then swapped in; returns rows.
+    """
+    polygons = partitions(data / LAYER_VIEWS["parcel_polygons"])
+    places = _layer_files(data, LAYER_VIEWS["places"])
+    if not polygons or not places:
+        raise ValueError("the place lookup needs parcels-fgio and places-census data")
+    tree, geoids = _place_tree(places[0])
+    new = scratch_folder(data, "parcel-place-")
+    rows = 0
+    try:
+        for path in polygons:
+            columns = ["co_no", "parcel_id", "lon", "lat"]
+            out = _lookup(pq.read_table(path, columns=columns), tree, geoids)
+            part = new / path.parent.name / "part.parquet"
+            part.parent.mkdir()
+            pq.write_table(out, part, compression="zstd")
+            rows += out.num_rows
+        swap_in(new, safe_child(data, LOOKUP))
+    finally:
+        shutil.rmtree(new, ignore_errors=True)
+    return rows
+
+
+def _sql_text(text: str) -> str:
+    return "'" + text.replace("'", "''") + "'"
+
+
+def _source(files: list[Path]) -> str:
+    """Return a read_parquet call over absolute file paths; refuse glob characters."""
+    for path in files:
+        if _GLOB.search(str(path)):
+            raise ValueError(f"the data path {path} holds a glob character; move it")
+    names = ", ".join(_sql_text(str(path)) for path in files)
+    return f"read_parquet([{names}], hive_partitioning = false)"
+
+
+def _create_views(
+    con: duckdb.DuckDBPyConnection, sources: dict[str, list[Path]]
+) -> None:
+    """Create one view per layer with data, then the parcels view over the polygons."""
+    for view, files in sources.items():
+        source = _source(files)  # quoted absolute paths; view is a fixed name
+        con.execute(f"CREATE VIEW {view} AS SELECT * FROM {source}")  # noqa: S608
+    if "parcel_polygons" not in sources:
+        return
+    with_places = "parcel_place" in sources
+    fips = ", ".join(f"({n}, '{code}')" for n, code in COUNTY_FIPS.items())
+    sql = _PARCELS.format(
+        place=_PLACE if with_places else "NULL::VARCHAR",
+        sqft=repr(SQFT_PER_M2),
+        fips=fips,
+        attributes=_ATTRIBUTES if "parcel_attributes" in sources else _NO_ATTRIBUTES,
+        place_join=_PLACE_JOIN if with_places else "",
+    )
+    con.execute(sql)
+
+
+def build_store(data: Path | None = None) -> Path:
+    """(Re)create data/b2p.duckdb with a view per present layer and the parcels view.
+
+    Views name absolute Parquet paths (DuckDB reads relative ones from the working
+    folder), so rebuild after moving the data folder. The new file replaces the old
+    one only when it is complete.
+    """
+    root = (data or data_dir()).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    sources = {v: f for v, i in LAYER_VIEWS.items() if (f := _layer_files(root, i))}
+    if "parcel_polygons" in sources and "places" in sources:
+        build_place_lookup(root)
+        sources["parcel_place"] = partitions(safe_child(root, LOOKUP))
+    else:
+        shutil.rmtree(safe_child(root, LOOKUP), ignore_errors=True)
+    folder = scratch_folder(root, "store-")
+    final = root / STORE
+    try:
+        new = folder / STORE
+        con = duckdb.connect(str(new))
+        try:
+            _create_views(con, sources)
+        finally:
+            con.close()
+        final.with_name(STORE + ".wal").unlink(missing_ok=True)
+        os.replace(new, final)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    return final
+
+
+def connect(data: Path | None = None) -> duckdb.DuckDBPyConnection:
+    """Open the store read-only; raise FileNotFoundError when it was never built."""
+    path = (data or data_dir()) / STORE
+    if not path.is_file():
+        raise FileNotFoundError(f"no store at {path}; run b2p data build-store")
+    return duckdb.connect(str(path), read_only=True)
+
+
+def view_names(data: Path | None = None) -> list[str]:
+    """Return the names of the views in the store, sorted."""
+    con = connect(data)
+    try:
+        sql = "SELECT view_name FROM duckdb_views() WHERE NOT internal ORDER BY 1"
+        return [str(row[0]) for row in con.sql(sql).fetchall()]
+    finally:
+        con.close()
+
+
+def _count(con: duckdb.DuckDBPyConnection, sql: str) -> int:
+    row = con.sql(sql).fetchone()
+    return int(row[0]) if row else 0
+
+
+def _match(con: duckdb.DuckDBPyConnection, left: str, kind: str, right: str) -> int:
+    """Count rows of the left view with (SEMI) or without (ANTI) a key in the right."""
+    # left, kind and right are fixed names in this file, never user input.
+    join = f"{left} {kind} JOIN {right} USING (co_no, parcel_id)"
+    return _count(con, f"SELECT count(*) FROM {join}")  # noqa: S608
+
+
+def join_report(data: Path | None = None) -> dict[str, int]:
+    """Return the counts behind the parcels view; raise ValueError without polygons."""
+    views = view_names(data)
+    if "parcels" not in views:
+        raise ValueError("the store has no parcels view; fetch parcels-fgio first")
+    con = connect(data)
+    try:
+        polygons = _count(con, "SELECT count(*) FROM parcel_polygons")
+        report = {"polygons": polygons, "attributes": 0, "joined": 0}
+        report |= {"polygons_without_attributes": polygons}
+        report |= {"attributes_without_polygon": 0}
+        if "parcel_attributes" in views:
+            poly, attr = "parcel_polygons", "parcel_attributes"
+            report["attributes"] = _count(con, "SELECT count(*) FROM parcel_attributes")
+            report["joined"] = _match(con, poly, "SEMI", attr)
+            report["polygons_without_attributes"] = _match(con, poly, "ANTI", attr)
+            report["attributes_without_polygon"] = _match(con, attr, "ANTI", poly)
+        outside = "SELECT count(*) FROM parcels WHERE place_geoid = ''"
+        report["outside_any_place"] = _count(con, outside)
+        return report
+    finally:
+        con.close()

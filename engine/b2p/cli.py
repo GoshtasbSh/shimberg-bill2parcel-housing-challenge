@@ -1,9 +1,9 @@
-"""This module is the b2p command line: validate, schemas, compile and compile-eval.
+"""This module is the b2p command line: validate, schemas, data, compile, compile-eval.
 
 Validate checks one rules file, assumption set, layer manifest or run manifest.
-Session 01 made it so authors can check a file and export the JSON Schemas;
-Session 07 added compile (a bill to a draft rules file) and compile-eval
-(a draft scored against gold labels).
+Session 01 made it; Session 02 added the data commands (status, validate, add, remove,
+fetch, build-store); Session 07 added compile (a bill to a draft rules file) and
+compile-eval (a draft scored against gold labels).
 """
 
 import argparse
@@ -16,6 +16,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Literal
 
+import duckdb
 from pydantic import BaseModel, ValidationError
 
 from b2p.assumptions import AssumptionSet, assumptions_hash, missing_core_keys
@@ -46,7 +47,21 @@ from b2p.compiler.verify import (
     gold_sources,
     load_gold,
 )
+from b2p.download import ManualStepsNeeded
 from b2p.manifests import LayerManifest, RunManifest
+from b2p.registry import (
+    MANUAL,
+    LayerState,
+    add_layer,
+    data_dir,
+    error_lines,
+    fetch_all,
+    fetch_layer,
+    layers_dir,
+    remove_layer,
+    scan,
+    status_table,
+)
 from b2p.rules import (
     RulesFile,
     YamlError,
@@ -56,6 +71,7 @@ from b2p.rules import (
     runnable_problems,
     unconsumed_fields,
 )
+from b2p.store import build_store, join_report, view_names
 
 Kind = Literal["rules", "assumptions", "layer", "run"]
 
@@ -79,15 +95,6 @@ def detect_kind(data: dict[str, object]) -> Kind | None:
     if "join_key" in data:
         return "layer"
     return None
-
-
-def format_errors(err: ValidationError) -> list[str]:
-    """Return one line per error, led by its dotted location when it has one."""
-    lines = []
-    for item in err.errors():
-        loc = ".".join(str(part) for part in item["loc"])
-        lines.append(f"{loc}: {item['msg']}" if loc else item["msg"])
-    return lines
 
 
 def export_schemas(out_dir: Path) -> list[Path]:
@@ -149,7 +156,7 @@ def _validate(path: Path) -> int:
         lines = _report(kind, data)
     except ValidationError as err:
         print(f"INVALID {path}", file=sys.stderr)
-        for line in format_errors(err):
+        for line in error_lines(err):
             print(line, file=sys.stderr)
         return 1
     print("\n".join(lines))
@@ -482,6 +489,119 @@ def _compile_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+def _data_validate() -> int:
+    """Print one line per layer and return 1 when any manifest is invalid."""
+    invalid = 0
+    for s in scan():
+        if s.status == "invalid":
+            invalid += 1
+            print(f"INVALID {s.id}: {s.problem}", file=sys.stderr)
+        elif s.status == "missing":
+            print(f"MISSING {s.id}: {s.problem}")
+        else:
+            print(f"OK {s.id} {s.status}")
+    return 1 if invalid else 0
+
+
+def _data_remove(layer_id: str) -> int:
+    deps = remove_layer(layer_id)
+    print(f"removed layers/{deps.layer_id}/ and its index entry")
+    print(f"steps that used it: {', '.join(deps.steps) or 'none'}")
+    print(f"assumption keys that cite it: {', '.join(deps.assumption_keys) or 'none'}")
+    print(f"data in {data_dir() / deps.layer_id} is kept; delete it by hand if unused")
+    return 0
+
+
+def _county_list(text: str) -> list[int]:
+    """Parse --counties 11,1 style text into sorted DOR county numbers 11 to 77."""
+    try:
+        numbers = sorted({int(part) for part in text.split(",")})
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"not a list of numbers: {text!r}") from exc
+    if not all(11 <= n <= 77 for n in numbers):
+        raise argparse.ArgumentTypeError("DOR county numbers run from 11 to 77")
+    return numbers
+
+
+def _fetched(s: LayerState) -> str:
+    snap = s.manifest.snapshot if s.manifest else None
+    detail = f", {snap.rows:,} rows, snapshot {snap.date}" if snap else ""
+    coverage = s.manifest.coverage if s.manifest else "-"
+    return f"fetched {s.id}: {s.status}, {coverage}{detail}"
+
+
+def _build_store() -> int:
+    """Rebuild the store, print its views and join report, and return the exit code."""
+    try:
+        path = build_store()
+        views = view_names()
+        print(f"built {path} with views: {', '.join(views) or 'none'}")
+        if "parcels" in views:
+            for key, value in join_report().items():
+                print(f"  {key}: {value:,}")
+    except (ValueError, OSError, duckdb.Error) as exc:
+        print(f"b2p data build-store: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _data_fetch(args: argparse.Namespace) -> int:
+    """Fetch one layer or all, then rebuild the store when any fetch succeeded.
+
+    Exit 2 when only manual steps are missing, else 1 for any failure.
+    """
+    if args.all == (args.id is not None):
+        print("b2p data fetch: give one layer id or --all", file=sys.stderr)
+        return 1
+    if not args.all:
+        try:
+            print(_fetched(fetch_layer(args.id, args.counties)))
+        except ManualStepsNeeded as exc:
+            print(f"{args.id}: {MANUAL}{exc}", file=sys.stderr)
+            return 2
+        except Exception as exc:  # one line, not a traceback, for any fetch failure
+            print(f"b2p data fetch {args.id}: {exc}", file=sys.stderr)
+            return 1
+        return _build_store()
+    code, fetched = 0, False
+    for s in fetch_all(args.counties):
+        if s.problem is None:
+            print(_fetched(s))
+            fetched = True
+            continue
+        print(f"{s.id}: {s.problem}", file=sys.stderr)
+        code = 2 if s.problem.startswith(MANUAL) and code != 1 else 1
+    if fetched and _build_store() != 0:
+        return 1
+    return code
+
+
+def _data(action: str, args: argparse.Namespace) -> int:
+    """Run one b2p data action and turn refusals into exit code 1."""
+    try:
+        if action == "status":
+            print(status_table(scan()))
+            return 0
+        if action == "validate":
+            return _data_validate()
+        if action == "build-store":
+            return _build_store()
+        if action == "fetch":
+            return _data_fetch(args)
+        if action == "add":
+            state = add_layer(args.form)
+            print(f"added {state.id} as {state.status} in {layers_dir() / state.id}")
+            return 0
+        return _data_remove(args.id)
+    except ValidationError as err:
+        print(f"b2p data {action}: refused", file=sys.stderr)
+        for line in error_lines(err):
+            print(line, file=sys.stderr)
+    except (ValueError, OSError) as exc:
+        print(f"b2p data {action}: {exc}", file=sys.stderr)
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the b2p command line and return the exit code."""
     parser = argparse.ArgumentParser(prog="b2p")
@@ -492,11 +612,26 @@ def main(argv: list[str] | None = None) -> int:
     schemas_sub = schemas.add_subparsers(dest="action", required=True)
     export = schemas_sub.add_parser("export", help="write the JSON Schemas")
     export.add_argument("dir", type=Path)
+    data = sub.add_parser("data", help="layer registry commands")
+    data_sub = data.add_subparsers(dest="action", required=True)
+    data_sub.add_parser("status", help="list every layer with its status")
+    data_sub.add_parser("validate", help="check every layer manifest")
+    data_sub.add_parser("build-store", help="rebuild the DuckDB store and its views")
+    add = data_sub.add_parser("add", help="add a layer from a form")
+    add.add_argument("--from", dest="form", type=Path, required=True)
+    remove = data_sub.add_parser("remove", help="remove a layer folder")
+    remove.add_argument("id")
+    fetch = data_sub.add_parser("fetch", help="download and convert layer data")
+    fetch.add_argument("id", nargs="?")
+    fetch.add_argument("--all", action="store_true", help="every layer with a fetch")
+    fetch.add_argument("--counties", type=_county_list, help="DOR numbers, e.g. 11,12")
     _compile_parser(sub)
     _eval_parser(sub)
     args = parser.parse_args(argv)
     if args.command == "validate":
         return _validate(args.file)
+    if args.command == "data":
+        return _data(args.action, args)
     if args.command == "compile":
         return _run_compile(args)
     if args.command == "compile-eval":
