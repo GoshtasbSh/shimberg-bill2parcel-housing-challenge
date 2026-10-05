@@ -17,7 +17,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from b2p.compiler.extract import Proposal
-from b2p.compiler.ingest import ingest
+from b2p.compiler.ingest import BillText, ingest
 from b2p.compiler.split import Clause, split
 from b2p.fields import REGISTRY
 from b2p.rules import Rule, RulesFile, Scalar, YamlError, _fits, read_yaml
@@ -256,15 +256,22 @@ def load_gold(path: Path) -> GoldSet:
         raise GoldError(f"{path.name}: {exc}") from exc
 
 
-def gold_clause_texts(gold: GoldSet, fixtures_dir: Path) -> dict[str, str]:
-    """Re-split the gold's source fixtures and map each clause id to its text."""
-    texts: dict[str, str] = {}
-    root = fixtures_dir.resolve()
+def gold_sources(gold: GoldSet, fixtures_dir: Path) -> list[BillText]:
+    """Ingest the gold's source fixtures; a path outside fixtures_dir is refused."""
+    root, texts = fixtures_dir.resolve(), []
     for name in filter(None, (gold.source_fixture, gold.also_source_fixture)):
         path = (root / name).resolve()
         if not path.is_relative_to(root):
             raise GoldError(f"{name} is outside the fixtures folder")
-        for clause in split(ingest(path)):
+        texts.append(ingest(path))
+    return texts
+
+
+def gold_clause_texts(gold: GoldSet, fixtures_dir: Path) -> dict[str, str]:
+    """Re-split the gold's source fixtures and map each clause id to its text."""
+    texts: dict[str, str] = {}
+    for source in gold_sources(gold, fixtures_dir):
+        for clause in split(source):
             if clause.id in texts:
                 raise GoldError(f"clause {clause.id} is in both source fixtures")
             texts[clause.id] = clause.text
@@ -272,12 +279,10 @@ def gold_clause_texts(gold: GoldSet, fixtures_dir: Path) -> dict[str, str]:
 
 
 def _norm(value: object) -> tuple[str, object]:
-    """Numbers compare as floats (600 equals 600.0); a bool is never a number."""
-    if isinstance(value, bool) or value is None or isinstance(value, str):
-        return type(value).__name__, value
-    if isinstance(value, int | float):
-        return "number", float(value)
-    return type(value).__name__, value
+    """Ints and floats share one tag and compare as Python numbers (600 equals
+    600.0) with no float() call, so a huge int cannot overflow; a bool is no number."""
+    number = isinstance(value, int | float) and not isinstance(value, bool)
+    return ("number" if number else type(value).__name__), value
 
 
 def _ratio(top: int, bottom: int) -> float | None:
@@ -301,15 +306,18 @@ def _codes(note: str | None) -> set[str]:
 
 def _hallucinations(rules: list[Rule], rejected: list[dict[str, str]]) -> int:
     """Rejected draft rules with a quote code, plus log entries not in the draft."""
-    count = sum(
-        bool(_codes(r.note) & HALLUCINATION_CODES)
+    in_draft = sum(
+        1
         for r in rules
-        if r.status == "rejected"
+        if r.status == "rejected" and _codes(r.note) & HALLUCINATION_CODES
     )
-    for entry in rejected:
-        codes = {c.strip() for c in entry.get("codes", "").split(",")}
-        count += entry.get("in_draft") == "no" and bool(codes & HALLUCINATION_CODES)
-    return count
+    log_only = sum(
+        1
+        for e in rejected
+        if e.get("in_draft") == "no"
+        and {c.strip() for c in e.get("codes", "").split(",")} & HALLUCINATION_CODES
+    )
+    return in_draft + log_only
 
 
 def _match(r: Rule, open_gold: list[GoldRule]) -> GoldRule | None:

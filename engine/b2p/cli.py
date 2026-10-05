@@ -43,6 +43,7 @@ from b2p.compiler.verify import (
     evaluate,
     format_eval_table,
     gold_clause_texts,
+    gold_sources,
     load_gold,
 )
 from b2p.manifests import LayerManifest, RunManifest
@@ -393,55 +394,75 @@ def _foreign(clauses: list[str], texts: dict[str, str]) -> str | None:
     return next((c for c in clauses if c not in texts), None)
 
 
+class EvalInputError(Exception):
+    """An eval input that cannot be used; args are the _fail code and message."""
+
+
 def _load_eval_inputs(
     args: argparse.Namespace,
-) -> tuple[GoldSet, dict[str, str], CompileLog | None, RulesFile | None] | int:
-    """Read gold, log and draft, or return the exit code of the first failure."""
+) -> tuple[GoldSet, dict[str, str], CompileLog | None, RulesFile | None]:
+    """Read gold, log and draft; the draft is None for a no_rules job."""
     for path in (args.gold, args.log):
         if path is not None and not _is_file(path):
-            return _fail("not_found", f"{path} not found")
+            raise EvalInputError("not_found", f"{path} not found")
     try:
         _check_size(args.gold)
         gold = load_gold(args.gold)
         texts = gold_clause_texts(gold, args.fixtures)
     except (GoldError, IngestError, OSError) as exc:
-        return _fail("gold", str(exc))
+        raise EvalInputError("gold", str(exc)) from exc
     try:
         log = None if args.log is None else _read_log(args.log)
     except (OSError, UnicodeDecodeError, ValidationError) as exc:
-        return _fail(
-            "log", f"{args.log.name} is not a compile log ({type(exc).__name__})"
-        )
+        why = str(exc) if isinstance(exc, OSError) else type(exc).__name__
+        msg = f"{args.log.name} is not a compile log ({why})"
+        raise EvalInputError("log", msg) from exc
     if not _is_file(args.draft):
         if not _no_rules(log):
-            return _fail("not_found", f"{args.draft} not found")
-        print("no draft: the compile failed with no_rules; scored as no proposals")
+            raise EvalInputError("not_found", f"{args.draft} not found")
         return gold, texts, log, None
     try:
         _check_size(args.draft)
         draft = RulesFile.model_validate(read_yaml(args.draft))
     except (YamlError, ValidationError, OSError) as exc:
         why = str(exc) if isinstance(exc, OSError) else type(exc).__name__
-        return _fail("draft", f"{args.draft.name}: {why}")
+        raise EvalInputError("draft", f"{args.draft.name}: {why}") from exc
     return gold, texts, log, draft
 
 
-def _compile_eval(args: argparse.Namespace) -> int:
-    loaded = _load_eval_inputs(args)
-    if isinstance(loaded, int):
-        return loaded
-    gold, texts, log, draft = loaded
+def _check_sources(
+    args: argparse.Namespace,
+    gold: GoldSet,
+    texts: dict[str, str],
+    log: CompileLog | None,
+    draft: RulesFile | None,
+) -> None:
+    """Refuse a draft or log compiled from inputs other than the gold's sources.
+    With no draft, the log's input hashes must all be hashes of gold sources."""
     source = gold.source_fixture
     if draft and log and text_hash(log.input_sha256) != draft.source.text_hash:
-        return _fail("log", f"{args.log.name} is the log of another compile job")
+        raise EvalInputError("log", f"{args.log.name} is the log of another job")
     if draft and (bad := _foreign([r.citation.clause for r in draft.rules], texts)):
-        return _fail("draft", f"not compiled from {source} (clause {bad})")
+        raise EvalInputError("draft", f"not compiled from {source} (clause {bad})")
     if log and (bad := _foreign([e.get("clause", "") for e in log.rejected], texts)):
-        return _fail("log", f"not compiled from {source} (clause {bad})")
+        raise EvalInputError("log", f"not compiled from {source} (clause {bad})")
+    if log and draft is None:
+        hashes = {s.sha256 for s in gold_sources(gold, args.fixtures)}
+        if not log.input_sha256 or not set(log.input_sha256) <= hashes:
+            raise EvalInputError("log", f"not compiled from {source}")
+
+
+def _compile_eval(args: argparse.Namespace) -> int:
     try:
+        gold, texts, log, draft = _load_eval_inputs(args)
+        _check_sources(args, gold, texts, log, draft)
         result = evaluate(gold, draft, texts, rejected=log.rejected if log else [])
-    except GoldError as exc:
+    except EvalInputError as exc:
+        return _fail(*exc.args)
+    except (GoldError, IngestError) as exc:
         return _fail("gold", str(exc))
+    if draft is None:
+        print("no draft: the compile failed with no_rules; scored as no proposals")
     print(format_eval_table(result))
     return 0
 
