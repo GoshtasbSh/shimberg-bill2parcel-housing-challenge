@@ -24,9 +24,10 @@ from b2p.compiler.assemble import (
     JobError,
     compile_bill,
     dump_requests,
+    text_hash,
     write_atomic,
 )
-from b2p.compiler.ingest import IngestError
+from b2p.compiler.ingest import MAX_BYTES, IngestError
 from b2p.compiler.provider import (
     Ask,
     ProviderError,
@@ -366,6 +367,14 @@ def _eval_parser(sub: SubParsers) -> None:
     eval_.add_argument("--fixtures", type=Path, default=FIXTURES_DIR)
 
 
+def _read_log(path: Path) -> CompileLog:
+    """Read a compile log; a file over MAX_BYTES is refused before it is read."""
+    size = path.stat().st_size
+    if size > MAX_BYTES:
+        raise OSError(f"{size} bytes is over the {MAX_BYTES} byte limit")
+    return CompileLog.model_validate_json(path.read_text(encoding="utf-8"))
+
+
 def _no_rules(log: CompileLog | None) -> bool:
     """A job that failed with no_rules wrote no draft; it proposed nothing."""
     return bool(
@@ -383,11 +392,8 @@ def _compile_eval(args: argparse.Namespace) -> int:
     except (GoldError, IngestError) as exc:
         return _fail("gold", str(exc))
     try:
-        log = None
-        if args.log is not None:
-            text = args.log.read_text(encoding="utf-8")
-            log = CompileLog.model_validate_json(text)
-    except (OSError, ValidationError) as exc:
+        log = None if args.log is None else _read_log(args.log)
+    except (OSError, UnicodeDecodeError, ValidationError) as exc:
         return _fail(
             "log", f"{args.log.name} is not a compile log ({type(exc).__name__})"
         )
@@ -401,8 +407,10 @@ def _compile_eval(args: argparse.Namespace) -> int:
         return _fail("not_found", f"{args.draft} not found")
     else:
         print("no draft: the compile failed with no_rules; scored as no proposals")
+    if draft and log and text_hash(log.input_sha256) != draft.source.text_hash:
+        return _fail("log", f"{args.log.name} is the log of another compile job")
     try:
-        result = evaluate(gold, draft, texts, log=log)
+        result = evaluate(gold, draft, texts, rejected=log.rejected if log else [])
     except GoldError as exc:
         return _fail("gold", str(exc))
     print(format_eval_table(result))
