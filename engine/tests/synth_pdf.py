@@ -3,8 +3,9 @@
 In form_calls_pdf the text pypdf reads grows with every call of one form; in
 dense_form_pdf one compressed form holds many operators; in shared_font_map_pdf many
 fonts share one /ToUnicode stream; in one_font_pdf many names share one font with a
-long /Differences, /W or /CharProcs. These are the shapes the PDF readers' form call,
-character, content, font and time caps refuse. Session 03 made it.
+long /Differences, /W or /CharProcs; in shared_xobjects_pdf many forms share one
+/Resources with a long /XObject dictionary. These are the shapes the PDF readers'
+form call, character, content, font and time caps refuse. Session 03 made it.
 """
 
 import zlib
@@ -140,4 +141,31 @@ def one_font_pdf(names: int, font: bytes, part: bytes, pages: int = 1) -> bytes:
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 3 0 R "
         b"/Resources << /Font << %s >> >> >>" % named
     ] * pages
+    return _file(objects)
+
+
+def shared_xobjects_pdf(junk: int, forms: int) -> bytes:
+    """Return a one-page PDF whose resources list junk names and forms empty forms.
+
+    The page and every form share one /Resources dictionary (object 5). Its /XObject
+    dictionary names one image object junk times, then forms forms, and each form
+    lists that same /Resources again, so a reader that walks the dictionary once per
+    form walks it forms + 1 times.
+    """
+    names = b" ".join(b"/J%d 6 0 R" % n for n in range(junk))
+    names += b"".join(b" /X%d %d 0 R" % (n, 7 + n) for n in range(forms))
+    objects: list[bytes] = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources 5 0 R >>",
+        b"<< /Length 0 >>\nstream\n\nendstream",
+        b"<< /XObject << %s >> >>" % names,
+        b"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace "
+        b"/DeviceGray /BitsPerComponent 8 /Length 1 >>\nstream\n\x00\nendstream",
+    ]
+    objects += [
+        b"<< /Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources 5 0 R "
+        b"/Length 0 >>\nstream\n\nendstream"
+    ] * forms
     return _file(objects)

@@ -6,10 +6,13 @@ The millage-dor and income-limits-fhfc readers count it against their content an
 caps, so a small file whose forms or fonts unpack to millions of bytes is refused
 before pypdf parses any of them. Session 03 made it after reviews found form streams,
 then font /ToUnicode streams, then the /Differences, /CharProcs and /W arrays pypdf
-walks for every font name, outside the content cap.
+walks for every font name, outside the content cap. A later review found many forms
+sharing one long /XObject dictionary walked it once per form, so each dictionary is
+now walked once per page, every visit is charged and the walk checks a deadline.
 """
 
 import re
+import time
 from collections.abc import Iterable, Iterator, Sequence, Sized
 from itertools import islice
 from typing import Any
@@ -21,6 +24,10 @@ class TooManyForms(ValueError):
 
 class TooManyFonts(ValueError):
     """A page names more fonts than the reader allows."""
+
+
+class TooSlow(ValueError):
+    """Measuring a page ran past the reader's deadline."""
 
 
 def _resolved(value: Any) -> Any:
@@ -41,6 +48,7 @@ def _key(ref: Any) -> Any:
 PYPDF_ENTRY_LIMIT = 100_000
 WALK = 3 * (PYPDF_ENTRY_LIMIT + 1)
 FONT_UNITS = 100
+CHECK_EVERY = 4096  # chosen: /XObject entries read between deadline checks
 _NUMBER = (int, float)
 _TOKEN = re.compile(rb"<([0-9A-Fa-f]{0,16})>|\[|\]")
 
@@ -191,19 +199,25 @@ def font_units(font_ref: Any, sizes: dict[Any, int], limit: int) -> int:
     return units
 
 
-def page_cost(page: Any, limit: int, max_forms: int, max_fonts: int) -> int:
+def page_cost(
+    page: Any, limit: int, max_forms: int, max_fonts: int, deadline: float | None = None
+) -> int:
     """Return the work pypdf does to read a page, in content-byte units.
 
     That is the decoded bytes of the page content and of every form it reaches, plus
-    font_units of every font name in the page's or a form's resources. The count stops
+    font_units of every font name in the page's or a form's resources, plus one unit
+    for each /XObject entry each time a resources dictionary lists it. The count stops
     once it passes limit, so the caller sees a number over its cap without every
-    stream being decoded. A form reached twice (or in a cycle) is counted once. A page
-    reaching more than max_forms forms raises TooManyForms, naming more than max_fonts
-    fonts TooManyFonts.
+    stream being decoded. A form reached twice (or in a cycle) is counted once, and an
+    /XObject dictionary shared by many resources is walked once; its later visits are
+    only charged. A page reaching more than max_forms forms raises TooManyForms,
+    naming more than max_fonts fonts TooManyFonts, and running past deadline (a
+    time.monotonic() value) TooSlow.
     """
     stream = page.get_contents()
     total = len(stream.get_data()) if stream is not None else 0
     seen: set[Any] = set()
+    walked: set[Any] = set()
     sizes: dict[Any, int] = {}
     fonts = 0
     todo = [page.get("/Resources")]
@@ -219,20 +233,47 @@ def page_cost(page: Any, limit: int, max_forms: int, max_fonts: int) -> int:
             total += font_units(ref, sizes, limit)
             if total > limit:
                 return total
-        xobjects = _resolved(resources.get("/XObject"))
-        for ref in xobjects.values() if hasattr(xobjects, "values") else []:
-            key, form = _key(ref), _resolved(ref)
-            if (
-                key in seen
-                or not hasattr(form, "get")
-                or form.get("/Subtype") != "/Form"
-            ):
-                continue
-            seen.add(key)
-            if len(seen) > max_forms:
-                raise TooManyForms(f"reaches more than {max_forms} form XObjects")
-            total += len(form.get_data())
-            if total > limit:
-                break
-            todo.append(form.get("/Resources"))
+        raw = resources.get("/XObject")
+        xobjects = _resolved(raw)
+        if not hasattr(xobjects, "values") or _key(raw) in walked:
+            total += len(xobjects) if hasattr(xobjects, "values") else 0
+            continue
+        walked.add(_key(raw))
+        total += len(xobjects)
+        if total > limit:
+            break
+        total = _walk(xobjects, seen, todo, (total, limit, max_forms), deadline)
+    return total
+
+
+def _walk(
+    xobjects: Any,
+    seen: set[Any],
+    todo: list[Any],
+    counts: tuple[int, int, int],
+    deadline: float | None,
+) -> int:
+    """Add the decoded bytes of each new form in one /XObject dictionary to total.
+
+    counts is (total, limit, max_forms). Each new form's /Resources goes on todo. The
+    deadline is checked every CHECK_EVERY entries.
+    """
+    total, limit, max_forms = counts
+    for n, ref in enumerate(xobjects.values(), start=1):
+        if (
+            n % CHECK_EVERY == 0
+            and deadline is not None
+            and time.monotonic() > deadline
+        ):
+            raise TooSlow("took longer than the reading time cap")
+        key, form = _key(ref), _resolved(ref)
+        if key in seen or not hasattr(form, "get") or form.get("/Subtype") != "/Form":
+            continue
+        seen.add(key)
+        if len(seen) > max_forms:
+            raise TooManyForms(f"reaches more than {max_forms} form XObjects")
+        total += len(form.get_data())
+        if total > limit:
+            break
+        todo.append(form.get("/Resources"))
     return total
