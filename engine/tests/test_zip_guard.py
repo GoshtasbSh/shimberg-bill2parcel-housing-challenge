@@ -8,6 +8,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from b2p import zip_guard
 from b2p.download import DownloadError, check_zip
 
 CENTRAL = b"PK\x01\x02"
@@ -87,3 +88,48 @@ def test_check_zip_accepts_stored_and_deflated_members_of_their_declared_size(
         archive.writestr("c.txt", b"", zipfile.ZIP_DEFLATED)
         archive.writestr("d/", b"")
     assert check_zip(path, 1_000_000) == ["a.txt", "b.txt", "c.txt", "d/"]
+
+
+def many_members(path: Path, count: int, name_len: int = 8) -> Path:
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as archive:
+        for i in range(count):
+            archive.writestr(f"{i:0{name_len}d}.txt", b"x")
+    return path
+
+
+def test_check_zip_refuses_more_members_than_the_member_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(zip_guard, "MAX_MEMBERS", 3)
+    path = many_members(tmp_path / "m.zip", 4)
+    with pytest.raises(DownloadError, match="more than 3 members"):
+        check_zip(path, 1000)
+
+
+def test_check_zip_counts_members_itself_when_the_end_record_says_fewer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(zip_guard, "MAX_MEMBERS", 3)
+    path = many_members(tmp_path / "m.zip", 4)
+    raw = bytearray(path.read_bytes())
+    end = raw.rindex(b"PK\x05\x06")
+    raw[end + 8 : end + 12] = struct.pack("<HH", 1, 1)
+    path.write_bytes(bytes(raw))
+    with pytest.raises(DownloadError, match="more than 3 members"):
+        check_zip(path, 1000)
+
+
+def test_check_zip_refuses_a_central_directory_over_its_byte_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(zip_guard, "MAX_CENTRAL_BYTES", 200)
+    path = many_members(tmp_path / "c.zip", 3, name_len=40)
+    with pytest.raises(DownloadError, match="central directory"):
+        check_zip(path, 1000)
+
+
+def test_the_member_caps_sit_far_above_the_real_archives() -> None:
+    # Largest real archive measured 2026-10-05 from its end record (HUD FY27_FMRs.xlsx):
+    # 26 members and a 1,718 byte central directory.
+    assert zip_guard.MAX_MEMBERS >= 100 * 26
+    assert zip_guard.MAX_CENTRAL_BYTES >= 100 * 1_718
