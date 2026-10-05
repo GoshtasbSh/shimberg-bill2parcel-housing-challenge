@@ -38,7 +38,8 @@ def record_all(source: Path, folder: Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     for clause in split(ingest(source)):
         request = build_request(clause)
-        data = request.model_dump(exclude={"system", "user"})
+        data = request.model_dump(exclude={"system", "user", "key"})
+        data["request_sha256"] = request.key
         data |= {
             "produced_by": "test recording written by test_cli_compile",
             "recorded_on": "2026-10-04",

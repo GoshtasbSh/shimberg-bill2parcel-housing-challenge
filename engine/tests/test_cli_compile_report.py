@@ -36,7 +36,8 @@ def planted_recordings(folder: Path) -> Path:
                     "confidence": 0.9,
                 }
             )
-        data = request.model_dump(exclude={"system", "user"})
+        data = request.model_dump(exclude={"system", "user", "key"})
+        data["request_sha256"] = request.key
         data |= {
             "produced_by": "test recording written by test_cli_compile_report",
             "recorded_on": "2026-10-04",

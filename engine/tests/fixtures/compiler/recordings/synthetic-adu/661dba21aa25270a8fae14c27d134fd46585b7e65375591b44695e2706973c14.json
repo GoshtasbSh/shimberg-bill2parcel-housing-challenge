@@ -1,0 +1,36 @@
+{
+  "request_sha256": "661dba21aa25270a8fae14c27d134fd46585b7e65375591b44695e2706973c14",
+  "prompt_version": "extract-v1",
+  "clause_id": "Section 1, 163.9901(2)(a)",
+  "clause_sha256": "d2653a474546357293e06567db9438f474b59982f1ed911e8ae8300d49b95338",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "adu_min_size_sqft",
+        "value": 600,
+        "unit": "sqft",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "detached and semi-detached ADUs of at least 600 square feet are allowed",
+        "confidence": 0.8,
+        "note": "Applies to detached and semi-detached ADUs."
+      },
+      {
+        "kind": "parameter",
+        "field": "adu_parking_spaces",
+        "value": 0,
+        "unit": "spaces per ADU",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "no additional parking is required",
+        "confidence": 0.75,
+        "note": "Stated as no additional parking; zero additional spaces."
+      }
+    ]
+  }
+}

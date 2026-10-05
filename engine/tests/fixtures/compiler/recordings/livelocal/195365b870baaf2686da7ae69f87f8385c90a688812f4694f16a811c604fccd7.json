@@ -1,0 +1,127 @@
+{
+  "request_sha256": "195365b870baaf2686da7ae69f87f8385c90a688812f4694f16a811c604fccd7",
+  "prompt_version": "extract-v1",
+  "clause_id": "125.01055(7)(a)1.",
+  "clause_sha256": "bd4f2e0913b28bdd37832a6f6a11d2c8b5cb14f221fb758c6d72fdc4a9d83966",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "scope",
+        "field": "multifamily_mixed_use_allowed_zoning",
+        "value": "commercial, industrial, or mixed use",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [],
+          "zoning_classes": [
+            "commercial",
+            "industrial",
+            "mixed use"
+          ]
+        },
+        "lookup_table": null,
+        "evidence_quote": "any area zoned for commercial, industrial, or mixed use",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "scope",
+        "field": "multifamily_mixed_use_allowed_public_property",
+        "value": "county, municipality, or school district",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "on property owned by a county, municipality, or school district",
+        "confidence": 0.85,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "religious_property_min_acres",
+        "value": 3,
+        "unit": "acres",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "more than 3 acres in size",
+        "confidence": 0.9,
+        "note": "Applies to property owned by a religious institution."
+      },
+      {
+        "kind": "parameter",
+        "field": "religious_worship_min_years",
+        "value": 10,
+        "unit": "years",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "for at least 10 years",
+        "confidence": 0.85,
+        "note": "House of public worship must have been on the property this long."
+      },
+      {
+        "kind": "parameter",
+        "field": "affordability_share",
+        "value": 0.4,
+        "unit": "ratio",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "at least 40 percent of the residential units",
+        "confidence": 0.95,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "affordability_term_years",
+        "value": 30,
+        "unit": "years",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "for a period of at least 30 years",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "approval_by_right",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "a county may not require a proposed multifamily development to obtain a zoning or land use change",
+        "confidence": 0.85,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "mixed_use_residential_sqft_min",
+        "value": 65,
+        "unit": "percent",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "at least 65 percent of the total square footage must be used for residential purposes",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "mixed_use_nonresidential_sqft_max_required",
+        "value": 10,
+        "unit": "percent",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "more than 10 percent of the total square footage",
+        "confidence": 0.85,
+        "note": "The county may not require more than this share be nonresidential."
+      }
+    ]
+  }
+}

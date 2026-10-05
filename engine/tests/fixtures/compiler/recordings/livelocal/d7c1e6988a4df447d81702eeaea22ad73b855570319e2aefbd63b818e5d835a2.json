@@ -1,0 +1,24 @@
+{
+  "request_sha256": "d7c1e6988a4df447d81702eeaea22ad73b855570319e2aefbd63b818e5d835a2",
+  "prompt_version": "extract-v1",
+  "clause_id": "166.04151(7)(e)2.",
+  "clause_sha256": "2a8af466f2e2bad511dda4ff9562ece6774590c9f3632d26b5fe31bf51dc568d",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "demolition_administrative_approval",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "The municipality must administratively approve the demolition of an existing structure associated with a proposed development under this subsection",
+        "confidence": 0.85,
+        "note": "Conditional on the demolition complying with all state and local regulations."
+      }
+    ]
+  }
+}

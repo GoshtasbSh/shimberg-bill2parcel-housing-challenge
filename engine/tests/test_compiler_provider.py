@@ -256,7 +256,7 @@ def test_a_recording_holds_the_request_labels_and_answer_without_the_key(
     text = files[0].read_text()
     saved = json.loads(text)
     assert set(saved) == {
-        "key",
+        "request_sha256",
         "prompt_version",
         "clause_id",
         "clause_sha256",
@@ -264,7 +264,7 @@ def test_a_recording_holds_the_request_labels_and_answer_without_the_key(
         "recorded_on",
         "answer",
     }
-    assert (saved["key"], saved["produced_by"]) == (req.key, "test producer")
+    assert (saved["request_sha256"], saved["produced_by"]) == (req.key, "test producer")
     assert saved["answer"] == {"rules": []}
     assert sentinel not in text
     assert "Bearer" not in text

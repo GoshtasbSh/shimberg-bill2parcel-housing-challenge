@@ -213,7 +213,7 @@ def test_a_recording_file_over_the_size_limit_is_refused(
 ) -> None:
     monkeypatch.setattr(provider, "MAX_RESPONSE_BYTES", 10)
     req = chat_request
-    save(tmp_path, req, json.dumps({"key": req.key, "padding": "x" * 100}))
+    save(tmp_path, req, json.dumps({"request_sha256": req.key, "padding": "x" * 100}))
     with pytest.raises(ProviderError) as info:
         fake_provider(tmp_path)(req)
     assert "limit" in str(info.value)

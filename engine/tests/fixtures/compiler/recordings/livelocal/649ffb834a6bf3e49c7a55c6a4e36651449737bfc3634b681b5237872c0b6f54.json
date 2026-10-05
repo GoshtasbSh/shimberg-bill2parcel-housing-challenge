@@ -1,0 +1,24 @@
+{
+  "request_sha256": "649ffb834a6bf3e49c7a55c6a4e36651449737bfc3634b681b5237872c0b6f54",
+  "prompt_version": "extract-v1",
+  "clause_id": "125.01055(7)(o)4.",
+  "clause_sha256": "94784b8b6fee72c707275afccb532e288b1575f5df0e8de415375876643a814d",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "exemption",
+        "field": "exempt_everglades_protection_area",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "The Everglades Protection Area",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  }
+}

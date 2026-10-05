@@ -1,0 +1,24 @@
+{
+  "request_sha256": "84e10c4801f32bc587a797f2e9f119cde6c28ba67518dbb0122a78ed0e677afc",
+  "prompt_version": "extract-v1",
+  "clause_id": "166.04151(7)(e)3.",
+  "clause_sha256": "aa9123b0fcf4497f7756c18d206b762a866b0f9e0a9b32fd19f6bb46fdbc88e3",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "historic_architectural_design_compliance_allowed",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "the municipality may administratively require the proposed development to comply with local regulations relating to architectural design, such as facade replication",
+        "confidence": 0.75,
+        "note": "Applies only to parcels with listed historic structures and may not affect height, floor area ratio, or density."
+      }
+    ]
+  }
+}

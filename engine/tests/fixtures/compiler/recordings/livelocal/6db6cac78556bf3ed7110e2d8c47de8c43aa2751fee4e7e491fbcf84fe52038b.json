@@ -1,0 +1,31 @@
+{
+  "request_sha256": "6db6cac78556bf3ed7110e2d8c47de8c43aa2751fee4e7e491fbcf84fe52038b",
+  "prompt_version": "extract-v1",
+  "clause_id": "125.01055(7)(o)2.",
+  "clause_sha256": "fd2e08c8a26715e773df81e95f0ac10ed59029539ccff66620cd1096503122f4",
+  "produced_by": "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": [
+      {
+        "kind": "exemption",
+        "field": "exempt_working_waterfront_industrial",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [
+            "recreational and commercial working waterfront"
+          ],
+          "zoning_classes": [
+            "industrial"
+          ]
+        },
+        "lookup_table": null,
+        "evidence_quote": "Property defined as recreational and commercial working waterfront in s. 342.201(2)(b) in any area zoned as industrial.",
+        "confidence": 0.85,
+        "note": null
+      }
+    ]
+  }
+}
