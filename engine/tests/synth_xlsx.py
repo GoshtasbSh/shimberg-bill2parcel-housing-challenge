@@ -79,3 +79,13 @@ def padded(xlsx: bytes, size: int) -> bytes:
     with zipfile.ZipFile(buffer, "a", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("xl/pad.bin", bytes(size))
     return buffer.getvalue()
+
+
+def with_value(xlsx: bytes, old: str, new: str) -> bytes:
+    """Replace the first stored cell value old with new, as written in the sheet XML.
+
+    The new text is kept as written, so <v>1E999</v> reaches openpyxl, which reads it
+    as float('inf').
+    """
+    before, after = b"<v>%s</v>" % old.encode(), b"<v>%s</v>" % new.encode()
+    return _edit(xlsx, lambda body: body.replace(before, after, 1))
