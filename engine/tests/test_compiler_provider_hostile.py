@@ -232,3 +232,21 @@ def test_a_recording_that_is_a_symlink_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ProviderError) as info:
         fake_provider(tmp_path)(req)
     assert "link" in str(info.value)
+
+
+@pytest.mark.parametrize("content", [None, 7, ["text"]])
+def test_a_reply_without_text_content_raises_answer_error_so_the_job_goes_on(
+    servers: list[HTTPServer], content: object
+) -> None:
+    body = json.dumps({"choices": [{"message": {"content": content}}]}).encode()
+    seen = serve(servers, 200, body)
+    with pytest.raises(AnswerError, match="no text content"):
+        openai_provider(config(str(seen["base"])))(request())
+
+
+def test_a_reply_without_choices_still_raises_provider_error(
+    servers: list[HTTPServer],
+) -> None:
+    seen = serve(servers, 200, b'{"error": "x"}')
+    with pytest.raises(ProviderError, match="unexpected response shape"):
+        openai_provider(config(str(seen["base"])))(request())

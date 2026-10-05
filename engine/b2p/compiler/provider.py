@@ -69,15 +69,12 @@ def read_env_file(path: Path) -> dict[str, str]:
         raise ProviderError(f"env file {path.name} is unreadable")
     values: dict[str, str] = {}
     for line in text.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        name, _, value = line.partition("=")
-        value = value.strip()
-        end = value.find(value[:1], 1) if value[:1] in ("'", '"') else -1
-        value = value[1:end] if end > 0 else _INLINE_COMMENT.sub("", value)
-        name = name.strip()
-        values[name.removeprefix("export ").strip()] = value
+        name, sep, value = line.strip().removeprefix("export ").partition("=")
+        if sep and not name.startswith("#"):
+            value = value.strip()
+            end = value.find(value[:1], 1) if value[:1] in ("'", '"') else -1
+            value = value[1:end] if end > 0 else _INLINE_COMMENT.sub("", value)
+            values[name.strip()] = value
     return values
 
 
@@ -94,7 +91,7 @@ def load_config(
     secret = SecretStr(merged.pop("B2P_LLM_API_KEY", ""))
     if missing:
         raise ProviderError(f"provider not configured: set {', '.join(missing)}")
-    if not _sendable(secret.get_secret_value()):
+    if not all(" " <= char <= "~" for char in secret.get_secret_value()):
         raise ProviderError("B2P_LLM_API_KEY holds characters a header cannot carry")
     check_base_url(merged["B2P_LLM_BASE_URL"])
     return ProviderConfig(
@@ -102,10 +99,6 @@ def load_config(
         model=merged["B2P_LLM_MODEL"],
         api_key=secret,
     )
-
-
-def _sendable(text: str) -> bool:
-    return text.isascii() and text.isprintable()
 
 
 def _host(url: str) -> str:
@@ -131,12 +124,15 @@ def check_base_url(url: str) -> None:
 
 
 def _content(body: bytes, host: str) -> str:
+    """Return the reply text; a well-formed reply with no text is an answer problem."""
     try:
-        content = json.loads(body)["choices"][0]["message"]["content"]
+        message = json.loads(body)["choices"][0]["message"]
     except (ValueError, RecursionError, KeyError, IndexError, TypeError):
-        content = None
-    if not isinstance(content, str):  # raised here so no exception context remains
+        message = None
+    if not isinstance(message, dict):  # raised here so no exception context remains
         raise ProviderError(f"unexpected response shape from {host}")
+    if not isinstance(content := message.get("content"), str):
+        raise AnswerError("model returned no text content")
     return content
 
 
@@ -196,11 +192,8 @@ def openai_provider(
     timeout_s: float = 60.0,
     handlers: Sequence[urllib.request.BaseHandler] = (),
 ) -> Ask:
-    """Return an ask function that posts one chat completion per clause.
-
-    timeout_s bounds each socket read and the whole body read; a loopback http
-    url never uses a proxy, so the key cannot leave this machine in clear text.
-    """
+    """Return an ask that posts one chat completion per clause. timeout_s bounds each
+    socket read and the body read; loopback http never uses a proxy."""
     check_base_url(config.base_url)
     url = config.base_url.rstrip("/") + "/chat/completions"
     host = _host(url)

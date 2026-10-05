@@ -152,14 +152,14 @@ def build_request(clause: Clause) -> ChatRequest:
 _REQUIRED = ("kind", "field", "value", "unit", "evidence_quote", "confidence")
 _KINDS = frozenset(get_args(Kind))
 # Design limits: a note is one short sentence, a table or field name a few words,
-# a unit a few words and a value short (its JSON form for a list or mapping).
+# a unit a few words, a value short (its JSON form for a list or mapping) and a
+# quote a few sentences.
 MAX_NOTE_CHARS = 500
-MAX_LOOKUP_CHARS = 100
-MAX_FIELD_CHARS = 100
+MAX_NAME_CHARS = 100  # a field, lookup table or narrowing entry name
 MAX_UNIT_CHARS = 50
 MAX_VALUE_CHARS = 500
 MAX_NARROWING_ITEMS = 50
-MAX_NARROWING_ITEM_CHARS = 100
+MAX_QUOTE_CHARS = 2000
 MAX_RULES_PER_ANSWER = 50  # a clause yields a few rules; more is a flood
 
 
@@ -168,9 +168,16 @@ def _optional_text(item: dict[str, object], name: str) -> str | None:
     return value if isinstance(value, str) and value.strip() else None
 
 
-def _value_problem(value: object) -> str | None:
-    """Refuse a value that is not finite or too long; a small list or mapping
-    passes so the verifier can reject it with wrong_type."""
+def _problem(item: dict[str, object]) -> str | None:
+    """Check field, unit and quote are text and the value is finite and short; a
+    list or mapping value or a long quote passes for the verifier to reject."""
+    for name in ("field", "unit", "evidence_quote"):
+        if not isinstance(item[name], str):
+            return f"rule {name} is not text"
+    for name, limit in (("field", MAX_NAME_CHARS), ("unit", MAX_UNIT_CHARS)):
+        if len(str(item[name])) > limit:
+            return f"rule {name} is longer than the limit"
+    value = item["value"]
     try:
         if isinstance(value, int | float) and not math.isfinite(value):
             return "rule value is not a finite number"
@@ -180,53 +187,28 @@ def _value_problem(value: object) -> str | None:
     return "rule value is longer than the limit" if size > MAX_VALUE_CHARS else None
 
 
-def _text_problem(item: dict[str, object], clause: Clause) -> str | None:
-    """Check that field, unit and quote are text within their limits."""
-    for name in ("field", "unit", "evidence_quote"):
-        if not isinstance(item[name], str):
-            return f"rule {name} is not text"
-    limits = {
-        "field": MAX_FIELD_CHARS,
-        "unit": MAX_UNIT_CHARS,
-        "evidence_quote": len(clause.text),
-    }
-    for name, limit in limits.items():
-        if len(str(item[name])) > limit:
-            what = "the clause text" if name == "evidence_quote" else "the limit"
-            return f"rule {name} is longer than {what}"
-    return None
-
-
 def _confidence(value: object) -> float | None:
     """Read confidence as a finite float, or None when it is not one."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    try:
-        number = float(value)
-    except OverflowError:
-        return None
+    number = float(value) if abs(value) < 2**1023 else math.inf  # no float overflow
     return number if math.isfinite(number) else None
-
-
-def _narrowing_fits(narrowing: Narrowing) -> bool:
-    lists = (narrowing.use_codes, narrowing.zoning_classes)
-    return all(
-        len(names) <= MAX_NARROWING_ITEMS
-        and all(len(name) <= MAX_NARROWING_ITEM_CHARS for name in names)
-        for names in lists
-    )
 
 
 def _clean_optionals(
     item: dict[str, object], confidence: float
-) -> tuple[str | None, Narrowing | None, float, str | None]:
-    """Normalize lookup_table, narrowing, confidence and note, noting each change."""
-    text = _optional_text(item, "note")
-    if text is not None and len(text) > MAX_NOTE_CHARS:
-        text = text[:MAX_NOTE_CHARS] + " (note truncated)"
-    notes = [text] if text else []
+) -> tuple[str, str | None, Narrowing | None, float, str | None]:
+    """Normalize the quote and the optional parts, noting each change."""
+    note = _optional_text(item, "note")
+    if note is not None and len(note) > MAX_NOTE_CHARS:
+        note = note[:MAX_NOTE_CHARS] + " (note truncated)"
+    notes = [note] if note else []
+    quote = str(item["evidence_quote"])
+    if len(quote) > MAX_QUOTE_CHARS:  # kept, so the verifier rejects and counts it
+        quote = quote[:MAX_QUOTE_CHARS]
+        notes.append("evidence_quote truncated")
     lookup_table = _optional_text(item, "lookup_table")
-    if lookup_table is not None and len(lookup_table) > MAX_LOOKUP_CHARS:
+    if lookup_table is not None and len(lookup_table) > MAX_NAME_CHARS:
         lookup_table = None
         notes.append("lookup_table dropped: name too long")
     if not 0 <= confidence <= 1:
@@ -239,10 +221,14 @@ def _clean_optionals(
             narrowing = Narrowing.model_validate(item["narrowing"])
         except ValueError:
             notes.append("narrowing dropped: not use_codes and zoning_classes lists")
-        if narrowing is not None and not _narrowing_fits(narrowing):
-            narrowing = None
-            notes.append("narrowing dropped: too many or too long entries")
-    return lookup_table, narrowing, confidence, "; ".join(notes) or None
+    if narrowing is not None and not all(
+        len(names) <= MAX_NARROWING_ITEMS
+        and all(len(name) <= MAX_NAME_CHARS for name in names)
+        for names in (narrowing.use_codes, narrowing.zoning_classes)
+    ):
+        narrowing = None
+        notes.append("narrowing dropped: too many or too long entries")
+    return quote, lookup_table, narrowing, confidence, "; ".join(notes) or None
 
 
 def _proposal(item: object, clause: Clause) -> tuple[Proposal | None, str | None]:
@@ -254,23 +240,22 @@ def _proposal(item: object, clause: Clause) -> tuple[Proposal | None, str | None
         return None, f"rule lacks {', '.join(missing)}"
     if not isinstance(item["kind"], str) or item["kind"] not in _KINDS:
         return None, "rule kind is not one of the five kinds"
-    problem = _text_problem(item, clause) or _value_problem(item["value"])
-    if problem is not None:
+    if (problem := _problem(item)) is not None:
         return None, problem
-    confidence = _confidence(item["confidence"])
-    if confidence is None:
+    if (confidence := _confidence(item["confidence"])) is None:
         return None, "rule confidence is not a finite number"
-    threshold = item.get("threshold", False)
-    if not isinstance(threshold, bool):
+    if not isinstance(threshold := item.get("threshold", False), bool):
         return None, "rule threshold is not true or false"
-    lookup_table, narrowing, confidence, note = _clean_optionals(item, confidence)
+    quote, lookup_table, narrowing, confidence, note = _clean_optionals(
+        item, confidence
+    )
     proposal = Proposal(
         clause_id=clause.id,
         kind=cast(Kind, item["kind"]),
         field=item["field"],
         value=item["value"],
         unit=item["unit"],
-        evidence_quote=item["evidence_quote"],
+        evidence_quote=quote,
         confidence=confidence,
         threshold=threshold,
         lookup_table=lookup_table,
@@ -284,7 +269,7 @@ def parse_answer(
     answer: dict[str, object], clause: Clause
 ) -> tuple[list[Proposal], list[str]]:
     """Parse one answer; every proposal is tied to the clause that was asked about."""
-    if not isinstance(answer, dict):
+    if not isinstance(answer, dict):  # typed a dict, but a caller may pass any JSON
         return [], [f"{clause.id}: answer is not a JSON object"]
     rules = answer.get("rules")
     if not isinstance(rules, list):
@@ -304,11 +289,8 @@ def parse_answer(
 
 
 def extract_all(clauses: list[Clause], ask: Ask) -> tuple[list[Proposal], list[str]]:
-    """Ask about every clause; a bad answer is logged and the job goes on.
-
-    A ProviderError (an unreachable endpoint or a missing recording) is not an
-    answer problem: it propagates to the caller and stops the job.
-    """
+    """Ask about every clause; a bad answer is logged and the job goes on, while a
+    ProviderError (endpoint down, recording missing) propagates and stops it."""
     proposals: list[Proposal] = []
     errors: list[str] = []
     for clause in clauses:
