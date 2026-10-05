@@ -413,7 +413,7 @@ def _load_eval_inputs(
     """Read gold, log and draft; the draft is None for a no_rules job."""
     for path in (args.gold, args.log):
         if path is not None and not _is_file(path):
-            raise EvalInputError("not_found", f"{path} not found")
+            raise EvalInputError("not_found", f"{path.name} not found")
     try:
         _check_size(args.gold)
         gold = load_gold(args.gold)
@@ -429,7 +429,7 @@ def _load_eval_inputs(
         raise EvalInputError("log", msg) from exc
     if not _is_file(args.draft):
         if not _no_rules(log):
-            raise EvalInputError("not_found", f"{args.draft} not found")
+            raise EvalInputError("not_found", f"{args.draft.name} not found")
         return gold, texts, log, None
     try:
         _check_size(args.draft)
@@ -446,9 +446,12 @@ def _check_sources(
     log: CompileLog | None,
     draft: RulesFile | None,
 ) -> None:
-    """Refuse a draft or log compiled from inputs other than the gold's sources.
+    """Refuse a draft or log compiled from inputs other than the gold's sources,
+    and a failed log given with a draft (so no rejection is counted twice).
     With no draft, the log's input hashes must all be hashes of gold sources."""
     source = gold.source_fixture
+    if draft and log and log.status == "failed":  # a failed job wrote no draft
+        raise EvalInputError("log", f"{args.log.name} is the log of a failed job")
     if draft and log and text_hash(log.input_sha256) != draft.source.text_hash:
         raise EvalInputError("log", f"{args.log.name} is the log of another job")
     if draft and (bad := _foreign([r.citation.clause for r in draft.rules], texts)):

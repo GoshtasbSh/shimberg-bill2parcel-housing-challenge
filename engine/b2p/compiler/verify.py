@@ -14,7 +14,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from b2p.compiler.extract import Proposal
 from b2p.compiler.ingest import BillText, ingest
@@ -217,7 +217,7 @@ class GoldSet(BaseModel):
     model_config = _GOLD
 
     id: str
-    source_fixture: str
+    source_fixture: str = Field(min_length=1)
     also_source_fixture: str | None = None
     labeler: str
     notes: str
@@ -297,11 +297,16 @@ def _check_gold(gold: GoldSet, clause_texts: dict[str, str]) -> None:
             raise GoldError(f"gold {gold.id}: quote not in clause {g.clause}")
 
 
+def _split_codes(codes: str) -> set[str]:
+    """The codes of a comma separated list such as 'wrong_type, quote_not_found'."""
+    return {code.strip() for code in codes.split(",")}
+
+
 def _codes(note: str | None) -> set[str]:
     """Codes from the fixed note format 'rejected: <code>[, <code>]' only."""
     if not note or not note.startswith("rejected: "):
         return set()
-    return {code.strip() for code in note.removeprefix("rejected: ").split(",")}
+    return _split_codes(note.removeprefix("rejected: "))
 
 
 def _hallucinations(rules: list[Rule], rejected: list[dict[str, str]]) -> int:
@@ -315,7 +320,7 @@ def _hallucinations(rules: list[Rule], rejected: list[dict[str, str]]) -> int:
         1
         for e in rejected
         if e.get("in_draft") == "no"
-        and {c.strip() for c in e.get("codes", "").split(",")} & HALLUCINATION_CODES
+        and _split_codes(e.get("codes", "")) & HALLUCINATION_CODES
     )
     return in_draft + log_only
 
@@ -356,7 +361,9 @@ def evaluate(
     accuracy, and rejected hallucinations (rejected holds a compile log's entries).
     No draft (a no_rules job) proposes nothing. A rule matches by field, clause and
     value only; its kind and unit are not scored. Citation accuracy is near 1.0 by
-    construction, since a match needs the gold clause and kept quotes are verified."""
+    construction, since a match needs the gold clause and kept quotes are verified.
+    It takes the log's rejected entries rather than a CompileLog so that verify.py
+    does not import assemble.py, which already imports verify.py."""
     _check_gold(gold, clause_texts)
     rules = draft.rules if draft else []
     kept = [r for r in rules if r.status != "rejected"]
@@ -368,7 +375,8 @@ def evaluate(
         if hit is not None:
             open_gold.remove(hit)
             matched[r.field] += 1
-            cited += quote_in_clause(r.evidence_quote or "", clause_texts[hit.clause])
+            quoted = quote_in_clause(r.evidence_quote or "", clause_texts[hit.clause])
+            cited += 1 if quoted else 0
     proposed = Counter(r.field for r in kept)
     hits = matched.total()
     return EvalResult(

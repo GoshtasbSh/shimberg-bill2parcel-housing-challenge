@@ -27,7 +27,9 @@ TEXT = (
 QUOTE = "ADUs of at least 600 square feet"
 
 
-def rule(field: str, value: Any, *, clause: str = CLAUSE, **extra: Any) -> dict:
+def rule(
+    field: str, value: Any, *, clause: str = CLAUSE, **extra: Any
+) -> dict[str, Any]:
     base = {
         "id": f"r{next(IDS):03d}",
         "kind": "parameter",
@@ -46,7 +48,7 @@ def rule(field: str, value: Any, *, clause: str = CLAUSE, **extra: Any) -> dict:
 FILLER = rule("filler", 1, status="rejected", note="rejected: wrong_unit")
 
 
-def draft(*rules: dict) -> RulesFile:
+def draft(*rules: dict[str, Any]) -> RulesFile:
     return RulesFile.model_validate(
         {
             "id": "d",
@@ -83,9 +85,13 @@ def grule(
 TEXTS = {CLAUSE: TEXT}
 
 
-def test_the_livelocal_gold_loads_with_also_source_fixture_and_lookup_table() -> None:
+def test_the_livelocal_gold_loads_with_its_also_source_fixture() -> None:
     g = load_gold(GOLD / "livelocal.gold.yaml")
     assert g.also_source_fixture == "statutes/125.01055-2026.txt"
+
+
+def test_the_livelocal_gold_loads_with_its_lookup_table() -> None:
+    g = load_gold(GOLD / "livelocal.gold.yaml")
     assert any(r.lookup_table == "livelocal-max-density" for r in g.rules)
 
 
