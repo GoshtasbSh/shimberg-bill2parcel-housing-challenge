@@ -29,6 +29,7 @@ SPATIAL = ("flood-nfhl", "transit-gtfs", "zoning-verified", "zoning-proxy")
 _METERS = Transformer.from_crs(4326, 6439, always_xy=True)  # NAD83(2011) FL Albers
 _NO_POINT = "no parcel point"
 _NO_ZONING = "no verified class at the point and no zoning-proxy data"
+_NO_PROXY = "no use code in lookup.yaml and no classed FLU polygon at the point"
 _TYPES = {"co_no": pa.int16(), "sfha": pa.bool_(), "in_acsc": pa.bool_()}
 _TYPES |= {"transit_dist_m": pa.float64(), "transit_within_1mi": pa.bool_()}
 _TYPES |= {"zoning_confidence": pa.float64()}
@@ -168,8 +169,8 @@ def _zoning(found: Columns, proxy: Columns) -> Columns:
         for c, s, k in zip(proxy["confidence"], source, coded, strict=True)
     ]
     why = [
-        k[1] if s == "verified" else (None if s else _NO_ZONING)
-        for s, k in zip(source, coded, strict=True)
+        k[1] if s == "verified" else (None if s else (_NO_PROXY if b else _NO_ZONING))
+        for s, k, b in zip(source, coded, proxy["basis"], strict=True)
     ]
     return {
         "zoning_verified_class": verified,

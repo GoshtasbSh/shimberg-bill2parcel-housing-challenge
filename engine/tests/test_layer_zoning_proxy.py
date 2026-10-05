@@ -181,11 +181,10 @@ def test_acreage_not_zoned_agricultural_never_gets_the_agricultural_class() -> N
     assert got["basis"] == "use_code_fallback"
 
 
-def test_parcel_without_use_code_or_flu_polygon_gets_other_with_zero_confidence() -> (
-    None
-):
-    got = zp.proxy_class(None, [], LOOKUP)
-    assert (got["zclass"], got["confidence"], got["basis"]) == ("other", 0.0, "none")
+def test_parcel_without_use_code_or_classed_flu_polygon_gets_no_class() -> None:
+    for flu in ([], [(1, "UNK")]):
+        got = zp.proxy_class(None, flu, LOOKUP)
+        assert (got["zclass"], got["confidence"], got["basis"]) == (None, None, "none")
 
 
 def test_proxy_class_refuses_a_flu_code_missing_from_the_lookup() -> None:

@@ -73,14 +73,20 @@ def test_parcels_view_keeps_every_parcel_after_the_new_joins(sample: Path) -> No
     assert scalar(sample, "SELECT count(*) FROM parcels") == 51
 
 
-def test_every_parcel_with_a_point_has_one_zoning_class_and_its_source(
+def test_every_parcel_with_a_point_has_a_zoning_class_and_source_or_a_reason(
     sample: Path,
 ) -> None:
     sql = (
-        "SELECT count(*) FROM parcels WHERE lon IS NOT NULL AND (zoning_class IS NULL"
-        " OR zoning_source NOT IN ('verified', 'proxy'))"
+        "SELECT count(*) FROM parcels WHERE lon IS NOT NULL AND zoning_class IS NOT "
+        "NULL AND zoning_source NOT IN ('verified', 'proxy')"
     )
     assert scalar(sample, sql) == 0
+    sql = (
+        "SELECT list((parcel_id, zoning_reason IS NOT NULL)) FROM parcels WHERE lon "
+        "IS NOT NULL AND (zoning_class IS NULL OR zoning_source IS NULL)"
+    )
+    # Only the parcel with no use code and no classed polygon, and it has a reason.
+    assert scalar(sample, sql) == [("SYN-12003", True)]
     assert one(sample, 13, NO_POINT[1], "zoning_class, zoning_source") == (None, None)
 
 
@@ -200,7 +206,18 @@ def test_parcel_outside_verified_zoning_or_in_an_unclassed_polygon_uses_proxy(
     columns = "zoning_class, zoning_source, zoning_confidence"
     assert one(sample, 11, "SYN-11020", columns) == ("single_family", "proxy", 0.8)
     assert one(sample, 11, "SYN-11036", columns) == ("single_family", "proxy", 0.8)
-    assert one(sample, 12, "SYN-12003", columns) == ("other", "proxy", 0.0)
+
+
+def test_parcel_without_use_code_or_classed_flu_polygon_has_no_class_and_a_reason(
+    sample: Path,
+) -> None:
+    columns = "zoning_class, zoning_source, zoning_confidence, zoning_reason"
+    assert one(sample, 12, "SYN-12003", columns) == (
+        None,
+        None,
+        None,
+        "no use code in lookup.yaml and no classed FLU polygon at the point",
+    )
 
 
 def test_verified_class_with_a_quoted_code_definition_has_confidence_one(
@@ -315,6 +332,7 @@ PAIRS: list[tuple[str | None, str | None]] = [
     ("single_family", "multifamily"),
     ("commercial", "commercial"),
     (None, "single_family"),  # no verified class: not compared
+    ("other", None),  # no proxy class (basis none): not compared
 ]
 
 
