@@ -2,7 +2,10 @@
 
 openpyxl in read-only mode pads every row to the width the sheet states (up to 16,384
 columns), so a small hostile file could fill memory; the caps keep each row and the row
-count bounded. Session 03 made it for the rents-hud and bebr-projections fetches.
+count bounded. openpyxl still parses every cell of a row before the column cap cuts it,
+so a very wide row or a large shared string table costs time and memory up to the
+fetch's unpacked size cap (check_zip), which each fetch sets near its real files.
+Session 03 made it for the rents-hud and bebr-projections fetches.
 """
 
 from pathlib import Path

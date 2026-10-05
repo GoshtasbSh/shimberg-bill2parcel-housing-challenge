@@ -1,7 +1,10 @@
 # These tests check that the rents-hud fetch refuses an odd county or ZIP row instead of
 # writing it: a ZIP that is not five digits, a bad county fips, a repeated ZIP and no
-# ZIP rows. Session 03 made them; synthetic workbooks are served from 127.0.0.1.
+# ZIP rows, and a workbook unpacking past 80,000,000 bytes. Session 03 made them;
+# synthetic workbooks are served from 127.0.0.1.
 import pytest
+from b2p.download import DownloadError
+from synth_xlsx import padded
 from test_layer_rents import (
     AREA_A,
     AREA_GA,
@@ -48,4 +51,12 @@ def test_a_zip_listed_twice_in_one_hud_area_is_refused(routes: Files) -> None:
 def test_a_small_area_file_without_florida_zip_rows_is_refused(routes: Files) -> None:
     routes[SAFMR] = safmr_book([safmr_row("30001", AREA_GA, [1, 2, 3, 4, 5])])
     with pytest.raises(ValueError, match="has no ZIP rows for Florida HUD areas"):
+        run()
+
+
+def test_a_small_area_workbook_unpacking_past_eighty_million_bytes_is_refused(
+    routes: Files,
+) -> None:
+    routes[SAFMR] = padded(safmr_book(), 80_000_000)
+    with pytest.raises(DownloadError, match="over the 80,000,000 limit"):
         run()

@@ -1,7 +1,8 @@
 """This module edits the sheet XML of a synthetic xlsx workbook for the reader tests.
 
 It can state a different sheet size, put a cell far to the right of every row or add a
-row far below the data, the shapes that make openpyxl pad rows. Session 03 made it.
+row far below the data, the shapes that make openpyxl pad rows, or pad it so it unpacks
+larger than a cap. Session 03 made it.
 """
 
 import io
@@ -67,3 +68,14 @@ def with_row_below(xlsx: bytes, row_no: int, text: str = "late") -> bytes:
     return _edit(
         xlsx, lambda body: body.replace(b"</sheetData>", cell + b"</sheetData>")
     )
+
+
+def padded(xlsx: bytes, size: int) -> bytes:
+    """Return a workbook with one more member of size zero bytes, so it unpacks larger.
+
+    Zeros compress to almost nothing, so the file stays small and unpacks past a cap.
+    """
+    buffer = io.BytesIO(xlsx)
+    with zipfile.ZipFile(buffer, "a", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("xl/pad.bin", bytes(size))
+    return buffer.getvalue()

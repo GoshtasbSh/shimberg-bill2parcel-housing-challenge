@@ -31,7 +31,10 @@ TACD = f"{PORTAL}/TACD History/{TAX_YEAR} Taxing Authority Code Descriptions"
 API = "/property/dataportal/_api/web/GetFolderByServerRelativeUrl('{}')/Files"
 JSON = "application/json;odata=nometadata"
 MAX_BYTES = 5_000_000  # largest 2025 TACD file was 1,533,987 bytes (2026-10-04)
-MAX_UNZIPPED_BYTES = 50_000_000
+# Chosen, above every real workbook: the county file unpacked to 207,833 bytes and the
+# 2025 TACD workbooks to at most 5,842,738 ('Orange County City', 2026-10-05; Lee
+# 112,023). A cap near the real sizes also bounds openpyxl's parse time.
+MAX_UNZIPPED_BYTES = 20_000_000
 # Chosen limits, far above the real 2025 Lee TACD sheet (A1:CK110, 2026-10-04).
 MAX_TACD_ROWS, MAX_TACD_COLUMNS = 5_000, 200
 MAX_COUNTY_ROWS = 200
