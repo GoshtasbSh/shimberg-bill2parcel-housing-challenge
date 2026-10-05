@@ -33,8 +33,11 @@ MAX_PDF_BYTES = 20_000_000  # the 2026 file was 1,195,146 bytes on 2026-10-04
 # decoded content bytes, 220,262 characters, read in 5.9 seconds.
 MAX_PAGES = 100
 MAX_CONTENT = 5_000_000  # decoded page content bytes, summed over the pages
-MAX_TEXT = 1_000_000  # characters read, summed over the pages
+MAX_TEXT = 1_000_000  # characters read, summed over the pages, counted while reading
 MAX_SECONDS = 30.0
+# Chosen cap on form XObject calls ('Do'), counted while reading: the real 2026 file
+# has none (measured 2026-10-05), so a page cannot re-read one form without end.
+MAX_FORM_CALLS = 1_000
 # Census county codes for Florida, from
 # https://www2.census.gov/geo/docs/reference/codes2020/cou/st12_fl_cou2020.txt
 # (opened 2026-10-04). The PDF spells St. Johns and St. Lucie as Saint; see _key.
@@ -118,21 +121,31 @@ def _capped_texts(reader: pypdf.PdfReader, name: str) -> list[str]:
             raise _Cap(f"{name} has more than {MAX_CONTENT} content bytes")
         if time.monotonic() > deadline:
             raise _Cap(late)
-    state = {"late": False}
+    state: dict[str, Any] = {"cap": None, "chars": 0, "forms": 0}
 
-    def check(*_: Any) -> None:
+    def stop(message: str) -> None:
+        state["cap"] = message
+        raise _Cap(message)
+
+    def check(op: bytes, *_: Any) -> None:
+        if state["cap"]:  # pypdf may swallow the error inside a form XObject
+            raise _Cap(state["cap"])
         if time.monotonic() > deadline:
-            state["late"] = True
-            raise _Cap(late)
+            stop(late)
+        state["forms"] += op == b"Do"
+        if state["forms"] > MAX_FORM_CALLS:
+            stop(f"{name} draws forms more than {MAX_FORM_CALLS} times")
 
-    out, chars = [], 0
+    def count(text: str, *_: Any) -> None:
+        state["chars"] += len(text)  # a form's text is counted twice: a safe overcount
+        if state["chars"] > MAX_TEXT:
+            stop(f"{name} holds more than {MAX_TEXT} characters")
+
+    out = []
     for page in reader.pages:
-        out.append(page.extract_text(visitor_operand_before=check))
-        if state["late"]:  # pypdf may swallow the error inside a form XObject
-            raise _Cap(late)
-        chars += len(out[-1])
-        if chars > MAX_TEXT:
-            raise _Cap(f"{name} holds more than {MAX_TEXT} characters")
+        out.append(page.extract_text(visitor_operand_before=check, visitor_text=count))
+        if state["cap"]:
+            raise _Cap(state["cap"])
     return out
 
 
