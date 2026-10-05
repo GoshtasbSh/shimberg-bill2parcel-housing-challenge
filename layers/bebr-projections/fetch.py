@@ -7,6 +7,7 @@ the workbooks. Session 03 made it; b2p data fetch bebr-projections runs it.
 """
 
 import datetime as dt
+import math
 import os
 import re
 from pathlib import Path
@@ -94,13 +95,20 @@ def _cells(path: Path, sheet: str) -> list[tuple[Any, ...]]:
 
 
 def _count(value: Any, where: str) -> int | None:
-    """Return a whole number of people or households; blank is None, never 0."""
+    """Return a whole number of people or households, 0 or more; blank is None,
+    never 0."""
     if value is None or (isinstance(value, str) and not value.strip()):
         return None
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise ValueError(f"{where}: {value!r} is not a number; the old data is kept")
+    if not math.isfinite(value):
+        raise ValueError(
+            f"{where}: {value!r} is not a finite number; the old data is kept"
+        )
     if value != int(value):
         raise ValueError(f"{where}: {value!r} is not whole; the old data is kept")
+    if value < 0:
+        raise ValueError(f"{where}: {value!r} is below 0; the old data is kept")
     return int(value)
 
 
@@ -198,6 +206,11 @@ def parse_households(path: Path) -> dict[int, tuple[int | None, float | None]]:
         size = row[2]
         if size is not None and (isinstance(size, bool) or not _number(size)):
             raise ValueError(f"{where}: household size {size!r} is not a number")
+        if size is not None and not (math.isfinite(size) and size > 0):
+            raise ValueError(
+                f"{where}: household size {size!r} is not a finite size above 0; "
+                "the old data is kept"
+            )
         out[_county(label, path.name, out)] = (
             _count(row[1], where),
             None if size is None else float(size),
