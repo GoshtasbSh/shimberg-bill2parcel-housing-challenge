@@ -138,7 +138,13 @@ def read_feed(path: Path, feed: str) -> list[dict[str, object]]:
             start = _date(info.get("feed_start_date", ""), "start")
             end = _date(info.get("feed_end_date", ""), "end")
             out = _stops(_rows(archive, "stops.txt", MAX_STOPS_BYTES), feed, start, end)
-    except (csv.Error, zipfile.BadZipFile, zlib.error, EOFError) as exc:
+    except (
+        csv.Error,
+        zipfile.BadZipFile,
+        zlib.error,
+        EOFError,
+        UnicodeDecodeError,
+    ) as exc:
         raise ValueError(f"cannot read {path.name} of {feed}: {exc}") from exc
     if not out:
         raise ValueError(f"{feed} has no stops with location_type 0 or empty")
