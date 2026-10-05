@@ -16,6 +16,7 @@ from b2p.download import DownloadError
 from b2p.manifests import load_layer
 from b2p.registry import fetch_function, fetch_layer
 from synth import SYN_COUNTIES, Routes, copy_real_layers, local_server
+from synth_xlsx import with_dimension, with_row_below
 
 COUNTY = "/FY27_FMRs.xlsx"
 SAFMR = "/FY27_safmrs.xlsx"
@@ -256,6 +257,20 @@ def test_a_workbook_with_invalid_xml_is_refused_with_a_clear_message(
             broken.writestr(item, body)
     routes[COUNTY] = buffer.getvalue()
     with pytest.raises(ValueError, match="could not be read as an Excel workbook"):
+        run()
+
+
+def test_a_small_area_sheet_stated_wider_than_the_column_cap_is_refused(
+    routes: Files,
+) -> None:
+    routes[SAFMR] = with_dimension(routes[SAFMR], "A1:XFD60")
+    with pytest.raises(ValueError, match="16384 columns, more than the cap"):
+        run()
+
+
+def test_a_county_sheet_with_data_below_the_row_cap_is_refused(routes: Files) -> None:
+    routes[COUNTY] = with_row_below(routes[COUNTY], 100_001)
+    with pytest.raises(ValueError, match="more than 100000 rows"):
         run()
 
 

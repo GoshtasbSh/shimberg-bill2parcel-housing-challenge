@@ -12,6 +12,7 @@ from b2p.manifests import load_layer
 from b2p.registry import fetch_function, fetch_layer, scan
 from synth import REAL_LAYERS, copy_real_layers, local_server
 from synth_bebr import households_xlsx, projections_xlsx
+from synth_xlsx import with_dimension, with_row_below
 
 LAYER = "bebr-projections"
 PROJ = "/2026/02/projections_2026.xlsx"
@@ -151,6 +152,22 @@ def test_a_missing_sheet_stops_the_fetch(
 ) -> None:
     routes[PROJ] = projections_xlsx(sheet="Sheet1")
     with pytest.raises(ValueError, match="no sheet"):
+        run(tmp_path)
+
+
+def test_a_projection_sheet_stated_wider_than_the_column_cap_is_refused(
+    routes: dict[str, bytes], tmp_path: Path
+) -> None:
+    routes[PROJ] = with_dimension(routes[PROJ], "A1:XFD400")
+    with pytest.raises(ValueError, match="16384 columns, more than the cap"):
+        run(tmp_path)
+
+
+def test_a_household_sheet_with_data_below_the_row_cap_is_refused(
+    routes: dict[str, bytes], tmp_path: Path
+) -> None:
+    routes[HOUSE] = with_row_below(routes[HOUSE], 2_001)
+    with pytest.raises(ValueError, match="more than 2000 rows"):
         run(tmp_path)
 
 

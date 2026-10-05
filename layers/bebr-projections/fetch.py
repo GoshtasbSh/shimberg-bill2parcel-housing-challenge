@@ -12,13 +12,13 @@ import re
 from pathlib import Path
 from typing import Any
 
-import openpyxl  # type: ignore[import-untyped]
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p.download import Downloaded, check_zip, download, safe_child, snapshot_of
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
 from b2p.store import COUNTY_FIPS
+from b2p.xlsx_rows import read_rows
 
 DEFAULT_BASE = "https://bebr.ufl.edu/wp-content/uploads"
 PROJECTIONS = "2026/02/projections_2026.xlsx"  # Bulletin 203, February 2026
@@ -29,6 +29,10 @@ ESTIMATE_LABEL = "April 1, 2025"
 HOUSEHOLD_HEADER = ["and County", "Households", "Size"]
 MAX_XLSX_BYTES = 5_000_000  # the files were 22,680 and 26,957 bytes on 2026-10-04
 MAX_UNZIPPED_BYTES = 50_000_000
+# Chosen caps, not BEBR figures: measured 2026-10-05, the projection sheet holds 342
+# rows of 8 columns and the household sheet 76 rows of 9 columns.
+MAX_ROWS = 2_000
+MAX_COLS = 30
 HEADER_ROWS = 10
 YEARS = [2030, 2035, 2040, 2045, 2050]
 SERIES = ["low", "medium", "high"]
@@ -82,26 +86,9 @@ def _get(base: str, name: str) -> Downloaded:
 
 
 def _cells(path: Path, sheet: str) -> list[tuple[Any, ...]]:
-    """Return every row of one sheet as value tuples; refuse an unreadable workbook."""
-    try:
-        book = openpyxl.load_workbook(path, read_only=True, data_only=True)
-        try:
-            names = list(book.sheetnames)
-            rows = (
-                [tuple(r) for r in book[sheet].iter_rows(values_only=True)]
-                if sheet in names
-                else None
-            )
-        finally:
-            book.close()
-    except Exception as exc:  # openpyxl raises many types for broken XML
-        raise ValueError(
-            f"{path.name} could not be read as an Excel workbook "
-            f"({type(exc).__name__}: {exc}); the old data is kept"
-        ) from exc
-    if rows is None:
-        raise ValueError(f"{path.name} has no sheet {sheet!r} (sheets: {names})")
-    return rows
+    """Return the rows of one sheet within the row and column caps; refuse an
+    unreadable or oversize workbook."""
+    return read_rows(path, sheet, MAX_ROWS, MAX_COLS)
 
 
 def _count(value: Any, where: str) -> int | None:
