@@ -1,0 +1,50 @@
+# Layer manifest for the Florida Housing 2026 income and rent limits, one row per county and limit category.
+# Session 03 made it; status stays stale until b2p data fetch income-limits-fhfc writes a snapshot.
+id: income-limits-fhfc
+name: Florida Housing income and rent limits, 2026 (effective 2026-05-01)
+source_url: https://www.floridahousing.org/docs/default-source/developers-and-property-managers/compliance/limits/florida-housing-rental-programs---2026-income-and-rent-limits-(eff-5-1-2026).pdf?sfvrsn=21bc8923_1
+license: 'Florida Housing Finance Corporation website Terms and Conditions (https://www.floridahousing.org/terms-and-conditions, read 2026-10-04), verbatim: "You may not modify, copy, distribute, transmit, display, perform, reproduce, publish, license, create derivative works from, transfer, or sell any information obtained from Florida Housing’s Website." and "You may not sell or republish, or copy for other than your own individual use, the Information or any portion thereof, without the prior written consent of Florida Housing." The table is parsed into the local data folder only and is never committed or republished.'
+fetch_command: b2p data fetch income-limits-fhfc
+join_key: county_fips; a parcel takes the rows of its county (county FIPS from its DOR county number), then one row by category_pct with hera_special false unless the project qualifies for the HERA Special Limits
+fields:
+- county
+- county_fips
+- hud_area_name
+- median_income
+- category_pct
+- hera_special
+- income_p1
+- income_p2
+- income_p3
+- income_p4
+- income_p5
+- income_p6
+- income_p7
+- income_p8
+- income_p9
+- income_p10
+- rent_0br
+- rent_1br
+- rent_2br
+- rent_3br
+- rent_4br
+- rent_5br
+- effective_date
+consumer_steps:
+- pro_forma
+refresh_cadence: yearly, when HUD releases new income limits and Florida Housing publishes a new table (the 2026 table says HUD release 5/1/2026)
+status: stale
+coverage: none
+snapshot: null
+known_limits:
+- Not for republication without Florida Housing written consent. Written consent from Florida Housing is required before any public display of these limits (open item for the user, Session 14); until then the table stays in the local data folder.
+- The source PDF was 1,195,146 bytes with 68 pages and Last-Modified 2026-05-21 when fetched on 2026-10-04. Its header reads "HUD release 5/1/2026, Effective 5/1/2026, HUD revised AIT limits 5/18/2026, Implement on/before 6/14/2026". It is deleted after conversion. Florida Housing publishes no XLSX of this table (S03-sources.md, 2026-10-04).
+- The table header says it covers Florida Housing multifamily rental programs and the CWHIP homeownership program and "Does not pertain to CDBG-DR, HHRP, HOME, NHTF or SHIP" (2026 PDF, read 2026-10-04).
+- The PDF notes that under the hold harmless provisions of IRC Section 142(d)(2)(E) a project with a building placed in service before the end of the 45-day transition period uses the greater of the current-year and preceding-year limits; only the 2026 limits are stored, so that rule is not applied.
+- Page 1 holds the USDA-eligible rural address limits (per Section 42(i)(8), not applicable to MMRB) under the National Non-Metropolitan median; they belong to no county and are skipped.
+- HERA Special Limits rows (categories 25% to 80% marked "- HS", for projects with at least one building placed in service on or before 12/31/2008) are printed for 19 of 67 counties in the 2026 PDF and kept with hera_special true; standard rows are 20% to 140% (17 categories) for every county (counted 2026-10-04).
+- hud_area_name is NULL for the 22 counties whose page prints no area name under the county (counted 2026-10-04); a name wrapped over two rows (for example Palm Bay-Melbourne-Titusville MSA) is joined.
+- The text is read with pypdf in plain mode; its layout mode ran two neighbouring rents together on 10 rows of the 2026 PDF (pages 8, 20, 23, 33, 43, 48, 54, 57, 61, 66; checked 2026-10-04). The fetch refuses any row without 10 incomes and 6 rents as separate comma-grouped figures, a page without a Florida county name, a county without a median or without its 80% and 120% rows, a county printed twice, and a PDF without all 67 counties; the old data is kept.
+- county_fips comes from the Census Florida county code list https://www2.census.gov/geo/docs/reference/codes2020/cou/st12_fl_cou2020.txt (opened 2026-10-04); the PDF spells Saint Johns and Saint Lucie where the Census list has St. Johns and St. Lucie.
+- The HUD MTSP FY26 file (https://www.huduser.gov/portal/datasets/mtsp/mtsp26/MTSP-Data-FY26.xlsx, 833,472 bytes, read 2026-10-04 per S03-sources.md) holds only 50% and 60% limits, so it cannot replace this table for 80% and 120%.
+- 'Sample fetch on 2026-10-04 (b2p data fetch income-limits-fhfc --counties 11 into a scratch data folder, since deleted): 1,329 rows, which is 67 counties times 17 standard categories (1,139) plus 190 HERA rows for 19 counties; one effective date, 2026-05-01; snapshot date 2026-05-21 (the PDF Last-Modified); Parquet 77,818 bytes. The Alachua (Gainesville HMFA, median 99,100) 80% and 120% rows matched S03-sources.md exactly. The --counties option is ignored: the table always keeps all 67 counties.'
