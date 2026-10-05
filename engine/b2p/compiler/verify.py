@@ -346,7 +346,9 @@ def evaluate(
 ) -> EvalResult:
     """Score a draft against gold: per-field precision and recall, citation
     accuracy, and rejected hallucinations (rejected holds a compile log's entries).
-    No draft (a no_rules job) proposes nothing."""
+    No draft (a no_rules job) proposes nothing. A rule matches by field, clause and
+    value only; its kind and unit are not scored. Citation accuracy is near 1.0 by
+    construction, since a match needs the gold clause and kept quotes are verified."""
     _check_gold(gold, clause_texts)
     rules = draft.rules if draft else []
     kept = [r for r in rules if r.status != "rejected"]

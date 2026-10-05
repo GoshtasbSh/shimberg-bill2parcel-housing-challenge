@@ -140,13 +140,17 @@ def test_a_boolean_true_does_not_equal_the_number_one() -> None:
     assert result.precision == 0.0
 
 
-def test_a_null_gold_value_matches_only_a_null_draft_value() -> None:
+def test_a_null_gold_value_matches_a_null_draft_value() -> None:
     principle = {"kind": "principle", "lookup_table": "livelocal-max-density"}
-    both_null = evaluate(
+    result = evaluate(
         gold(grule("f", None)), draft(rule("f", None, **principle)), TEXTS
     )
-    one_null = evaluate(gold(grule("f", None)), draft(rule("f", 0)), TEXTS)
-    assert (both_null.precision, one_null.precision) == (1.0, 0.0)
+    assert result.precision == 1.0
+
+
+def test_a_null_gold_value_does_not_match_a_zero_draft_value() -> None:
+    result = evaluate(gold(grule("f", None)), draft(rule("f", 0)), TEXTS)
+    assert result.precision == 0.0
 
 
 def test_a_matched_rule_with_the_wrong_value_counts_against_both() -> None:
@@ -229,14 +233,27 @@ def test_rejected_hallucinations_add_log_entries_not_in_the_draft_once() -> None
     assert evaluate(gold(), d, TEXTS, rejected=rejected).rejected_hallucinations == 2
 
 
-def test_the_table_prints_one_row_per_field_plus_a_total_row() -> None:
+def two_field_table() -> str:
     g = gold(grule("adu_min_size_sqft", 600), grule("adu_parking_spaces", 0))
-    table = format_eval_table(evaluate(g, draft(rule("adu_min_size_sqft", 600)), TEXTS))
-    lines = table.splitlines()
+    return format_eval_table(evaluate(g, draft(rule("adu_min_size_sqft", 600)), TEXTS))
+
+
+def test_the_table_prints_one_row_per_field() -> None:
+    lines = two_field_table().splitlines()
     assert sum(line.startswith("adu_") for line in lines) == 2
+
+
+def test_the_table_prints_one_total_row() -> None:
+    lines = two_field_table().splitlines()
     assert sum(line.startswith("TOTAL") for line in lines) == 1
-    assert "citation accuracy" in table
-    assert "rejected hallucinations" in table
+
+
+def test_the_table_prints_the_citation_accuracy_line() -> None:
+    assert "citation accuracy" in two_field_table()
+
+
+def test_the_table_prints_the_rejected_hallucinations_line() -> None:
+    assert "rejected hallucinations" in two_field_table()
 
 
 def test_a_gold_file_whose_quote_is_not_in_its_clause_is_refused() -> None:
@@ -260,19 +277,22 @@ def test_a_gold_file_with_an_unknown_key_is_refused(tmp_path: Path) -> None:
         load_gold(path)
 
 
-def test_no_draft_proposes_nothing_and_counts_log_hallucinations() -> None:
-    entry = {
-        "clause": CLAUSE,
-        "field": "b",
-        "codes": "quote_not_found",
-        "in_draft": "no",
-    }
-    result = evaluate(gold(grule("f", 600)), None, TEXTS, rejected=[entry])
-    assert (result.proposed, result.recall, result.rejected_hallucinations) == (
-        0,
-        0.0,
-        1,
-    )
+LOG_ENTRY = {
+    "clause": CLAUSE,
+    "field": "b",
+    "codes": "quote_not_found",
+    "in_draft": "no",
+}
+
+
+def test_no_draft_proposes_nothing() -> None:
+    result = evaluate(gold(grule("f", 600)), None, TEXTS, rejected=[LOG_ENTRY])
+    assert (result.proposed, result.recall) == (0, 0.0)
+
+
+def test_no_draft_still_counts_the_log_hallucinations() -> None:
+    result = evaluate(gold(grule("f", 600)), None, TEXTS, rejected=[LOG_ENTRY])
+    assert result.rejected_hallucinations == 1
 
 
 def fixture_gold(source: str, also: str | None = None) -> GoldSet:

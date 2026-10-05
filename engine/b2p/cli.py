@@ -39,6 +39,7 @@ from b2p.compiler.provider import (
 from b2p.compiler.verify import (
     SLUG,
     GoldError,
+    GoldSet,
     evaluate,
     format_eval_table,
     gold_clause_texts,
@@ -367,11 +368,16 @@ def _eval_parser(sub: SubParsers) -> None:
     eval_.add_argument("--fixtures", type=Path, default=FIXTURES_DIR)
 
 
-def _read_log(path: Path) -> CompileLog:
-    """Read a compile log; a file over MAX_BYTES is refused before it is read."""
+def _check_size(path: Path) -> None:
+    """Refuse a file over MAX_BYTES before it is read."""
     size = path.stat().st_size
     if size > MAX_BYTES:
         raise OSError(f"{size} bytes is over the {MAX_BYTES} byte limit")
+
+
+def _read_log(path: Path) -> CompileLog:
+    """Read a compile log; a file over MAX_BYTES is refused before it is read."""
+    _check_size(path)
     return CompileLog.model_validate_json(path.read_text(encoding="utf-8"))
 
 
@@ -382,14 +388,23 @@ def _no_rules(log: CompileLog | None) -> bool:
     )
 
 
-def _compile_eval(args: argparse.Namespace) -> int:
+def _foreign(clauses: list[str], texts: dict[str, str]) -> str | None:
+    """The first clause id that is not in the gold's source fixtures, if any."""
+    return next((c for c in clauses if c not in texts), None)
+
+
+def _load_eval_inputs(
+    args: argparse.Namespace,
+) -> tuple[GoldSet, dict[str, str], CompileLog | None, RulesFile | None] | int:
+    """Read gold, log and draft, or return the exit code of the first failure."""
     for path in (args.gold, args.log):
         if path is not None and not _is_file(path):
             return _fail("not_found", f"{path} not found")
     try:
+        _check_size(args.gold)
         gold = load_gold(args.gold)
         texts = gold_clause_texts(gold, args.fixtures)
-    except (GoldError, IngestError) as exc:
+    except (GoldError, IngestError, OSError) as exc:
         return _fail("gold", str(exc))
     try:
         log = None if args.log is None else _read_log(args.log)
@@ -397,18 +412,32 @@ def _compile_eval(args: argparse.Namespace) -> int:
         return _fail(
             "log", f"{args.log.name} is not a compile log ({type(exc).__name__})"
         )
-    draft = None
-    if _is_file(args.draft):
-        try:
-            draft = RulesFile.model_validate(read_yaml(args.draft))
-        except (YamlError, ValidationError, OSError) as exc:
-            return _fail("draft", f"{args.draft.name}: {type(exc).__name__}")
-    elif not _no_rules(log):
-        return _fail("not_found", f"{args.draft} not found")
-    else:
+    if not _is_file(args.draft):
+        if not _no_rules(log):
+            return _fail("not_found", f"{args.draft} not found")
         print("no draft: the compile failed with no_rules; scored as no proposals")
+        return gold, texts, log, None
+    try:
+        _check_size(args.draft)
+        draft = RulesFile.model_validate(read_yaml(args.draft))
+    except (YamlError, ValidationError, OSError) as exc:
+        why = str(exc) if isinstance(exc, OSError) else type(exc).__name__
+        return _fail("draft", f"{args.draft.name}: {why}")
+    return gold, texts, log, draft
+
+
+def _compile_eval(args: argparse.Namespace) -> int:
+    loaded = _load_eval_inputs(args)
+    if isinstance(loaded, int):
+        return loaded
+    gold, texts, log, draft = loaded
+    source = gold.source_fixture
     if draft and log and text_hash(log.input_sha256) != draft.source.text_hash:
         return _fail("log", f"{args.log.name} is the log of another compile job")
+    if draft and (bad := _foreign([r.citation.clause for r in draft.rules], texts)):
+        return _fail("draft", f"not compiled from {source} (clause {bad})")
+    if log and (bad := _foreign([e.get("clause", "") for e in log.rejected], texts)):
+        return _fail("log", f"not compiled from {source} (clause {bad})")
     try:
         result = evaluate(gold, draft, texts, rejected=log.rejected if log else [])
     except GoldError as exc:
