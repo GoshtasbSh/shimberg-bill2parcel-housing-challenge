@@ -20,7 +20,7 @@ Session 02 made it; Session 03 added twelve layers, the parcel joins and the pro
 - `b2p data fetch <id> [--counties 11,1]` fetches one layer; with a county list, partitions of other counties already present are kept.
 - `b2p data status` prints each layer with its status, snapshot date, rows, coverage and the steps that use it.
 - `b2p data build-store` rebuilds the store and prints the join report; a fetch that succeeded runs it too.
-- `b2p data proxy-accuracy --county 11` prints the share of parcels with both a verified and a proxy zoning class whose classes agree, then the count of each verified to proxy pair. It reads the parcel joins, so run it after the store build.
+- `b2p data proxy-accuracy --county 11` prints the share of parcels with both a verified and a proxy zoning class whose classes agree, the same share over parcels whose verified class is not `other`, a note when parcels are verified `two_family` (the proxy never predicts `two_family`: the DOR use codes have no duplex code), then the count of each verified to proxy pair. It reads the parcel joins, so run it after the store build.
 - `b2p data validate` checks every manifest; `b2p data add --from form.yaml` and `b2p data remove <id>` add and remove layers.
 
 A layer is `connected` when it is statewide or holds all 67 county partitions, `partial` when some counties are missing, `stale` before its first fetch and `proposed` while it has no source.

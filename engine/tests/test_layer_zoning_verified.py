@@ -201,10 +201,58 @@ def test_fetch_classes_each_zone_code_from_the_class_table(
     assert got["0108RSF/MH-2"] == "single_family"
 
 
-def test_waldo_residential_land_use_district_is_other_because_its_text_was_not_found(
+def test_waldo_residential_low_density_is_single_family_from_the_comprehensive_plan(
     server: str, tmp_path: Path
 ) -> None:
-    assert classes_by_code(run(tmp_path))["0109RESLOW"] == "other"
+    assert classes_by_code(run(tmp_path))["0109RESLOW"] == "single_family"
+
+
+def class_table() -> dict[str, Any]:
+    return dict(yaml.safe_load(CLASSES_YAML.read_text(encoding="utf-8")))
+
+
+@pytest.mark.parametrize(
+    ("code", "zclass"),
+    [
+        ("0109RESLOW", "single_family"),
+        ("0109RESMED", "single_family"),
+        ("0109CC", "mixed"),
+        ("0100C-1", "single_family"),
+        ("0103CON", "single_family"),
+        ("0108PRD", "multifamily"),
+        ("0108PRRD", "multifamily"),
+    ],
+)
+def test_district_whose_official_text_permits_dwellings_takes_that_class(
+    code: str, zclass: str
+) -> None:
+    table = class_table()
+    got, ref = table["codes"][code]
+    assert got == zclass
+    assert table["evidence"][ref]["source"] != "layer"
+
+
+@pytest.mark.parametrize(
+    "code",
+    ["0100PD", "0103PD", "0101PD-R", "0101PUD", "0104PUD", "0105PD", "0108PD"],
+)
+def test_planned_development_stays_other_with_the_planned_development_reason(
+    code: str,
+) -> None:
+    table = class_table()
+    got, ref = table["codes"][code]
+    assert got == "other"
+    assert table["evidence"][ref]["why"].startswith(
+        "planned development: uses set per approved PD ordinance"
+    )
+
+
+def test_waldo_sources_cite_the_comprehensive_plan_with_its_url_and_read_date() -> None:
+    source = class_table()["sources"]["waldo_plan"]
+    assert source["url"] == (
+        "https://waldo-fl.com/wp-content/uploads/Waldo-Comprehensive-Plan-Final-2009.pdf"
+    )
+    assert source["read"] == "2026-10-05"
 
 
 def test_a_polygon_without_a_zone_code_keeps_a_null_class(
@@ -333,7 +381,7 @@ def test_every_cited_source_has_an_https_url_and_the_date_it_was_read() -> None:
     table = yaml.safe_load(CLASSES_YAML.read_text(encoding="utf-8"))
     for source in table["sources"].values():
         assert source["url"].startswith("https://")
-        assert source["read"] == "2026-10-04"
+        assert source["read"] in {"2026-10-04", "2026-10-05"}
 
 
 def _confidence() -> dict[str, tuple[float | None, str | None]]:
@@ -354,7 +402,9 @@ def test_a_code_classed_from_the_layer_name_only_has_no_confidence() -> None:
 def test_a_code_of_class_other_has_no_confidence_and_cites_its_text() -> None:
     value, reason = _confidence()["0100PD"]
     assert value is None and reason is not None
-    assert reason.startswith("verified class other: uses are set by each PD")
+    assert reason.startswith(
+        "verified class other: planned development: uses set per approved PD ordinance"
+    )
 
 
 def test_every_mapped_code_has_a_confidence_or_a_reason() -> None:

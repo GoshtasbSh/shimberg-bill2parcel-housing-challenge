@@ -9,7 +9,11 @@ rule: >-
   purpose names multiple-family housing. 3. mixed when the purpose names dwellings among the uses
   the district is intended for, next to office or retail uses; a business district that only
   permits, allows or encourages residential uses stays commercial. 4. Planned development,
-  conservation, public, institutional, special-purpose and unclassifiable districts are other.
+  conservation, public, institutional, special-purpose and unclassifiable districts are other,
+  except where the adopting text permits dwellings by right: a conservation district whose use
+  table marks a dwelling type P, or a planned residential district whose permitted principal
+  uses name dwelling types, takes the class of the most intensive type named (rule 2). A
+  planned development whose uses are set per approved PD ordinance or master plan stays other.
   5. When the code text was not found, the class follows the district name only where the name
   is unambiguous (agriculture, commercial, industrial); otherwise other.
 classes: [single_family, two_family, multifamily, mixed, commercial, industrial, agricultural, other]
@@ -24,6 +28,10 @@ sources:
   micanopy: {name: Town of Micanopy LDC (Ordinance 2013-09), url: "https://www.micanopytown.com/media/101", read: "2026-10-04"}
   newberry: {name: City of Newberry LDR Article 4 Zoning Regulations, url: "https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE", read: "2026-10-04"}
   waldo: {name: City of Waldo LDC Article 2 Land Use, url: "https://waldo-fl.com/wp-content/uploads/Article20220Land20Use20Adoption.pdf", read: "2026-10-04"}
+  waldo_plan: {name: "City of Waldo Comprehensive Plan, Future Land Use Element (file Waldo-Comprehensive-Plan-Final-2009.pdf, server Last-Modified 2020-11-23)", url: "https://waldo-fl.com/wp-content/uploads/Waldo-Comprehensive-Plan-Final-2009.pdf", read: "2026-10-05"}
+  county_uses: {name: Alachua County ULDC Chapter 404 Article II Use Table, url: "https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA", read: "2026-10-05"}
+  alachua_uses: {name: City of Alachua LDR Article 4 Use Regulations (Table 4.1-1), url: "https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE", read: "2026-10-05"}
+  gainesville_pd: {name: City of Gainesville LDC Chapter 30 Article III Division 4 Planned Developments, url: "https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIIIHGU", read: "2026-10-05"}
   layer: {name: Alachua County ZoningCountyWide layer (ZONEDEFIN field), url: "https://services1.arcgis.com/MiBZ4u97DWldovjI/arcgis/rest/services/ZoningCountyWide/FeatureServer/0", read: "2026-10-04"}
 evidence:
   cty-a: {source: county, at: "Sec. 403.03(a)", text: "The agricultural district (A) implements the rural/agriculture designation on the Future Land Use Map"}
@@ -32,10 +40,10 @@ evidence:
   cty-mf: {source: county, at: "Table 403.02.1", text: "R-2 Multiple-family, Medium Density; R-2a Multiple-family, Medium-High Density; R-3 Multiple-family, High Density"}
   cty-com: {source: county, at: "Table 403.02.1", text: "Commercial Districts: AP Administrative/Professional; BP Business and Professional; BR Business, Retail; BR-1 Business, Tourist and Entertainment; BH Business, Highway; BA, BA-1 Business, Automotive; MB Business Marine District"}
   cty-ind: {source: county, at: "Table 403.02.1", text: "Industrial Districts: BW Wholesale/Warehousing; ML Light Industrial; MS, MP Industrial Services and Manufacturing"}
-  cty-pd: {source: county, at: "Sec. 403.17", text: "It is the purpose of this district to promote the development of land as phased planned communities and the utilization of creative concepts for development planning not otherwise provided in this ULDC", why: "uses are set by each PD zoning master plan"}
+  cty-pd: {source: county, at: "Sec. 403.17(b)(1)", text: "The development standards and expiration dates shall be established by the zoning master plan and development order approved for each district. Permitted uses and residential densities approved by the BOCC shall be consistent with the designations on the Future Land Use Map.", why: "planned development: uses set per approved PD ordinance; the code names no dwelling type permitted by right"}
   cty-rp: {source: county, at: "Sec. 403.18", text: "The residential professional (RP) district provides a transition zone between commercial and residential uses by allowing urban density residential development, certain institutional uses and limited office uses."}
   cty-hm: {source: county, at: "Sec. 403.19", text: "The hospital/medical (HM) zoning district implements the institutional, institutional/medical, and office/medical designations on the Future Land Use Map", why: institutional}
-  cty-c1: {source: county, at: "Sec. 403.20", text: "The conservation (C-1) zoning district implements the conservation designation on the Future Land Use Map"}
+  cty-c1: {source: county_uses, at: "Sec. 403.20(b) and Table 404 Article II", text: "Development of a single-family residence on property that is zoned C-1 may be permitted, and shall comply with the standards listed below. ... A minimum lot area of ten (10) acres shall be provided for each dwelling.", why: "the Use Table (P = Permitted Use by Right) marks Single-family detached dwelling P in C-1 and no other dwelling type"}
   cty-p: {source: county, at: "Sec. 403.21", text: "The preservation (P) zoning district implements the preservation designation on the Future Land Use Map"}
   cty-rm: {source: county, at: "Sec. 403.22", text: "for the location and installation of manufactured, mobile homes and recreational vehicles in approved parks, occupied as single-family dwellings"}
   cty-rm1: {source: county, at: "Sec. 403.23", text: "The recreational vehicle park and campground zoning district implements the tourist/entertainment policies", why: lodging for visitors, a commercial use}
@@ -56,8 +64,8 @@ evidence:
   alc-ig: {source: alachua, at: "Sec. 3.5", text: "The IG district is established and intended to provide lands for industrial uses"}
   alc-csv: {source: alachua, at: "Sec. 3.2", text: "Limit urban development and require it to be designed and located in places that are consistent with the purpose of conserving unique natural features and the functions of sensitive environmental lands."}
   alc-gf: {source: alachua, at: "Sec. 3.5", text: "The GF District is established and intended to include public lands for the purpose of accommodating governmental facilities."}
-  alc-pd: {source: alachua, at: "Sec. 3.6", text: "The planned development (PD) districts are established for the purpose of encouraging innovative land planning and site design concepts", why: "PUD is not among the current PD types; uses are set per development"}
-  alc-pdr: {source: alachua, at: "Sec. 3.6", text: "The purpose of the Planned Development-Residential (PD-R) District is to provide a mix of residential uses using innovative and creative design elements", why: housing types are set per development}
+  alc-pd: {source: alachua, at: "Sec. 3.6.1 and Sec. 3.7.2", text: "Planned Unit Development (PUD) or Planned Development (PD) as of the effective date of these regulations (May 23, 2011) shall be exempt from Section 3.7.2 (C) in its entirety.", why: "planned development: uses set per approved PD ordinance; PUD is a pre-2011 designation, not among the four current PD types"}
+  alc-pdr: {source: alachua_uses, at: "Sec. 3.6.3(A)(2)-(3) and Table 4.1-1", text: "The uses allowed in the PD-R district are identified in Table 4.1-1, Table of Allowed Uses. ... The densities for residential development and the intensities for nonresidential development for the PD Master Plan and PD-R district designation shall be established in the PD Master Plan", why: "planned development: uses set per approved PD ordinance; Table 4.1-1 marks every dwelling type in PD-R A (Allowed in the PD districts), none P (Permitted use)"}
   alc-pdcomm: {source: alachua, at: "Sec. 3.6", text: "provide mixed-use retail and office development, with limited moderate and higher density residential uses integrated into the development above street levels and as separate stand-alone uses."}
   arc-a: {source: archer, at: "Sec. 15.02", text: "The agricultural (A) district is intended to provide for areas primarily consisting of agriculture uses and agriculture support uses"}
   arc-r1: {source: archer, at: "Sec. 15.03", text: "The R-1 district is designed to accommodate low density single family residences"}
@@ -78,12 +86,12 @@ evidence:
   gnv-com: {source: gainesville, at: "Sec. 30-4.1", text: "OF General Office; CP Corporate Park; BUS General Business; BA Automotive-Oriented Business; BT Tourist-Oriented Business"}
   gnv-ind: {source: gainesville, at: "Sec. 30-4.1", text: "BI Business Industrial; W Warehousing and Wholesaling; I-1 Limited Industrial; I-2 General Industrial"}
   gnv-agr: {source: gainesville, at: "Sec. 30-4.22", text: "The AGR district is established for the purpose of providing for a diversity of agricultural activities"}
-  gnv-con: {source: gainesville, at: "Sec. 30-4.22", text: "The CON district is established for the purpose of conserving, restoring and protecting environmentally significant lands within the city"}
+  gnv-con: {source: gainesville, at: "Sec. 30-4.23, Table V-9", text: "The following table contains the list of uses allowed, and specifies whether the uses are allowed by right (P), accessory to a principal use (A), or by special use permit approval (S).", why: "Table V-9 marks Single-family dwelling P in CON and no other dwelling type"}
   gnv-ed: {source: gainesville, at: "Sec. 30-4.22", text: "The ED district is established to identify and locate public educational facilities at appropriate locations throughout the community."}
   gnv-md: {source: gainesville, at: "Sec. 30-4.22", text: "The MD district is established to provide adequate space in appropriate locations suitable for accommodating the health and related medical needs of the community.", why: institutional}
   gnv-ps: {source: gainesville, at: "Sec. 30-4.22", text: "The public services and operations (PS) district is established for the purpose of identifying and providing suitable locations for the necessary public and private utility"}
   gnv-af: {source: gainesville, at: "Sec. 30-4.25", text: "The airport facility (AF) district is established to ensure the proper and safe operation of the Gainesville Regional Airport"}
-  gnv-pd: {source: gainesville, at: "Sec. 30-4.1 and 30-4.2", text: "Special Districts PD Planned Development", why: "PD is allowed in every future land use category; uses are set per development"}
+  gnv-pd: {source: gainesville_pd, at: "Sec. 30-3.15", text: "The purpose of the planned development (PD) district is to provide a particularized zoning district that recognizes unique conditions, allows design flexibility, and promotes planned diversification and integration of uses and structures, which other zoning districts cannot accommodate", why: "planned development: uses set per approved PD ordinance; the code names no dwelling type permitted by right"}
   gnv-rh: {source: layer, at: ZONEDEFIN, text: "Residential High Density (RH1)", why: "RH1 and RH2 are not listed in Sec. 30-4.1 read 2026-10-04; class from the layer name"}
   haw-a: {source: hawthorne, at: "Sec. 4.4", text: "Lands in these districts are intended to provide for areas primarily consisting of agricultural and residential uses consistent with the areas as designated agricultural"}
   haw-rsf: {source: hawthorne, at: "Sec. 4.5", text: "It is the intent of these districts to provide for single-family areas of low to medium density"}
@@ -97,7 +105,7 @@ evidence:
   haw-il: {source: hawthorne, at: "Sec. 4.15", text: "This district is intended for light manufacturing, processing, storage, wholesaling, and distribution."}
   haw-i: {source: hawthorne, at: "Sec. 4.16", text: "This district is intended primarily for manufacturing and closely related uses."}
   haw-csv: {source: hawthorne, at: "Sec. 4.3", text: "Lands within this district are devoted to the conservation of the unique natural functions."}
-  haw-pud: {source: hawthorne, at: "Sec. 4.17.1", text: "Rezoning to planned unit development zoning is permitted within all future land use categories", why: uses are set per development}
+  haw-pud: {source: hawthorne, at: "Sec. 4.17.2", text: "Uses allowed within a planned unit development zoning district shall be limited to those uses authorized by the applicable future land use classification and may be further limited through adoption of the planned unit development rezoning ordinance.", why: "planned development: uses set per approved PD ordinance"}
   hs-ag: {source: high_springs, at: "Sec. 2.01.04.01", text: "The AG Agriculture district is intended to depict those areas of the city that are currently characterized as rural/agricultural in nature."}
   hs-con: {source: high_springs, at: "Sec. 2.01.04.01", text: "The CON district is intended to preserve lands that are environmentally sensitive or have ecological and/or archaeological significance."}
   hs-r1: {source: high_springs, at: "Sec. 2.01.04.02", text: "The R1 district is intended to accommodate low density single-family residences"}
@@ -110,7 +118,7 @@ evidence:
   hs-c3: {source: high_springs, at: "Sec. 2.01.04.04", text: "The C3 district is intended to accommodate more intense commercial activities that typically require large land areas and access to high volume traffic corridors. Multifamily, attached single-family and mobile home parks are permitted."}
   hs-ind: {source: high_springs, at: "Sec. 2.01.04.05", text: "The IND district is intended for manufacturing, industrial activity, wholesaling, warehousing, and distribution."}
   hs-psp: {source: high_springs, at: "Sec. 2.01.04.06", text: "The P/SP district is intended to accommodate public uses including public buildings, public facilities, public open space and public recreation facilities."}
-  hs-pd: {source: high_springs, at: "Sec. 2.01.04.07", text: "The uses and intensity of uses permitted within a PD district shall be those uses permitted by the underlying zoning district.", why: the underlying district is not in the layer}
+  hs-pd: {source: high_springs, at: "Sec. 2.01.04.07", text: "The uses and intensity of uses permitted within a PD district shall be those uses permitted by the underlying zoning district.", why: "planned development: uses set per approved PD ordinance; the underlying district is not in the layer"}
   lac-a: {source: lacrosse, at: "Sec. 4.4.1", text: "Lands in this district are intended to provide for areas primarily consisting of agricultural and residential uses consistent with the areas as designated agriculture"}
   lac-rsfmh: {source: lacrosse, at: "Sec. 4.6.1", text: "It is the intent of this district to provide for single family residential areas of low density for single family dwellings and individual mobile homes."}
   lac-rmh: {source: lacrosse, at: "Sec. 4.7.1", text: "It is the intent of this district to provide for low density mobile home subdivision development"}
@@ -132,15 +140,21 @@ evidence:
   nb-ca: {source: newberry, at: "Sec. 4.15.1", text: "This district is intended specifically for intensive retail sales and service uses and is automotive-oriented"}
   nb-ilw: {source: newberry, at: "Sec. 4.16.1", text: "This district is intended for light manufacturing, processing, storage and warehousing, wholesaling, and distribution."}
   nb-i: {source: newberry, at: "Sec. 4.17.1", text: "This district is intended primarily for manufacturing and closely related uses."}
-  nb-prrd: {source: newberry, at: "Sec. 4.18.1", text: "The purpose of this district is to permit planned rural residential developments within agricultural classified lands", why: housing types are set per development}
+  nb-prrd: {source: newberry, at: "Sec. 4.18.2", text: "Permitted principal uses and structures. 1. Residential dwellings including single-family dwellings, duplex dwellings and multiple-family dwellings.", why: "the permitted principal uses name multiple-family dwellings"}
   nb-mu: {source: newberry, at: "Sec. 4.19.1", text: "intended to encourage the development of planned residential, commercial and recreational development of land"}
-  nb-prd: {source: newberry, at: "Sec. 4.20.1", text: "The purpose of this district is to permit planned residential developments", why: housing types are set per development}
-  nb-pd: {source: newberry, at: "Sec. 4.21.1", text: "The Planned Development (PD) district encourages innovative development design", why: uses are set per development}
+  nb-prd: {source: newberry, at: "Sec. 4.20.2", text: "Permitted principal uses and structures. 1. Residential dwellings including conventional single-family dwellings, duplex dwellings, and multiple-family dwellings.", why: "the permitted principal uses name multiple-family dwellings"}
+  nb-pd: {source: newberry, at: "Sec. 4.21.2", text: "may allow single-family, duplex and multiple-family residential uses; recreation uses; public uses; and commercial uses (consistent with Commercial General and Commercial, Intensive districts). These uses may occur as mixed uses or as a single use at the discretion of the city commission.", why: "planned development: uses set per approved PD ordinance; the mix is set by the city commission per development"}
   nb-pf: {source: newberry, at: "Sec. 4.23.1", text: "Any land acquired, owned or leased by the city or any other governmental entity/agency may be given a zoning designation of PF"}
   nb-at: {source: newberry, at: "Sec. 4.24.1", text: "The proposed district is established to support economic development through the creation of the proposed Agriculture Technology Park", why: a special-purpose park}
-  wal-name: {source: waldo, at: "Sec. 2.01.02", text: "The land use districts and classifications defined in the Future Land Use Element of the City of Waldo Comprehensive and delineated on the Future Land Use Map shall be the determinants of permissible activities on any parcel in the City.", why: "Waldo regulates by land use district; the Future Land Use Element text was NOT FOUND online (checked https://waldo-fl.com/comprehensive-plan/ on 2026-10-04); class from the unambiguous district name"}
-  wal-unknown: {source: waldo, at: "Sec. 2.01.02", text: "The land use districts and classifications defined in the Future Land Use Element of the City of Waldo Comprehensive and delineated on the Future Land Use Map shall be the determinants of permissible activities on any parcel in the City.", why: "the Future Land Use Element text was NOT FOUND online (checked https://waldo-fl.com/comprehensive-plan/ on 2026-10-04); dwelling types or mix not known, so other"}
-  wal-public: {source: waldo, at: "Sec. 2.01.02", text: "The land use districts and classifications defined in the Future Land Use Element of the City of Waldo Comprehensive and delineated on the Future Land Use Map shall be the determinants of permissible activities on any parcel in the City.", why: public or recreation district by name}
+  wal-ag: {source: waldo_plan, at: "FLU Element Policy I.1.3 B", text: "The agriculture future land use category includes agricultural and silvicultural activities. Residential dwelling units are permissible at a density of one (1) unit per five (5) acres."}
+  wal-com: {source: waldo_plan, at: "FLU Element Policy I.1.3 F", text: "The commercial land use category includes retail, entertainment, eating establishments, offices, medical facilities, personal services, trade services, wholesale and discount establishments, storage facilities, lodging establishments"}
+  wal-lind: {source: waldo_plan, at: "FLU Element Policy I.1.3 G", text: "Lands classified as light industrial consist of areas used for research and development activities, the manufacturing, compounding, processing, packaging, storage, assembly, and/or treatment of finished or semi-finished products from previously prepared materials, which are conducted wholly within an enclosed building."}
+  wal-rl: {source: waldo_plan, at: "FLU Element Policy I.1.3 C(1)", text: "The low-density residential land use category allows single-family dwelling units and customary residential accessory uses.  The maximum density is 2.0 dwelling units per acre."}
+  wal-rm: {source: waldo_plan, at: "FLU Element Policy I.1.3 C(2)", text: "The medium-density residential land use category allows single-family dwelling units and customary residential accessory uses.  The minimum density is 2.01 dwelling units per acre and the maximum density is 4.0 dwelling units per acre."}
+  wal-cc: {source: waldo_plan, at: "FLU Element Policy I.1.3 H", text: "The center city future land use category allows a vertical and horizontal mix of uses.  The purpose of the center city category is to provide a location for commercial, office, professional, residential, governmental, cultural, and educational uses."}
+  wal-301: {source: waldo_plan, at: "FLU Element Policy I.1.3 I(1)-(2)", text: "Rural Employment Center: The primary focus of development shall be on light industrial uses, employment uses, and tourist/entertainment uses. ... Residential: Residential uses are allowed within the special area at a gross density of 2 dwelling units per acre.", why: "a light industrial and employment area that also allows residential uses without naming a dwelling type; neither a housing class nor industrial fits"}
+  wal-pub: {source: waldo_plan, at: "FLU Element Policy I.1.3 E", text: "The public land use category includes public schools, religious facilities, government offices, public works buildings and yards, community centers, and similar uses typically owned or operated by public agencies.", why: public district, no dwellings named}
+  wal-rec: {source: waldo_plan, at: "FLU Element Policy I.1.3 D", text: "No other uses are permissible.", why: "recreation district: parks, community centers and recreational activities only"}
   nd: {source: layer, at: ZONEDEFIN, text: "Not Designated", why: no district assigned}
 codes:
   "0000ND": [other, nd]
@@ -154,7 +168,7 @@ codes:
   "0100BR": [commercial, cty-com]
   "0100BR-1": [commercial, cty-com]
   "0100BW": [industrial, cty-ind]
-  "0100C-1": [other, cty-c1]
+  "0100C-1": [single_family, cty-c1]
   "0100HM": [other, cty-hm]
   "0100INST": [other, cty-inst]
   "0100MB": [commercial, cty-com]
@@ -214,7 +228,7 @@ codes:
   "0103BI": [industrial, gnv-ind]
   "0103BT": [commercial, gnv-com]
   "0103BUS": [commercial, gnv-com]
-  "0103CON": [other, gnv-con]
+  "0103CON": [single_family, gnv-con]
   "0103CP": [commercial, gnv-com]
   "0103DT": [mixed, gnv-dt]
   "0103ED": [other, gnv-ed]
@@ -295,20 +309,20 @@ codes:
   "0108MU": [mixed, nb-mu]
   "0108PD": [other, nb-pd]
   "0108PF": [other, nb-pf]
-  "0108PRD": [other, nb-prd]
-  "0108PRRD": [other, nb-prrd]
+  "0108PRD": [multifamily, nb-prd]
+  "0108PRRD": [multifamily, nb-prrd]
   "0108RMF-1": [multifamily, nb-rmf]
   "0108RMF2": [multifamily, nb-rmf]
   "0108RSF/MH-2": [single_family, nb-rsfmh]
   "0108RSF-1": [single_family, nb-rsf]
   "0108RSF-2": [single_family, nb-rsf]
   "0108RSF-3": [single_family, nb-rsf]
-  "0109AG": [agricultural, wal-name]
-  "0109CC": [other, wal-unknown]
-  "0109COMM": [commercial, wal-name]
-  "0109LIND": [industrial, wal-name]
-  "0109PUB": [other, wal-public]
-  "0109REC": [other, wal-public]
-  "0109RESLOW": [other, wal-unknown]
-  "0109RESMED": [other, wal-unknown]
-  "0109W301": [other, wal-unknown]
+  "0109AG": [agricultural, wal-ag]
+  "0109CC": [mixed, wal-cc]
+  "0109COMM": [commercial, wal-com]
+  "0109LIND": [industrial, wal-lind]
+  "0109PUB": [other, wal-pub]
+  "0109REC": [other, wal-rec]
+  "0109RESLOW": [single_family, wal-rl]
+  "0109RESMED": [single_family, wal-rm]
+  "0109W301": [other, wal-301]
