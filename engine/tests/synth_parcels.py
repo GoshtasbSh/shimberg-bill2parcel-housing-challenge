@@ -148,12 +148,15 @@ def write_flood(data: Path) -> None:
 
     Inside the AE strip, A covers row 1 and VE covers row 2. Both come after AE in the
     file, so only the stated zone order (V, VE, A, AE, ...) can pick them over AE.
+    In city B, D and then X (neither SFHA) cover row 21 only, so the order picks X.
     """
     rows = [
         ("X", "F", (-82.40, 29.60, -82.30, 29.70)),
         ("AE", "T", (-82.40, 29.60, -82.375, 29.70)),
         ("VE", "T", (-82.384, 29.60, -82.380, 29.70)),
         ("A", "T", (-82.388, 29.60, -82.384, 29.70)),
+        ("D", "F", (-82.288, 29.60, -82.284, 29.70)),
+        ("X", "F", (-82.288, 29.60, -82.284, 29.70)),
     ]
     write_part(
         data,
