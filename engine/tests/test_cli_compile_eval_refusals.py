@@ -99,3 +99,20 @@ def test_an_unreadable_draft_error_does_not_print_the_path(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert str(tmp_path) not in unreadable_draft_error(tmp_path, capsys)
+
+
+def test_an_unexpected_compile_eval_exception_prints_only_its_type(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from b2p import cli
+
+    def broken(*args: object, **kwargs: object) -> None:
+        raise RecursionError("detail that must not print")
+
+    draft, _ = compile_adu(tmp_path)
+    capsys.readouterr()
+    monkeypatch.setattr(cli, "evaluate", broken)
+    assert main(["compile-eval", str(GOLD), str(draft)]) == 1
+    assert capsys.readouterr().err.strip() == "ERROR internal: RecursionError"
