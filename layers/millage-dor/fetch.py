@@ -161,6 +161,8 @@ def _tacd_row(
     code: str, name: str, total: float, parts: list[float], names: list[str]
 ) -> dict[str, Any]:
     """Return one tacd row; a numeric code is zero padded to 4 characters."""
+    for value in [*parts, total]:  # the PDF numbers get the same sign and cap checks
+        _number(value, f"TACD code {code}")
     _adds_up(list(parts), total, f"TACD code {code}")
     padded = code.zfill(4) if code.isdigit() else code
     row = {"kind": "tacd", "tax_auth_cd": padded, "name": name.strip()}
