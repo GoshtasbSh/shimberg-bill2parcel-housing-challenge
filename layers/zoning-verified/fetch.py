@@ -114,22 +114,27 @@ def code_confidence(path: Path = CLASSES) -> dict[str, tuple[float | None, str |
     """Return zone code -> (confidence, reason) for the parcels view.
 
     1.0 only where classes.yaml maps the code to a class other than other with a
-    passage quoted from the adopting code; NULL with the reason for class other and
-    for a class taken from the layer's district name (evidence source layer).
+    passage quoted from a source flagged adopting_code: true (an adopted zoning code);
+    NULL with the reason for class other and for a class whose evidence comes from a
+    source that is not an adopting code (the Waldo plan file, the layer's names).
     """
     table: dict[str, Any] = read_yaml(path)
+    for name, source in table["sources"].items():
+        flag = source.get("adopting_code")
+        if type(flag) is not bool or (not flag and not source.get("reason")):
+            raise ValueError(
+                f"classes.yaml: source {name!r} needs adopting_code true or false, "
+                "and a reason when false"
+            )
     out: dict[str, tuple[float | None, str | None]] = {}
     for code, (zclass, ref) in table["codes"].items():
         ev = table["evidence"][ref]
+        source = table["sources"][ev["source"]]
         if zclass == "other":
             why = ev.get("why") or f'{ev["at"]}: "{ev["text"]}"'
             out[str(code)] = (None, f"verified class other: {why}")
-        elif ev["source"] == "layer":
-            out[str(code)] = (
-                None,
-                f"class from the district name in the layer, not a quoted code "
-                f'definition: {ev["at"]} "{ev["text"]}"',
-            )
+        elif not source["adopting_code"]:
+            out[str(code)] = (None, f'{source["reason"]}: {ev["at"]} "{ev["text"]}"')
         else:
             out[str(code)] = (1.0, None)
     return out

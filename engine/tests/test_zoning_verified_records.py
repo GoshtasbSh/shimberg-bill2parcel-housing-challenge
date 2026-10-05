@@ -215,6 +215,6 @@ def test_docs_section_carries_each_manifest_known_limit(index: int) -> None:
 
 
 def test_docs_and_manifest_say_the_waldo_plan_currency_is_unconfirmed() -> None:
-    caveat = "rest on a plan file whose currency was not confirmed with the city"
+    caveat = "the currently adopted plan was not confirmed with the city"
     assert any(caveat in k for k in _manifest_limits())
     assert caveat in DATA_MD.read_text(encoding="utf-8")
