@@ -1,6 +1,7 @@
 # Hand-collected residential impact fees and utility capital charges for seven Florida counties and their cities.
 # Session 03 made it from the deep research pass of 2026-10-04 (two independent adversarial checkers per row); fetch.py turns it into Parquet.
 # Rules: a verified row keeps its amount; a row a checker refuted is not_found with the finding in note; NULL is never 0; 0 only for none_levied with a quoted official sentence saying no fee is levied. A found group has at least one amount.
+# Housing types are the buildings defined in fetch.py HOUSING_TYPES (2026-10-05); a row keeps an amount for a type only when its source class covers that building, else NULL with a null_reason.
 # Em dashes in quoted code text are written as hyphens. Place codes are Census TIGER/Line 2025 place GEOIDs read from the places-census layer on 2026-10-04.
 researched_on: 2026-10-04
 groups:
@@ -147,7 +148,7 @@ groups:
   source_url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_CH87IMFE
   page: Code Sec. 87-42(a) (Ord. 2023-14)
   quote: "220 Multi-Family, 1-3 Stories du $2,289 $2,671 $3,052 $3,434 $3,815"
-  note: "One checker notes this is a flat per-dwelling-unit fee; the only tiering is by effective date and story count."
+  note: "One checker notes this is a flat per-dwelling-unit fee; the only tiering is by effective date and story count. mf_low (2 floors) is in the 1-3 stories class."
   verify_votes: 2/2
 - jurisdiction: City of Newberry
   county_fips: '12001'
@@ -165,7 +166,7 @@ groups:
   source_url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_CH87IMFE
   page: Code Sec. 87-42(a) (Ord. 2023-14)
   quote: "221/222 Multi-Family, 4 Stories or more du $1,535 $1,791 $2,046 $2,302 $2,558"
-  note: "Newberry has two multifamily classes, 1-3 stories and 4 or more stories. mf_mid is right only if mf_mid means 4 or more stories; a 3-story building pays the $3,434 class."
+  note: "Newberry has two multifamily classes, 1-3 stories and 4 or more stories. mf_mid (4 to 10 floors) and mf_high (11 or more) are both in the 4 or more stories class. A 3-story building is none of the housing types and pays the $3,434 class."
   verify_votes: 2/2
 - jurisdiction: City of Newberry
   county_fips: '12001'
@@ -518,15 +519,15 @@ groups:
   category: mobility
   status: found
   basis: tiered
-  amounts: {sf: 9633, mf_low: 6885, mf_mid: 4638, mf_high: 4638}
-  null_reason: null
+  amounts: {sf: 9633, mf_low: null, mf_mid: null, mf_high: null}
+  null_reason: "the schedule names Multi-Family Housing Low-Rise, Mid-Rise and High-Rise classes but states no floor count for them (re-read 2026-10-05), so no class can be matched to the floor-based multifamily housing types; the Context Zone 1 rates ($6,885 Low-Rise, $4,638 Mid-Rise and High-Rise) are kept in tiers"
   effective_date: 2023-12-31
   date_note: mobility columns run December 31, 2023 to December 30, 2027
   tiers: "By Context Zone 1/2/3/4: Single-Family Detached $9,633 / $9,275 / $10,179 / $10,625; Single-Family Attached $7,355 / $7,082 / $7,772 / $8,112; Multi-Family Low-Rise $6,885 / $6,629 / $7,276 / $7,594; Mid-Rise $4,638 / $4,465 / $4,901 / $5,115; High-Rise $4,638 / $4,465 / $4,901 / $5,115. Rates exclude the 2% administrative fee."
   source_url: https://www.miamidade.gov/resources/economy/zoning/documents/impact-fee-rates.pdf
   page: "Impact Fees Rate Schedule (1 page, PDF dated 2024-11-04), MOBILITY (ROAD, BIKE, & TRANSIT) columns 'December 31, 2023 - December 30, 2027'; amount = Context Zone 1"
   quote: "Single-Family Detached $9,633 $9,275 $10,179 $10,625; Multi-Family Housing (Low-Rise) $6,885 $6,629 $7,276 $7,594; Multi-Family Housing (Mid-Rise) $4,638 $4,465 $4,901 $5,115; Multi-Family Housing (High-Rise) $4,638 $4,465 $4,901 $5,115"
-  note: "Amount is the first column (Context Zone 1); a parcel-level value needs the context zone map."
+  note: "Amount is the first column (Context Zone 1); a parcel-level value needs the context zone map. Until the 2026-10-05 review mf_low was 6,885 and mf_mid and mf_high 4,638; they are NULL because the schedule gives no floor definition of its rise classes (the Chapter 33E definitions were not read)."
   verify_votes: 2/2
 - jurisdiction: Miami-Dade County
   county_fips: '12086'
@@ -608,15 +609,15 @@ groups:
   category: police
   status: found
   basis: per_unit
-  amounts: {sf: 164, mf_low: 144, mf_mid: 95, mf_high: 95}
-  null_reason: null
+  amounts: {sf: 164, mf_low: null, mf_mid: 95, mf_high: 95}
+  null_reason: "the City splits multifamily by units per building (low rise below 10 units, high rise 10 or more), and mf_low fixes no unit count, so its class is not known; the low rise rate $144 is kept in tiers"
   effective_date: 2006-01-15
   date_note: applies to permit applications accepted after 5:00 p.m. on 2006-01-15 (Secs. 13-7(a), 13-22); Ord. 12750 adopted 2005-12-15
   tiers: "Single-family detached $164; Low rise (townhouses, duplexes, 3-4 and 5-9 units per building) $144; High rise (10-19, 20-49, 50+ units per building) $95"
   source_url: https://library.municode.com/fl/miami/codes/code_of_ordinances?nodeId=PTIITHCO_CH13DEIMOTREFE
-  page: "City Code Sec. 13-9 (Ord. 12750, 12-15-05; not CPI-indexed). City defines low/high rise by units per building; mf_mid mapped to High rise"
+  page: "City Code Sec. 13-9 (Ord. 12750, 12-15-05; not CPI-indexed). City defines low/high rise by units per building; mf_mid and mf_high (10 or more units) = High rise"
   quote: "Single-family detached 210 $164.00 Low rise* 230 144.00 High rise** 220 95.00"
-  note: "High rise means 10 or more units per building; a mid-rise building with 2 to 9 units pays the low rise rate. The 3% administrative fee (Sec. 13-14) is not included."
+  note: "High rise means 10 or more units per building, so mf_mid and mf_high (10 or more units by definition) pay it; mf_low is NULL since the low rise class (up to 9 units) and the high rise class can both hold a 2-floor building. The 3% administrative fee (Sec. 13-14) is not included."
   verify_votes: 2/2
 - jurisdiction: City of Miami
   county_fips: '12086'
@@ -626,15 +627,15 @@ groups:
   category: fire
   status: found
   basis: per_unit
-  amounts: {sf: 704, mf_low: 619, mf_mid: 409, mf_high: 409}
-  null_reason: null
+  amounts: {sf: 704, mf_low: null, mf_mid: 409, mf_high: 409}
+  null_reason: "the City splits multifamily by units per building (low rise below 10 units, high rise 10 or more), and mf_low fixes no unit count, so its class is not known; the low rise rate $619 is kept in tiers"
   effective_date: 2006-01-15
   date_note: applies to permit applications accepted after 5:00 p.m. on 2006-01-15 (Secs. 13-7(a), 13-22)
   tiers: "Single-family detached $704; Low rise $619; High rise $409"
   source_url: https://library.municode.com/fl/miami/codes/code_of_ordinances?nodeId=PTIITHCO_CH13DEIMOTREFE
   page: City Code Sec. 13-10 (Ord. 12750)
   quote: "Single-family detached 210 $704.00 Low rise* 230 619.00 High rise** 220 409.00"
-  note: "High rise means 10 or more units per building; mf_mid at 409 holds only for 10 or more units. The 3% administrative fee is not included."
+  note: "High rise means 10 or more units per building, as mf_mid and mf_high have by definition; mf_low is NULL (unit count not fixed). The 3% administrative fee is not included."
   verify_votes: 2/2
 - jurisdiction: City of Miami
   county_fips: '12086'
@@ -644,15 +645,15 @@ groups:
   category: general_services
   status: found
   basis: per_unit
-  amounts: {sf: 413, mf_low: 363, mf_mid: 239, mf_high: 239}
-  null_reason: null
+  amounts: {sf: 413, mf_low: null, mf_mid: 239, mf_high: 239}
+  null_reason: "the City splits multifamily by units per building (low rise below 10 units, high rise 10 or more), and mf_low fixes no unit count, so its class is not known; the low rise rate $363 is kept in tiers"
   effective_date: 2006-01-15
   date_note: applies to permit applications accepted after 5:00 p.m. on 2006-01-15 (Secs. 13-7(a), 13-22)
   tiers: "Single-family detached $413; Low rise $363; High rise $239"
   source_url: https://library.municode.com/fl/miami/codes/code_of_ordinances?nodeId=PTIITHCO_CH13DEIMOTREFE
   page: City Code Sec. 13-11 (Ord. 12750)
   quote: "Single-family detached 210 $413.00 Low rise* 230 $363.00 High rise** 220 $239.00"
-  note: "High rise means 10 or more units per building; mf_mid at 239 holds only for 10 or more units. The 3% administrative fee is not included."
+  note: "High rise means 10 or more units per building, as mf_mid and mf_high have by definition; mf_low is NULL (unit count not fixed). The 3% administrative fee is not included."
   verify_votes: 2/2
 - jurisdiction: City of Miami
   county_fips: '12086'
@@ -662,15 +663,15 @@ groups:
   category: parks
   status: found
   basis: per_unit
-  amounts: {sf: 6818, mf_low: 5998, mf_mid: 3959, mf_high: 3959}
-  null_reason: null
+  amounts: {sf: 6818, mf_low: null, mf_mid: 3959, mf_high: 3959}
+  null_reason: "the City splits multifamily by units per building (low rise below 10 units, high rise 10 or more), and mf_low fixes no unit count, so its class is not known; the low rise rate $5,998 is kept in tiers"
   effective_date: 2006-01-15
   date_note: applies to permit applications accepted after 5:00 p.m. on 2006-01-15 (Sec. 13-7(a))
   tiers: "Single-family detached $6,818; Low rise $5,998; High rise $3,959"
   source_url: https://library.municode.com/fl/miami/codes/code_of_ordinances?nodeId=PTIITHCO_CH13DEIMOTREFE
   page: City Code Sec. 13-12 (Ord. 12750)
   quote: "Single-family detached 210 $6,818.00 Low rise* 230 $5,998.00 High rise** 220 $3,959.00"
-  note: "High rise means 10 or more units per building; a 5 to 9 unit mid-rise pays $5,998. A $11,781.71 figure on an aggregator site is not official and was ignored."
+  note: "High rise means 10 or more units per building, as mf_mid and mf_high have by definition; mf_low is NULL (unit count not fixed). A $11,781.71 figure on an aggregator site is not official and was ignored."
   verify_votes: 2/2
 # ---------------- Broward County (FIPS 12011, CO_NO 16) ----------------
 - jurisdiction: Broward County
@@ -681,15 +682,15 @@ groups:
   category: school
   status: found
   basis: tiered
-  amounts: {sf: 11070, mf_low: 4918, mf_mid: 1475}
-  null_reason: null
+  amounts: {sf: 11070, mf_low: null, mf_mid: null}
+  null_reason: "the schedule classes Garden Apartment and Midrise are defined in the county code by residential stories, and that definition was not read from an official copy, so they cannot be matched to the floor-based housing types; the 2-bedroom rates (Garden Apartment $4,918, Midrise $1,475) are kept in tiers"
   effective_date: null
   date_note: "section last amended by Ord. 2026-21 (2026-06-09); exact schedule effective date not isolated"
   tiers: "School Impact Fee Schedule, fee per unit: Single Family 3 or fewer bedrooms $8,809.00, 4 or more $11,070.00; Townhouse, Duplex, Villa 2 or fewer $4,918.00, 3 or more $7,377.00; Garden Apartment 1 or fewer $480.00, 2 $4,918.00, 3 or more $5,901.00; Midrise 1 or fewer $375.00, 2 or more $1,475.00; High Rise All $461.00; Mobile Home 2 or fewer $3,688.00, 3 or more $8,016.00. Code presumptions: single-family = 4 bedrooms; multifamily = 3-bedroom townhouse."
   source_url: https://library.municode.com/fl/broward_county/codes/code_of_ordinances?nodeId=PTIICOOR_CH5BURELAUS_ARTIXBRCOLADECO_DIV2DERERE_S5-182.9ADSCSIFA
-  page: "Broward County Code Sec. 5-182.9(b)(2) SCHOOL IMPACT FEE SCHEDULE; sf = 4+ bedrooms (code presumption); mf_low = Garden Apartment 2 bedrooms; mf_mid = Midrise 2 or more bedrooms"
+  page: "Broward County Code Sec. 5-182.9(b)(2) SCHOOL IMPACT FEE SCHEDULE; sf = 4+ bedrooms (code presumption); multifamily NULL (class definitions not read)"
   quote: "Single Family 4 or more 11,070.00; Garden Apartment 2 4,918.00; Midrise 2 or more 1,475.00"
-  note: "mf_low as a 2-bedroom garden apartment is a modeling choice; the code presumes multifamily is a 3-bedroom townhouse ($7,377). Assessed for all residential development in Broward County and paid to the School Board since Nov 2025. Ords. 2026-30 to 2026-39 were pending codification and not read."
+  note: "Until the 2026-10-05 review mf_low was the 2-bedroom Garden Apartment rate and mf_mid the 2 or more bedroom Midrise rate; a third-party code mirror (broward.elaws.us, Sec. 5-201) gives story ranges for these classes, but no official copy was read, so they are NULL. The code presumes multifamily is a 3-bedroom townhouse ($7,377). Assessed for all residential development in Broward County and paid to the School Board since Nov 2025. Ords. 2026-30 to 2026-39 were pending codification and not read."
   verify_votes: 2/2
 - jurisdiction: Broward County
   county_fips: '12011'
@@ -697,17 +698,17 @@ groups:
   place_name: null
   applies_in: countywide
   category: school
-  status: found
+  status: not_found
   basis: per_unit
-  amounts: {mf_high: 461}
-  null_reason: null
+  amounts: {mf_high: null}
+  null_reason: "the schedule class High Rise ($461 for all bedroom counts) is defined in the county code by residential stories, and that definition was not read from an official copy, so it cannot be matched to mf_high"
   effective_date: null
   date_note: "section last amended by Ord. 2026-21 (2026-06-09); exact schedule effective date not isolated"
   tiers: null
   source_url: https://library.municode.com/fl/broward_county/codes/code_of_ordinances?nodeId=PTIICOOR_CH5BURELAUS_ARTIXBRCOLADECO_DIV2DERERE_S5-182.9ADSCSIFA
   page: Broward County Code Sec. 5-182.9(b)(2)
   quote: High Rise All 461.00
-  note: One rate for all bedroom counts.
+  note: "One rate ($461) for all bedroom counts. Status was found with mf_high 461 until the 2026-10-05 review; now not_found because the High Rise definition was not read from an official copy."
   verify_votes: 2/2
 - jurisdiction: Broward County
   county_fips: '12011'
@@ -772,13 +773,13 @@ groups:
   category: school
   status: found
   basis: tiered
-  amounts: {sf: 8829, mf_low: 6751, mf_mid: 6751, mf_high: 307}
-  null_reason: null
+  amounts: {sf: 8829, mf_low: 6751, mf_mid: null, mf_high: null}
+  null_reason: "high rise ($307) needs at least 7 stories, 70 dwelling units per acre and an attached parking structure (one checker reading Sec. 23-121), so a 4 to 10 floor building can be in either class and an 11 or more floor building depends on density and parking that the housing types do not fix; Non High Rise $6,751 and High Rise $307 are kept in tiers"
   effective_date: 2022-10-01
   date_note: Annual Increment 2 and Installment 4 column, October 1, 2022
   tiers: "From October 1, 2022: Single Family Detached <2,000 sq ft $8,829; 2,000-2,499 $9,513; 2,500-2,999 $11,402; 3,000-3,999 $12,015; >=4,000 $9,584; Multi-family (High Rise) $307; Multi-family (Non High Rise) $6,751; Townhouse $8,805; Mobile Home $9,132 (sq ft = heated/cooled living area). Applies countywide incl. municipalities."
   source_url: https://library.municode.com/fl/orange_county/codes/code_of_ordinances?nodeId=PTIIORCOCO_CH23IMFE_ARTVSCIMFE_DIV2SCIMFE_S23-141IM
-  page: "Orange County Code Sec. 23-141(c) (Ord. 2021-28); sf = <2,000 sq ft tier; mf_low and mf_mid = Non High Rise; mf_high = High Rise"
+  page: "Orange County Code Sec. 23-141(c) (Ord. 2021-28); sf = <2,000 sq ft tier; mf_low (2 floors) = Non High Rise; mf_mid and mf_high NULL"
   quote: "Single Family Detached <2,000 sq. ft. * $8,806.00 $8,806.00 $8,806.00 $8,829.00; Multi-family (Non High Rise) $6,335.00 $6,335.00 $6,335.00 $6,751.00; Multi-family (High Rise) $307.00 $307.00 $307.00 $307.00"
   note: "One checker reads Sec. 23-121 as defining high rise as at least 70 du/acre, an attached parking structure and at least 7 stories; a building that misses any of these pays $6,751. Townhouses have their own $8,805 rate. Ords. 2026-14 and 2026-15 were pending codification and not read."
   verify_votes: 2/2
@@ -870,7 +871,7 @@ groups:
   source_url: https://library.municode.com/fl/orlando/codes/code_of_ordinances?nodeId=TITIICICO_CH56IMFE
   page: "City Code Ch. 56, Sec. 56.07 Exhibit-A Rate Schedule; amount = Area 1A Downtown column; sf = 1,201-2,000 SF tier"
   quote: "Single Family (detached) 1,201 SF to 2,000 SF / Unit $4,973 $5,645; Multi-Family 1 to 3 floors / Unit $3,426 $3,883; Multi-Family 4 floor and Greater / Unit $2,254 $2,562"
-  note: "Amount is Area 1A Downtown; most of the city pays the Area 1B, 2 and 3 rate. Orlando splits multifamily at 1-3 versus 4 or more floors, so a 3-story mf_mid building pays the 1-3 floor rate."
+  note: "Amount is Area 1A Downtown; most of the city pays the Area 1B, 2 and 3 rate. Orlando splits multifamily at 1-3 versus 4 or more floors: mf_low (2 floors) is in the 1-3 class and mf_mid and mf_high (4 or more floors) in the 4 or more class."
   verify_votes: 2/2
 - jurisdiction: City of Orlando
   county_fips: '12095'
@@ -1025,15 +1026,15 @@ groups:
   category: transportation
   status: found
   basis: tiered
-  amounts: {sf: 2037.25, mf_low: 1244.55, mf_mid: 911.46, mf_high: 841.76}
-  null_reason: null
+  amounts: {sf: 2037.25, mf_low: null, mf_mid: null, mf_high: null}
+  null_reason: "the schedule names Multifamily Housing low rise, mid rise and high rise classes but states no floor count for them (re-read 2026-10-05), and low rise also splits by closeness to transit, so no class can be matched to the floor-based housing types; the Central Business District rates are kept in tiers"
   effective_date: 2026-07-01
   date_note: phase-in step effective July 1, 2026; the header says to May 30, 2027 and the next step starts July 1, 2027
   tiers: "Effective July 1, 2026, by district Central Business / Central East / Interbay / North Central / University North / Westshore: Single Family (Detached) Less than 1,500 SF $1,528.98 / $2,168.45 / $2,058.04 / $2,003.12 / $3,074.12 / $2,596.05; 1,500 to 2,499 SF $2,037.25 / $2,891.14 / $2,743.26 / $2,669.20 / $4,096.11 / $3,461.42; 2,500 SF or Larger $2,368.79 / $3,366.28 / $3,196.82 / $3,105.50 / $4,767.20 / $4,046.36; Multifamily low rise (Not Close to Transit) $1,244.55 / $1,743.62 / $1,633.92 / $1,647.49 / $2,508.54 / $2,037.57; low rise (Close to Transit) $1,033.48 / $1,480.35 / $1,398.97 / $1,376.65 / $2,107.88 / $1,810.20; mid rise $911.46 / $1,284.89 / $1,207.41 / $1,209.13 / $1,844.50 / $1,517.92; high rise $841.76 / $1,197.25 / $1,128.60 / $1,118.39 / $1,710.54 / $1,464.71"
   source_url: https://www.tampa.gov/sites/default/files/document/2026/fee_schedule_dec_2025_july_1st_phase_in_0.pdf
-  page: "Exhibit I Multi-Modal Transportation Impact Fee District Schedule, Effective July 1, 2026 - May 30, 2027, p.1; amount = Central Business District column; sf = 1,500-2,499 SF tier; mf_low = Not Close to Transit"
+  page: "Exhibit I Multi-Modal Transportation Impact Fee District Schedule, Effective July 1, 2026 - May 30, 2027, p.1; amount = Central Business District column; sf = 1,500-2,499 SF tier; multifamily NULL (rise classes not defined by floors in the schedule)"
   quote: "1,500 to 2,499 SF DU $2,037.25 $2,891.14 $2,743.26 $2,669.20 $4,096.11 $3,461.42; Multifamily Housing (low rise) (Not Close to Transit) DU $1,244.55 $1,743.62 $1,633.92 $1,647.49 $2,508.54 $2,037.57; Multifamily Housing (mid rise) DU $911.46 $1,284.89 $1,207.41 $1,209.13 $1,844.50 $1,517.92; Multifamily Housing (high rise) DU $841.76 $1,197.25 $1,128.60 $1,118.39 $1,710.54 $1,464.71"
-  note: "Amount is the Central Business District, the lowest of six districts; a parcel-level value needs the district map. The PDF does not name the ordinance that adopted the update."
+  note: "Amount is the Central Business District, the lowest of six districts; a parcel-level value needs the district map. The PDF does not name the ordinance that adopted the update. Until the 2026-10-05 review mf_low was 1,244.55 (low rise, not close to transit), mf_mid 911.46 and mf_high 841.76."
   verify_votes: 2/2
 # ---------------- Pinellas County (FIPS 12103, CO_NO 62) ----------------
 - jurisdiction: Pinellas County
