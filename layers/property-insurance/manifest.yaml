@@ -3,14 +3,15 @@
 id: property-insurance
 name: Property insurance cost
 source_url: null
-license: "not chosen"
+license: not chosen
 fetch_command: null
-join_key: "parcel_id"
+join_key: parcel_id
 fields: []
-consumer_steps: [pro_forma]
-refresh_cadence: "not set"
+consumer_steps:
+- pro_forma
+refresh_cadence: not set
 status: proposed
-coverage: "none"
+coverage: none
 snapshot: null
 known_limits:
-  - "No statewide parcel-level insurance source chosen yet."
+- No statewide parcel-level insurance source chosen yet.
