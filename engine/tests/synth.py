@@ -9,7 +9,7 @@ import io
 import shutil
 import threading
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -215,7 +215,8 @@ def places_zip(
 
 
 class Routes(BaseHTTPRequestHandler):
-    """Answers GET with the bytes stored under the path, else 404."""
+    """Answers GET with the bytes stored under the path, else 404; a path in the
+    server's undated set is sent without a Last-Modified header."""
 
     def do_GET(self) -> None:
         routes: dict[str, bytes] = self.server.routes  # type: ignore[attr-defined]
@@ -225,7 +226,8 @@ class Routes(BaseHTTPRequestHandler):
             return
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Last-Modified", LAST_MODIFIED)
+        if self.path not in getattr(self.server, "undated", ()):
+            self.send_header("Last-Modified", LAST_MODIFIED)
         self.end_headers()
         self.wfile.write(body)
 
@@ -235,7 +237,9 @@ class Routes(BaseHTTPRequestHandler):
 
 @contextmanager
 def local_server(
-    routes: dict[str, bytes], handler: type[Routes] = Routes
+    routes: dict[str, bytes],
+    handler: type[Routes] = Routes,
+    undated: Collection[str] = (),
 ) -> Iterator[str]:
     """Serve routes on 127.0.0.1 while the block runs and yield the base URL.
 
@@ -243,6 +247,7 @@ def local_server(
     """
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     httpd.routes = routes  # type: ignore[attr-defined]
+    httpd.undated = set(undated)  # type: ignore[attr-defined]
     threading.Thread(target=httpd.serve_forever, args=(0.05,), daemon=True).start()
     try:
         yield f"http://127.0.0.1:{httpd.server_address[1]}"

@@ -23,6 +23,8 @@ Session 02 made it; Session 03 added twelve layers, the parcel joins and the pro
 - `b2p data proxy-accuracy --county 11` prints the share of parcels with both a verified and a proxy zoning class whose classes agree, the same share over parcels whose verified class is not `other`, a note when parcels are verified `two_family` (the proxy never predicts `two_family`: the DOR use codes have no duplex code), then the count of each verified to proxy pair. It reads the parcel joins, so run it after the store build.
 - `b2p data validate` checks every manifest; `b2p data add --from form.yaml` and `b2p data remove <id>` add and remove layers.
 
+The rents-hud, transit-gtfs, bebr-projections, construction-cost-bps, permits-bps and millage-dor fetches take their snapshot date from the server Last-Modified header of the source files (the latest one when there are several) and refuse a source file sent without that header, keeping the old data, so the fetch date never stands in for a source date. A transit feed or a county TACD file without the header fails like any other bad feed or file; the DOR folder listing is not a source file and is not dated. All the real source files sent the header on 2026-10-05 (HEAD checks of the HUD, BEBR, RTS, Census BPS and DOR files, all 67 2025 TACD files included).
+
 A layer is `connected` when it is statewide or holds all 67 county partitions, `partial` when some counties are missing, `stale` before its first fetch and `proposed` while it has no source.
 
 ## Storage

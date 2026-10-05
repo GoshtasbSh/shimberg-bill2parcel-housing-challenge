@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from b2p import download as dl
 from b2p.download import DownloadError
-from synth import Routes, local_server
+from synth import LAST_MODIFIED, Routes, local_server
 from test_layer_construction_cost import LAYER, data, pick, run, standard_routes
 
 __all__ = ["data"]  # the autouse pytest fixture, used by name below
@@ -33,6 +33,7 @@ class Ranged(Routes):
                 "Content-Range", f"bytes {start}-{len(body) - 1}/{len(body)}"
             )
         self.send_header("Content-Length", str(len(body) - start))
+        self.send_header("Last-Modified", LAST_MODIFIED)
         self.end_headers()
         self.wfile.write(body[start:end])
 

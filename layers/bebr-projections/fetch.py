@@ -6,7 +6,6 @@ demand ceiling in housing units per year, writes bebr-projections.parquet and de
 the workbooks. Session 03 made it; b2p data fetch bebr-projections runs it.
 """
 
-import datetime as dt
 import math
 import os
 import re
@@ -15,7 +14,14 @@ from typing import Any
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
-from b2p.download import Downloaded, check_zip, download, safe_child, snapshot_of
+from b2p.download import (
+    Downloaded,
+    check_zip,
+    download,
+    safe_child,
+    snapshot_of,
+    source_date,
+)
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
 from b2p.store import COUNTY_FIPS
@@ -235,6 +241,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     try:
         got.append(_get(base, PROJECTIONS))
         got.append(_get(base, HOUSEHOLDS))
+        dates = [source_date(got[0], PROJECTIONS), source_date(got[1], HOUSEHOLDS)]
         projections = parse_projections(got[0].path)
         households = parse_households(got[1].path)
     finally:
@@ -252,5 +259,4 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
         )
     table = pa.Table.from_pylist(rows, schema=SCHEMA)
     pq.write_table(table, out_dir / "bebr-projections.parquet")
-    dates = [g.last_modified for g in got if g.last_modified]
-    return snapshot_of(out_dir, max(dates) if dates else dt.date.today())
+    return snapshot_of(out_dir, max(dates))
