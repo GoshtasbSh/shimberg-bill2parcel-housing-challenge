@@ -68,6 +68,7 @@ def test_scan_lists_every_layer_folder_with_its_status(layers: Path) -> None:
         "parcels-fgio": "stale",
         "nal-dor": "stale",
         "property-insurance": "proposed",
+        "impact-fees": "stale",
     }
 
 
