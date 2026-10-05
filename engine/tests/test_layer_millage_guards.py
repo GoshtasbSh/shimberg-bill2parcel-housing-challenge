@@ -5,7 +5,6 @@
 import contextlib
 import io
 import json
-import time
 import tracemalloc
 import zipfile
 from pathlib import Path
@@ -52,26 +51,49 @@ def peak_bytes(tmp_path: Path, counties: list[int]) -> int:
     return peak
 
 
+class Spy:
+    """Wraps a compiled pattern and records the length of every text it runs on."""
+
+    def __init__(self, pattern: Any, seen: list[int]) -> None:
+        self.pattern, self.seen = pattern, seen
+
+    def __getattr__(self, name: str) -> Any:
+        def call(text: str, *args: Any) -> Any:
+            self.seen.append(len(text))
+            return getattr(self.pattern, name)(text, *args)
+
+        return call
+
+
+def longest_text_a_pattern_saw(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> int:
+    """Run one Alachua fetch, expect a 'longer than' refusal, return the longest text
+    any TACD line pattern ran on (0 when none ran). This counts work instead of timing
+    it, so a busy machine cannot make the test fail."""
+    fetch = fetch_function("millage-dor", REAL_LAYERS)
+    columns, seen = fetch.__globals__["_PDF"]._COLUMNS, [0]
+    for name in ("_START", "_LEAD", "_PART", "_TITLE", "_ROLL"):
+        monkeypatch.setattr(columns, name, Spy(getattr(columns, name), seen))
+    out = tmp_path / "out"
+    out.mkdir()
+    with pytest.raises(ValueError, match="longer than"):
+        fetch(out, [11])
+    return max(seen)
+
+
 def test_millage_refuses_a_tacd_line_longer_than_any_real_row_without_hanging(
-    portal: dict[str, bytes], tmp_path: Path
+    portal: dict[str, bytes], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hostile = "3600 1 X " + "1.0000 " * 12000 + "12000.0000"  # adds up
     use(portal, county_xlsx(), {ALACHUA_PDF: pdf(tacd_lines(rows=[hostile]))})
-    started = time.perf_counter()
-    with pytest.raises(ValueError, match="longer than"):
-        run(tmp_path)
-    assert time.perf_counter() - started < 2.0
+    assert longest_text_a_pattern_saw(tmp_path, monkeypatch) <= 300
 
 
 def test_millage_refuses_a_tacd_line_that_repeats_the_title_phrase_without_hanging(
-    portal: dict[str, bytes], tmp_path: Path
+    portal: dict[str, bytes], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hostile = "TAXING AUTHORITY CODE DESCRIPTION - " * 25000  # no COUNTY: slow regex
     use(portal, county_xlsx(), {ALACHUA_PDF: pdf([hostile])})
-    started = time.perf_counter()
-    with pytest.raises(ValueError, match="longer than"):
-        run(tmp_path)
-    assert time.perf_counter() - started < 2.0
+    assert longest_text_a_pattern_saw(tmp_path, monkeypatch) <= 300
 
 
 def test_millage_shortens_a_refused_tacd_line_in_its_error_message(
