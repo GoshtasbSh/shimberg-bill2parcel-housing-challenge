@@ -81,7 +81,13 @@ def test_b2p_compile_eval_with_log_adds_the_logs_rejected_hallucinations(
 ) -> None:
     draft, real_log, _ = compile_fixture("synthetic-adu", tmp_path)
     log = tmp_path / "planted.log.json"
-    entry = {"clause": "x", "field": "f", "codes": "quote_not_found", "in_draft": "no"}
+    clause = "Section 1, 163.9901(1)"
+    entry = {
+        "clause": clause,
+        "field": "f",
+        "codes": "quote_not_found",
+        "in_draft": "no",
+    }
     planted = json.loads(real_log.read_text(encoding="utf-8")) | {"rejected": [entry]}
     log.write_text(json.dumps(planted))
     gold = GOLD / "synthetic-adu.gold.yaml"
@@ -151,8 +157,10 @@ def test_b2p_compile_eval_refuses_a_log_over_the_size_cap(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     draft, log, _ = compile_fixture("synthetic-adu", tmp_path)
-    monkeypatch.setattr("b2p.cli.MAX_BYTES", log.stat().st_size - 1)
     gold = GOLD / "synthetic-adu.gold.yaml"
+    padded = gold.stat().st_size + draft.stat().st_size
+    log.write_text(log.read_text(encoding="utf-8") + " " * padded, "utf-8")
+    monkeypatch.setattr("b2p.cli.MAX_BYTES", padded)
     assert run_eval(gold, draft, "--log", str(log)) == 1
     assert "ERROR log: " in capsys.readouterr().err
 
@@ -179,3 +187,41 @@ def test_compile_then_evaluate_on_synthetic_adu_gives_the_recorded_total_precisi
         if line.startswith("TOTAL")
     )
     assert total.split() == ["TOTAL", "6", "3", "2", "0.333", "0.667"]
+
+
+def test_compile_eval_refuses_a_no_rules_log_from_another_bill(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, other_log, _ = compile_fixture("synthetic-hallucination", tmp_path)
+    gold = GOLD / "synthetic-adu.gold.yaml"
+    assert run_eval(gold, tmp_path / "none.yaml", "--log", str(other_log)) == 1
+    assert "ERROR log: " in capsys.readouterr().err
+
+
+def test_compile_eval_refuses_a_draft_compiled_from_another_bill(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    other, _, _ = compile_fixture("synthetic-contradiction", tmp_path)
+    assert run_eval(GOLD / "synthetic-adu.gold.yaml", other) == 1
+    assert "ERROR draft: " in capsys.readouterr().err
+
+
+def test_compile_eval_refuses_a_draft_over_the_size_cap(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    draft, _, _ = compile_fixture("synthetic-adu", tmp_path)
+    gold = GOLD / "synthetic-adu.gold.yaml"
+    padded = gold.stat().st_size + draft.stat().st_size
+    draft.write_text(draft.read_text(encoding="utf-8") + "#" * padded, "utf-8")
+    monkeypatch.setattr("b2p.cli.MAX_BYTES", padded)
+    assert run_eval(gold, draft) == 1
+    assert "ERROR draft: " in capsys.readouterr().err
+
+
+def test_compile_eval_refuses_a_gold_file_over_the_size_cap(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gold = GOLD / "synthetic-adu.gold.yaml"
+    monkeypatch.setattr("b2p.cli.MAX_BYTES", gold.stat().st_size - 1)
+    assert run_eval(gold, tmp_path / "none.yaml") == 1
+    assert "ERROR gold: " in capsys.readouterr().err
