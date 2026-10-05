@@ -264,9 +264,11 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     base = os.environ.get("B2P_INCOME_LIMITS_FHFC_BASE_URL", "").strip()
     base = base or DEFAULT_BASE
     root = data_dir()
+    dest = safe_child(root, "tmp/income-limits-fhfc.pdf")
+    dest.with_name(dest.name + ".part").unlink(missing_ok=True)  # no stale resume
     got = download(
         base.rstrip("/") + PDF_PATH,
-        safe_child(root, "tmp/income-limits-fhfc.pdf"),
+        dest,
         root=root,
         max_bytes=MAX_PDF_BYTES,
         allow_local_http=base != DEFAULT_BASE,

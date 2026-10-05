@@ -3,7 +3,7 @@
 It reads the 2025 Data Book millage workbook (67 counties) and, for the requested
 counties, the 2025 TACD file (PDF or xlsx), names each part by its column, checks that
 every row adds up, writes one statewide millage-dor.parquet and deletes the downloads.
-Session 03 made it; pdf_text.py and xlsx_cells.py next to it do the file reading.
+Session 03 made it; pdf_text.py, pdf_columns.py and xlsx_cells.py next to it read files.
 """
 
 import datetime as dt
