@@ -24,7 +24,13 @@ def _odd_length(value: str) -> type[Routes]:
     return OddLength
 
 
-@pytest.mark.parametrize("value", ["9" * 5_000, "1²"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param("9" * 5_000, id="five thousand digits"),
+        pytest.param("1²", id="superscript two"),
+    ],
+)
 def test_a_content_length_that_is_not_a_plain_number_is_treated_as_unknown(
     tmp_path: Path, value: str
 ) -> None:

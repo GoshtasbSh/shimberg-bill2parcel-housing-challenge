@@ -1,5 +1,6 @@
 # These tests check that b2p.arcgis refuses a layer answer it cannot page safely: a bad
-# count, object id field, page size or paging flag, and leaves no page file on failure.
+# count, object id field, page size or paging flag, reads an edit date out of range as
+# unknown, and leaves no page file on failure.
 # Session 03 made them; a synthetic ArcGIS-like layer is served from 127.0.0.1.
 from collections.abc import Iterator
 from pathlib import Path
@@ -61,6 +62,15 @@ def test_query_refuses_a_layer_that_does_not_support_paging(
     state["info"] = syn_info(advancedQueryCapabilities={"supportsPagination": False})
     with pytest.raises(ValueError, match="does not support paging with resultOffset"):
         _query(base, tmp_path)
+
+
+@pytest.mark.parametrize("edit", [1e300, -1e300, 10**30])
+def test_layer_info_reads_an_edit_date_out_of_range_as_unknown(
+    base: str, state: dict[str, Any], tmp_path: Path, edit: Any
+) -> None:
+    state["info"] = syn_info(editingInfo={"lastEditDate": edit})
+    info = arcgis.layer_info(base, root=tmp_path, allow_local_http=True)
+    assert info["lastEditDate"] is None
 
 
 def test_a_failed_page_download_leaves_no_page_file_in_the_tmp_folder(

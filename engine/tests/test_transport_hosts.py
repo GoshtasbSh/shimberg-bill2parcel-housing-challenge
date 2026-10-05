@@ -68,3 +68,24 @@ def test_check_url_refuses_an_ip_written_in_a_legacy_ipv4_spelling(url: str) -> 
 
 def test_check_url_still_allows_a_host_name_made_of_hex_letters() -> None:
     check_url("https://bad.ad/x", allow_local_http=False)
+
+
+# Spellings of an inside host that the review found passing check_url (2026-10-05).
+# The IDNA codec turns the fullwidth digits and full stops into 127.0.0.1.
+NAMED_INSIDE = [
+    "https://localhost/x",
+    "https://LocalHost./x",
+    "https://printer.localhost/x",
+    "https://metadata.google.internal/x",
+    "https://１２７。０。０。１/x",
+    "https://１２７．０．０．１/x",
+    "https://[64:ff9b::a9fe:a9fe]/x",  # NAT64 for 169.254.169.254
+]
+
+
+@pytest.mark.parametrize("url", NAMED_INSIDE)
+def test_check_url_refuses_a_local_name_a_unicode_ip_or_a_nat64_address(
+    url: str,
+) -> None:
+    with pytest.raises(ValueError, match="refusing"):
+        check_url(url, allow_local_http=False)

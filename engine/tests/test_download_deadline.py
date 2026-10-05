@@ -144,3 +144,35 @@ def test_an_endless_chunked_trailer_counts_against_the_byte_limit(
         fetch_from(EndlessTrailer, tmp_path, 30)
     assert time.monotonic() - began < 3
     assert not (tmp_path / "f.bin").exists()
+
+
+class _QuietGuard:
+    """A watchdog that never fires, as when the socket timeout wins the race."""
+
+    fired = False
+
+    def __init__(self, *_: object) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+
+def test_a_socket_timeout_at_the_deadline_is_reported_as_the_deadline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The socket timeout is the time left, so it can fire before the watchdog does.
+    def times_out(*_: object) -> None:
+        raise TimeoutError("The handshake operation timed out")
+
+    monkeypatch.setattr(dl, "Guard", _QuietGuard)
+    monkeypatch.setattr(dl, "_exchange", times_out)
+    with pytest.raises(dl.DeadlinePassed, match="deadline"):
+        dl.download(
+            "https://example.org/f",
+            tmp_path / "f.bin",
+            root=tmp_path,
+            max_bytes=10,
+            retries=0,
+            deadline=time.monotonic() - 1,
+        )

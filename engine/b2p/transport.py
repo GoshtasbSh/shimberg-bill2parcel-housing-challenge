@@ -12,6 +12,7 @@ import socket
 import ssl
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 from http.client import HTTPConnection, HTTPResponse, HTTPSConnection
@@ -20,6 +21,7 @@ from urllib.parse import urljoin, urlsplit
 
 _MAX_REDIRECTS = 5
 _LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
+_NAT64 = ipaddress.IPv6Network("64:ff9b::/96")  # RFC 6052 well-known prefix
 _REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
 # Chosen room for the bytes around a body: headers, chunk lines and trailers may add
 # 1 MiB plus one byte per hundred of the body cap before the exchange is refused.
@@ -41,8 +43,10 @@ class DeadlinePassed(DownloadError):
 def check_url(url: str, allow_local_http: bool) -> None:
     """Allow https, and http to 127.0.0.1 or localhost only with allow_local_http.
 
-    An https address written as a non-public IP is refused too (a redirect from an
-    official host to a metadata or internal address), except 127.0.0.1 in tests.
+    An https address written as a non-public IP (after the IDNA codec's own mapping
+    of fullwidth digits and full stops) or a local name is refused too (a redirect
+    from an official host to a metadata or internal address), except 127.0.0.1 and
+    localhost in tests.
     """
     parts = urlsplit(url)
     scheme, host = parts.scheme.lower(), (parts.hostname or "").lower()
@@ -52,11 +56,26 @@ def check_url(url: str, allow_local_http: bool) -> None:
             f"refusing {url!r}: only https, or http to 127.0.0.1 or localhost in tests,"
             " with no user name in the address"
         )
-    if _inside_address(host) and not (allow_local_http and host in _LOCAL_HOSTS):
+    if (_inside_address(_ascii_host(host)) or _local_name(host)) and not (
+        allow_local_http and host in _LOCAL_HOSTS
+    ):
         raise ValueError(
             f"refusing {url!r}: the address is in a private, loopback, link-local or"
-            " reserved range, or is an IPv4 address in a non-standard spelling"
+            " reserved range, an IPv4 address in a non-standard spelling, or a local"
+            " name (localhost, .localhost, .internal)"
         )
+
+
+def _ascii_host(host: str) -> str:
+    """Return host as the IDNA codec sends it: NFKC digits, any full stop as a dot."""
+    host = unicodedata.normalize("NFKC", host)
+    return re.sub("[\u3002\uff0e\uff61]", ".", host)
+
+
+def _local_name(host: str) -> bool:
+    """Return True for localhost, or a name under .localhost or .internal."""
+    name = _ascii_host(host).rstrip(".")
+    return name == "localhost" or name.endswith((".localhost", ".internal"))
 
 
 def _inside_address(host: str) -> bool:
@@ -71,6 +90,8 @@ def _inside_address(host: str) -> bool:
         ip = ipaddress.ip_address(host)
     except ValueError:
         return _legacy_ipv4(host)
+    if isinstance(ip, ipaddress.IPv6Address) and ip in _NAT64:
+        return True  # ipaddress counts the NAT64 prefix as global
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
     return not ip.is_global
