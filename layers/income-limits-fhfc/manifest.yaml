@@ -34,9 +34,12 @@ fields:
 consumer_steps:
 - pro_forma
 refresh_cadence: yearly, when HUD releases new income limits and Florida Housing publishes a new table (the 2026 table says HUD release 5/1/2026)
-status: stale
-coverage: none
-snapshot: null
+status: connected
+coverage: statewide
+snapshot:
+  date: '2026-05-21'
+  sha256: 25c64a629e2ec7fbe53d2c59d4b7ea6a58887393ca72573e236371a32f125fa5
+  rows: 1329
 known_limits:
 - Not for republication without Florida Housing written consent. Written consent from Florida Housing is required before any public display of these limits (open item for the user, Session 14); until then the table stays in the local data folder.
 - The source PDF was 1,195,146 bytes with 68 pages and Last-Modified 2026-05-21 when fetched on 2026-10-04. Its header reads "HUD release 5/1/2026, Effective 5/1/2026, HUD revised AIT limits 5/18/2026, Implement on/before 6/14/2026". It is deleted after conversion. Florida Housing publishes no XLSX of this table (S03-sources.md, 2026-10-04).

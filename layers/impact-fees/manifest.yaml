@@ -31,9 +31,12 @@ fields:
 consumer_steps:
 - pro_forma
 refresh_cadence: by hand when a jurisdiction adopts a new schedule; several rates step up each year (Alachua County each March 1, Orange County each January 1 and May 1, Newberry each October 1, Tampa each July 1, Hillsborough utilities each March 23)
-status: stale
-coverage: none
-snapshot: null
+status: partial
+coverage: 1 of 67 counties (11)
+snapshot:
+  date: '2026-10-04'
+  sha256: 338e05e3008bfe9d9e396cd1b01e5eeec8da40bbce4b9ac72089442148248489
+  rows: 87
 known_limits:
 - Coverage is seven counties (Alachua, Miami-Dade, Broward, Orange, Hillsborough, Pinellas, Leon) and 15 cities, researched 2026-10-04; every other county has no row, so the layer is partial.
 - 'Status rules: found keeps the amount from the source and has at least one amount (a found group with every amount NULL is refused); none_levied is 0 only with a quoted official sentence that says no fee is levied; not_found has a NULL amount and a null_reason. A NULL is never coerced to 0, a found amount is never 0 or negative, and a found or none_levied row with no effective_date carries a date_note.'

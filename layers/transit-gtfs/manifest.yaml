@@ -19,9 +19,12 @@ consumer_steps:
 - eligibility
 - map
 refresh_cadence: each service change; RTS publishes a new feed per semester (the Fall 2026 feed runs 2026-08-17 to 2027-05-02)
-status: stale
-coverage: none
-snapshot: null
+status: partial
+coverage: 1 of 67 counties (11)
+snapshot:
+  date: '2026-08-24'
+  sha256: 192ab294d97d711ee4667eafafdc43f3faca02aeda42714f8c2e4876d19d335b
+  rows: 972
 known_limits:
 - Only Alachua (DOR county 11) has a listed feed, the Gainesville Regional Transit System (RTS) Fall 2026 GTFS zip linked from https://go-rts.com/rts-data/ (845,201 bytes, Last-Modified 2026-08-24, feed_info.txt feed_start_date 20260817 and feed_end_date 20270502, 972 rows in stops.txt, agency_id 4030, opened 2026-10-04). Other counties are not fetched under the Alachua-only data rule; statewide deferred by user decision.
 - Mobility Database feed mdb-2412 (https://files.mobilitydatabase.org/mdb-2412/latest.zip) is inactive and still served Spring 2025 on 2026-10-04, so the RTS website zip is used instead.

@@ -18,9 +18,12 @@ fields:
 consumer_steps:
 - calibration
 refresh_cadence: yearly, when the Census Bureau publishes the next annual county file co{YYYY}a.txt (co2025a.txt had Last-Modified 2026-05-14 when checked on 2026-10-04)
-status: stale
-coverage: none
-snapshot: null
+status: connected
+coverage: statewide
+snapshot:
+  date: '2026-05-14'
+  sha256: 98a289705c388619e9ded015c2fb66a7917af4b6b8a943a6a54559127e6d29a9
+  rows: 2948
 known_limits:
 - Source files are https://www2.census.gov/econ/bps/County/co2015a.txt to co2025a.txt (11 files, 366,773 to 375,314 bytes each, every one HTTP 200 with 67 Florida county rows of 30 fields when read on 2026-10-04); they are deleted after conversion.
 - 'Annual files only. The session file asks for monthly permits, but the monthly county files leave out counties that do not report that month: co1806c.txt held 26 Florida counties and no Alachua row, co2206c.txt held all 67 (read 2026-10-04). Monthly series: NOT DONE.'

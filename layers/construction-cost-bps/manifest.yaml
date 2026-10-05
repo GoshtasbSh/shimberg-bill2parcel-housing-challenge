@@ -18,9 +18,12 @@ fields:
 consumer_steps:
 - pro_forma
 refresh_cadence: yearly, when the Census Bureau publishes the annual county file (co2025a.txt had Last-Modified 2026-05-14 when checked on 2026-10-04)
-status: stale
-coverage: none
-snapshot: null
+status: connected
+coverage: statewide
+snapshot:
+  date: '2026-05-14'
+  sha256: 65dbfe674f97ddf3651a45082e883e155a830336ba9910fcb2532a1d51865a16
+  rows: 2948
 known_limits:
 - 'Low confidence proxy for hard construction cost, used only as an estimate. The Census BPS methodology page (https://www.census.gov/construction/bps/methodology.html, read 2026-10-04) says: "Detailed evidence is lacking as to how closely the valuation recorded for building permit purposes approximates the dollar amount of construction work involved." and "Because of the nature of the building permit application process, valuations may frequently differ from the true cost of construction."'
 - 'The definitions page (https://www.census.gov/construction/bps/definitions.html, read 2026-10-04) says: "The valuation is the estimated value of the residential structure as shown on the building permit." Neither that page, the methodology page nor the layout document cntyasc.pdf (dated February 9, 2022) states the unit; value_usd is read as whole US dollars per the column name "Value"; this layer applies no inflation adjustment.'
