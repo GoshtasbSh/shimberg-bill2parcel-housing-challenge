@@ -89,3 +89,24 @@ def with_value(xlsx: bytes, old: str, new: str) -> bytes:
     """
     before, after = b"<v>%s</v>" % old.encode(), b"<v>%s</v>" % new.encode()
     return _edit(xlsx, lambda body: body.replace(before, after, 1))
+
+
+def with_entity(xlsx: bytes, comment: int = 0, encoding: str = "utf-8") -> bytes:
+    """Give every sheet a DTD that declares one internal entity, and use it in a cell.
+
+    comment bytes of an XML comment go before the DTD, so the DTD sits past the start
+    of the part; encoding re-encodes the part (for example utf-16) with a matching
+    declaration. The entity is tiny: the test only needs the DTD to be present.
+    """
+    head = b"<!--" + b"x" * comment + b"-->" if comment else b""
+    dtd = b'<!DOCTYPE worksheet [<!ENTITY e "boom">]>'
+    cell = b'<row r="9"><c r="A9" t="inlineStr"><is><t>&e;</t></is></c></row>'
+
+    def change(body: bytes) -> bytes:
+        body = re.sub(rb"^<\?xml[^>]*\?>\s*", b"", body)
+        body = body.replace(b"</sheetData>", cell + b"</sheetData>")
+        text = (head + dtd + body).decode("utf-8")
+        declaration = f'<?xml version="1.0" encoding="{encoding}"?>'
+        return (declaration + text).encode(encoding)
+
+    return _edit(xlsx, change)

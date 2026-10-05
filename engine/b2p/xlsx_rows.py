@@ -4,7 +4,9 @@ openpyxl in read-only mode pads every row to the width the sheet states (up to 1
 columns), so a small hostile file could fill memory; the caps keep each row and the row
 count bounded. openpyxl still parses every cell of a row before the column cap cuts it,
 so a very wide row or a large shared string table costs time and memory up to the
-fetch's unpacked size cap (check_zip), which each fetch sets near its real files.
+fetch's unpacked size cap (check_zip), which each fetch sets near its real files. A part
+that declares a DTD is refused first (refuse_dtd), since its entities would grow
+without that bound.
 Session 03 made it for the rents-hud and bebr-projections fetches.
 """
 
@@ -12,6 +14,8 @@ from pathlib import Path
 from typing import Any
 
 import openpyxl  # type: ignore[import-untyped]
+
+from b2p.zip_guard import refuse_dtd
 
 
 def _blank(row: tuple[Any, ...]) -> bool:
@@ -23,12 +27,14 @@ def read_rows(
 ) -> list[tuple[Any, ...]]:
     """Return the first max_rows rows of a sheet, each max_cols cells wide.
 
-    Refuse a sheet that states more than max_cols columns, holds a non-blank row below
-    max_rows, has more than twice max_rows rows (blank or not), is missing or cannot
-    be read; blank rows between the two limits are ignored. The real HUD and BEBR
-    sheets hold no blank row elements (counted 2026-10-05), so the second limit only
-    stops a sheet of empty rows from being read one by one.
+    Refuse a workbook with a part that declares a DTD, and a sheet that states more
+    than max_cols columns, holds a non-blank row below max_rows, has more than twice
+    max_rows rows (blank or not), is missing or cannot be read; blank rows between
+    the two limits are ignored. The real HUD and BEBR sheets hold no blank row
+    elements (counted 2026-10-05), so the second limit only stops a sheet of empty
+    rows from being read one by one.
     """
+    refuse_dtd(path)  # before openpyxl, which would expand a DTD's entities
     names: list[str] = []
     rows: list[tuple[Any, ...]] | None = None
     wide, extra, blanks = None, False, False

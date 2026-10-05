@@ -15,6 +15,7 @@ from typing import Any
 
 import openpyxl
 from b2p.download import DownloadError, check_zip
+from b2p.zip_guard import refuse_dtd
 from openpyxl.utils.exceptions import InvalidFileException
 
 # A chosen ceiling, not a DOR figure: 1,000 mills is a tax equal to the whole taxable
@@ -47,6 +48,7 @@ def read_sheet(
     lines: list[Any] | None = None
     try:
         check_zip(path, max_unzipped)
+        refuse_dtd(path)  # before openpyxl, which would expand a DTD's entities
         book = openpyxl.load_workbook(path, read_only=True, data_only=True)
         try:
             sheets = [s for s in book.worksheets if title in (None, s.title)]
