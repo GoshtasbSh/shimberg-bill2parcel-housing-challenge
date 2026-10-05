@@ -2,8 +2,8 @@
 
 It reads each row's text, then places every millage part under the column header it
 sits below, using glyph positions from the PDF, so each part gets its authority name.
-It caps pages, content, characters, line length and time, and checks every line's
-length before any pattern runs on it. Session 03 made it.
+It caps pages, content, characters, font widths, line length and time, and checks
+every line's length before any pattern runs on it. Session 03 made it.
 """
 
 import re
@@ -21,6 +21,11 @@ MAX_PAGES = 100
 MAX_TEXT = 1_000_000
 MAX_CONTENT = 5_000_000
 MAX_SECONDS = 30.0
+# Chosen font limits, far above all 58 2025 TACD PDFs (measured 2026-10-05): at most
+# 2,284 /W items and 4,527 glyph widths in one font. 100,000 is pypdf 6.19.0's own
+# MAX_WIDTH_ENTRY_COUNT; this reader checks it before it expands any range.
+MAX_W_ITEMS = 20_000
+MAX_WIDTHS = 100_000
 # The column headers of the 2025 Alachua TACD PDF (opened 2026-10-04) as group, label.
 # Each group heading (County, Library, School, City, WMD) is centered over its labels
 # to 0.3 points there; the name of a part is its group and label.
@@ -50,27 +55,48 @@ Run = tuple[float, float, float]  # y, left x, right x of glyphs drawn without a
 Item = tuple[float, float, str]  # y, left x, text of one piece pypdf reads
 
 
-def _widths(font: Any) -> tuple[dict[int, float], float, int]:
+class _Late(ValueError):
+    """Reading ran past the time cap; unlike a bad font, this stops the whole file."""
+
+
+def _late() -> _Late:
+    return _Late(f"reading took longer than {MAX_SECONDS} seconds")
+
+
+def _widths(font: Any, deadline: float) -> tuple[dict[int, float], float, int]:
     """Return glyph widths by code, the default width and the bytes per code."""
     if font.get("/Subtype") != "/Type0":
         first, widths = int(font.get("/FirstChar", 0)), font.get("/Widths")
         if widths is None:
             raise ValueError("a font has no glyph widths")
+        if len(widths) > MAX_WIDTHS:
+            raise ValueError(f"a font has more than {MAX_WIDTHS} glyph widths")
         return {first + i: float(w) for i, w in enumerate(widths)}, 0.0, 1
     if font.get("/Encoding") != "/Identity-H":
         raise ValueError("a font is not Identity-H encoded")
     desc = font["/DescendantFonts"][0].get_object()
-    w, out, i = list(desc.get("/W", [])), {}, 0
+    w = desc.get("/W", [])
+    if len(w) > MAX_W_ITEMS:
+        raise ValueError(f"a font has more than {MAX_W_ITEMS} /W items")
+    w, i, total = list(w), 0, 0
+    out: dict[int, float] = {}
     while i + 1 < len(w):
+        if time.monotonic() > deadline:
+            raise _late()
         first, nxt = int(w[i]), w[i + 1]
         if isinstance(nxt, list):
-            out |= {first + j: float(v) for j, v in enumerate(nxt[:65536])}
-            i += 2
-            continue
-        if not 0 <= first <= int(nxt) < 65536 or i + 2 >= len(w):
+            total, step = total + len(nxt), 2
+        elif not 0 <= first <= int(nxt) < 65536 or i + 2 >= len(w):
             raise ValueError("a font has a glyph width range out of bounds")
-        out |= dict.fromkeys(range(first, int(nxt) + 1), float(w[i + 2]))
-        i += 3
+        else:
+            total, step = total + int(nxt) - first + 1, 3
+        if total > MAX_WIDTHS:
+            raise ValueError(f"a font has more than {MAX_WIDTHS} glyph widths")
+        if step == 2:
+            out |= {first + j: float(v) for j, v in enumerate(nxt)}
+        else:
+            out |= dict.fromkeys(range(first, int(nxt) + 1), float(w[i + 2]))
+        i += step
     return out, float(desc.get("/DW", 1000)), 2
 
 
@@ -117,7 +143,7 @@ def _visitors(state: dict[str, Any]) -> tuple[Callable[..., None], Callable[...,
     def before(op: bytes, args: list[Any], cm: list[float], tm: list[float]) -> None:
         if time.monotonic() > state["deadline"]:
             state["late"] = True
-            raise ValueError(f"reading took longer than {MAX_SECONDS} seconds")
+            raise _late()
         if op == b"Tf" and len(args) == 2:
             state["font"], state["size"] = args[0], float(args[1])
         elif op in (b"Tc", b"Tw") and args and float(args[0]) != 0:
@@ -137,20 +163,33 @@ def _visitors(state: dict[str, Any]) -> tuple[Callable[..., None], Callable[...,
     return before, text
 
 
-def _page(page: Any, deadline: float) -> tuple[str, list[Run], list[Item]]:
+def _font(ref: Any, deadline: float, cache: dict[Any, Any]) -> Any:
+    """Return a font's widths, read once per file for a font object pages share."""
+    key = (ref.idnum, ref.generation) if hasattr(ref, "idnum") else id(ref)
+    if key not in cache:
+        try:
+            cache[key] = _widths(ref.get_object(), deadline)
+        except _Late:
+            raise
+        except ValueError:
+            cache[key] = None  # this font's text gets no positions
+    return cache[key]
+
+
+def _page(
+    page: Any, deadline: float, cache: dict[Any, Any]
+) -> tuple[str, list[Run], list[Item]]:
     """Return a page's text, its glyph runs and the pieces pypdf read."""
     fonts: dict[Any, Any] = {}
     for name, ref in (page.get("/Resources") or {}).get("/Font", {}).items():
-        try:
-            fonts[name] = _widths(ref.get_object())
-        except ValueError:
-            continue  # this font's text gets no positions
+        if (widths := _font(ref, deadline, cache)) is not None:
+            fonts[name] = widths
     state: dict[str, Any] = {"fonts": fonts, "runs": [], "items": [], "size": 0.0}
     state["deadline"] = deadline
     before, text = _visitors(state)
     out = page.extract_text(visitor_operand_before=before, visitor_text=text)
     if state.get("late"):  # pypdf may swallow the error inside a form XObject
-        raise ValueError(f"reading took longer than {MAX_SECONDS} seconds")
+        raise _late()
     return out, state["runs"], state["items"]
 
 
@@ -169,9 +208,9 @@ def pages_of(path: Path) -> list[tuple[str, list[Run], list[Item]]]:
                 raise ValueError(
                     f"{path.name} has more than {MAX_CONTENT} content bytes"
                 )
-        out, chars = [], 0
+        out, chars, cache = [], 0, dict[Any, Any]()
         for page in reader.pages:
-            out.append(_page(page, deadline))
+            out.append(_page(page, deadline, cache))
             chars += len(out[-1][0])
             if chars > MAX_TEXT:
                 raise ValueError(f"{path.name} holds more than {MAX_TEXT} characters")
