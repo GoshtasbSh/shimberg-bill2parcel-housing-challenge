@@ -5,8 +5,7 @@ import json
 import socket
 import threading
 import time
-import traceback
-from collections.abc import Iterator
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -22,38 +21,8 @@ from b2p.compiler.provider import (
     openai_provider,
     parse_content,
     read_env_file,
-    recording_key,
     recording_provider,
 )
-from pydantic import SecretStr
-
-SENTINEL = "sk-test-SENTINEL-0000"
-
-
-def request() -> ChatRequest:
-    return ChatRequest(
-        key=recording_key("extract-v1", "Section 1(2)", "Text."),
-        prompt_version="extract-v1",
-        system="system text",
-        user="user text",
-        clause_id="Section 1(2)",
-        clause_sha256="0" * 64,
-    )
-
-
-def config(base_url: str) -> ProviderConfig:
-    return ProviderConfig(
-        base_url=base_url, model="test-model", api_key=SecretStr(SENTINEL)
-    )
-
-
-@pytest.fixture
-def servers() -> Iterator[list[HTTPServer]]:
-    started: list[HTTPServer] = []
-    yield started
-    for server in started:
-        server.shutdown()
-        server.server_close()
 
 
 def serve(started: list[HTTPServer], status: int, content: str) -> dict[str, object]:
@@ -84,7 +53,10 @@ def serve(started: list[HTTPServer], status: int, content: str) -> dict[str, obj
 
 
 def test_a_loopback_call_ignores_an_http_proxy_so_the_proxy_never_sees_the_key(
-    servers: list[HTTPServer], monkeypatch: pytest.MonkeyPatch
+    servers: list[HTTPServer],
+    monkeypatch: pytest.MonkeyPatch,
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
 ) -> None:
     proxy = serve(servers, 200, '{"rules": []}')
     target = serve(servers, 200, '{"rules": []}')
@@ -93,7 +65,7 @@ def test_a_loopback_call_ignores_an_http_proxy_so_the_proxy_never_sees_the_key(
         monkeypatch.setenv(name, proxy_url)
     for name in ("no_proxy", "NO_PROXY"):
         monkeypatch.delenv(name, raising=False)
-    openai_provider(config(str(target["base"])))(request())
+    openai_provider(make_config(str(target["base"])))(chat_request)
     assert (proxy["hits"], target["hits"]) == (0, 1)
 
 
@@ -119,15 +91,15 @@ def drip_server() -> tuple[socket.socket, threading.Event]:
     return listener, stop
 
 
-def test_a_slow_drip_response_raises_provider_error_once_the_total_time_runs_out() -> (
-    None
-):
+def test_a_slow_drip_response_raises_provider_error_once_the_total_time_runs_out(
+    chat_request: ChatRequest, make_config: Callable[..., ProviderConfig]
+) -> None:
     listener, stop = drip_server()
     base = f"http://127.0.0.1:{listener.getsockname()[1]}/v1"
     started = time.monotonic()
     try:
         with pytest.raises(ProviderError) as info:
-            openai_provider(config(base), timeout_s=1)(request())
+            openai_provider(make_config(base), timeout_s=1)(chat_request)
     finally:
         stop.set()
         listener.close()
@@ -137,20 +109,24 @@ def test_a_slow_drip_response_raises_provider_error_once_the_total_time_runs_out
 
 def test_an_http_error_leaves_no_exception_context_that_could_hold_the_key(
     servers: list[HTTPServer],
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
 ) -> None:
     seen = serve(servers, 401, "{}")
     with pytest.raises(ProviderError) as info:
-        openai_provider(config(str(seen["base"])))(request())
+        openai_provider(make_config(str(seen["base"])))(chat_request)
     assert info.value.__context__ is None
     assert info.value.__cause__ is None
 
 
-def test_an_env_file_that_is_not_utf8_raises_provider_error(tmp_path: Path) -> None:
+def test_an_env_file_that_is_not_utf8_raises_provider_error(
+    tmp_path: Path, sentinel: str
+) -> None:
     env_file = tmp_path / ".env"
-    env_file.write_bytes(b"B2P_LLM_API_KEY=" + SENTINEL.encode() + b"\xff\n")
+    env_file.write_bytes(b"B2P_LLM_API_KEY=" + sentinel.encode() + b"\xff\n")
     with pytest.raises(ProviderError) as info:
         load_config({}, env_file)
-    assert SENTINEL not in str(info.value)
+    assert sentinel not in str(info.value)
     assert info.value.__context__ is None
 
 
@@ -191,8 +167,10 @@ def save(folder: Path, req: ChatRequest, **changes: object) -> None:
     (folder / f"{req.key}.json").write_text(json.dumps(kept))
 
 
-def test_a_recording_without_recorded_on_is_refused(tmp_path: Path) -> None:
-    req = request()
+def test_a_recording_without_recorded_on_is_refused(
+    tmp_path: Path, chat_request: ChatRequest
+) -> None:
+    req = chat_request
     save(tmp_path, req, recorded_on=None)
     with pytest.raises(ProviderError) as info:
         fake_provider(tmp_path)(req)
@@ -210,21 +188,21 @@ def test_a_json_answer_holding_a_parse_error_key_is_an_ordinary_answer() -> None
 
 
 def test_a_recorded_answer_that_is_not_an_object_raises_answer_error(
-    tmp_path: Path,
+    tmp_path: Path, chat_request: ChatRequest
 ) -> None:
-    req = request()
+    req = chat_request
     save(tmp_path, req, answer=[])
     with pytest.raises(AnswerError):
         fake_provider(tmp_path)(req)
 
 
 def test_a_bad_answer_is_recorded_and_replays_as_the_same_answer_error(
-    tmp_path: Path,
+    tmp_path: Path, chat_request: ChatRequest
 ) -> None:
     def ask(req: ChatRequest) -> dict[str, object]:
         raise AnswerError("answer is not JSON")
 
-    req = request()
+    req = chat_request
     with pytest.raises(AnswerError):
         recording_provider(ask, tmp_path, produced_by="test")(req)
     with pytest.raises(AnswerError) as info:
@@ -233,14 +211,17 @@ def test_a_bad_answer_is_recorded_and_replays_as_the_same_answer_error(
 
 
 def test_an_uppercase_http_loopback_url_still_ignores_the_http_proxy(
-    servers: list[HTTPServer], monkeypatch: pytest.MonkeyPatch
+    servers: list[HTTPServer],
+    monkeypatch: pytest.MonkeyPatch,
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
 ) -> None:
     proxy = serve(servers, 200, '{"rules": []}')
     target = serve(servers, 200, '{"rules": []}')
     monkeypatch.setenv("http_proxy", str(proxy["base"]).removesuffix("/v1"))
     monkeypatch.delenv("no_proxy", raising=False)
     upper = str(target["base"]).replace("http://", "HTTP://")
-    openai_provider(config(upper))(request())
+    openai_provider(make_config(upper))(chat_request)
     assert (proxy["hits"], target["hits"]) == (0, 1)
 
 
@@ -252,27 +233,26 @@ def test_a_base_url_holding_whitespace_is_refused(url: str) -> None:
         check_base_url(url)
 
 
-def test_a_failed_call_traceback_with_locals_never_shows_the_key() -> None:
-    listener = socket.socket()
-    listener.bind(("127.0.0.1", 0))
-    port = listener.getsockname()[1]
-    listener.close()
-    ask = openai_provider(config(f"http://127.0.0.1:{port}/v1"), timeout_s=2)
+def test_a_failed_call_traceback_with_locals_never_shows_the_key(
+    sentinel: str,
+    chat_request: ChatRequest,
+    make_config: Callable[..., ProviderConfig],
+    dead_port: int,
+    engine_locals_text: Callable[[BaseException], str],
+) -> None:
+    ask = openai_provider(make_config(f"http://127.0.0.1:{dead_port}/v1"), timeout_s=2)
     with pytest.raises(ProviderError) as info:
-        ask(request())
-    frames = traceback.TracebackException.from_exception(
-        info.value, capture_locals=True
-    )
-    assert SENTINEL not in "".join(frames.format())
+        ask(chat_request)
+    assert sentinel not in engine_locals_text(info.value)
 
 
 def test_an_empty_process_variable_does_not_hide_the_env_file_value(
-    tmp_path: Path,
+    tmp_path: Path, sentinel: str
 ) -> None:
     env_file = tmp_path / ".env"
     env_file.write_text(
         "B2P_LLM_BASE_URL=https://api.example.edu/v1\n"
-        f"B2P_LLM_API_KEY={SENTINEL}\nB2P_LLM_MODEL=m\n"
+        f"B2P_LLM_API_KEY={sentinel}\nB2P_LLM_MODEL=m\n"
     )
     loaded = load_config({"B2P_LLM_API_KEY": ""}, env_file)
-    assert loaded.api_key.get_secret_value() == SENTINEL
+    assert loaded.api_key.get_secret_value() == sentinel
