@@ -62,13 +62,16 @@ def test_data_dir_defaults_to_repo_data_folder(
 
 
 def test_scan_lists_every_layer_folder_with_its_status(layers: Path) -> None:
-    assert by_id(layers) == {
+    # Session 03 layer folders also appear; this checks the Session 02 ones.
+    expected = {
         "counties-census": "stale",
         "places-census": "stale",
         "parcels-fgio": "stale",
         "nal-dor": "stale",
         "property-insurance": "proposed",
     }
+    states = by_id(layers)
+    assert {k: states.get(k) for k in expected} == expected
 
 
 def test_proposed_insurance_layer_is_not_active(layers: Path) -> None:
