@@ -366,3 +366,20 @@ def test_manifest_states_that_a_null_confidence_is_not_a_low_one() -> None:
     assert any(
         "zoning_confidence" in k and "not a low one" in k for k in manifest.known_limits
     )
+
+
+def test_manifest_says_confidence_one_means_a_quoted_code_not_a_verified_mapping() -> (
+    None
+):
+    manifest = load_layer(REAL_LAYERS / "zoning-verified" / "manifest.yaml")
+    assert any(
+        "1.0 means the district is quoted from the adopting code" in k
+        and "not that the class mapping was verified" in k
+        for k in manifest.known_limits
+    )
+
+
+def test_docs_say_confidence_one_means_a_quoted_code_not_a_verified_mapping() -> None:
+    text = (REAL_LAYERS.parent / "docs" / "data.md").read_text(encoding="utf-8")
+    assert "1.0 means the district is quoted from the adopting code" in text
+    assert "not that the class mapping was verified" in text
