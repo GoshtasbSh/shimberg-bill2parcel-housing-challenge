@@ -7,6 +7,7 @@ trailers and body) counts against the cap. Session 03 made it from download.py.
 
 import functools
 import ipaddress
+import re
 import socket
 import ssl
 import threading
@@ -54,22 +55,36 @@ def check_url(url: str, allow_local_http: bool) -> None:
     if _inside_address(host) and not (allow_local_http and host in _LOCAL_HOSTS):
         raise ValueError(
             f"refusing {url!r}: the address is in a private, loopback, link-local or"
-            " reserved range"
+            " reserved range, or is an IPv4 address in a non-standard spelling"
         )
 
 
 def _inside_address(host: str) -> bool:
     """Return True when host is an IP literal that is not a public address.
 
+    A legacy IPv4 spelling the system resolver accepts but ipaddress does not (one
+    number, hex or octal parts, fewer than four parts, as in 2852039166 or 10.1) counts
+    as inside whatever it points at, as does any other host of only digits and dots.
     Host names are not resolved, so a name that points inside is not caught here.
     """
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
-        return False
+        return _legacy_ipv4(host)
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
     return not ip.is_global
+
+
+def _legacy_ipv4(host: str) -> bool:
+    """Return True when host is an IPv4 address that is not in dotted-quad form."""
+    if re.fullmatch(r"[0-9.]+", host):
+        return True
+    try:
+        socket.inet_aton(host)
+    except OSError:
+        return False
+    return True
 
 
 def wire_budget(max_bytes: int) -> int:
