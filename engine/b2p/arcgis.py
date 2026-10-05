@@ -6,7 +6,9 @@ error bodies, short, long or repeated reads and plain http. Session 03 made it.
 
 import datetime as dt
 import json
+import math
 import re
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -15,9 +17,11 @@ from urllib.parse import urlencode, urlsplit
 import pyarrow as pa  # type: ignore[import-untyped]
 import shapely.geometry  # type: ignore[import-untyped]
 
-from b2p.download import download, safe_child
+from b2p.download import DeadlinePassed, TooLarge, download, safe_child
 
 MAX_PAGE_BYTES = 100_000_000  # the data rule: no single download over 100 MB
+MAX_TOTAL_BYTES = 500_000_000  # all pages of one query together (a builder limit)
+MAX_SECONDS = 600.0  # one query, all pages (a builder limit, not a measured time)
 _FIELD = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 KEPT = "; the old data is kept"
 
@@ -33,18 +37,44 @@ def _check_layer_url(layer_url: str, allow_local_http: bool) -> str:
 
 
 def _get_json(
-    url: str, params: dict[str, str], root: Path, allow_local_http: bool
+    url: str,
+    params: dict[str, str],
+    root: Path,
+    allow_local_http: bool,
+    max_bytes: int = MAX_PAGE_BYTES,
+    deadline: float | None = None,
 ) -> dict[str, Any]:
-    """Download url?params into root/tmp, read it as JSON, delete it; refuse errors."""
+    """Download url?params into root/tmp, read it as JSON, delete it; refuse errors.
+
+    A failed download removes its file and part file before the error goes on.
+    """
+    return _get_sized_json(url, params, root, allow_local_http, max_bytes, deadline)[0]
+
+
+def _get_sized_json(
+    url: str,
+    params: dict[str, str],
+    root: Path,
+    allow_local_http: bool,
+    max_bytes: int = MAX_PAGE_BYTES,
+    deadline: float | None = None,
+) -> tuple[dict[str, Any], int]:
+    """Return the JSON body of url?params and how many bytes it took (see _get_json)."""
     dest = safe_child(root, f"tmp/arcgis-{uuid.uuid4().hex}.json")
-    got = download(
-        f"{url}?{urlencode(params)}",
-        dest,
-        root=root,
-        max_bytes=MAX_PAGE_BYTES,
-        allow_local_http=allow_local_http,
-        accept="application/json",
-    )
+    try:
+        got = download(
+            f"{url}?{urlencode(params)}",
+            dest,
+            root=root,
+            max_bytes=max_bytes,
+            allow_local_http=allow_local_http,
+            accept="application/json",
+            deadline=deadline,
+        )
+    except BaseException:
+        dest.unlink(missing_ok=True)
+        dest.with_suffix(dest.suffix + ".part").unlink(missing_ok=True)
+        raise
     try:
         body = json.loads(got.path.read_bytes())
     except (ValueError, RecursionError) as exc:
@@ -53,7 +83,7 @@ def _get_json(
         got.path.unlink(missing_ok=True)
     if not isinstance(body, dict) or "error" in body:
         raise ValueError(f"{url} answered an ArcGIS error {body!r:.300}{KEPT}")
-    return body
+    return body, got.bytes
 
 
 def _wkid(info: dict[str, Any]) -> int | None:
@@ -113,6 +143,8 @@ def query_features(
     page_size: int | None = None,
     max_features: int = 200_000,
     allow_local_http: bool = False,
+    max_seconds: float = MAX_SECONDS,
+    max_total_bytes: int = MAX_TOTAL_BYTES,
 ) -> list[dict[str, Any]]:
     """Return every feature matching where as GeoJSON-like dicts, ordered by object id.
 
@@ -120,6 +152,9 @@ def query_features(
     ValueError on an error body, a non-JSON answer, over max_features, or unless the
     pages hold exactly count distinct object ids (a server ignoring resultOffset
     repeats ids). A count of 0 returns []; the caller must refuse an empty layer.
+    It also raises ValueError past max_seconds, past max_total_bytes over all pages,
+    after ceil(count / page size) + 2 pages, or on a short page before the end that
+    does not report exceededTransferLimit, so a hostile server cannot trickle.
     """
     if not out_fields or not all(_FIELD.fullmatch(name) for name in out_fields):
         raise ValueError(f"refusing field names {out_fields!r}: plain only")
@@ -135,9 +170,11 @@ def query_features(
     total = count(layer_url, where, root=root, allow_local_http=allow_local_http)
     if total > max_features:
         raise ValueError(f"{total:,} features match, over max_features {max_features}")
+    limits = _Limits(layer_url, total, size, max_seconds, max_total_bytes)
     features: list[dict[str, Any]] = []
     body: dict[str, Any] = {}
     while len(features) < total:
+        limits.before_page()
         params = {
             "where": where,
             "outFields": ",".join(dict.fromkeys([*out_fields, oid])),
@@ -148,15 +185,79 @@ def query_features(
             "returnGeometry": "true",
             "f": "geojson",
         }
-        body = _get_json(layer_url + "/query", params, root, allow_local_http)
+        body = limits.page(layer_url + "/query", params, root, allow_local_http)
         page = body.get("features")
         if not isinstance(page, list) or not all(isinstance(f, dict) for f in page):
             raise ValueError(f"{layer_url} answered a page without a features list")
         if not page:
             break
+        limits.check_short(len(page), len(features) + len(page), _exceeded(body))
         features.extend(page)
     _check_complete(layer_url, features, body, oid, total)
     return features
+
+
+def _exceeded(body: dict[str, Any]) -> bool:
+    """Return whether a page says exceededTransferLimit, at the top or in properties."""
+    nested = (body.get("properties") or {}).get("exceededTransferLimit")
+    return bool(body.get("exceededTransferLimit") or nested)
+
+
+class _Limits:
+    """The page count, time and byte limits of one query_features call."""
+
+    def __init__(
+        self, url: str, total: int, size: int, max_seconds: float, max_bytes: int
+    ) -> None:
+        self.url, self.total, self.size = url, total, size
+        self.max_pages, self.pages = math.ceil(total / size) + 2, 0
+        self.max_seconds, self.deadline = max_seconds, time.monotonic() + max_seconds
+        self.max_bytes, self.used = max_bytes, 0
+
+    def before_page(self) -> None:
+        """Raise ValueError when one more page would pass the page or time limit."""
+        if self.pages >= self.max_pages:
+            raise ValueError(
+                f"{self.url}: {self.pages} pages read for {self.total:,} features at "
+                f"{self.size} a page; refusing more{KEPT}"
+            )
+        if time.monotonic() >= self.deadline:
+            raise ValueError(f"{self.url}: over max_seconds {self.max_seconds}{KEPT}")
+        self.pages += 1
+
+    def page(
+        self, url: str, params: dict[str, str], root: Path, local: bool
+    ) -> dict[str, Any]:
+        """Return one page's JSON within the bytes and time still left."""
+        left = self.max_bytes - self.used
+        if left <= 0:
+            raise ValueError(
+                f"{self.url}: pages pass the {self.max_bytes:,} byte budget{KEPT}"
+            )
+        try:
+            body, size = _get_sized_json(
+                url, params, root, local, min(MAX_PAGE_BYTES, left), self.deadline
+            )
+        except TooLarge as exc:
+            if left >= MAX_PAGE_BYTES:
+                raise
+            raise ValueError(
+                f"{self.url}: pages pass the {self.max_bytes:,} byte budget{KEPT}"
+            ) from exc
+        except DeadlinePassed as exc:
+            raise ValueError(
+                f"{self.url}: over max_seconds {self.max_seconds}{KEPT}"
+            ) from exc
+        self.used += size
+        return body
+
+    def check_short(self, got: int, read: int, exceeded: bool) -> None:
+        """Raise on a page short of the page size, before the end, without the flag."""
+        if got < self.size and read < self.total and not exceeded:
+            raise ValueError(
+                f"{self.url}: a page held {got} features, fewer than {self.size}, "
+                f"at {read:,} of {self.total:,} without exceededTransferLimit{KEPT}"
+            )
 
 
 def _check_complete(
@@ -165,8 +266,7 @@ def _check_complete(
     """Raise unless the pages hold total features with total distinct object ids."""
     if len(features) != total:
         raise ValueError(f"{url}: pages held {len(features):,} of {total:,}{KEPT}")
-    nested = (body.get("properties") or {}).get("exceededTransferLimit")
-    if total and (body.get("exceededTransferLimit") or nested):
+    if total and _exceeded(body):
         raise ValueError(f"{url}: exceededTransferLimit after {total:,}{KEPT}")
     ids = [(f.get("properties") or {}).get(oid) for f in features]
     if any(not isinstance(i, int) or isinstance(i, bool) for i in ids):
