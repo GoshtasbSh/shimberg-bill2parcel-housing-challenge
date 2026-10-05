@@ -5,4 +5,4 @@ They are ingest, pdf, split, provider, extract, verify and assemble.
 """
 
 # Each later work package adds its module here when the module exists.
-__all__ = ["extract", "ingest", "pdf", "provider", "split"]
+__all__ = ["assemble", "extract", "ingest", "pdf", "provider", "split", "verify"]
