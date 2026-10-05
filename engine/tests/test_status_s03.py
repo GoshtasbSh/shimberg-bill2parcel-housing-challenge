@@ -56,9 +56,7 @@ PARTIAL = {"flood-nfhl", "transit-gtfs", "impact-fees", "zoning-verified"}
 PARTIAL |= {"zoning-proxy"}  # map layers and hand tables of some counties only
 
 
-def test_committed_status_is_partial_for_some_counties_and_connected_for_all_florida() -> (
-    None
-):
+def test_partial_layers_name_their_counties_and_the_rest_are_statewide() -> None:
     for layer_id in NEW:
         manifest = load_layer(Path(REAL_LAYERS) / layer_id / "manifest.yaml")
         assert manifest.snapshot is not None, layer_id
