@@ -13,7 +13,8 @@ from pathlib import Path
 from typing import Any
 
 import pypdf
-from b2p.pdf_forms import TooManyFonts, TooManyForms, TooSlow, page_cost
+from b2p.pdf_decode import TooManyFilters, TooSlow, guarded_decoding
+from b2p.pdf_forms import TooManyFonts, TooManyForms, page_cost
 
 # Chosen reading limits, far above the real file (2026-10-04): the 2025 Alachua TACD PDF
 # has 1 page, 31,844 bytes of page content and 1,485 characters.
@@ -25,10 +26,10 @@ MAX_TEXT = 1_000_000
 # names on one page.
 MAX_CONTENT = 5_000_000
 MAX_PAGE_FONTS = 200  # chosen, far above the 6 font names on one real page
-# Checked per operator, between pages and while page_cost walks /XObject entries, but
-# not inside pypdf's parse of one content stream or its count of the page tree: a
-# review (2026-10-05) parsed a 4.9 MB stream of '<<' in 22 s, so the worst case is
-# about 30 s plus that parse.
+# Checked per operator, between pages, while page_cost walks /XObject entries and
+# before every stream decode (b2p.pdf_decode), but not inside one decode, pypdf's
+# parse of one content stream or its count of the page tree: a review (2026-10-05)
+# parsed a 4.9 MB stream of '<<' in 22 s, so the worst case is about 30 s plus that.
 MAX_SECONDS = 30.0
 # Chosen cap on form XObject calls ('Do') per file, far above all 58 2025 TACD PDFs
 # (measured 2026-10-05): 193 calls in all, at most 64 in one file (Flagler 26, Leon 18).
@@ -273,29 +274,34 @@ def _page(
 def pages_of(path: Path) -> list[tuple[str, list[Run], list[Item]]]:
     """Return every page of a PDF within the page, content, text and time caps."""
     deadline = time.monotonic() + MAX_SECONDS
-    try:
-        reader = pypdf.PdfReader(path)
-        if len(reader.pages) > MAX_PAGES:
-            raise ValueError(f"{path.name} has more than {MAX_PAGES} pages")
-        content = 0
-        for page in reader.pages:  # forms and fonts too: pypdf builds them first
-            try:
-                left = MAX_CONTENT - content
-                args = (page, left, MAX_FORM_CALLS, MAX_PAGE_FONTS)
-                content += page_cost(*args, deadline=deadline)
-            except (TooManyForms, TooManyFonts) as exc:
-                raise ValueError(f"{path.name} {exc}") from exc
-            except TooSlow as exc:
-                raise _late() from exc
-            if content > MAX_CONTENT:
-                many = f"more than {MAX_CONTENT} content bytes, fonts included"
-                raise ValueError(f"{path.name} has {many}")
-        out, cache = [], dict[Any, Any]()
-        used = usage(path.name)
-        for page in reader.pages:
-            out.append(_page(page, deadline, cache, used))
+    try:  # every stream pypdf decodes is checked first (b2p.pdf_decode)
+        with guarded_decoding(deadline):
+            return _pages(pypdf.PdfReader(path), path.name, deadline)
+    except (TooManyForms, TooManyFonts, TooManyFilters) as exc:
+        raise ValueError(f"{path.name} {exc}") from exc
+    except TooSlow as exc:
+        raise _late() from exc
     except _BROKEN as exc:
         raise ValueError(f"{path.name} is not a readable PDF: {exc}") from exc
+
+
+def _pages(
+    reader: pypdf.PdfReader, name: str, deadline: float
+) -> list[tuple[str, list[Run], list[Item]]]:
+    if len(reader.pages) > MAX_PAGES:
+        raise ValueError(f"{name} has more than {MAX_PAGES} pages")
+    content = 0
+    for page in reader.pages:  # forms and fonts too: pypdf builds them first
+        left = MAX_CONTENT - content
+        args = (page, left, MAX_FORM_CALLS, MAX_PAGE_FONTS)
+        content += page_cost(*args, deadline=deadline)
+        if content > MAX_CONTENT:
+            many = f"more than {MAX_CONTENT} content bytes, fonts included"
+            raise ValueError(f"{name} has {many}")
+    out, cache = [], dict[Any, Any]()
+    used = usage(name)
+    for page in reader.pages:
+        out.append(_page(page, deadline, cache, used))
     return out
 
 
