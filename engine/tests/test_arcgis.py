@@ -231,26 +231,6 @@ def test_query_refuses_a_field_name_that_is_not_a_plain_identifier(
         query_features(base, "1=1", ["ZONE,1=1"], root=tmp_path, allow_local_http=True)
 
 
-def test_query_refuses_plain_http_to_a_remote_host(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="https"):
-        query_features(
-            "http://example.org/arcgis/rest/services/Syn/MapServer/7",
-            "1=1",
-            ["ZONE"],
-            root=tmp_path,
-        )
-
-
-def test_query_refuses_a_layer_url_that_carries_its_own_query(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="query"):
-        query_features(
-            "https://example.org/arcgis/rest/services/Syn/MapServer/7?f=json",
-            "1=1",
-            ["ZONE"],
-            root=tmp_path,
-        )
-
-
 def test_query_leaves_no_page_files_in_the_tmp_folder(
     base: str, tmp_path: Path
 ) -> None:

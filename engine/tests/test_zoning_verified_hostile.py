@@ -1,21 +1,15 @@
-# These tests check that zoning-verified refuses hostile values with a clear ValueError.
-# Session 03 made them; the synthetic layer is the one test_layer_zoning_verified uses.
-from collections.abc import Iterator
+# These tests check that zoning-verified refuses hostile or broken answers with a clear
+# ValueError. Session 03 made them; the synthetic layer, server and data folder are the
+# ones test_layer_zoning_verified uses.
 from pathlib import Path
 from typing import Any
 
 import pyarrow as pa
 import pytest
 from b2p.arcgis import features_to_table
-from synth import local_server
-from test_layer_zoning_verified import (
-    LAYER,
-    ROWS,
-    ZoningLike,
-    run,
-    syn_features,
-    syn_info,
-)
+from test_layer_zoning_verified import data, run, server, state, syn_features
+
+__all__ = ["data", "server", "state"]  # pytest fixtures used by name below
 
 RING = [[-82.4, 29.6], [-82.39, 29.6], [-82.39, 29.61]]
 BAD_GEOMETRY = {
@@ -26,25 +20,6 @@ BAD_GEOMETRY = {
     "unknown type": {"type": "Nope", "coordinates": []},
     "empty polygon": {"type": "Polygon", "coordinates": []},
 }
-
-
-@pytest.fixture(autouse=True)
-def data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "data"
-    monkeypatch.setenv("B2P_DATA_DIR", str(folder))
-    return folder
-
-
-@pytest.fixture
-def state() -> dict[str, Any]:
-    return {"info": syn_info(), "features": syn_features(ROWS)}
-
-
-@pytest.fixture
-def server(state: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
-    with local_server(state, ZoningLike) as base:  # type: ignore[arg-type]
-        monkeypatch.setenv("B2P_ZONING_VERIFIED_BASE_URL", base + LAYER)
-        yield base
 
 
 def test_features_to_table_keeps_a_missing_geometry_as_null() -> None:
@@ -108,3 +83,36 @@ def test_fetch_refuses_a_layer_that_answers_no_polygons_and_writes_nothing(
     with pytest.raises(ValueError, match="returned no zoning polygons.*old data"):
         run(tmp_path)
     assert not (tmp_path / "out" / "co_no=11").exists()
+
+
+def test_fetch_refuses_a_jurisdiction_code_outside_the_coded_domain(
+    server: str, state: dict[str, Any], tmp_path: Path
+) -> None:
+    state["features"] = syn_features([(4242, "0100A", "A", "Agricultural (A)")])
+    with pytest.raises(ValueError, match="4242"):
+        run(tmp_path)
+
+
+def test_fetch_refuses_an_arcgis_error_body(
+    server: str, state: dict[str, Any], tmp_path: Path
+) -> None:
+    state["raw"] = {"error": {"code": 400, "message": "Invalid query"}}
+    with pytest.raises(ValueError, match="error"):
+        run(tmp_path)
+
+
+def test_fetch_refuses_an_html_page_instead_of_json(
+    server: str, state: dict[str, Any], tmp_path: Path
+) -> None:
+    state["raw"] = b"<html><body>Service unavailable</body></html>"
+    with pytest.raises(ValueError, match="JSON"):
+        run(tmp_path)
+
+
+def test_fetch_refuses_plain_http_to_a_remote_host(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    remote = "http://example.org/arcgis/rest/services/Z/FeatureServer/0"
+    monkeypatch.setenv("B2P_ZONING_VERIFIED_BASE_URL", remote)
+    with pytest.raises(ValueError, match="https"):
+        run(tmp_path)

@@ -238,30 +238,6 @@ def test_fetch_refuses_a_zone_code_missing_from_the_class_table(
         run(tmp_path)
 
 
-def test_fetch_refuses_a_jurisdiction_code_outside_the_coded_domain(
-    server: str, state: dict[str, Any], tmp_path: Path
-) -> None:
-    state["features"] = syn_features([(4242, "0100A", "A", "Agricultural (A)")])
-    with pytest.raises(ValueError, match="4242"):
-        run(tmp_path)
-
-
-def test_fetch_refuses_an_arcgis_error_body(
-    server: str, state: dict[str, Any], tmp_path: Path
-) -> None:
-    state["raw"] = {"error": {"code": 400, "message": "Invalid query"}}
-    with pytest.raises(ValueError, match="error"):
-        run(tmp_path)
-
-
-def test_fetch_refuses_an_html_page_instead_of_json(
-    server: str, state: dict[str, Any], tmp_path: Path
-) -> None:
-    state["raw"] = b"<html><body>Service unavailable</body></html>"
-    with pytest.raises(ValueError, match="JSON"):
-        run(tmp_path)
-
-
 def test_fetch_refuses_a_statewide_request_under_the_data_rule(
     server: str, tmp_path: Path
 ) -> None:
@@ -283,15 +259,6 @@ def test_fetch_refuses_counties_without_any_verified_source(
 ) -> None:
     with pytest.raises(ValueError, match="zoning-proxy"):
         run(tmp_path, [12])
-
-
-def test_fetch_refuses_plain_http_to_a_remote_host(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    remote = "http://example.org/arcgis/rest/services/Z/FeatureServer/0"
-    monkeypatch.setenv("B2P_ZONING_VERIFIED_BASE_URL", remote)
-    with pytest.raises(ValueError, match="https"):
-        run(tmp_path)
 
 
 def test_fetch_layer_marks_the_layer_partial_with_one_county(
