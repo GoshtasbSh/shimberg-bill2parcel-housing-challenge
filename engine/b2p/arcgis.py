@@ -1,8 +1,9 @@
 """This module reads features from one ArcGIS REST layer, page by page, into memory.
 
 It counts the matching features, pages them as GeoJSON ordered by object id, and refuses
-error bodies, short, long or repeated reads and plain http. Session 03 made it.
-features_to_table lives in b2p.arcgis_table and is imported from here as before.
+error bodies, short, long or repeated reads and plain http. features_to_table turns
+the features into an Arrow table with WKB geometry, refusing an unusable, empty or
+non-finite geometry. Session 03 made it.
 """
 
 import datetime as dt
@@ -15,7 +16,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
-from b2p.arcgis_table import features_to_table as features_to_table
+import numpy
+import pyarrow as pa  # type: ignore[import-untyped]
+import shapely  # type: ignore[import-untyped]
+import shapely.errors  # type: ignore[import-untyped]
+import shapely.geometry  # type: ignore[import-untyped]
+
 from b2p.download import DeadlinePassed, TooLarge, download, safe_child
 
 MAX_PAGE_BYTES = 100_000_000  # the data rule: no single download over 100 MB
@@ -42,23 +48,12 @@ def _get_json(
     allow_local_http: bool,
     max_bytes: int = MAX_PAGE_BYTES,
     deadline: float | None = None,
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], int]:
     """Download url?params into root/tmp, read it as JSON, delete it; refuse errors.
 
-    A failed download removes its file and part file before the error goes on.
+    Return the body and how many bytes it took. A failed download removes its file
+    and part file before the error goes on.
     """
-    return _get_sized_json(url, params, root, allow_local_http, max_bytes, deadline)[0]
-
-
-def _get_sized_json(
-    url: str,
-    params: dict[str, str],
-    root: Path,
-    allow_local_http: bool,
-    max_bytes: int = MAX_PAGE_BYTES,
-    deadline: float | None = None,
-) -> tuple[dict[str, Any], int]:
-    """Return the JSON body of url?params and how many bytes it took (see _get_json)."""
     dest = safe_child(root, f"tmp/arcgis-{uuid.uuid4().hex}.json")
     try:
         got = download(
@@ -107,7 +102,7 @@ def layer_info(
 ) -> dict[str, Any]:
     """Return name, maxRecordCount, fields, wkid, objectIdField, lastEditDate (UTC)."""
     layer_url = _check_layer_url(layer_url, allow_local_http)
-    body = _get_json(layer_url, {"f": "json"}, root, allow_local_http)
+    body = _get_json(layer_url, {"f": "json"}, root, allow_local_http)[0]
     fields = [f for f in body.get("fields") or [] if isinstance(f, dict)]
     oid = body.get("objectIdField") or next(
         (f["name"] for f in fields if f.get("type") == "esriFieldTypeOID"), None
@@ -131,7 +126,7 @@ def count(
     """Return how many features match where, from a returnCountOnly query."""
     layer_url = _check_layer_url(layer_url, allow_local_http)
     params = {"where": where, "returnCountOnly": "true", "f": "json"}
-    body = _get_json(layer_url + "/query", params, root, allow_local_http)
+    body = _get_json(layer_url + "/query", params, root, allow_local_http)[0]
     value = body.get("count")
     if not isinstance(value, int) or isinstance(value, bool) or value < 0:
         raise ValueError(f"{layer_url} gave no usable count: {value!r}{KEPT}")
@@ -240,7 +235,7 @@ class _Limits:
                 f"{self.url}: pages pass the {self.max_bytes:,} byte budget{KEPT}"
             )
         try:
-            body, size = _get_sized_json(
+            body, size = _get_json(
                 url, params, root, local, min(MAX_PAGE_BYTES, left), self.deadline
             )
         except TooLarge as exc:
@@ -278,3 +273,50 @@ def _check_complete(
         raise ValueError(f"{url}: a feature has no integer {oid}{KEPT}")
     if len(set(ids)) != total:
         raise ValueError(f"{url}: {len(set(ids)):,} distinct {oid} of {total:,}{KEPT}")
+
+
+def features_to_table(features: list[dict[str, Any]], columns: list[str]) -> pa.Table:
+    """Return the property columns plus geometry as WKB; anything missing is NULL.
+
+    Coordinates are kept as given (query_features asks for EPSG:4326 lon/lat).
+    """
+    if "geometry" in columns:
+        raise ValueError("geometry is added by features_to_table; do not list it")
+    props = [f.get("properties") or {} for f in features]
+    data = {}
+    for name in columns:
+        try:
+            data[name] = pa.array([p.get(name) for p in props])
+        except (pa.ArrowInvalid, pa.ArrowTypeError) as exc:
+            raise ValueError(f"column {name} mixes value types: {exc}") from exc
+    wkb = [_wkb(f.get("geometry"), p) for f, p in zip(features, props, strict=True)]
+    data["geometry"] = pa.array(wkb, pa.binary())
+    return pa.table(data)
+
+
+def _wkb(geometry: Any, props: dict[str, Any]) -> bytes | None:
+    """Return a GeoJSON geometry as WKB, None for none; ValueError when unusable.
+
+    A geometry shapely cannot build, an empty one, or one with a NaN or infinite
+    coordinate is refused, naming the feature by its object id.
+    """
+    if geometry is None:
+        return None
+    oid = next((props[k] for k in ("objectid", "OBJECTID") if k in props), None)
+    try:
+        shape = shapely.geometry.shape(geometry)
+        bad = shape.is_empty or not bool(
+            numpy.isfinite(shapely.get_coordinates(shape)).all()
+        )
+        if not bad:
+            return bytes(shapely.to_wkb(shape))
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+        IndexError,
+        shapely.errors.ShapelyError,
+    ) as exc:
+        raise ValueError(f"objectid {oid}: unusable geometry ({exc}){KEPT}") from exc
+    raise ValueError(f"objectid {oid}: empty or non-finite geometry{KEPT}")

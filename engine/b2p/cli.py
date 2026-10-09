@@ -50,7 +50,7 @@ from b2p.compiler.verify import (
 )
 from b2p.download import ManualStepsNeeded
 from b2p.manifests import LayerManifest, RunManifest
-from b2p.parcel_accuracy import proxy_accuracy
+from b2p.parcels_view import proxy_accuracy
 from b2p.registry import (
     MANUAL,
     LayerState,

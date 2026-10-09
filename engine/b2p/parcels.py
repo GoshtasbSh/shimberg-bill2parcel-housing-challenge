@@ -19,9 +19,8 @@ from pyproj import Transformer
 
 from b2p import store
 from b2p.download import safe_child
-from b2p.parcels_view import ATTRIBUTES
+from b2p.parcels_view import ATTRIBUTES, JOINS
 
-JOINS = "store/parcel_joins"
 ONE_MILE_M = 1609.344  # 5,280 international feet of 0.3048 m
 # The Session 03 plan rule, not a FEMA ranking: SFHA first, then this zone order.
 FLOOD_ORDER = ("V", "VE", "A", "AE", "AH", "AO", "AR", "A99", "X", "D")

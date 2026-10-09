@@ -190,7 +190,8 @@ def _create_views(
 
 def _add_joins(root: Path, sources: dict[str, list[Path]]) -> None:
     """Build the Session 03 parcel joins when polygons and a spatial layer are there."""
-    from b2p.parcels import JOINS, SPATIAL, build_parcel_joins
+    from b2p.parcels import SPATIAL, build_parcel_joins
+    from b2p.parcels_view import JOINS
 
     spatial = any(_layer_files(root, i) for i in (*SPATIAL, "acsc-boundaries"))
     if "parcel_polygons" in sources and spatial:
