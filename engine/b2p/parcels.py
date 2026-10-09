@@ -7,6 +7,7 @@ over them. Session 03 made it from store.py's view.
 
 import importlib.util
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -286,13 +287,24 @@ def _county(data: Path, path: Path, co_no: int) -> pa.Table:
             pq.read_table(f, columns=["lon", "lat"]) for f in files
         )
     flu = _part(data, "zoning-proxy", co_no)
-    uses = _use_codes(data, co_no, ids) if flu is not None else []
-    proxy = _proxy(points, tree, uses, flu)
-    verified = _verified(points, tree, _part(data, "zoning-verified", co_no))
+
+    def proxy() -> Columns:
+        uses = _use_codes(data, co_no, ids) if flu is not None else []
+        return _proxy(points, tree, uses, flu)
+
+    # The layers are joined on threads at once (GEOS, Arrow and DuckDB release the
+    # GIL); results are read in the old order, so the first failure is the one raised.
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        jobs = [
+            pool.submit(proxy),
+            pool.submit(_verified, points, tree, _part(data, "zoning-verified", co_no)),
+            pool.submit(_flood, points, tree, _part(data, "flood-nfhl", co_no)),
+            pool.submit(_transit, lon, lat, stops),
+            pool.submit(_acsc, points, tree, data),
+        ]
+        proxied, verified, flood, transit, acsc = (job.result() for job in jobs)
     cols: Columns = {"co_no": [co_no] * len(ids), "parcel_id": ids}
-    cols |= _flood(points, tree, _part(data, "flood-nfhl", co_no))
-    cols |= _transit(lon, lat, stops) | _zoning(verified, proxy)
-    cols |= _acsc(points, tree, data)
+    cols |= flood | transit | _zoning(verified, proxied) | acsc
     return pa.table(
         {k: pa.array(v, _TYPES.get(k, pa.string())) for k, v in cols.items()}
     )
