@@ -28,7 +28,7 @@ status: partial
 coverage: 1 of 67 counties (11)
 snapshot:
   date: '2021-04-01'
-  sha256: 30603e45eb62d9257782b98cf9562c8c83bfcaac384613cd0f72f4fb187f4265
+  sha256: f3f54fd29abdb0cf8c1949f4277c28c95f2840c744bc68ead05d2363952084d9
   rows: 4243
 known_limits:
 - 'Proxy only: Rule 12D-8.008(2)(a), F.A.C. (https://www.flrules.org/gateway/ruleNo.asp?id=12D-8.008, read 2026-10-04) says of the DOR use code: "This use will not always be the use for which the property is zoned or the use for which the improvements were designed". Future land use is a plan category, not a zone. No published DOR or FLU to zoning crosswalk was found.'

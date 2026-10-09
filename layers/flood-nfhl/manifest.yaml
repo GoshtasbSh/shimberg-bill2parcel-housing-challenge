@@ -23,7 +23,7 @@ status: partial
 coverage: 1 of 67 counties (11)
 snapshot:
   date: '2026-04-20'
-  sha256: 3cd4ef99018c3d4a1c9b6b6faed2b02f880b716d900c2f74f93d07ee328ef149
+  sha256: 5d27149739d5db61f6460a500906b696483dfb3096ed038a7df75c52be16afff
   rows: 3391
 known_limits:
 - 'Counties are selected by DFIRM_ID equal to the county FIPS code plus C (12001C for Alachua), which fits a countywide FIRM; a county whose FIRM uses another id makes the fetch raise and keeps the old data. On 2026-10-04 the query DFIRM_ID=''12001C'' counted 3,391 polygons (A 1,797; AE 382, 22 of them FLOODWAY; AO 2; X 1,210: 478 0.2 PCT ANNUAL CHANCE FLOOD HAZARD and 732 AREA OF MINIMAL FLOOD HAZARD). An envelope query over Alachua returns neighbouring counties too (9,090 per the S03 source check), so it is not used.'
