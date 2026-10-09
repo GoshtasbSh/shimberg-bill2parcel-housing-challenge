@@ -5,8 +5,9 @@ dense_form_pdf one compressed form holds many operators; in shared_font_map_pdf 
 fonts share one /ToUnicode stream; in one_font_pdf many names share one font with a
 long /Differences, /W or /CharProcs; in shared_xobjects_pdf many forms share one
 /Resources with a long /XObject dictionary; in chained_pdf one stream lists many
-/FlateDecode filters. These are the shapes the PDF readers' form call, character,
-content, font, filter and time caps refuse. Session 03 made it.
+/FlateDecode filters; in object_stream_pdf the page fonts live in object streams
+padded to a given size. These are the shapes the PDF readers' form call, character,
+content, font, filter, decoded-byte and time caps refuse. Session 03 made it.
 """
 
 import zlib
@@ -229,3 +230,47 @@ def chained_pdf(stages: int, where: str, by_ref: bool = False) -> bytes:
     out += b"%d 0 obj\n%s\nendobj\n" % (size - 1, _stream(rows, stages, head))
     out += b"startxref\n%d\n%%%%EOF\n" % offsets[-1]
     return bytes(out)
+
+
+def _xref_stream_file(objects: dict[int, bytes], packed: dict[int, int]) -> bytes:
+    """Return a PDF holding objects by number and a cross-reference stream.
+
+    packed maps an object number to the object stream that holds it.
+    """
+    out, offsets = bytearray(b"%PDF-1.5\n"), {}
+    for num in sorted(objects):
+        offsets[num] = len(out)
+        out += b"%d 0 obj\n%s\nendobj\n" % (num, objects[num])
+    size = max([*objects, *packed]) + 2
+    offsets[size - 1] = len(out)  # the cross-reference stream is the last object
+    rows = bytearray()
+    for i in range(size):
+        kind, where = (1, offsets[i]) if i in offsets else (2, packed.get(i, 0))
+        kind = 0 if where == 0 else kind  # a free entry
+        rows += bytes([kind]) + where.to_bytes(4, "big") + b"\x00\x00"
+    head = b"/Type /XRef /Size %d /W [1 4 2] /Root 1 0 R " % size
+    out += b"%d 0 obj\n%s\nendobj\n" % (size - 1, _stream(bytes(rows), 0, head))
+    out += b"startxref\n%d\n%%%%EOF\n" % offsets[size - 1]
+    return bytes(out)
+
+
+def object_stream_pdf(streams: int, pad: int) -> bytes:
+    """Return a one-page PDF naming streams Helvetica fonts, each in its own object
+    stream (/Type /ObjStm, /FlateDecode) that inflates to pad bytes of 'x' padding."""
+    fonts = b" ".join(b"/F%d %d 0 R" % (k, 100 + k) for k in range(streams))
+    content = b"BT /F0 12 Tf 72 700 Td (ALACHUA) Tj ET"
+    objects = {
+        1: b"<< /Type /Catalog /Pages 2 0 R >>",
+        2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources << /Font << %s >> >> >>" % fonts,
+        4: _stream(content, 0),
+    }
+    font = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+    for k in range(streams):
+        head = b"%d 0 " % (100 + k)
+        raw = head + font + b"x" * (pad - len(head) - len(font))
+        meta = b"/Type /ObjStm /N 1 /First %d " % len(head)
+        objects[100 + streams + k] = _stream(raw, 1, meta)
+    packed = {100 + k: 100 + streams + k for k in range(streams)}
+    return _xref_stream_file(objects, packed)

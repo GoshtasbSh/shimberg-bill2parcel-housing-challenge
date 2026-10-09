@@ -2,7 +2,8 @@
 # decodes it, and that every decode is checked against the reading deadline: in
 # b2p.pdf_decode, in b2p.pdf_forms.page_cost and in both PDF readers. Session 03 made
 # them after a review read a 277 KB file with one form of 3,000 /FlateDecode stages
-# for 13.2 s and passed it. They count decodes; nothing is timed.
+# for 13.2 s and passed it. They count decodes; nothing is timed. The decoded-byte
+# tests were added after a review filled 2 GB from a 1.7 MB file of object streams.
 import contextlib
 import importlib.util
 from collections.abc import Iterator
@@ -13,9 +14,12 @@ from typing import Any
 import pypdf
 import pypdf.filters
 import pytest
+from b2p import pdf_decode
 from b2p.pdf_decode import (
+    MAX_DECODED,
     MAX_FILTERS,
     TooManyFilters,
+    TooMuchDecoded,
     TooSlow,
     check_stream,
     guarded_decoding,
@@ -23,7 +27,7 @@ from b2p.pdf_decode import (
 from b2p.pdf_forms import page_cost
 from pypdf.generic import ArrayObject, DictionaryObject, NameObject, StreamObject
 from synth import REAL_LAYERS
-from synth_pdf import chained_pdf, dense_form_pdf
+from synth_pdf import chained_pdf, dense_form_pdf, object_stream_pdf
 
 STAGES = 1_000
 WHERE = ["contents", "form", "font", "xref"]
@@ -202,3 +206,68 @@ def test_both_readers_decode_nothing_once_their_deadline_has_passed(
     with pytest.raises(ValueError, match="reading took longer than -1.0 seconds"):
         read(pdf)
     assert decodes == []
+
+
+def _read_fonts(pdf: Path) -> None:
+    """Resolve every font the first page names, as page_cost does."""
+    fonts = pypdf.PdfReader(pdf).pages[0]["/Resources"]["/Font"]
+    for name in fonts:
+        fonts[name].get_object()
+
+
+def test_guarded_decoding_refuses_once_the_file_decodes_more_than_the_byte_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pdf_decode, "MAX_DECODED", 100_000)
+    pdf = tmp_path / "objstm.pdf"
+    pdf.write_bytes(object_stream_pdf(3, 40_000))  # 120,000 bytes in all
+    refused = "decodes more than 100000 stream bytes"
+    with pytest.raises(TooMuchDecoded, match=refused), guarded_decoding(None):
+        _read_fonts(pdf)
+
+
+def test_guarded_decoding_reads_object_streams_within_the_byte_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pdf_decode, "MAX_DECODED", 100_000)
+    pdf = tmp_path / "objstm.pdf"
+    pdf.write_bytes(object_stream_pdf(2, 40_000))  # 80,000 bytes in all
+    with guarded_decoding(None):
+        _read_fonts(pdf)
+
+
+def test_guarded_decoding_stops_one_stream_larger_than_the_cap_inside_its_decode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pdf_decode, "MAX_DECODED", 10_000)
+    pdf = tmp_path / "objstm.pdf"
+    pdf.write_bytes(object_stream_pdf(1, 1_000_000))
+    refused = "past the 10000 byte decode limit"
+    with pytest.raises(TooMuchDecoded, match=refused), guarded_decoding(None):
+        _read_fonts(pdf)
+
+
+def test_guarded_decoding_lowers_pypdfs_output_limits_and_puts_them_back() -> None:
+    names = [
+        "zlib_maximum_output_length",
+        "lzw_maximum_output_length",
+        "run_length_maximum_output_length",
+        "array_based_stream_maximum_output_length",
+    ]
+    before = [getattr(pypdf.get_configuration(), n) for n in names]
+    with guarded_decoding(None):
+        inside = [getattr(pypdf.get_configuration(), n) for n in names]
+    assert inside == [MAX_DECODED] * 4
+    assert [getattr(pypdf.get_configuration(), n) for n in names] == before
+
+
+@pytest.mark.parametrize(("module", "read"), READERS)
+def test_both_readers_refuse_a_small_pdf_whose_object_streams_decode_past_the_cap(
+    tmp_path: Path, module: ModuleType, read: Any
+) -> None:
+    pdf = tmp_path / "objstm.pdf"
+    pdf.write_bytes(object_stream_pdf(3, MAX_DECODED // 2))
+    assert pdf.stat().st_size < 200_000
+    refused = f"^objstm.pdf decodes more than {MAX_DECODED} stream bytes"
+    with pytest.raises(ValueError, match=refused):
+        read(pdf)

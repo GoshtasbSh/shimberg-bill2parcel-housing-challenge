@@ -1,4 +1,4 @@
-# These tests check that six Session 03 fetches refuse a source file sent without a
+# These tests check that seven Session 03 fetches refuse a source file sent without a
 # Last-Modified header, so a snapshot date is always a server date and never the day
 # of the fetch. Session 03 made them; the files are synthetic and served from 127.0.0.1.
 from collections.abc import Iterator
@@ -10,9 +10,11 @@ import pytest
 from b2p.registry import fetch_function
 from synth import REAL_LAYERS, Routes, local_server
 from synth_bebr import households_xlsx, projections_xlsx
+from synth_fhfc import fhfc_pdf
 from synth_millage import COUNTY_FILE, TACD, county_xlsx, millage_routes, tacd_pdf
 from synth_nal import Portal
 from test_layer_construction_cost import standard_routes
+from test_layer_income_limits import FHFC
 from test_layer_permits import annual_file
 from test_layer_rents import county_book, safmr_book
 from test_layer_transit import RTS, gtfs_zip
@@ -136,4 +138,24 @@ def test_millage_snapshot_keeps_the_county_workbook_date_when_a_tacd_file_has_no
 ) -> None:
     with millage(monkeypatch, f"{TACD}/2025 Alachua TACD.pdf"):
         snapshot = run("millage-dor", tmp_path, None)
+    assert snapshot.date.isoformat() == "2025-09-23"  # synth LAST_MODIFIED
+
+
+def test_income_limits_refuse_a_pdf_without_a_date(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    routes, env = {FHFC.PDF_PATH: fhfc_pdf()}, "B2P_INCOME_LIMITS_FHFC_BASE_URL"
+    with (
+        serve(monkeypatch, env, routes, FHFC.PDF_PATH),
+        pytest.raises(ValueError, match=f"income-limits-fhfc.pdf came {NO_DATE}"),
+    ):
+        run("income-limits-fhfc", tmp_path)
+
+
+def test_income_limits_snapshot_date_is_the_served_last_modified_date(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    routes, env = {FHFC.PDF_PATH: fhfc_pdf()}, "B2P_INCOME_LIMITS_FHFC_BASE_URL"
+    with serve(monkeypatch, env, routes, "/none"):
+        snapshot = run("income-limits-fhfc", tmp_path)
     assert snapshot.date.isoformat() == "2025-09-23"  # synth LAST_MODIFIED

@@ -15,9 +15,9 @@ from typing import Any
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pypdf
-from b2p.download import download, safe_child, snapshot_of
+from b2p.download import download, safe_child, snapshot_of, source_date
 from b2p.manifests import Snapshot
-from b2p.pdf_decode import TooManyFilters, TooSlow, guarded_decoding
+from b2p.pdf_decode import Refused, TooSlow, guarded_decoding
 from b2p.pdf_forms import TooManyFonts, TooManyForms, page_cost
 from b2p.registry import data_dir
 from pypdf.errors import PyPdfError
@@ -112,7 +112,7 @@ def page_texts(path: Path) -> list[str]:
             return _capped_texts(pypdf.PdfReader(path), path.name, deadline)
     except _Cap:
         raise
-    except (TooManyForms, TooManyFonts, TooManyFilters) as exc:
+    except (TooManyForms, TooManyFonts, Refused) as exc:
         raise _Cap(f"{path.name} {exc}") from exc
     except TooSlow as exc:
         late = f"{path.name}: reading took longer than {MAX_SECONDS} seconds"
@@ -289,7 +289,8 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
         max_bytes=MAX_PDF_BYTES,
         allow_local_http=base != DEFAULT_BASE,
     )
-    try:
+    try:  # an undated PDF is refused, and deleted, before it is read
+        when = source_date(got, "income-limits-fhfc.pdf")
         rows = parse_pages(page_texts(got.path))
     finally:
         got.path.unlink(missing_ok=True)
@@ -301,4 +302,4 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
             f"missing {', '.join(missing)}; the old data is kept"
         )
     pq.write_table(_table(rows), out_dir / "income-limits-fhfc.parquet")
-    return snapshot_of(out_dir, got.last_modified or rows[0]["effective_date"])
+    return snapshot_of(out_dir, when)

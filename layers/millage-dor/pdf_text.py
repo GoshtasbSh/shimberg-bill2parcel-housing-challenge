@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pypdf
-from b2p.pdf_decode import TooManyFilters, TooSlow, guarded_decoding
+from b2p.pdf_decode import Refused, TooSlow, guarded_decoding
 from b2p.pdf_forms import TooManyFonts, TooManyForms, page_cost
 
 # Chosen reading limits, far above the real file (2026-10-04): the 2025 Alachua TACD PDF
@@ -277,7 +277,7 @@ def pages_of(path: Path) -> list[tuple[str, list[Run], list[Item]]]:
     try:  # every stream pypdf decodes is checked first (b2p.pdf_decode)
         with guarded_decoding(deadline):
             return _pages(pypdf.PdfReader(path), path.name, deadline)
-    except (TooManyForms, TooManyFonts, TooManyFilters) as exc:
+    except (TooManyForms, TooManyFonts, Refused) as exc:
         raise ValueError(f"{path.name} {exc}") from exc
     except TooSlow as exc:
         raise _late() from exc
