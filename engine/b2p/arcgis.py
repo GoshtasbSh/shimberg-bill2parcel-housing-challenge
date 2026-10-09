@@ -1,9 +1,10 @@
 """This module reads features from one ArcGIS REST layer, page by page, into memory.
 
-It counts the matching features, pages them as GeoJSON ordered by object id, and refuses
-error bodies, short, long or repeated reads and plain http. features_to_table turns
-the features into an Arrow table with WKB geometry, refusing an unusable, empty or
-non-finite geometry. Session 03 made it.
+It counts the matching features, pages them as GeoJSON ordered by object id, keeps only
+the requested plain properties and the geometry as WKB (refusing an unusable, empty or
+non-finite one), and refuses error bodies, short, long or repeated reads, oversized
+answers and plain http. features_to_table turns the features into an Arrow table.
+Session 03 made it.
 """
 
 import datetime as dt
@@ -25,8 +26,18 @@ import shapely.geometry  # type: ignore[import-untyped]
 from b2p.download import DeadlinePassed, TooLarge, download, safe_child
 
 MAX_PAGE_BYTES = 100_000_000  # the data rule: no single download over 100 MB
-MAX_TOTAL_BYTES = 500_000_000  # all pages of one query together (a builder limit)
+# Chosen caps, from sizes measured 2026-10-09. The largest query, the 3,391 Alachua NFHL
+# zones, re-serialised from the store as GeoJSON is 77,926,171 bytes; the largest layer
+# description (ZoningCountyWide, with its JURIS domain) is 184,479 bytes, a count 17.
+MAX_TOTAL_BYTES = 250_000_000  # all pages of one query together
+MAX_INFO_BYTES = 2_000_000  # one layer description or count answer
+# Parsed JSON costs up to about 24 times its bytes ('{},' becomes a 64 byte dict), so an
+# answer's {, [, " and , bytes are counted before json.loads. 500 of those zones hold at
+# most 5,177,302; 10,000,000 of empty dicts, lists, strings, keys, floats or points took
+# at most 564 MB to parse (both measured 2026-10-09).
+MAX_JSON_TOKENS = 10_000_000
 MAX_SECONDS = 600.0  # one query, all pages (a builder limit, not a measured time)
+_PLAIN = (str, int, float, bool)
 _FIELD = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 KEPT = "; the old data is kept"
 
@@ -46,13 +57,14 @@ def _get_json(
     params: dict[str, str],
     root: Path,
     allow_local_http: bool,
-    max_bytes: int = MAX_PAGE_BYTES,
+    max_bytes: int = MAX_INFO_BYTES,
     deadline: float | None = None,
 ) -> tuple[dict[str, Any], int]:
     """Download url?params into root/tmp, read it as JSON, delete it; refuse errors.
 
     Return the body and how many bytes it took. A failed download removes its file
-    and part file before the error goes on.
+    and part file before the error goes on. An answer of more than MAX_JSON_TOKENS
+    tokens is refused before it is parsed.
     """
     dest = safe_child(root, f"tmp/arcgis-{uuid.uuid4().hex}.json")
     try:
@@ -70,11 +82,19 @@ def _get_json(
         dest.with_suffix(dest.suffix + ".part").unlink(missing_ok=True)
         raise
     try:
-        body = json.loads(got.path.read_bytes())
-    except (ValueError, RecursionError) as exc:
-        raise ValueError(f"{url} did not answer JSON (an HTML page?){KEPT}") from exc
+        data = got.path.read_bytes()
     finally:
         got.path.unlink(missing_ok=True)
+    tokens = sum(data.count(c) for c in (b"{", b"[", b'"', b","))
+    if tokens > MAX_JSON_TOKENS:
+        raise ValueError(
+            f"{url} answered {tokens:,} JSON tokens, over the {MAX_JSON_TOKENS:,} "
+            f"cap{KEPT}"
+        )
+    try:
+        body = json.loads(data)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(f"{url} did not answer JSON (an HTML page?){KEPT}") from exc
     if not isinstance(body, dict) or "error" in body:
         raise ValueError(f"{url} answered an ArcGIS error {body!r:.300}{KEPT}")
     return body, got.bytes
@@ -98,11 +118,18 @@ def _edit_date(edit: Any) -> dt.date | None:
 
 
 def layer_info(
-    layer_url: str, *, root: Path, allow_local_http: bool = False
+    layer_url: str,
+    *,
+    root: Path,
+    allow_local_http: bool = False,
+    deadline: float | None = None,
 ) -> dict[str, Any]:
-    """Return name, maxRecordCount, fields, wkid, objectIdField, lastEditDate (UTC)."""
+    """Return name, maxRecordCount, fields, wkid, objectIdField, lastEditDate (UTC),
+    supportsPagination and domains (field name to its domain, for fields with one)."""
     layer_url = _check_layer_url(layer_url, allow_local_http)
-    body = _get_json(layer_url, {"f": "json"}, root, allow_local_http)[0]
+    body = _get_json(
+        layer_url, {"f": "json"}, root, allow_local_http, deadline=deadline
+    )[0]
     fields = [f for f in body.get("fields") or [] if isinstance(f, dict)]
     oid = body.get("objectIdField") or next(
         (f["name"] for f in fields if f.get("type") == "esriFieldTypeOID"), None
@@ -117,16 +144,27 @@ def layer_info(
         "lastEditDate": _edit_date(edit),
         "objectIdField": oid,
         "supportsPagination": paging,
+        "domains": {
+            f["name"]: f["domain"]
+            for f in fields
+            if isinstance(f.get("name"), str) and isinstance(f.get("domain"), dict)
+        },
     }
 
 
 def count(
-    layer_url: str, where: str, *, root: Path, allow_local_http: bool = False
+    layer_url: str,
+    where: str,
+    *,
+    root: Path,
+    allow_local_http: bool = False,
+    deadline: float | None = None,
 ) -> int:
     """Return how many features match where, from a returnCountOnly query."""
     layer_url = _check_layer_url(layer_url, allow_local_http)
     params = {"where": where, "returnCountOnly": "true", "f": "json"}
-    body = _get_json(layer_url + "/query", params, root, allow_local_http)[0]
+    url = layer_url + "/query"
+    body = _get_json(url, params, root, allow_local_http, deadline=deadline)[0]
     value = body.get("count")
     if not isinstance(value, int) or isinstance(value, bool) or value < 0:
         raise ValueError(f"{layer_url} gave no usable count: {value!r}{KEPT}")
@@ -146,55 +184,90 @@ def query_features(
     max_seconds: float = MAX_SECONDS,
     max_total_bytes: int = MAX_TOTAL_BYTES,
 ) -> list[dict[str, Any]]:
-    """Return every feature matching where as GeoJSON-like dicts, ordered by object id.
+    """Return every feature matching where as dicts of properties and WKB geometry
+    (None for none), ordered by object id.
 
     Pages hold page_size features (default: the layer maxRecordCount). It raises
     ValueError on an error body, a non-JSON answer, over max_features, or unless the
     pages hold exactly count distinct object ids (a server ignoring resultOffset
     repeats ids). A count of 0 returns []; the caller must refuse an empty layer.
-    It also raises ValueError past max_seconds, past max_total_bytes over all pages,
-    after ceil(count / page size) + 2 pages, or on a short page before the end that
-    does not report exceededTransferLimit, so a hostile server cannot trickle.
+    It also raises ValueError on a property not asked for or not a plain value, past
+    max_seconds (counted from before the layer description), past max_total_bytes over
+    all pages, after ceil(count / page size) + 2 pages, or on a short page before the
+    end that does not report exceededTransferLimit, so a hostile server cannot trickle.
     """
     if not out_fields or not all(_FIELD.fullmatch(name) for name in out_fields):
         raise ValueError(f"refusing field names {out_fields!r}: plain only")
     layer_url = _check_layer_url(layer_url, allow_local_http)
-    info = layer_info(layer_url, root=root, allow_local_http=allow_local_http)
-    oid, size = info["objectIdField"], page_size or info["maxRecordCount"]
-    if not isinstance(oid, str) or not _FIELD.fullmatch(oid):
-        raise ValueError(f"{layer_url} states no usable object id field: {oid!r}")
-    if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
-        raise ValueError(f"{layer_url} states no usable page size: {size!r}")
-    if info["supportsPagination"] is False:
-        raise ValueError(f"{layer_url} does not support paging with resultOffset")
-    total = count(layer_url, where, root=root, allow_local_http=allow_local_http)
-    if total > max_features:
-        raise ValueError(f"{total:,} features match, over max_features {max_features}")
-    limits = _Limits(layer_url, total, size, max_seconds, max_total_bytes)
-    features: list[dict[str, Any]] = []
-    body: dict[str, Any] = {}
-    while len(features) < total:
-        limits.before_page()
-        params = {
-            "where": where,
-            "outFields": ",".join(dict.fromkeys([*out_fields, oid])),
-            "orderByFields": f"{oid} ASC",
-            "resultOffset": str(len(features)),
-            "resultRecordCount": str(size),
-            "outSR": str(out_sr),
-            "returnGeometry": "true",
-            "f": "geojson",
-        }
-        body = limits.page(layer_url + "/query", params, root, allow_local_http)
-        page = body.get("features")
-        if not isinstance(page, list) or not all(isinstance(f, dict) for f in page):
-            raise ValueError(f"{layer_url} answered a page without a features list")
-        if not page:
-            break
-        limits.check_short(len(page), len(features) + len(page), _exceeded(body))
-        features.extend(page)
+    deadline, local = time.monotonic() + max_seconds, allow_local_http
+    try:
+        info = layer_info(
+            layer_url, root=root, allow_local_http=local, deadline=deadline
+        )
+        oid, size = info["objectIdField"], page_size or info["maxRecordCount"]
+        if not isinstance(oid, str) or not _FIELD.fullmatch(oid):
+            raise ValueError(f"{layer_url} states no usable object id field: {oid!r}")
+        if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
+            raise ValueError(f"{layer_url} states no usable page size: {size!r}")
+        if info["supportsPagination"] is False:
+            raise ValueError(f"{layer_url} does not support paging with resultOffset")
+        total = count(
+            layer_url, where, root=root, allow_local_http=local, deadline=deadline
+        )
+        if total > max_features:
+            raise ValueError(
+                f"{total:,} features match, over max_features {max_features}"
+            )
+        limits = _Limits(layer_url, total, size, deadline, max_total_bytes)
+        keep = [*dict.fromkeys([*out_fields, oid])]
+        features: list[dict[str, Any]] = []
+        body: dict[str, Any] = {}
+        while len(features) < total:
+            params = {
+                "where": where,
+                "outFields": ",".join(keep),
+                "orderByFields": f"{oid} ASC",
+                "resultOffset": str(len(features)),
+                "resultRecordCount": str(size),
+                "outSR": str(out_sr),
+                "returnGeometry": "true",
+                "f": "geojson",
+            }
+            body = limits.page(layer_url + "/query", params, root, local)
+            page = body.get("features")
+            if not isinstance(page, list) or not all(isinstance(f, dict) for f in page):
+                raise ValueError(f"{layer_url} answered a page without a features list")
+            if not page:
+                break
+            limits.check_short(len(page), len(features) + len(page), _exceeded(body))
+            features.extend(_compact(layer_url, page, set(keep), oid))
+    except DeadlinePassed as exc:
+        raise ValueError(f"{layer_url}: over max_seconds {max_seconds}{KEPT}") from exc
     _check_complete(layer_url, features, body, oid, total)
     return features
+
+
+def _compact(
+    url: str, page: list[dict[str, Any]], keep: set[str], oid: str
+) -> list[dict[str, Any]]:
+    """Return a page's features with only their properties and WKB geometry, so the
+    parsed page can be freed; refuse a property not asked for or not a plain value."""
+    out = []
+    for feature in page:
+        props = feature.get("properties") or {}
+        if not isinstance(props, dict):
+            raise ValueError(f"{url}: a feature's properties are not an object{KEPT}")
+        extra = sorted(set(props) - keep)
+        if extra:
+            raise ValueError(f"{url}: properties it did not ask for: {extra[:5]}{KEPT}")
+        bad = [
+            k for k, v in props.items() if v is not None and not isinstance(v, _PLAIN)
+        ]
+        if bad:
+            raise ValueError(f"{url}: property {bad[0]} is not a plain value{KEPT}")
+        wkb = _wkb(feature.get("geometry"), props.get(oid))
+        out.append({"type": "Feature", "properties": props, "geometry": wkb})
+    return out
 
 
 def _exceeded(body: dict[str, Any]) -> bool:
@@ -207,28 +280,24 @@ class _Limits:
     """The page count, time and byte limits of one query_features call."""
 
     def __init__(
-        self, url: str, total: int, size: int, max_seconds: float, max_bytes: int
+        self, url: str, total: int, size: int, deadline: float, max_bytes: int
     ) -> None:
         self.url, self.total, self.size = url, total, size
         self.max_pages, self.pages = math.ceil(total / size) + 2, 0
-        self.max_seconds, self.deadline = max_seconds, time.monotonic() + max_seconds
-        self.max_bytes, self.used = max_bytes, 0
+        self.deadline, self.max_bytes, self.used = deadline, max_bytes, 0
 
-    def before_page(self) -> None:
-        """Raise ValueError when one more page would pass the page or time limit."""
+    def page(
+        self, url: str, params: dict[str, str], root: Path, local: bool
+    ) -> dict[str, Any]:
+        """Return one page's JSON within the pages, bytes and time still left."""
         if self.pages >= self.max_pages:
             raise ValueError(
                 f"{self.url}: {self.pages} pages read for {self.total:,} features at "
                 f"{self.size} a page; refusing more{KEPT}"
             )
         if time.monotonic() >= self.deadline:
-            raise ValueError(f"{self.url}: over max_seconds {self.max_seconds}{KEPT}")
+            raise DeadlinePassed(f"{self.url} did not finish before its deadline")
         self.pages += 1
-
-    def page(
-        self, url: str, params: dict[str, str], root: Path, local: bool
-    ) -> dict[str, Any]:
-        """Return one page's JSON within the bytes and time still left."""
         left = self.max_bytes - self.used
         if left <= 0:
             raise ValueError(
@@ -243,10 +312,6 @@ class _Limits:
                 raise
             raise ValueError(
                 f"{self.url}: pages pass the {self.max_bytes:,} byte budget{KEPT}"
-            ) from exc
-        except DeadlinePassed as exc:
-            raise ValueError(
-                f"{self.url}: over max_seconds {self.max_seconds}{KEPT}"
             ) from exc
         self.used += size
         return body
@@ -276,10 +341,8 @@ def _check_complete(
 
 
 def features_to_table(features: list[dict[str, Any]], columns: list[str]) -> pa.Table:
-    """Return the property columns plus geometry as WKB; anything missing is NULL.
-
-    Coordinates are kept as given (query_features asks for EPSG:4326 lon/lat).
-    """
+    """Return the property columns plus the WKB geometry query_features gives (EPSG:4326
+    lon/lat); anything missing is NULL."""
     if "geometry" in columns:
         raise ValueError("geometry is added by features_to_table; do not list it")
     props = [f.get("properties") or {} for f in features]
@@ -289,20 +352,16 @@ def features_to_table(features: list[dict[str, Any]], columns: list[str]) -> pa.
             data[name] = pa.array([p.get(name) for p in props])
         except (pa.ArrowInvalid, pa.ArrowTypeError) as exc:
             raise ValueError(f"column {name} mixes value types: {exc}") from exc
-    wkb = [_wkb(f.get("geometry"), p) for f, p in zip(features, props, strict=True)]
-    data["geometry"] = pa.array(wkb, pa.binary())
+    data["geometry"] = pa.array([f.get("geometry") for f in features], pa.binary())
     return pa.table(data)
 
 
-def _wkb(geometry: Any, props: dict[str, Any]) -> bytes | None:
-    """Return a GeoJSON geometry as WKB, None for none; ValueError when unusable.
-
-    A geometry shapely cannot build, an empty one, or one with a NaN or infinite
-    coordinate is refused, naming the feature by its object id.
+def _wkb(geometry: Any, oid: Any) -> bytes | None:
+    """Return a GeoJSON geometry as WKB, None for none; refuse one shapely cannot
+    build, an empty one or one with a NaN or infinite coordinate, naming its object id.
     """
     if geometry is None:
         return None
-    oid = next((props[k] for k in ("objectid", "OBJECTID") if k in props), None)
     try:
         shape = shapely.geometry.shape(geometry)
         bad = shape.is_empty or not bool(

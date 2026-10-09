@@ -47,15 +47,6 @@ def server(state: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> Iterator[s
         yield base
 
 
-@pytest.mark.parametrize("name", sorted(BAD_GEOMETRY))
-def test_features_to_table_refuses_bad_geometry_naming_the_object_id(
-    name: str,
-) -> None:
-    feats = [{"properties": {"objectid": 7}, "geometry": BAD_GEOMETRY[name]}]
-    with pytest.raises(ValueError, match="objectid 7"):
-        features_to_table(feats, ["objectid"])
-
-
 def test_features_to_table_keeps_a_missing_geometry_as_null() -> None:
     table = features_to_table([{"properties": {"objectid": 1}}], ["objectid"])
     assert table.column("geometry").to_pylist() == [None]

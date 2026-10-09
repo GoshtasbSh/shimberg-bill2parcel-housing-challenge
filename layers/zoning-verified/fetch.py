@@ -11,7 +11,7 @@ from typing import Any
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
-from b2p.arcgis import _get_json, features_to_table, layer_info, query_features
+from b2p.arcgis import features_to_table, layer_info, query_features
 from b2p.download import data_dir, snapshot_of
 from b2p.manifests import Snapshot
 from b2p.rules import read_yaml
@@ -140,14 +140,12 @@ def code_confidence(path: Path = CLASSES) -> dict[str, tuple[float | None, str |
     return out
 
 
-def _juris_domain(url: str, root: Path, local: bool) -> dict[int, str]:
-    """Return the JURIS coded domain (code -> name) read from the layer description."""
-    body = _get_json(url, {"f": "json"}, root, local)[0]
-    for field in body.get("fields") or []:
-        if isinstance(field, dict) and field.get("name") == "JURIS":
-            values = (field.get("domain") or {}).get("codedValues") or []
-            return dict(_coded_value(url, v) for v in values)
-    raise ValueError(f"{url} has no JURIS coded domain{KEPT}")
+def _juris_domain(url: str, info: dict[str, Any]) -> dict[int, str]:
+    """Return the JURIS coded domain (code -> name) from the layer description."""
+    domain = info["domains"].get("JURIS")
+    if domain is None:
+        raise ValueError(f"{url} has no JURIS coded domain{KEPT}")
+    return dict(_coded_value(url, v) for v in domain.get("codedValues") or [])
 
 
 def _is_int(value: object) -> bool:
@@ -213,7 +211,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     info = layer_info(url, root=root, allow_local_http=local)
     if info["lastEditDate"] is None:
         raise ValueError(f"{url} states no last edit date to date the snapshot{KEPT}")
-    domain = _juris_domain(url, root, local)
+    domain = _juris_domain(url, info)
     features = query_features(
         url, "1=1", FIELDS, root=root, max_features=MAX_FEATURES, allow_local_http=local
     )
