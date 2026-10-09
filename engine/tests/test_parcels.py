@@ -1,7 +1,6 @@
 # These tests check the Session 03 parcel joins: rents, limits, millage, fees, ceiling,
-# flood zone, transit stop, zoning (verified or proxy) and ACSC; proxy accuracy is in
-# test_parcel_accuracy.py.
-# Session 03 made them; every layer is synthetic and written into tmp_path at run time.
+# flood zone, transit stop, zoning (verified or proxy) and ACSC. Session 03 made them;
+# every layer is synthetic and written into tmp_path at run time.
 from pathlib import Path
 from typing import Any
 
@@ -58,11 +57,9 @@ def one(data: Path, co_no: int, pid: str, columns: str) -> tuple[Any, ...]:
 def scalar(data: Path, sql: str) -> Any:
     con = connect(data)
     try:
-        row = con.sql(sql).fetchone()
+        return con.sql(sql).fetchall()[0][0]
     finally:
         con.close()
-    assert row is not None
-    return row[0]
 
 
 def test_parcels_view_keeps_every_parcel_after_the_new_joins(sample: Path) -> None:
@@ -290,13 +287,8 @@ def test_county_limits_and_ceiling_join_by_county(sample: Path) -> None:
         "income_limit_80_p4, income_limit_120_p4, rent_limit_80_2br, "
         "rent_limit_120_2br, ceiling_units_per_year"
     )
-    assert one(sample, 11, "SYN-11004", columns) == (
-        50_004,
-        75_004,
-        1_502,
-        2_002,
-        1389.2,
-    )
+    expected = (50_004, 75_004, 1_502, 2_002, 1389.2)
+    assert one(sample, 11, "SYN-11004", columns) == expected
     assert one(sample, 12, "SYN-12001", columns) == (None, None, None, None, None)
 
 
