@@ -70,7 +70,7 @@ def longest_text_a_pattern_saw(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     any TACD line pattern ran on (0 when none ran). This counts work instead of timing
     it, so a busy machine cannot make the test fail."""
     fetch = fetch_function("millage-dor", REAL_LAYERS)
-    columns, seen = fetch.__globals__["_PDF"]._COLUMNS, [0]
+    columns, seen = fetch.__globals__["_COLUMNS"], [0]
     for name in ("_START", "_LEAD", "_PART", "_TITLE", "_ROLL"):
         monkeypatch.setattr(columns, name, Spy(getattr(columns, name), seen))
     out = tmp_path / "out"

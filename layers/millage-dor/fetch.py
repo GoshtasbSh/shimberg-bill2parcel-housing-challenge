@@ -1,9 +1,7 @@
-"""This script fetches Florida DOR millage: county totals and per authority code rates.
-
-It reads the 2025 Data Book millage workbook (67 counties) and, for the requested
-counties, the 2025 TACD file (PDF or xlsx), names each part by its column, checks that
-every row adds up, writes one statewide millage-dor.parquet and deletes the downloads.
-Session 03 made it; pdf_text.py, pdf_columns.py and xlsx_cells.py next to it read files.
+"""This script fetches Florida DOR 2025 millage: the 67 county totals and, for the
+requested counties, each taxing authority code's parts from its TACD PDF or workbook
+(read by pdf_text.py, pdf_columns.py and xlsx_cells.py next to it). Every row must add
+up; it writes one millage-dor.parquet and deletes the downloads. Session 03 made it.
 """
 
 import datetime as dt
@@ -39,9 +37,7 @@ API = "/property/dataportal/_api/web/GetFolderByServerRelativeUrl('{}')/Files"
 JSON = "application/json;odata=nometadata"
 MAX_BYTES = 5_000_000  # largest 2025 TACD file was 1,533,987 bytes (2026-10-04)
 # Chosen, above every real workbook: the county file unpacked to 207,833 bytes and the
-# 2025 TACD workbooks to at most 5,842,738 ('Orange County City', 2026-10-05; Lee
-# 112,023). A cap near the real sizes also bounds openpyxl's parse time; check_cells in
-# xlsx_cells.py bounds the elements openpyxl keeps.
+# 2025 TACD workbooks to at most 5,842,738 ('Orange County City', 2026-10-05).
 MAX_UNZIPPED_BYTES = 20_000_000
 # Chosen limits, far above the real 2025 Lee TACD sheet (A1:CK110, 2026-10-04).
 MAX_TACD_ROWS, MAX_TACD_COLUMNS = 5_000, 200
@@ -105,7 +101,7 @@ def _helper(name: str) -> Any:
     return module
 
 
-_PDF, _XLSX = _helper("pdf_text"), _helper("xlsx_cells")
+_PDF, _COLUMNS, _XLSX = (_helper(n) for n in ("pdf_text", "pdf_columns", "xlsx_cells"))
 _number = _XLSX.number
 
 
@@ -121,8 +117,7 @@ def _warn(text: str) -> None:
 
 
 def _get(base: str, path: str, name: str, accept: str = "") -> Downloaded:
-    """Download base + quoted path to tmp/<name>. The folder listing is read this way;
-    its Last-Modified is the time of the answer, so it is not a source date."""
+    """Download base + quoted path to tmp/<name> (its Last-Modified is not checked)."""
     root = data_dir()
     dest = safe_child(root, f"tmp/{name}")
     dest.with_name(dest.name + ".part").unlink(missing_ok=True)  # no stale resume
@@ -133,8 +128,8 @@ def _get(base: str, path: str, name: str, accept: str = "") -> Downloaded:
 
 
 def _dated(base: str, path: str, name: str) -> tuple[Path, dt.date]:
-    """Download a source file as _get does; return it with its server Last-Modified
-    date, or delete it and refuse when the server sent none."""
+    """Return a source file downloaded by _get and its server Last-Modified date;
+    delete it and refuse when the server sent none."""
     got = _get(base, path, name)
     try:
         return got.path, source_date(got, Path(path).name)
@@ -193,7 +188,7 @@ def _tacd_row(
 
 def _tacd_pdf(path: Path, co_no: int) -> list[dict[str, Any]]:
     """Read a TACD PDF in the Alachua layout; refuse another county or an odd line."""
-    title, roll, lines = _PDF.read(path)
+    title, roll, lines = _COLUMNS.read_pages(_PDF.pages_of(path), path.name)
     county = COUNTY_NAME[co_no].upper()
     if not title or _BY_NAME.get(_key(title)) != co_no:
         raise ValueError(f"{path.name} does not describe {county} COUNTY")
@@ -308,7 +303,6 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     ]
     table = pa.Table.from_pylist(rows, schema=SCHEMA)
     pq.write_table(table, out_dir / "millage-dor.parquet", compression="zstd")
-    _warn(
-        f"{table.num_rows} rows, {sum(r['kind'] == 'tacd' for r in rows)} of them TACD"
-    )
+    tacd = sum(r["kind"] == "tacd" for r in rows)
+    _warn(f"{table.num_rows} rows, {tacd} of them TACD")
     return snapshot_of(out_dir, max(dates))
