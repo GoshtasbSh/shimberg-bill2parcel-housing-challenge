@@ -1,13 +1,6 @@
-"""This module writes small hostile PDFs whose pages draw form XObjects or name fonts.
-
-In form_calls_pdf the text pypdf reads grows with every call of one form; in
-dense_form_pdf one compressed form holds many operators; in shared_font_map_pdf many
-fonts share one /ToUnicode stream; in one_font_pdf many names share one font with a
-long /Differences, /W or /CharProcs; in shared_xobjects_pdf many forms share one
-/Resources with a long /XObject dictionary; in chained_pdf one stream lists many
-/FlateDecode filters; in object_stream_pdf the page fonts live in object streams
-padded to a given size. These are the shapes the PDF readers' form call, character,
-content, font, filter, decoded-byte and time caps refuse. Session 03 made it.
+"""This module writes small hostile PDFs (repeated forms, dense or shared fonts, shared
+/XObject dictionaries, long filter chains, padded object streams), one function per
+shape the PDF readers' caps refuse. Session 03 made it; each file is built in memory.
 """
 
 import zlib

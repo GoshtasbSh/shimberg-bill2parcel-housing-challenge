@@ -1,9 +1,7 @@
-"""This module builds the DuckDB store: one view per fetched layer and the parcels view.
-
-The parcels view starts from the parcel polygons, so a parcel without NAL attributes or
-outside every municipality is kept and counted. Session 02 made it; b2p data
-build-store runs it, and b2p data fetch runs it after a fetch that succeeded.
-Session 03 added twelve layer views and moved the parcels view SQL to parcels.py.
+"""This module builds the DuckDB store: one view per fetched layer and the parcels view,
+which starts from the parcel polygons so no parcel is dropped by a join. Session 02 made
+it (b2p data build-store, and b2p data fetch after a fetch). Session 03 added twelve
+layer views and moved the parcels view SQL to parcels_view.py.
 """
 
 import os
