@@ -1,11 +1,7 @@
-"""This module opens one HTTP exchange for download.py under a hard deadline and cap.
-
-A watchdog shuts the socket when the deadline passes, even inside a header or chunk
-read; each TCP connect waits at most the time left; and every byte read from the
-server (status line, headers, chunk lines, trailers and body) counts against the cap.
-check_url vets a URL's scheme, user name, port and any IP literal host, and vet_peer
-refuses a socket that reached a non-public address before any byte is sent. Session
-03 made it from download.py.
+"""This module opens one HTTP exchange for download.py under a hard deadline and a cap
+on every byte read, with a watchdog that shuts the socket when the deadline passes.
+check_url and vet_peer refuse a URL or a connected socket that is not public https
+before any byte is sent. Session 03 made it from download.py.
 """
 
 import functools
@@ -37,11 +33,9 @@ _HTTPS_PORT = 443
 def check_url(url: str, allow_local_http: bool) -> None:
     """Allow https, and http to 127.0.0.1 or localhost only with allow_local_http.
 
-    A user name in the address is refused, and so is a port other than 443 unless
-    allow_local_http is set (the test servers use any port). A host written as an IP
-    that is not public is refused before any connect (loopback only with
-    allow_local_http). Other spellings are left to vet_peer, which checks the address
-    every socket really reached before any byte is sent.
+    A user name, a port other than 443 (unless allow_local_http) and an IP host that is
+    not public (loopback only with allow_local_http) are refused; other spellings are
+    left to vet_peer, which checks the address each socket really reached.
     """
     parts = urlsplit(url)
     scheme, host = parts.scheme.lower(), (parts.hostname or "").lower()
@@ -62,8 +56,7 @@ def check_url(url: str, allow_local_http: bool) -> None:
 
 
 def _public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    """Return True when ip is a global, not multicast, address outside the IPv6 forms
-    that hide IPv4."""
+    """Return True for a global, not multicast, address not in an IPv4-hiding form."""
     if ip.is_multicast:
         return False
     if isinstance(ip, ipaddress.IPv6Address):
@@ -76,14 +69,10 @@ def _public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
 
 
 def vet_peer(sock: Any, url: str, allow_local: bool) -> None:
-    """Close sock and raise ValueError unless it connected to a public address.
-
-    A loopback peer is allowed only with allow_local (the test servers). This runs
-    before any byte is sent, on the plain socket before TLS, so a name that resolves
-    inside (DNS rebinding, 127.0.0.1.nip.io) or any spelling of an inside IP gets no
-    request. It is the one address check: the opener has no proxy handler and every
-    connection is made through it. Name lookup itself is not under the deadline,
-    but each connect is (Guard.connect).
+    """Close sock and raise ValueError unless it connected to a public address
+    (loopback only with allow_local). It runs on the plain socket before TLS, so a
+    name that resolves inside (DNS rebinding) gets no request; the opener has no proxy
+    handler, so every connection passes here. Name lookup is not under the deadline.
     """
     peer = str(sock.getpeername()[0])
     try:
@@ -116,11 +105,8 @@ def wire_budget(max_bytes: int) -> int:
 
 
 class Guard:
-    """Shuts every socket of one fetch attempt at the deadline and counts bytes read.
-
-    It also refuses a socket whose peer is not a public address (loopback only with
-    allow_local), before any byte is sent on it.
-    """
+    """Shuts every socket of one fetch attempt at the deadline, counts bytes read and
+    vets each socket's peer (vet_peer) before any byte is sent."""
 
     def __init__(
         self, url: str, deadline: float | None, budget: int, allow_local: bool = False
@@ -194,11 +180,7 @@ class Guard:
 
 
 def _shut(sock: socket.socket) -> None:
-    """Shut a socket at the OS level, so a blocked read returns at once.
-
-    socket.socket.shutdown is called directly, so on a TLS socket the TLS layer is not
-    torn down from this thread; the blocked read simply sees the connection end.
-    """
+    """Shut a socket at the OS level (not the TLS layer), so a blocked read ends."""
     try:
         socket.socket.shutdown(sock, socket.SHUT_RDWR)
     except OSError:
@@ -251,10 +233,8 @@ def _maker(base: type[HTTPConnection], guard: Guard) -> Any:
         connect = conn.connect
 
         def connect_then_attach() -> None:
-            # HTTPSConnection.connect wraps the plain socket in TLS, which detaches it
-            # (its fileno becomes -1), so the watchdog must also hold the TLS socket.
-            # The TLS handshake itself runs under the socket timeout, which
-            # Guard.connect never sets past the deadline.
+            # TLS detaches the plain socket, so the watchdog also holds the TLS one;
+            # the handshake runs under a socket timeout never past the deadline.
             connect()
             if conn.sock is not None:
                 guard.attach(conn.sock)
@@ -276,10 +256,7 @@ class _HttpHandler(urllib.request.HTTPHandler):
 
 
 def tls_context() -> ssl.SSLContext:
-    """Return the TLS context for https: system trust store, hostname checked.
-
-    Tests replace this function to trust a throwaway certificate made in tmp_path.
-    """
+    """Return the system trust store TLS context (tests replace this function)."""
     return ssl.create_default_context()
 
 
