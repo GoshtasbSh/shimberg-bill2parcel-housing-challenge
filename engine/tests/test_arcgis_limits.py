@@ -46,7 +46,7 @@ class Hostile(Routes):
         else:
             start = int(query["resultOffset"])
             size = min(int(query["resultRecordCount"]), state.get("cap", 10**9))
-            size = min(size, state["count"] - start)
+            size = state.get("long") or min(size, state["count"] - start)
             extra = state.get("extra")
             page = [feature(start + j, state.get("pad", 0), extra) for j in range(size)]
             body = {"type": "FeatureCollection", "features": page}
@@ -180,6 +180,17 @@ def test_query_refuses_a_requested_property_that_is_not_a_plain_value(
     state["extra"] = {"ZONE": {"a": 1}}
     with pytest.raises(ValueError, match="plain value"):
         query(base, tmp_path)
+
+
+def test_query_refuses_a_page_longer_than_the_page_size_before_keeping_it(
+    base: str, state: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept: list[Any] = []
+    monkeypatch.setattr(arcgis, "_compact", lambda *args: kept.append(args) or [])
+    state["long"] = 9  # the page size is 4 (maxRecordCount)
+    with pytest.raises(ValueError, match="more than the 4 asked for"):
+        query(base, tmp_path)
+    assert kept == []
 
 
 def test_query_refuses_a_page_of_more_json_tokens_than_the_cap(

@@ -193,8 +193,9 @@ def query_features(
     repeats ids). A count of 0 returns []; the caller must refuse an empty layer.
     It also raises ValueError on a property not asked for or not a plain value, past
     max_seconds (counted from before the layer description), past max_total_bytes over
-    all pages, after ceil(count / page size) + 2 pages, or on a short page before the
-    end that does not report exceededTransferLimit, so a hostile server cannot trickle.
+    all pages, after ceil(count / page size) + 2 pages, on a page longer than asked for
+    or than the features left (before it is kept), or on a short page before the end
+    that does not report exceededTransferLimit, so a hostile server cannot trickle.
     """
     if not out_fields or not all(_FIELD.fullmatch(name) for name in out_fields):
         raise ValueError(f"refusing field names {out_fields!r}: plain only")
@@ -317,7 +318,13 @@ class _Limits:
         return body
 
     def check_short(self, got: int, read: int, exceeded: bool) -> None:
-        """Raise on a page short of the page size, before the end, without the flag."""
+        """Raise on a page longer than asked for or than the features that match (before
+        it is kept), or short of the page size, before the end, without the flag."""
+        if got > self.size or read > self.total:
+            raise ValueError(
+                f"{self.url}: a page held {got} features, more than the {self.size} "
+                f"asked for or the {self.total:,} that match{KEPT}"
+            )
         if got < self.size and read < self.total and not exceeded:
             raise ValueError(
                 f"{self.url}: a page held {got} features, fewer than {self.size}, "
