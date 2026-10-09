@@ -88,15 +88,15 @@ def swap_in(new: Path, final: Path, merge: bool = False) -> None:
     shutil.rmtree(old, ignore_errors=True)
 
 
-def _place_tree(path: Path) -> tuple[shapely.STRtree, np.ndarray]:
-    """Return a tree of the place shapes in place_geoid order and the geoids."""
+def _place_shapes(path: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Return the place shapes by place_geoid, invalid ones repaired, and geoids."""
     table = pq.read_table(path, columns=["place_geoid", "geometry"])
     table = table.filter(pc.is_valid(table["place_geoid"])).sort_by("place_geoid")
     shapes = shapely.from_wkb(table["geometry"].to_numpy(zero_copy_only=False))
     bad = ~shapely.is_missing(shapes) & ~shapely.is_valid(shapes)
     shapes[bad] = shapely.make_valid(shapes[bad])
     geoids = np.array(table["place_geoid"].to_pylist(), dtype=object)
-    return shapely.STRtree(shapes), geoids
+    return shapes, geoids
 
 
 def _first_rows(ids: pa.ChunkedArray) -> np.ndarray:
@@ -107,7 +107,7 @@ def _first_rows(ids: pa.ChunkedArray) -> np.ndarray:
     return np.sort(first["i_min"].to_numpy())
 
 
-def _lookup(table: pa.Table, tree: shapely.STRtree, geoids: np.ndarray) -> pa.Table:
+def _lookup(table: pa.Table, places: np.ndarray, geoids: np.ndarray) -> pa.Table:
     """Return co_no, parcel_id, place_geoid for one county, one row per parcel id.
 
     A point on a boundary counts as inside (covered_by); among overlapping places the
@@ -119,7 +119,9 @@ def _lookup(table: pa.Table, tree: shapely.STRtree, geoids: np.ndarray) -> pa.Ta
     has = np.isfinite(lon) & np.isfinite(lat)
     points = np.full(len(keep), None, dtype=object)
     points[has] = shapely.points(lon[has], lat[has])
-    point_no, place_no = tree.query(points, predicate="covered_by")
+    # Each place is queried once against a tree of the points (covers), which gives
+    # the pairs a point query with covered_by gives without walking a place per point.
+    place_no, point_no = shapely.STRtree(points).query(places, predicate="covers")
     best = np.full(len(keep), len(geoids))
     np.minimum.at(best, point_no, place_no)
     found = best < len(geoids)
@@ -143,13 +145,13 @@ def build_place_lookup(data: Path) -> int:
     places = _layer_files(data, LAYER_VIEWS["places"])
     if not polygons or not places:
         raise ValueError("the place lookup needs parcels-fgio and places-census data")
-    tree, geoids = _place_tree(places[0])
+    shapes, geoids = _place_shapes(places[0])
     new = scratch_folder(data, "parcel-place-")
     rows = 0
     try:
         for path in polygons:
             columns = ["co_no", "parcel_id", "lon", "lat"]
-            out = _lookup(pq.read_table(path, columns=columns), tree, geoids)
+            out = _lookup(pq.read_table(path, columns=columns), shapes, geoids)
             part = new / path.parent.name / "part.parquet"
             part.parent.mkdir()
             pq.write_table(out, part, compression="zstd")
