@@ -95,7 +95,7 @@ acsc-boundaries        connected  2010-04-19  5        statewide
 - [x] Screens: none touched (no app files changed by S03).
 - [x] No unlabeled fixture numbers; docs figures match manifests and real store (sampled by independent gate).
 - [x] No dataset committed (git ls-files data-extension check empty).
-- [ ] CI on pushed commit: see bottom line once pushed.
+- [x] CI on pushed commit b242e66: success https://github.com/GoshtasbSh/bill2parcel/actions/runs/37949151914 (CodeQL off while private, as S00-S02).
 - [x] SBOM: `make sbom` rc 0 (python CycloneDX 1.5, 35 components; app 1.6, 138).
 - [x] Graph updated.
 - [x] Report written.
