@@ -13,7 +13,6 @@ from typing import Any
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import shapely  # type: ignore[import-untyped]
-import shapely.geometry  # type: ignore[import-untyped]
 from b2p.arcgis import query_features
 from b2p.download import snapshot_of
 from b2p.manifests import Snapshot
@@ -28,8 +27,8 @@ KEPT = "; the old data is kept"
 
 def _polygon(feature: dict[str, Any], name: str) -> bytes:
     """Return the area's polygon as WKB, repaired when invalid; refuse anything else."""
-    geometry = feature.get("geometry")
-    shape = shapely.geometry.shape(geometry) if geometry else None
+    geometry = feature.get("geometry")  # WKB from query_features, or None
+    shape = shapely.from_wkb(geometry) if geometry else None
     if shape is not None and not shape.is_valid:
         shape = shapely.make_valid(shape, method="structure", keep_collapsed=False)
     kinds = ("Polygon", "MultiPolygon")

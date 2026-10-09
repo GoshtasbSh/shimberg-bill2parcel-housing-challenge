@@ -100,6 +100,20 @@ def test_query_pages_until_every_feature_is_read(
     assert {r["resultRecordCount"] for r in pages} == {"4"}
 
 
+def test_query_returns_each_geometry_as_wkb(base: str, tmp_path: Path) -> None:
+    got = query_features(base, "1=1", ["ZONE"], root=tmp_path, allow_local_http=True)
+    assert shapely.from_wkb(got[2]["geometry"]).equals(shapely.Point(-82.298, 29.6))
+
+
+def test_layer_info_reads_the_coded_value_domains(
+    base: str, state: dict[str, Any], tmp_path: Path
+) -> None:
+    coded = {"type": "codedValue", "codedValues": [{"code": 0, "name": "Alachua"}]}
+    state["info"]["fields"][1]["domain"] = coded
+    info = layer_info(base, root=tmp_path, allow_local_http=True)
+    assert info["domains"] == {"ZONE": coded}
+
+
 def test_query_orders_by_the_object_id_field_and_asks_for_geojson_in_4326(
     base: str, state: dict[str, Any], tmp_path: Path
 ) -> None:
@@ -270,11 +284,8 @@ def test_layer_info_gives_no_last_edit_date_when_the_layer_has_none(
 def test_features_to_table_writes_wkb_points_and_polygons() -> None:
     square = shapely.box(-82.4, 29.6, -82.3, 29.7)
     features = [
-        {"properties": {"ZONE": "AE"}, "geometry": shapely.geometry.mapping(square)},
-        {
-            "properties": {"ZONE": "X"},
-            "geometry": {"type": "Point", "coordinates": [1, 2]},
-        },
+        {"properties": {"ZONE": "AE"}, "geometry": shapely.to_wkb(square)},
+        {"properties": {"ZONE": "X"}, "geometry": shapely.to_wkb(shapely.Point(1, 2))},
         {"properties": {}, "geometry": None},
     ]
     table = features_to_table(features, ["ZONE"])

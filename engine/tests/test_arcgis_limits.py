@@ -8,8 +8,9 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from b2p import arcgis
 from b2p import download as dl
-from b2p.arcgis import query_features
+from b2p.arcgis import MAX_INFO_BYTES, layer_info, query_features
 from b2p.download import DownloadError, download
 from synth import Routes, local_server
 
@@ -23,8 +24,10 @@ INFO = {
 }
 
 
-def feature(i: int, pad: int = 0) -> dict[str, Any]:
-    props = {"OBJECTID": i + 1, "ZONE": "X" * pad}
+def feature(
+    i: int, pad: int = 0, extra: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    props = {"OBJECTID": i + 1, "ZONE": "X" * pad} | (extra or {})
     return {"type": "Feature", "properties": props, "geometry": None}
 
 
@@ -37,19 +40,23 @@ class Hostile(Routes):
         query = {k: v[0] for k, v in parse_qs(parts.query).items()}
         state["pages"] = state.get("pages", 0) + ("resultOffset" in query)
         if parts.path == LAYER:
-            body: Any = INFO
+            body: Any = INFO | state.get("info_extra", {})
         elif query.get("returnCountOnly") == "true":
             body = {"count": state["count"]}
         else:
             start = int(query["resultOffset"])
             size = min(int(query["resultRecordCount"]), state.get("cap", 10**9))
             size = min(size, state["count"] - start)
-            page = [feature(start + j, state.get("pad", 0)) for j in range(size)]
+            extra = state.get("extra")
+            page = [feature(start + j, state.get("pad", 0), extra) for j in range(size)]
             body = {"type": "FeatureCollection", "features": page}
             if state.get("flag") and start + size < state["count"]:
                 body["properties"] = {"exceededTransferLimit": True}
             time.sleep(state.get("sleep", 0))
         data = json.dumps(body).encode()
+        if state.get("drip") == ("count" if "returnCountOnly" in query else parts.path):
+            self.drip(data)
+            return
         if "resultOffset" in query and state.get("cut"):
             self.send_response(200)
             self.send_header("Content-Length", str(len(data) + 10_000))
@@ -60,6 +67,19 @@ class Hostile(Routes):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def drip(self, data: bytes) -> None:
+        """Send data one byte every 0.05 seconds, under a true Content-Length."""
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        try:
+            for byte in data:
+                self.wfile.write(bytes([byte]))
+                self.wfile.flush()
+                time.sleep(0.05)
+        except OSError:
+            return
 
 
 @pytest.fixture(autouse=True)
@@ -125,6 +145,49 @@ def test_query_refuses_to_go_on_once_its_time_limit_passes(
     with pytest.raises(ValueError, match="max_seconds"):
         query(base, tmp_path, max_seconds=0.5)
     assert state["pages"] < 3
+
+
+@pytest.mark.parametrize("slow", [LAYER, "count"])
+def test_query_counts_its_time_limit_from_before_the_description_and_count(
+    slow: str, base: str, state: dict[str, Any], tmp_path: Path
+) -> None:
+    state["drip"] = slow
+    began = time.monotonic()
+    with pytest.raises(ValueError, match="max_seconds"):
+        query(base, tmp_path, max_seconds=0.5)
+    assert time.monotonic() - began < 3
+
+
+def test_layer_info_refuses_a_description_over_its_byte_cap(
+    base: str, state: dict[str, Any], tmp_path: Path
+) -> None:
+    state["info_extra"] = {"pad": "x" * MAX_INFO_BYTES}
+    with pytest.raises(DownloadError, match="limit"):
+        layer_info(base, root=tmp_path, allow_local_http=True)
+
+
+def test_query_refuses_a_feature_carrying_a_property_it_did_not_ask_for(
+    base: str, state: dict[str, Any], tmp_path: Path
+) -> None:
+    state["extra"] = {"x": [{}] * 1_000}
+    with pytest.raises(ValueError, match="did not ask for"):
+        query(base, tmp_path)
+
+
+def test_query_refuses_a_requested_property_that_is_not_a_plain_value(
+    base: str, state: dict[str, Any], tmp_path: Path
+) -> None:
+    state["extra"] = {"ZONE": {"a": 1}}
+    with pytest.raises(ValueError, match="plain value"):
+        query(base, tmp_path)
+
+
+def test_query_refuses_a_page_of_more_json_tokens_than_the_cap(
+    base: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(arcgis, "MAX_JSON_TOKENS", 50)  # the description holds 34
+    with pytest.raises(ValueError, match="JSON tokens"):
+        query(base, tmp_path)
 
 
 def test_a_page_cut_short_leaves_no_part_file_in_the_tmp_folder(
