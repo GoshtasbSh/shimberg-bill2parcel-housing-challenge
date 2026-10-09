@@ -239,6 +239,24 @@ def test_fetch_refuses_a_flu_code_missing_from_the_lookup(
     assert not list(tmp_path.glob("co_no=*"))
 
 
+def test_fetch_writes_each_county_part_before_it_fetches_the_next_county(
+    server: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    built = zp._county_table
+    seen: list[bool] = []
+
+    def second_fails(layer: str, n: int, lookup: Any, local: bool) -> Any:
+        if n == 12:
+            seen.append((tmp_path / "co_no=11" / "part.parquet").is_file())
+            raise ValueError("synthetic second county failure")
+        return built(layer, n, lookup, local)
+
+    monkeypatch.setattr(zp, "_county_table", second_fails)
+    with pytest.raises(ValueError, match="second county"):
+        zp.fetch(tmp_path, [11, 12])
+    assert seen == [True]
+
+
 def test_fetch_raises_when_the_county_has_no_features(
     server: str, state: dict[str, Any], tmp_path: Path
 ) -> None:
