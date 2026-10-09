@@ -16,7 +16,7 @@ Branch `s03-layers`, worktree `~/code/bill2parcel-s03`. Started 2026-10-04, paus
   - `zoning-proxy`: DOR use code (all 100 codes, 2026 Users Guide) + GeoPlan FLU_L2 2020 (23 codes, FGDL metadata) via `lookup.yaml` with confidence and reason per row.
   - `bebr-projections`: BEBR Bulletin 203 (medium series) + Bulletin 202 households -> demand ceiling, labeled estimate.
   - `acsc-boundaries`: FDEP Areas of Critical State Concern (5 areas, statewide).
-- Engine: `arcgis.py` (paged ArcGIS queries with count, id, size, time and geometry checks), `parcels.py` + `parcels_view.py` + `parcels_view.sql` (parcel joins: ZIP rent with county fallback, flood zone by precedence, nearest stop within 1 mile, millage by TACD, zoning verified-else-proxy, ACSC, fees, ceiling, limits), `transport.py` + `addresses.py` (download deadline, byte budget, peer address check), `zip_guard.py`, `pdf_forms.py`, `pdf_decode.py`, `xlsx_rows.py` (hostile-file guards). `manifests.py`: consumer step `calibration`.
+- Engine: `arcgis.py` (paged ArcGIS queries with count, id, size, time and geometry checks), `parcels.py` + `parcels_view.py` + `parcels_view.sql` (parcel joins: ZIP rent with county fallback, flood zone by precedence, nearest stop within 1 mile, millage by TACD, zoning verified-else-proxy, ACSC, fees, ceiling, limits), `transport.py` (download deadline, byte budget, peer address check), `zip_guard.py`, `pdf_forms.py`, `xlsx_rows.py` (hostile-file guards; after the simplification pass `pdf_forms.py` also holds the decode guard and `xlsx_rows.py` the xlsx element caps). `manifests.py`: consumer step `calibration`.
 - CLI: `b2p data proxy-accuracy --county N` (overall and excluding verified other).
 - `layers/index.yaml`: 17 layers. `assumptions/fl-2026q3.yaml`: HUD FY2027 and FHFC 2026 cited with URLs, opened 2026-10-04, verified true (only those two). `docs/data.md`: one section per layer.
 - 133 commits vs main; 128 files changed, +20,887 / -177.
@@ -84,7 +84,7 @@ acsc-boundaries        connected  2010-04-19  5        statewide
 - Ceiling: 1,389.224 units/yr = (314,600 - 298,485) / 5 / 2.32 (estimate).
 - Limits: Alachua 120% 2BR rent 2,676; 80% 2BR 1,784.
 - ACSC in Alachua: 0. Impact fee total filled: 0 of 107,934.
-- Engine: 25 .py in engine/b2p (17 top level + 8 compiler from S07); 9 at session start, 17 at main.
+- Engine: 24 .py in engine/b2p (16 top level + 8 compiler from S07) after the simplification pass (25 before it); 9 at session start, 17 at main.
 - Graph: `graphify update .` -> 7,440 nodes, 16,817 edges; mirrored to docs/graph.
 - Agents: 4 workflows, about 549 agents, about 50M subagent tokens.
 
@@ -99,7 +99,7 @@ acsc-boundaries        connected  2010-04-19  5        statewide
 - [x] SBOM: `make sbom` rc 0 (python CycloneDX 1.5, 35 components; app 1.6, 138).
 - [x] Graph updated.
 - [x] Report written.
-- [ ] Simplicity budget: engine at 25 files (cap under 25); files over 300 lines: arcgis.py 539, zip_guard.py 393, transport.py 332, cli.py 675 (645 at main), millage-dor fetch 314 and pdf_text 310, income-limits-fhfc fetch 305. User decision.
+- [x] Simplicity budget after the simplification pass: engine 24 files (cap under 25). Still over 300 lines: arcgis.py 498, pdf_forms.py 343, transport.py 309, millage-dor fetch 308, cli.py 675 (645 at main, Session 07, left alone). See SIMPLIFICATION PASS.
 
 Session evaluation script (independent evaluator, real Alachua):
 1. [x] fetch-sample from scratch + status: 17 layers, statuses honest.
@@ -107,6 +107,17 @@ Session evaluation script (independent evaluator, real Alachua):
 3. [x] Proxy accuracy recorded (58.7% / 73.5%).
 4. [x] Every manifest names a license (verbatim terms or 'no license stated by publisher (checked ...)'); source URLs match fetch constants.
 5. [x] Assumption set cites HUD FY2027 and FHFC 2026 with 2026-10-04 dates.
+
+## SIMPLIFICATION PASS (2026-10-09)
+
+Commits `S03 simplify: ...` (d839480 to the report commit). Only Session 03 files; Session 07 compiler files untouched.
+
+- Engine .py files 25 -> 24: `pdf_decode.py` folded into `pdf_forms.py`. `check_cells` and its caps moved from `zip_guard.py` to `xlsx_rows.py` (the only xlsx module).
+- Lines (wc -l, before -> after): arcgis.py 539 -> 498, zip_guard.py 393 -> 142, transport.py 332 -> 309, pdf_forms.py 298 + pdf_decode.py 117 -> 343, xlsx_rows.py 94 -> 297; the seven Session 03 engine files 2,189 -> 2,003. millage-dor fetch.py 314 -> 308, pdf_text.py 310 -> 287, xlsx_cells.py 120 -> 104; income-limits-fhfc fetch.py 305 -> 295. engine/tests .py 21,870 -> 21,709.
+- How: shorter headers (two or three sentences), cap comments and docstrings (measured figures kept where they justify a cap), one message per refusal instead of copies, `TooManyForms` and `TooManyFonts` now subclass `Refused` so each PDF reader catches one class (new test: both readers name the file at the form cap), `pdf_columns.py` loaded once by millage-dor `fetch.py`, one shared test loader `engine/tests/synth_script.py` instead of fifteen copies, refusal tests moved next to their sibling refusal files. No protection removed; no test dropped (1,725 -> 1,728 tests: the new form-cap test runs for 2 readers, and the 3 transit license tests became 4 parametrized cases).
+- Not split: arcgis.py (498) and pdf_forms.py (343) stay single files, since a split would bring the engine back to 25 files. Test files still over 300 (all within 11 lines): test_layers_boundaries 311 (303 at main), synth.py 305 and test_download.py 305 (Session 02 files), test_layer_acsc 306, test_layer_flood 306, test_layer_zoning_proxy 304, test_parcels 303. cli.py 675 is mostly Session 07 (645 at main): left as is.
+- Same outputs: before and after, sha256 of all 18 Parquet files under ~/code/b2p-data (after `b2p data build-store` with B2P_FGIO_GDB), `b2p data status`, `b2p data proxy-accuracy --county 11` and the build-store report are byte-identical (the store was also rebuilt once before the pass to show the build is deterministic). Layers were not fetched again.
+- Checks after the pass (2026-10-09, make recipes on Node 22.22.3 from nvm; the nvm default stays 20): pytest 1728 passed; vitest 7 files, 128 tests passed; playwright 32 passed, 22 skipped; ruff check clean, ruff format 177 files formatted, mypy no issues in 25 source files, tsc clean.
 
 ## DECISIONS
 
