@@ -99,7 +99,7 @@ acsc-boundaries        connected  2010-04-19  5        statewide
 - [x] SBOM: `make sbom` rc 0 (python CycloneDX 1.5, 35 components; app 1.6, 138).
 - [x] Graph updated.
 - [x] Report written.
-- [x] Simplicity budget after the simplification pass: engine 24 files (cap under 25). Still over 300 lines: arcgis.py 498, pdf_forms.py 343, transport.py 309, millage-dor fetch 308, cli.py 675 (645 at main, Session 07, left alone). See SIMPLIFICATION PASS.
+- [ ] Simplicity budget: USER DECISION (question 2). File count met after the simplification pass: engine 24 files (cap under 25). The rule of files under about 300 lines is still broken: arcgis.py 498, pdf_forms.py 343 (new: 298 + pdf_decode.py 117 folded in), transport.py 309, millage-dor fetch 308, cli.py 675 (645 at main, Session 07, left alone). See SIMPLIFICATION PASS.
 
 Session evaluation script (independent evaluator, real Alachua):
 1. [x] fetch-sample from scratch + status: 17 layers, statuses honest.
@@ -127,7 +127,7 @@ Lead rulings: 17 layers, not 15; HUD FY2027 is 'current fiscal year' (effective 
 
 Questions for user:
 1. FHFC terms forbid republishing: email Florida Housing for written consent before any public display (Session 14).
-2. Simplicity overrun: engine 25 files (cap under 25) and several files over 300 lines, mostly hostile-server hardening. Accept, or run a simplification pass before Session 04?
+2. Simplicity: the simplification pass ran on 2026-10-09 and the engine now holds 24 .py files (cap under 25), so the file count is met. Files still over about 300 lines: arcgis.py 498, pdf_forms.py 343 (made by folding pdf_decode.py in to reach 24 files), transport.py 309, millage-dor fetch.py 308, and cli.py 675 (Session 07). Accept these lengths, or ask for splits (splitting arcgis.py or pdf_forms.py brings the engine back to 25 files)?
 3. Review stopped after 6 rounds without a clean round; remaining findings were defense against a compromised government source. Accept?
 4. Waldo zoning mapped from a plan file whose currency the city has not confirmed.
 5. Proxy accuracy 58.7% (73.5% excluding other) vs the prototype's 84% fixture: the prototype figure must not be shown.
