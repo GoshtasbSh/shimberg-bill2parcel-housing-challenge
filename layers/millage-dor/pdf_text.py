@@ -13,8 +13,14 @@ from pathlib import Path
 from typing import Any
 
 import pypdf
-from b2p.pdf_decode import Refused, TooSlow, guarded_decoding
-from b2p.pdf_forms import TooManyFonts, TooManyForms, page_cost
+from b2p.pdf_forms import (
+    Refused,
+    TooManyFonts,
+    TooManyForms,
+    TooSlow,
+    guarded_decoding,
+    page_cost,
+)
 
 # Chosen reading limits, far above the real file (2026-10-04): the 2025 Alachua TACD PDF
 # has 1 page, 31,844 bytes of page content and 1,485 characters.
@@ -27,7 +33,7 @@ MAX_TEXT = 1_000_000
 MAX_CONTENT = 5_000_000
 MAX_PAGE_FONTS = 200  # chosen, far above the 6 font names on one real page
 # Checked per operator, between pages, while page_cost walks /XObject entries and
-# before every stream decode (b2p.pdf_decode), but not inside one decode, pypdf's
+# before every stream decode (b2p.pdf_forms), but not inside one decode, pypdf's
 # parse of one content stream or its count of the page tree: a review (2026-10-05)
 # parsed a 4.9 MB stream of '<<' in 22 s, so the worst case is about 30 s plus that.
 MAX_SECONDS = 30.0
@@ -274,7 +280,7 @@ def _page(
 def pages_of(path: Path) -> list[tuple[str, list[Run], list[Item]]]:
     """Return every page of a PDF within the page, content, text and time caps."""
     deadline = time.monotonic() + MAX_SECONDS
-    try:  # every stream pypdf decodes is checked first (b2p.pdf_decode)
+    try:  # every stream pypdf decodes is checked first (b2p.pdf_forms)
         with guarded_decoding(deadline):
             return _pages(pypdf.PdfReader(path), path.name, deadline)
     except (TooManyForms, TooManyFonts, Refused) as exc:

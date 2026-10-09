@@ -1,49 +1,29 @@
-"""This module measures the decoded content and fonts pypdf will parse for one PDF page.
-
-page_cost adds the page content stream, every form XObject the page can reach through
-its resources (nested forms too, each form once) and every font those resources name.
-The millage-dor and income-limits-fhfc readers count it against their content and font
-caps, so a small file whose forms or fonts unpack to millions of bytes is refused
-before pypdf parses any of them. Session 03 made it after reviews found form streams,
-then font /ToUnicode streams, then the /Differences, /CharProcs and /W arrays pypdf
-walks for every font name, outside the content cap. A later review found many forms
-sharing one long /XObject dictionary walked it once per form, so each dictionary is
-now walked once per page, every visit is charged and the walk checks a deadline.
-Every stream is checked by b2p.pdf_decode.check_stream (filter count and deadline)
-before it is decoded.
+"""This module bounds the work pypdf does on a PDF, for the millage-dor and
+income-limits-fhfc readers. guarded_decoding checks every stream pypdf decodes (filter
+count, deadline, decoded bytes in all), and page_cost measures a page's content, forms
+and fonts before pypdf parses them. Session 03 made it, after reviews found PDF bombs.
 """
 
 import re
 import time
 from collections.abc import Iterable, Iterator, Sequence, Sized
+from contextlib import contextmanager
 from itertools import islice
 from typing import Any
 
-from b2p.pdf_decode import TooSlow, check_stream
+import pypdf
+import pypdf.filters
+from pypdf.errors import LimitReachedError
 
-
-class TooManyForms(ValueError):
-    """A page reaches more form XObjects than the reader allows."""
-
-
-class TooManyFonts(ValueError):
-    """A page names more fonts than the reader allows."""
-
-
-def _resolved(value: Any) -> Any:
-    return value.get_object() if hasattr(value, "get_object") else value
-
-
-def _data(stream: Any, deadline: float | None) -> bytes:
-    """Return a stream's decoded bytes once check_stream lets it be decoded."""
-    check_stream(stream, deadline)
-    return stream.get_data()  # type: ignore[no-any-return]
-
-
-def _key(ref: Any) -> Any:
-    return (ref.idnum, ref.generation) if hasattr(ref, "idnum") else id(ref)
-
-
+# Chosen, above every real file: measured 2026-10-05 over every stream of the 2026
+# FHFC PDF and the 58 2025 TACD PDFs (1,736 streams), at most 2 filters on one stream
+# (one DeSoto image, [/FlateDecode /DCTDecode]); none had an indirect /Filter.
+MAX_FILTERS = 4
+# Chosen, above every real file: measured 2026-10-09 by summing every decode the
+# readers made, 2,677,100 bytes for the 2026 FHFC PDF (largest one stream 224,660
+# bytes) and 37,388 for the 2025 Alachua TACD PDF. It is also pypdf's limit for one
+# Flate, LZW, run-length or page-content-array decode.
+MAX_DECODED = 20_000_000
 # pypdf 6.19.0 refuses a font whose character map or glyph widths pass 100,000 entries
 # (_cmap.MAPPING_DICTIONARY_SIZE_LIMIT, _font MAX_WIDTH_ENTRY_COUNT); a range is
 # charged up to one past that. One unit is about one content byte: pypdf read the
@@ -57,6 +37,109 @@ FONT_UNITS = 100
 CHECK_EVERY = 4096  # chosen: /XObject entries read between deadline checks
 _NUMBER = (int, float)
 _TOKEN = re.compile(rb"<([0-9A-Fa-f]{0,16})>|\[|\]")
+
+
+class Refused(ValueError):
+    """A stream the reader will not decode; the message follows the file name."""
+
+
+class TooManyFilters(Refused):
+    """A stream lists more filters than the reader allows."""
+
+
+class TooMuchDecoded(Refused):
+    """The file's streams decode to more bytes than the reader allows."""
+
+
+class TooSlow(ValueError):
+    """Reading ran past the reader's deadline."""
+
+
+class TooManyForms(ValueError):
+    """A page reaches more form XObjects than the reader allows."""
+
+
+class TooManyFonts(ValueError):
+    """A page names more fonts than the reader allows."""
+
+
+def check_stream(stream: Any, deadline: float | None) -> None:
+    """Refuse a stream with more than MAX_FILTERS filters, or any stream past deadline
+    (a time.monotonic() value, or None). A /Filter given by reference is followed."""
+    if _past(deadline):
+        raise TooSlow("took longer than the reading time cap")
+    found = _resolved(stream.get("/Filter") if hasattr(stream, "get") else None)
+    if isinstance(found, list) and len(found) > MAX_FILTERS:
+        raise TooManyFilters(f"has a stream with more than {MAX_FILTERS} filters")
+
+
+@contextmanager
+def guarded_decoding(deadline: float | None) -> Iterator[None]:
+    """Run check_stream before every stream decode pypdf makes while this is open.
+
+    pypdf 6.19.0 decodes every stream through pypdf.filters.decode_stream_data, looked
+    up at each decode, so that name is swapped here (not reentrant or thread-safe; the
+    fetchers read one PDF at a time). Decoded bytes are summed against MAX_DECODED and
+    pypdf's own output limits are lowered to it. pypdf swallows some errors itself, so
+    after the first refusal every later decode is refused and it is raised at the end.
+    """
+    original = pypdf.filters.decode_stream_data
+    refused: list[ValueError] = []
+    decoded = 0
+
+    def guarded(stream: Any) -> bytes:
+        nonlocal decoded
+        if refused:
+            raise refused[0]
+        try:
+            check_stream(stream, deadline)
+            try:
+                data: bytes = original(stream)
+            except LimitReachedError as exc:
+                past = f"has a stream past the {MAX_DECODED} byte decode limit"
+                raise TooMuchDecoded(past) from exc
+            decoded += len(data)
+            if decoded > MAX_DECODED:
+                raise TooMuchDecoded(f"decodes more than {MAX_DECODED} stream bytes")
+        except (Refused, TooSlow) as exc:
+            refused.append(exc)
+            raise
+        return data
+
+    pypdf.filters.decode_stream_data = guarded
+    try:
+        with pypdf.apply_configuration(
+            zlib_maximum_output_length=MAX_DECODED,
+            lzw_maximum_output_length=MAX_DECODED,
+            run_length_maximum_output_length=MAX_DECODED,
+            array_based_stream_maximum_output_length=MAX_DECODED,
+        ):
+            yield
+    except Exception as exc:
+        if refused and exc is not refused[0]:
+            raise refused[0] from exc
+        raise
+    finally:
+        pypdf.filters.decode_stream_data = original
+    if refused:
+        raise refused[0]
+
+
+def _past(deadline: float | None) -> bool:
+    return deadline is not None and time.monotonic() > deadline
+
+
+def _resolved(value: Any) -> Any:
+    return value.get_object() if hasattr(value, "get_object") else value
+
+
+def _data(stream: Any, deadline: float | None) -> bytes:
+    check_stream(stream, deadline)
+    return stream.get_data()  # type: ignore[no-any-return]
+
+
+def _key(ref: Any) -> Any:
+    return (ref.idnum, ref.generation) if hasattr(ref, "idnum") else id(ref)
 
 
 def _codes(section: bytes) -> Iterator[bytes]:
@@ -74,10 +157,8 @@ def _codes(section: bytes) -> Iterator[bytes]:
 
 
 def _ranges(cmap: bytes) -> int:
-    """Return the character codes a CMap's bfrange lines expand to, capped per font.
-
-    Each bfrange entry is <first> <last> and a target, a hex string or an array.
-    """
+    """Return the codes a CMap's bfrange lines (<first> <last> target) expand to,
+    capped at one past PYPDF_ENTRY_LIMIT."""
     total, at = 0, 0
     while (start := cmap.find(b"beginbfrange", at)) >= 0:
         end = cmap.find(b"endbfrange", start)
@@ -93,11 +174,8 @@ def _ranges(cmap: bytes) -> int:
 def _stream_units(
     ref: Any, sizes: dict[Any, int], cmap: bool, limits: tuple[int, float | None]
 ) -> int:
-    """Return a stream's decoded length (plus its bfrange codes for a CMap), once.
-
-    limits is the caller's (cap, deadline). A stream longer than the cap is over it
-    already, so it is not scanned.
-    """
+    """Return a stream's decoded length (plus its bfrange codes for a CMap), once per
+    stream. limits is (cap, deadline); a stream longer than the cap is not scanned."""
     key, (limit, deadline) = _key(ref), limits
     if key not in sizes:
         stream = _resolved(ref)
@@ -108,13 +186,9 @@ def _stream_units(
 
 
 def _expanded(w: Any) -> int:
-    """Return the glyph widths one /W array expands to, reading at most WALK elements.
-
-    The steps follow pypdf 6.19.0 Font._collect_cid_character_widths: a number then a
-    sequence, or three numbers, is one entry, and anything else is skipped. pypdf
-    stops once it passes PYPDF_ENTRY_LIMIT widths, after at most three elements a
-    width, so this walk stops there too and never copies the array.
-    """
+    """Return the glyph widths one /W array expands to, reading at most WALK elements,
+    by the steps of pypdf 6.19.0 Font._collect_cid_character_widths (a number then a
+    sequence, or three numbers, is one entry; anything else is skipped)."""
     total, held = 0, list[Any]()
     for item in islice(w, WALK):
         held.append(_resolved(item))
@@ -140,12 +214,8 @@ def _expanded(w: Any) -> int:
 
 
 def _widths(font: Any, sizes: dict[Any, int]) -> int:
-    """Return a Type0 font's descendant count, /W lengths and the widths they expand to.
-
-    pypdf visits every descendant and every /W element (it only warns on a stray
-    one), so each is one unit, and each width a /W expands to is one more. The count
-    is kept per /DescendantFonts array and per /W, so each is walked once.
-    """
+    """Return a Type0 font's descendant count, /W lengths and the widths they expand
+    to, each /DescendantFonts array and /W walked once."""
     descendants = _resolved(font.get("/DescendantFonts"))
     if not isinstance(descendants, list):
         return 0
@@ -164,12 +234,8 @@ def _widths(font: Any, sizes: dict[Any, int]) -> int:
 
 
 def _arrays(font: Any) -> int:
-    """Return the /Encoding /Differences length plus a Type3 font's /CharProcs count.
-
-    pypdf 6.19.0 _cmap._parse_encoding walks the whole /Differences array, and a
-    Type3 font without /ToUnicode has every /CharProcs name looked up, each time it
-    builds the font; both are taken by len, so nothing is walked here.
-    """
+    """Return the /Encoding /Differences length plus a Type3 font's /CharProcs count
+    (without /ToUnicode), both walked by pypdf 6.19.0 and taken here by len."""
     total = 0
     encoding = _resolved(font.get("/Encoding"))
     if hasattr(encoding, "get"):
@@ -186,14 +252,9 @@ def font_units(
 ) -> int:
     """Return the work pypdf does to build one font, in content-byte units.
 
-    That is FONT_UNITS, the /ToUnicode stream's decoded bytes and bfrange codes (or,
-    for a Type1 font without one, its embedded /FontFile or /FontFile3, which pypdf
-    6.19.0 _cmap.build_char_map then reads), the /Differences and /CharProcs entries
-    (_arrays) and a Type0 font's /W elements and the glyph widths they expand to.
-    pypdf builds a font again for every font name a page or form lists, even
-    when names share one stream, so the caller charges this once per name. limit is
-    the caller's cap: a stream longer than it is counted but not scanned. A stream
-    is decoded only once check_stream allows it under deadline.
+    That is FONT_UNITS, the /ToUnicode stream's bytes and bfrange codes (or a Type1
+    font's /FontFile or /FontFile3), _arrays and a Type0 font's _widths. pypdf builds
+    a font again for every font name, so the caller charges this once per name.
     """
     font = _resolved(font_ref)
     if not hasattr(font, "get"):
@@ -214,19 +275,10 @@ def font_units(
 def page_cost(
     page: Any, limit: int, max_forms: int, max_fonts: int, deadline: float | None = None
 ) -> int:
-    """Return the work pypdf does to read a page, in content-byte units.
-
-    That is the decoded bytes of the page content and of every form it reaches, plus
-    font_units of every font name in the page's or a form's resources, plus one unit
-    for each /XObject entry each time a resources dictionary lists it. The count stops
-    once it passes limit, so the caller sees a number over its cap without every
-    stream being decoded. A form reached twice (or in a cycle) is counted once, and an
-    /XObject dictionary shared by many resources is walked once; its later visits are
-    only charged. A page reaching more than max_forms forms raises TooManyForms,
-    naming more than max_fonts fonts TooManyFonts, and running past deadline (a
-    time.monotonic() value) TooSlow. Every stream, the page content too, is checked
-    by check_stream before it is decoded, so one listing more than MAX_FILTERS
-    filters raises TooManyFilters.
+    """Return the work pypdf does to read a page, in content-byte units, stopping once
+    past limit: the decoded page content and forms it reaches (each once), font_units
+    per font name, and one unit per /XObject entry listed (each dictionary walked once).
+    It raises TooManyForms, TooManyFonts, TooSlow, or TooManyFilters via check_stream.
     """
     contents = _resolved(page.get("/Contents"))
     parts = [] if contents is None else [contents]
@@ -271,19 +323,12 @@ def _walk(
     counts: tuple[int, int, int],
     deadline: float | None,
 ) -> int:
-    """Add the decoded bytes of each new form in one /XObject dictionary to total.
-
-    counts is (total, limit, max_forms). Each new form's /Resources goes on todo, so
-    every dictionary after the page's own is reached through a form decode. The
-    deadline is checked before each form is decoded and every CHECK_EVERY entries.
-    """
+    """Add the decoded bytes of each new form in one /XObject dictionary to total
+    (counts is total, limit, max_forms) and put its /Resources on todo; the deadline
+    is checked before each form decode and every CHECK_EVERY entries."""
     total, limit, max_forms = counts
     for n, ref in enumerate(xobjects.values(), start=1):
-        if (
-            n % CHECK_EVERY == 0
-            and deadline is not None
-            and time.monotonic() > deadline
-        ):
+        if n % CHECK_EVERY == 0 and _past(deadline):
             raise TooSlow("took longer than the reading time cap")
         key, form = _key(ref), _resolved(ref)
         if key in seen or not hasattr(form, "get") or form.get("/Subtype") != "/Form":

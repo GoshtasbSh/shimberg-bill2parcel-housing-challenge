@@ -17,8 +17,14 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pypdf
 from b2p.download import download, safe_child, snapshot_of, source_date
 from b2p.manifests import Snapshot
-from b2p.pdf_decode import Refused, TooSlow, guarded_decoding
-from b2p.pdf_forms import TooManyFonts, TooManyForms, page_cost
+from b2p.pdf_forms import (
+    Refused,
+    TooManyFonts,
+    TooManyForms,
+    TooSlow,
+    guarded_decoding,
+    page_cost,
+)
 from b2p.registry import data_dir
 from pypdf.errors import PyPdfError
 
@@ -107,7 +113,7 @@ def page_texts(path: Path) -> list[str]:
         if handle.read(5) != b"%PDF-":
             raise ValueError(f"{path.name} is not a PDF; the old data is kept")
     deadline = time.monotonic() + MAX_SECONDS
-    try:  # every stream pypdf decodes is checked first (b2p.pdf_decode)
+    try:  # every stream pypdf decodes is checked first (b2p.pdf_forms)
         with guarded_decoding(deadline):
             return _capped_texts(pypdf.PdfReader(path), path.name, deadline)
     except _Cap:
