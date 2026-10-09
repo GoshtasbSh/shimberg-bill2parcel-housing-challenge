@@ -1,6 +1,7 @@
-# These tests check that no spelling of an inside host gets a request: check_url judges
-# only scheme, user name and port, and the socket guard refuses every connection that
-# reached a loopback address before a byte is sent, however the host was written.
+# These tests check that no spelling of an inside host gets a request: check_url
+# refuses an inside IP literal before any connect, and the socket guard refuses every
+# connection that reached a loopback address before a byte is sent, however the host
+# was written.
 # Session 03 made them after a review found check_url's own host checks repeated it.
 import socket
 import threading
@@ -91,3 +92,12 @@ def test_check_url_refuses_plain_http_another_scheme_a_user_or_no_host(
 def test_check_url_refuses_plain_http_to_a_remote_host_even_in_tests() -> None:
     with pytest.raises(ValueError, match="only https"):
         check_url("http://10.0.0.1:8080/x", allow_local_http=True)
+
+
+@pytest.mark.parametrize(
+    "host",
+    ["10.0.0.5", "169.254.169.254", "[fd00::1]", "[::ffff:10.0.0.5]", "0.0.0.0"],  # noqa: S104
+)
+def test_check_url_refuses_an_inside_ip_literal_before_any_connect(host: str) -> None:
+    with pytest.raises(ValueError, match="not a public address"):
+        check_url(f"https://{host}/x", allow_local_http=False)
