@@ -5,8 +5,8 @@ or deflate, and a member that unpacks to more or fewer bytes than it declares, r
 it a piece at a time. refuse_dtd refuses an xlsx whose XML parts declare a DTD before
 openpyxl reads it. Session 02 made check_zip; Session 03 moved it here and added the
 size and member count checks, refuse_dtd and check_cells (which also caps the cells,
-shared strings and other elements openpyxl would parse); both cap one tag's bytes and
-read only UTF-8 parts.
+shared strings, other elements and attributes openpyxl would parse); both cap one tag's
+bytes and read only UTF-8 parts.
 """
 
 import copy
@@ -166,6 +166,14 @@ def _stop(*_args: object) -> None:
 # 199,000 <xf/> read in 1.5 s and 191 MB (2026-10-05).
 MAX_ITEM_ELEMENTS = 100
 MAX_OTHER_ELEMENTS = 200_000
+# Chosen caps on attributes, which expat puts in one dict per element and openpyxl keeps
+# for parts it reads whole (styles, workbook, content types). Counted 2026-10-09 over
+# the real HUD FY27_FMRs and FY27_safmrs, BEBR projections_2026 and households_2025, DOR
+# millage_taxes_levied and the seven 2025 DOR TACD workbooks: a cell or shared string
+# holds at most 9 (DOR county file), and all other elements of one workbook at most
+# 156,410 (FY27_safmrs). A review measured 1.02 GB for 4,190,000 in small styles tags.
+MAX_ITEM_ATTRIBUTES = 100
+MAX_OTHER_ATTRIBUTES = 400_000
 # Chosen cap on the bytes between two '<' (one tag or text): it bounds the attributes
 # expat puts in one dict (a review measured 1.2 GB for 4,250,000 on one row). Real HUD,
 # BEBR and DOR county parts hold at most 642 such bytes (measured 2026-10-09); Excel's
@@ -189,7 +197,7 @@ def _utf8_only(_version: str, encoding: str | None, _standalone: int) -> None:
 
 class _Cells:
     """Count, as expat reads, the cells of each row, all cells and shared strings, the
-    elements inside each one, and every other element.
+    elements and attributes inside each one, and every other element and attribute.
 
     A cell counts only inside a row element, so the calc chain's <c> entries count as
     other elements. Open rows are kept on a stack, so a cell after a nested row still
@@ -198,16 +206,17 @@ class _Cells:
 
     def __init__(self, max_row_cells: int, max_cells: int) -> None:
         self.max_row_cells, self.max_cells = max_row_cells, max_cells
-        self.total = self.other = 0
+        self.total = self.other = self.other_attrs = 0
         self.part()
 
     def part(self) -> None:
         """Start a new member: no open row, and not inside a cell or shared string."""
         self.rows: list[int] = []
         self.depth = self.inside = 0  # depth in the current cell or <si>; its elements
+        self.attrs = 0  # attributes in the current cell or <si>
         self.string = False
 
-    def start(self, name: str, _attrs: object) -> None:
+    def start(self, name: str, attrs: dict[str, str]) -> None:
         if self.depth:
             self.depth += 1
             self.inside += 1
@@ -215,21 +224,22 @@ class _Cells:
                 raise _Refused(
                     f"a cell or shared string of more than {MAX_ITEM_ELEMENTS} elements"
                 )
+            self._item_attrs(len(attrs))
             if self.string:  # openpyxl keeps every shared string's runs
-                self._other()
+                self._other(0)
             return
         local = name.rpartition(":")[2]
         if local == "c" and self.rows:
             self.rows[-1] += 1
             if self.rows[-1] > self.max_row_cells:
                 raise _Refused(f"a row of more than {self.max_row_cells:,} cells")
-            self._item(string=False)
+            self._item(string=False, attrs=len(attrs))
         elif local == "si":
-            self._item(string=True)
+            self._item(string=True, attrs=len(attrs))
         else:
             if local == "row":
                 self.rows.append(0)
-            self._other()
+            self._other(len(attrs))
 
     def end(self, name: str) -> None:
         if self.depth:
@@ -237,20 +247,34 @@ class _Cells:
         elif name.rpartition(":")[2] == "row" and self.rows:
             self.rows.pop()
 
-    def _item(self, string: bool) -> None:
-        self.depth, self.inside, self.string = 1, 0, string
+    def _item(self, string: bool, attrs: int) -> None:
+        self.depth, self.inside, self.string, self.attrs = 1, 0, string, 0
+        self._item_attrs(attrs)
         self.total += 1
         if self.total > self.max_cells:
             raise _Refused(
                 f"more than {self.max_cells:,} cells and shared strings in all"
             )
 
-    def _other(self) -> None:
+    def _item_attrs(self, attrs: int) -> None:
+        self.attrs += attrs
+        if self.attrs > MAX_ITEM_ATTRIBUTES:
+            raise _Refused(
+                f"a cell or shared string of more than {MAX_ITEM_ATTRIBUTES} attributes"
+            )
+
+    def _other(self, attrs: int) -> None:
         self.other += 1
+        self.other_attrs += attrs
         if self.other > MAX_OTHER_ELEMENTS:
             raise _Refused(
                 f"more than {MAX_OTHER_ELEMENTS:,} elements outside cells and shared "
                 "strings in all"
+            )
+        if self.other_attrs > MAX_OTHER_ATTRIBUTES:
+            raise _Refused(
+                f"more than {MAX_OTHER_ATTRIBUTES:,} attributes outside cells and "
+                "shared strings in all"
             )
 
 
@@ -278,7 +302,8 @@ def check_cells(path: Path, max_row_cells: int, max_cells: int) -> None:
     2026-10-05). Every start element of every member is counted. Raise ValueError when
     a row of any sheet holds more than max_row_cells cells, the cells of all rows plus
     the shared string items pass max_cells, one of them holds more than
-    MAX_ITEM_ELEMENTS elements, all other elements pass MAX_OTHER_ELEMENTS, or more than
+    MAX_ITEM_ELEMENTS elements or MAX_ITEM_ATTRIBUTES attributes, all other elements
+    pass MAX_OTHER_ELEMENTS or their attributes MAX_OTHER_ATTRIBUTES, or more than
     MAX_RUN_BYTES bytes lie between two '<' (refuse_dtd checks that too). check_zip
     must have passed the file first, as for refuse_dtd.
     """
