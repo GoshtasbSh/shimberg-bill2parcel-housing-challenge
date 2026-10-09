@@ -1,12 +1,8 @@
-"""This module reads features from one ArcGIS REST layer, page by page, into memory.
-
-It counts the matching features, pages them as GeoJSON ordered by object id, keeps only
-the requested plain properties and the geometry as WKB (refusing an unusable, empty or
-non-finite one), and refuses error bodies, short, long or repeated reads, oversized
-answers, geometries of too many rings or points, too many WKB bytes, and plain http. It
-tests and repairs validity in a child process with a time and a memory limit, so no
-step tests or repairs unbounded input. features_to_table makes an Arrow table.
-Session 03 made it.
+"""This module reads features from one ArcGIS REST layer, page by page, into memory,
+as plain properties and WKB geometry ordered by object id. It refuses error bodies,
+short, long or repeated pages and anything past its byte, token, shape and time caps,
+and repairs invalid shapes in a child process under a time and memory cap. Session 03
+made it for the flood, zoning and ACSC layers.
 """
 
 import datetime as dt
@@ -31,17 +27,13 @@ import shapely.geometry  # type: ignore[import-untyped]
 from b2p.download import DeadlinePassed, TooLarge, download, safe_child
 
 MAX_PAGE_BYTES = 100_000_000  # the data rule: no single download over 100 MB
-# Chosen caps, from sizes measured 2026-10-09. The largest query, the 3,391 Alachua NFHL
-# zones, re-serialised from the store as GeoJSON is 77,926,171 bytes; the largest layer
-# description (ZoningCountyWide, with its JURIS domain) is 184,479 bytes, a count 17.
+# Chosen caps, measured 2026-10-09: the 3,391 Alachua NFHL zones as GeoJSON are
+# 77,926,171 bytes; the largest layer description (ZoningCountyWide) 184,479 bytes.
 MAX_TOTAL_BYTES = 250_000_000  # all pages of one query together
 MAX_INFO_BYTES = 2_000_000  # one layer description or count answer
-# Parsed JSON costs up to about 24 times its bytes ('{},' becomes a 64 byte dict), so an
-# answer's {, [, " and , bytes are counted before json.loads. 500 of those zones hold at
-# most 5,177,302; 10,000,000 of empty dicts, lists, strings, keys, floats or points took
-# at most 564 MB to parse (both measured 2026-10-09). That bounds the parse only; the
-# shapes are bounded by the caps below. A page of 70 shapes of 10,000 triangles (9.8M
-# tokens) took the process to 751 MB parsed and 818 MB with its 53.9 MB of WKB built.
+# Parsed JSON costs up to about 24 times its bytes, so an answer's {, [, " and , bytes
+# are counted before json.loads. Measured 2026-10-09: 500 NFHL zones hold at most
+# 5,177,302; 10,000,000 empty values took at most 564 MB to parse.
 MAX_JSON_TOKENS = 10_000_000
 # Chosen caps, from the stored Alachua layers measured 2026-10-09: at most 760 rings and
 # 187,070 points in one shape (flood-nfhl), and 31,380,739 WKB bytes in one layer.
@@ -49,20 +41,18 @@ MAX_RINGS = 10_000  # rings or lines (lists of points) in one geometry
 MAX_POINTS = 2_000_000  # points in one geometry
 MAX_WKB_BYTES = 100_000_000  # the kept WKB of all pages of one query
 MAX_SECONDS = 600.0  # one query, all pages (a builder limit, not a measured time)
-# Chosen cap: repairing every invalid shape of the real Alachua flood-nfhl (7, one of
-# 187,068 vertices), zoning-verified (141) and zoning-proxy (11) layers took at most
-# 1.08 s a layer, while one 1,001-vertex star polygon ran past 9 min (2026-10-09).
+# Chosen repair caps, measured 2026-10-09: repairing every invalid shape of the real
+# Alachua layers took at most 1.08 s a layer and the child peaked at 227,082,240 bytes
+# (all 3,391 flood-nfhl shapes), while one 1,001-vertex star ran past 9 min and 2.5 GB.
+# Memory is polled every REPAIR_POLL seconds, so a child may pass it by that much.
 REPAIR_SECONDS = 30.0
-# Chosen cap: the repair child peaked at 227,082,240 resident bytes when it ran
-# make_valid on all 3,391 stored Alachua flood-nfhl shapes (structure method; the
-# validity test alone 131,219,456), while one 1,001-vertex star passed 2.5 GB in 20 s
-# (all measured 2026-10-09). Memory is checked every REPAIR_POLL seconds, so a child
-# can pass the cap by what it allocates in that time before it is killed.
 MAX_REPAIR_BYTES = 1_000_000_000
 REPAIR_POLL = 0.05
 _PLAIN = (str, int, float, bool)
 _FIELD = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 KEPT = "; the old data is kept"
+_UNBUILT = (ValueError, TypeError, KeyError, AttributeError, IndexError,
+            shapely.errors.ShapelyError)  # fmt: skip
 
 
 def _check_layer_url(layer_url: str, allow_local_http: bool) -> str:
@@ -83,23 +73,13 @@ def _get_json(
     max_bytes: int = MAX_INFO_BYTES,
     deadline: float | None = None,
 ) -> tuple[dict[str, Any], int]:
-    """Download url?params into root/tmp, read it as JSON, delete it; refuse errors.
-
-    Return the body and how many bytes it took. A failed download removes its file
-    and part file before the error goes on. An answer of more than MAX_JSON_TOKENS
-    tokens is refused before it is parsed.
-    """
+    """Return url?params as JSON and its byte count, downloaded into root/tmp and
+    deleted (part file too on failure); refuse errors and MAX_JSON_TOKENS tokens."""
     dest = safe_child(root, f"tmp/arcgis-{uuid.uuid4().hex}.json")
     try:
-        got = download(
-            f"{url}?{urlencode(params)}",
-            dest,
-            root=root,
-            max_bytes=max_bytes,
-            allow_local_http=allow_local_http,
-            accept="application/json",
-            deadline=deadline,
-        )
+        got = download(f"{url}?{urlencode(params)}", dest, root=root,
+                       max_bytes=max_bytes, allow_local_http=allow_local_http,
+                       accept="application/json", deadline=deadline)  # fmt: skip
     except BaseException:
         dest.unlink(missing_ok=True)
         dest.with_suffix(dest.suffix + ".part").unlink(missing_ok=True)
@@ -221,22 +201,14 @@ def query_features(
     repair_method: str = "linework",
 ) -> list[dict[str, Any]]:
     """Return every feature matching where as dicts of properties and WKB geometry
-    (None for none), ordered by object id.
+    (None for none), ordered by object id, in pages of page_size (default the layer
+    maxRecordCount). A count of 0 returns []; the caller must refuse an empty layer.
 
-    Pages hold page_size features (default: the layer maxRecordCount). It raises
-    ValueError on an error body, a non-JSON answer, over max_features, or unless the
-    pages hold exactly count distinct object ids (a server ignoring resultOffset
-    repeats ids). A count of 0 returns []; the caller must refuse an empty layer.
-    It also raises ValueError on a property not asked for or not a plain value, past
-    max_seconds (counted from before the layer description), past max_total_bytes over
-    all pages, after ceil(count / page size) + 2 pages, on a page longer than asked for
-    or than the features left (before it is kept), or on a short page before the end
-    that does not report exceededTransferLimit, so a hostile server cannot trickle.
-    It refuses a geometry of over MAX_RINGS rings or MAX_POINTS points before it is
-    built, and pages whose kept WKB passes MAX_WKB_BYTES. An invalid shape comes back
-    repaired by make_valid with repair_method (structure drops collapsed parts); a
-    validity test and repair not done within REPAIR_SECONDS, or the time left of
-    max_seconds, or using over MAX_REPAIR_BYTES of memory, raises ValueError.
+    ValueError is raised on an error or non-JSON answer, over max_features, unless the
+    pages hold exactly count distinct ids, on a property not asked for or not plain,
+    past max_seconds or max_total_bytes, after ceil(count / page size) + 2 pages, on a
+    page too long or short (without exceededTransferLimit), and past the shape caps.
+    Invalid shapes come back repaired by make_valid with repair_method (_repair).
     """
     if not out_fields or not all(_FIELD.fullmatch(name) for name in out_fields):
         raise ValueError(f"refusing field names {out_fields!r}: plain only")
@@ -292,8 +264,7 @@ def query_features(
 
 
 def _repair_all(wkbs: list[bytes | None], method: str) -> list[tuple[int, bytes]]:
-    """Return (index, make_valid repair) for each invalid WKB shape, building one shape
-    at a time (run in the child process)."""
+    """Return (index, make_valid repair) per invalid WKB shape (in the child)."""
     extra = {"keep_collapsed": False} if method == "structure" else {}
     fixed = []
     for i, wkb in enumerate(wkbs):
@@ -328,10 +299,9 @@ def _over_limit(child: psutil.Process, end: float, seconds: float) -> str | None
 def _repair(
     url: str, features: list[dict[str, Any]], method: str, seconds: float
 ) -> None:
-    """Test each geometry's validity and replace an invalid one with its make_valid
-    repair, both in a child process (nothing is tested in this process) that is killed
-    after seconds or once its resident memory passes MAX_REPAIR_BYTES, checked every
-    REPAIR_POLL seconds; refuse the layer then, or when GEOS fails."""
+    """Replace each invalid geometry with its make_valid repair, tested and repaired in
+    a child process killed after seconds or past MAX_REPAIR_BYTES; refuse the layer
+    then, or when GEOS fails."""
     wkbs = [f["geometry"] for f in features]
     n = sum(wkb is not None for wkb in wkbs)
     if not n:
@@ -365,8 +335,8 @@ def _repair(
 def _compact(
     url: str, page: list[dict[str, Any]], keep: set[str], oid: str
 ) -> list[dict[str, Any]]:
-    """Return a page's features with only their properties and WKB geometry, so the
-    parsed page can be freed; refuse a property not asked for or not a plain value."""
+    """Return a page's features as plain properties and WKB, so the page can be freed;
+    refuse a property not asked for or not a plain value."""
     out = []
     for feature in page:
         props = feature.get("properties") or {}
@@ -415,10 +385,9 @@ class _Limits:
             raise DeadlinePassed(f"{self.url} did not finish before its deadline")
         self.pages += 1
         left = self.max_bytes - self.used
+        over = f"{self.url}: pages pass the {self.max_bytes:,} byte budget{KEPT}"
         if left <= 0:
-            raise ValueError(
-                f"{self.url}: pages pass the {self.max_bytes:,} byte budget{KEPT}"
-            )
+            raise ValueError(over)
         try:
             body, size = _get_json(
                 url, params, root, local, min(MAX_PAGE_BYTES, left), self.deadline
@@ -426,9 +395,7 @@ class _Limits:
         except TooLarge as exc:
             if left >= MAX_PAGE_BYTES:
                 raise
-            raise ValueError(
-                f"{self.url}: pages pass the {self.max_bytes:,} byte budget{KEPT}"
-            ) from exc
+            raise ValueError(over) from exc
         self.used += size
         return body
 
@@ -442,8 +409,8 @@ class _Limits:
         return features
 
     def check_short(self, got: int, read: int, exceeded: bool) -> None:
-        """Raise on a page longer than asked for or than the features that match (before
-        it is kept), or short of the page size, before the end, without the flag."""
+        """Raise on a page longer than asked for or than the features left, or short
+        before the end without exceededTransferLimit."""
         if got > self.size or read > self.total:
             raise ValueError(
                 f"{self.url}: a page held {got} features, more than the {self.size} "
@@ -489,8 +456,7 @@ def features_to_table(features: list[dict[str, Any]], columns: list[str]) -> pa.
 
 def _wkb(geometry: Any, oid: Any) -> bytes | None:
     """Return a GeoJSON geometry as WKB, None for none; refuse one shapely cannot
-    build, an empty one or one with a NaN or infinite coordinate, naming its object id.
-    """
+    build, an empty one or one with a NaN or infinite coordinate."""
     if geometry is None:
         return None
     _check_size(geometry, oid)
@@ -501,14 +467,7 @@ def _wkb(geometry: Any, oid: Any) -> bytes | None:
         )
         if not bad:
             return bytes(shapely.to_wkb(shape))
-    except (
-        ValueError,
-        TypeError,
-        KeyError,
-        AttributeError,
-        IndexError,
-        shapely.errors.ShapelyError,
-    ) as exc:
+    except _UNBUILT as exc:
         raise ValueError(f"objectid {oid}: unusable geometry ({exc}){KEPT}") from exc
     raise ValueError(f"objectid {oid}: empty or non-finite geometry{KEPT}")
 
