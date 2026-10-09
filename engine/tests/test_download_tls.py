@@ -2,7 +2,9 @@
 # layer takes over the plain socket the watchdog first saw. Session 03 made them after
 # a review found the watchdog shut nothing on https, so a server dripping its headers
 # held a fetch open for 50 s. Each test makes a throwaway self-signed certificate in
-# tmp_path with the openssl command and trusts only it; no network is used.
+# tmp_path with the openssl command and trusts only it; no network is used. The
+# certificate reads a minimal config written next to it, so an older openssl (such as
+# 1.1.1, which adds basicConstraints twice from its default config) makes the same one.
 import shutil
 import socket
 import ssl
@@ -26,9 +28,11 @@ def make_cert(folder: Path) -> tuple[Path, Path]:
     if openssl is None:
         pytest.skip("the openssl command is needed to make a test certificate")
     cert, key = folder / "cert.pem", folder / "key.pem"
+    config = folder / "openssl.cnf"
+    config.write_text("[req]\ndistinguished_name = dn\n[dn]\n")
     subprocess.run(  # noqa: S603 (fixed arguments, local tool)
         [
-            openssl, "req", "-x509", "-newkey", "ec",
+            openssl, "req", "-config", str(config), "-x509", "-newkey", "ec",
             "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "1",
             "-subj", "/CN=127.0.0.1",
             "-addext", "subjectAltName=IP:127.0.0.1",
