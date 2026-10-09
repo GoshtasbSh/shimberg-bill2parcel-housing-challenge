@@ -1,16 +1,18 @@
 # These tests check that b2p.arcgis refuses a layer answer it cannot page safely: a bad
 # count, object id field, page size or paging flag, reads an edit date out of range as
 # unknown, and leaves no page file on failure. It also checks that an invalid polygon is
-# stored repaired, that one whose check or repair passes its time limit is refused, and
-# that a geometry of too many rings or points, or pages of too many WKB bytes, are
-# refused before they are built.
+# stored repaired, that one whose check or repair passes its time or memory limit is
+# refused, and that a geometry of too many rings or points, or pages of too many WKB
+# bytes, are refused before they are built.
 # Session 03 made them; a synthetic ArcGIS-like layer is served from 127.0.0.1.
 import math
+import multiprocessing
 import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import psutil
 import pytest
 import shapely
 from b2p import arcgis
@@ -125,6 +127,31 @@ def test_query_refuses_a_1001_vertex_star_polygon_whose_repair_passes_its_limit(
     with pytest.raises(ValueError, match="geometries took over 2 s"):
         _query(base, tmp_path)
     assert time.monotonic() - started < 20
+
+
+def test_query_refuses_a_star_polygon_whose_repair_passes_its_memory_cap(
+    base: str, state: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(arcgis, "MAX_REPAIR_BYTES", 400_000_000)
+    state["features"][4]["geometry"] = star(1001)
+    started = time.monotonic()
+    with pytest.raises(ValueError, match="over the 400,000,000 byte memory cap"):
+        _query(base, tmp_path)
+    assert time.monotonic() - started < arcgis.REPAIR_SECONDS
+    children = [" ".join(p.cmdline()) for p in psutil.Process().children()]
+    assert [c for c in children if "resource_tracker" not in c] == []
+
+
+def test_the_repair_child_sends_back_a_geos_failure_as_its_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def failing(wkbs: list[bytes | None], method: str) -> None:
+        raise shapely.errors.GEOSException("synthetic GEOS failure")
+
+    monkeypatch.setattr(arcgis, "_repair_all", failing)
+    recv, send = multiprocessing.Pipe(duplex=False)
+    arcgis._repair_child(send, [None], "linework")
+    assert recv.recv() == ("error", "synthetic GEOS failure")
 
 
 def triangles(n: int) -> dict[str, Any]:

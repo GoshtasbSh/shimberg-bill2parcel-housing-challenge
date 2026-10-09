@@ -4,8 +4,8 @@ It counts the matching features, pages them as GeoJSON ordered by object id, kee
 the requested plain properties and the geometry as WKB (refusing an unusable, empty or
 non-finite one), and refuses error bodies, short, long or repeated reads, oversized
 answers, geometries of too many rings or points, too many WKB bytes, and plain http. It
-tests and repairs validity in a child process with a time limit, so no step tests or
-repairs unbounded input. features_to_table makes an Arrow table.
+tests and repairs validity in a child process with a time and a memory limit, so no
+step tests or repairs unbounded input. features_to_table makes an Arrow table.
 Session 03 made it.
 """
 
@@ -16,11 +16,13 @@ import multiprocessing
 import re
 import time
 import uuid
+from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
 import numpy
+import psutil  # type: ignore[import-untyped]
 import pyarrow as pa  # type: ignore[import-untyped]
 import shapely  # type: ignore[import-untyped]
 import shapely.errors  # type: ignore[import-untyped]
@@ -51,6 +53,13 @@ MAX_SECONDS = 600.0  # one query, all pages (a builder limit, not a measured tim
 # 187,068 vertices), zoning-verified (141) and zoning-proxy (11) layers took at most
 # 1.08 s a layer, while one 1,001-vertex star polygon ran past 9 min (2026-10-09).
 REPAIR_SECONDS = 30.0
+# Chosen cap: the repair child peaked at 227,082,240 resident bytes when it ran
+# make_valid on all 3,391 stored Alachua flood-nfhl shapes (structure method; the
+# validity test alone 131,219,456), while one 1,001-vertex star passed 2.5 GB in 20 s
+# (all measured 2026-10-09). Memory is checked every REPAIR_POLL seconds, so a child
+# can pass the cap by what it allocates in that time before it is killed.
+MAX_REPAIR_BYTES = 1_000_000_000
+REPAIR_POLL = 0.05
 _PLAIN = (str, int, float, bool)
 _FIELD = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 KEPT = "; the old data is kept"
@@ -227,7 +236,7 @@ def query_features(
     built, and pages whose kept WKB passes MAX_WKB_BYTES. An invalid shape comes back
     repaired by make_valid with repair_method (structure drops collapsed parts); a
     validity test and repair not done within REPAIR_SECONDS, or the time left of
-    max_seconds, raises ValueError.
+    max_seconds, or using over MAX_REPAIR_BYTES of memory, raises ValueError.
     """
     if not out_fields or not all(_FIELD.fullmatch(name) for name in out_fields):
         raise ValueError(f"refusing field names {out_fields!r}: plain only")
@@ -295,29 +304,61 @@ def _repair_all(wkbs: list[bytes | None], method: str) -> list[tuple[int, bytes]
     return fixed
 
 
+def _repair_child(send: Connection, wkbs: list[bytes | None], method: str) -> None:
+    """Send back ("ok", repairs) or ("error", the GEOS message) (the child process)."""
+    try:
+        send.send(("ok", _repair_all(wkbs, method)))
+    except shapely.errors.ShapelyError as exc:
+        send.send(("error", str(exc)))
+
+
+def _over_limit(child: psutil.Process, end: float, seconds: float) -> str | None:
+    """Say how the repair child passed its memory cap or its time, else None."""
+    try:
+        used = int(child.memory_info().rss)
+    except psutil.Error:  # it has just ended; its answer is in the pipe
+        used = 0
+    if used > MAX_REPAIR_BYTES:
+        return f"used {used:,} bytes, over the {MAX_REPAIR_BYTES:,} byte memory cap"
+    if time.monotonic() >= end:
+        return f"took over {max(seconds, 0):.0f} s"
+    return None
+
+
 def _repair(
     url: str, features: list[dict[str, Any]], method: str, seconds: float
 ) -> None:
     """Test each geometry's validity and replace an invalid one with its make_valid
-    repair, both in a child process killed after seconds (nothing is tested in this
-    process); refuse the layer when it is not done in time or GEOS fails."""
+    repair, both in a child process (nothing is tested in this process) that is killed
+    after seconds or once its resident memory passes MAX_REPAIR_BYTES, checked every
+    REPAIR_POLL seconds; refuse the layer then, or when GEOS fails."""
     wkbs = [f["geometry"] for f in features]
     n = sum(wkb is not None for wkb in wkbs)
     if not n:
         return
-    with multiprocessing.get_context("spawn").Pool(1) as pool:  # exit kills it
-        try:
-            fixed = pool.apply_async(_repair_all, (wkbs, method)).get(max(seconds, 0))
-        except multiprocessing.TimeoutError as exc:
-            raise ValueError(
-                f"{url}: checking and repairing {n:,} geometries took over "
-                f"{max(seconds, 0):.0f} s{KEPT}"
-            ) from exc
-        except shapely.errors.ShapelyError as exc:
-            raise ValueError(
-                f"{url}: repairing a geometry failed ({exc}){KEPT}"
-            ) from exc
-    for i, wkb in fixed:
+    ctx = multiprocessing.get_context("spawn")
+    recv, send = ctx.Pipe(duplex=False)
+    child = ctx.Process(target=_repair_child, args=(send, wkbs, method), daemon=True)
+    end = time.monotonic() + seconds
+    child.start()
+    send.close()  # so a child that dies leaves recv at end of file
+    try:
+        watched = psutil.Process(child.pid)
+        while not recv.poll(max(min(REPAIR_POLL, end - time.monotonic()), 0)):
+            if over := _over_limit(watched, end, seconds):
+                raise ValueError(
+                    f"{url}: checking and repairing {n:,} geometries {over}{KEPT}"
+                )
+        kind, value = recv.recv()
+    except (EOFError, psutil.Error) as exc:
+        raise ValueError(f"{url}: the repair process stopped{KEPT}") from exc
+    finally:
+        child.kill()
+        child.join()
+        recv.close()
+    if kind == "error":
+        raise ValueError(f"{url}: repairing a geometry failed ({value}){KEPT}")
+    for i, wkb in value:
         features[i]["geometry"] = wkb
 
 

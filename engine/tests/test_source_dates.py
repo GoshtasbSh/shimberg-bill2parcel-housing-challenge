@@ -155,6 +155,8 @@ def test_income_limits_refuse_a_pdf_without_a_date(
 def test_income_limits_snapshot_date_is_the_served_last_modified_date(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # A regression guard: it passed before the fix too; the effective date it must
+    # not fall back to is 2026-05-01.
     routes, env = {FHFC.PDF_PATH: fhfc_pdf()}, "B2P_INCOME_LIMITS_FHFC_BASE_URL"
     with serve(monkeypatch, env, routes, "/none"):
         snapshot = run("income-limits-fhfc", tmp_path)
