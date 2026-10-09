@@ -9,7 +9,7 @@ import openpyxl  # type: ignore[import-untyped]
 import pytest
 from b2p import xlsx_rows, zip_guard
 from b2p.xlsx_rows import read_rows
-from synth_xlsx import encoded, in_sheet_data, with_member
+from synth_xlsx import encoded, in_sheet_data, with_member, with_part
 
 
 def _book(text: str = "row 0") -> bytes:
@@ -85,6 +85,34 @@ def test_read_rows_reads_a_cell_of_the_longest_text_excel_allows(
     text = "&" * 32_767  # written as &amp;, 5 bytes per character
     path = _write(tmp_path, _book(text))
     assert read_rows(path, "Data", 5, 2)[1] == (text, 0)
+
+
+def test_read_rows_refuses_a_styles_part_whose_many_small_tags_pass_the_attribute_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[Path] = []
+    monkeypatch.setattr(
+        xlsx_rows.openpyxl, "load_workbook", lambda p, **_: opened.append(p)
+    )
+    attrs = b"".join(b' a%d=""' % i for i in range(2_500))  # about 20 KB a tag
+    tags = b"<z" + attrs + b"/>"
+    styles = with_part(
+        _book(), "xl/styles.xml", b"</styleSheet>", tags * 200 + b"</styleSheet>"
+    )
+    with pytest.raises(ValueError, match="attributes"):
+        read_rows(_write(tmp_path, styles), "Data", 100, 5)
+    assert opened == []
+
+
+def test_read_rows_refuses_a_cell_whose_elements_carry_more_than_the_item_cap(
+    tmp_path: Path,
+) -> None:
+    attrs = b"".join(b' a%d=""' % i for i in range(101))
+    cell = (
+        b'<row r="9"><c r="A9" t="inlineStr"><is><t' + attrs + b">x</t></is></c></row>"
+    )
+    with pytest.raises(ValueError, match="attributes"):
+        read_rows(_write(tmp_path, in_sheet_data(_book(), cell)), "Data", 100, 5)
 
 
 def test_the_run_cap_is_two_hundred_fifty_six_kib() -> None:

@@ -31,8 +31,9 @@ def read_rows(
     The caller runs check_zip first. Refuse a workbook with a part that declares a DTD,
     a row of any sheet with more than max_cols cells, more than max_cells (default
     max_rows * max_cols) cells and shared strings in all, a cell or shared string of
-    more than MAX_ITEM_ELEMENTS elements, more than MAX_OTHER_ELEMENTS other elements
-    (both in b2p.zip_guard), and a sheet that states more
+    more than MAX_ITEM_ELEMENTS elements or MAX_ITEM_ATTRIBUTES attributes, more than
+    MAX_OTHER_ELEMENTS other elements or MAX_OTHER_ATTRIBUTES attributes on them (all
+    in b2p.zip_guard), and a sheet that states more
     than max_cols columns, holds a non-blank row below max_rows, has more than twice
     max_rows rows (blank or not), is missing or cannot be read; blank rows between
     the two limits are ignored. The real HUD and BEBR sheets hold no blank row
