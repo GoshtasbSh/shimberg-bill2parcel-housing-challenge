@@ -2,9 +2,9 @@
 
 A watchdog shuts the socket when the deadline passes, even inside a header or chunk
 read, and every byte read from the server (status line, headers, chunk lines,
-trailers and body) counts against the cap. check_url vets a URL's scheme, user name
-and port, and vet_peer refuses a socket that reached a non-public address before any
-byte is sent. Session 03 made it from download.py.
+trailers and body) counts against the cap. check_url vets a URL's scheme, user name,
+port and any IP literal host, and vet_peer refuses a socket that reached a non-public
+address before any byte is sent. Session 03 made it from download.py.
 """
 
 import functools
@@ -37,9 +37,10 @@ def check_url(url: str, allow_local_http: bool) -> None:
     """Allow https, and http to 127.0.0.1 or localhost only with allow_local_http.
 
     A user name in the address is refused, and so is a port other than 443 unless
-    allow_local_http is set (the test servers use any port). Where the address leads
-    is not judged here: vet_peer checks the address every socket really reached,
-    before any byte is sent, so no spelling of a host can reach an inside address.
+    allow_local_http is set (the test servers use any port). A host written as an IP
+    that is not public is refused before any connect (loopback only with
+    allow_local_http). Other spellings are left to vet_peer, which checks the address
+    every socket really reached before any byte is sent.
     """
     parts = urlsplit(url)
     scheme, host = parts.scheme.lower(), (parts.hostname or "").lower()
@@ -51,6 +52,12 @@ def check_url(url: str, allow_local_http: bool) -> None:
         )
     if parts.port not in (None, _HTTPS_PORT) and not allow_local_http:
         raise ValueError(f"refusing {url!r}: only port 443 is allowed")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return
+    if not (_public(ip) or (allow_local_http and ip.is_loopback)):
+        raise ValueError(f"refusing {url!r}: {host} is not a public address")
 
 
 def _public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
