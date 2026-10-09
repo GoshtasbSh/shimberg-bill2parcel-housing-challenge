@@ -3,7 +3,6 @@
 # and that the income-limits-fhfc and millage-dor readers refuse a PDF whose many
 # forms share one long /XObject dictionary. Session 03 made them after a review found
 # such a 1.26 MB file read for 28.7 s and passed. The tests count work, not time.
-import importlib.util
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
@@ -12,21 +11,11 @@ from typing import Any
 import pytest
 from b2p.pdf_forms import TooSlow, page_cost
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
-from synth import REAL_LAYERS
 from synth_pdf import shared_xobjects_pdf
+from synth_script import load_script
 
-
-def _load(layer: str, script: str) -> ModuleType:
-    path = REAL_LAYERS / layer / script
-    spec = importlib.util.spec_from_file_location(f"syn_walk_{path.stem}", path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-FHFC = _load("income-limits-fhfc", "fetch.py")
-TACD = _load("millage-dor", "pdf_text.py")
+FHFC = load_script("income-limits-fhfc", "fetch.py")
+TACD = load_script("millage-dor", "pdf_text.py")
 READERS = [(FHFC, FHFC.page_texts), (TACD, TACD.pages_of)]
 
 

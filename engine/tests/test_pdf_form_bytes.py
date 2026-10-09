@@ -2,26 +2,14 @@
 # decoded bytes of every form XObject a page reaches, nested ones too, against their
 # content cap before pypdf parses any operator. Session 03 made them after a review
 # found a 27 KB PDF whose one form held 3,000,000 operators and ran past the time cap.
-import importlib.util
 from pathlib import Path
-from types import ModuleType
 
 import pytest
-from synth import REAL_LAYERS
 from synth_pdf import dense_form_pdf
+from synth_script import load_script
 
-
-def _load(layer: str, script: str) -> ModuleType:
-    path = REAL_LAYERS / layer / script
-    spec = importlib.util.spec_from_file_location(f"syn_bytes_{path.stem}", path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-FHFC = _load("income-limits-fhfc", "fetch.py")
-TACD = _load("millage-dor", "pdf_text.py")
+FHFC = load_script("income-limits-fhfc", "fetch.py")
+TACD = load_script("millage-dor", "pdf_text.py")
 OPS = 2_000  # 12,000 decoded form bytes; the page content itself is 7 bytes
 
 

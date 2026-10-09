@@ -3,7 +3,6 @@
 # Type0 /W array) once per font name, before pypdf builds any font, and that the
 # income-limits-fhfc reader checks its deadline between pages. Session 03 made them
 # after a review ran 200 names sharing one long /Differences array for 36 seconds.
-import importlib.util
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -13,21 +12,11 @@ import pypdf
 import pytest
 from b2p.pdf_forms import FONT_UNITS, PYPDF_ENTRY_LIMIT, font_units
 from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NumberObject
-from synth import REAL_LAYERS
 from synth_pdf import one_font_pdf
+from synth_script import load_script
 
-
-def _load(layer: str, script: str) -> ModuleType:
-    path = REAL_LAYERS / layer / script
-    spec = importlib.util.spec_from_file_location(f"syn_arrays_{path.stem}", path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-FHFC = _load("income-limits-fhfc", "fetch.py")
-TACD = _load("millage-dor", "pdf_text.py")
+FHFC = load_script("income-limits-fhfc", "fetch.py")
+TACD = load_script("millage-dor", "pdf_text.py")
 READERS = [(FHFC, FHFC.page_texts), (TACD, TACD.pages_of)]
 HELVETICA = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
 

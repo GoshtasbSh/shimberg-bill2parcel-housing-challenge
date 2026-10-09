@@ -2,7 +2,6 @@
 # is refused before pypdf decodes it, and that every decode checks the deadline, in
 # b2p.pdf_forms and both PDF readers. Session 03 made them after reviews found bombs.
 import contextlib
-import importlib.util
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
@@ -23,24 +22,15 @@ from b2p.pdf_forms import (
     page_cost,
 )
 from pypdf.generic import ArrayObject, DictionaryObject, NameObject, StreamObject
-from synth import REAL_LAYERS
 from synth_pdf import chained_pdf, dense_form_pdf, object_stream_pdf
+from synth_script import load_script
 
 STAGES = 1_000
 WHERE = ["contents", "form", "font", "xref"]
 
 
-def _load(layer: str, script: str) -> ModuleType:
-    path = REAL_LAYERS / layer / script
-    spec = importlib.util.spec_from_file_location(f"syn_chain_{path.stem}", path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-FHFC = _load("income-limits-fhfc", "fetch.py")
-TACD = _load("millage-dor", "pdf_text.py")
+FHFC = load_script("income-limits-fhfc", "fetch.py")
+TACD = load_script("millage-dor", "pdf_text.py")
 READERS = [(FHFC, FHFC.page_texts), (TACD, TACD.pages_of)]
 
 

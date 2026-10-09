@@ -3,7 +3,6 @@
 # no entity is refused too. Session 03 made them after a review: openpyxl parses every
 # cell of a row before the column cap cuts it, so a 5 KB zip of one row of a million
 # empty cells cost 377 MB.
-import importlib.util
 import io
 from pathlib import Path
 from typing import Any
@@ -12,6 +11,7 @@ import openpyxl  # type: ignore[import-untyped]
 import pytest
 from b2p import xlsx_rows
 from b2p.xlsx_rows import check_cells, read_rows
+from synth_script import load_script
 from synth_xlsx import (
     with_doctype,
     with_member,
@@ -19,8 +19,6 @@ from synth_xlsx import (
     with_strings,
     with_wide_row,
 )
-
-LAYERS = Path(__file__).resolve().parents[2] / "layers"
 
 
 def _book() -> bytes:
@@ -41,12 +39,7 @@ def _write(tmp_path: Path, body: bytes) -> Path:
 
 
 def _millage_cells() -> Any:
-    spec = importlib.util.spec_from_file_location(
-        "b2p_test_xlsx_cells_caps", LAYERS / "millage-dor" / "xlsx_cells.py"
-    )
-    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
-    spec.loader.exec_module(module)  # type: ignore[union-attr]
-    return module
+    return load_script("millage-dor", "xlsx_cells.py")
 
 
 def test_read_rows_refuses_a_row_of_a_million_cells_before_openpyxl_opens_it(

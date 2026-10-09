@@ -1,7 +1,6 @@
 # These tests check the income-limits-fhfc layer: the Florida Housing limits PDF parser
 # and its fetch. Session 03 made them; a synthetic PDF is served from 127.0.0.1.
 import datetime as dt
-import importlib.util
 from pathlib import Path
 from types import ModuleType
 
@@ -20,17 +19,14 @@ from synth_fhfc import (
     pdf_bytes,
     shared_stream_pdf,
 )
+from synth_script import load_script
 
 LAYER = "income-limits-fhfc"
 FOLDER = REAL_LAYERS / LAYER
 
 
 def _module() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("fhfc_fetch", FOLDER / "fetch.py")
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_script(FOLDER.name)
 
 
 FHFC = _module()
