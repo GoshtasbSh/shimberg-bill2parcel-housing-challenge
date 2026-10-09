@@ -221,9 +221,9 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     info = layer_info(layer, root=data_dir(), allow_local_http=local)
     if info["lastEditDate"] is None:
         raise ValueError(f"{layer} states no last edit date to date the snapshot{KEPT}")
-    tables = {n: _county_table(layer, n, lookup, local) for n in numbers}
-    for n, table in tables.items():
+    for n in numbers:  # one county in memory; a failure leaves out_dir for the registry
         part = out_dir / f"co_no={n:02d}" / "part.parquet"
+        table = _county_table(layer, n, lookup, local)
         part.parent.mkdir(parents=True, exist_ok=True)
         pq.write_table(table, part)
     return snapshot_of(out_dir, info["lastEditDate"])
