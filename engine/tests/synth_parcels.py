@@ -181,7 +181,7 @@ def write_stops(data: Path) -> None:
 
 
 # objectid, real Alachua zone code and its class in classes.yaml, bounds. 0109COMM is
-# classed from the Waldo plan file, not an adopting code; 0100P (other) covers row 22 only.
+# classed from the Waldo plan file, not an adopting code; 0100P (other) covers row 22.
 ZONING = [
     (1, "0100R-1A", "single_family", (-82.40, 29.60, -82.30, 29.70)),
     (2, "0109COMM", "commercial", (-82.39, 29.60, -82.38, 29.70)),

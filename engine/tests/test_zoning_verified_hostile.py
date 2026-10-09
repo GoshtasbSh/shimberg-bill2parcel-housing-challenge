@@ -108,3 +108,12 @@ def test_fetch_refuses_a_layer_that_states_no_last_edit_date(
     with pytest.raises(ValueError, match="no last edit date"):
         run(tmp_path)
     assert not (tmp_path / "out" / "co_no=11").exists()
+
+
+def test_fetch_refuses_a_layer_that_answers_no_polygons_and_writes_nothing(
+    server: str, state: dict[str, Any], tmp_path: Path
+) -> None:
+    state["features"] = []
+    with pytest.raises(ValueError, match="returned no zoning polygons.*old data"):
+        run(tmp_path)
+    assert not (tmp_path / "out" / "co_no=11").exists()
