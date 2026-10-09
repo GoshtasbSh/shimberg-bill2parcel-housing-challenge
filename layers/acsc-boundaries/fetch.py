@@ -1,7 +1,8 @@
 """This script fetches the Florida Areas of Critical State Concern from FDEP Map Direct.
 
 It reads every area polygon (5 when checked on 2026-10-04) from one ArcGIS layer,
-repairs invalid rings, writes one statewide Parquet file and keeps no raw download.
+which query_features repairs when invalid (structure method), writes one statewide
+Parquet file and keeps no raw download.
 Session 03 made it; b2p data fetch acsc-boundaries runs it.
 """
 
@@ -26,11 +27,9 @@ KEPT = "; the old data is kept"
 
 
 def _polygon(feature: dict[str, Any], name: str) -> bytes:
-    """Return the area's polygon as WKB, repaired when invalid; refuse anything else."""
-    geometry = feature.get("geometry")  # WKB from query_features, or None
+    """Return the area's polygon as WKB; refuse anything else."""
+    geometry = feature.get("geometry")  # repaired WKB from query_features, or None
     shape = shapely.from_wkb(geometry) if geometry else None
-    if shape is not None and not shape.is_valid:
-        shape = shapely.make_valid(shape, method="structure", keep_collapsed=False)
     kinds = ("Polygon", "MultiPolygon")
     if shape is None or shape.is_empty or shape.geom_type not in kinds:
         kind = shape.geom_type if shape is not None else "no geometry"
@@ -57,6 +56,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
         root=data_dir(),
         max_features=MAX_AREAS,
         allow_local_http=base != DEFAULT_BASE,
+        repair_method="structure",
     )
     if not features:
         raise ValueError(f"the FDEP layer answered no areas{KEPT}")

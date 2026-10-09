@@ -3,6 +3,7 @@
 # from 127.0.0.1 with the real field names (NAME, CNTYS, FGDLAQDATE) and codes.
 import datetime as dt
 import json
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -12,9 +13,11 @@ import pyarrow.parquet as pq
 import pytest
 import shapely
 import shapely.geometry
+from b2p import arcgis
 from b2p.manifests import load_layer
 from b2p.registry import fetch_function, fetch_layer
 from synth import Routes, copy_real_layers, local_server
+from test_arcgis_guards import star
 
 LAYER = "/arcgis/rest/services/Map_Direct/Program_Support/MapServer/5"
 # 2010-04-19 00:00:00 UTC in epoch milliseconds, as the real FGDLAQDATE is written.
@@ -192,6 +195,22 @@ def test_fetch_repairs_a_self_intersecting_ring_into_a_valid_polygon(
         shape = shapely.from_wkb(wkb)
         assert shape.is_valid
         assert shape.geom_type in ("Polygon", "MultiPolygon")
+
+
+def test_fetch_refuses_a_2001_vertex_star_area_quickly_and_writes_nothing(
+    server: str,
+    layers: Path,
+    state: dict[str, Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(arcgis, "REPAIR_SECONDS", 2.0)
+    state["features"][3]["geometry"] = star(2001)
+    started = time.monotonic()
+    with pytest.raises(ValueError, match="invalid geometries took over 2 s"):
+        run_fetch(layers, tmp_path)
+    assert time.monotonic() - started < 20
+    assert not (tmp_path / "out" / "acsc-boundaries.parquet").exists()
 
 
 def test_fetch_raises_when_the_server_answers_an_arcgis_error_body(

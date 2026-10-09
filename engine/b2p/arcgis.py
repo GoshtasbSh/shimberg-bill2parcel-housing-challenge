@@ -3,13 +3,15 @@
 It counts the matching features, pages them as GeoJSON ordered by object id, keeps only
 the requested plain properties and the geometry as WKB (refusing an unusable, empty or
 non-finite one), and refuses error bodies, short, long or repeated reads, oversized
-answers and plain http. features_to_table turns the features into an Arrow table.
+answers and plain http. It repairs invalid shapes in a child process with a time limit,
+so no later step repairs unbounded input. features_to_table makes an Arrow table.
 Session 03 made it.
 """
 
 import datetime as dt
 import json
 import math
+import multiprocessing
 import re
 import time
 import uuid
@@ -37,6 +39,10 @@ MAX_INFO_BYTES = 2_000_000  # one layer description or count answer
 # at most 564 MB to parse (both measured 2026-10-09).
 MAX_JSON_TOKENS = 10_000_000
 MAX_SECONDS = 600.0  # one query, all pages (a builder limit, not a measured time)
+# Chosen cap: repairing every invalid shape of the real Alachua flood-nfhl (7, one of
+# 187,068 vertices), zoning-verified (141) and zoning-proxy (11) layers took at most
+# 1.08 s a layer, while one 1,001-vertex star polygon ran past 9 min (2026-10-09).
+REPAIR_SECONDS = 30.0
 _PLAIN = (str, int, float, bool)
 _FIELD = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 KEPT = "; the old data is kept"
@@ -183,6 +189,7 @@ def query_features(
     allow_local_http: bool = False,
     max_seconds: float = MAX_SECONDS,
     max_total_bytes: int = MAX_TOTAL_BYTES,
+    repair_method: str = "linework",
 ) -> list[dict[str, Any]]:
     """Return every feature matching where as dicts of properties and WKB geometry
     (None for none), ordered by object id.
@@ -196,6 +203,9 @@ def query_features(
     all pages, after ceil(count / page size) + 2 pages, on a page longer than asked for
     or than the features left (before it is kept), or on a short page before the end
     that does not report exceededTransferLimit, so a hostile server cannot trickle.
+    An invalid shape comes back repaired by make_valid with repair_method (structure
+    drops collapsed parts); a repair not done within REPAIR_SECONDS, or the time left
+    of max_seconds, raises ValueError.
     """
     if not out_fields or not all(_FIELD.fullmatch(name) for name in out_fields):
         raise ValueError(f"refusing field names {out_fields!r}: plain only")
@@ -245,7 +255,39 @@ def query_features(
     except DeadlinePassed as exc:
         raise ValueError(f"{layer_url}: over max_seconds {max_seconds}{KEPT}") from exc
     _check_complete(layer_url, features, body, oid, total)
+    seconds = min(REPAIR_SECONDS, deadline - time.monotonic())
+    _repair(layer_url, features, repair_method, seconds)
     return features
+
+
+def _repair_all(wkbs: list[bytes], method: str) -> list[bytes]:
+    """Return each WKB shape repaired by make_valid (run in the child process)."""
+    extra = {"keep_collapsed": False} if method == "structure" else {}
+    fixed = shapely.make_valid(shapely.from_wkb(wkbs), method=method, **extra)
+    return [bytes(wkb) for wkb in shapely.to_wkb(fixed)]
+
+
+def _repair(
+    url: str, features: list[dict[str, Any]], method: str, seconds: float
+) -> None:
+    """Replace each invalid geometry with its make_valid repair, made in a child
+    process that is killed after seconds; refuse the layer when it is not done."""
+    shapes = shapely.from_wkb([f["geometry"] for f in features])
+    bad = numpy.flatnonzero(~shapely.is_missing(shapes) & ~shapely.is_valid(shapes))
+    if not len(bad):
+        return
+    wkbs = [features[i]["geometry"] for i in bad]
+    with multiprocessing.get_context("spawn").Pool(1) as pool:  # exit kills it
+        try:
+            job = pool.apply_async(_repair_all, (wkbs, method))
+            fixed = job.get(max(seconds, 0.0))
+        except multiprocessing.TimeoutError as exc:
+            raise ValueError(
+                f"{url}: repairing {len(bad)} invalid geometries took over "
+                f"{seconds:.0f} s{KEPT}"
+            ) from exc
+    for i, wkb in zip(bad, fixed, strict=True):
+        features[i]["geometry"] = wkb
 
 
 def _compact(
