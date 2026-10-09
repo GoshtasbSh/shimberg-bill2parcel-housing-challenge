@@ -1,10 +1,7 @@
-# These tests check that the download deadline also holds over https, where the TLS
-# layer takes over the plain socket the watchdog first saw. Session 03 made them after
-# a review found the watchdog shut nothing on https, so a server dripping its headers
-# held a fetch open for 50 s. Each test makes a throwaway self-signed certificate in
-# tmp_path with the openssl command and trusts only it; no network is used. The
-# certificate reads a minimal config written next to it, so an older openssl (such as
-# 1.1.1, which adds basicConstraints twice from its default config) makes the same one.
+# These tests check that the download deadline also holds over https, where TLS takes
+# over the plain socket the watchdog first saw (a review held a fetch open for 50 s).
+# Session 03 made them; each makes a throwaway self-signed certificate in tmp_path with
+# a minimal openssl config, so openssl 1.1.1 makes the same one, and no network is used.
 import shutil
 import socket
 import ssl

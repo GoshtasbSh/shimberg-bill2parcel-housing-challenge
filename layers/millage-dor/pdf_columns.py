@@ -1,8 +1,7 @@
-"""This helper names the parts of each DOR TACD PDF row for millage-dor's PDF reader.
-
-pdf_text.py reads the pages, glyph runs and text pieces; this file splits each row line,
-finds the column header and places every millage part under the header it sits below.
-It checks every line's length before any pattern runs on it. Session 03 made it.
+"""This helper names the parts of each DOR TACD PDF row for millage-dor: it splits each
+row line read by pdf_text.py, finds the column header and places every millage part
+under the header above it, checking each line's length before any pattern runs on it.
+Session 03 made it.
 """
 
 import re

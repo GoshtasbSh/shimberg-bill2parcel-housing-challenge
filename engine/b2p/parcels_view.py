@@ -1,9 +1,7 @@
-"""This module builds the parcels view SQL from parcels_view.sql next to it.
-
-parcels_sql adds rents, limits, millage, impact fees and the demand ceiling by county
-to the polygons, and the spatial joins parcels.py writes. proxy_accuracy counts how
-often the zoning-proxy class matches the verified class in those joins (b2p data
-proxy-accuracy prints it). Session 03 made it from store.py's view.
+"""This module builds the parcels view SQL from parcels_view.sql next to it, adding
+rents, limits, millage, impact fees, the demand ceiling and the parcels.py spatial joins
+to the polygons. proxy_accuracy counts how often the zoning-proxy class matches the
+verified class (b2p data proxy-accuracy). Session 03 made it from store.py's view.
 """
 
 from pathlib import Path
