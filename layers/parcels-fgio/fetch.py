@@ -11,7 +11,10 @@ import datetime as dt
 import json
 import os
 import sys
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pyarrow as pa  # type: ignore[import-untyped]
@@ -33,6 +36,9 @@ ALL_COUNTIES = range(11, 78)  # DOR county numbers
 SOURCE_COLUMNS = ["CO_NO", "PARCEL_ID"]
 NUMBER_TYPES = {"OFTInteger", "OFTInteger64", "OFTReal"}
 GEOMETRY_TYPES = {3: "Polygon", 6: "MultiPolygon", 7: "GeometryCollection"}
+# Shapely releases the GIL inside GEOS, so the shape work of one county is split into
+# this many slices run on threads; each result is the one a single call gives.
+THREADS = min(8, os.cpu_count() or 1)
 STEPS = f"""parcel polygons come from a File Geodatabase that you download by hand.
   1. Open {SOURCE_URL}
      and download the statewide parcels as a File Geodatabase.
@@ -136,12 +142,31 @@ def _merge(
     starts = np.concatenate(([0], np.cumsum(counts)[:-1])).astype(np.int64)
     first = order[starts]
     stored, repaired = shapes[first], fixed[first]
-    for g in np.flatnonzero(counts > 1):
-        union = shapely.union_all(fixed[order[starts[g] : starts[g] + counts[g]]])
-        if shapely.get_type_id(union) == 3:  # keep polygons as MultiPolygon
-            union = shapely.multipolygons([union])
-        stored[g] = repaired[g] = union
+    groups = np.flatnonzero(counts > 1)
+
+    def unions(part: np.ndarray) -> list[Any]:
+        out = []
+        for g in part:
+            union = shapely.union_all(fixed[order[starts[g] : starts[g] + counts[g]]])
+            if shapely.get_type_id(union) == 3:  # keep polygons as MultiPolygon
+                union = shapely.multipolygons([union])
+            out.append(union)
+        return out
+
+    merged = _threaded(lambda part: np.array(unions(part), dtype=object), groups)
+    stored[groups] = repaired[groups] = merged
     return first, stored, repaired
+
+
+def _threaded(func: Callable[..., Any], *arrays: np.ndarray) -> np.ndarray:
+    """Return func(*arrays) for an elementwise func, run on THREADS slices at once."""
+    n = len(arrays[0])
+    if n < 2 * THREADS:
+        return np.asarray(func(*arrays))
+    cuts = np.linspace(0, n, THREADS + 1).astype(np.int64)
+    parts = [[a[i:j] for a in arrays] for i, j in zip(cuts[:-1], cuts[1:], strict=True)]
+    with ThreadPoolExecutor(max_workers=THREADS) as pool:
+        return np.concatenate(list(pool.map(lambda p: np.asarray(func(*p)), parts)))
 
 
 def _county_rows(path: Path, layer: str, numbers: list[int]) -> dict[int, np.ndarray]:
@@ -188,23 +213,22 @@ def _parcels(co_no: int, raw: pa.Table, name: str, crs: pyproj.CRS) -> pa.Table:
     a one-row parcel stores its source shape without Z and M. A parcel without any
     shape keeps its row with null area, point and geometry.
     """
-    shapes = shapely.force_2d(
-        shapely.from_wkb(raw[name].to_numpy(zero_copy_only=False))
-    )
+    wkb = raw[name].to_numpy(zero_copy_only=False)
+    shapes = _threaded(lambda w: shapely.force_2d(shapely.from_wkb(w)), wkb)
     shapes[shapely.is_missing(shapes) | shapely.is_empty(shapes)] = None
     fixed = shapes.copy()
-    bad = ~shapely.is_missing(shapes) & ~shapely.is_valid(shapes)
-    fixed[bad] = shapely.make_valid(shapes[bad])
+    bad = ~shapely.is_missing(shapes) & ~_threaded(shapely.is_valid, shapes)
+    fixed[bad] = _threaded(shapely.make_valid, shapes[bad])
     ids = raw["PARCEL_ID"].cast(pa.string())
     order, counts = _groups(ids)
     first, shapes, fixed = _merge(shapes, fixed, order, counts)
     none = shapely.is_missing(shapes) | shapely.is_empty(shapes)
     shapes[none], fixed[none] = None, None
     metre = crs.axis_info[0].unit_conversion_factor
-    area = shapely.area(fixed) * metre**2
-    points = shapely.centroid(fixed)
-    outside = ~none & ~shapely.within(points, fixed)
-    points[outside] = shapely.point_on_surface(fixed[outside])
+    area = _threaded(shapely.area, fixed) * metre**2
+    points = _threaded(shapely.centroid, fixed)
+    outside = ~none & ~_threaded(shapely.within, points, fixed)
+    points[outside] = _threaded(shapely.point_on_surface, fixed[outside])
     lost = none | shapely.is_empty(points)  # a shape that repairs to nothing
     lon, lat = np.full(len(shapes), np.nan), np.full(len(shapes), np.nan)
     to_lonlat = pyproj.Transformer.from_crs(crs, LONLAT, always_xy=True)
@@ -218,7 +242,7 @@ def _parcels(co_no: int, raw: pa.Table, name: str, crs: pyproj.CRS) -> pa.Table:
             "lon": pa.array(lon, pa.float64(), mask=lost),
             "lat": pa.array(lat, pa.float64(), mask=lost),
             "polygon_rows": pa.array(counts, pa.int32()),
-            "geometry": pa.array(shapely.to_wkb(shapes), pa.binary()),
+            "geometry": pa.array(_threaded(shapely.to_wkb, shapes), pa.binary()),
         }
     )
     return table.replace_schema_metadata({b"geo": _geo_metadata(crs, shapes)})

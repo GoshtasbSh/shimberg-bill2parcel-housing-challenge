@@ -5,8 +5,11 @@ import importlib.util
 from pathlib import Path
 from types import ModuleType
 
+import numpy as np
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pyogrio
+import pyproj
 import pytest
 import shapely
 from synth import REAL_LAYERS, SYN_PARCELS, parcels_gdb
@@ -75,3 +78,38 @@ def test_county_rows_lists_each_county_in_file_order_and_an_absent_one_empty(
         assert rows[co_no].tolist() == fids[fields[0] == co_no].tolist()
     assert rows[14].tolist() == []
     assert len(rows[11]) == sum(r[0] == 11 for r in ROWS)
+
+
+def test_threaded_shape_work_writes_what_one_thread_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Many rows, stacked pieces of one id, a bow tie that needs repair and a row
+    without a shape: slicing the shape work over threads changes no byte."""
+    script = _script()
+    boxes = [
+        shapely.box(560_000 + 50 * i, 640_000, 560_030 + 50 * i, 640_030)
+        for i in range(400)
+    ]
+    bow = shapely.Polygon([(0, 0), (10, 10), (10, 0), (0, 10)])
+    shapes = [*boxes, bow, None, boxes[3], boxes[4]]
+    ids = [f"SYN-{i // 3:04d}" for i in range(400)] + [
+        "SYN-BOW",
+        "SYN-NONE",
+        "SYN-0001",
+        "SYN-0001",
+    ]
+    raw = pa.table(
+        {
+            "PARCEL_ID": pa.array(ids, pa.string()),
+            "geometry": pa.array(
+                shapely.to_wkb(np.array(shapes, dtype=object)), pa.binary()
+            ),
+        }
+    )
+    crs = pyproj.CRS("EPSG:6439")
+    monkeypatch.setattr(script, "THREADS", 1)
+    one = script._parcels(11, raw, "geometry", crs)
+    monkeypatch.setattr(script, "THREADS", 8)
+    eight = script._parcels(11, raw, "geometry", crs)
+    assert eight.equals(one) and eight.schema.metadata == one.schema.metadata
+    assert len(set(ids)) == one.num_rows
