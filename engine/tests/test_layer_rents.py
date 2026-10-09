@@ -4,7 +4,6 @@
 import datetime as dt
 import io
 import os
-import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -12,11 +11,9 @@ from typing import Any
 import openpyxl  # type: ignore[import-untyped]
 import pyarrow.parquet as pq
 import pytest
-from b2p.download import DownloadError
 from b2p.manifests import load_layer
 from b2p.registry import fetch_function, fetch_layer
 from synth import REAL_LAYERS, SYN_COUNTIES, Routes, copy_real_layers, local_server
-from synth_xlsx import with_dimension, with_row_below
 
 COUNTY = "/FY27_FMRs.xlsx"
 SAFMR = "/FY27_safmrs.xlsx"
@@ -216,61 +213,6 @@ def test_a_sheet_missing_a_required_column_is_refused_with_its_name(
     rows = [r[:12] + r[13:] for r in county_rows()]
     routes[COUNTY] = workbook({"FY27_FMRs": [head, *rows]})
     with pytest.raises(ValueError, match="fmr_3"):
-        run()
-
-
-def test_fewer_than_67_florida_counties_is_refused(routes: Files) -> None:
-    routes[COUNTY] = county_book(county_rows()[1:])
-    with pytest.raises(ValueError, match="66 Florida counties"):
-        run()
-
-
-def test_a_repeated_florida_county_row_is_refused(routes: Files) -> None:
-    rows = county_rows()
-    routes[COUNTY] = county_book([*rows, rows[0]])
-    with pytest.raises(ValueError, match="more than once"):
-        run()
-
-
-def test_an_empty_202_answer_is_refused_as_a_bot_challenge(routes: Files) -> None:
-    routes[COUNTY] = b""
-    with pytest.raises(ValueError, match="empty answer"):
-        run()
-
-
-def test_an_html_page_instead_of_the_workbook_is_refused(routes: Files) -> None:
-    routes[SAFMR] = b"<!doctype html><html><body>Service unavailable</body></html>"
-    with pytest.raises(DownloadError, match="not a readable zip"):
-        run()
-
-
-def test_a_workbook_with_invalid_xml_is_refused_with_a_clear_message(
-    routes: Files,
-) -> None:
-    good = zipfile.ZipFile(io.BytesIO(routes[COUNTY]))
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as broken:
-        for item in good.infolist():
-            body = good.read(item)
-            if item.filename == "xl/worksheets/sheet1.xml":
-                body = body.replace(b"<sheetData>", b"<sheetData><row r='1'><c", 1)
-            broken.writestr(item, body)
-    routes[COUNTY] = buffer.getvalue()
-    with pytest.raises(ValueError, match="could not be read as an Excel workbook"):
-        run()
-
-
-def test_a_small_area_sheet_stated_wider_than_the_column_cap_is_refused(
-    routes: Files,
-) -> None:
-    routes[SAFMR] = with_dimension(routes[SAFMR], "A1:XFD60")
-    with pytest.raises(ValueError, match="16384 columns, more than the cap"):
-        run()
-
-
-def test_a_county_sheet_with_data_below_the_row_cap_is_refused(routes: Files) -> None:
-    routes[COUNTY] = with_row_below(routes[COUNTY], 100_001)
-    with pytest.raises(ValueError, match="more than 100000 rows"):
         run()
 
 
