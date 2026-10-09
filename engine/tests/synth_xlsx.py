@@ -2,7 +2,8 @@
 
 It can state a different sheet size, put a cell far to the right of every row or add a
 row far below the data, the shapes that make openpyxl pad rows, or pad it so it unpacks
-larger than a cap, or add many cells, shared strings, other elements or a DTD.
+larger than a cap, or add many cells, shared strings, other elements or a DTD, or
+re-encode it.
 Session 03 made it.
 """
 
@@ -112,6 +113,16 @@ def with_entity(xlsx: bytes, comment: int = 0, encoding: str = "utf-8") -> bytes
         text = (head + dtd + body).decode("utf-8")
         declaration = f'<?xml version="1.0" encoding="{encoding}"?>'
         return (declaration + text).encode(encoding)
+
+    return _edit(xlsx, change)
+
+
+def encoded(xlsx: bytes, encoding: str) -> bytes:
+    """Re-encode every sheet in encoding (such as utf-16), declaring it."""
+
+    def change(body: bytes) -> bytes:
+        text = re.sub(rb"^<\?xml[^>]*\?>\s*", b"", body).decode("utf-8")
+        return (f'<?xml version="1.0" encoding="{encoding}"?>' + text).encode(encoding)
 
     return _edit(xlsx, change)
 

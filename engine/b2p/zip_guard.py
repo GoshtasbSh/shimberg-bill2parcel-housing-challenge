@@ -5,7 +5,8 @@ or deflate, and a member that unpacks to more or fewer bytes than it declares, r
 it a piece at a time. refuse_dtd refuses an xlsx whose XML parts declare a DTD before
 openpyxl reads it. Session 02 made check_zip; Session 03 moved it here and added the
 size and member count checks, refuse_dtd and check_cells (which also caps the cells,
-shared strings and other elements openpyxl would parse); both cap one tag's bytes.
+shared strings and other elements openpyxl would parse); both cap one tag's bytes and
+read only UTF-8 parts.
 """
 
 import copy
@@ -149,8 +150,8 @@ class _HasDtd(Exception):
     """Raised inside the expat handlers when a part declares a DTD or an entity."""
 
 
-class _TooMany(Exception):
-    """Raised inside the expat handlers when an element cap is passed."""
+class _Refused(Exception):
+    """Raised inside the expat handlers when an element cap or the UTF-8 rule fails."""
 
 
 def _stop(*_args: object) -> None:
@@ -171,6 +172,19 @@ MAX_OTHER_ELEMENTS = 200_000
 # 32,767 character cell ("Excel specifications and limits", support.microsoft.com, read
 # 2026-10-09) is at most 196,602 bytes even if every character is escaped as &quot;.
 MAX_RUN_BYTES = 262_144
+# In UTF-16 the byte 3C also sits inside other characters (U+013C is 3C 01), so the run
+# count above holds only for UTF-8, and parts in any other encoding are refused. Real
+# HUD, BEBR and DOR parts declare UTF-8 (read 2026-10-09). These are the first two bytes
+# with which expat reads a part as UTF-16 and it can still be XML: a byte order mark,
+# or '<' or white space as one UTF-16 character (expat xmltok.c, initScan).
+_UTF16_STARTS = {b"\xfe\xff", b"\xff\xfe"} | {
+    pair for c in b"< \t\r\n" for pair in (bytes([c, 0]), bytes([0, c]))
+}
+
+
+def _utf8_only(_version: str, encoding: str | None, _standalone: int) -> None:
+    if encoding is not None and encoding.lower() != "utf-8":
+        raise _Refused(f"text declared as {encoding}; only UTF-8 parts are read")
 
 
 class _Cells:
@@ -198,7 +212,7 @@ class _Cells:
             self.depth += 1
             self.inside += 1
             if self.inside > MAX_ITEM_ELEMENTS:
-                raise _TooMany(
+                raise _Refused(
                     f"a cell or shared string of more than {MAX_ITEM_ELEMENTS} elements"
                 )
             if self.string:  # openpyxl keeps every shared string's runs
@@ -208,7 +222,7 @@ class _Cells:
         if local == "c" and self.rows:
             self.rows[-1] += 1
             if self.rows[-1] > self.max_row_cells:
-                raise _TooMany(f"a row of more than {self.max_row_cells:,} cells")
+                raise _Refused(f"a row of more than {self.max_row_cells:,} cells")
             self._item(string=False)
         elif local == "si":
             self._item(string=True)
@@ -227,14 +241,14 @@ class _Cells:
         self.depth, self.inside, self.string = 1, 0, string
         self.total += 1
         if self.total > self.max_cells:
-            raise _TooMany(
+            raise _Refused(
                 f"more than {self.max_cells:,} cells and shared strings in all"
             )
 
     def _other(self) -> None:
         self.other += 1
         if self.other > MAX_OTHER_ELEMENTS:
-            raise _TooMany(
+            raise _Refused(
                 f"more than {MAX_OTHER_ELEMENTS:,} elements outside cells and shared "
                 "strings in all"
             )
@@ -245,9 +259,9 @@ def refuse_dtd(path: Path) -> None:
 
     openpyxl parses workbook XML with the standard library, which expands internal
     entities, so a tiny part could grow to gigabytes in memory. Real Office Open XML
-    parts never carry a DTD. Each member is fed to expat a piece at a time (expat reads
-    the part's own encoding, so a UTF-16 part is checked too) and refused at the first
-    DOCTYPE or entity declaration. A member expat cannot parse is left alone: openpyxl
+    parts never carry a DTD. Each member is fed to expat a piece at a time and refused
+    at the first DOCTYPE or entity declaration, or when it is UTF-16 or declares any
+    encoding but UTF-8. A member expat cannot parse is left alone: openpyxl
     uses the same parser, so it would stop at the same place before any DTD. Every
     member is unpacked in full, so check_zip must have passed the file first (it caps
     the unpacked bytes); every caller in this repository runs it first.
@@ -288,6 +302,7 @@ def _scan(
     parser = xml.parsers.expat.ParserCreate()
     parser.StartDoctypeDeclHandler = _stop
     parser.EntityDeclHandler = _stop
+    parser.XmlDeclHandler = _utf8_only
     if cells is not None:
         cells.part()
         parser.StartElementHandler = cells.start
@@ -295,20 +310,23 @@ def _scan(
     run = 0  # bytes since the last '<'; a piece (64 KiB) is shorter than the cap,
     try:  # so only a run that crosses pieces can pass it
         with archive.open(member) as stream:
-            while piece := stream.read(_PIECE):
+            if (piece := stream.read(_PIECE))[:2] in _UTF16_STARTS:
+                raise _Refused("UTF-16 text; only UTF-8 parts are read")
+            while piece:
                 parser.Parse(piece, False)
                 first = piece.find(b"<")
                 ended = run + (len(piece) if first < 0 else first)
                 run = ended if first < 0 else len(piece) - piece.rfind(b"<") - 1
                 if max(ended, run) > MAX_RUN_BYTES:
-                    raise _TooMany(f"more than {MAX_RUN_BYTES:,} bytes between two '<'")
+                    raise _Refused(f"more than {MAX_RUN_BYTES:,} bytes between two '<'")
+                piece = stream.read(_PIECE)
             parser.Parse(b"", True)
     except _HasDtd:
         raise ValueError(
             f"{name} member {member.filename!r} declares a DTD or an entity, which "
             "no real workbook part does; the old data is kept"
         ) from None
-    except _TooMany as exc:
+    except _Refused as exc:
         raise ValueError(
             f"{name} member {member.filename!r} holds {exc}; the old data is kept"
         ) from None

@@ -55,9 +55,9 @@ def test_read_rows_refuses_a_dtd_placed_after_a_long_comment(tmp_path: Path) -> 
         read_rows(path, "Data", 10, 5)
 
 
-def test_read_rows_refuses_a_dtd_in_a_utf16_sheet(tmp_path: Path) -> None:
+def test_read_rows_refuses_a_utf16_sheet_that_declares_a_dtd(tmp_path: Path) -> None:
     path = _write(tmp_path, with_entity(_book(), encoding="utf-16"))
-    with pytest.raises(ValueError, match="DTD"):
+    with pytest.raises(ValueError, match="UTF-16"):
         read_rows(path, "Data", 10, 5)
 
 

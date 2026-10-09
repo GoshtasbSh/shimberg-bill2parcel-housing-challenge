@@ -9,7 +9,7 @@ import openpyxl  # type: ignore[import-untyped]
 import pytest
 from b2p import xlsx_rows, zip_guard
 from b2p.xlsx_rows import read_rows
-from synth_xlsx import in_sheet_data
+from synth_xlsx import encoded, in_sheet_data, with_member
 
 
 def _book(text: str = "row 0") -> bytes:
@@ -41,6 +41,42 @@ def test_read_rows_refuses_a_row_of_a_hundred_thousand_attributes(
     with pytest.raises(ValueError, match="bytes between two '<'"):
         read_rows(path, "Data", 100, 5)
     assert opened == []
+
+
+def test_read_rows_refuses_a_utf16_sheet_whose_names_hold_the_less_than_byte(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[Path] = []
+    monkeypatch.setattr(
+        xlsx_rows.openpyxl, "load_workbook", lambda p, **_: opened.append(p)
+    )
+    # U+013C is the bytes 3C 01 in UTF-16LE, so a byte scan for '<' finds one in
+    # every attribute name and never sees the run grow.
+    attrs = "".join(f' \u013c{i}=""' for i in range(40_000)).encode()
+    book = in_sheet_data(_book(), b'<row r="9"' + attrs + b"/>")
+    path = _write(tmp_path, encoded(book, "utf-16"))
+    with pytest.raises(ValueError, match="UTF-8"):
+        read_rows(path, "Data", 100, 5)
+    assert opened == []
+
+
+def test_read_rows_refuses_a_sheet_that_declares_an_encoding_other_than_utf8(
+    tmp_path: Path,
+) -> None:
+    path = _write(tmp_path, encoded(_book(), "iso-8859-1"))
+    with pytest.raises(ValueError, match="UTF-8"):
+        read_rows(path, "Data", 100, 5)
+
+
+def test_read_rows_reads_a_workbook_whose_printer_settings_begin_like_utf16_text(
+    tmp_path: Path,
+) -> None:
+    # The real BEBR households_2025.xlsx printer settings begin 4E 00 50 00 (read
+    # 2026-10-09); expat would take such bytes for UTF-16, but they are not XML.
+    settings = b"N\x00P\x00I\x00" + bytes(200)
+    book = with_member(_book(), "xl/printerSettings/printerSettings1.bin", settings)
+    path = _write(tmp_path, book)
+    assert read_rows(path, "Data", 5, 2)[1] == ("row 0", 0)
 
 
 def test_read_rows_reads_a_cell_of_the_longest_text_excel_allows(
