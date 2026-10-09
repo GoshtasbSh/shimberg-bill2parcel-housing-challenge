@@ -142,7 +142,7 @@ def code_confidence(path: Path = CLASSES) -> dict[str, tuple[float | None, str |
 
 def _juris_domain(url: str, root: Path, local: bool) -> dict[int, str]:
     """Return the JURIS coded domain (code -> name) read from the layer description."""
-    body = _get_json(url, {"f": "json"}, root, local)
+    body = _get_json(url, {"f": "json"}, root, local)[0]
     for field in body.get("fields") or []:
         if isinstance(field, dict) and field.get("name") == "JURIS":
             values = (field.get("domain") or {}).get("codedValues") or []

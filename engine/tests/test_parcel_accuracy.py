@@ -6,7 +6,7 @@ from pathlib import Path
 import pyarrow as pa
 import pytest
 from b2p.cli import main
-from b2p.parcel_accuracy import proxy_accuracy
+from b2p.parcels_view import proxy_accuracy
 from synth_store import write_part
 from test_parcels import data
 
