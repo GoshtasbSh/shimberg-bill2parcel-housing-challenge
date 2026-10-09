@@ -4,20 +4,23 @@ it (b2p data build-store, and b2p data fetch after a fetch). Session 03 added tw
 layer views and moved the parcels view SQL to parcels_view.py.
 """
 
+from __future__ import annotations
+
 import os
 import re
 import shutil
 import tempfile
 from pathlib import Path
-
-import duckdb
-import numpy as np
-import pyarrow as pa  # type: ignore[import-untyped]
-import pyarrow.compute as pc  # type: ignore[import-untyped]
-import pyarrow.parquet as pq  # type: ignore[import-untyped]
-import shapely  # type: ignore[import-untyped]
+from typing import TYPE_CHECKING
 
 from b2p.download import data_dir, safe_child
+
+# duckdb, numpy, pyarrow and shapely load in the functions that use them, so the
+# commands that never build the store (b2p data status, validate) start without them.
+if TYPE_CHECKING:
+    import duckdb
+    import numpy as np
+    import pyarrow as pa  # type: ignore[import-untyped]
 
 STORE = "b2p.duckdb"
 LOOKUP = "store/parcel_place"
@@ -90,6 +93,11 @@ def swap_in(new: Path, final: Path, merge: bool = False) -> None:
 
 def _place_shapes(path: Path) -> tuple[np.ndarray, np.ndarray]:
     """Return the place shapes by place_geoid, invalid ones repaired, and geoids."""
+    import numpy as np
+    import pyarrow.compute as pc  # type: ignore[import-untyped]
+    import pyarrow.parquet as pq  # type: ignore[import-untyped]
+    import shapely  # type: ignore[import-untyped]
+
     table = pq.read_table(path, columns=["place_geoid", "geometry"])
     table = table.filter(pc.is_valid(table["place_geoid"])).sort_by("place_geoid")
     shapes = shapely.from_wkb(table["geometry"].to_numpy(zero_copy_only=False))
@@ -101,6 +109,10 @@ def _place_shapes(path: Path) -> tuple[np.ndarray, np.ndarray]:
 
 def _first_rows(ids: pa.ChunkedArray) -> np.ndarray:
     """Return the row numbers of the first row of each parcel id, nulls left out."""
+    import numpy as np
+    import pyarrow as pa
+    import pyarrow.compute as pc
+
     rows = pa.table({"parcel_id": ids, "i": np.arange(len(ids))})
     first = rows.group_by("parcel_id", use_threads=False).aggregate([("i", "min")])
     first = first.filter(pc.is_valid(first["parcel_id"]))
@@ -113,6 +125,10 @@ def _lookup(table: pa.Table, places: np.ndarray, geoids: np.ndarray) -> pa.Table
     A point on a boundary counts as inside (covered_by); among overlapping places the
     lowest place_geoid wins. A parcel without a point or outside every place gets null.
     """
+    import numpy as np
+    import pyarrow as pa
+    import shapely
+
     keep = _first_rows(table["parcel_id"])
     lon = table["lon"].to_numpy(zero_copy_only=False)[keep].astype(float)
     lat = table["lat"].to_numpy(zero_copy_only=False)[keep].astype(float)
@@ -141,6 +157,8 @@ def build_place_lookup(data: Path) -> int:
 
     The whole lookup is written to a temp folder first, then swapped in; returns rows.
     """
+    import pyarrow.parquet as pq
+
     polygons = partitions(data / LAYER_VIEWS["parcel_polygons"])
     places = _layer_files(data, LAYER_VIEWS["places"])
     if not polygons or not places:
@@ -208,6 +226,8 @@ def build_store(data: Path | None = None) -> Path:
     folder), so rebuild after moving the data folder. The new file replaces the old
     one only when it is complete.
     """
+    import duckdb
+
     root = (data or data_dir()).resolve()
     root.mkdir(parents=True, exist_ok=True)
     sources = {v: f for v, i in LAYER_VIEWS.items() if (f := _layer_files(root, i))}
@@ -235,6 +255,8 @@ def build_store(data: Path | None = None) -> Path:
 
 def connect(data: Path | None = None) -> duckdb.DuckDBPyConnection:
     """Open the store read-only; raise FileNotFoundError when it was never built."""
+    import duckdb
+
     path = (data or data_dir()) / STORE
     if not path.is_file():
         raise FileNotFoundError(f"no store at {path}; run b2p data build-store")

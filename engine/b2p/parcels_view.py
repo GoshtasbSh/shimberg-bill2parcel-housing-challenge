@@ -7,8 +7,6 @@ verified class (b2p data proxy-accuracy). Session 03 made it from store.py's vie
 from pathlib import Path
 from typing import Any
 
-import pyarrow.parquet as pq  # type: ignore[import-untyped]
-
 from b2p import store
 
 JOINS = "store/parcel_joins"  # where parcels.py writes the spatial joins
@@ -95,6 +93,8 @@ def proxy_accuracy(data: Path, co_no: int) -> dict[str, Any]:
 
     excluding_other repeats the share over parcels whose verified class is not other.
     """
+    import pyarrow.parquet as pq  # type: ignore[import-untyped]  # loaded when used
+
     path = data / JOINS / f"co_no={co_no:02d}" / "part.parquet"
     if not path.is_file():
         raise ValueError(

@@ -15,8 +15,6 @@ from email.utils import parsedate_to_datetime
 from http.client import HTTPException, HTTPResponse
 from pathlib import Path, PurePosixPath
 
-import pyarrow.parquet as pq  # type: ignore[import-untyped]
-
 from b2p.manifests import Snapshot
 from b2p.transport import DeadlinePassed as DeadlinePassed
 from b2p.transport import DownloadError as DownloadError
@@ -275,6 +273,8 @@ def snapshot_of(out_dir: Path, date: dt.date) -> Snapshot:
     Files are hashed in sorted relative path order; each adds its path, a zero byte,
     its size as eight bytes and its content, so a rename, edit or new file changes it.
     """
+    import pyarrow.parquet as pq  # type: ignore[import-untyped]  # loaded when used
+
     hasher, rows = hashlib.sha256(), 0
     files = sorted(
         (p.relative_to(out_dir).as_posix(), p) for p in out_dir.rglob("*.parquet")

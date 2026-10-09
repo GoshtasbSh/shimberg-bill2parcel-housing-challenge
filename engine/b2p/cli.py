@@ -17,7 +17,6 @@ import urllib.parse
 from pathlib import Path
 from typing import Any, Literal
 
-import duckdb
 from pydantic import BaseModel, ValidationError
 
 from b2p.assumptions import AssumptionSet, assumptions_hash, missing_core_keys
@@ -534,6 +533,8 @@ def _fetched(s: LayerState) -> str:
 
 def _build_store() -> int:
     """Rebuild the store, print its views and join report, and return the exit code."""
+    import duckdb  # loaded here, so the other commands start without it
+
     try:
         path = build_store()
         views = view_names()
