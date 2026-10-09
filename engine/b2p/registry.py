@@ -20,7 +20,6 @@ from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import Literal, cast
 
-import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import yaml
 from pydantic import ValidationError
 
@@ -247,6 +246,8 @@ def _coverage(folder: Path, layer_id: str) -> tuple[Status, str]:
 
 def _refuse_empty(folder: Path, layer_id: str) -> None:
     """Raise when a Parquet file the fetch wrote has no rows; a filter matched none."""
+    import pyarrow.parquet as pq  # type: ignore[import-untyped]  # loaded when used
+
     for path in sorted(folder.rglob("*.parquet")):
         if pq.read_metadata(path).num_rows == 0:
             rel = path.relative_to(folder).as_posix()
