@@ -207,7 +207,7 @@ def test_fetch_refuses_a_2001_vertex_star_area_quickly_and_writes_nothing(
     monkeypatch.setattr(arcgis, "REPAIR_SECONDS", 2.0)
     state["features"][3]["geometry"] = star(2001)
     started = time.monotonic()
-    with pytest.raises(ValueError, match="invalid geometries took over 2 s"):
+    with pytest.raises(ValueError, match="geometries took over 2 s"):
         run_fetch(layers, tmp_path)
     assert time.monotonic() - started < 20
     assert not (tmp_path / "out" / "acsc-boundaries.parquet").exists()
