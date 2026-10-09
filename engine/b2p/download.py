@@ -130,16 +130,6 @@ def _too_big(part: Path, url: str, max_bytes: int) -> DownloadError:
     return TooLarge(f"{url} is larger than the {max_bytes:,} byte limit")
 
 
-def _time_left(url: str, timeout_s: float, deadline: float | None) -> float:
-    """Return the socket timeout to use; raise DeadlinePassed once deadline passed."""
-    if deadline is None:
-        return timeout_s
-    left = deadline - time.monotonic()
-    if left <= 0:
-        raise DeadlinePassed(f"{url} did not finish before its deadline")
-    return min(timeout_s, left)
-
-
 def _attempt(
     url: str,
     part: Path,
@@ -186,7 +176,6 @@ def _exchange(
     guard: Guard,
 ) -> tuple[str, int, dt.date | None]:
     """Run one request and write the body into part; _attempt handles the deadline."""
-    timeout_s = _time_left(url, timeout_s, deadline)
     have = part.stat().st_size if part.exists() else 0
     headers = _HEADERS | extra | ({"Range": f"bytes={have}-"} if have else {})
     try:
@@ -210,7 +199,7 @@ def _exchange(
                 hasher.update(chunk)
                 out.write(chunk)
                 size += len(chunk)
-                _time_left(url, timeout_s, deadline)
+                guard.time_left(timeout_s)
         if chunk:
             raise _too_big(part, url, max_bytes)
     if total is not None and size != total:

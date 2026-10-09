@@ -1,10 +1,11 @@
 """This module opens one HTTP exchange for download.py under a hard deadline and cap.
 
 A watchdog shuts the socket when the deadline passes, even inside a header or chunk
-read, and every byte read from the server (status line, headers, chunk lines,
-trailers and body) counts against the cap. check_url vets a URL's scheme, user name,
-port and any IP literal host, and vet_peer refuses a socket that reached a non-public
-address before any byte is sent. Session 03 made it from download.py.
+read; each TCP connect waits at most the time left; and every byte read from the
+server (status line, headers, chunk lines, trailers and body) counts against the cap.
+check_url vets a URL's scheme, user name, port and any IP literal host, and vet_peer
+refuses a socket that reached a non-public address before any byte is sent. Session
+03 made it from download.py.
 """
 
 import functools
@@ -81,7 +82,8 @@ def vet_peer(sock: Any, url: str, allow_local: bool) -> None:
     before any byte is sent, on the plain socket before TLS, so a name that resolves
     inside (DNS rebinding, 127.0.0.1.nip.io) or any spelling of an inside IP gets no
     request. It is the one address check: the opener has no proxy handler and every
-    connection is made through it. Name lookup itself is not under the deadline.
+    connection is made through it. Name lookup itself is not under the deadline,
+    but each connect is (Guard.connect).
     """
     peer = str(sock.getpeername()[0])
     try:
@@ -124,7 +126,7 @@ class Guard:
         self, url: str, deadline: float | None, budget: int, allow_local: bool = False
     ) -> None:
         self.url, self.budget, self.read, self.fired = url, budget, 0, False
-        self.allow_local = allow_local
+        self.allow_local, self.deadline = allow_local, deadline
         self._socks: list[socket.socket] = []
         self._lock = threading.Lock()
         self._timer: threading.Timer | None = None
@@ -135,9 +137,33 @@ class Guard:
             self._timer.daemon = True
             self._timer.start()
 
-    def vet(self, sock: socket.socket) -> socket.socket:
-        vet_peer(sock, self.url, self.allow_local)
-        return sock
+    def time_left(self, timeout_s: float) -> float:
+        """Return timeout_s, or the time left when the deadline is nearer; raise
+        DeadlinePassed once it has passed."""
+        if self.deadline is None:
+            return timeout_s
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise DeadlinePassed(f"{self.url} did not finish before its deadline")
+        return min(timeout_s, left)
+
+    def connect(
+        self, address: tuple[str, int], timeout_s: float, source: Any = None
+    ) -> socket.socket:
+        """Try each address the host resolves to, each connect under the time left, and
+        return the first socket that connects, vetted and held by the watchdog."""
+        host, port = address
+        last = OSError(f"{host} resolved to no address")
+        for *_, addr in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
+            spot = (str(addr[0]), int(addr[1]))
+            try:
+                sock = socket.create_connection(spot, self.time_left(timeout_s), source)
+            except OSError as err:
+                last = err
+                continue
+            vet_peer(sock, self.url, self.allow_local)
+            return self.attach(sock)
+        raise last
 
     def attach(self, sock: socket.socket) -> socket.socket:
         with self._lock:
@@ -220,20 +246,15 @@ def _maker(base: type[HTTPConnection], guard: Guard) -> Any:
 
     def make(host: str, **kwargs: Any) -> HTTPConnection:
         conn = base(host, **kwargs)
-        create = conn._create_connection  # type: ignore[attr-defined]
-
-        def vetted(*a: Any, **k: Any) -> socket.socket:
-            # The peer is checked on the plain socket, before TLS sends a ClientHello.
-            return guard.attach(guard.vet(create(*a, **k)))
-
-        conn._create_connection = vetted  # type: ignore[attr-defined]
+        # The peer is checked on the plain socket, before TLS sends a ClientHello.
+        conn._create_connection = guard.connect  # type: ignore[attr-defined]
         connect = conn.connect
 
         def connect_then_attach() -> None:
             # HTTPSConnection.connect wraps the plain socket in TLS, which detaches it
             # (its fileno becomes -1), so the watchdog must also hold the TLS socket.
-            # The TLS handshake itself runs under the socket timeout, which _exchange
-            # never sets past the deadline.
+            # The TLS handshake itself runs under the socket timeout, which
+            # Guard.connect never sets past the deadline.
             connect()
             if conn.sock is not None:
                 guard.attach(conn.sock)
@@ -291,12 +312,14 @@ def _opener(guard: Guard) -> urllib.request.OpenerDirector:
 def open_url(
     url: str, headers: dict[str, str], allow_local: bool, timeout_s: float, guard: Guard
 ) -> HTTPResponse:
-    """Open url, following at most five redirects and checking each target first."""
+    """Open url, following at most five redirects and checking each target first;
+    each hop's socket timeout is timeout_s or the time left, whichever is less."""
     opener = _opener(guard)
     for _ in range(_MAX_REDIRECTS + 1):
         request = urllib.request.Request(url, headers=headers)  # noqa: S310 (check_url ran)
         try:
-            return cast(HTTPResponse, opener.open(request, timeout=timeout_s))
+            hop_s = guard.time_left(timeout_s)
+            return cast(HTTPResponse, opener.open(request, timeout=hop_s))
         except urllib.error.HTTPError as err:
             location = (
                 err.headers.get("Location") if err.code in _REDIRECT_CODES else None
