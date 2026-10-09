@@ -990,13 +990,13 @@ groups:
   category: water
   status: found
   basis: tiered
-  amounts: {sf: 2037.5, mf_low: 1018.75, mf_mid: 1018.75, mf_high: 1018.75}
-  null_reason: null
+  amounts: {sf: 2037.5, mf_low: null, mf_mid: null, mf_high: null}
+  null_reason: "the county charges a multifamily unit the Master-Metered Residential rate only when the building is master-metered and the single family rate when it meters units individually (footnote 3); the housing types do not fix metering, so the multifamily amounts are NULL and both rates stay in tiers"
   effective_date: 2026-03-23
   date_note: Resolution R25-111 adopted 2025-12-17, collected from 2026-03-23; next step 2027-03-23
   tiers: "Water impact fee, beginning March 23, 2026 / March 23, 2027: Northwest Service Area Single Family Residential $2,037.50 / $2,212.00, Master-Metered Residential (per dwelling unit) $1,018.75 / $1,106.00; South/Central Service Area Single Family $3,449.00 / $4,684.00, Master-Metered $1,724.50 / $2,342.00. County utility service areas only."
   source_url: https://hcfl.gov/assets/blt2024144c757a86b3/file
-  page: "Resolution R25-111 (the county web page calls it RS25-111), Exhibit A Sec. 1.1, PDF p.8; amount = Northwest Service Area; multifamily = master-metered rate"
+  page: "Resolution R25-111 (the county web page calls it RS25-111), Exhibit A Sec. 1.1, PDF p.8; amount = Northwest Service Area"
   quote: "Single Family Residential (Per dwelling unit) $2,037.50 $2,212.00; Master-Metered Residential (Per dwelling unit) $1,018.75 $1,106.00"
   note: "Northwest Service Area only; South/Central is higher. Multifamily units the county meters individually pay the single-family rate (footnote 3). A 2026 grandfathering ordinance may let some in-process projects pay 2025 rates; it was not read."
   verify_votes: 2/2
@@ -1008,8 +1008,8 @@ groups:
   category: sewer
   status: found
   basis: tiered
-  amounts: {sf: 3268.75, mf_low: 2288.13, mf_mid: 2288.13, mf_high: 2288.13}
-  null_reason: null
+  amounts: {sf: 3268.75, mf_low: null, mf_mid: null, mf_high: null}
+  null_reason: "a master-metered unit is 0.7 ERC and an individually metered unit pays the single family rate (footnote 4); the housing types do not fix metering, so the multifamily amounts are NULL and both rates stay in tiers"
   effective_date: 2026-03-23
   date_note: Resolution R25-111, collected from 2026-03-23; steps each March 23 through 2029
   tiers: "Wastewater impact fee, beginning March 23 of 2026 / 2027 / 2028 / 2029: Northwest Service Area Single Family $3,268.75 / $3,586.50 / $3,904.25 / $4,222.00, Master-Metered Residential $2,288.13 / $2,510.55 / $2,732.98 / $2,955.40; South/Central Single Family $4,884.75 / $6,118.50 / $7,352.25 / $8,586.00, Master-Metered $3,419.33 / $4,282.95 / $5,146.58 / $6,010.20"

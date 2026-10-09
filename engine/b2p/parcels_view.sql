@@ -14,6 +14,7 @@ base AS (SELECT p.parcel_id, p.co_no, f.county_fips, {place} AS place_geoid,
 -- Impact fees per county and place: countywide and not_stated rows, unincorporated rows
 -- outside every place, city rows of that place; utility service area rows need a map.
 -- A place (or the unincorporated area) counts as researched only with a row of its own.
+-- Water and sewer rows are utility capital charges, not impact fees: never summed.
 fee_totals AS (SELECT county_fips, place_geoid, count(status) AS n,
     count(CASE WHEN applies_in IN ('city', 'unincorporated') THEN 1 END) AS n_area,
     sum(amount) AS total, string_agg(DISTINCT part, '; ' ORDER BY part) AS why
@@ -27,6 +28,7 @@ fee_totals AS (SELECT county_fips, place_geoid, count(status) AS n,
     FROM (SELECT DISTINCT county_fips, place_geoid FROM base
       WHERE place_geoid IS NOT NULL) AS k
     LEFT JOIN impact_fees AS r ON r.housing_type = 'sf'
+      AND r.category NOT IN ('water', 'sewer')
       AND r.county_fips = k.county_fips
       AND (r.applies_in IN ('countywide', 'not_stated')
       OR (r.applies_in = 'unincorporated' AND k.place_geoid = '')

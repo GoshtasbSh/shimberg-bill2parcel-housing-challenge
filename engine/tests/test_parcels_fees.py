@@ -108,3 +108,20 @@ def test_a_row_whose_area_is_not_stated_makes_the_total_null(data: Path) -> None
     assert (
         total is None and why == "not summed: Synthetic fire body fire: area not stated"
     )
+
+
+def test_a_per_unit_city_sewer_charge_is_not_summed_as_an_impact_fee(
+    data: Path,
+) -> None:
+    sewer = ("city", CITY_A[0], "sewer", "sf", "found", 2100.0, "per_unit")
+    build(data, [SCHOOL, CITY_A_PARKS, sewer])
+    assert fee(data, CITY_A_PARCEL) == (1200.0, None)
+
+
+def test_a_city_with_only_water_and_sewer_rows_counts_as_not_researched(
+    data: Path,
+) -> None:
+    water = ("city", CITY_B[0], "water", "sf", "found", 1300.0, "per_erc")
+    sewer = ("city", CITY_B[0], "sewer", "sf", "found", 2100.0, "per_unit")
+    build(data, [SCHOOL, water, sewer])
+    assert fee(data, CITY_B_PARCEL) == (None, "city impact fees not researched")
