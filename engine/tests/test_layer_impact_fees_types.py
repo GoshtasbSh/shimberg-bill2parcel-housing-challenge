@@ -64,3 +64,10 @@ def test_floor_splits_that_fit_the_types_keep_their_amounts() -> None:
         5023.9,
         4092.28,
     )
+
+
+def test_hillsborough_utility_rates_depend_on_metering_so_multifamily_is_null() -> None:
+    for category in ("water", "sewer"):
+        found = amounts("Hillsborough County", category)
+        assert [found[k] for k in ("mf_low", "mf_mid", "mf_high")] == [None] * 3
+        assert found["sf"] is not None
