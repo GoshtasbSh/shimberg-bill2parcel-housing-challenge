@@ -40,7 +40,7 @@ _TOKEN = re.compile(rb"<([0-9A-Fa-f]{0,16})>|\[|\]")
 
 
 class Refused(ValueError):
-    """A stream the reader will not decode; the message follows the file name."""
+    """A PDF the reader refuses (a cap passed); the message follows the file name."""
 
 
 class TooManyFilters(Refused):
@@ -55,11 +55,11 @@ class TooSlow(ValueError):
     """Reading ran past the reader's deadline."""
 
 
-class TooManyForms(ValueError):
+class TooManyForms(Refused):
     """A page reaches more form XObjects than the reader allows."""
 
 
-class TooManyFonts(ValueError):
+class TooManyFonts(Refused):
     """A page names more fonts than the reader allows."""
 
 

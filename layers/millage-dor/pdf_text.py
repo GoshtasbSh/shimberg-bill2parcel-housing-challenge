@@ -1,26 +1,15 @@
-"""This helper reads a DOR taxing authority code (TACD) PDF for millage-dor.
-
-It reads each page's text and the glyph positions of every text run, then hands them
-to pdf_columns.py next to it, which names each millage part by its column. It caps
-pages, content, characters, form calls, fonts and their widths per font and per file,
-and time. Session 03 made it.
+"""This helper reads each page's text and glyph runs from a DOR taxing authority code
+(TACD) PDF for millage-dor, which hands them to pdf_columns.py. It caps pages, content,
+characters, form calls, fonts, glyph widths and time. Session 03 made it.
 """
 
-import importlib.util
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pypdf
-from b2p.pdf_forms import (
-    Refused,
-    TooManyFonts,
-    TooManyForms,
-    TooSlow,
-    guarded_decoding,
-    page_cost,
-)
+from b2p.pdf_forms import Refused, TooSlow, guarded_decoding, page_cost
 
 # Chosen reading limits, far above the real file (2026-10-04): the 2025 Alachua TACD PDF
 # has 1 page, 31,844 bytes of page content and 1,485 characters.
@@ -55,19 +44,6 @@ _BROKEN = (pypdf.errors.PyPdfError, OSError, KeyError, TypeError, IndexError,
            AttributeError, RecursionError, ZeroDivisionError)  # fmt: skip
 Run = tuple[float, float, float]  # y, left x, right x of glyphs drawn without a gap
 Item = tuple[float, float, str]  # y, left x, text of one piece pypdf reads
-
-
-def _helper(name: str) -> Any:
-    """Load a helper file next to this one; layers are not packages, so load by path."""
-    spec = importlib.util.spec_from_file_location(
-        f"b2p_millage_{name}", Path(__file__).resolve().with_name(f"{name}.py")
-    )
-    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
-    spec.loader.exec_module(module)  # type: ignore[union-attr]
-    return module
-
-
-_COLUMNS = _helper("pdf_columns")
 
 
 class _Stop(ValueError):
@@ -283,7 +259,7 @@ def pages_of(path: Path) -> list[tuple[str, list[Run], list[Item]]]:
     try:  # every stream pypdf decodes is checked first (b2p.pdf_forms)
         with guarded_decoding(deadline):
             return _pages(pypdf.PdfReader(path), path.name, deadline)
-    except (TooManyForms, TooManyFonts, Refused) as exc:
+    except Refused as exc:  # TooManyForms and TooManyFonts too
         raise ValueError(f"{path.name} {exc}") from exc
     except TooSlow as exc:
         raise _late() from exc
@@ -309,8 +285,3 @@ def _pages(
     for page in reader.pages:
         out.append(_page(page, deadline, cache, used))
     return out
-
-
-def read(path: Path) -> tuple[str | None, int | None, list[Any]]:
-    """Return the county named in the title, the roll year and every named row."""
-    return _COLUMNS.read_pages(pages_of(path), path.name)  # type: ignore[no-any-return]

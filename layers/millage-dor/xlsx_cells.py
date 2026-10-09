@@ -1,9 +1,7 @@
-"""This helper reads cells of the DOR millage workbooks for millage-dor.
-
-It reads a sheet lazily within a row and column cap, turns a cell into a millage
-number (refusing text, negative, non-finite values and values above a chosen
-ceiling) and reads the rows of a
-TACD workbook in the 2025 Lee layout. Session 03 made it.
+"""This helper reads the DOR millage workbooks for millage-dor: a sheet within row,
+column and element caps, a cell as a millage number (refusing text, negative,
+non-finite and too large values) and a TACD workbook in the 2025 Lee layout. Session 03
+made it.
 """
 
 import itertools
@@ -21,31 +19,17 @@ from openpyxl.utils.exceptions import InvalidFileException
 # A chosen ceiling, not a DOR figure: 1,000 mills is a tax equal to the whole taxable
 # value. The 2025 Alachua TACD totals read on 2026-10-04 run 18.9855 to 25.5196.
 MAX_MILLAGE = 1000.0
-# Chosen caps on what openpyxl would parse, checked first by check_cells. Counted on the
-# real workbooks 2026-10-05: at most 89 cells in a row (2025 Lee TACD) and 129,779
-# cells and shared strings in all ('Orange County City' TACD; the county file 3,632).
-# check_cells also caps the elements inside a cell or shared string (100) and all other
-# elements (200,000; the real most 58,540, Orange County City): 199,000 <xf/> in the
-# styles read here in 1.5 s and 191 MB, not the 1.69 GB a review measured for 3,900,000.
+# Chosen caps for check_cells. Counted on the real workbooks 2026-10-05: at most 89
+# cells in a row (2025 Lee TACD) and 129,779 cells and shared strings in all ('Orange
+# County City' TACD; the county file 3,632).
 MAX_ROW_CELLS = 1_000
 MAX_CELLS = 500_000
 LEE_HEADER = ["District Code", "District Name", "Millage"]  # 2025 Lee TACD workbook
 # What a broken or hostile workbook raises while openpyxl opens or reads it; SyntaxError
 # covers the XML parse errors of both xml.etree and lxml.
-_BROKEN = (
-    DownloadError,
-    InvalidFileException,
-    zipfile.BadZipFile,
-    zlib.error,
-    OSError,
-    EOFError,
-    SyntaxError,
-    KeyError,
-    IndexError,
-    TypeError,
-    AttributeError,
-    ValueError,
-)
+_BROKEN = (DownloadError, InvalidFileException, zipfile.BadZipFile, zlib.error, OSError,
+           EOFError, SyntaxError, KeyError, IndexError, TypeError, AttributeError,
+           ValueError)  # fmt: skip
 
 
 def read_sheet(

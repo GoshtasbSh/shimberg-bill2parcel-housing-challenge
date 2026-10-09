@@ -17,14 +17,7 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pypdf
 from b2p.download import download, safe_child, snapshot_of, source_date
 from b2p.manifests import Snapshot
-from b2p.pdf_forms import (
-    Refused,
-    TooManyFonts,
-    TooManyForms,
-    TooSlow,
-    guarded_decoding,
-    page_cost,
-)
+from b2p.pdf_forms import Refused, TooSlow, guarded_decoding, page_cost
 from b2p.registry import data_dir
 from pypdf.errors import PyPdfError
 
@@ -90,17 +83,8 @@ class _Cap(ValueError):
 
 
 # Errors pypdf can raise on a broken file; each becomes a clear 'not a readable PDF'.
-_BROKEN = (
-    PyPdfError,
-    OSError,
-    KeyError,
-    TypeError,
-    ValueError,
-    IndexError,
-    AttributeError,
-    RecursionError,
-    ZeroDivisionError,
-)
+_BROKEN = (PyPdfError, OSError, KeyError, TypeError, ValueError, IndexError,
+           AttributeError, RecursionError, ZeroDivisionError)  # fmt: skip
 
 
 def page_texts(path: Path) -> list[str]:
@@ -118,7 +102,7 @@ def page_texts(path: Path) -> list[str]:
             return _capped_texts(pypdf.PdfReader(path), path.name, deadline)
     except _Cap:
         raise
-    except (TooManyForms, TooManyFonts, Refused) as exc:
+    except Refused as exc:  # TooManyForms and TooManyFonts too
         raise _Cap(f"{path.name} {exc}") from exc
     except TooSlow as exc:
         late = f"{path.name}: reading took longer than {MAX_SECONDS} seconds"
