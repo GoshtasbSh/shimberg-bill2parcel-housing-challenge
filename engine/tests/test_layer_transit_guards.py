@@ -178,3 +178,49 @@ def test_a_feed_info_header_wider_than_the_column_cap_is_refused(
 def test_the_column_cap_is_far_above_the_measured_rts_feed() -> None:
     # RTS Fall 2026 (measured 2026-10-05): stops.txt 14 columns, feed_info.txt 8.
     assert module().MAX_COLUMNS >= 5 * 14
+
+
+def test_fetch_refuses_an_html_page_served_as_the_zip(
+    routes: dict[str, bytes], tmp_path: Path
+) -> None:
+    routes[RTS] = b"<html><body>Synthetic error page</body></html>"
+    with pytest.raises(ValueError, match="not a readable zip"):
+        run(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("lat", "lon"), [("", ""), ("129.6", "-82.3"), ("nan", "-82.3")]
+)
+def test_fetch_refuses_a_stop_without_valid_coordinates(
+    routes: dict[str, bytes], tmp_path: Path, lat: str, lon: str
+) -> None:
+    routes[RTS] = gtfs_zip([*syn_stops(3), stop("9", "Synthetic Bad", lat, lon)])
+    with pytest.raises(ValueError, match="stop 9 has no valid coordinates"):
+        run(tmp_path)
+
+
+def test_fetch_refuses_duplicate_stop_ids(
+    routes: dict[str, bytes], tmp_path: Path
+) -> None:
+    routes[RTS] = gtfs_zip(
+        [*syn_stops(3), stop("100", "Synthetic Twin", "29.6", "-82.3")]
+    )
+    with pytest.raises(ValueError, match="duplicate stop_id 100"):
+        run(tmp_path)
+
+
+def test_fetch_refuses_stops_without_a_required_column(
+    routes: dict[str, bytes], tmp_path: Path
+) -> None:
+    body = "stop_id,stop_name,stop_lon\n1,Synthetic Stop,-82.3\n"
+    routes[RTS] = gtfs_zip(stops_text=body)
+    with pytest.raises(ValueError, match="stops.txt lacks stop_lat"):
+        run(tmp_path)
+
+
+def test_fetch_refuses_a_zip_with_an_unsafe_member_name(
+    routes: dict[str, bytes], tmp_path: Path
+) -> None:
+    routes[RTS] = gtfs_zip(extra={"../evil.txt": b"synthetic"})
+    with pytest.raises(ValueError, match="unsafe member name"):
+        run(tmp_path)

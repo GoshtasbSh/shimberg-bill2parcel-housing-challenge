@@ -166,3 +166,11 @@ def test_check_zip_refuses_an_absolute_member_name(tmp_path: Path) -> None:
         archive.writestr(zipfile.ZipInfo("/etc/x"), b"x")
     with pytest.raises(DownloadError, match="unsafe member name '/etc/x'"):
         check_zip(path, 1000)
+
+
+def test_check_zip_refuses_a_member_name_with_a_windows_drive(tmp_path: Path) -> None:
+    path = tmp_path / "drive.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("C:\\evil.txt", b"synthetic")
+    with pytest.raises(DownloadError, match="unsafe member"):
+        check_zip(path, 1000)

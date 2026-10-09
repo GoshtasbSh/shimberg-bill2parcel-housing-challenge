@@ -68,10 +68,7 @@ def data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture
 def layers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Copy the real layers; only the Census fetchers run, all against 127.0.0.1.
-
-    Session 03 made it drop every other fetch.py, so new layers never reach the network.
-    """
+    """Copy the real layers; only the Census fetchers run, all against 127.0.0.1."""
     folder = copy_real_layers(tmp_path / "layers")
     for script in folder.glob("*/fetch.py"):  # every other layer calls a real source
         if script.parent.name not in {"counties-census", "places-census"}:
@@ -253,14 +250,6 @@ def test_check_zip_refuses_a_member_name_that_leaves_the_folder(tmp_path: Path) 
     path = tmp_path / "escape.zip"
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("../escape.shp", b"synthetic")
-    with pytest.raises(DownloadError, match="unsafe member"):
-        check_zip(path, 1000)
-
-
-def test_check_zip_refuses_a_member_name_with_a_windows_drive(tmp_path: Path) -> None:
-    path = tmp_path / "drive.zip"
-    with zipfile.ZipFile(path, "w") as archive:
-        archive.writestr("C:\\evil.txt", b"synthetic")
     with pytest.raises(DownloadError, match="unsafe member"):
         check_zip(path, 1000)
 
