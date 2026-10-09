@@ -18,7 +18,7 @@ LOOPBACK_SPELLINGS = [
     "127.1",
     "localhost",
     "LocalHost.",
-    "127­.0.0.1",
+    "127\u00ad.0.0.1",
 ]
 
 
