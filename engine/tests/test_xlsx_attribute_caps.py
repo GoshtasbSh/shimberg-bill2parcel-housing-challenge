@@ -1,0 +1,55 @@
+# These tests check that an xlsx is refused before openpyxl parses it when one element
+# carries a flood of attributes, which expat turns into one Python dict per element,
+# while the longest cell text Excel allows is still read.
+# Session 03 made them after a review measured 1.2 GB for 4,250,000 attributes on a row.
+import io
+from pathlib import Path
+
+import openpyxl  # type: ignore[import-untyped]
+import pytest
+from b2p import xlsx_rows, zip_guard
+from b2p.xlsx_rows import read_rows
+from synth_xlsx import in_sheet_data
+
+
+def _book(text: str = "row 0") -> bytes:
+    book = openpyxl.Workbook()
+    sheet = book.active
+    sheet.title = "Data"
+    sheet.append(["name", "value"])
+    sheet.append([text, 0])
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+def _write(tmp_path: Path, body: bytes) -> Path:
+    path = tmp_path / "book.xlsx"
+    path.write_bytes(body)
+    return path
+
+
+def test_read_rows_refuses_a_row_of_a_hundred_thousand_attributes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[Path] = []
+    monkeypatch.setattr(
+        xlsx_rows.openpyxl, "load_workbook", lambda p, **_: opened.append(p)
+    )
+    attrs = b"".join(b' a%d=""' % i for i in range(100_000))
+    path = _write(tmp_path, in_sheet_data(_book(), b'<row r="9"' + attrs + b"/>"))
+    with pytest.raises(ValueError, match="bytes between two '<'"):
+        read_rows(path, "Data", 100, 5)
+    assert opened == []
+
+
+def test_read_rows_reads_a_cell_of_the_longest_text_excel_allows(
+    tmp_path: Path,
+) -> None:
+    text = "&" * 32_767  # written as &amp;, 5 bytes per character
+    path = _write(tmp_path, _book(text))
+    assert read_rows(path, "Data", 5, 2)[1] == (text, 0)
+
+
+def test_the_run_cap_is_two_hundred_fifty_six_kib() -> None:
+    assert zip_guard.MAX_RUN_BYTES == 262_144
