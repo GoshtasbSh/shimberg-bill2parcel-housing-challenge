@@ -1,7 +1,9 @@
 # These tests check that an xlsx is refused before openpyxl parses it when it floods
 # elements that are not cells: elements loose in sheetData, cells outside any row, a
 # styles part of <xf/> items, one shared string of many runs, a workbook part of many
-# sheet entries, or one cell of many children. Session 03 made them after a review
+# sheet entries, or one cell of many children; and that cell and shared string names
+# count as items only in the parts openpyxl streams, with no content type or
+# relationship routing those parts to a whole read. Session 03 made them after reviews
 # found each of these cost hundreds of MB to GB of memory from a few KB of zip.
 import importlib.util
 import io
@@ -183,3 +185,118 @@ def test_millage_read_sheet_refuses_a_styles_part_of_a_million_xf_items(
     )
     with pytest.raises(ValueError, match="elements outside cells"):
         _millage_cells().read_sheet(path, "Data", 10, 5, 20_000_000)
+
+
+@pytest.mark.parametrize(("cap", "refused"), [(29, True), (30, False)])
+def test_check_cells_counts_si_items_outside_the_shared_strings_part_as_other(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cap: int, refused: bool
+) -> None:
+    # openpyxl reads xl/styles.xml whole, so an <si> there is no shared string.
+    styles = b"<styleSheet>" + b'<si a="" b="" c=""/>' * 10 + b"</styleSheet>"
+    path = _zip_of(tmp_path, "xl/styles.xml", styles)
+    monkeypatch.setattr(zip_guard, "MAX_OTHER_ATTRIBUTES", cap)
+    if refused:
+        with pytest.raises(ValueError, match=f"more than {cap} attributes outside"):
+            check_cells(path, 5, 1_000)
+    else:
+        check_cells(path, 5, 1_000)
+
+
+@pytest.mark.parametrize(("cap", "refused"), [(22, True), (23, False)])
+def test_check_cells_counts_rows_and_cells_outside_a_worksheet_part_as_other(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cap: int, refused: bool
+) -> None:
+    row = b"<row>" + b"<c>" + b"<x/>" * 10 + b"</c>" + b"<c/>" * 10 + b"</row>"
+    styles = b"<styleSheet>" + row + b"</styleSheet>"  # 1 + 1 + 11 + 10 others
+    path = _zip_of(tmp_path, "xl/styles.xml", styles)
+    monkeypatch.setattr(zip_guard, "MAX_OTHER_ELEMENTS", cap)
+    if refused:
+        with pytest.raises(ValueError, match=f"more than {cap} elements outside"):
+            check_cells(path, 50, 1_000)
+    else:
+        check_cells(path, 50, 1_000)
+
+
+def test_check_cells_refuses_a_content_type_that_makes_a_worksheet_the_workbook(
+    tmp_path: Path,
+) -> None:
+    main = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+    types = b'<Types><Override PartName="/xl/worksheets/sheet1.xml" ContentType="%s"/>'
+    path = _zip_of(tmp_path, "[Content_Types].xml", types % main.encode() + b"</Types>")
+    with pytest.raises(ValueError, match="xl/worksheets/sheet1.xml"):
+        check_cells(path, 5, 1_000)
+
+
+@pytest.mark.parametrize(
+    "target", ["sharedStrings.xml", "/xl/sharedStrings.xml", "xl/sharedStrings.xml"]
+)
+def test_check_cells_refuses_a_relationship_that_reads_shared_strings_whole(
+    tmp_path: Path, target: str
+) -> None:
+    kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+    rels = b'<Relationships><Relationship Id="r" Type="%s" Target="%s"/>' % (
+        (kind + "externalLink").encode(),
+        target.encode(),
+    )
+    path = _zip_of(tmp_path, "xl/_rels/workbook.xml.rels", rels + b"</Relationships>")
+    with pytest.raises(ValueError, match="xl/sharedStrings.xml"):
+        check_cells(path, 5, 1_000)
+
+
+def test_check_cells_refuses_a_chartsheet_relationship_to_a_worksheet_part(
+    tmp_path: Path,
+) -> None:
+    kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+    rels = b'<Relationships><Relationship Id="r" Type="%s" Target="%s"/>' % (
+        (kind + "chartsheet").encode(),
+        b"worksheets/sheet1.xml",
+    )
+    path = _zip_of(tmp_path, "xl/_rels/workbook.xml.rels", rels + b"</Relationships>")
+    with pytest.raises(ValueError, match="xl/worksheets/sheet1.xml"):
+        check_cells(path, 5, 1_000)
+
+
+def test_check_cells_reads_shared_strings_and_a_sheet_routed_as_excel_routes_them(
+    tmp_path: Path,
+) -> None:
+    kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+    ml = "application/vnd.openxmlformats-officedocument.spreadsheetml."
+    path = tmp_path / "book.xlsx"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(
+            "[Content_Types].xml",
+            f'<Types><Override PartName="/xl/worksheets/sheet1.xml" '
+            f'ContentType="{ml}worksheet+xml"/><Override '
+            f'PartName="/xl/sharedStrings.xml" ContentType="{ml}sharedStrings+xml"/>'
+            "</Types>",
+        )
+        archive.writestr(
+            "xl/_rels/workbook.xml.rels",
+            f'<Relationships><Relationship Id="1" Type="{kind}worksheet" '
+            f'Target="worksheets/sheet1.xml"/><Relationship Id="2" '
+            f'Type="{kind}sharedStrings" Target="sharedStrings.xml"/></Relationships>',
+        )
+        archive.writestr(
+            "xl/sharedStrings.xml", "<sst>" + "<si><t>a</t></si>" * 9 + "</sst>"
+        )
+        archive.writestr(
+            "xl/worksheets/sheet1.xml",
+            "<worksheet><sheetData>"
+            + "<row><c><v>1</v></c></row>" * 9
+            + "</sheetData></worksheet>",
+        )
+    check_cells(path, 5, 1_000)
+
+
+def test_check_cells_judges_a_relationship_by_its_type_not_a_content_type_attribute(
+    tmp_path: Path,
+) -> None:
+    kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+    rels = b'<Relationships><Relationship Id="r" Type="%s" ContentType="%s" ' % (
+        (kind + "chartsheet").encode(),
+        b"x.worksheet+xml",
+    )
+    rels += b'Target="worksheets/sheet1.xml"/></Relationships>'
+    path = _zip_of(tmp_path, "xl/_rels/workbook.xml.rels", rels)
+    with pytest.raises(ValueError, match="chartsheet"):
+        check_cells(path, 5, 1_000)

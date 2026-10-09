@@ -12,7 +12,7 @@ import openpyxl  # type: ignore[import-untyped]
 import pytest
 from b2p import xlsx_rows
 from b2p.xlsx_rows import read_rows
-from b2p.zip_guard import check_cells, refuse_dtd
+from b2p.zip_guard import check_cells
 from synth_xlsx import (
     with_doctype,
     with_member,
@@ -120,16 +120,16 @@ def test_millage_read_sheet_reads_a_row_wider_than_the_columns_it_keeps(
     assert lines[1][:2] == ("row 0", 0) and len(lines[2]) == 5
 
 
-def test_refuse_dtd_refuses_a_doctype_that_declares_no_entity(tmp_path: Path) -> None:
+def test_check_cells_refuses_a_doctype_that_declares_no_entity(tmp_path: Path) -> None:
     path = _write(tmp_path, with_doctype(_book(), b"<!DOCTYPE worksheet>"))
     with pytest.raises(ValueError, match="DTD"):
-        refuse_dtd(path)
+        check_cells(path, 100, 1_000)
 
 
-def test_refuse_dtd_refuses_a_doctype_with_an_external_system_id(
+def test_check_cells_refuses_a_doctype_with_an_external_system_id(
     tmp_path: Path,
 ) -> None:
     doctype = b'<!DOCTYPE worksheet SYSTEM "http://example.invalid/x.dtd">'
     path = _write(tmp_path, with_doctype(_book(), doctype))
     with pytest.raises(ValueError, match="DTD"):
-        refuse_dtd(path)
+        check_cells(path, 100, 1_000)

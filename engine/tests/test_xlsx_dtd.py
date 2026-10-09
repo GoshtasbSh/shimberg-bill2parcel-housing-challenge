@@ -11,7 +11,7 @@ from typing import Any
 import openpyxl  # type: ignore[import-untyped]
 import pytest
 from b2p.xlsx_rows import read_rows
-from b2p.zip_guard import refuse_dtd
+from b2p.zip_guard import check_cells
 from synth_xlsx import padded, with_entity
 
 LAYERS = Path(__file__).resolve().parents[2] / "layers"
@@ -69,15 +69,15 @@ def test_millage_read_sheet_refuses_a_sheet_that_declares_an_entity(
         _cells().read_sheet(path, "Data", 10, 5, 10_000_000)
 
 
-def test_refuse_dtd_passes_a_workbook_with_a_binary_member(tmp_path: Path) -> None:
+def test_check_cells_passes_a_workbook_with_a_binary_member(tmp_path: Path) -> None:
     path = _write(tmp_path, padded(_book(), 1000))
-    refuse_dtd(path)
+    check_cells(path, 100, 1_000)
     assert read_rows(path, "Data", 10, 5)[1][:2] == ("row 0", 0)
 
 
-def test_refuse_dtd_names_the_member_that_holds_the_dtd(tmp_path: Path) -> None:
+def test_check_cells_names_the_member_that_holds_the_dtd(tmp_path: Path) -> None:
     path = _write(tmp_path, with_entity(_book()))
     with zipfile.ZipFile(path) as archive:
         sheets = [n for n in archive.namelist() if n.startswith("xl/worksheets/")]
     with pytest.raises(ValueError, match=sheets[0]):
-        refuse_dtd(path)
+        check_cells(path, 100, 1_000)

@@ -2,14 +2,15 @@
 
 check_zip refuses too many members, unsafe member names, compression other than stored
 or deflate, and a member that unpacks to more or fewer bytes than it declares, reading
-it a piece at a time. refuse_dtd refuses an xlsx whose XML parts declare a DTD before
-openpyxl reads it. Session 02 made check_zip; Session 03 moved it here and added the
-size and member count checks, refuse_dtd and check_cells (which also caps the cells,
-shared strings, other elements and attributes openpyxl would parse); both cap one tag's
-bytes and read only UTF-8 parts.
+it a piece at a time. check_cells refuses an xlsx whose XML parts declare a DTD, are not
+UTF-8 or pass caps on the cells, shared strings, other elements and attributes openpyxl
+would parse. Session 02 made check_zip; Session 03 moved it here and added the size and
+member count checks and check_cells.
 """
 
 import copy
+import posixpath
+import re
 import xml.parsers.expat
 import zipfile
 import zlib
@@ -190,27 +191,75 @@ _UTF16_STARTS = {b"\xfe\xff", b"\xff\xfe"} | {
 }
 
 
+def _no_cdata() -> None:
+    # expat hands each line of CDATA to Python as its own piece, so the run cap does
+    # not bound it; real HUD, BEBR and DOR parts hold none (checked 2026-10-09).
+    raise _Refused("a CDATA section, which no real workbook part holds")
+
+
 def _utf8_only(_version: str, encoding: str | None, _standalone: int) -> None:
     if encoding is not None and encoding.lower() != "utf-8":
         raise _Refused(f"text declared as {encoding}; only UTF-8 parts are read")
+
+
+_SHEETS = re.compile(r"xl/worksheets/[^/]+\.xml")
+
+
+# The type endings that keep a streamed part streamed (openpyxl reads a relationship
+# whose type holds 'chartsheet' whole, openpyxl.reader.excel.read_worksheets).
+_TYPES = {
+    "sheet": ("/worksheet", ".worksheet+xml"),
+    "strings": ("/sharedStrings", ".sharedStrings+xml"),
+}
+
+
+def _streamed(name: str) -> str:
+    """Return 'sheet' or 'strings' for the parts openpyxl streams, else ''."""
+    if _SHEETS.fullmatch(name):
+        return "sheet"
+    return "strings" if name == "xl/sharedStrings.xml" else ""
+
+
+def _check_route(member: str, local: str, attrs: dict[str, str]) -> None:
+    """Refuse a content type override or relationship that names a streamed part with
+    another type, which openpyxl would read whole (as the workbook part, a chartsheet
+    or an external link). Every spelling openpyxl resolves is tried: the raw target,
+    without its first '/', and joined to the folder above the .rels file's folder
+    (openpyxl.packaging.relationship.get_dependents)."""
+    over = local == "Override"
+    kind = attrs.get("ContentType" if over else "Type", "")
+    target = attrs.get("PartName" if over else "Target", "")
+    folder = posixpath.dirname(posixpath.dirname(member))
+    for name in {
+        target,
+        target[1:],
+        posixpath.normpath(posixpath.join(folder, target)),
+    }:
+        streamed = _streamed(name)
+        if streamed and ("chartsheet" in kind or not kind.endswith(_TYPES[streamed])):
+            raise _Refused(f"a {kind!r} reference to {name}, a part read as it streams")
 
 
 class _Cells:
     """Count, as expat reads, the cells of each row, all cells and shared strings, the
     elements and attributes inside each one, and every other element and attribute.
 
-    A cell counts only inside a row element, so the calc chain's <c> entries count as
-    other elements. Open rows are kept on a stack, so a cell after a nested row still
-    counts toward the outer row. Names are compared without a namespace prefix.
+    openpyxl streams only worksheets and the shared string table; it reads other parts
+    whole. So a cell counts only inside a row of a part named xl/worksheets/*.xml, and a
+    shared string only in xl/sharedStrings.xml; the same names anywhere else count as
+    other elements. A content type or relationship that would make openpyxl read one of
+    those two parts whole is refused. Open rows are kept on a stack, so a cell after a
+    nested row still counts toward the outer row. Names are compared without a prefix.
     """
 
     def __init__(self, max_row_cells: int, max_cells: int) -> None:
         self.max_row_cells, self.max_cells = max_row_cells, max_cells
         self.total = self.other = self.other_attrs = 0
-        self.part()
+        self.part("")
 
-    def part(self) -> None:
-        """Start a new member: no open row, and not inside a cell or shared string."""
+    def part(self, name: str) -> None:
+        """Start member name: no open row, and not inside a cell or shared string."""
+        self.name, self.kind = name, _streamed(name)
         self.rows: list[int] = []
         self.depth = self.inside = 0  # depth in the current cell or <si>; its elements
         self.attrs = 0  # attributes in the current cell or <si>
@@ -229,22 +278,24 @@ class _Cells:
                 self._other(0)
             return
         local = name.rpartition(":")[2]
-        if local == "c" and self.rows:
+        if local == "c" and self.rows and self.kind == "sheet":
             self.rows[-1] += 1
             if self.rows[-1] > self.max_row_cells:
                 raise _Refused(f"a row of more than {self.max_row_cells:,} cells")
             self._item(string=False, attrs=len(attrs))
-        elif local == "si":
+        elif local == "si" and self.kind == "strings":
             self._item(string=True, attrs=len(attrs))
         else:
-            if local == "row":
+            if local == "row" and self.kind == "sheet":
                 self.rows.append(0)
+            elif local in ("Override", "Relationship"):
+                _check_route(self.name, local, attrs)
             self._other(len(attrs))
 
     def end(self, name: str) -> None:
         if self.depth:
             self.depth -= 1
-        elif name.rpartition(":")[2] == "row" and self.rows:
+        elif name.rpartition(":")[2] == "row" and self.rows and self.kind == "sheet":
             self.rows.pop()
 
     def _item(self, string: bool, attrs: int) -> None:
@@ -278,39 +329,22 @@ class _Cells:
             )
 
 
-def refuse_dtd(path: Path) -> None:
-    """Raise ValueError when a member of a zip declares a DTD (before openpyxl reads).
-
-    openpyxl parses workbook XML with the standard library, which expands internal
-    entities, so a tiny part could grow to gigabytes in memory. Real Office Open XML
-    parts never carry a DTD. Each member is fed to expat a piece at a time and refused
-    at the first DOCTYPE or entity declaration, or when it is UTF-16 or declares any
-    encoding but UTF-8. A member expat cannot parse is left alone: openpyxl
-    uses the same parser, so it would stop at the same place before any DTD. Every
-    member is unpacked in full, so check_zip must have passed the file first (it caps
-    the unpacked bytes); every caller in this repository runs it first.
-    """
-    _scan_all(path, None)
-
-
 def check_cells(path: Path, max_row_cells: int, max_cells: int) -> None:
-    """Refuse a DTD as refuse_dtd does, and count elements before openpyxl reads them.
+    """Raise ValueError, before openpyxl reads an xlsx, when a member declares a DTD or
+    an entity, is not UTF-8, holds CDATA, or passes a count cap.
 
-    openpyxl parses every cell of a row before a column cap cuts it, loads the whole
-    shared string table and style list, and keeps elements it does not use, so a few KB
-    of zip holding a million empty elements cost hundreds of MB or more (reviews,
-    2026-10-05). Every start element of every member is counted. Raise ValueError when
-    a row of any sheet holds more than max_row_cells cells, the cells of all rows plus
-    the shared string items pass max_cells, one of them holds more than
-    MAX_ITEM_ELEMENTS elements or MAX_ITEM_ATTRIBUTES attributes, all other elements
-    pass MAX_OTHER_ELEMENTS or their attributes MAX_OTHER_ATTRIBUTES, or more than
-    MAX_RUN_BYTES bytes lie between two '<' (refuse_dtd checks that too). check_zip
-    must have passed the file first, as for refuse_dtd.
+    openpyxl parses with the standard library, which expands internal entities, and it
+    parses every cell of a row before a column cap cuts it, loads the whole shared
+    string table and style list, and keeps elements it does not use, so a few KB of zip
+    can cost gigabytes (reviews, 2026-10-05). Each member is fed to expat a piece at a
+    time. The caps: max_row_cells cells in a row, max_cells cells and shared strings in
+    all, MAX_ITEM_ELEMENTS elements or MAX_ITEM_ATTRIBUTES attributes in one of them,
+    MAX_OTHER_ELEMENTS other elements and MAX_OTHER_ATTRIBUTES other attributes, and
+    MAX_RUN_BYTES bytes between two '<'. A member expat cannot parse is left alone, as
+    openpyxl would stop at the same place. check_zip must have passed the file first
+    (it caps the unpacked bytes); every caller in this repository runs it first.
     """
-    _scan_all(path, _Cells(max_row_cells, max_cells))
-
-
-def _scan_all(path: Path, cells: _Cells | None) -> None:
+    cells = _Cells(max_row_cells, max_cells)
     try:
         with zipfile.ZipFile(path) as archive:
             for member in archive.infolist():
@@ -320,7 +354,7 @@ def _scan_all(path: Path, cells: _Cells | None) -> None:
 
 
 def _scan(
-    name: str, archive: zipfile.ZipFile, member: zipfile.ZipInfo, cells: _Cells | None
+    name: str, archive: zipfile.ZipFile, member: zipfile.ZipInfo, cells: _Cells
 ) -> None:
     """Feed one member to expat; raise ValueError at a DOCTYPE or entity declaration,
     or when cells passes a cap."""
@@ -328,10 +362,10 @@ def _scan(
     parser.StartDoctypeDeclHandler = _stop
     parser.EntityDeclHandler = _stop
     parser.XmlDeclHandler = _utf8_only
-    if cells is not None:
-        cells.part()
-        parser.StartElementHandler = cells.start
-        parser.EndElementHandler = cells.end
+    parser.StartCdataSectionHandler = _no_cdata
+    cells.part(member.filename)
+    parser.StartElementHandler = cells.start
+    parser.EndElementHandler = cells.end
     run = 0  # bytes since the last '<'; a piece (64 KiB) is shorter than the cap,
     try:  # so only a run that crosses pieces can pass it
         with archive.open(member) as stream:
