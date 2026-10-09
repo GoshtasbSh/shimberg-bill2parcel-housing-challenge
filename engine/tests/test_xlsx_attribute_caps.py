@@ -117,3 +117,12 @@ def test_read_rows_refuses_a_cell_whose_elements_carry_more_than_the_item_cap(
 
 def test_the_run_cap_is_two_hundred_fifty_six_kib() -> None:
     assert zip_guard.MAX_RUN_BYTES == 262_144
+
+
+def test_read_rows_refuses_a_cell_whose_text_is_a_cdata_section(tmp_path: Path) -> None:
+    # Expat hands each newline of CDATA to Python as its own piece, so a run of
+    # '\n<' passes the run cap; real workbook parts hold no CDATA.
+    text = b"<t><![CDATA[\n<\n<]]></t>"
+    cell = b'<row r="9"><c r="A9" t="inlineStr"><is>' + text + b"</is></c></row>"
+    with pytest.raises(ValueError, match="CDATA"):
+        read_rows(_write(tmp_path, in_sheet_data(_book(), cell)), "Data", 100, 5)
