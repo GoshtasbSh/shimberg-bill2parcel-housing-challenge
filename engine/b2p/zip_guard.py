@@ -5,7 +5,7 @@ or deflate, and a member that unpacks to more or fewer bytes than it declares, r
 it a piece at a time. refuse_dtd refuses an xlsx whose XML parts declare a DTD before
 openpyxl reads it. Session 02 made check_zip; Session 03 moved it here and added the
 size and member count checks, refuse_dtd and check_cells (which also caps the cells,
-shared strings and other elements openpyxl would parse).
+shared strings and other elements openpyxl would parse); both cap one tag's bytes.
 """
 
 import copy
@@ -165,6 +165,12 @@ def _stop(*_args: object) -> None:
 # 199,000 <xf/> read in 1.5 s and 191 MB (2026-10-05).
 MAX_ITEM_ELEMENTS = 100
 MAX_OTHER_ELEMENTS = 200_000
+# Chosen cap on the bytes between two '<' (one tag or text): it bounds the attributes
+# expat puts in one dict (a review measured 1.2 GB for 4,250,000 on one row). Real HUD,
+# BEBR and DOR county parts hold at most 642 such bytes (measured 2026-10-09); Excel's
+# 32,767 character cell ("Excel specifications and limits", support.microsoft.com, read
+# 2026-10-09) is at most 196,602 bytes even if every character is escaped as &quot;.
+MAX_RUN_BYTES = 262_144
 
 
 class _Cells:
@@ -258,7 +264,8 @@ def check_cells(path: Path, max_row_cells: int, max_cells: int) -> None:
     2026-10-05). Every start element of every member is counted. Raise ValueError when
     a row of any sheet holds more than max_row_cells cells, the cells of all rows plus
     the shared string items pass max_cells, one of them holds more than
-    MAX_ITEM_ELEMENTS elements, or all other elements pass MAX_OTHER_ELEMENTS. check_zip
+    MAX_ITEM_ELEMENTS elements, all other elements pass MAX_OTHER_ELEMENTS, or more than
+    MAX_RUN_BYTES bytes lie between two '<' (refuse_dtd checks that too). check_zip
     must have passed the file first, as for refuse_dtd.
     """
     _scan_all(path, _Cells(max_row_cells, max_cells))
@@ -285,10 +292,16 @@ def _scan(
         cells.part()
         parser.StartElementHandler = cells.start
         parser.EndElementHandler = cells.end
-    try:
+    run = 0  # bytes since the last '<'; a piece (64 KiB) is shorter than the cap,
+    try:  # so only a run that crosses pieces can pass it
         with archive.open(member) as stream:
             while piece := stream.read(_PIECE):
                 parser.Parse(piece, False)
+                first = piece.find(b"<")
+                ended = run + (len(piece) if first < 0 else first)
+                run = ended if first < 0 else len(piece) - piece.rfind(b"<") - 1
+                if max(ended, run) > MAX_RUN_BYTES:
+                    raise _TooMany(f"more than {MAX_RUN_BYTES:,} bytes between two '<'")
             parser.Parse(b"", True)
     except _HasDtd:
         raise ValueError(
