@@ -8,7 +8,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from b2p.store import build_store, connect
-from synth_parcels import NO_POINT, write_new_layers
+from synth_parcels import NO_POINT, ZIP_A_FMR, write_new_layers
 from synth_store import (
     CITY_A,
     CITY_B,
@@ -126,6 +126,19 @@ def test_duplicate_zip_rent_rows_take_the_lowest_two_bedroom_rent(
 ) -> None:
     sql = "SELECT rent_2br, rent_source FROM parcels WHERE parcel_id = 'SYN-11004'"
     assert rows(doubled, sql) == [(1102, "zip")]
+
+
+def test_a_zip_with_a_cheaper_row_in_another_hud_area_keeps_its_own_area_rents(
+    data: Path,
+) -> None:
+    write_sample(data)  # rents row 2 is ZIP 32601 in the county's own area
+    add_copy(data, "rents-hud", 2, {"hud_area_code": "OTHER-SYN-C", "fmr_2": 902})
+    build_store(data)
+    sql = (
+        "SELECT rent_0br, rent_1br, rent_2br, rent_3br, rent_4br, rent_source "
+        "FROM parcels WHERE parcel_id = 'SYN-11004'"
+    )
+    assert rows(data, sql) == [(*ZIP_A_FMR, "zip")]
 
 
 def test_duplicate_limit_rows_take_the_lowest_income_limit(doubled: Path) -> None:
