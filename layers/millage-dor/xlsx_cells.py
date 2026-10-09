@@ -15,7 +15,7 @@ from typing import Any
 
 import openpyxl
 from b2p.download import DownloadError, check_zip
-from b2p.zip_guard import check_cells
+from b2p.xlsx_rows import check_cells
 from openpyxl.utils.exceptions import InvalidFileException
 
 # A chosen ceiling, not a DOR figure: 1,000 mills is a tax equal to the whole taxable

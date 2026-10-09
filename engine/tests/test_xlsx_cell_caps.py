@@ -11,8 +11,7 @@ from typing import Any
 import openpyxl  # type: ignore[import-untyped]
 import pytest
 from b2p import xlsx_rows
-from b2p.xlsx_rows import read_rows
-from b2p.zip_guard import check_cells
+from b2p.xlsx_rows import check_cells, read_rows
 from synth_xlsx import (
     with_doctype,
     with_member,

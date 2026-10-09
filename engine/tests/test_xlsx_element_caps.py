@@ -13,9 +13,8 @@ from typing import Any
 
 import openpyxl  # type: ignore[import-untyped]
 import pytest
-from b2p import xlsx_rows, zip_guard
-from b2p.xlsx_rows import read_rows
-from b2p.zip_guard import check_cells
+from b2p import xlsx_rows
+from b2p.xlsx_rows import check_cells, read_rows
 from synth_xlsx import in_sheet_data, with_member, with_part
 
 LAYERS = Path(__file__).resolve().parents[2] / "layers"
@@ -140,7 +139,7 @@ def test_check_cells_counts_the_runs_inside_shared_strings_as_other_elements(
 ) -> None:
     table = b"<sst>" + b"<si><r><t/></r></si>" * 10 + b"</sst>"  # 1 + 10 * 2 others
     path = _zip_of(tmp_path, "xl/sharedStrings.xml", table)
-    monkeypatch.setattr(zip_guard, "MAX_OTHER_ELEMENTS", cap)
+    monkeypatch.setattr(xlsx_rows, "MAX_OTHER_ELEMENTS", cap)
     if refused:
         with pytest.raises(ValueError, match=f"more than {cap} elements outside"):
             check_cells(path, 5, 1_000)
@@ -154,7 +153,7 @@ def test_check_cells_counts_rows_as_other_elements(
 ) -> None:
     sheet = b"<worksheet><sheetData>" + b"<row/>" * 5 + b"</sheetData></worksheet>"
     path = _zip_of(tmp_path, "xl/worksheets/sheet1.xml", sheet)
-    monkeypatch.setattr(zip_guard, "MAX_OTHER_ELEMENTS", cap)
+    monkeypatch.setattr(xlsx_rows, "MAX_OTHER_ELEMENTS", cap)
     if refused:
         with pytest.raises(ValueError, match=f"more than {cap} elements outside"):
             check_cells(path, 5, 1_000)
@@ -163,7 +162,7 @@ def test_check_cells_counts_rows_as_other_elements(
 
 
 def test_the_other_element_cap_is_two_hundred_thousand() -> None:
-    assert zip_guard.MAX_OTHER_ELEMENTS == 200_000
+    assert xlsx_rows.MAX_OTHER_ELEMENTS == 200_000
 
 
 def test_a_part_that_breaks_inside_a_row_leaves_no_open_row_for_the_next_part(
@@ -194,7 +193,7 @@ def test_check_cells_counts_si_items_outside_the_shared_strings_part_as_other(
     # openpyxl reads xl/styles.xml whole, so an <si> there is no shared string.
     styles = b"<styleSheet>" + b'<si a="" b="" c=""/>' * 10 + b"</styleSheet>"
     path = _zip_of(tmp_path, "xl/styles.xml", styles)
-    monkeypatch.setattr(zip_guard, "MAX_OTHER_ATTRIBUTES", cap)
+    monkeypatch.setattr(xlsx_rows, "MAX_OTHER_ATTRIBUTES", cap)
     if refused:
         with pytest.raises(ValueError, match=f"more than {cap} attributes outside"):
             check_cells(path, 5, 1_000)
@@ -209,7 +208,7 @@ def test_check_cells_counts_rows_and_cells_outside_a_worksheet_part_as_other(
     row = b"<row>" + b"<c>" + b"<x/>" * 10 + b"</c>" + b"<c/>" * 10 + b"</row>"
     styles = b"<styleSheet>" + row + b"</styleSheet>"  # 1 + 1 + 11 + 10 others
     path = _zip_of(tmp_path, "xl/styles.xml", styles)
-    monkeypatch.setattr(zip_guard, "MAX_OTHER_ELEMENTS", cap)
+    monkeypatch.setattr(xlsx_rows, "MAX_OTHER_ELEMENTS", cap)
     if refused:
         with pytest.raises(ValueError, match=f"more than {cap} elements outside"):
             check_cells(path, 50, 1_000)
