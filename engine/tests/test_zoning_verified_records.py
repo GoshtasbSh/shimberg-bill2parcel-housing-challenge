@@ -38,6 +38,7 @@ READ_ON = {
     "waldo_plan": "2026-10-05",
     "county_uses": "2026-10-05",
     "alachua_uses": "2026-10-05",
+    "alachua_pd": "2026-10-09",
     "gainesville_pd": "2026-10-05",
     "gainesville_uses": "2026-10-05",
 }
@@ -70,7 +71,10 @@ def test_district_whose_official_text_permits_dwellings_takes_that_class(
 
 @pytest.mark.parametrize(
     "code",
-    ["0100PD", "0103PD", "0101PD-R", "0101PUD", "0104PUD", "0105PD", "0108PD"],
+    [
+        *("0100PD", "0103PD", "0101PD-R", "0101PD-COMM", "0101PUD"),
+        *("0104PUD", "0105PD", "0108PD"),
+    ],
 )
 def test_planned_development_stays_other_with_the_planned_development_reason(
     code: str,
@@ -119,10 +123,31 @@ def test_a_code_with_a_quoted_code_definition_has_confidence_one() -> None:
     assert _confidence()["0100R-1A"] == (1.0, None)
 
 
-def test_a_code_classed_from_the_layer_name_only_has_no_confidence() -> None:
-    value, reason = _confidence()["0103RH1"]
+@pytest.mark.parametrize("code", ["0103RH1", "0103RH2"])
+def test_a_residential_name_without_code_text_is_other_by_rule_five(code: str) -> None:
+    table = class_table()
+    got, ref = table["codes"][code]
+    assert got == "other" and table["evidence"][ref]["source"] == "layer"
+    value, reason = _confidence()[code]
     assert value is None and reason is not None
-    assert "district name in the layer, not a quoted code definition" in reason
+    assert reason.startswith("verified class other: RH1 and RH2 are not listed")
+
+
+def test_a_class_from_a_source_that_is_not_an_adopting_code_has_no_confidence() -> None:
+    value, reason = _confidence()["0109COMM"]
+    assert value is None and reason is not None
+    assert "comprehensive plan file whose adoption was not confirmed" in reason
+
+
+def test_pd_comm_evidence_quotes_its_uses_and_master_plan_sentences() -> None:
+    table = class_table()
+    ev = table["evidence"][table["codes"]["0101PD-COMM"][1]]
+    assert ev["at"] == "Sec. 3.6.3(D)(2)-(3)"
+    assert (
+        "The uses allowed in the PD-COMM district are identified in Table 4.1-1"
+        in (ev["text"])
+    )
+    assert "shall be established in the PD Master Plan" in ev["text"]
 
 
 def test_a_code_of_class_other_has_no_confidence_and_cites_its_text() -> None:

@@ -40,7 +40,7 @@ def write_zoning(data: Path) -> None:
     rows = [
         (1, "0100R-1A", "single_family", around("UNCLASSED", 0.01)),
         (2, None, None, around("UNCLASSED", 0.001)),
-        (9, "0103RH1", "multifamily", around("EQUAL", 0.01)),
+        (9, "0100R-2", "multifamily", around("EQUAL", 0.01)),
         (4, "0100BW", "industrial", around("EQUAL", 0.01)),
         (21, "0100R-1A", "single_family", around("AGREE", 0.01)),
         (22, "0100R-1AA", "single_family", around("AGREE", 0.001)),

@@ -187,7 +187,7 @@ def test_parcel_in_two_overlapping_zoning_polygons_gets_the_smaller_one(
 ) -> None:
     for pid in (parcel_id(11, i) for i in range(3)):
         got = one(sample, 11, pid, "zoning_class, zoning_source")
-        assert got == ("multifamily", "verified")
+        assert got == ("commercial", "verified")
     got = one(sample, 11, "SYN-11003", "zoning_class, zoning_source")
     assert got == ("single_family", "verified")
 
@@ -225,13 +225,13 @@ def test_verified_class_with_a_quoted_code_definition_has_confidence_one(
     assert got == ("single_family", "verified", 1.0, None)
 
 
-def test_verified_class_from_the_layer_name_only_has_null_confidence_and_a_reason(
+def test_verified_class_from_a_plan_file_has_null_confidence_and_a_reason(
     sample: Path,
 ) -> None:
     columns = "zoning_class, zoning_confidence, zoning_reason"
     got = one(sample, 11, parcel_id(11, 0), columns)
-    assert got[:2] == ("multifamily", None)
-    assert "district name in the layer, not a quoted code definition" in got[2]
+    assert got[:2] == ("commercial", None)
+    assert "comprehensive plan file whose adoption was not confirmed" in got[2]
 
 
 def test_verified_class_other_has_null_confidence_and_a_reason(sample: Path) -> None:

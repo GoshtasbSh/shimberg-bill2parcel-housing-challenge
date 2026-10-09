@@ -32,6 +32,7 @@ sources:
   waldo: {name: City of Waldo LDC Article 2 Land Use, url: "https://waldo-fl.com/wp-content/uploads/Article20220Land20Use20Adoption.pdf", read: "2026-10-04", adopting_code: true}
   waldo_plan: {name: "City of Waldo Comprehensive Plan, Future Land Use Element (file Waldo-Comprehensive-Plan-Final-2009.pdf, server Last-Modified 2020-11-23)", url: "https://waldo-fl.com/wp-content/uploads/Waldo-Comprehensive-Plan-Final-2009.pdf", read: "2026-10-05", adopting_code: false, reason: "class from a comprehensive plan file whose adoption was not confirmed with the city, not from an adopting zoning code"}
   county_uses: {name: Alachua County ULDC Chapter 404 Article II Use Table, url: "https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA", read: "2026-10-05", adopting_code: true}
+  alachua_pd: {name: "City of Alachua LDR Sec. 3.6 Planned development (PD) districts (read through the Municode API, product 14802, job 467254)", url: "https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART3ZODI_S3.6PLDEPDDI", read: "2026-10-09", adopting_code: true}
   alachua_uses: {name: City of Alachua LDR Article 4 Use Regulations (Table 4.1-1), url: "https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE", read: "2026-10-05", adopting_code: true}
   gainesville_pd: {name: City of Gainesville LDC Chapter 30 Article III Division 4 Planned Developments, url: "https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIIIHGU", read: "2026-10-05", adopting_code: true}
   gainesville_uses: {name: "City of Gainesville LDC Chapter 30 Article IV Zoning, Table V-9 Permitted Uses in Special Districts", url: "https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO", read: "2026-10-05", adopting_code: true}
@@ -69,7 +70,7 @@ evidence:
   alc-gf: {source: alachua, at: "Sec. 3.5", text: "The GF District is established and intended to include public lands for the purpose of accommodating governmental facilities."}
   alc-pd: {source: alachua, at: "Sec. 3.6.1 and Sec. 3.7.2", text: "Planned Unit Development (PUD) or Planned Development (PD) as of the effective date of these regulations (May 23, 2011) shall be exempt from Section 3.7.2 (C) in its entirety.", why: "planned development: uses set per approved PD ordinance; PUD is a pre-2011 designation, not among the four current PD types"}
   alc-pdr: {source: alachua_uses, at: "Sec. 3.6.3(A)(2)-(3) and Table 4.1-1", text: "The uses allowed in the PD-R district are identified in Table 4.1-1, Table of Allowed Uses. ... The densities for residential development and the intensities for nonresidential development for the PD Master Plan and PD-R district designation shall be established in the PD Master Plan", why: "planned development: uses set per approved PD ordinance; Table 4.1-1 marks every dwelling type in PD-R A (Allowed in the PD districts), none P (Permitted use)"}
-  alc-pdcomm: {source: alachua, at: "Sec. 3.6", text: "provide mixed-use retail and office development, with limited moderate and higher density residential uses integrated into the development above street levels and as separate stand-alone uses."}
+  alc-pdcomm: {source: alachua_pd, at: "Sec. 3.6.3(D)(2)-(3)", text: "The uses allowed in the PD-COMM district are identified in Table 4.1-1, Table of Allowed Uses. Allowed uses are subject to any use regulations applicable to the PD-COMM district. A mix of retail and office with moderate and higher density residential uses above street levels is encouraged. ... The densities for residential development and the intensities for nonresidential development for the PD Master Plan and PD-COMM district designation shall be established in the PD Master Plan", why: "planned development: uses set per approved PD ordinance; Sec. 3.6.3(D) sets PD-COMM uses by Table 4.1-1 and densities by the PD Master Plan, and residential use is only encouraged, not permitted by right (rule 4)"}
   arc-a: {source: archer, at: "Sec. 15.02", text: "The agricultural (A) district is intended to provide for areas primarily consisting of agriculture uses and agriculture support uses"}
   arc-r1: {source: archer, at: "Sec. 15.03", text: "The R-1 district is designed to accommodate low density single family residences"}
   arc-r2: {source: archer, at: "Sec. 15.03", text: "The R-2 district is designed primarily to accommodate single family detached residential uses (other than mobile homes)"}
@@ -95,7 +96,7 @@ evidence:
   gnv-ps: {source: gainesville, at: "Sec. 30-4.22", text: "The public services and operations (PS) district is established for the purpose of identifying and providing suitable locations for the necessary public and private utility"}
   gnv-af: {source: gainesville, at: "Sec. 30-4.25", text: "The airport facility (AF) district is established to ensure the proper and safe operation of the Gainesville Regional Airport"}
   gnv-pd: {source: gainesville_pd, at: "Sec. 30-3.15", text: "The purpose of the planned development (PD) district is to provide a particularized zoning district that recognizes unique conditions, allows design flexibility, and promotes planned diversification and integration of uses and structures, which other zoning districts cannot accommodate", why: "planned development: uses set per approved PD ordinance; the code names no dwelling type permitted by right"}
-  gnv-rh: {source: layer, at: ZONEDEFIN, text: "Residential High Density (RH1)", why: "RH1 and RH2 are not listed in Sec. 30-4.1 read 2026-10-04; class from the layer name"}
+  gnv-rh: {source: layer, at: ZONEDEFIN, text: "Residential High Density (RH1)", why: "RH1 and RH2 are not listed in Sec. 30-4.1 read 2026-10-04; by rule 5 a residential density name is not one of the unambiguous names (agriculture, commercial, industrial), so other"}
   haw-a: {source: hawthorne, at: "Sec. 4.4", text: "Lands in these districts are intended to provide for areas primarily consisting of agricultural and residential uses consistent with the areas as designated agricultural"}
   haw-rsf: {source: hawthorne, at: "Sec. 4.5", text: "It is the intent of these districts to provide for single-family areas of low to medium density"}
   haw-rsfmh: {source: hawthorne, at: "Sec. 4.6", text: "It is the intent of these districts to provide for single-family residential areas of low to medium density for single-family dwellings and individual mobile homes."}
@@ -209,7 +210,7 @@ codes:
   "0101IG": [industrial, alc-ig]
   "0101ILW": [industrial, alc-ilw]
   "0101OR": [mixed, alc-or]
-  "0101PD-COMM": [mixed, alc-pdcomm]
+  "0101PD-COMM": [other, alc-pdcomm]
   "0101PD-R": [other, alc-pdr]
   "0101PUD": [other, alc-pd]
   "0101RMF-15": [multifamily, alc-rmf15]
@@ -246,8 +247,8 @@ codes:
   "0103PD": [other, gnv-pd]
   "0103PS": [other, gnv-ps]
   "0103RC": [two_family, gnv-rc]
-  "0103RH1": [multifamily, gnv-rh]
-  "0103RH2": [multifamily, gnv-rh]
+  "0103RH1": [other, gnv-rh]
+  "0103RH2": [other, gnv-rh]
   "0103RMF5": [multifamily, gnv-rmf]
   "0103RMF6": [multifamily, gnv-rmf]
   "0103RMF7": [multifamily, gnv-rmf]
