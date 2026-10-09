@@ -48,31 +48,30 @@ REFUSED_PEERS = [
 
 
 @pytest.mark.parametrize("peer", REFUSED_PEERS, ids=lambda p: p[0])
-def test_the_guard_refuses_and_closes_a_socket_connected_inside(
+def test_the_peer_check_refuses_and_closes_a_socket_connected_inside(
     peer: tuple[Any, ...],
 ) -> None:
     for local in (False, True):
         sock = _Sock(peer)
-        guard = transport.Guard("https://x.org/", None, 10, local)
         with pytest.raises(ValueError, match="refusing"):
-            guard.vet(sock)  # type: ignore[arg-type]
+            transport.vet_peer(sock, "https://x.org/", local)
         assert sock.closed
 
 
-def test_the_guard_allows_loopback_only_when_local_is_allowed() -> None:
+def test_the_peer_check_allows_loopback_only_when_local_is_allowed() -> None:
     for peer in [("127.0.0.1", 8443), ("::1", 8443, 0, 0)]:
         allowed = _Sock(peer)
-        transport.Guard("u", None, 10, True).vet(allowed)  # type: ignore[arg-type]
+        transport.vet_peer(allowed, "u", True)
         assert not allowed.closed
         refused = _Sock(peer)
         with pytest.raises(ValueError, match="refusing"):
-            transport.Guard("u", None, 10, False).vet(refused)  # type: ignore[arg-type]
+            transport.vet_peer(refused, "u", False)
         assert refused.closed
 
 
-def test_the_guard_allows_a_public_peer() -> None:
+def test_the_peer_check_allows_a_public_peer() -> None:
     sock = _Sock(("8.8.8.8", 443))
-    transport.Guard("u", None, 10, False).vet(sock)  # type: ignore[arg-type]
+    transport.vet_peer(sock, "u", False)
     assert not sock.closed
 
 
