@@ -39,5 +39,5 @@ known_limits:
 - The service stores the Federal code as FED; the FGDL metadata XML lists the same definition under FEDERAL. RES is YES or null in the service (no NO values on 2026-10-04).
 - Five COUNTY values name several counties (for example 'GILCHRIST, LEVY', 'FLAGLER, VOLUSIA'), so the where clause is COUNTY LIKE '%NAME%'; no county name is part of another. Such a polygon is written to every county it names.
 - Polygons are kept in EPSG:4326 lon/lat as served (the layer's own reference is EPSG:3087). Overlapping or shared-edge polygons are resolved at join time by lowest objectid.
-- 11 of the 4,243 Alachua polygons are not valid geometries (shapely is_valid, sample fetch 2026-10-04); the parcel join should repair them (shapely make_valid) before point-in-polygon.
+- 11 of the 4,243 Alachua polygons are not valid geometries (shapely is_valid, sample fetch 2026-10-04); the fetch stores them repaired by shapely make_valid (linework method) in a child process stopped after 30 s, and the parcel join refuses an invalid stored shape.
 - 'Data rule (2026-10-04): only Alachua (CO_NO 11) is fetched; the statewide fetch is coded but not run (statewide deferred by user decision).'

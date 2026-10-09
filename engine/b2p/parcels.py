@@ -41,11 +41,12 @@ def _part(data: Path, layer_id: str, co_no: int) -> pa.Table | None:
     return pq.read_table(path) if path.is_file() else None
 
 
-def _shapes(table: pa.Table) -> np.ndarray:
-    """Return the table's WKB shapes with invalid ones repaired by make_valid."""
+def _shapes(table: pa.Table, layer_id: str) -> np.ndarray:
+    """Return the table's WKB shapes; refuse invalid ones, which the fetch repairs."""
     shapes = shapely.from_wkb(table["geometry"].to_numpy(zero_copy_only=False))
-    bad = ~shapely.is_missing(shapes) & ~shapely.is_valid(shapes)
-    shapes[bad] = shapely.make_valid(shapes[bad])
+    bad = int((~shapely.is_missing(shapes) & ~shapely.is_valid(shapes)).sum())
+    if bad:
+        raise ValueError(f"{layer_id} holds {bad} invalid shape(s); fetch it again")
     return np.asarray(shapes)
 
 
@@ -81,7 +82,7 @@ def _flood(points: np.ndarray, table: pa.Table | None) -> Columns:
     zone = table["fld_zone"].to_pylist()
     sfha = [v == "T" for v in table["sfha_tf"].to_pylist()]
     order = [FLOOD_ORDER.index(z) if z in FLOOD_ORDER else 99 for z in zone]
-    best = _best(points, _shapes(table), [order, np.logical_not(sfha)])
+    best = _best(points, _shapes(table, "flood-nfhl"), [order, np.logical_not(sfha)])
     outside = np.where(has, "outside every flood zone polygon", _NO_POINT)
     reason = _pick(list(outside), np.where(best >= 0, -1, np.arange(len(has))))
     return {"flood_zone": _pick(zone, best), "sfha": _pick(sfha, best)} | {
@@ -121,7 +122,7 @@ def _verified(points: np.ndarray, table: pa.Table | None) -> Columns:
     codes = table["zone_code"].to_pylist()
     keep = [i for i, c in enumerate(codes) if c in classes]
     table, codes = table.take(pa.array(keep, pa.int64())), [codes[i] for i in keep]
-    shapes = _shapes(table)
+    shapes = _shapes(table, "zoning-verified")
     meters = shapely.transform(
         shapes, lambda xy: np.column_stack(_METERS.transform(*xy.T))
     )
@@ -162,7 +163,9 @@ def _proxy(points: np.ndarray, uses: list[Any], table: pa.Table | None) -> Colum
     lookup = rule.load_lookup()
     ids, codes = table["objectid"].to_pylist(), table["flu_l2"].to_pylist()
     flu: list[list[tuple[int, str]]] = [[] for _ in points]
-    hits = shapely.STRtree(_shapes(table)).query(points, predicate="covered_by")
+    hits = shapely.STRtree(_shapes(table, "zoning-proxy")).query(
+        points, predicate="covered_by"
+    )
     for p, s in zip(*hits, strict=True):
         flu[p].append((ids[s], codes[s]))
     got = [rule.proxy_class(u, f, lookup) for u, f in zip(uses, flu, strict=True)]
@@ -225,7 +228,9 @@ def _acsc(points: np.ndarray, data: Path) -> Columns:
     has = ~shapely.is_missing(points)
     table = pq.read_table(files[0], columns=["name", "geometry"])
     names = table["name"].to_pylist()
-    best = _best(points, _shapes(table), [np.array(names, dtype=str)])
+    best = _best(
+        points, _shapes(table, "acsc-boundaries"), [np.array(names, dtype=str)]
+    )
     found = [bool(b >= 0) if h else None for b, h in zip(best, has, strict=True)]
     return {"in_acsc": found, "acsc_name": _pick(names, best)}
 

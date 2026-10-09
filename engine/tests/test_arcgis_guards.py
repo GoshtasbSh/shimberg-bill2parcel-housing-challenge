@@ -1,12 +1,16 @@
 # These tests check that b2p.arcgis refuses a layer answer it cannot page safely: a bad
 # count, object id field, page size or paging flag, reads an edit date out of range as
-# unknown, and leaves no page file on failure.
+# unknown, and leaves no page file on failure. It also checks that an invalid polygon is
+# stored repaired, and that one whose repair passes its time limit is refused.
 # Session 03 made them; a synthetic ArcGIS-like layer is served from 127.0.0.1.
+import math
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
+import shapely
 from b2p import arcgis
 from b2p.arcgis import count, query_features
 from b2p.download import DownloadError
@@ -90,3 +94,32 @@ def test_a_failed_page_download_leaves_no_page_file_in_the_tmp_folder(
             root=tmp_path,
         )
     assert list((tmp_path / "tmp").iterdir()) == []
+
+
+def star(n: int) -> dict[str, Any]:
+    """Return an n-vertex star polygon {n/(n//2)}: every edge crosses most others."""
+    k = n // 2
+    turns = [2 * math.pi * (i * k % n) / n for i in range(n)]
+    ring = [[-82.3 + 0.01 * math.cos(t), 29.6 + 0.01 * math.sin(t)] for t in turns]
+    return {"type": "Polygon", "coordinates": [[*ring, ring[0]]]}
+
+
+def test_query_stores_a_self_intersecting_polygon_repaired_and_valid(
+    base: str, state: dict[str, Any], tmp_path: Path
+) -> None:
+    bowtie = [[-82.4, 29.5], [-82.3, 29.6], [-82.3, 29.5], [-82.4, 29.6], [-82.4, 29.5]]
+    state["features"][4]["geometry"] = {"type": "Polygon", "coordinates": [bowtie]}
+    shape = shapely.from_wkb(_query(base, tmp_path)[4]["geometry"])
+    assert shape.is_valid
+    assert shape.area == pytest.approx(0.005)
+
+
+def test_query_refuses_a_1001_vertex_star_polygon_whose_repair_passes_its_limit(
+    base: str, state: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(arcgis, "REPAIR_SECONDS", 2.0)
+    state["features"][4]["geometry"] = star(1001)
+    started = time.monotonic()
+    with pytest.raises(ValueError, match="invalid geometries took over 2 s"):
+        _query(base, tmp_path)
+    assert time.monotonic() - started < 20
