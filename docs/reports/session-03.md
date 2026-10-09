@@ -125,6 +125,6 @@ Questions for user:
 
 ## NEXT
 
-Session 04 (engine, deterministic pass). Entry: after merge, `cd ~/code/bill2parcel && git pull && make setup && make test` (Node 22). `B2P_DATA_DIR=~/code/b2p-data uv run b2p data status` lists 17 layers. Engine reads `b2p.store.connect()` -> `parcels` view: rent_0br..4br + rent_source, flood_zone/sfha/flood_reason, transit_dist_m/transit_within_1mi, tax_auth_cd/total_millage/millage_source, impact_fee_total_sf + reason, zoning_class/zoning_source/zoning_confidence/zoning_reason, ceiling_units_per_year, in_acsc/acsc_name, income and rent limits at 80% and 120%. Read `docs/data.md`, master plan 1, 3, 4, this report.
+Session 04 (engine, deterministic pass). Entry: after merge, `cd ~/code/bill2parcel && git pull && make setup && make test` (Node 22: when the shell's node is older than 22.22.2, make puts the newest nvm v22 first on PATH for its recipes only, so the nvm default can stay 20; checked by `tests/guard-node.sh`). `B2P_DATA_DIR=~/code/b2p-data uv run b2p data status` lists 17 layers. Engine reads `b2p.store.connect()` -> `parcels` view: rent_0br..4br + rent_source, flood_zone/sfha/flood_reason, transit_dist_m/transit_within_1mi, tax_auth_cd/total_millage/millage_source, impact_fee_total_sf + reason, zoning_class/zoning_source/zoning_confidence/zoning_reason, ceiling_units_per_year, in_acsc/acsc_name, income and rent limits at 80% and 120%. Read `docs/data.md`, master plan 1, 3, 4, this report.
 
 READY FOR SESSION 04
