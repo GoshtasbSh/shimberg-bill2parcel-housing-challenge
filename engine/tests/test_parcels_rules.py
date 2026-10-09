@@ -147,3 +147,52 @@ def test_an_unclassed_polygon_over_a_classed_one_is_not_a_disagreement(
 ) -> None:
     columns = "zoning_confidence, zoning_reason"
     assert one(sample, "UNCLASSED", columns) == (1.0, None)
+
+
+def write_stale_zoning(data: Path) -> None:
+    """Stored classes that classes.yaml no longer gives: 0100PD is other there and
+    0100R-1A single_family, as if the table changed after the fetch."""
+    rows = [
+        (31, "0100PD", "single_family", around("UNCLASSED", 0.01)),
+        (32, "0100R-1A", "other", around("EQUAL", 0.01)),
+    ]
+    write_part(
+        data,
+        "zoning-verified",
+        11,
+        {
+            "objectid": pa.array([r[0] for r in rows], pa.int64()),
+            "zone_code": pa.array([r[1] for r in rows], pa.string()),
+            "zclass": pa.array([r[2] for r in rows], pa.string()),
+            "geometry": pa.array([r[3] for r in rows], pa.binary()),
+        },
+    )
+
+
+def test_class_confidence_and_reason_all_follow_classes_yaml_when_the_store_is_stale(
+    data: Path,
+) -> None:
+    write_polygon_part(data, 11, [(n, *p) for n, p in POINTS.items()])
+    write_stale_zoning(data)
+    build_store(data)
+    columns = "zoning_class, zoning_source, zoning_confidence, zoning_reason"
+    got = one(data, "UNCLASSED", columns)
+    assert got[:3] == ("other", "verified", None)
+    assert got[3].startswith("verified class other: planned development")
+    assert one(data, "EQUAL", columns) == ("single_family", "verified", 1.0, None)
+
+
+def test_a_zoning_partition_of_only_unclassed_polygons_leaves_the_proxy_in_place(
+    data: Path,
+) -> None:
+    write_polygon_part(data, 11, [(n, *p) for n, p in POINTS.items()])
+    columns = {
+        "objectid": pa.array([1], pa.int64()),
+        "zone_code": pa.array([None], pa.string()),
+        "zclass": pa.array([None], pa.string()),
+        "geometry": pa.array([around("UNCLASSED", 0.01)], pa.binary()),
+    }
+    write_part(data, "zoning-verified", 11, columns)
+    build_store(data)
+    got = one(data, "UNCLASSED", "zoning_source, zoning_reason")
+    assert got == (None, "no verified class at the point and no zoning-proxy data")

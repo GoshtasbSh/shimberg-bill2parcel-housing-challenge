@@ -13,7 +13,6 @@ from typing import Any
 import duckdb
 import numpy as np
 import pyarrow as pa  # type: ignore[import-untyped]
-import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import shapely  # type: ignore[import-untyped]
 from pyproj import Transformer
@@ -63,13 +62,15 @@ def _best(points: np.ndarray, shapes: np.ndarray, keys: list[Any]) -> np.ndarray
     A point on an edge is inside (covered_by), so shared edges follow the keys too.
     """
     n = len(shapes)
+    if n == 0:
+        return np.full(len(points), -1)
     order = np.lexsort([np.arange(n), *keys])
     rank = np.empty(n, dtype=int)
     rank[order] = np.arange(n)
     point_no, shape_no = shapely.STRtree(shapes).query(points, predicate="covered_by")
     best = np.full(len(points), n)
     np.minimum.at(best, point_no, rank[shape_no])
-    return np.where(best < n, order[np.minimum(best, max(n - 1, 0))], -1)
+    return np.where(best < n, order[np.minimum(best, n - 1)], -1)
 
 
 def _flood(points: np.ndarray, table: pa.Table | None) -> Columns:
@@ -109,24 +110,33 @@ def _transit(lon: np.ndarray, lat: np.ndarray, stops: pa.Table | None) -> Column
 
 
 def _verified(points: np.ndarray, table: pa.Table | None) -> Columns:
-    """Class and code of the covering zoning polygon: classed only, smallest area,
-    lowest id; mixed lists the classes when covering classed polygons disagree."""
+    """Class, confidence and reason of the covering zoning polygon, all read from
+    classes.yaml by its zone code at build time, so editing the table cannot split
+    them (the stored zclass is not used). Classed codes only, smallest area, lowest id;
+    mixed lists the classes when covering classed polygons disagree."""
+    keys = ("zclass", "confidence", "reason", "mixed")
     if table is None:
-        return {k: [None] * len(points) for k in ("zclass", "zone_code", "mixed")}
-    table = table.filter(pc.is_valid(table["zclass"]))
+        return {k: [None] * len(points) for k in keys}
+    rule = _rule("zoning-verified")
+    classes, coded = rule.load_classes(), rule.code_confidence()
+    codes = table["zone_code"].to_pylist()
+    keep = [i for i, c in enumerate(codes) if c in classes]
+    table, codes = table.take(pa.array(keep, pa.int64())), [codes[i] for i in keep]
     shapes = _shapes(table)
     meters = shapely.transform(
         shapes, lambda xy: np.column_stack(_METERS.transform(*xy.T))
     )
     best = _best(points, shapes, [table["objectid"].to_numpy(), shapely.area(meters)])
-    classes = table["zclass"].to_pylist()
     seen: list[set[str]] = [set() for _ in points]
     hits = shapely.STRtree(shapes).query(points, predicate="covered_by")
     for p, s in zip(*hits, strict=True):
-        seen[p].add(classes[s])
-    mixed = [", ".join(sorted(c)) if len(c) > 1 else None for c in seen]
-    found = {k: _pick(table[k].to_pylist(), best) for k in ("zclass", "zone_code")}
-    return found | {"mixed": mixed}
+        seen[p].add(classes[codes[s]])
+    return {
+        "zclass": _pick([classes[c] for c in codes], best),
+        "confidence": _pick([coded[c][0] for c in codes], best),
+        "reason": _pick([coded[c][1] for c in codes], best),
+        "mixed": [", ".join(sorted(c)) if len(c) > 1 else None for c in seen],
+    }
 
 
 def _rule(layer_id: str = "zoning-proxy") -> Any:
@@ -175,10 +185,11 @@ def _zoning(found: Columns, proxy: Columns) -> Columns:
     NULL with a reason when the classed polygons covering the point disagree. A proxy
     row keeps its lookup.yaml confidence, with a reason saying it is not measured."""
     verified = found["zclass"]
-    rule = _rule("zoning-verified").code_confidence() if any(verified) else {}
     coded = [
-        _disagree(rule.get(c, (None, "zone code not in classes.yaml")), m)
-        for c, m in zip(found["zone_code"], found["mixed"], strict=True)
+        _disagree((c, r), m)
+        for c, r, m in zip(
+            found["confidence"], found["reason"], found["mixed"], strict=True
+        )
     ]
     source = [
         "verified" if v else ("proxy" if c else None)
