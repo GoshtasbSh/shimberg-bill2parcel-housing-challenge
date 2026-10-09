@@ -16,7 +16,7 @@ make test    # runs the engine, api, app and end-to-end tests
 
 | Target | What it does |
 | --- | --- |
-| `make setup` | Checks Node 22, installs dependencies and Playwright Chromium |
+| `make setup` | Checks Node 22, installs dependencies and Playwright Chromium. If the shell's node is older than 22.22.2, make uses the newest Node 22 installed with nvm by itself (no `nvm use 22` needed, the nvm default is left alone) |
 | `make test` | Runs all smoke tests |
 | `make guard` | Fails if a forbidden path (private plans, secrets, data files) is tracked |
 | `make public-gates` | Turns on GitHub secret scanning and push protection after the repository is made public |

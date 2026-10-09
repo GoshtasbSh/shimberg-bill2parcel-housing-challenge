@@ -2,15 +2,26 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: setup test guard-tests lint guard sbom public-gates fetch fetch-sample run reproduce report up
+.PHONY: setup test guard-tests lint guard sbom public-gates fetch fetch-sample run reproduce report up node-version
 
 NODE_MIN := 22.22.2
+# NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
+NODE_AT_LEAST = awk -F. -v min=$(NODE_MIN) '{sub(/^v/,""); split(min,m,"."); ok=1; for(i=1;i<=3;i++){if($$i+0>m[i]+0)break; if($$i+0<m[i]+0){ok=0;break}}} END{exit !ok}'
+# If the node on PATH is older than NODE_MIN, recipes use the newest nvm v22 that meets it (NVM_DIR, else ~/.nvm).
+# Only make's PATH changes; the shell and the nvm default stay as they are. CI's setup-node 22 already meets NODE_MIN.
+NVM_NODES := $(or $(NVM_DIR),$(HOME)/.nvm)/versions/node
+NODE22_BIN := $(shell node -v 2>/dev/null | $(NODE_AT_LEAST) || for v in $$(ls "$(NVM_NODES)" 2>/dev/null | grep '^v22\.' | sort -t. -k2,2nr -k3,3nr); do "$(NVM_NODES)/$$v/bin/node" -v 2>/dev/null | $(NODE_AT_LEAST) && { echo "$(NVM_NODES)/$$v/bin"; break; }; done)
+# GNU Make 3.81 (macOS) runs a simple recipe line without a shell and finds it on the old PATH, so recipes go through env sh.
+ifneq ($(NODE22_BIN),)
+export PATH := $(NODE22_BIN):$(PATH)
+SHELL := /usr/bin/env sh
+endif
 PW_DEPS := $(if $(CI),--with-deps,)
 
 setup:
 	@command -v node >/dev/null 2>&1 || { echo "setup: Node.js is not installed; install Node $(NODE_MIN) or newer (see .nvmrc)." >&2; exit 1; }
-	@node -e 'const m="$(NODE_MIN)".split(".").map(Number),v=process.versions.node.split(".").map(Number);for(let i=0;i<3;i++){if(v[i]>m[i])process.exit(0);if(v[i]<m[i])process.exit(1)}' \
-		|| { echo "setup: Node $(NODE_MIN) or newer is required, found $$(node -v); run 'nvm use 22' or install Node 22." >&2; exit 1; }
+	@node -v | $(NODE_AT_LEAST) \
+		|| { echo "setup: Node $(NODE_MIN) or newer is required, found $$(node -v); install Node 22 (for example 'nvm install 22'), and make will use it." >&2; exit 1; }
 	@command -v uv >/dev/null 2>&1 || { echo "setup: uv is not installed; see https://docs.astral.sh/uv/ to install it." >&2; exit 1; }
 	@command -v pnpm >/dev/null 2>&1 || { echo "setup: pnpm is not on PATH; run 'corepack enable' under Node 22." >&2; exit 1; }
 	uv sync
@@ -23,6 +34,10 @@ test: guard-tests
 	uv run pytest -q
 	pnpm -C app test
 	pnpm -C app e2e
+
+# Prints the node version that make recipes run with (tests/guard-node.sh checks it).
+node-version:
+	@node -v
 
 guard-tests:
 	@for t in tests/guard-*.sh; do [ "$$t" = tests/guard-lib.sh ] && continue; echo "guard-tests: $$t"; sh "$$t" || exit 1; done
