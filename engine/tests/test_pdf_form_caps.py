@@ -1,7 +1,6 @@
 # These tests check that the income-limits-fhfc and millage-dor PDF readers stop a page
 # that draws one form XObject many times, by form calls and by characters while reading.
 # Session 03 made them; the hostile PDF is synthetic and written into tmp_path.
-import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -10,19 +9,10 @@ from types import ModuleType
 import pytest
 from synth import REAL_LAYERS
 from synth_pdf import form_calls_pdf
+from synth_script import load_script
 
-
-def _load(layer: str, script: str) -> ModuleType:
-    path = REAL_LAYERS / layer / script
-    spec = importlib.util.spec_from_file_location(f"syn_caps_{path.stem}", path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-FHFC = _load("income-limits-fhfc", "fetch.py")
-TACD = _load("millage-dor", "pdf_text.py")
+FHFC = load_script("income-limits-fhfc", "fetch.py")
+TACD = load_script("millage-dor", "pdf_text.py")
 
 
 def _write(tmp_path: Path, calls: int, text_len: int) -> Path:

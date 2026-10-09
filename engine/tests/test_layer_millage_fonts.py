@@ -2,7 +2,6 @@
 # font glyph widths. Session 03 made them after a review: a hostile Type0 font /W
 # array could expand to millions of widths before the first time check. Every PDF
 # here is synthetic and built by hand in memory or under tmp_path.
-import importlib.util
 import time
 from pathlib import Path
 from types import ModuleType
@@ -15,17 +14,12 @@ from pypdf.generic import (
     NameObject,
     NumberObject,
 )
-from synth import REAL_LAYERS
+from synth_script import load_script
 
 
 def reader() -> ModuleType:
     """Load layers/millage-dor/pdf_text.py so tests can reach its helpers."""
-    path = REAL_LAYERS / "millage-dor" / "pdf_text.py"
-    spec = importlib.util.spec_from_file_location("syn_millage_pdf_text", path)
-    assert spec is not None and spec.loader is not None
-    loaded = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(loaded)
-    return loaded
+    return load_script("millage-dor", "pdf_text.py")
 
 
 def full_ranges(triples: int) -> str:

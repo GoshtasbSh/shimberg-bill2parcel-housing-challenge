@@ -2,7 +2,6 @@
 # parses it. Session 03 made them after a review: openpyxl parses sheet XML with the
 # standard library, which expands internal entities, so a tiny xlsx could grow to
 # gigabytes in memory.
-import importlib.util
 import io
 import zipfile
 from pathlib import Path
@@ -11,9 +10,8 @@ from typing import Any
 import openpyxl  # type: ignore[import-untyped]
 import pytest
 from b2p.xlsx_rows import check_cells, read_rows
+from synth_script import load_script
 from synth_xlsx import padded, with_entity
-
-LAYERS = Path(__file__).resolve().parents[2] / "layers"
 
 
 def _book() -> bytes:
@@ -34,12 +32,7 @@ def _write(tmp_path: Path, body: bytes) -> Path:
 
 
 def _cells() -> Any:
-    spec = importlib.util.spec_from_file_location(
-        "b2p_test_xlsx_cells", LAYERS / "millage-dor" / "xlsx_cells.py"
-    )
-    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
-    spec.loader.exec_module(module)  # type: ignore[union-attr]
-    return module
+    return load_script("millage-dor", "xlsx_cells.py")
 
 
 def test_read_rows_refuses_a_sheet_that_declares_an_entity(tmp_path: Path) -> None:

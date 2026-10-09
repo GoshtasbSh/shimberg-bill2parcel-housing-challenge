@@ -2,34 +2,22 @@
 # is broken: lookup.yaml of zoning-proxy and classes.yaml of zoning-verified, and that
 # the proxy fetch refuses a layer without a last edit date. Session 03 made them; each
 # bad table is a changed copy of the committed one written into tmp_path.
-import importlib.util
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import pytest
 import yaml
 from synth import REAL_LAYERS, local_server
+from synth_script import load_script
 from test_arcgis import LAYER, ArcgisLike, syn_info
 from test_layer_zoning_proxy import SYN_CODES, data, flu_features
 
 __all__ = ["data"]  # pytest fixture used by name below
 
 
-def _load(layer: str) -> ModuleType:
-    path = REAL_LAYERS / layer / "fetch.py"
-    spec = importlib.util.spec_from_file_location(
-        f"syn_tables_{path.parent.name}", path
-    )
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-ZP = _load("zoning-proxy")
-ZV = _load("zoning-verified")
+ZP = load_script("zoning-proxy")
+ZV = load_script("zoning-verified")
 
 
 def bad_copy(

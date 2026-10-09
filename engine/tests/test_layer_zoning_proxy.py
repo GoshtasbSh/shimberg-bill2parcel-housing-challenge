@@ -2,7 +2,6 @@
 # class rule and the fetch of 2020 future land use polygons. Session 03 made them; a
 # synthetic ArcGIS-like FLU layer is served from 127.0.0.1.
 import datetime as dt
-import importlib.util
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
@@ -15,6 +14,7 @@ import yaml
 from b2p.manifests import load_layer
 from b2p.registry import fetch_layer
 from synth import REAL_LAYERS, copy_real_layers, local_server
+from synth_script import load_script
 from test_arcgis import LAYER, ArcgisLike, syn_info
 
 FOLDER = REAL_LAYERS / "zoning-proxy"
@@ -35,11 +35,7 @@ SYN_CODES = ["RL", "RM", "AG", "COM", "MUD", "UNK", "IND", "CONS", "RH", "INS", 
 
 
 def load_module() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("zp_fetch", FOLDER / "fetch.py")
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_script(FOLDER.name)
 
 
 zp = load_module()

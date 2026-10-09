@@ -3,7 +3,6 @@
 # font's /ToUnicode bytes and the codes its bfrange lines expand to, once per font
 # name. Session 03 made them after a review found 100 fonts sharing one large
 # /ToUnicode stream ran 46 seconds in a 234 KB file.
-import importlib.util
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -12,21 +11,11 @@ import pypdf
 import pytest
 from b2p.pdf_forms import FONT_UNITS, font_units, page_cost
 from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NumberObject
-from synth import REAL_LAYERS
 from synth_pdf import char_map, shared_font_map_pdf
+from synth_script import load_script
 
-
-def _load(layer: str, script: str) -> ModuleType:
-    path = REAL_LAYERS / layer / script
-    spec = importlib.util.spec_from_file_location(f"syn_fonts_{path.stem}", path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-FHFC = _load("income-limits-fhfc", "fetch.py")
-TACD = _load("millage-dor", "pdf_text.py")
+FHFC = load_script("income-limits-fhfc", "fetch.py")
+TACD = load_script("millage-dor", "pdf_text.py")
 READERS = [(FHFC, FHFC.page_texts), (TACD, TACD.pages_of)]
 WIDE_RANGE = (
     b"begincmap\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n"

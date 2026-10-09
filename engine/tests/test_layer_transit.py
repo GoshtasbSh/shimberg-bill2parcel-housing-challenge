@@ -2,7 +2,6 @@
 # Session 03 made them; synthetic GTFS zips shaped like the RTS Fall 2026 feed are
 # served from 127.0.0.1, so no test touches the network.
 import datetime as dt
-import importlib.util
 import io
 import zipfile
 from collections.abc import Iterator
@@ -14,6 +13,7 @@ import pytest
 from b2p.manifests import load_layer
 from b2p.registry import fetch_layer
 from synth import REAL_LAYERS, copy_real_layers, local_server
+from synth_script import load_script
 
 RTS = "/wp-content/uploads/2026/08/RTSGTFS_Fall2026-1.zip"
 COLUMNS = ["stop_id", "stop_name", "lat", "lon", "feed", "feed_start", "feed_end"]
@@ -82,12 +82,7 @@ def routes(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, bytes]]:
 
 def module() -> ModuleType:
     """Load layers/transit-gtfs/fetch.py as a module so tests can reach its helpers."""
-    path = REAL_LAYERS / "transit-gtfs" / "fetch.py"
-    spec = importlib.util.spec_from_file_location("syn_transit_fetch", path)
-    assert spec is not None and spec.loader is not None
-    loaded = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(loaded)
-    return loaded
+    return load_script("transit-gtfs")
 
 
 def run(tmp_path: Path, counties: list[int] | None = None) -> Path:

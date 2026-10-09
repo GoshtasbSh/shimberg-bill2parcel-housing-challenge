@@ -5,7 +5,6 @@
 # count as items only in the parts openpyxl streams, with no content type or
 # relationship routing those parts to a whole read. Session 03 made them after reviews
 # found each of these cost hundreds of MB to GB of memory from a few KB of zip.
-import importlib.util
 import io
 import zipfile
 from pathlib import Path
@@ -15,9 +14,9 @@ import openpyxl  # type: ignore[import-untyped]
 import pytest
 from b2p import xlsx_rows
 from b2p.xlsx_rows import check_cells, read_rows
+from synth_script import load_script
 from synth_xlsx import in_sheet_data, with_member, with_part
 
-LAYERS = Path(__file__).resolve().parents[2] / "layers"
 _SST = b'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
 
 
@@ -47,12 +46,7 @@ def _never_open(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
 
 
 def _millage_cells() -> Any:
-    spec = importlib.util.spec_from_file_location(
-        "b2p_test_xlsx_element_caps", LAYERS / "millage-dor" / "xlsx_cells.py"
-    )
-    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
-    spec.loader.exec_module(module)  # type: ignore[union-attr]
-    return module
+    return load_script("millage-dor", "xlsx_cells.py")
 
 
 def test_read_rows_refuses_a_million_elements_loose_in_sheet_data(

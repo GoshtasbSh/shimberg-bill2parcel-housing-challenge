@@ -2,7 +2,6 @@
 # Session 03 made them; each test writes a small synthetic fees.yaml into a copy of
 # the layers folder, so no network and no committed data file are used.
 import datetime as dt
-import importlib.util
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -13,6 +12,7 @@ import yaml
 from b2p.manifests import load_layer
 from b2p.registry import fetch_function, fetch_layer
 from synth import REAL_LAYERS, copy_real_layers
+from synth_script import load_script
 
 LAYER = "impact-fees"
 ALACHUA_CALCULATOR = "https://growth-management.alachuacounty.us/ImpactFeeCalculator"
@@ -66,13 +66,7 @@ def write_table(layers: Path, groups: list[dict[str, Any]]) -> Path:
 
 
 def fetch_module() -> ModuleType:
-    spec = importlib.util.spec_from_file_location(
-        "impact_fees", REAL_LAYERS / LAYER / "fetch.py"
-    )
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_script(LAYER)
 
 
 def run(layers: Path, out: Path, counties: list[int] | None = None) -> Any:
