@@ -34,6 +34,7 @@ _TYPES = {"co_no": pa.int16(), "sfha": pa.bool_(), "in_acsc": pa.bool_()}
 _TYPES |= {"transit_dist_m": pa.float64(), "transit_within_1mi": pa.bool_()}
 _TYPES |= {"zoning_confidence": pa.float64()}
 Columns = dict[str, list[Any]]
+Pairs = tuple[np.ndarray, np.ndarray]
 
 
 def _part(data: Path, layer_id: str, co_no: int) -> pa.Table | None:
@@ -55,25 +56,38 @@ def _pick(values: list[Any], rows: np.ndarray) -> list[Any]:
     return list(np.array([*values, None], dtype=object)[rows])
 
 
-def _best(points: np.ndarray, shapes: np.ndarray, keys: list[Any]) -> np.ndarray:
+def _covering(tree: shapely.STRtree, shapes: np.ndarray) -> Pairs:
+    """Return (point_no, shape_no) for every shape that covers a point of the tree,
+    sorted by point, then shape. A point on an edge is inside (covers).
+
+    The tree holds the parcel points and each shape is queried once and prepared, so
+    a shape of many vertices (one NFHL zone holds 187,070) is indexed once instead of
+    walked once per point; the pairs are the ones a point query with covered_by gives.
+    """
+    shape_no, point_no = tree.query(shapes, predicate="covers")
+    order = np.lexsort((shape_no, point_no))
+    return point_no[order], shape_no[order]
+
+
+def _best(n_points: int, pairs: Pairs, n: int, keys: list[Any]) -> np.ndarray:
     """Return per point the covering shape that sorts first by keys, else -1.
 
     keys go least significant first (np.lexsort); the row number breaks the last tie.
-    A point on an edge is inside (covered_by), so shared edges follow the keys too.
     """
-    n = len(shapes)
     if n == 0:
-        return np.full(len(points), -1)
+        return np.full(n_points, -1)
     order = np.lexsort([np.arange(n), *keys])
     rank = np.empty(n, dtype=int)
     rank[order] = np.arange(n)
-    point_no, shape_no = shapely.STRtree(shapes).query(points, predicate="covered_by")
-    best = np.full(len(points), n)
+    point_no, shape_no = pairs
+    best = np.full(n_points, n)
     np.minimum.at(best, point_no, rank[shape_no])
     return np.where(best < n, order[np.minimum(best, n - 1)], -1)
 
 
-def _flood(points: np.ndarray, table: pa.Table | None) -> Columns:
+def _flood(
+    points: np.ndarray, tree: shapely.STRtree, table: pa.Table | None
+) -> Columns:
     """Flood zone by point; NULL with a reason when no point, no data or no polygon."""
     has, none = ~shapely.is_missing(points), [None] * len(points)
     if table is None:
@@ -82,7 +96,9 @@ def _flood(points: np.ndarray, table: pa.Table | None) -> Columns:
     zone = table["fld_zone"].to_pylist()
     sfha = [v == "T" for v in table["sfha_tf"].to_pylist()]
     order = [FLOOD_ORDER.index(z) if z in FLOOD_ORDER else 99 for z in zone]
-    best = _best(points, _shapes(table, "flood-nfhl"), [order, np.logical_not(sfha)])
+    shapes = _shapes(table, "flood-nfhl")
+    pairs = _covering(tree, shapes)
+    best = _best(len(points), pairs, len(shapes), [order, np.logical_not(sfha)])
     outside = np.where(has, "outside every flood zone polygon", _NO_POINT)
     reason = _pick(list(outside), np.where(best >= 0, -1, np.arange(len(has))))
     return {"flood_zone": _pick(zone, best), "sfha": _pick(sfha, best)} | {
@@ -109,7 +125,9 @@ def _transit(lon: np.ndarray, lat: np.ndarray, stops: pa.Table | None) -> Column
     return {"transit_dist_m": dist_m, "transit_within_1mi": within}
 
 
-def _verified(points: np.ndarray, table: pa.Table | None) -> Columns:
+def _verified(
+    points: np.ndarray, tree: shapely.STRtree, table: pa.Table | None
+) -> Columns:
     """Class, confidence and reason of the covering zoning polygon, all read from
     classes.yaml by its zone code at build time, so editing the table cannot split
     them (the stored zclass is not used). Classed codes only, smallest area, lowest id;
@@ -126,10 +144,11 @@ def _verified(points: np.ndarray, table: pa.Table | None) -> Columns:
     meters = shapely.transform(
         shapes, lambda xy: np.column_stack(_METERS.transform(*xy.T))
     )
-    best = _best(points, shapes, [table["objectid"].to_numpy(), shapely.area(meters)])
+    pairs = _covering(tree, shapes)
+    by = [table["objectid"].to_numpy(), shapely.area(meters)]
+    best = _best(len(points), pairs, len(shapes), by)
     seen: list[set[str]] = [set() for _ in points]
-    hits = shapely.STRtree(shapes).query(points, predicate="covered_by")
-    for p, s in zip(*hits, strict=True):
+    for p, s in zip(*pairs, strict=True):
         seen[p].add(classes[codes[s]])
     return {
         "zclass": _pick([classes[c] for c in codes], best),
@@ -154,7 +173,9 @@ def _rule(layer_id: str = "zoning-proxy") -> Any:
     return module
 
 
-def _proxy(points: np.ndarray, uses: list[Any], table: pa.Table | None) -> Columns:
+def _proxy(
+    points: np.ndarray, tree: shapely.STRtree, uses: list[Any], table: pa.Table | None
+) -> Columns:
     """Proxy class, basis and confidence per parcel by the zoning-proxy rule."""
     keys = ("zclass", "basis", "confidence")
     if table is None:
@@ -163,9 +184,7 @@ def _proxy(points: np.ndarray, uses: list[Any], table: pa.Table | None) -> Colum
     lookup = rule.load_lookup()
     ids, codes = table["objectid"].to_pylist(), table["flu_l2"].to_pylist()
     flu: list[list[tuple[int, str]]] = [[] for _ in points]
-    hits = shapely.STRtree(_shapes(table, "zoning-proxy")).query(
-        points, predicate="covered_by"
-    )
+    hits = _covering(tree, _shapes(table, "zoning-proxy"))
     for p, s in zip(*hits, strict=True):
         flu[p].append((ids[s], codes[s]))
     got = [rule.proxy_class(u, f, lookup) for u, f in zip(uses, flu, strict=True)]
@@ -220,7 +239,7 @@ def _zoning(found: Columns, proxy: Columns) -> Columns:
     }
 
 
-def _acsc(points: np.ndarray, data: Path) -> Columns:
+def _acsc(points: np.ndarray, tree: shapely.STRtree, data: Path) -> Columns:
     """In-area flag and name; among areas sharing a point the first name wins."""
     files = store._layer_files(data, "acsc-boundaries")
     if not files:
@@ -228,9 +247,9 @@ def _acsc(points: np.ndarray, data: Path) -> Columns:
     has = ~shapely.is_missing(points)
     table = pq.read_table(files[0], columns=["name", "geometry"])
     names = table["name"].to_pylist()
-    best = _best(
-        points, _shapes(table, "acsc-boundaries"), [np.array(names, dtype=str)]
-    )
+    shapes = _shapes(table, "acsc-boundaries")
+    pairs = _covering(tree, shapes)
+    best = _best(len(points), pairs, len(shapes), [np.array(names, dtype=str)])
     found = [bool(b >= 0) if h else None for b, h in zip(best, has, strict=True)]
     return {"in_acsc": found, "acsc_name": _pick(names, best)}
 
@@ -259,6 +278,7 @@ def _county(data: Path, path: Path, co_no: int) -> pa.Table:
     has = np.isfinite(lon) & np.isfinite(lat)
     points = np.full(len(keep), None, dtype=object)
     points[has] = shapely.points(lon[has], lat[has])
+    tree = shapely.STRtree(points)  # one tree of the points for every polygon layer
     stops = None  # every county's stops, so a county line does not hide a stop
     if _part(data, "transit-gtfs", co_no) is not None:
         files = store.partitions(data / "transit-gtfs")
@@ -267,11 +287,12 @@ def _county(data: Path, path: Path, co_no: int) -> pa.Table:
         )
     flu = _part(data, "zoning-proxy", co_no)
     uses = _use_codes(data, co_no, ids) if flu is not None else []
-    proxy = _proxy(points, uses, flu)
-    verified = _verified(points, _part(data, "zoning-verified", co_no))
+    proxy = _proxy(points, tree, uses, flu)
+    verified = _verified(points, tree, _part(data, "zoning-verified", co_no))
     cols: Columns = {"co_no": [co_no] * len(ids), "parcel_id": ids}
-    cols |= _flood(points, _part(data, "flood-nfhl", co_no))
-    cols |= _transit(lon, lat, stops) | _zoning(verified, proxy) | _acsc(points, data)
+    cols |= _flood(points, tree, _part(data, "flood-nfhl", co_no))
+    cols |= _transit(lon, lat, stops) | _zoning(verified, proxy)
+    cols |= _acsc(points, tree, data)
     return pa.table(
         {k: pa.array(v, _TYPES.get(k, pa.string())) for k, v in cols.items()}
     )
