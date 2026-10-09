@@ -2,16 +2,21 @@
 
 A layer is a folder layers/<id>/ with a manifest.yaml and a fetch.py; index.yaml lists
 the ids. Session 02 made it so a layer deleted by hand shows as missing with its
-dependents, and so a fetch swaps new data in only when it fully succeeded.
+dependents, and so a fetch swaps new data in only when it fully succeeded. The Session
+03 performance pass made fetch_all run several layers at once, each in its own process.
 """
 
 import importlib.util
+import multiprocessing
 import os
+import pickle
 import re
 import shutil
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from itertools import takewhile
+from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import Literal, cast
 
@@ -38,6 +43,8 @@ from b2p.store import partitions, scratch_folder, swap_in
 
 __all__ = ["IndexEntry", "data_dir", "error_lines", "license_problem", "read_index"]
 COUNTY_COUNT = 67  # DOR county numbers run 11 to 77
+# fetch --all runs at most this many layer fetches at once, each in its own process.
+FETCH_WORKERS = min(8, os.cpu_count() or 1)
 MANUAL = "manual steps needed: "
 _SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
 Status = Literal["connected", "partial", "proposed", "stale", "missing", "invalid"]
@@ -279,22 +286,72 @@ def fetch_layer(
     return _folder_state(root / layer_id, None)
 
 
+def _fetch_or_problem(
+    state: LayerState, counties: list[int] | None, root: Path
+) -> LayerState:
+    """Fetch one layer; a failure comes back as the old state with problem set."""
+    try:
+        return fetch_layer(state.id, counties, root)
+    except ManualStepsNeeded as exc:
+        return replace(state, problem=MANUAL + str(exc))
+    except Exception as exc:  # one broken layer must not stop the others
+        return replace(state, problem=f"fetch failed: {exc}")
+
+
+def _fetch_child(
+    send: Connection, state: LayerState, counties: list[int] | None, root: Path
+) -> None:
+    """Send back the fetched or failed state (in the layer's own process)."""
+    send.send(_fetch_or_problem(state, counties, root))
+
+
+def _fetch_apart(
+    state: LayerState, counties: list[int] | None, root: Path
+) -> LayerState:
+    """Fetch one layer in a process of its own, so a crash, a module global or the
+    memory of one fetch cannot reach another; a process that ends without an answer
+    is that layer's failure. Each fetch keeps its own caps, budgets and deadlines."""
+    ctx = multiprocessing.get_context("spawn")
+    recv, send = ctx.Pipe(duplex=False)
+    child = ctx.Process(target=_fetch_child, args=(send, state, counties, root))
+    child.start()
+    send.close()  # so a child that dies leaves recv at end of file
+    try:
+        try:
+            got: LayerState = recv.recv()
+        except (EOFError, OSError, pickle.UnpicklingError):
+            child.join()
+            why = f"the fetch process ended with exit code {child.exitcode}"
+            return replace(state, problem=f"fetch failed: {why}")
+        child.join()
+        return got
+    finally:
+        if child.is_alive():
+            child.kill()
+            child.join()
+        recv.close()
+
+
 def fetch_all(
-    counties: list[int] | None = None, layers: Path | None = None
+    counties: list[int] | None = None,
+    layers: Path | None = None,
+    workers: int | None = None,
 ) -> list[LayerState]:
-    """Fetch every layer with a fetch.py in index order, going on after a failure.
+    """Fetch every layer with a fetch.py, going on after a failure; return the states
+    in index order. Up to workers (default FETCH_WORKERS) layers are fetched at once,
+    each in its own process (workers=1 fetches one at a time in this process).
 
     A failed layer comes back unchanged with problem set; manual steps start MANUAL.
     """
     root = layers or layers_dir()
-    results = []
-    for state in scan(root):
-        if state.status == "proposed" or not (root / state.id / "fetch.py").is_file():
-            continue
-        try:
-            results.append(fetch_layer(state.id, counties, root))
-        except ManualStepsNeeded as exc:
-            results.append(replace(state, problem=MANUAL + str(exc)))
-        except Exception as exc:  # one broken layer must not stop the others
-            results.append(replace(state, problem=f"fetch failed: {exc}"))
-    return results
+    todo = [
+        state
+        for state in scan(root)
+        if state.status != "proposed" and (root / state.id / "fetch.py").is_file()
+    ]
+    count = max(1, min(workers or FETCH_WORKERS, len(todo)))
+    if count == 1:
+        return [_fetch_or_problem(state, counties, root) for state in todo]
+    with ThreadPoolExecutor(max_workers=count) as pool:
+        jobs = [pool.submit(_fetch_apart, state, counties, root) for state in todo]
+        return [job.result() for job in jobs]
