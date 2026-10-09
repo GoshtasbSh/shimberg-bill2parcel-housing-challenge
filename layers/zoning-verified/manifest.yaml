@@ -24,7 +24,7 @@ status: partial
 coverage: 1 of 67 counties (11)
 snapshot:
   date: '2026-08-26'
-  sha256: 052373c38b74144257a15a902c4b07d91313f5126eeaa01b7a42657ae4ae3178
+  sha256: 54e4a48dae35b2a973b148e06de1cad6272b770dce5ed661c8b87d8cc838bb9e
   rows: 7948
 known_limits:
 - 'Data rule (user decision 2026-10-04): only Alachua (DOR CO_NO 11) is fetched. The endpoints for Miami-Dade, Broward, Orange, Hillsborough, Pinellas and Leon are recorded in fetch.py from S03-sources.md and are not fetched; a request for those counties or a statewide request is refused. NOT DONE: statewide deferred by user decision.'
