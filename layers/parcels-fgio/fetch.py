@@ -1,9 +1,10 @@
 """This script reads Florida parcel polygons from the FGIO statewide File Geodatabase.
 
-It reads one county at a time (CO_NO and PARCEL_ID only), drops Z and M, merges rows
-that share a parcel id into one parcel, computes the lot area in the file's projection
-and a lon, lat point inside each parcel, and writes co_no=NN/part.parquet. Session 02
-made it; b2p data fetch parcels-fgio runs it.
+It finds every requested county's rows in one pass over CO_NO, then reads each county
+by feature id (PARCEL_ID and the shape), drops Z and M, merges rows that share a parcel
+id into one parcel, computes the lot area in the file's projection and a lon, lat point
+inside each parcel, and writes co_no=NN/part.parquet. Session 02 made it; the Session
+03 performance pass split the read in two. b2p data fetch parcels-fgio runs it.
 """
 
 import datetime as dt
@@ -17,6 +18,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pyogrio  # type: ignore[import-untyped]
+import pyogrio.raw  # type: ignore[import-untyped]
 import pyproj
 import shapely  # type: ignore[import-untyped]
 from b2p.download import ManualStepsNeeded, snapshot_of
@@ -142,6 +144,43 @@ def _merge(
     return first, stored, repaired
 
 
+def _county_rows(path: Path, layer: str, numbers: list[int]) -> dict[int, np.ndarray]:
+    """Return the feature ids of each county's rows, in file order, from one pass.
+
+    The layer has no CO_NO index, so any CO_NO filter reads every row. This pass reads
+    CO_NO alone (no geometry) under the same OGR filter, which took 23 s instead of
+    38 s for the whole 10,834,415-row file (2026-10-09), and serves every county.
+    """
+    where = f"CO_NO IN ({', '.join(str(n) for n in numbers)})"
+    _, fids, _, fields = pyogrio.raw.read(
+        path,
+        layer=layer,
+        columns=["CO_NO"],
+        read_geometry=False,
+        where=where,
+        return_fids=True,
+    )
+    return {n: fids[fields[0] == n] for n in numbers}
+
+
+def _read(path: Path, layer: str, fids: np.ndarray) -> pa.Table:
+    """Return PARCEL_ID and WKB geometry of the given features, in the given order.
+
+    Reading by id jumps to each row (0.6 s for Alachua's 117,543); the WKB spelling
+    may differ from a filtered read's, the shapes it decodes to do not.
+    """
+    meta, _, geometry, fields = pyogrio.raw.read(
+        path, layer=layer, columns=SOURCE_COLUMNS, fids=fids
+    )
+    ids = fields[list(meta["fields"]).index("PARCEL_ID")]
+    return pa.table(
+        {
+            "PARCEL_ID": pa.array(ids, pa.string()),
+            "geometry": pa.array(geometry, pa.binary()),
+        }
+    )
+
+
 def _parcels(co_no: int, raw: pa.Table, name: str, crs: pyproj.CRS) -> pa.Table:
     """Turn one county's source rows into the output table, one row per parcel id.
 
@@ -190,14 +229,13 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     path, layer = _source()
     crs = _projection(path, layer)
     empty, wrote = [], 0
-    for co_no in _counties(counties):
-        meta, raw = pyogrio.read_arrow(
-            path, layer=layer, columns=SOURCE_COLUMNS, where=f"CO_NO = {co_no:d}"
-        )
-        if raw.num_rows == 0:
+    numbers = _counties(counties)
+    for co_no, fids in _county_rows(path, layer, numbers).items():
+        if len(fids) == 0:
             empty.append(str(co_no))
             continue
-        table = _parcels(co_no, raw, meta["geometry_name"] or "wkb_geometry", crs)
+        raw = _read(path, layer, fids)
+        table = _parcels(co_no, raw, "geometry", crs)
         part = out_dir / f"co_no={co_no:02d}" / "part.parquet"
         part.parent.mkdir()
         pq.write_table(table, part, compression="zstd")
