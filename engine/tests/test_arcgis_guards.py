@@ -1,7 +1,9 @@
 # These tests check that b2p.arcgis refuses a layer answer it cannot page safely: a bad
 # count, object id field, page size or paging flag, reads an edit date out of range as
 # unknown, and leaves no page file on failure. It also checks that an invalid polygon is
-# stored repaired, and that one whose repair passes its time limit is refused.
+# stored repaired, that one whose check or repair passes its time limit is refused, and
+# that a geometry of too many rings or points, or pages of too many WKB bytes, are
+# refused before they are built.
 # Session 03 made them; a synthetic ArcGIS-like layer is served from 127.0.0.1.
 import math
 import time
@@ -120,6 +122,71 @@ def test_query_refuses_a_1001_vertex_star_polygon_whose_repair_passes_its_limit(
     monkeypatch.setattr(arcgis, "REPAIR_SECONDS", 2.0)
     state["features"][4]["geometry"] = star(1001)
     started = time.monotonic()
-    with pytest.raises(ValueError, match="invalid geometries took over 2 s"):
+    with pytest.raises(ValueError, match="geometries took over 2 s"):
         _query(base, tmp_path)
     assert time.monotonic() - started < 20
+
+
+def triangles(n: int) -> dict[str, Any]:
+    """Return a MultiPolygon of n coincident triangles (GEOS is_valid is quadratic)."""
+    tri = [[[-82.3, 29.6], [-82.2, 29.6], [-82.3, 29.7], [-82.3, 29.6]]]
+    return {"type": "MultiPolygon", "coordinates": [tri] * n}
+
+
+def test_query_refuses_a_100000_triangle_multipolygon_before_testing_it(
+    base: str, state: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(arcgis, "REPAIR_SECONDS", 2.0)
+    state["features"][4]["geometry"] = triangles(100_000)
+    started = time.monotonic()
+    with pytest.raises(ValueError, match="100,000 rings or lines, over the 10,000"):
+        _query(base, tmp_path)
+    assert time.monotonic() - started < 10
+
+
+@pytest.mark.parametrize("seconds", [0.0, -5.0])
+def test_query_refuses_valid_shapes_whose_validity_test_passes_the_time_left(
+    base: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    seconds: float,
+) -> None:
+    monkeypatch.setattr(arcgis, "REPAIR_SECONDS", seconds)
+    with pytest.raises(ValueError, match="10 geometries took over 0 s"):
+        _query(base, tmp_path)
+
+
+def test_query_refuses_a_geometry_of_more_points_than_its_cap(
+    base: str, state: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(arcgis, "MAX_POINTS", 100)
+    line = [[-82.3 + i / 1000, 29.6] for i in range(101)]
+    state["features"][4]["geometry"] = {"type": "LineString", "coordinates": line}
+    with pytest.raises(ValueError, match="objectid 5: 101 points, over the 100"):
+        _query(base, tmp_path)
+
+
+def test_query_refuses_pages_whose_kept_wkb_passes_its_byte_cap(
+    base: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(arcgis, "MAX_WKB_BYTES", 100)  # 10 points of 21 bytes each
+    with pytest.raises(ValueError, match="shapes pass the 100 byte WKB budget"):
+        _query(base, tmp_path)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"fields": 5},
+        {"editingInfo": []},
+        {"extent": "x"},
+        {"sourceSpatialReference": 7},
+        {"advancedQueryCapabilities": ["supportsPagination"]},
+    ],
+)
+def test_layer_info_refuses_a_description_part_of_the_wrong_json_type(
+    base: str, state: dict[str, Any], tmp_path: Path, change: dict[str, Any]
+) -> None:
+    state["info"] = syn_info(**change)
+    with pytest.raises(ValueError, match="the old data is kept"):
+        arcgis.layer_info(base, root=tmp_path, allow_local_http=True)

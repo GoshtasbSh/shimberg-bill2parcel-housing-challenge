@@ -3,8 +3,9 @@
 It counts the matching features, pages them as GeoJSON ordered by object id, keeps only
 the requested plain properties and the geometry as WKB (refusing an unusable, empty or
 non-finite one), and refuses error bodies, short, long or repeated reads, oversized
-answers and plain http. It repairs invalid shapes in a child process with a time limit,
-so no later step repairs unbounded input. features_to_table makes an Arrow table.
+answers, geometries of too many rings or points, too many WKB bytes, and plain http. It
+tests and repairs validity in a child process with a time limit, so no step tests or
+repairs unbounded input. features_to_table makes an Arrow table.
 Session 03 made it.
 """
 
@@ -36,8 +37,15 @@ MAX_INFO_BYTES = 2_000_000  # one layer description or count answer
 # Parsed JSON costs up to about 24 times its bytes ('{},' becomes a 64 byte dict), so an
 # answer's {, [, " and , bytes are counted before json.loads. 500 of those zones hold at
 # most 5,177,302; 10,000,000 of empty dicts, lists, strings, keys, floats or points took
-# at most 564 MB to parse (both measured 2026-10-09).
+# at most 564 MB to parse (both measured 2026-10-09). That bounds the parse only; the
+# shapes are bounded by the caps below. A page of 70 shapes of 10,000 triangles (9.8M
+# tokens) took the process to 751 MB parsed and 818 MB with its 53.9 MB of WKB built.
 MAX_JSON_TOKENS = 10_000_000
+# Chosen caps, from the stored Alachua layers measured 2026-10-09: at most 760 rings and
+# 187,070 points in one shape (flood-nfhl), and 31,380,739 WKB bytes in one layer.
+MAX_RINGS = 10_000  # rings or lines (lists of points) in one geometry
+MAX_POINTS = 2_000_000  # points in one geometry
+MAX_WKB_BYTES = 100_000_000  # the kept WKB of all pages of one query
 MAX_SECONDS = 600.0  # one query, all pages (a builder limit, not a measured time)
 # Chosen cap: repairing every invalid shape of the real Alachua flood-nfhl (7, one of
 # 187,068 vertices), zoning-verified (141) and zoning-proxy (11) layers took at most
@@ -106,9 +114,21 @@ def _get_json(
     return body, got.bytes
 
 
+def _part(body: dict[str, Any], key: str, kind: type) -> Any:
+    """Return body[key], or an empty kind when it is missing or null; refuse a value
+    of another JSON type."""
+    value = body.get(key)
+    if value is None:
+        return kind()
+    if not isinstance(value, kind):
+        raise ValueError(f"layer description: {key} is not a {kind.__name__}{KEPT}")
+    return value
+
+
 def _wkid(info: dict[str, Any]) -> int | None:
-    extent = info.get("extent") or {}
-    ref = info.get("sourceSpatialReference") or extent.get("spatialReference") or {}
+    ref = _part(info, "sourceSpatialReference", dict) or _part(
+        _part(info, "extent", dict), "spatialReference", dict
+    )
     wkid = ref.get("latestWkid") or ref.get("wkid")
     return wkid if isinstance(wkid, int) else None
 
@@ -136,12 +156,12 @@ def layer_info(
     body = _get_json(
         layer_url, {"f": "json"}, root, allow_local_http, deadline=deadline
     )[0]
-    fields = [f for f in body.get("fields") or [] if isinstance(f, dict)]
+    fields = [f for f in _part(body, "fields", list) if isinstance(f, dict)]
     oid = body.get("objectIdField") or next(
         (f["name"] for f in fields if f.get("type") == "esriFieldTypeOID"), None
     )
-    edit = (body.get("editingInfo") or {}).get("lastEditDate")
-    paging = (body.get("advancedQueryCapabilities") or {}).get("supportsPagination")
+    edit = _part(body, "editingInfo", dict).get("lastEditDate")
+    paging = _part(body, "advancedQueryCapabilities", dict).get("supportsPagination")
     return {
         "name": body.get("name"),
         "maxRecordCount": body.get("maxRecordCount"),
@@ -203,9 +223,11 @@ def query_features(
     all pages, after ceil(count / page size) + 2 pages, on a page longer than asked for
     or than the features left (before it is kept), or on a short page before the end
     that does not report exceededTransferLimit, so a hostile server cannot trickle.
-    An invalid shape comes back repaired by make_valid with repair_method (structure
-    drops collapsed parts); a repair not done within REPAIR_SECONDS, or the time left
-    of max_seconds, raises ValueError.
+    It refuses a geometry of over MAX_RINGS rings or MAX_POINTS points before it is
+    built, and pages whose kept WKB passes MAX_WKB_BYTES. An invalid shape comes back
+    repaired by make_valid with repair_method (structure drops collapsed parts); a
+    validity test and repair not done within REPAIR_SECONDS, or the time left of
+    max_seconds, raises ValueError.
     """
     if not out_fields or not all(_FIELD.fullmatch(name) for name in out_fields):
         raise ValueError(f"refusing field names {out_fields!r}: plain only")
@@ -251,7 +273,7 @@ def query_features(
             if not page:
                 break
             limits.check_short(len(page), len(features) + len(page), _exceeded(body))
-            features.extend(_compact(layer_url, page, set(keep), oid))
+            features.extend(limits.kept(_compact(layer_url, page, set(keep), oid)))
     except DeadlinePassed as exc:
         raise ValueError(f"{layer_url}: over max_seconds {max_seconds}{KEPT}") from exc
     _check_complete(layer_url, features, body, oid, total)
@@ -260,33 +282,42 @@ def query_features(
     return features
 
 
-def _repair_all(wkbs: list[bytes], method: str) -> list[bytes]:
-    """Return each WKB shape repaired by make_valid (run in the child process)."""
+def _repair_all(wkbs: list[bytes | None], method: str) -> list[tuple[int, bytes]]:
+    """Return (index, make_valid repair) for each invalid WKB shape, building one shape
+    at a time (run in the child process)."""
     extra = {"keep_collapsed": False} if method == "structure" else {}
-    fixed = shapely.make_valid(shapely.from_wkb(wkbs), method=method, **extra)
-    return [bytes(wkb) for wkb in shapely.to_wkb(fixed)]
+    fixed = []
+    for i, wkb in enumerate(wkbs):
+        shape = None if wkb is None else shapely.from_wkb(wkb)
+        if shape is not None and not shape.is_valid:
+            repaired = shapely.make_valid(shape, method=method, **extra)
+            fixed.append((i, bytes(shapely.to_wkb(repaired))))
+    return fixed
 
 
 def _repair(
     url: str, features: list[dict[str, Any]], method: str, seconds: float
 ) -> None:
-    """Replace each invalid geometry with its make_valid repair, made in a child
-    process that is killed after seconds; refuse the layer when it is not done."""
-    shapes = shapely.from_wkb([f["geometry"] for f in features])
-    bad = numpy.flatnonzero(~shapely.is_missing(shapes) & ~shapely.is_valid(shapes))
-    if not len(bad):
+    """Test each geometry's validity and replace an invalid one with its make_valid
+    repair, both in a child process killed after seconds (nothing is tested in this
+    process); refuse the layer when it is not done in time or GEOS fails."""
+    wkbs = [f["geometry"] for f in features]
+    n = sum(wkb is not None for wkb in wkbs)
+    if not n:
         return
-    wkbs = [features[i]["geometry"] for i in bad]
     with multiprocessing.get_context("spawn").Pool(1) as pool:  # exit kills it
         try:
-            job = pool.apply_async(_repair_all, (wkbs, method))
-            fixed = job.get(max(seconds, 0.0))
+            fixed = pool.apply_async(_repair_all, (wkbs, method)).get(max(seconds, 0))
         except multiprocessing.TimeoutError as exc:
             raise ValueError(
-                f"{url}: repairing {len(bad)} invalid geometries took over "
-                f"{seconds:.0f} s{KEPT}"
+                f"{url}: checking and repairing {n:,} geometries took over "
+                f"{max(seconds, 0):.0f} s{KEPT}"
             ) from exc
-    for i, wkb in zip(bad, fixed, strict=True):
+        except shapely.errors.ShapelyError as exc:
+            raise ValueError(
+                f"{url}: repairing a geometry failed ({exc}){KEPT}"
+            ) from exc
+    for i, wkb in fixed:
         features[i]["geometry"] = wkb
 
 
@@ -328,6 +359,7 @@ class _Limits:
         self.url, self.total, self.size = url, total, size
         self.max_pages, self.pages = math.ceil(total / size) + 2, 0
         self.deadline, self.max_bytes, self.used = deadline, max_bytes, 0
+        self.wkb_bytes = 0
 
     def page(
         self, url: str, params: dict[str, str], root: Path, local: bool
@@ -358,6 +390,15 @@ class _Limits:
             ) from exc
         self.used += size
         return body
+
+    def kept(self, features: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Return features once their WKB is added to the total; refuse past the cap."""
+        self.wkb_bytes += sum(len(f["geometry"] or b"") for f in features)
+        if self.wkb_bytes > MAX_WKB_BYTES:
+            raise ValueError(
+                f"{self.url}: shapes pass the {MAX_WKB_BYTES:,} byte WKB budget{KEPT}"
+            )
+        return features
 
     def check_short(self, got: int, read: int, exceeded: bool) -> None:
         """Raise on a page longer than asked for or than the features that match (before
@@ -411,6 +452,7 @@ def _wkb(geometry: Any, oid: Any) -> bytes | None:
     """
     if geometry is None:
         return None
+    _check_size(geometry, oid)
     try:
         shape = shapely.geometry.shape(geometry)
         bad = shape.is_empty or not bool(
@@ -428,3 +470,29 @@ def _wkb(geometry: Any, oid: Any) -> bytes | None:
     ) as exc:
         raise ValueError(f"objectid {oid}: unusable geometry ({exc}){KEPT}") from exc
     raise ValueError(f"objectid {oid}: empty or non-finite geometry{KEPT}")
+
+
+def _check_size(geometry: Any, oid: Any) -> None:
+    """Refuse a GeoJSON geometry of over MAX_RINGS rings or lines (lists of points) or
+    MAX_POINTS points, counted without building it; shapely judges the rest."""
+    rings = points = 0
+    stack = [geometry]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            stack.extend(item.get(k) for k in ("coordinates", "geometries"))
+        elif isinstance(item, list) and item and not isinstance(item[0], list | dict):
+            points += 1  # a point: a list of numbers
+        elif isinstance(item, list):
+            first = item[0] if item else None
+            if isinstance(first, list) and first and not isinstance(first[0], list):
+                rings += 1  # a list of points
+            stack.extend(item)
+    if rings > MAX_RINGS:
+        raise ValueError(
+            f"objectid {oid}: {rings:,} rings or lines, over the {MAX_RINGS:,}{KEPT}"
+        )
+    if points > MAX_POINTS:
+        raise ValueError(
+            f"objectid {oid}: {points:,} points, over the {MAX_POINTS:,}{KEPT}"
+        )
