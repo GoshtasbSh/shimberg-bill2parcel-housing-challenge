@@ -7,7 +7,7 @@ from pathlib import Path
 
 import openpyxl  # type: ignore[import-untyped]
 import pytest
-from b2p import xlsx_rows, zip_guard
+from b2p import xlsx_rows
 from b2p.xlsx_rows import read_rows
 from synth_xlsx import encoded, in_sheet_data, with_member, with_part
 
@@ -116,7 +116,7 @@ def test_read_rows_refuses_a_cell_whose_elements_carry_more_than_the_item_cap(
 
 
 def test_the_run_cap_is_two_hundred_fifty_six_kib() -> None:
-    assert zip_guard.MAX_RUN_BYTES == 262_144
+    assert xlsx_rows.MAX_RUN_BYTES == 262_144
 
 
 def test_read_rows_refuses_a_cell_whose_text_is_a_cdata_section(tmp_path: Path) -> None:
