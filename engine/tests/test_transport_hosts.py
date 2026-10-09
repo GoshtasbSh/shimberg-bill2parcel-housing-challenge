@@ -1,29 +1,67 @@
-# These tests check that check_url, which also vets every redirect target, refuses an
-# https address written as a private, loopback, link-local or reserved IP, so an
-# official host cannot redirect a fetch to a cloud metadata or internal address.
-# Session 03 made them after a review. Host names are not resolved here; the address a
-# socket really reached is checked by the guard (test_transport_peer.py).
+# These tests check that no spelling of an inside host gets a request: check_url judges
+# only scheme, user name and port, and the socket guard refuses every connection that
+# reached a loopback address before a byte is sent, however the host was written.
+# Session 03 made them after a review found check_url's own host checks repeated it.
+import socket
+import threading
+
 import pytest
+from b2p import transport
 from b2p.transport import check_url
 
-INSIDE = [
-    "https://169.254.169.254/latest/meta-data",
-    "https://10.0.0.1/x.zip",
-    "https://172.16.5.4/x.zip",
-    "https://192.168.1.1/x.zip",
-    "https://127.0.0.1/x.zip",
-    "https://0.0.0.0/x.zip",
-    "https://[::1]/x.zip",
-    "https://[fe80::1]/x.zip",
-    "https://[::ffff:10.0.0.1]/x.zip",
-    "https://[fd00::1]/x.zip",
+# Each spelling reaches 127.0.0.1 (a legacy IPv4 form, a local name, or a soft hyphen
+# the IDNA codec deletes); the review that removed check_url's host checks listed them.
+LOOPBACK_SPELLINGS = [
+    "127.0.0.1",
+    "2130706433",
+    "0x7f000001",
+    "127.1",
+    "localhost",
+    "LocalHost.",
+    "127­.0.0.1",
 ]
 
 
-@pytest.mark.parametrize("url", INSIDE)
-def test_check_url_refuses_an_https_address_inside_a_private_network(url: str) -> None:
-    with pytest.raises(ValueError, match="private"):
-        check_url(url, allow_local_http=False)
+def _listen() -> tuple[socket.socket, bytearray, threading.Event]:
+    """Listen on 127.0.0.1 and record every byte any connection sends until stopped."""
+    listener = socket.create_server(("127.0.0.1", 0))
+    listener.settimeout(0.05)
+    seen, stop = bytearray(), threading.Event()
+
+    def serve() -> None:
+        while not stop.is_set():
+            try:
+                conn, _ = listener.accept()
+            except OSError:
+                continue
+            with conn:
+                conn.settimeout(0.5)
+                try:
+                    while chunk := conn.recv(4096):
+                        seen.extend(chunk)
+                except OSError:
+                    continue
+
+    threading.Thread(target=serve, daemon=True).start()
+    return listener, seen, stop
+
+
+@pytest.mark.parametrize("host", LOOPBACK_SPELLINGS)
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_no_spelling_of_a_loopback_host_gets_a_byte_when_local_is_off(
+    host: str, scheme: str
+) -> None:
+    listener, seen, stop = _listen()
+    url = f"{scheme}://{host}:{listener.getsockname()[1]}/secret"
+    guard = transport.Guard(url, None, 1 << 20, False)
+    try:
+        with pytest.raises(ValueError, match="not a public address"):
+            transport.open_url(url, {}, False, 5.0, guard)
+    finally:
+        guard.close()
+        stop.set()
+        listener.close()
+    assert bytes(seen) == b""
 
 
 def test_check_url_allows_https_loopback_only_when_local_is_allowed() -> None:
@@ -39,60 +77,17 @@ def test_check_url_allows_https_to_a_public_host(url: str) -> None:
     check_url(url, allow_local_http=False)
 
 
-def test_check_url_refuses_a_private_address_even_when_local_is_allowed() -> None:
-    with pytest.raises(ValueError, match="private"):
-        check_url("https://169.254.169.254/x", allow_local_http=True)
-
-
-# Legacy IPv4 spellings that ipaddress rejects but the system resolver accepts; each
-# resolved to the address in the comment on this machine (getaddrinfo, 2026-10-05).
-LEGACY = [
-    "https://2852039166/x",  # 169.254.169.254
-    "https://0xa9.0xfe.0xa9.0xfe/x",  # 169.254.169.254
-    "https://0251.0376.0251.0376/x",  # 169.254.169.254
-    "https://10.1/x",  # 10.0.0.1
-    "https://2130706433/",  # 127.0.0.1
-    "https://0x7f000001/",  # 127.0.0.1
-    "https://127.1/",  # 127.0.0.1
-    "https://08.1.1.1/",  # 8.1.1.1, but not a standard spelling
-]
-
-
-@pytest.mark.parametrize("url", LEGACY)
-def test_check_url_refuses_an_ip_written_in_a_legacy_ipv4_spelling(url: str) -> None:
-    with pytest.raises(ValueError, match="refusing"):
-        check_url(url, allow_local_http=False)
-    with pytest.raises(ValueError, match="refusing"):
-        check_url(url, allow_local_http=True)
-
-
-def test_check_url_still_allows_a_host_name_made_of_hex_letters() -> None:
-    check_url("https://bad.ad/x", allow_local_http=False)
-
-
-# Spellings of an inside host that the review found passing check_url (2026-10-05).
-# The IDNA codec turns the fullwidth digits and full stops into 127.0.0.1.
-NAMED_INSIDE = [
-    "https://localhost/x",
-    "https://LocalHost./x",
-    "https://printer.localhost/x",
-    "https://metadata.google.internal/x",
-    "https://１２７。０。０。１/x",
-    "https://１２７．０．０．１/x",
-    "https://[64:ff9b::a9fe:a9fe]/x",  # NAT64 for 169.254.169.254
-    "https://[::ffff:0:a9fe:a9fe]/x",  # IPv4-translated (SIIT) for 169.254.169.254
-]
-
-
-@pytest.mark.parametrize("url", NAMED_INSIDE)
-def test_check_url_refuses_a_local_name_a_unicode_ip_or_a_nat64_address(
+@pytest.mark.parametrize(
+    "url",
+    ["http://www2.census.gov/x", "ftp://a.org/x", "https://u@a.org/x", "https:///x"],
+)
+def test_check_url_refuses_plain_http_another_scheme_a_user_or_no_host(
     url: str,
 ) -> None:
-    with pytest.raises(ValueError, match="refusing"):
+    with pytest.raises(ValueError, match="only https"):
         check_url(url, allow_local_http=False)
 
 
-@pytest.mark.parametrize("url", ["https://224.0.0.1/x", "https://[ff02::1]/x"])
-def test_check_url_refuses_a_multicast_address(url: str) -> None:
-    with pytest.raises(ValueError, match="multicast"):
-        check_url(url, allow_local_http=False)
+def test_check_url_refuses_plain_http_to_a_remote_host_even_in_tests() -> None:
+    with pytest.raises(ValueError, match="only https"):
+        check_url("http://10.0.0.1:8080/x", allow_local_http=True)
