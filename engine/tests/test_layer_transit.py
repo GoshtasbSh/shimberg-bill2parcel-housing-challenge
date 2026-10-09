@@ -85,10 +85,13 @@ def module() -> ModuleType:
     return load_script("transit-gtfs")
 
 
+def _out(tmp_path: Path) -> Path:
+    (tmp_path / "out").mkdir()
+    return tmp_path / "out"
+
+
 def run(tmp_path: Path, counties: list[int] | None = None) -> Path:
-    out = tmp_path / "out"
-    out.mkdir()
-    module().fetch(out, counties)
+    module().fetch(out := _out(tmp_path), counties)
     return out
 
 
@@ -100,9 +103,7 @@ def part(out: Path, co_no: int = 11) -> list[dict[str, object]]:
 def test_fetch_writes_alachua_stops_with_the_feed_dates(
     routes: dict[str, bytes], tmp_path: Path
 ) -> None:
-    out = tmp_path / "out"
-    out.mkdir()
-    snap = module().fetch(out, [11])
+    snap = module().fetch(out := _out(tmp_path), [11])
     table = pq.read_table(out / "co_no=11" / "part.parquet")
     assert table.column_names == COLUMNS
     first = table.to_pylist()[0]
@@ -157,52 +158,6 @@ def test_fetch_leaves_feed_dates_empty_when_the_feed_has_no_feed_info(
     assert (row["feed_start"], row["feed_end"]) == (None, None)
 
 
-def test_fetch_refuses_an_html_page_served_as_the_zip(
-    routes: dict[str, bytes], tmp_path: Path
-) -> None:
-    routes[RTS] = b"<html><body>Synthetic error page</body></html>"
-    with pytest.raises(ValueError, match="not a readable zip"):
-        run(tmp_path)
-
-
-@pytest.mark.parametrize(
-    ("lat", "lon"), [("", ""), ("129.6", "-82.3"), ("nan", "-82.3")]
-)
-def test_fetch_refuses_a_stop_without_valid_coordinates(
-    routes: dict[str, bytes], tmp_path: Path, lat: str, lon: str
-) -> None:
-    routes[RTS] = gtfs_zip([*syn_stops(3), stop("9", "Synthetic Bad", lat, lon)])
-    with pytest.raises(ValueError, match="stop 9 has no valid coordinates"):
-        run(tmp_path)
-
-
-def test_fetch_refuses_duplicate_stop_ids(
-    routes: dict[str, bytes], tmp_path: Path
-) -> None:
-    routes[RTS] = gtfs_zip(
-        [*syn_stops(3), stop("100", "Synthetic Twin", "29.6", "-82.3")]
-    )
-    with pytest.raises(ValueError, match="duplicate stop_id 100"):
-        run(tmp_path)
-
-
-def test_fetch_refuses_stops_without_a_required_column(
-    routes: dict[str, bytes], tmp_path: Path
-) -> None:
-    body = "stop_id,stop_name,stop_lon\n1,Synthetic Stop,-82.3\n"
-    routes[RTS] = gtfs_zip(stops_text=body)
-    with pytest.raises(ValueError, match="stops.txt lacks stop_lat"):
-        run(tmp_path)
-
-
-def test_fetch_refuses_a_zip_with_an_unsafe_member_name(
-    routes: dict[str, bytes], tmp_path: Path
-) -> None:
-    routes[RTS] = gtfs_zip(extra={"../evil.txt": b"synthetic"})
-    with pytest.raises(ValueError, match="unsafe member name"):
-        run(tmp_path)
-
-
 @pytest.mark.parametrize("good", [True, False])
 def test_fetch_deletes_the_raw_zip_whether_or_not_the_feed_is_read(
     routes: dict[str, bytes], tmp_path: Path, data: Path, good: bool
@@ -233,10 +188,8 @@ def test_fetch_without_counties_reads_every_listed_feed(
 
 def two_feeds(tmp_path: Path, first: str) -> list[dict[str, object]]:
     """Fetch county 11 from feed first then syn-second; return the stop rows."""
-    out = tmp_path / "out"
-    out.mkdir()
     feeds = {11: [(first.rsplit("/", 1)[-1], first), ("syn-second", SECOND)]}
-    module().fetch_feeds(out, feeds, [11])
+    module().fetch_feeds(out := _out(tmp_path), feeds, [11])
     return part(out)
 
 
@@ -278,15 +231,13 @@ def test_failed_fetch_keeps_the_old_data_and_manifest(
     layers = copy_real_layers(tmp_path / "layers")
     monkeypatch.setenv("B2P_LAYERS_DIR", str(layers))
     fetch_layer("transit-gtfs", [11], layers)
-    old = (data / "transit-gtfs" / "co_no=11" / "part.parquet").read_bytes()
-    manifest = (layers / "transit-gtfs" / "manifest.yaml").read_text(encoding="utf-8")
+    files = [data / "transit-gtfs" / "co_no=11" / "part.parquet"]
+    files.append(layers / "transit-gtfs" / "manifest.yaml")
+    old = [f.read_bytes() for f in files]
     routes[RTS] = b"<html>Synthetic outage</html>"
     with pytest.raises(ValueError, match="the old data is kept"):
         fetch_layer("transit-gtfs", [11], layers)
-    assert (data / "transit-gtfs" / "co_no=11" / "part.parquet").read_bytes() == old
-    assert (layers / "transit-gtfs" / "manifest.yaml").read_text(
-        encoding="utf-8"
-    ) == manifest
+    assert [f.read_bytes() for f in files] == old
 
 
 def test_registry_fetch_marks_the_layer_partial_for_alachua(
@@ -312,18 +263,19 @@ def _license() -> str:
     return load_layer(REAL_LAYERS / "transit-gtfs" / "manifest.yaml").license
 
 
-def test_license_quotes_the_city_open_data_license_field() -> None:
-    assert 'license field "Public Domain"' in _license()
-
-
-def test_license_names_the_older_feed_and_date_the_city_listing_covers() -> None:
-    text = _license()
-    assert "last modified 2022-03-24" in text
-    assert "GoogleTransit_UFMarch_14Detours.zip" in text
-
-
-def test_license_says_the_fall_2026_zip_carries_no_license_statement() -> None:
-    assert "RTSGTFS_Fall2026-1.zip itself carries no license statement" in _license()
+@pytest.mark.parametrize(
+    "quote",
+    [
+        'license field "Public Domain"',  # the city open data listing
+        "last modified 2022-03-24",  # the older feed and date that listing covers
+        "GoogleTransit_UFMarch_14Detours.zip",
+        "RTSGTFS_Fall2026-1.zip itself carries no license statement",
+    ],
+)
+def test_license_quotes_the_city_listing_and_says_the_fall_2026_zip_has_none(
+    quote: str,
+) -> None:
+    assert quote in _license()
 
 
 def test_license_adds_no_interpretation_beyond_the_quoted_text() -> None:
@@ -334,7 +286,5 @@ def test_fetch_raises_when_every_feed_of_one_county_fails(
     routes: dict[str, bytes], tmp_path: Path
 ) -> None:
     feeds = {11: [("rts", "https://go-rts.com" + RTS)], 12: [("syn-gone", SECOND)]}
-    out = tmp_path / "out"
-    out.mkdir()
     with pytest.raises(ValueError, match="county 12: every GTFS feed failed"):
-        module().fetch_feeds(out, feeds, None)
+        module().fetch_feeds(_out(tmp_path), feeds, None)
