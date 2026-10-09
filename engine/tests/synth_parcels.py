@@ -180,11 +180,11 @@ def write_stops(data: Path) -> None:
     )
 
 
-# objectid, real Alachua zone code and its class in classes.yaml, bounds. 0103RH1 is
-# classed from the layer's district name only; 0100P (other) covers row 22 only.
+# objectid, real Alachua zone code and its class in classes.yaml, bounds. 0109COMM is
+# classed from the Waldo plan file, not an adopting code; 0100P (other) covers row 22 only.
 ZONING = [
     (1, "0100R-1A", "single_family", (-82.40, 29.60, -82.30, 29.70)),
-    (2, "0103RH1", "multifamily", (-82.39, 29.60, -82.38, 29.70)),
+    (2, "0109COMM", "commercial", (-82.39, 29.60, -82.38, 29.70)),
     (3, None, None, (-82.30, 29.60, -82.20, 29.70)),
     (5, "0100BW", "industrial", (-82.45, 29.60, -82.40, 29.70)),
     (6, "0100P", "other", (-82.2835, 29.60, -82.2805, 29.70)),
