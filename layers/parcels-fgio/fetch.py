@@ -4,13 +4,17 @@ It finds every requested county's rows in one pass over CO_NO, then reads each c
 by feature id (PARCEL_ID and the shape), drops Z and M, merges rows that share a parcel
 id into one parcel, computes the lot area in the file's projection and a lon, lat point
 inside each parcel, and writes co_no=NN/part.parquet. Session 02 made it; the Session
-03 performance pass split the read in two. b2p data fetch parcels-fgio runs it.
+03 performance pass split the read in two and keeps each county's feature ids, used
+again only while the geodatabase's content hash is unchanged. b2p data fetch
+parcels-fgio runs it.
 """
 
 import datetime as dt
 import json
+import multiprocessing
 import os
 import sys
+import zipfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -24,7 +28,8 @@ import pyogrio  # type: ignore[import-untyped]
 import pyogrio.raw  # type: ignore[import-untyped]
 import pyproj
 import shapely  # type: ignore[import-untyped]
-from b2p.download import ManualStepsNeeded, snapshot_of
+from b2p.download import ManualStepsNeeded, data_dir, safe_child, snapshot_of
+from b2p.fingerprint import file_stats, fingerprint, folder_files
 from b2p.manifests import Snapshot
 
 DEFAULT_LAYER = "CADASTRAL_DOR"
@@ -39,6 +44,13 @@ GEOMETRY_TYPES = {3: "Polygon", 6: "MultiPolygon", 7: "GeometryCollection"}
 # Shapely releases the GIL inside GEOS, so the shape work of one county is split into
 # this many slices run on threads; each result is the one a single call gives.
 THREADS = min(8, os.cpu_count() or 1)
+# The CO_NO pass reads every row of the 11 GB table (14.7 s for Alachua, 2026-10-09).
+# Its feature ids are kept in data/tmp under this name and used again only when a
+# SHA-256 of every file of the geodatabase (3.5 s, run in a process of its own beside
+# the reads) equals the one they were found under; bump CACHE_VERSION when the kept
+# ids would mean something else.
+CACHE_NAME = "parcels-fgio-fids.npz"
+CACHE_VERSION = 1
 STEPS = f"""parcel polygons come from a File Geodatabase that you download by hand.
   1. Open {SOURCE_URL}
      and download the statewide parcels as a File Geodatabase.
@@ -188,8 +200,13 @@ def _county_rows(path: Path, layer: str, numbers: list[int]) -> dict[int, np.nda
     return {n: fids[fields[0] == n] for n in numbers}
 
 
-def _read(path: Path, layer: str, fids: np.ndarray) -> pa.Table:
-    """Return PARCEL_ID and WKB geometry of the given features, in the given order.
+class NotTheCounty(ValueError):
+    """Feature ids read rows of another county: kept ids that no longer fit the file."""
+
+
+def _read(path: Path, layer: str, fids: np.ndarray, co_no: int) -> pa.Table:
+    """Return PARCEL_ID and WKB geometry of the given features, in the given order;
+    raise NotTheCounty when one of them is not a row of county co_no.
 
     Reading by id jumps to each row (0.6 s for Alachua's 117,543); the WKB spelling
     may differ from a filtered read's, the shapes it decodes to do not.
@@ -197,7 +214,10 @@ def _read(path: Path, layer: str, fids: np.ndarray) -> pa.Table:
     meta, _, geometry, fields = pyogrio.raw.read(
         path, layer=layer, columns=SOURCE_COLUMNS, fids=fids
     )
-    ids = fields[list(meta["fields"]).index("PARCEL_ID")]
+    names = list(meta["fields"])
+    if len(geometry) != len(fids) or np.any(fields[names.index("CO_NO")] != co_no):
+        raise NotTheCounty(f"feature ids for CO_NO {co_no} read other rows")
+    ids = fields[names.index("PARCEL_ID")]
     return pa.table(
         {
             "PARCEL_ID": pa.array(ids, pa.string()),
@@ -248,34 +268,135 @@ def _parcels(co_no: int, raw: pa.Table, name: str, crs: pyproj.CRS) -> pa.Table:
     return table.replace_schema_metadata({b"geo": _geo_metadata(crs, shapes)})
 
 
-def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
-    """Write out_dir/co_no=NN/part.parquet for each county; None means all 67."""
-    path, layer = _source()
-    crs = _projection(path, layer)
-    empty, wrote = [], 0
-    numbers = _counties(counties)
-    for co_no, fids in _county_rows(path, layer, numbers).items():
+Kept = tuple[str, list[Any], dict[int, np.ndarray]]
+
+
+def _cache_file() -> Path:
+    return safe_child(data_dir(), "tmp") / CACHE_NAME
+
+
+def _load(cache: Path) -> Kept | None:
+    """Return the kept content hash, file stats and ids by county, or None."""
+    try:
+        with np.load(cache, allow_pickle=False) as kept:
+            key = bytes(kept["key"]).decode("ascii")
+            stats = json.loads(bytes(kept["stats"]).decode("utf-8"))
+            rows = {}
+            for name in kept.files:
+                if name.startswith("co_"):
+                    fids = kept[name]
+                    if fids.dtype != np.int64 or fids.ndim != 1:
+                        return None
+                    rows[int(name.removeprefix("co_"))] = fids
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+        return None  # missing or unreadable: the ids are found again
+    return key, stats, rows
+
+
+def _save(cache: Path, key: str, stats: list[Any], rows: dict[int, np.ndarray]) -> None:
+    """Keep the ids under the content hash, replacing the kept file in one rename."""
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    part = cache.with_name(f"{cache.name}.{os.getpid()}.part")
+    arrays = {f"co_{n}": np.asarray(f, np.int64) for n, f in sorted(rows.items())}
+    try:
+        with part.open("wb") as file:
+            np.savez(
+                file,
+                key=np.frombuffer(key.encode("ascii"), np.uint8),
+                stats=np.frombuffer(json.dumps(stats).encode("utf-8"), np.uint8),
+                **arrays,
+            )
+        os.replace(part, cache)
+    finally:
+        part.unlink(missing_ok=True)
+
+
+def _write(
+    out_dir: Path, path: Path, layer: str, crs: pyproj.CRS, rows: dict[int, np.ndarray]
+) -> tuple[list[str], list[str]]:
+    """Write each county's part; return the progress lines and the empty counties."""
+    lines, empty = [], []
+    for co_no, fids in rows.items():
         if len(fids) == 0:
             empty.append(str(co_no))
             continue
-        raw = _read(path, layer, fids)
+        raw = _read(path, layer, fids, co_no)
         table = _parcels(co_no, raw, "geometry", crs)
         part = out_dir / f"co_no={co_no:02d}" / "part.parquet"
         part.parent.mkdir()
         pq.write_table(table, part, compression="zstd")
-        wrote += 1
-        print(
+        lines.append(
             f"parcels-fgio: CO_NO {co_no}, {table.num_rows:,} parcels "
-            f"from {raw.num_rows:,} polygon rows",
-            file=sys.stderr,
+            f"from {raw.num_rows:,} polygon rows"
         )
+    return lines, empty
+
+
+def _clear(out_dir: Path) -> None:
+    for part in out_dir.glob("co_no=*/part.parquet"):
+        part.unlink()
+        part.parent.rmdir()
+
+
+def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
+    """Write out_dir/co_no=NN/part.parquet for each county; None means all 67.
+
+    While the geodatabase is hashed in a spawned process, kept ids are read (when the
+    file stats match the kept ones) or the CO_NO pass runs; kept ids are used only
+    when the hash matches, else the pass runs and its ids are kept.
+    """
+    path, layer = _source()
+    crs = _projection(path, layer)
+    numbers = _counties(counties)
+    files = folder_files(path)
+    stats = [list(s) for s in file_stats(files)]
+    salt = (
+        f"parcels-fgio fids {CACHE_VERSION}\0{layer}\0"
+        f"GDAL {pyogrio.__gdal_version_string__}\0pyogrio {pyogrio.__version__}"
+    )
+    cache = _cache_file()
+    kept = _load(cache)
+    hoped = kept is not None and kept[1] == stats and set(numbers) <= kept[2].keys()
+    rows: dict[int, np.ndarray] | None = None
+    written: tuple[list[str], list[str]] | None = None
+    with multiprocessing.get_context("spawn").Pool(1) as pool:
+        job = pool.apply_async(fingerprint, (files, salt))
+        if kept is not None and hoped:
+            try:
+                written = _write(
+                    out_dir, path, layer, crs, {n: kept[2][n] for n in numbers}
+                )
+            except NotTheCounty:
+                _clear(out_dir)
+        else:
+            rows = _county_rows(path, layer, numbers)
+        try:
+            key: str | None = job.get()
+        except (OSError, ValueError):
+            key = None  # the file changed while hashed; nothing is kept or reused
+    if kept is not None and written is not None and key == kept[0]:
+        print("parcels-fgio: geodatabase unchanged, county rows kept", file=sys.stderr)
+    else:
+        if written is not None:
+            _clear(out_dir)
+        if rows is None:
+            rows = _county_rows(path, layer, numbers)
+        written = _write(out_dir, path, layer, crs, rows)
+        if key is not None and [list(s) for s in file_stats(files)] == stats:
+            same = kept is not None and kept[0] == key
+            _save(cache, key, stats, (kept[2] if kept and same else {}) | rows)
+    if folder_files(path) != files or [list(s) for s in file_stats(files)] != stats:
+        raise ValueError(f"{path} changed while it was read; fetch it again")
+    lines, empty = written
+    for line in lines:
+        print(line, file=sys.stderr)
     if empty:
         print(
             f"parcels-fgio: no parcels for CO_NO {', '.join(empty)} in layer {layer}; "
             "those counties stay missing",
             file=sys.stderr,
         )
-    if wrote == 0:
+    if len(lines) == 0:
         raise ValueError(f"no parcels for any requested county in layer {layer}")
     modified = dt.date.fromtimestamp(path.stat().st_mtime)
     return snapshot_of(out_dir, modified)

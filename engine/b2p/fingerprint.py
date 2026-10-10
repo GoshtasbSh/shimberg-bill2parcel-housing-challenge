@@ -1,0 +1,66 @@
+"""This module fingerprints files by their full content, fast: each 64 MB piece is
+hashed with SHA-256 on a thread of its own and the piece digests are hashed in order.
+Session 03 made it for the parcels-fgio feature id cache; it imports only the standard
+library, so a process spawned to run it starts at once.
+"""
+
+import hashlib
+import os
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+PIECE = 64 << 20  # bytes per hashed piece
+BUFFER = 8 << 20  # bytes read at a time
+# The 11 GB parcels table hashed in 3.5 s on 8 threads and on 4 (2026-10-09, Apple
+# M2): reading the file is the limit, not SHA-256.
+THREADS = min(8, os.cpu_count() or 1)
+
+
+def folder_files(folder: Path) -> list[Path]:
+    """Return the regular files directly inside folder, sorted by name."""
+    return sorted(p for p in folder.iterdir() if p.is_file())
+
+
+def file_stats(files: list[Path]) -> list[tuple[str, int, int, int, int]]:
+    """Return each file's name, inode, size, and modified and changed times in ns."""
+    out = []
+    for path in files:
+        st = path.stat()
+        out.append((path.name, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns))
+    return out
+
+
+def _piece(path: Path, start: int, size: int) -> bytes:
+    """Return the SHA-256 digest of size bytes of path from start."""
+    hasher = hashlib.sha256()
+    buffer = memoryview(bytearray(min(BUFFER, max(size, 1))))
+    with path.open("rb", buffering=0) as file:
+        file.seek(start)
+        while size:
+            got = file.readinto(buffer[: min(len(buffer), size)])
+            if not got:
+                raise ValueError(f"{path} got shorter while it was being hashed")
+            hasher.update(buffer[:got])
+            size -= got
+    return hasher.digest()
+
+
+def fingerprint(files: list[Path], salt: str) -> str:
+    """Return a SHA-256 hex digest of salt and each file's name, size and content.
+
+    Any change to a byte, a name, a size or the file list changes the digest.
+    """
+    sizes = [path.stat().st_size for path in files]
+    pieces = [
+        (path, start, min(PIECE, size - start))
+        for path, size in zip(files, sizes, strict=True)
+        for start in range(0, size, PIECE)
+    ]
+    with ThreadPoolExecutor(max_workers=THREADS) as pool:
+        digests = iter(list(pool.map(lambda p: _piece(*p), pieces)))
+    outer = hashlib.sha256(salt.encode("utf-8") + b"\0")
+    for path, size in zip(files, sizes, strict=True):
+        outer.update(path.name.encode("utf-8") + b"\0" + size.to_bytes(8, "big"))
+        for _ in range(0, size, PIECE):
+            outer.update(next(digests))
+    return outer.hexdigest()
