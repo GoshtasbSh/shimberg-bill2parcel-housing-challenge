@@ -44,6 +44,7 @@ Branch `s03-layers`, worktree `~/code/bill2parcel-s03`. Started 2026-10-04, paus
 - Tests broke after a real fetch (asserted stale manifests) -> stale checks on copied layers dir -> `test_status_s03.py`; manifests now byte-identical after fetch -> byte-for-byte write_manifest test.
 - construction-cost-bps left empty tmp folder -> cleaned on success and failure.
 - `nohup b2p data fetch --all &` threw every running layer away on a hang-up (and a background job on Ctrl-C) -> each fetch process installed its own SIGHUP/SIGINT handler over the ignored one it inherited -> a stop signal inherited as ignored stays ignored, as with one worker -> `test_registry_fetch_ignored_signals.py` (SIGHUP and SIGINT, 3 and 1 workers); the Ctrl-C tests now set SIGINT themselves, so they also pass when pytest runs as a background job.
+- Session report gave stale simplicity figures (engine 24 files, cap met; arcgis.py 498) -> `fingerprint.py` and `transient.py` were added by review fixes after the simplification pass and the report was not updated -> NUMBERS, CHECKS, SIMPLIFICATION PASS and question 2 now give 26 files (18 + 8, cap NOT met) and arcgis.py 541 -> docs only, no test (checked with `ls engine/b2p/*.py engine/b2p/compiler/*.py | wc -l` = 26, mypy 27 source files).
 
 ## NUMBERS
 
@@ -54,6 +55,7 @@ vitest: Test Files 7 passed (7), Tests 128 passed (128)
 playwright: 32 passed, 22 skipped (conditional by design)
 make lint: rc 0 (ruff clean, 176 files formatted, mypy no issues in 26 source files, tsc clean)
 ```
+Python checks re-run 2026-10-10 after the review fixes (engine 26 .py files): pytest 1814 passed in 157.25s; ruff check clean; ruff format 192 files formatted; mypy no issues in 27 source files.
 Status (Alachua sample, real, `b2p data status`):
 ```
 counties-census        connected  2025-09-23  67       statewide
@@ -86,7 +88,7 @@ acsc-boundaries        connected  2010-04-19  5        statewide
 - Ceiling: 1,389.224 units/yr = (314,600 - 298,485) / 5 / 2.32 (estimate).
 - Limits: Alachua 120% 2BR rent 2,676; 80% 2BR 1,784.
 - ACSC in Alachua: 0. Impact fee total filled: 0 of 107,934.
-- Engine: 24 .py in engine/b2p (16 top level + 8 compiler from S07) after the simplification pass (25 before it); 9 at session start, 17 at main.
+- Engine: 26 .py in engine/b2p (18 top level + 8 compiler from S07). The simplification pass took it from 25 to 24; review fixes then added `fingerprint.py` (733dde1, 2026-10-09) and `transient.py` (7286b84, 2026-10-10). 9 at session start, 17 at main.
 - Graph: `graphify update .` -> 7,440 nodes, 16,817 edges; mirrored to docs/graph.
 - Agents: 4 workflows, about 549 agents, about 50M subagent tokens.
 
@@ -101,7 +103,7 @@ acsc-boundaries        connected  2010-04-19  5        statewide
 - [x] SBOM: `make sbom` rc 0 (python CycloneDX 1.5, 35 components; app 1.6, 138).
 - [x] Graph updated.
 - [x] Report written.
-- [ ] Simplicity budget: USER DECISION (question 2). File count met after the simplification pass: engine 24 files (cap under 25). The rule of files under about 300 lines is still broken: arcgis.py 498, pdf_forms.py 343 (new: 298 + pdf_decode.py 117 folded in), transport.py 309, millage-dor fetch 308, cli.py 675 (645 at main, Session 07, left alone). See SIMPLIFICATION PASS.
+- [ ] Simplicity budget: USER DECISION (question 2). File count NOT met: engine 26 files (cap under 25); the pass reached 24, then review fixes added `fingerprint.py` and `transient.py`. The rule of files under about 300 lines is also broken: arcgis.py 541, pdf_forms.py 343 (298 + pdf_decode.py 117 folded in), transport.py 309, millage-dor fetch 308, cli.py 676 (645 at main, Session 07, left alone). See SIMPLIFICATION PASS.
 
 Session evaluation script (independent evaluator, real Alachua):
 1. [x] fetch-sample from scratch + status: 17 layers, statuses honest.
@@ -117,7 +119,7 @@ Commits `S03 simplify: ...` (d839480 to the report commit). Only Session 03 file
 - Engine .py files 25 -> 24: `pdf_decode.py` folded into `pdf_forms.py`. `check_cells` and its caps moved from `zip_guard.py` to `xlsx_rows.py` (the only xlsx module).
 - Lines (wc -l, before -> after): arcgis.py 539 -> 498, zip_guard.py 393 -> 142, transport.py 332 -> 309, pdf_forms.py 298 + pdf_decode.py 117 -> 343, xlsx_rows.py 94 -> 297; the seven Session 03 engine files 2,189 -> 2,003. millage-dor fetch.py 314 -> 308, pdf_text.py 310 -> 287, xlsx_cells.py 120 -> 104; income-limits-fhfc fetch.py 305 -> 295. engine/tests .py 21,870 -> 21,709.
 - How: shorter headers (two or three sentences), cap comments and docstrings (measured figures kept where they justify a cap), one message per refusal instead of copies, `TooManyForms` and `TooManyFonts` now subclass `Refused` so each PDF reader catches one class (new test: both readers name the file at the form cap), `pdf_columns.py` loaded once by millage-dor `fetch.py`, one shared test loader `engine/tests/synth_script.py` instead of fifteen copies, refusal tests moved next to their sibling refusal files. No protection removed; no test dropped (1,725 -> 1,728 tests: the new form-cap test runs for 2 readers, and the 3 transit license tests became 4 parametrized cases).
-- Not split: arcgis.py (498) and pdf_forms.py (343) stay single files, since a split would bring the engine back to 25 files. Test files still over 300 (all within 11 lines): test_layers_boundaries 311 (303 at main), synth.py 305 and test_download.py 305 (Session 02 files), test_layer_acsc 306, test_layer_flood 306, test_layer_zoning_proxy 304, test_parcels 303. cli.py 675 is mostly Session 07 (645 at main): left as is.
+- Not split: arcgis.py (498 after the pass, 541 now after review fixes) and pdf_forms.py (343) stay single files, since a split would have brought the engine back to 25 files. After the pass, review fixes added `fingerprint.py` (140 lines) and `transient.py` (98 lines), so the engine is now 26 files and the cap is broken again (see question 2). Test files still over 300 (all within 11 lines): test_layers_boundaries 311 (303 at main), synth.py 305 and test_download.py 305 (Session 02 files), test_layer_acsc 306, test_layer_flood 306, test_layer_zoning_proxy 304, test_parcels 303. cli.py 675 (676 now) is mostly Session 07 (645 at main): left as is.
 - Same outputs: before and after, sha256 of all 18 Parquet files under ~/code/b2p-data (after `b2p data build-store` with B2P_FGIO_GDB), `b2p data status`, `b2p data proxy-accuracy --county 11` and the build-store report are byte-identical (the store was also rebuilt once before the pass to show the build is deterministic). Layers were not fetched again.
 - Checks after the pass (2026-10-09, make recipes on Node 22.22.3 from nvm; the nvm default stays 20): pytest 1728 passed; vitest 7 files, 128 tests passed; playwright 32 passed, 22 skipped; ruff check clean, ruff format 177 files formatted, mypy no issues in 25 source files, tsc clean.
 
@@ -129,7 +131,7 @@ Lead rulings: 17 layers, not 15; HUD FY2027 is 'current fiscal year' (effective 
 
 Questions for user:
 1. FHFC terms forbid republishing: email Florida Housing for written consent before any public display (Session 14).
-2. Simplicity: the simplification pass ran on 2026-10-09 and the engine now holds 24 .py files (cap under 25), so the file count is met. Files still over about 300 lines: arcgis.py 498, pdf_forms.py 343 (made by folding pdf_decode.py in to reach 24 files), transport.py 309, millage-dor fetch.py 308, and cli.py 675 (Session 07). Accept these lengths, or ask for splits (splitting arcgis.py or pdf_forms.py brings the engine back to 25 files)?
+2. Simplicity: the simplification pass (2026-10-09) brought the engine to 24 .py files, but review fixes since then added `fingerprint.py` (140 lines, 733dde1) and `transient.py` (98 lines, 7286b84), so the engine now holds 26 files (18 top level + 8 compiler) and the cap under 25 is NOT met. Files over about 300 lines: arcgis.py 541, pdf_forms.py 343 (made by folding pdf_decode.py in), transport.py 309, millage-dor fetch.py 308, and cli.py 676 (Session 07). Options: (a) accept 26 files and these lengths; (b) fold the two new modules into existing files to get back to 24 (fingerprint.py is used only by layers/parcels-fgio/fetch.py; transient.py by registry.py, download.py and that fetch.py), which makes those files longer; (c) ask for splits, which raise the file count further. Which?
 3. Review stopped after 6 rounds without a clean round; remaining findings were defense against a compromised government source. Accept?
 4. Waldo zoning mapped from a plan file whose currency the city has not confirmed.
 5. Proxy accuracy 58.7% (73.5% excluding other) vs the prototype's 84% fixture: the prototype figure must not be shown.
