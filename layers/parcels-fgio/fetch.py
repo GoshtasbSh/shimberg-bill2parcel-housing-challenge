@@ -332,6 +332,10 @@ def _write(
     return lines, empty
 
 
+def _stats(files: list[Path]) -> list[list[Any]]:
+    return [list(s) for s in file_stats(files)]
+
+
 def _clear(out_dir: Path) -> None:
     for part in out_dir.glob("co_no=*/part.parquet"):
         part.unlink()
@@ -349,7 +353,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     crs = _projection(path, layer)
     numbers = _counties(counties)
     files = folder_files(path)
-    stats = [list(s) for s in file_stats(files)]
+    stats = _stats(files)
     salt = (
         f"parcels-fgio fids {CACHE_VERSION}\0{layer}\0"
         f"GDAL {pyogrio.__gdal_version_string__}\0pyogrio {pyogrio.__version__}"
@@ -357,10 +361,12 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     cache = _cache_file()
     kept = _load(cache)
     hoped = kept is not None and kept[1] == stats and set(numbers) <= kept[2].keys()
-    rows: dict[int, np.ndarray] | None = None
+    rows: dict[int, np.ndarray] | None = None  # set when the CO_NO pass ran
     written: tuple[list[str], list[str]] | None = None
     with multiprocessing.get_context("spawn").Pool(1) as pool:
-        job = pool.apply_async(fingerprint, (files, salt))
+        # alone beside the reads the hash takes every thread; beside the CO_NO pass
+        # over the same file one thread slows the pass least (fingerprint.py)
+        job = pool.apply_async(fingerprint, (files, salt, THREADS if hoped else 1))
         if kept is not None and hoped:
             try:
                 written = _write(
@@ -368,24 +374,26 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
                 )
             except NotTheCounty:
                 _clear(out_dir)
-        else:
+        else:  # the pass and the writes both run while the hash does
             rows = _county_rows(path, layer, numbers)
+            written = _write(out_dir, path, layer, crs, rows)
         try:
             key: str | None = job.get()
         except (OSError, ValueError):
             key = None  # the file changed while hashed; nothing is kept or reused
-    if kept is not None and written is not None and key == kept[0]:
-        print("parcels-fgio: geodatabase unchanged, county rows kept", file=sys.stderr)
-    else:
-        if written is not None:
+    if rows is None:
+        if kept is not None and written is not None and key == kept[0]:
+            print(
+                "parcels-fgio: geodatabase unchanged, county rows kept", file=sys.stderr
+            )
+        else:  # the kept ids did not fit the file after all
             _clear(out_dir)
-        if rows is None:
             rows = _county_rows(path, layer, numbers)
-        written = _write(out_dir, path, layer, crs, rows)
-        if key is not None and [list(s) for s in file_stats(files)] == stats:
-            same = kept is not None and kept[0] == key
-            _save(cache, key, stats, (kept[2] if kept and same else {}) | rows)
-    if folder_files(path) != files or [list(s) for s in file_stats(files)] != stats:
+            written = _write(out_dir, path, layer, crs, rows)
+    if rows is not None and key is not None and _stats(files) == stats:
+        same = kept is not None and kept[0] == key
+        _save(cache, key, stats, (kept[2] if kept and same else {}) | rows)
+    if folder_files(path) != files or _stats(files) != stats:
         raise ValueError(f"{path} changed while it was read; fetch it again")
     lines, empty = written
     for line in lines:
