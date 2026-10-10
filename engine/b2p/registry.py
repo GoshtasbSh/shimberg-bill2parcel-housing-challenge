@@ -3,22 +3,30 @@
 A layer is a folder layers/<id>/ with a manifest.yaml and a fetch.py; index.yaml lists
 the ids. Session 02 made it so a layer deleted by hand shows as missing with its
 dependents, and so a fetch swaps new data in only when it fully succeeded. The Session
-03 performance pass made fetch_all run several layers at once, each in its own process.
+03 performance pass made fetch_all run several layers at once, each in its own process;
+a review made those processes stop on Ctrl-C or when their parent dies.
 """
 
+import fcntl
 import importlib.util
 import multiprocessing
+import multiprocessing.connection
 import os
 import pickle
 import re
 import shutil
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+import signal
+import sys
+import threading
+from collections.abc import Callable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor, wait
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass, field, replace
 from itertools import takewhile
 from multiprocessing.connection import Connection
+from multiprocessing.process import BaseProcess
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal, NoReturn, cast
 
 import yaml
 from pydantic import ValidationError
@@ -44,7 +52,17 @@ __all__ = ["IndexEntry", "data_dir", "error_lines", "license_problem", "read_ind
 COUNTY_COUNT = 67  # DOR county numbers run 11 to 77
 # fetch --all runs at most this many layer fetches at once, each in its own process.
 FETCH_WORKERS = min(8, os.cpu_count() or 1)
+# fetch_all waits in steps this long, so Ctrl-C reaches it at once even when the
+# signal lands on a thread other than the main one (a blocked wait would miss it).
+WAIT_STEP = 0.1
 MANUAL = "manual steps needed: "
+# A fetch process stops on these, as when its parent stops it or dies.
+STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+# A fetch process takes this lock around its swap and manifest write, and a stop takes
+# it before the process ends, so a stop never leaves new data beside an old manifest.
+_COMMIT = threading.Lock()
+_ABANDONED = threading.Event()  # set once this process is stopping; nothing swaps in
+_SCRATCH: set[Path] = set()  # scratch folders of fetches running in this process
 _SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
 Status = Literal["connected", "partial", "proposed", "stale", "missing", "invalid"]
 
@@ -254,6 +272,28 @@ def _refuse_empty(folder: Path, layer_id: str) -> None:
             raise ValueError(f"the {layer_id} fetch wrote an empty Parquet file {rel}")
 
 
+class FetchStopped(Exception):
+    """The fetch process was told to stop before it swapped its data in."""
+
+
+@contextmanager
+def _layer_lock(folder: Path, layer_id: str) -> Iterator[None]:
+    """Hold an exclusive lock on the layer's folder; refuse when another fetch has it.
+
+    The lock goes with the open descriptor, so a fetch that dies releases it."""
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError(
+                f"another fetch of {layer_id} is running; let it finish first"
+            ) from None
+        yield
+    finally:
+        os.close(fd)
+
+
 def fetch_layer(
     layer_id: str, counties: list[int] | None = None, layers: Path | None = None
 ) -> LayerState:
@@ -261,29 +301,36 @@ def fetch_layer(
 
     Any failure, ManualStepsNeeded included, leaves the old data and manifest as they
     were. With counties given, partitions of other counties already present are kept.
+    Two fetches of one layer never run at once: the second is refused.
     """
     root = layers or layers_dir()
     state = {s.id: s for s in scan(root)}.get(layer_id)
     if state is None or state.manifest is None or state.status == "proposed":
         why = state.status if state else "not a known layer"
         raise ValueError(f"cannot fetch {layer_id!r}: {why}")
-    fetch = fetch_function(layer_id, root)
-    final = safe_child(data_dir(), layer_id)
-    new = scratch_folder(data_dir(), f"{layer_id}-")
-    try:
-        snap = fetch(new, counties)
-        if not isinstance(snap, Snapshot):
-            raise ValueError(f"the {layer_id} fetch did not return a Snapshot")
-        _coverage(new, layer_id)  # raises when the fetch wrote no Parquet
-        _refuse_empty(new, layer_id)
-        swap_in(new, final, merge=counties is not None)
-    finally:
-        shutil.rmtree(new, ignore_errors=True)
-    status, coverage = _coverage(final, layer_id)
-    snapshot = snapshot_of(final, snap.date)
-    fields = {"status": status, "coverage": coverage, "snapshot": snapshot}
-    manifest = LayerManifest(**(state.manifest.model_dump() | fields))
-    write_manifest(root / layer_id / "manifest.yaml", manifest)
+    with _layer_lock(root / layer_id, layer_id):
+        fetch = fetch_function(layer_id, root)
+        final = safe_child(data_dir(), layer_id)
+        new = scratch_folder(data_dir(), f"{layer_id}-")
+        _SCRATCH.add(new)
+        try:
+            snap = fetch(new, counties)
+            if not isinstance(snap, Snapshot):
+                raise ValueError(f"the {layer_id} fetch did not return a Snapshot")
+            _coverage(new, layer_id)  # raises when the fetch wrote no Parquet
+            _refuse_empty(new, layer_id)
+            with _COMMIT:
+                if _ABANDONED.is_set():
+                    raise FetchStopped(f"the {layer_id} fetch was stopped")
+                swap_in(new, final, merge=counties is not None)
+                status, coverage = _coverage(final, layer_id)
+                snapshot = snapshot_of(final, snap.date)
+                fields = {"status": status, "coverage": coverage, "snapshot": snapshot}
+                manifest = LayerManifest(**(state.manifest.model_dump() | fields))
+                write_manifest(root / layer_id / "manifest.yaml", manifest)
+        finally:
+            _SCRATCH.discard(new)
+            shutil.rmtree(new, ignore_errors=True)
     return _folder_state(root / layer_id, None)
 
 
@@ -299,24 +346,113 @@ def _fetch_or_problem(
         return replace(state, problem=f"fetch failed: {exc}")
 
 
+def _abandon(code: int) -> NoReturn:
+    """End this fetch process now, after any swap in progress, leaving no scratch."""
+    _ABANDONED.set()
+    with _COMMIT:  # a swap and manifest write already started finish first
+        for child in multiprocessing.active_children():
+            child.kill()  # a geometry repair process, for example
+        for folder in _SCRATCH.copy():
+            shutil.rmtree(folder, ignore_errors=True)
+        for stream in (sys.stdout, sys.stderr):
+            with suppress(OSError, ValueError):
+                stream.flush()
+        os._exit(code)
+
+
+def _watch(parent: Connection, wake: int) -> None:
+    """Wait for the parent's end of the pipe to close (stopped or dead) or for one of
+    the STOP_SIGNALS; another signal with a Python handler is passed over."""
+    while True:
+        ready = multiprocessing.connection.wait([parent, wake])
+        if wake in ready:
+            for number in os.read(wake, 64):
+                if number in STOP_SIGNALS:
+                    _abandon(128 + number)
+        if parent in ready:
+            _abandon(1)
+
+
+def _ignore(signum: int, frame: object) -> None:
+    """Python-level no-op; the C handler has already written to the wakeup pipe."""
+
+
+def _guard(parent: Connection) -> None:
+    """Make this fetch process stop safely when its parent stops it or dies, or when
+    it gets SIGINT, SIGTERM or SIGHUP; a watcher thread does it even while the main
+    thread is inside a long C call."""
+    wake, wake_w = os.pipe()
+    os.set_blocking(wake_w, False)
+    signal.set_wakeup_fd(wake_w, warn_on_full_buffer=False)
+    for sig in STOP_SIGNALS:
+        signal.signal(sig, _ignore)
+    threading.Thread(target=_watch, args=(parent, wake), daemon=True).start()
+
+
 def _fetch_child(
-    send: Connection, state: LayerState, counties: list[int] | None, root: Path
+    send: Connection,
+    parent: Connection,
+    state: LayerState,
+    counties: list[int] | None,
+    root: Path,
 ) -> None:
     """Send back the fetched or failed state (in the layer's own process)."""
+    _guard(parent)
     send.send(_fetch_or_problem(state, counties, root))
 
 
+@dataclass
+class _Running:
+    """The fetch processes of one fetch_all and the parent's end of each one's pipe;
+    closing that end tells the process to stop, and so does the parent's death."""
+
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    stopping: bool = False
+    alive: dict[BaseProcess, Connection] = field(default_factory=dict)
+    started: list[BaseProcess] = field(default_factory=list)
+
+    def release(self, child: BaseProcess) -> None:
+        with self.lock:
+            end = self.alive.pop(child, None)
+        if end is not None:
+            end.close()
+
+    def stop(self) -> None:
+        """Start no more fetches and tell the running ones to stop."""
+        with self.lock:
+            self.stopping = True
+            ends, self.alive = list(self.alive.values()), {}
+        for end in ends:
+            end.close()
+
+    def kill(self) -> None:
+        with self.lock:
+            children = list(self.started)
+        for child in children:
+            if child.is_alive():
+                child.kill()
+
+
 def _fetch_apart(
-    state: LayerState, counties: list[int] | None, root: Path
+    state: LayerState, counties: list[int] | None, root: Path, running: _Running
 ) -> LayerState:
     """Fetch one layer in a process of its own, so a crash, a module global or the
     memory of one fetch cannot reach another; a process that ends without an answer
     is that layer's failure. Each fetch keeps its own caps, budgets and deadlines."""
     ctx = multiprocessing.get_context("spawn")
     recv, send = ctx.Pipe(duplex=False)
-    child = ctx.Process(target=_fetch_child, args=(send, state, counties, root))
-    child.start()
+    parent, alive = ctx.Pipe(duplex=False)  # only this process holds alive
+    child = ctx.Process(target=_fetch_child, args=(send, parent, state, counties, root))
+    with running.lock:
+        if running.stopping:
+            for end in (recv, send, parent, alive):
+                end.close()
+            return replace(state, problem="fetch failed: stopped before it started")
+        child.start()
+        running.alive[child] = alive
+        running.started.append(child)
     send.close()  # so a child that dies leaves recv at end of file
+    parent.close()
     try:
         try:
             got: LayerState = recv.recv()
@@ -327,6 +463,7 @@ def _fetch_apart(
         child.join()
         return got
     finally:
+        running.release(child)
         if child.is_alive():
             child.kill()
             child.join()
@@ -343,6 +480,8 @@ def fetch_all(
     each in its own process (workers=1 fetches one at a time in this process).
 
     A failed layer comes back unchanged with problem set; manual steps start MANUAL.
+    On Ctrl-C no queued layer starts and the running ones stop without swapping in
+    (one already swapping finishes); a second Ctrl-C while waiting kills them.
     """
     root = layers or layers_dir()
     todo = [
@@ -353,6 +492,32 @@ def fetch_all(
     count = max(1, min(workers or FETCH_WORKERS, len(todo)))
     if count == 1:
         return [_fetch_or_problem(state, counties, root) for state in todo]
-    with ThreadPoolExecutor(max_workers=count) as pool:
-        jobs = [pool.submit(_fetch_apart, state, counties, root) for state in todo]
+    running = _Running()
+    pool = ThreadPoolExecutor(max_workers=count)
+    jobs: list[Future[LayerState]] = []
+    try:
+        for state in todo:
+            jobs.append(pool.submit(_fetch_apart, state, counties, root, running))
+        _wait_all(jobs)
         return [job.result() for job in jobs]
+    except BaseException:
+        running.stop()
+        pool.shutdown(wait=False, cancel_futures=True)
+        try:
+            _wait_all(jobs)  # each running fetch ends when its process does
+        except BaseException:
+            running.kill()  # a second Ctrl-C while waiting
+            raise
+        raise
+    finally:
+        pool.shutdown(wait=True)
+
+
+def _wait_all(jobs: list[Future[LayerState]]) -> None:
+    """Wait for every job in WAIT_STEP steps, so a signal is seen between them.
+
+    A job cancelled while queued counts as done: no thread will ever take it up."""
+    pending = set(jobs)
+    while pending:
+        left = wait(pending, timeout=WAIT_STEP).not_done
+        pending = {job for job in left if not job.cancelled()}
