@@ -12,7 +12,6 @@ parcels-fgio runs it.
 import datetime as dt
 import hashlib
 import json
-import multiprocessing
 import os
 import sys
 from collections.abc import Callable
@@ -29,7 +28,7 @@ import pyogrio.raw  # type: ignore[import-untyped]
 import pyproj
 import shapely  # type: ignore[import-untyped]
 from b2p.download import ManualStepsNeeded, data_dir, safe_child, snapshot_of
-from b2p.fingerprint import file_stats, fingerprint, folder_files
+from b2p.fingerprint import FingerprintApart, file_stats, folder_files
 from b2p.manifests import Snapshot
 
 DEFAULT_LAYER = "CADASTRAL_DOR"
@@ -380,7 +379,9 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
 
     While the geodatabase is hashed in a spawned process, kept ids are read (when the
     file stats match the kept ones) or the CO_NO pass runs; kept ids are used only
-    when the hash matches, else the pass runs and its ids are kept.
+    when the hash matches, else the pass runs and its ids are kept. A hash process
+    that dies (killed, out of memory, crashed, failed to start) counts as no hash:
+    nothing is kept or reused, and the fetch goes on without it.
     """
     path, layer = _source()
     crs = _projection(path, layer)
@@ -396,10 +397,9 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     hoped = kept is not None and kept[1] == stats and set(numbers) <= kept[2].keys()
     rows: dict[int, np.ndarray] | None = None  # set when the CO_NO pass ran
     written: tuple[list[str], list[str]] | None = None
-    with multiprocessing.get_context("spawn").Pool(1) as pool:
-        # alone beside the reads the hash takes every thread; beside the CO_NO pass
-        # over the same file one thread slows the pass least (fingerprint.py)
-        job = pool.apply_async(fingerprint, (files, salt, THREADS if hoped else 1))
+    # alone beside the reads the hash takes every thread; beside the CO_NO pass over
+    # the same file one thread slows the pass least (fingerprint.py)
+    with FingerprintApart(files, salt, THREADS if hoped else 1) as hashing:
         if kept is not None and hoped:
             try:
                 written = _write(
@@ -411,9 +411,15 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
             rows = _county_rows(path, layer, numbers)
             written = _write(out_dir, path, layer, crs, rows)
         try:
-            key: str | None = job.get()
+            key = hashing.result()
         except (OSError, ValueError):
             key = None  # the file changed while hashed; nothing is kept or reused
+        if key is None:
+            print(
+                "parcels-fgio: no geodatabase hash, so no county rows are kept "
+                "or reused",
+                file=sys.stderr,
+            )
     if rows is None:
         if kept is not None and written is not None and key == kept[0]:
             print(
