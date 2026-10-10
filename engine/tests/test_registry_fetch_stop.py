@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import psutil
@@ -42,13 +43,17 @@ def fetch(out_dir, counties=None):
     return snapshot_of(out_dir, dt.date(2026, 1, 2))
 """
 
-# Runs fetch_all in a process of its own, so the test can signal or kill it.
+# Runs fetch_all in a process of its own, so the test can signal or kill it. It takes
+# SIGINT as a terminal's foreground command does, even when pytest runs as a background
+# job that ignores it (test_registry_fetch_ignored_signals covers that case).
 RUNNER = """
+import signal
 import sys
 from pathlib import Path
 from b2p.registry import fetch_all
 
 if __name__ == "__main__":  # spawned fetch processes import this file again
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     fetch_all(layers=Path(sys.argv[1]), workers=int(sys.argv[2]))
 """
 
@@ -105,6 +110,16 @@ def nothing_swapped_in(data: Path, layers: Path) -> bool:
     return True
 
 
+@pytest.fixture
+def ctrl_c() -> Iterator[None]:
+    """Take SIGINT as KeyboardInterrupt here, as a terminal's foreground command does,
+    even when pytest runs as a background job that ignores it."""
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, before)
+
+
+@pytest.mark.usefixtures("ctrl_c")
 def test_ctrl_c_starts_no_queued_layer_and_swaps_nothing_in(
     tmp_path: Path, signals: Path
 ) -> None:
