@@ -384,12 +384,16 @@ def _ignore(signum: int, frame: object) -> None:
 def _guard(parent: Connection) -> None:
     """Make this fetch process stop safely when its parent stops it or dies, or when
     it gets SIGINT, SIGTERM or SIGHUP; a watcher thread does it even while the main
-    thread is inside a long C call."""
+    thread is inside a long C call. A stop signal this process inherited as ignored
+    (nohup ignores SIGHUP, a background job SIGINT) stays ignored, as it does in the
+    parent and in a one-worker fetch; the parent pipe still catches its stop or
+    death."""
     wake, wake_w = os.pipe()
     os.set_blocking(wake_w, False)
     signal.set_wakeup_fd(wake_w, warn_on_full_buffer=False)
     for sig in STOP_SIGNALS:
-        signal.signal(sig, _ignore)
+        if signal.getsignal(sig) != signal.SIG_IGN:
+            signal.signal(sig, _ignore)
     threading.Thread(target=_watch, args=(parent, wake), daemon=True).start()
 
 
