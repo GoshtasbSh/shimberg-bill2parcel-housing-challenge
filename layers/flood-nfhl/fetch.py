@@ -111,7 +111,12 @@ def _latest_date(base: str, local: bool, dfirms: list[str]) -> dt.date:
     where = " OR ".join(f"DFIRM_ID='{d}'" for d in dfirms)
     fields, root = ["DFIRM_ID", "EFF_DATE"], data_dir()
     panels = query_features(
-        f"{base}/{PANELS_LAYER}", where, fields, root=root, allow_local_http=local
+        f"{base}/{PANELS_LAYER}",
+        where,
+        fields,
+        root=root,
+        allow_local_http=local,
+        geometry=False,  # only the dates are read
     )
     days = _days(panels, dfirms)
     if not days:
@@ -122,6 +127,7 @@ def _latest_date(base: str, local: bool, dfirms: list[str]) -> dt.date:
         [*fields, "STATUS"],
         root=root,
         allow_local_http=local,
+        geometry=False,
     )
     effective = [
         f for f in lomrs if (f.get("properties") or {}).get("STATUS") == EFFECTIVE

@@ -199,10 +199,13 @@ def query_features(
     max_seconds: float = MAX_SECONDS,
     max_total_bytes: int = MAX_TOTAL_BYTES,
     repair_method: str = "linework",
+    geometry: bool = True,
 ) -> list[dict[str, Any]]:
     """Return every feature matching where as dicts of properties and WKB geometry
     (None for none), ordered by object id, in pages of page_size (default the layer
     maxRecordCount). A count of 0 returns []; the caller must refuse an empty layer.
+    geometry=False asks for none (returnGeometry=false), for a caller that reads only
+    properties; a geometry sent anyway is checked and repaired as usual.
 
     ValueError is raised on an error or non-JSON answer, over max_features, unless the
     pages hold exactly count distinct ids, on a property not asked for or not plain,
@@ -244,7 +247,7 @@ def query_features(
                 "resultOffset": str(len(features)),
                 "resultRecordCount": str(size),
                 "outSR": str(out_sr),
-                "returnGeometry": "true",
+                "returnGeometry": "true" if geometry else "false",
                 "f": "geojson",
             }
             body = limits.page(layer_url + "/query", params, root, local)
