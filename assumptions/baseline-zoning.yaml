@@ -1,0 +1,562 @@
+# Baseline local zoning today, one row per zoning class, for the Alachua County sample.
+# Session 04 made it; each row uses the district holding the most verified Alachua parcels in that
+# class, and every value quotes the adopting code (read 2026-10-10) or says NOT FOUND with the reason.
+# Values marked estimate or derived are provisional defaults the user will review; the UI settings
+# panel may override any one value (b2p.scenario.BaselineTable.with_overrides marks it user set).
+id: baseline-zoning
+version: 1.0.0
+title: Baseline local zoning by class, Alachua County sample
+read_date: "2026-10-10"
+rows:
+  single_family:
+    district: 0103SF
+    district_name: SF Single Family
+    jurisdiction: City of Gainesville
+    parcels: 18686
+    max_units_by_right:
+      value: 1
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
+        quote: "Single-family dwelling P P P P P; Attached dwelling (up to 6 attached units) - - - P P; Multi-family, small-scale (2—4 units per building) - P 1 - P P"
+        read_date: "2026-10-10"
+        note: Table V-4 columns SF RC MH RMF-5 RMF-6 to 8; in SF only the single-family dwelling is P, so 1 principal dwelling; ADUs are exempt from density (Sec. 30-5.36)
+    min_lot_per_unit_sqft:
+      value: 3630
+      source:
+        kind: derived
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+        quote: "Max. by right (density bonuses above max. may be available 9 ) 12 12 12 12 10 14 20"
+        read_date: "2026-10-10"
+        note: derived, 43,560 / 12 units per acre = 3,630 sqft; Table V-5 minimum lot area is 3,000 sqft; provisional default, user to review (S04)
+    lot_coverage_max:
+      value: 0.5
+      source:
+        kind: estimate
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+        quote: "Nonresidential building coverage 50% 50% 50% 50% 50% 50% 50%"
+        read_date: "2026-10-10"
+        note: estimate, nonresidential figure used; residential coverage NOT FOUND in Table V-5; provisional default, user to review (S04)
+    height_max_stories:
+      value: 3
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+        quote: "MAXIMUM BUILDING HEIGHT (stories) By right 3 3 3 3 3 3 3"
+        read_date: "2026-10-10"
+        note: null
+    parking_min_per_unit:
+      value: 0
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVIIPALO
+        quote: "Generally. The maximum number of parking spaces allowed for each use is as provided in this section."
+        read_date: "2026-10-10"
+        note: Gainesville sets parking maximums only; no residential vehicle minimum found in Article VII, so 0
+    adu_allowed:
+      value: true
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+        quote: "One attached ADU and one detached ADU may be permitted per lot or parcel, and ADUs are exempt from residential density calculations."
+        read_date: "2026-10-10"
+        note: only 1 ADU on lots below 5,445 sqft (Table V-5 note 10); the engine models 1 ADU per lot, provisional default, user to review (S04)
+    adu_by_right:
+      value: true
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
+        quote: "Accessory dwelling unit 30-5.36 A A A A A"
+        read_date: "2026-10-10"
+        note: A = accessory to a principal use, not S (special use permit); read as by right, provisional default, user to review (S04)
+    approval_by_right:
+      value: true
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
+        quote: "The following table contains the list of uses allowed, and specifies whether the uses are allowed by right (P), accessory to a principal use (A), or by special use permit approval (S)."
+        read_date: "2026-10-10"
+        note: the single-family dwelling is P in SF
+  two_family:
+    district: 0103RC
+    district_name: RC Residential Conservation
+    jurisdiction: City of Gainesville
+    parcels: 1000
+    max_units_by_right:
+      value: 2
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
+        quote: "1 = No more than two dwellings units per building are permitted in the RC district."
+        read_date: "2026-10-10"
+        note: 2 per building; density cap 12 units per acre (Table V-5)
+    min_lot_per_unit_sqft:
+      value: 3630
+      source:
+        kind: derived
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+        quote: "Max. by right (density bonuses above max. may be available 9 ) 12 12 12 12 10 14 20"
+        read_date: "2026-10-10"
+        note: derived, 43,560 / 12 units per acre = 3,630 sqft; minimum lot area 3,000 sqft; provisional default, user to review (S04)
+    lot_coverage_max:
+      value: 0.5
+      source:
+        kind: estimate
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+        quote: "Nonresidential building coverage 50% 50% 50% 50% 50% 50% 50%"
+        read_date: "2026-10-10"
+        note: estimate, nonresidential figure used; residential coverage NOT FOUND in Table V-5; provisional default, user to review (S04)
+    height_max_stories:
+      value: 3
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+        quote: "MAXIMUM BUILDING HEIGHT (stories) By right 3 3 3 3 3 3 3"
+        read_date: "2026-10-10"
+        note: null
+    parking_min_per_unit:
+      value: 0
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVIIPALO
+        quote: "Generally. The maximum number of parking spaces allowed for each use is as provided in this section."
+        read_date: "2026-10-10"
+        note: Gainesville sets parking maximums only; no residential vehicle minimum found in Article VII, so 0
+    adu_allowed:
+      value: true
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
+        quote: "Accessory dwelling unit 30-5.36 A A A A A"
+        read_date: "2026-10-10"
+        note: the engine models 1 ADU per lot, provisional default, user to review (S04)
+    adu_by_right:
+      value: true
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
+        quote: "Accessory dwelling unit 30-5.36 A A A A A"
+        read_date: "2026-10-10"
+        note: A = accessory to a principal use, not S (special use permit); read as by right, provisional default, user to review (S04)
+    approval_by_right:
+      value: true
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
+        quote: "Multi-family, small-scale (2—4 units per building) - P 1 - P P"
+        read_date: "2026-10-10"
+        note: P in RC, limited to 2 units per building by note 1
+  multifamily:
+    district: 0103RMF8
+    district_name: RMF-8 Multiple-Family Residential
+    jurisdiction: City of Gainesville
+    parcels: 2469
+    max_units_by_right:
+      value: null
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+        quote: "Max. by right (density bonuses above max. may be available 9 ) 12 12 12 12 10 14 20"
+        read_date: "2026-10-10"
+        note: no per-lot unit count; the density cap of 20 units per acre governs, so units = floor(lot_sqft / min_lot_per_unit_sqft); provisional default, user to review (S04)
+    min_lot_per_unit_sqft:
+      value: 2178
+      source:
+        kind: derived
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+        quote: "Max. by right (density bonuses above max. may be available 9 ) 12 12 12 12 10 14 20"
+        read_date: "2026-10-10"
+        note: derived, 43,560 / 20 units per acre = 2,178 sqft; minimum lot area None; provisional default, user to review (S04)
+    lot_coverage_max:
+      value: 0.5
+      source:
+        kind: estimate
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+        quote: "Nonresidential building coverage 50% 50% 50% 50% 50% 50% 50%"
+        read_date: "2026-10-10"
+        note: estimate, nonresidential figure used; residential coverage NOT FOUND in Table V-5; provisional default, user to review (S04)
+    height_max_stories:
+      value: 3
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+        quote: "MAXIMUM BUILDING HEIGHT (stories) By right 3 3 3 3 3 3 3 / With building height bonus NA NA NA NA 5 5 5"
+        read_date: "2026-10-10"
+        note: 5 stories with the height bonus; the by-right value is used
+    parking_min_per_unit:
+      value: 0
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVIIPALO
+        quote: "Generally. The maximum number of parking spaces allowed for each use is as provided in this section."
+        read_date: "2026-10-10"
+        note: Gainesville sets parking maximums only; no residential vehicle minimum found in Article VII, so 0
+    adu_allowed:
+      value: true
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
+        quote: "Accessory dwelling unit 30-5.36 A A A A A"
+        read_date: "2026-10-10"
+        note: the engine models 1 ADU per lot, provisional default, user to review (S04)
+    adu_by_right:
+      value: true
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
+        quote: "Accessory dwelling unit 30-5.36 A A A A A"
+        read_date: "2026-10-10"
+        note: A = accessory to a principal use, not S (special use permit); read as by right, provisional default, user to review (S04)
+    approval_by_right:
+      value: true
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
+        quote: "Multi-family dwelling - - - P P"
+        read_date: "2026-10-10"
+        note: P in RMF-6 to 8
+  mixed:
+    district: 0103U9
+    district_name: U9 Urban 9 transect
+    jurisdiction: City of Gainesville
+    parcels: 1541
+    max_units_by_right:
+      value: null
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+        quote: "Residential density by right (max. units per acre) ... 12 15 20 20 75 50 50 60 100 150"
+        read_date: "2026-10-10"
+        note: no per-lot unit count; the density cap of 100 units per acre (U9) governs, so units = floor(lot_sqft / min_lot_per_unit_sqft); provisional default, user to review (S04)
+    min_lot_per_unit_sqft:
+      value: 435.6
+      source:
+        kind: derived
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+        quote: "Residential density by right (max. units per acre) ... 12 15 20 20 75 50 50 60 100 150"
+        read_date: "2026-10-10"
+        note: derived, 43,560 / 100 units per acre = 435.6 sqft; provisional default, user to review (S04)
+    lot_coverage_max:
+      value: null
+      source:
+        kind: not_found
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+        quote: "Nonresidential building coverage (max) 60% 80% 90% 100%"
+        read_date: "2026-10-10"
+        note: NOT FOUND, Table V-2 prints four merged values across ten transect columns, so the U9 value cannot be read, and it is nonresidential only
+    height_max_stories:
+      value: 6
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+        quote: "Max. stories (by right 1 /with bonus 2 ) 3 3 3 3 4 4/5 4/6 5/6 6/8 12/14"
+        read_date: "2026-10-10"
+        note: U9 is 6 by right, 8 with bonus; the by-right value is used
+    parking_min_per_unit:
+      value: 0
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.15PARE
+        quote: "Transect Min. Vehicle Spaces ... Nonresidential Use Residential Use ... U9 - - 1 per 2,000 sq. ft. of GFA 1 per 3 bedrooms 1 per 6 bedrooms"
+        read_date: "2026-10-10"
+        note: the vehicle columns are dashes for U9; the bedroom ratios are bicycle and scooter spaces
+    adu_allowed:
+      value: true
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+        quote: "Accessory dwelling unit 30-5.36 A A A A A A A A A A"
+        read_date: "2026-10-10"
+        note: Sec. 30-4.12 Table V-1 on the same article page; the engine models 1 ADU per lot, provisional default, user to review (S04)
+    adu_by_right:
+      value: true
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+        quote: "Accessory dwelling unit 30-5.36 A A A A A A A A A A"
+        read_date: "2026-10-10"
+        note: A = accessory to a principal use; read as by right, provisional default, user to review (S04)
+    approval_by_right:
+      value: true
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+        quote: "Multi-family dwelling - - P P P P P P P P"
+        read_date: "2026-10-10"
+        note: Sec. 30-4.12 Table V-1; P in U9
+  commercial:
+    district: 0101CI
+    district_name: CI Commercial Intensive
+    jurisdiction: City of Alachua
+    parcels: 247
+    max_units_by_right:
+      value: null
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST
+        quote: "CI [3] All uses None None 20 None 15 Sec. 5.2.2(B) 65 See note [8] None See note [2] 15"
+        read_date: "2026-10-10"
+        note: no per-lot unit count; the density cap of 15 DU per acre governs, so units = floor(lot_sqft / min_lot_per_unit_sqft); near tie with County BH (237 parcels); provisional default, user to review (S04)
+    min_lot_per_unit_sqft:
+      value: 2904
+      source:
+        kind: derived
+        url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST
+        quote: "CI [3] All uses None None 20 None 15 Sec. 5.2.2(B) 65 See note [8] None See note [2] 15"
+        read_date: "2026-10-10"
+        note: derived, 43,560 / 15 DU per acre = 2,904 sqft; minimum lot area None; provisional default, user to review (S04)
+    lot_coverage_max:
+      value: 1.0
+      source:
+        kind: derived
+        url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST
+        quote: "CI [3] All uses None None 20 None 15 Sec. 5.2.2(B) 65 See note [8] None See note [2] 15"
+        read_date: "2026-10-10"
+        note: Max. Lot Coverage column reads None, taken as no maximum (1.0); provisional default, user to review (S04)
+    height_max_stories:
+      value: null
+      source:
+        kind: not_found
+        url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST
+        quote: "[8] The maximum height for structures in the CI and CP zoning districts may be increased up to a maximum of 200 feet using the Special Exception process"
+        read_date: "2026-10-10"
+        note: NOT FOUND in stories; height is 65 feet by right; a feet_per_story setting has not been chosen
+    parking_min_per_unit:
+      value: 1.5
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART6DEST
+        quote: "Dwelling, multiple-family 1 space per efficiency unit; 1.5 spaces per 1- or 2-bedroom unit; 2 spaces per 3-bedroom or more unit"
+        read_date: "2026-10-10"
+        note: 1.5 for a 1- or 2-bedroom unit
+    adu_allowed:
+      value: false
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE
+        quote: "A = Permitted Blank = Prohibited"
+        read_date: "2026-10-10"
+        note: Table 4.4-1 row Accessory dwelling units is blank in CI, so not allowed today
+    adu_by_right:
+      value: false
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE
+        quote: "A = Permitted Blank = Prohibited"
+        read_date: "2026-10-10"
+        note: Table 4.4-1 row Accessory dwelling units is blank in CI, so not allowed today
+    approval_by_right:
+      value: true
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE
+        quote: "The letter \"P\" in a cell indicates that a use category or use type is allowed by right in the respective zone district, subject to compliance with the use-specific standards set forth in the final column of the use table."
+        read_date: "2026-10-10"
+        note: Dwelling, multiple-family and Dwelling, two- to four-family are P in CI (Table 4.1-1)
+  agricultural:
+    district: 0100A
+    district_name: A Agricultural
+    jurisdiction: Alachua County (unincorporated)
+    parcels: 19319
+    max_units_by_right:
+      value: 1
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH407GEDEST_ARTISEHEOTST
+        quote: "Where a single lot or parcel of land is used for a single-family attached or detached dwelling unit, only one (1) dwelling unit shall be allowed on the lot, except as otherwise provided for in this ULDC."
+        read_date: "2026-10-10"
+        note: plus 1 ADU outside density (Sec. 404.24)
+    min_lot_per_unit_sqft:
+      value: 217800
+      source:
+        kind: derived
+        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
+        quote: "Maximum residential density 1 unit per 5 acres"
+        read_date: "2026-10-10"
+        note: derived, 5 x 43,560 = 217,800 sqft; provisional default, user to review (S04)
+    lot_coverage_max:
+      value: 0.2
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
+        quote: "Maximum building coverage (percent of gross land area) 20%"
+        read_date: "2026-10-10"
+        note: null
+    height_max_stories:
+      value: null
+      source:
+        kind: not_found
+        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
+        quote: "Building heights are unlimited with the exception of residential structures, which shall not exceed thirty-five (35) feet in height."
+        read_date: "2026-10-10"
+        note: NOT FOUND in stories; residential height is 35 feet; a feet_per_story setting has not been chosen
+    parking_min_per_unit:
+      value: 2
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH407GEDEST_ARTIIPALOST
+        quote: "Single-family, attached and detached 2 per dwelling unit"
+        read_date: "2026-10-10"
+        note: Table 407.14.1 applies in all districts and may be exceeded or reduced by up to ten percent
+    adu_allowed:
+      value: true
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIVHOLI
+        quote: "In the A, RE, RE-1, R-1aa, R-1a, R-1b, and R-1c districts, ... a single accessory dwelling unit is allowed as an accessory use to a principal structure, without being included in gross residential density calculations"
+        read_date: "2026-10-10"
+        note: lot at least 5 acres (1 acre if combined flow is at most 700 gallons per day) and owner occupancy are required; these conditions are not modeled; provisional default, user to review (S04)
+    adu_by_right:
+      value: true
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA
+        quote: "Accessory use (A). An \"A\" indicates a use that is permitted as an accessory to a principal use in the respective district."
+        read_date: "2026-10-10"
+        note: A is a ministerial zoning permit (fee $70 per the County ADU page); read as by right, provisional default, user to review (S04)
+    approval_by_right:
+      value: true
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA
+        quote: "Permitted use by right (P). A \"P\" indicates a use that is permitted by right."
+        read_date: "2026-10-10"
+        note: the single-family detached dwelling is P in A; multiple-family is blank (not permitted)
+  industrial:
+    district: 0103I1
+    district_name: I-1 Limited Industrial
+    jurisdiction: City of Gainesville
+    parcels: 446
+    max_units_by_right:
+      value: 0
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.19PEUS
+        quote: "Single-family dwelling P - P P - - - - - P - -; Attached dwelling P P P P - - - - - - - -; Multi-family dwelling P P P P S - - - - P - -"
+        read_date: "2026-10-10"
+        note: columns MU-1 MU-2 OR OF CP BUS BA BT BI W I-1 I-2; every dwelling type is a dash in I-1, so residential is not allowed
+    min_lot_per_unit_sqft:
+      value: null
+      source:
+        kind: not_found
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.19PEUS
+        quote: "Multi-family dwelling P P P P S - - - - P - -"
+        read_date: "2026-10-10"
+        note: NOT FOUND, not applicable because residential use is not allowed in I-1
+    lot_coverage_max:
+      value: null
+      source:
+        kind: not_found
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.19PEUS
+        quote: "Multi-family dwelling P P P P S - - - - P - -"
+        read_date: "2026-10-10"
+        note: NOT FOUND, not applicable because residential use is not allowed in I-1
+    height_max_stories:
+      value: 5
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.19PEUS
+        quote: "MAXIMUM BUILDING HEIGHT (stories) By right 5 5 3 3 5 5 5 5 5 5 5 5"
+        read_date: "2026-10-10"
+        note: Table V-8 (Sec. 30-4.20); nonresidential buildings only
+    parking_min_per_unit:
+      value: null
+      source:
+        kind: not_found
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.19PEUS
+        quote: "Multi-family dwelling P P P P S - - - - P - -"
+        read_date: "2026-10-10"
+        note: NOT FOUND, not applicable because residential use is not allowed in I-1
+    adu_allowed:
+      value: false
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.19PEUS
+        quote: "Accessory dwelling unit 30-5.36 A A A A A A - - A A - -"
+        read_date: "2026-10-10"
+        note: the cell is a dash in I-1, so not allowed today
+    adu_by_right:
+      value: false
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.19PEUS
+        quote: "Accessory dwelling unit 30-5.36 A A A A A A - - A A - -"
+        read_date: "2026-10-10"
+        note: the cell is a dash in I-1, so not allowed today
+    approval_by_right:
+      value: false
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.19PEUS
+        quote: "Multi-family dwelling P P P P S - - - - P - -"
+        read_date: "2026-10-10"
+        note: no dwelling type is allowed in I-1
+  other:
+    district: 0100PD
+    district_name: PD Planned Development
+    jurisdiction: Alachua County (unincorporated)
+    parcels: 13165
+    max_units_by_right:
+      value: null
+      source:
+        kind: not_found
+        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
+        quote: "The development standards and expiration dates shall be established by the zoning master plan and development order approved for each district."
+        read_date: "2026-10-10"
+        note: NOT FOUND, each PD master plan sets its own standards; no estimate until the user enters PD values
+    min_lot_per_unit_sqft:
+      value: null
+      source:
+        kind: not_found
+        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
+        quote: "Permitted uses and residential densities approved by the BOCC shall be consistent with the designations on the Future Land Use Map."
+        read_date: "2026-10-10"
+        note: NOT FOUND, each PD master plan sets its own density
+    lot_coverage_max:
+      value: null
+      source:
+        kind: not_found
+        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
+        quote: "The development standards and expiration dates shall be established by the zoning master plan and development order approved for each district."
+        read_date: "2026-10-10"
+        note: NOT FOUND, each PD master plan sets its own standards
+    height_max_stories:
+      value: null
+      source:
+        kind: not_found
+        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
+        quote: "The development standards and expiration dates shall be established by the zoning master plan and development order approved for each district."
+        read_date: "2026-10-10"
+        note: NOT FOUND, each PD master plan sets its own standards
+    parking_min_per_unit:
+      value: 2
+      source:
+        kind: citation
+        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH407GEDEST_ARTIIPALOST
+        quote: "In all districts, the number of parking spaces shall be provided in accordance with Table 407.14.1."
+        read_date: "2026-10-10"
+        note: county-wide schedule, single-family 2 per dwelling unit; a PD-specific figure is NOT FOUND
+    adu_allowed:
+      value: null
+      source:
+        kind: not_found
+        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
+        quote: "Permitted uses and residential densities approved by the BOCC shall be consistent with the designations on the Future Land Use Map."
+        read_date: "2026-10-10"
+        note: NOT FOUND, PD uses are set by each master plan; the county use table columns read have no PD column
+    adu_by_right:
+      value: null
+      source:
+        kind: not_found
+        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
+        quote: "Permitted uses and residential densities approved by the BOCC shall be consistent with the designations on the Future Land Use Map."
+        read_date: "2026-10-10"
+        note: NOT FOUND, PD uses are set by each master plan
+    approval_by_right:
+      value: null
+      source:
+        kind: not_found
+        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
+        quote: "The development standards and expiration dates shall be established by the zoning master plan and development order approved for each district."
+        read_date: "2026-10-10"
+        note: NOT FOUND, standards and uses are approved by the BOCC per PD; a new option needs the master plan to allow it
