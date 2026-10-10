@@ -1,14 +1,17 @@
 # These tests check that the parcel joins, which join the flood, transit, zoning and
-# ACSC layers of a county on threads at once, raise the failure the one-at-a-time order
-# raised and write the same joins on every build. Session 03 made them in the
-# performance pass; every layer is synthetic and written into tmp_path.
+# ACSC layers of a county on threads at once, and build_store, which builds the place
+# lookup beside them, raise the failure the one-at-a-time order raised, swap nothing in
+# after a lookup failure and write the same joins on every build. Session 03 made them
+# in the performance pass; every layer is synthetic and written into tmp_path.
 import hashlib
+import time
 from pathlib import Path
 from typing import Any
 
 import pytest
-from b2p import parcels
+from b2p import parcels, store
 from b2p.parcels import build_parcel_joins
+from b2p.store import build_store
 from synth_parcels import NO_POINT, write_new_layers
 from synth_store import (
     CITY_A,
@@ -73,3 +76,48 @@ def test_repeated_builds_write_byte_identical_joins(data: Path) -> None:
     first = digest()
     assert len(first) >= 2
     assert all(digest() == first for _ in range(3))
+
+
+def _joins_bytes(data: Path) -> dict[str, bytes]:
+    files = sorted((data / parcels.JOINS).rglob("*.parquet"))
+    return {p.parent.name: p.read_bytes() for p in files}
+
+
+def test_a_failing_place_lookup_is_raised_and_keeps_the_old_joins_and_store(
+    data: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """build_store builds the lookup and the joins at once; the joins wait for the
+    lookup before they are swapped in, so its failure changes nothing."""
+    build_store(data)
+    joins, built = _joins_bytes(data), (data / "b2p.duckdb").read_bytes()
+    (data / "flood-nfhl").rename(data / "flood-nfhl-moved")  # new joins would differ
+
+    def late_failure(_root: Path) -> int:
+        time.sleep(0.5)  # the joins are written by now and wait for the lookup
+        raise ValueError("places-census is broken")
+
+    monkeypatch.setattr(store, "build_place_lookup", late_failure)
+    with pytest.raises(ValueError, match="^places-census is broken$"):
+        build_store(data)
+    assert _joins_bytes(data) == joins
+    assert (data / "b2p.duckdb").read_bytes() == built
+    assert [p.name for p in (data / "tmp").iterdir()] == []
+
+
+def test_the_lookup_failure_wins_when_the_joins_fail_too(
+    data: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(parcels, "_flood", _fails("flood-nfhl is broken"))
+    monkeypatch.setattr(store, "build_place_lookup", _fails("places-census is broken"))
+    with pytest.raises(ValueError, match="^places-census is broken$"):
+        build_store(data)
+
+
+def test_a_failing_join_is_raised_after_the_lookup_is_swapped_in(
+    data: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(parcels, "_flood", _fails("flood-nfhl is broken"))
+    with pytest.raises(ValueError, match="^flood-nfhl is broken$"):
+        build_store(data)
+    assert list((data / store.LOOKUP).rglob("*.parquet"))
+    assert not (data / parcels.JOINS).exists()

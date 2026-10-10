@@ -7,6 +7,7 @@ over them. Session 03 made it from store.py's view.
 
 import importlib.util
 import shutil
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -310,8 +311,11 @@ def _county(data: Path, path: Path, co_no: int) -> pa.Table:
     )
 
 
-def build_parcel_joins(data: Path) -> dict[str, int]:
-    """Write store/parcel_joins/co_no=NN/part.parquet, swapped in whole; count rows."""
+def build_parcel_joins(
+    data: Path, ready: Callable[[], object] = lambda: None
+) -> dict[str, int]:
+    """Write store/parcel_joins/co_no=NN/part.parquet, swapped in whole once ready()
+    returns (build_store waits there for the place lookup); count rows."""
     polygons = store.partitions(data / store.LAYER_VIEWS["parcel_polygons"])
     if not polygons:
         raise ValueError("the parcel joins need parcels-fgio data")
@@ -327,6 +331,7 @@ def build_parcel_joins(data: Path) -> dict[str, int]:
             counts["flood_zone"] += table.num_rows - table["flood_zone"].null_count
             counts["verified"] += source.count("verified")
             counts["proxy"] += source.count("proxy")
+        ready()
         store.swap_in(new, safe_child(data, JOINS))
     finally:
         shutil.rmtree(new, ignore_errors=True)
