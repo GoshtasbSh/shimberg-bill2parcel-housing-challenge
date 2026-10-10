@@ -19,7 +19,7 @@ Branch `s03-layers`, worktree `~/code/bill2parcel-s03`. Started 2026-10-04, paus
 - Engine: `arcgis.py` (paged ArcGIS queries with count, id, size, time and geometry checks), `parcels.py` + `parcels_view.py` + `parcels_view.sql` (parcel joins: ZIP rent with county fallback, flood zone by precedence, nearest stop within 1 mile, millage by TACD, zoning verified-else-proxy, ACSC, fees, ceiling, limits), `transport.py` (download deadline, byte budget, peer address check), `zip_guard.py`, `pdf_forms.py`, `xlsx_rows.py` (hostile-file guards; after the simplification pass `pdf_forms.py` also holds the decode guard and `xlsx_rows.py` the xlsx element caps). `manifests.py`: consumer step `calibration`.
 - CLI: `b2p data proxy-accuracy --county N` (overall and excluding verified other).
 - `layers/index.yaml`: 17 layers. `assumptions/fl-2026q3.yaml`: HUD FY2027 and FHFC 2026 cited with URLs, opened 2026-10-04, verified true (only those two). `docs/data.md`: one section per layer.
-- 133 commits vs main; 128 files changed, +20,887 / -177.
+- 168 commits vs main (156 non-merge); 151 files changed, +23,171 / -292 (measured 2026-10-10 at 5bb9c3c).
 
 ## NOT DONE
 
@@ -84,7 +84,7 @@ acsc-boundaries        connected  2010-04-19  5        statewide
 - Parcels view: 107,934 rows = distinct parcel ids = Session 02 count.
 - Rent: zip 107,770, county FMR 164, NULL 0. Alachua FY27 FMR 0-4BR 1197/1241/1471/1806/1933.
 - Zoning: verified 107,801, proxy 133, NULL 0. Verified classes: single_family 42,904; other 22,586; agricultural 22,134; multifamily 9,181; mixed 5,949; commercial 2,388; industrial 1,659; two_family 1,000.
-- **Proxy accuracy (Alachua, real): 63,268 of 107,801 = 58.7%; excluding verified other 62,610 of 85,215 = 73.5%.** By basis (verified not other): use code 0.736 of 67,168; FLU 0.737 of 17,869. 1,000 verified two_family never match (no DOR duplex code).
+- **Proxy accuracy (Alachua, real): 63,268 of 107,801 = 58.7%; excluding verified other 62,610 of 85,215 = 73.5%.** By basis (verified not other): use code 0.736 of 67,168; FLU 0.737 of 17,869; use code fallback 0.006 of 178. 1,000 verified two_family never match (no DOR duplex code).
 - Flood: zone 107,930, outside every polygon 4. Transit within 1 mile 58,682, beyond 49,252.
 - Millage: TACD 107,789, county fallback 145. Gainesville 3600 = 22.1474, 3700 = 22.2493.
 - Ceiling: 1,389.224 units/yr = (314,600 - 298,485) / 5 / 2.32 (estimate).
@@ -105,7 +105,7 @@ acsc-boundaries        connected  2010-04-19  5        statewide
 - [x] SBOM: `make sbom` rc 0 (python CycloneDX 1.5, 35 components; app 1.6, 138).
 - [x] Graph updated.
 - [x] Report written.
-- [ ] Simplicity budget: USER DECISION (question 2). File count NOT met: engine 26 files (cap under 25); the pass reached 24, then review fixes added `fingerprint.py` and `transient.py`. The rule of files under about 300 lines is also broken: arcgis.py 541, pdf_forms.py 343 (298 + pdf_decode.py 117 folded in), transport.py 309, millage-dor fetch 308, cli.py 676 (645 at main, Session 07, left alone). See SIMPLIFICATION PASS.
+- [x] Simplicity budget: superseded by user rule 2026-10-09 (best performance first; file counts and line lengths do not matter). File count NOT met: engine 26 files (cap under 25); the pass reached 24, then review fixes added `fingerprint.py` and `transient.py`. The rule of files under about 300 lines is also broken: arcgis.py 541, pdf_forms.py 343 (298 + pdf_decode.py 117 folded in), transport.py 309, millage-dor fetch 308, cli.py 676 (645 at main, Session 07, left alone). See SIMPLIFICATION PASS.
 
 Session evaluation script (independent evaluator, real Alachua):
 1. [x] fetch-sample from scratch + status: 17 layers, statuses honest.
@@ -133,11 +133,11 @@ Lead rulings: 17 layers, not 15; HUD FY2027 is 'current fiscal year' (effective 
 
 Questions for user:
 1. FHFC terms forbid republishing: email Florida Housing for written consent before any public display (Session 14).
-2. Simplicity: the simplification pass (2026-10-09) brought the engine to 24 .py files, but review fixes since then added `fingerprint.py` (140 lines, 733dde1) and `transient.py` (98 lines, 7286b84), so the engine now holds 26 files (18 top level + 8 compiler) and the cap under 25 is NOT met. Files over about 300 lines: arcgis.py 541, pdf_forms.py 343 (made by folding pdf_decode.py in), transport.py 309, millage-dor fetch.py 308, and cli.py 676 (Session 07). Options: (a) accept 26 files and these lengths; (b) fold the two new modules into existing files to get back to 24 (fingerprint.py is used only by layers/parcels-fgio/fetch.py; transient.py by registry.py, download.py and that fetch.py), which makes those files longer; (c) ask for splits, which raise the file count further. Which?
+2. Simplicity: RESOLVED by user rule 2026-10-09: performance first, file and line budgets do not matter. Engine stays at 26 files (18 top level + 8 compiler); no folding or splitting.
 3. Review stopped after 6 rounds without a clean round; remaining findings were defense against a compromised government source. Accept?
 4. Waldo zoning mapped from a plan file whose currency the city has not confirmed.
 5. Proxy accuracy 58.7% (73.5% excluding other) vs the prototype's 84% fixture: the prototype figure must not be shown.
-6. Merge `s03-layers` into main now?
+6. Merge: approved by user 2026-10-09 ('do the best for what you asked'); merged after the real-bug review converged (round 3 found no candidates).
 7. Per-layer worktrees `~/code/b2p-s03-*` (12) can be removed after merge.
 
 ## NEXT
