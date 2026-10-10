@@ -148,7 +148,7 @@ def test_the_fingerprint_follows_every_byte_name_and_piece(
     (folder / "a").write_bytes(bytes(range(50)))
     (folder / "b").write_bytes(b"")
     base = fp.fingerprint(fp.folder_files(folder), "salt")
-    assert fp.fingerprint(fp.folder_files(folder), "salt") == base
+    assert fp.fingerprint(fp.folder_files(folder), "salt", threads=1) == base
     assert fp.fingerprint(fp.folder_files(folder), "other salt") != base
     (folder / "a").write_bytes(bytes(range(49)) + b"\xff")
     assert fp.fingerprint(fp.folder_files(folder), "salt") != base

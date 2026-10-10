@@ -12,7 +12,8 @@ from pathlib import Path
 PIECE = 64 << 20  # bytes per hashed piece
 BUFFER = 8 << 20  # bytes read at a time
 # The 11 GB parcels table hashed in 3.5 s on 8 threads and on 4 (2026-10-09, Apple
-# M2): reading the file is the limit, not SHA-256.
+# M2): reading the file is the limit, not SHA-256. Beside the 14.6 s CO_NO pass over
+# the same file, 8 threads slowed the pass to 17.2 s and 1 thread to 16.1 s.
 THREADS = min(8, os.cpu_count() or 1)
 
 
@@ -45,8 +46,9 @@ def _piece(path: Path, start: int, size: int) -> bytes:
     return hasher.digest()
 
 
-def fingerprint(files: list[Path], salt: str) -> str:
-    """Return a SHA-256 hex digest of salt and each file's name, size and content.
+def fingerprint(files: list[Path], salt: str, threads: int = THREADS) -> str:
+    """Return a SHA-256 hex digest of salt and each file's name, size and content,
+    hashing pieces on the given number of threads (the digest does not depend on it).
 
     Any change to a byte, a name, a size or the file list changes the digest.
     """
@@ -56,7 +58,7 @@ def fingerprint(files: list[Path], salt: str) -> str:
         for path, size in zip(files, sizes, strict=True)
         for start in range(0, size, PIECE)
     ]
-    with ThreadPoolExecutor(max_workers=THREADS) as pool:
+    with ThreadPoolExecutor(max_workers=max(1, threads)) as pool:
         digests = iter(list(pool.map(lambda p: _piece(*p), pieces)))
     outer = hashlib.sha256(salt.encode("utf-8") + b"\0")
     for path, size in zip(files, sizes, strict=True):
