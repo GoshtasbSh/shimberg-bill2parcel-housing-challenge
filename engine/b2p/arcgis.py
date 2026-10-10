@@ -461,7 +461,7 @@ def _wkb(geometry: Any, oid: Any) -> bytes | None:
         return None
     _check_size(geometry, oid)
     try:
-        shape = shapely.geometry.shape(geometry)
+        shape = shapely.geometry.shape(_ring_arrays(geometry))
         bad = shape.is_empty or not bool(
             numpy.isfinite(shapely.get_coordinates(shape)).all()
         )
@@ -470,6 +470,38 @@ def _wkb(geometry: Any, oid: Any) -> bytes | None:
     except _UNBUILT as exc:
         raise ValueError(f"objectid {oid}: unusable geometry ({exc}){KEPT}") from exc
     raise ValueError(f"objectid {oid}: empty or non-finite geometry{KEPT}")
+
+
+def _ring_arrays(geometry: dict[str, Any]) -> Any:
+    """Return a Polygon or MultiPolygon with each ring of plain numbers as a float
+    array, which shapely builds without its loop over every point (one NFHL zone holds
+    187,070); any other geometry or ring is given back as it is, to the same checks."""
+    kind, coords = geometry.get("type"), geometry.get("coordinates")
+    if not isinstance(coords, list) or kind not in ("Polygon", "MultiPolygon"):
+        return geometry
+    if kind == "Polygon":
+        return {"type": kind, "coordinates": [_ring_array(r) for r in coords]}
+    polygons = [
+        [_ring_array(r) for r in p] if isinstance(p, list) else p for p in coords
+    ]
+    return {"type": kind, "coordinates": polygons}
+
+
+def _ring_array(ring: Any) -> Any:
+    """Return a ring of 2 or 3 numbers a point as a float64 array, the values float()
+    gives each number, else the ring unchanged (shapely then reads it point by point).
+    """
+    if not isinstance(ring, list) or not ring:
+        return ring
+    try:
+        array = numpy.array(ring)
+    except (ValueError, TypeError, OverflowError):  # ragged or odd: the slow path
+        return ring
+    if array.ndim != 2 or array.shape[1] not in (2, 3):
+        return ring
+    if array.dtype == numpy.float64:
+        return array
+    return array.astype(numpy.float64) if array.dtype == numpy.int64 else ring
 
 
 def _check_size(geometry: Any, oid: Any) -> None:
@@ -487,7 +519,15 @@ def _check_size(geometry: Any, oid: Any) -> None:
             first = item[0] if item else None
             if isinstance(first, list) and first and not isinstance(first[0], list):
                 rings += 1  # a list of points
-            stack.extend(item)
+            for child in item:  # a point is counted here, not pushed and popped
+                if (
+                    isinstance(child, list)
+                    and child
+                    and not isinstance(child[0], list | dict)
+                ):
+                    points += 1
+                else:
+                    stack.append(child)
     if rings > MAX_RINGS:
         raise ValueError(
             f"objectid {oid}: {rings:,} rings or lines, over the {MAX_RINGS:,}{KEPT}"
