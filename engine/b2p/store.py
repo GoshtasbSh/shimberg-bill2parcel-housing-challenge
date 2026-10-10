@@ -10,6 +10,8 @@ import os
 import re
 import shutil
 import tempfile
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -206,17 +208,21 @@ def _create_views(
         con.execute(parcels_sql(set(sources)))
 
 
-def _add_joins(root: Path, sources: dict[str, list[Path]]) -> None:
-    """Build the Session 03 parcel joins when polygons and a spatial layer are there."""
+def _add_joins(
+    root: Path, polygons: bool, ready: Callable[[], object]
+) -> list[Path] | None:
+    """Build the Session 03 parcel joins when polygons and a spatial layer are there and
+    return their partitions; ready() runs before anything is swapped in or removed."""
     from b2p.parcels import SPATIAL, build_parcel_joins
     from b2p.parcels_view import JOINS
 
     spatial = any(_layer_files(root, i) for i in (*SPATIAL, "acsc-boundaries"))
-    if "parcel_polygons" in sources and spatial:
-        build_parcel_joins(root)
-        sources["parcel_joins"] = partitions(safe_child(root, JOINS))
-    else:
-        shutil.rmtree(safe_child(root, JOINS), ignore_errors=True)
+    if polygons and spatial:
+        build_parcel_joins(root, ready)
+        return partitions(safe_child(root, JOINS))
+    ready()
+    shutil.rmtree(safe_child(root, JOINS), ignore_errors=True)
+    return None
 
 
 def build_store(data: Path | None = None) -> Path:
@@ -224,19 +230,30 @@ def build_store(data: Path | None = None) -> Path:
 
     Views name absolute Parquet paths (DuckDB reads relative ones from the working
     folder), so rebuild after moving the data folder. The new file replaces the old
-    one only when it is complete.
+    one only when it is complete. The place lookup and the parcel joins are built at
+    once; the joins are swapped in only after the lookup succeeded, and a lookup
+    failure is the one raised, as when they ran one after the other.
     """
     import duckdb
 
     root = (data or data_dir()).resolve()
     root.mkdir(parents=True, exist_ok=True)
     sources = {v: f for v, i in LAYER_VIEWS.items() if (f := _layer_files(root, i))}
-    if "parcel_polygons" in sources and "places" in sources:
-        build_place_lookup(root)
-        sources["parcel_place"] = partitions(safe_child(root, LOOKUP))
-    else:
-        shutil.rmtree(safe_child(root, LOOKUP), ignore_errors=True)
-    _add_joins(root, sources)
+    place = "parcel_polygons" in sources and "places" in sources
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        lookup = pool.submit(build_place_lookup, root) if place else None
+
+        def ready() -> object:
+            return lookup.result() if lookup is not None else None
+
+        joins = pool.submit(_add_joins, root, "parcel_polygons" in sources, ready)
+        ready()
+        if place:
+            sources["parcel_place"] = partitions(safe_child(root, LOOKUP))
+        else:
+            shutil.rmtree(safe_child(root, LOOKUP), ignore_errors=True)
+        if (joined := joins.result()) is not None:
+            sources["parcel_joins"] = joined
     folder = scratch_folder(root, "store-")
     final = root / STORE
     try:
