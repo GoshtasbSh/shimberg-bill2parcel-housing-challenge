@@ -43,6 +43,7 @@ Branch `s03-layers`, worktree `~/code/bill2parcel-s03`. Started 2026-10-04, paus
 - Hostile files: PDF form/object-stream bombs (27 KB PDF took 70.4 s, 838 MB; now refused in 0.02 s), xlsx dimension/cell/attribute floods, zip member count and size lies, GTFS header width, dripped HTTP headers, unbounded geometry repair -> caps and deadlines with tests (`test_xlsx_attribute_caps.py`, `test_zoning_verified_hostile.py`, `test_layer_millage_refusals.py`, `test_download_tls.py`, others).
 - Tests broke after a real fetch (asserted stale manifests) -> stale checks on copied layers dir -> `test_status_s03.py`; manifests now byte-identical after fetch -> byte-for-byte write_manifest test.
 - construction-cost-bps left empty tmp folder -> cleaned on success and failure.
+- `nohup b2p data fetch --all &` threw every running layer away on a hang-up (and a background job on Ctrl-C) -> each fetch process installed its own SIGHUP/SIGINT handler over the ignored one it inherited -> a stop signal inherited as ignored stays ignored, as with one worker -> `test_registry_fetch_ignored_signals.py` (SIGHUP and SIGINT, 3 and 1 workers); the Ctrl-C tests now set SIGINT themselves, so they also pass when pytest runs as a background job.
 
 ## NUMBERS
 
@@ -75,6 +76,7 @@ acsc-boundaries        connected  2010-04-19  5        statewide
 ```
 (Statewide = all Florida rows of a Florida table.)
 - Fetch from an empty data dir: 254.57 s, same figures as main data dir. Data dir 69 MB.
+- ArcGIS fetch speedups, re-measured 2026-10-10 with bytecode parity (compileall in every venv, one untimed warm-up per tree, `fetch <layer> --counties 11` on the replay cache, median of 9 in rotating order, Parquet sha256 identical in all 144 timed runs; machine shared with other jobs, load average about 10 on 8 cores). 444c100 -> e89be35 (float-array rings) -> be0d04c (no geometry for date-only queries): flood-nfhl 5.637 -> 5.080 -> 4.670 s (-0.97 s, -17%); zoning-verified 1.867 -> 1.787 -> 1.823 s; zoning-proxy 1.037 -> 0.994 -> 0.995 s; acsc-boundaries 0.721 -> 0.665 -> 0.661 s. These replace the figures in the two commit messages (flood 9.350 -> 6.984 and 8.663 -> 6.663 s, verified 3.584 -> 2.578, proxy 2.338 -> 1.542, acsc 1.783 -> 0.967 s): their 'before' venv had no .pyc files and ran with PYTHONDONTWRITEBYTECODE=1, so every 'before' process recompiled its imports. Only flood-nfhl gains clearly; the other three gain under 0.1 s.
 - Parcels view: 107,934 rows = distinct parcel ids = Session 02 count.
 - Rent: zip 107,770, county FMR 164, NULL 0. Alachua FY27 FMR 0-4BR 1197/1241/1471/1806/1933.
 - Zoning: verified 107,801, proxy 133, NULL 0. Verified classes: single_family 42,904; other 22,586; agricultural 22,134; multifamily 9,181; mixed 5,949; commercial 2,388; industrial 1,659; two_family 1,000.
