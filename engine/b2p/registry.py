@@ -31,6 +31,7 @@ from typing import Literal, NoReturn, cast
 import yaml
 from pydantic import ValidationError
 
+from b2p import transient
 from b2p.assumptions import keys_citing
 from b2p.download import REPO, ManualStepsNeeded, data_dir, safe_child, snapshot_of
 from b2p.manifests import (
@@ -347,13 +348,16 @@ def _fetch_or_problem(
 
 
 def _abandon(code: int) -> NoReturn:
-    """End this fetch process now, after any swap in progress, leaving no scratch."""
+    """End this fetch process now, after any swap in progress, leaving no scratch
+    folder, raw download or .part file behind."""
     _ABANDONED.set()
     with _COMMIT:  # a swap and manifest write already started finish first
         for child in multiprocessing.active_children():
             child.kill()  # a geometry repair process, for example
         for folder in _SCRATCH.copy():
             shutil.rmtree(folder, ignore_errors=True)
+        transient.remove_all()  # raw downloads and .part files the fetchers' own
+        # finally blocks would have deleted; os._exit runs none of them
         for stream in (sys.stdout, sys.stderr):
             with suppress(OSError, ValueError):
                 stream.flush()
