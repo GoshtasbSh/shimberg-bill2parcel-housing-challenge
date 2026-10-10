@@ -10,11 +10,11 @@ parcels-fgio runs it.
 """
 
 import datetime as dt
+import hashlib
 import json
 import multiprocessing
 import os
 import sys
-import zipfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -50,7 +50,7 @@ THREADS = min(8, os.cpu_count() or 1)
 # the reads) equals the one they were found under; bump CACHE_VERSION when the kept
 # ids would mean something else.
 CACHE_NAME = "parcels-fgio-fids.npz"
-CACHE_VERSION = 1
+CACHE_VERSION = 2  # 2: the file holds a SHA-256 of its own content
 STEPS = f"""parcel polygons come from a File Geodatabase that you download by hand.
   1. Open {SOURCE_URL}
      and download the statewide parcels as a File Geodatabase.
@@ -275,37 +275,70 @@ def _cache_file() -> Path:
     return safe_child(data_dir(), "tmp") / CACHE_NAME
 
 
+def _digest(key: bytes, stats: bytes, arrays: dict[str, np.ndarray]) -> bytes:
+    """SHA-256 over everything the kept file holds, in one fixed order."""
+    sha = hashlib.sha256()
+    for part in (key, stats, *(n.encode("ascii") for n in sorted(arrays))):
+        sha.update(len(part).to_bytes(8, "little") + part)
+    for name in sorted(arrays):
+        data = np.ascontiguousarray(arrays[name], "<i8").tobytes()
+        sha.update(len(data).to_bytes(8, "little") + data)
+    return sha.digest()
+
+
 def _load(cache: Path) -> Kept | None:
-    """Return the kept content hash, file stats and ids by county, or None."""
+    """Return the kept content hash, file stats and ids by county, or None.
+
+    The file is only a shortcut, so any file that cannot be read in full, or whose
+    own SHA-256 does not match what it holds, gives None and the ids are found again.
+    The digest matters: a zip member's CRC is only checked when it is read to its
+    end, so a damaged .npy header that shrinks an array would otherwise load a
+    shorter id list without an error.
+    """
     try:
         with np.load(cache, allow_pickle=False) as kept:
-            key = bytes(kept["key"]).decode("ascii")
-            stats = json.loads(bytes(kept["stats"]).decode("utf-8"))
-            rows = {}
-            for name in kept.files:
-                if name.startswith("co_"):
-                    fids = kept[name]
-                    if fids.dtype != np.int64 or fids.ndim != 1:
-                        return None
-                    rows[int(name.removeprefix("co_"))] = fids
-    except (OSError, ValueError, KeyError, zipfile.BadZipFile):
-        return None  # missing or unreadable: the ids are found again
-    return key, stats, rows
+            key = bytes(kept["key"])
+            stats = bytes(kept["stats"])
+            arrays = {n: kept[n] for n in kept.files if n.startswith("co_")}
+            stored = bytes(kept["digest"])
+        if stored != _digest(key, stats, arrays):
+            return None
+        rows = {}
+        for name, fids in arrays.items():
+            if fids.dtype != np.int64 or fids.ndim != 1:
+                return None
+            rows[int(name.removeprefix("co_"))] = fids
+        return key.decode("ascii"), json.loads(stats.decode("utf-8")), rows
+    except Exception:  # missing, empty, cut, damaged or not an .npz at all
+        # np.load and zipfile raise many types here (EOFError on an empty file,
+        # zlib.error, NotImplementedError, RuntimeError, TypeError, tokenize errors
+        # on a damaged header), and none of them should stop the fetch
+        return None
 
 
 def _save(cache: Path, key: str, stats: list[Any], rows: dict[int, np.ndarray]) -> None:
-    """Keep the ids under the content hash, replacing the kept file in one rename."""
+    """Keep the ids under the content hash, replacing the kept file in one rename.
+
+    The data is flushed to disk before the rename, so a crash leaves the old file
+    or the new one, not an empty one.
+    """
     cache.parent.mkdir(parents=True, exist_ok=True)
     part = cache.with_name(f"{cache.name}.{os.getpid()}.part")
     arrays = {f"co_{n}": np.asarray(f, np.int64) for n, f in sorted(rows.items())}
+    key_bytes = key.encode("ascii")
+    stats_bytes = json.dumps(stats).encode("utf-8")
+    digest = _digest(key_bytes, stats_bytes, arrays)
     try:
         with part.open("wb") as file:
             np.savez(
                 file,
-                key=np.frombuffer(key.encode("ascii"), np.uint8),
-                stats=np.frombuffer(json.dumps(stats).encode("utf-8"), np.uint8),
+                key=np.frombuffer(key_bytes, np.uint8),
+                stats=np.frombuffer(stats_bytes, np.uint8),
+                digest=np.frombuffer(digest, np.uint8),
                 **arrays,
             )
+            file.flush()
+            os.fsync(file.fileno())
         os.replace(part, cache)
     finally:
         part.unlink(missing_ok=True)
