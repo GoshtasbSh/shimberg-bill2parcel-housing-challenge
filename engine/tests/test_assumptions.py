@@ -1,6 +1,7 @@
 # These tests check the assumption set model, its loader, its hash and the default set.
 # Session 01 made them; each test checks one behavior of b2p.assumptions.
 # Session 03 added the HUD rent and Florida Housing limit citations of the default set.
+# Session 04 added the pro forma keys (version 1.1.0) and their two handbook citations.
 import copy
 from pathlib import Path
 from typing import Any
@@ -15,10 +16,16 @@ from b2p.assumptions import (
     missing_core_keys,
     stochastic_keys,
 )
+from b2p.scenario import PRO_FORMA_KEYS
 from pydantic import ValidationError
 
 DEFAULT = Path(__file__).parents[2] / "assumptions" / "fl-2026q3.yaml"
-CITED = {"market_rent_fmr_fiscal_year", "income_rent_limits_year"}
+CITED = {
+    "market_rent_fmr_fiscal_year",
+    "income_rent_limits_year",
+    "unit_sqft_adu",
+    "fee_per_unit_default_usd",
+}
 HUD_FMR = "https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_FMRs.xlsx"
 HUD_SAFMR = "https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_safmrs.xlsx"
 FHFC_PDF = (
@@ -56,12 +63,14 @@ def with_distribution(key: str, value: object, dist: dict[str, Any]) -> dict[str
 def test_default_set_loads_with_every_core_key() -> None:
     s = load_assumptions(DEFAULT)
     assert s.id == "fl-2026q3"
-    assert s.version == "1.0.0"
+    assert s.version == "1.1.0"
     assert missing_core_keys(s) == []
-    assert {a.key for a in s.assumptions} == set(CORE_KEYS) | CITED
+    assert {a.key for a in s.assumptions} == set(CORE_KEYS) | CITED | set(
+        PRO_FORMA_KEYS
+    )
 
 
-def test_default_set_sources_are_estimates_except_the_two_citations() -> None:
+def test_default_set_sources_are_estimates_except_the_four_citations() -> None:
     s = load_assumptions(DEFAULT)
     rest = [a for a in s.assumptions if a.key not in CITED]
     assert all(a.source.kind == "estimate" for a in rest)

@@ -2,8 +2,11 @@
 # Session 01 made it; every value is an unverified estimate to calibrate in Session 06,
 # except the two Session 03 entries that cite the HUD rent and Florida Housing limit files.
 # Distributions marked other than fixed are sampled by the simulation in file order.
+# Changelog: 1.0.0 (Session 01, 2026-10-03) first set; 1.1.0 (Session 04, 2026-10-10) adds the
+# pro forma keys operating_expense_share through breakeven_multiplier_max as provisional defaults
+# the user will review; each may be overridden from the UI settings panel.
 id: fl-2026q3
-version: 1.0.0
+version: 1.1.0
 title: Florida default assumptions, 2026 Q3
 assumptions:
   - key: hard_cost_per_sqft
@@ -183,3 +186,146 @@ assumptions:
     distribution:
       kind: fixed
     note: estimate, calibrate in Session 06
+  - key: operating_expense_share
+    value: 0.3
+    unit: share of effective gross rent
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "Terner Center Housing Policy Simulator operating expense parameter, per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate"
+  - key: vacancy_rate
+    value: 0.05
+    unit: share of gross rent
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "Terner Center Housing Policy Simulator vacancy parameter, per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate"
+  - key: demolition_cost_per_sqft
+    value: 0
+    unit: USD per sqft of existing living area
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "Session 04 research B: Alachua and Gainesville demolition cost per sqft NOT FOUND (read 2026-10-10)"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); NOT FOUND for Alachua, so 0 and every teardown row is flagged demolition cost not included; candidates for the UI setting: 10.50 or 4.26665 USD per sqft, Town of Davie ITB RM-22-64 tabulation 2022 (https://www.davie-fl.gov/DocumentCenter/View/18877), Broward 2022 single bid, not Alachua"
+  - key: parking_cost_surface_per_space
+    value: 6600
+    unit: USD per space
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "Terner Center Housing Policy Simulator surface parking cost, per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; used for adu, duplex and triplex_fourplex"
+  - key: parking_cost_structured_per_space
+    value: 35500
+    unit: USD per space
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "Terner Center Housing Policy Simulator structured parking cost, per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; used for small_apartments and transit_multifamily"
+  - key: review_cost_discretionary_usd
+    value: 6942
+    unit: USD per project
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "Gainesville Code of Ordinances Appendix A Schedule of Fees, LAND DEVELOPMENT CODE (2) c. Zoning map change $4,514.50 plus d.3 Rapid plan review $2,427.50, https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=APXASCFERACH (read 2026-10-10)"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); derived estimate, the sum of two cited Gainesville fees for a project that is not by right; alternative for the UI setting: Alachua County rezoning, special use permit or special exception $5,900 (Development Services Fee Schedule FY2027, https://growth-management.alachuacounty.us/Development/DevelopmentServicesFeeSchedule); a 50 percent reduction applies in the Gainesville enterprise zone and County NE and SE urban clusters (not modeled); excludes consultant, survey, advertising and impact fees"
+  - key: unit_sqft_adu
+    value: 600
+    unit: sqft per unit
+    step: pro_forma
+    source:
+      kind: citation
+      ref: "Housing Challenge handbook https://housingchallenge.turnout.rocks/handbook.html (fetched 2026-10-04), Benchmark Policy Scenarios, 1. Accessory Dwelling Units (ADUs): Assume detached and semi-detached ADUs of at least 600 square feet are allowed, and no additional parking is required."
+      verified: true
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); the benchmark minimum size"
+  - key: unit_sqft_multi
+    value: 1000
+    unit: sqft per unit
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "MBTA Communities compliance model unit size convention, per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate"
+  - key: bedrooms_adu
+    value: 1
+    unit: bedrooms per unit
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; picks the 1-bedroom rent"
+  - key: bedrooms_multi
+    value: 2
+    unit: bedrooms per unit
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; picks the 2-bedroom rent"
+  - key: fee_per_unit_default_usd
+    value: 50000
+    unit: USD per unit
+    step: pro_forma
+    source:
+      kind: citation
+      ref: "Housing Challenge handbook https://housingchallenge.turnout.rocks/handbook.html (fetched 2026-10-04), Benchmark Policy Scenarios, 5. Development Fee Reduction: Teams should assume development fees total $50,000 per unit across all major fee categories."
+      verified: true
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); a rules file fee_per_unit_usd overrides it per parcel"
+  - key: breakeven_multiplier_min
+    value: 0.1
+    unit: ratio
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; lower clip of the break-even multipliers"
+  - key: breakeven_multiplier_max
+    value: 10
+    unit: ratio
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; upper clip of the break-even multipliers"
