@@ -11,6 +11,7 @@ import fcntl
 import importlib.util
 import multiprocessing
 import multiprocessing.connection
+import multiprocessing.synchronize
 import os
 import pickle
 import re
@@ -20,7 +21,7 @@ import sys
 import threading
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor, wait
-from contextlib import contextmanager, suppress
+from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
 from dataclasses import dataclass, field, replace
 from itertools import takewhile
 from multiprocessing.connection import Connection
@@ -62,6 +63,9 @@ STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 # A fetch process takes this lock around its swap and manifest write, and a stop takes
 # it before the process ends, so a stop never leaves new data beside an old manifest.
 _COMMIT = threading.Lock()
+# In a fetch_all process, a lock shared with the parent is held with _COMMIT; the
+# parent takes it before it kills the process, so the kill never lands mid-commit.
+_SHARED_COMMIT: AbstractContextManager[object] = nullcontext()
 _ABANDONED = threading.Event()  # set once this process is stopping; nothing swaps in
 _SCRATCH: set[Path] = set()  # scratch folders of fetches running in this process
 _SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
@@ -320,7 +324,7 @@ def fetch_layer(
                 raise ValueError(f"the {layer_id} fetch did not return a Snapshot")
             _coverage(new, layer_id)  # raises when the fetch wrote no Parquet
             _refuse_empty(new, layer_id)
-            with _COMMIT:
+            with _COMMIT, _SHARED_COMMIT:
                 if _ABANDONED.is_set():
                     raise FetchStopped(f"the {layer_id} fetch was stopped")
                 swap_in(new, final, merge=counties is not None)
@@ -400,11 +404,14 @@ def _guard(parent: Connection) -> None:
 def _fetch_child(
     send: Connection,
     parent: Connection,
+    commit: multiprocessing.synchronize.Lock,
     state: LayerState,
     counties: list[int] | None,
     root: Path,
 ) -> None:
     """Send back the fetched or failed state (in the layer's own process)."""
+    global _SHARED_COMMIT
+    _SHARED_COMMIT = commit
     _guard(parent)
     send.send(_fetch_or_problem(state, counties, root))
 
@@ -417,7 +424,9 @@ class _Running:
     lock: threading.Lock = field(default_factory=threading.Lock)
     stopping: bool = False
     alive: dict[BaseProcess, Connection] = field(default_factory=dict)
-    started: list[BaseProcess] = field(default_factory=list)
+    started: list[tuple[BaseProcess, multiprocessing.synchronize.Lock]] = field(
+        default_factory=list
+    )
 
     def release(self, child: BaseProcess) -> None:
         with self.lock:
@@ -434,9 +443,13 @@ class _Running:
             end.close()
 
     def kill(self) -> None:
+        """Kill every fetch process, each only once it holds no commit: one in the
+        middle of its swap and manifest write is waited for."""
         with self.lock:
             children = list(self.started)
-        for child in children:
+        for child, commit in children:
+            while child.is_alive() and not commit.acquire(timeout=WAIT_STEP):
+                pass
             if child.is_alive():
                 child.kill()
 
@@ -450,7 +463,9 @@ def _fetch_apart(
     ctx = multiprocessing.get_context("spawn")
     recv, send = ctx.Pipe(duplex=False)
     parent, alive = ctx.Pipe(duplex=False)  # only this process holds alive
-    child = ctx.Process(target=_fetch_child, args=(send, parent, state, counties, root))
+    commit = ctx.Lock()
+    args = (send, parent, commit, state, counties, root)
+    child = ctx.Process(target=_fetch_child, args=args)
     with running.lock:
         if running.stopping:
             for end in (recv, send, parent, alive):
@@ -458,7 +473,7 @@ def _fetch_apart(
             return replace(state, problem="fetch failed: stopped before it started")
         child.start()
         running.alive[child] = alive
-        running.started.append(child)
+        running.started.append((child, commit))
     send.close()  # so a child that dies leaves recv at end of file
     parent.close()
     try:
@@ -489,7 +504,8 @@ def fetch_all(
 
     A failed layer comes back unchanged with problem set; manual steps start MANUAL.
     On Ctrl-C no queued layer starts and the running ones stop without swapping in
-    (one already swapping finishes); a second Ctrl-C while waiting kills them.
+    (one already swapping finishes); a second Ctrl-C while waiting kills them, each
+    once any swap and manifest write it has begun is done.
     """
     root = layers or layers_dir()
     todo = [

@@ -44,6 +44,7 @@ Branch `s03-layers`, worktree `~/code/bill2parcel-s03`. Started 2026-10-04, paus
 - Tests broke after a real fetch (asserted stale manifests) -> stale checks on copied layers dir -> `test_status_s03.py`; manifests now byte-identical after fetch -> byte-for-byte write_manifest test.
 - construction-cost-bps left empty tmp folder -> cleaned on success and failure.
 - `nohup b2p data fetch --all &` threw every running layer away on a hang-up (and a background job on Ctrl-C) -> each fetch process installed its own SIGHUP/SIGINT handler over the ignored one it inherited -> a stop signal inherited as ignored stays ignored, as with one worker -> `test_registry_fetch_ignored_signals.py` (SIGHUP and SIGINT, 3 and 1 workers); the Ctrl-C tests now set SIGINT themselves, so they also pass when pytest runs as a background job.
+- A second Ctrl-C during `fetch --all` could leave a layer with new data beside its old manifest (old status, coverage and snapshot; or `data/<layer>` missing if the kill fell between the two renames of the swap) -> the parent's second-Ctrl-C SIGKILL reached a fetch process inside its swap and manifest write (`_COMMIT` is a lock within that process only) -> each fetch process also holds a lock shared with the parent around the commit, and the parent takes that lock before it kills the process, so a commit in progress finishes first -> `test_registry_fetch_second_stop.py` (failed before the fix: manifest stayed `status: stale`, `snapshot: null` beside the new Parquet). Normal path unchanged: `fetch_all` of 6 synthetic layers, 3 workers, median of 5, two rounds: before 0.589 / 0.581 s, after 0.583 / 0.587 s (noise). No data output changes, so the real fetch was not re-run.
 - Session report gave stale simplicity figures (engine 24 files, cap met; arcgis.py 498) -> `fingerprint.py` and `transient.py` were added by review fixes after the simplification pass and the report was not updated -> NUMBERS, CHECKS, SIMPLIFICATION PASS and question 2 now give 26 files (18 + 8, cap NOT met) and arcgis.py 541 -> docs only, no test (checked with `ls engine/b2p/*.py engine/b2p/compiler/*.py | wc -l` = 26, mypy 27 source files).
 
 ## NUMBERS
@@ -56,6 +57,7 @@ playwright: 32 passed, 22 skipped (conditional by design)
 make lint: rc 0 (ruff clean, 176 files formatted, mypy no issues in 26 source files, tsc clean)
 ```
 Python checks re-run 2026-10-10 after the review fixes (engine 26 .py files): pytest 1814 passed in 157.25s; ruff check clean; ruff format 192 files formatted; mypy no issues in 27 source files.
+After the second-Ctrl-C fix (2026-10-10): pytest 1815 passed in 160.17s; ruff check clean; ruff format 193 files formatted; mypy no issues in 27 source files.
 Status (Alachua sample, real, `b2p data status`):
 ```
 counties-census        connected  2025-09-23  67       statewide
