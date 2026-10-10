@@ -3,6 +3,7 @@
 # damaged or tampered id file, or a county not kept runs the pass again. Session 03
 # made them after a review; every geodatabase is synthetic, written into tmp_path.
 import importlib.util
+import io
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -97,15 +98,70 @@ def test_tampered_kept_ids_are_caught_and_the_pass_runs_again(
     assert calls == [[11, 12], [11, 12]]
 
 
+def _npy() -> bytes:
+    buffer = io.BytesIO()
+    np.save(buffer, np.arange(3))
+    return buffer.getvalue()
+
+
+DAMAGE = {
+    "empty": lambda data: b"",
+    "not a zip": lambda data: b"not a zip",
+    "cut in half": lambda data: data[: len(data) // 2],
+    "cut before the end": lambda data: data[:-100],
+    "an .npy, not an .npz": lambda data: _npy(),
+}
+
+
+@pytest.mark.parametrize("damage", list(DAMAGE), ids=list(DAMAGE))
 def test_a_damaged_kept_file_is_passed_over(
-    gdb: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    damage: str, gdb: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     script = _script()
     honest = run(script, tmp_path / "a", [11])
-    (tmp_path / "data" / "tmp" / script.CACHE_NAME).write_bytes(b"not a zip")
+    cache = tmp_path / "data" / "tmp" / script.CACHE_NAME
+    cache.write_bytes(DAMAGE[damage](cache.read_bytes()))
+    assert script._load(cache) is None
     calls = counting(script, monkeypatch)
     assert run(script, tmp_path / "b", [11]) == honest
     assert calls == [[11]]
+    calls.clear()  # the damaged file was replaced by a good one
+    assert run(script, tmp_path / "c", [11]) == honest
+    assert calls == []
+
+
+def test_a_shrunk_id_count_in_a_large_kept_array_is_caught(tmp_path: Path) -> None:
+    # A zip member's CRC is only checked when it is read to its end, and zipfile
+    # reads at least 4096 bytes at a time, so a header that claims fewer ids than an
+    # array of more than 4 KB holds would load a shorter list with no error at all.
+    # The file's own digest catches it.
+    script = _script()
+    cache = tmp_path / "kept.npz"
+    script._save(cache, "ab" * 32, [], {11: np.arange(10_000, dtype=np.int64)})
+    assert script._load(cache) is not None
+    data = cache.read_bytes()
+    shrunk = data.replace(b"'shape': (10000,)", b"'shape': (  100,)", 1)
+    assert shrunk != data
+    cache.write_bytes(shrunk)
+    with np.load(cache) as kept:  # numpy alone takes it
+        assert len(kept["co_11"]) == 100
+    assert script._load(cache) is None
+
+
+def test_the_kept_file_digest_covers_every_id_and_every_county(
+    gdb: Path, tmp_path: Path
+) -> None:
+    script = _script()
+    run(script, tmp_path / "a", [11, 12])
+    cache = tmp_path / "data" / "tmp" / script.CACHE_NAME
+    with np.load(cache) as kept:
+        good = {n: kept[n] for n in kept.files}
+    assert script._load(cache) is not None
+    for name in [n for n in good if n.startswith("co_")]:
+        # a well-formed file, but under the old digest: one id less, then no county
+        for changed in (good | {name: good[name][:-1]}, {**good, name: None}):
+            np.savez(cache, **{n: a for n, a in changed.items() if a is not None})
+            assert script._load(cache) is None
 
 
 def test_a_county_not_kept_runs_the_pass_and_is_kept_beside_the_others(
