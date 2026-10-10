@@ -127,15 +127,18 @@ def test_download_sends_the_user_agent_it_is_given(
     assert agents == ["Mozilla/5.0 (compatible; syn)", "bill2parcel-b2p"]
 
 
-def test_download_resumes_a_partial_file_with_a_range_request(
+def test_download_never_resumes_a_part_file_left_by_an_earlier_call(
     server: dict[str, Any], tmp_path: Path
 ) -> None:
+    # The file may have changed upstream since; with no If-Range check a resume
+    # would join old bytes to new ones with no error, so it starts from byte 0.
     part_of(tmp_path).parent.mkdir(parents=True)
-    part_of(tmp_path).write_bytes(BODY[:1000])
+    part_of(tmp_path).write_bytes(b"X" * 1000)
     got = fetch(server, tmp_path)
-    assert server["seen"][0]["range"] == "bytes=1000-"
+    assert server["seen"][0]["range"] is None
     assert got.path.read_bytes() == BODY
     assert got.sha256 == hashlib.sha256(BODY).hexdigest()
+    assert not part_of(tmp_path).exists()
 
 
 def test_download_resumes_after_the_connection_drops_mid_body(
@@ -151,12 +154,12 @@ def test_download_restarts_when_server_ignores_range(
     server: dict[str, Any], tmp_path: Path
 ) -> None:
     server["honor_range"] = False
-    part_of(tmp_path).parent.mkdir(parents=True)
-    part_of(tmp_path).write_bytes(b"X" * 1000)
+    server["drop_on"] = 1
     got = fetch(server, tmp_path)
-    assert server["seen"][0]["range"] == "bytes=1000-"
+    assert server["seen"][1]["range"] == f"bytes={len(BODY) // 2}-"
     assert got.path.read_bytes() == BODY
     assert got.bytes == len(BODY)
+    assert got.sha256 == hashlib.sha256(BODY).hexdigest()
 
 
 def test_download_retries_after_server_errors_then_succeeds(

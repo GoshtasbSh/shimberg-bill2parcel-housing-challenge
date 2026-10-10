@@ -15,6 +15,7 @@ from email.utils import parsedate_to_datetime
 from http.client import HTTPException, HTTPResponse
 from pathlib import Path, PurePosixPath
 
+from b2p import transient
 from b2p.manifests import Snapshot
 from b2p.transport import DeadlinePassed as DeadlinePassed
 from b2p.transport import DownloadError as DownloadError
@@ -189,7 +190,7 @@ def _exchange(
             raise _too_big(part, url, max_bytes)
         hasher, size = _hasher_for(part, start), start
         read = resp.read if deadline is None else resp.read1
-        with part.open("ab" if start else "wb") as out:
+        with transient.open_new(part, "ab" if start else "wb") as out:
             while (chunk := read(_CHUNK)) and size + len(chunk) <= max_bytes:
                 hasher.update(chunk)
                 out.write(chunk)
@@ -224,12 +225,16 @@ def download(
     """Download url to dest in root via dest.part; raise ValueError or DownloadError.
 
     Network errors and 5xx, 408 or 429 answers are retried with backoff, resuming the
-    part file with a Range request. dest is replaced only after the whole body arrived
+    part file with a Range request; a part file left by an earlier call is deleted
+    first, never resumed, since the file may have changed upstream since then (no
+    If-Range check is made). dest is replaced only after the whole body arrived
     and matched expected_sha256 when given, so a failure leaves any old dest untouched.
     accept and user_agent, when given, are sent as the Accept and User-Agent headers
     (the DOR portal listings need Accept; huduser.gov refuses a non-browser agent).
     deadline, a time.monotonic() value, ends the download with DeadlinePassed; without
-    one, the deadline is default_seconds(max_bytes) from now.
+    one, the deadline is default_seconds(max_bytes) from now. The part file, dest and
+    the folders made for them are transient files (transient.py): a fetch process
+    that is stopped deletes them.
     """
     check_url(url, allow_local_http)
     if max_bytes <= 0 or retries < 0:
@@ -238,7 +243,8 @@ def download(
         deadline = time.monotonic() + default_seconds(max_bytes)
     final = _inside(root, dest)
     part = _inside(root, final.with_suffix(final.suffix + ".part"))
-    final.parent.mkdir(parents=True, exist_ok=True)
+    transient.make_folder(final.parent, root.resolve())
+    part.unlink(missing_ok=True)  # resume only within this call's own retries
     extra = {k: v for k, v in (("Accept", accept), ("User-Agent", user_agent)) if v}
     last: Exception | None = None
     for attempt in range(retries + 1):
@@ -249,6 +255,8 @@ def download(
                 url, part, max_bytes, allow_local_http, timeout_s, extra, deadline
             )
             break
+        except transient.Stopping:
+            raise  # the process is ending; no retry
         except urllib.error.HTTPError as err:
             err.close()
             if err.code < 500 and err.code not in _RETRY_CODES:
@@ -263,7 +271,7 @@ def download(
     if expected_sha256 is not None and digest != expected_sha256.lower():
         part.unlink(missing_ok=True)
         raise DownloadError(f"{url} has sha256 {digest}, expected {expected_sha256}")
-    os.replace(part, final)
+    transient.replace(part, final)
     return Downloaded(path=final, sha256=digest, bytes=size, last_modified=modified)
 
 
