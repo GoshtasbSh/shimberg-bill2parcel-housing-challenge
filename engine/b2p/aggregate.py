@@ -1,7 +1,8 @@
 """This module turns simulated series into county and state results and the tornado.
 
 It takes bill minus today per draw, gives medians with the 80% interval (10th to 90th
-percentile of draws), build-out bands, the funnel's last stage and county flags read
+percentile of draws) of that outcome and of the bill and today levels behind it,
+build-out bands, the funnel's last stage and county flags read
 from the deterministic run folder, and moves one assumption at a time for the tornado.
 Session 05 made it.
 """
@@ -21,7 +22,14 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p.assumptions import AssumptionSet, stochastic_keys
 from b2p.draws import FRAME_KEYS, DrawFrame, frame_at, percentile_value
 from b2p.histograms import TODAY, Histograms
-from b2p.manifests import CountyResult, FunnelStage, StateResult, TornadoBar, YearBand
+from b2p.manifests import (
+    CountyResult,
+    FunnelStage,
+    Level,
+    StateResult,
+    TornadoBar,
+    YearBand,
+)
 from b2p.pipeline import RUN_OPTIONS
 from b2p.simulate import Simulated, feasible_units, simulate
 
@@ -73,11 +81,11 @@ def _labels(
     return list(counties), list(scenarios)
 
 
-def _diff(
+def _sides(
     sim: Simulated, levels: Array, counties: list[str], scenarios: list[str]
-) -> dict[tuple[str, str], Array]:
-    """Return per (county, scenario) the bill levels minus today's (a missing group is
-    0); levels has shape (groups, draws, ...)."""
+) -> dict[tuple[str, str], tuple[Array, Array]]:
+    """Return per (county, scenario) the bill levels and today's levels (a missing
+    group is 0); levels has shape (groups, draws, ...)."""
     zero = np.zeros(levels.shape[1:])
     where: dict[tuple[str, str, str], int] = {
         (g.county_fips, g.scenario, g.side): i for i, g in enumerate(sim.groups)
@@ -88,10 +96,18 @@ def _diff(
         return zero if i is None else levels[i]
 
     return {
-        (c, s): level((c, s, "bill")) - level((c, TODAY, "today"))
+        (c, s): (level((c, s, "bill")), level((c, TODAY, "today")))
         for s in scenarios
         for c in counties
     }
+
+
+def _diff(
+    sim: Simulated, levels: Array, counties: list[str], scenarios: list[str]
+) -> dict[tuple[str, str], Array]:
+    """Return per (county, scenario) the bill levels minus today's (a missing group is
+    0); levels has shape (groups, draws, ...)."""
+    return {k: b - t for k, (b, t) in _sides(sim, levels, counties, scenarios).items()}
 
 
 def outcome(
@@ -125,6 +141,12 @@ def _floats(q: Array) -> tuple[float, float, float]:
     return float(q[1]), float(q[0]), float(q[2])
 
 
+def _level(x: Array) -> Level:
+    """Return the median and 80% interval of one side's level draws, shape (draws,)."""
+    median, p10, p90 = _floats(_bands(x))
+    return Level(median=median, p10=p10, p90=p90)
+
+
 def _scenarios(flags: Mapping[tuple[str, str], CountyFlags]) -> list[str]:
     return sorted({s for _, s in flags})
 
@@ -150,13 +172,17 @@ def county_results(
 ) -> list[CountyResult]:
     """Return one result per county and scenario in flags, sorted by scenario, county.
 
-    Numbers are the median, 10th and 90th percentile of the outcome draws; a county
-    with a no-estimate reason gets None for them. parcels_affected counts the bill
+    Numbers are the median, 10th and 90th percentile of the outcome draws, and bill
+    and today hold the same three numbers of each side's level at the horizon end (the
+    outcome's percentiles are of the per-draw difference, not a difference of these);
+    a county with a no-estimate reason gets None for all of them. parcels_affected
+    counts the bill
     strata's parcels; newly_feasible is bill minus today parcels feasible at default
     multipliers (1, 1), never below 0.
     """
     counties, scenarios = _counties(flags), _scenarios(flags)
-    draws = outcome(sim, metric, counties, scenarios)
+    levels = _yearly(sim, _metric(metric))[:, :, -1]
+    sides = _sides(sim, levels, counties, scenarios)
     one = np.ones(1)
     _, parcels = feasible_units(h, one, one)
     feasible = _by_group(h, parcels[:, 0])
@@ -168,8 +194,12 @@ def county_results(
             median: float | None = None
             p10: float | None = None
             p90: float | None = None
+            bill: Level | None = None
+            today: Level | None = None
             if f.no_estimate_reason is None:
-                median, p10, p90 = _floats(_bands(draws[(c, s)]))
+                b, t = sides[(c, s)]
+                median, p10, p90 = _floats(_bands(b - t))
+                bill, today = _level(b), _level(t)
             newly = feasible.get((c, s), 0.0) - feasible.get((c, TODAY), 0.0)
             out.append(
                 CountyResult(
@@ -178,6 +208,8 @@ def county_results(
                     median=median,
                     p10=p10,
                     p90=p90,
+                    bill=bill,
+                    today=today,
                     parcels_affected=int(round(affected.get((c, s), 0.0))),
                     newly_feasible=max(0, int(round(newly))),
                     proxy_zoning=f.proxy_zoning,
@@ -225,13 +257,17 @@ def state_results(
     """Return one state result per scenario in flags.
 
     State draws are the per-draw sum over counties without a no-estimate reason, then
-    percentiles (never a sum of county percentiles). The build-out holds each year's
+    percentiles (never a sum of county percentiles); bill and today are the same for
+    each side's level at the horizon end, summed per draw over the same counties (0
+    when none is estimated). The build-out holds each year's
     cumulative level with its band; the funnel is the scenario's Session 04 bill
     funnel plus LAST_STAGE, the median five-year bill permits, rounded half up.
     """
     _metric(metric)
     counties, scenarios = _counties(flags), _scenarios(flags)
-    yearly = _diff(sim, _yearly(sim, metric), counties, scenarios)
+    metric_levels = _yearly(sim, metric)
+    yearly = _diff(sim, metric_levels, counties, scenarios)
+    ends = _sides(sim, metric_levels[:, :, -1], counties, scenarios)
     permit_levels = _yearly(sim, "permits_authorized")[:, :, -1]
     where: dict[tuple[str, str, str], int] = {
         (g.county_fips, g.scenario, g.side): i for i, g in enumerate(sim.groups)
@@ -245,6 +281,10 @@ def state_results(
         )
         bands = _bands(series)  # (3, years)
         median, p10, p90 = _floats(bands[:, -1])
+        bill_end, today_end = np.zeros(n), np.zeros(n)
+        for c in kept:
+            b, t = ends[(c, s)]
+            bill_end, today_end = bill_end + b, today_end + t
         bill_permits = np.zeros(n)
         for c in kept:
             i = where.get((c, s, "bill"))
@@ -258,6 +298,8 @@ def state_results(
                 median=median,
                 p10=p10,
                 p90=p90,
+                bill=_level(bill_end),
+                today=_level(today_end),
                 funnel=[
                     *funnels[s],
                     FunnelStage(name=LAST_STAGE, count=int(np.floor(last + 0.5))),

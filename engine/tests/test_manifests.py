@@ -162,6 +162,38 @@ def test_county_result_without_reason_needs_ordered_interval() -> None:
         CountyResult.model_validate(county(p10=15.0))
 
 
+def test_county_result_with_no_estimate_reason_has_no_bill_or_today_level() -> None:
+    data = county(
+        no_estimate_reason="no zoning data",
+        median=None,
+        p10=None,
+        p90=None,
+        bill={"median": 3.0, "p10": 1.0, "p90": 5.0},
+    )
+    with pytest.raises(ValidationError, match="bill and today"):
+        CountyResult.model_validate(data)
+
+
+def test_county_result_keeps_ordered_bill_and_today_levels() -> None:
+    data = county(
+        bill={"median": 12.0, "p10": 6.0, "p90": 22.0},
+        today={"median": 2.0, "p10": 1.0, "p90": 2.0},
+    )
+    got = CountyResult.model_validate(data)
+    assert got.bill is not None and got.bill.median == 12.0
+    assert got.today is not None and got.today.p90 == 2.0
+    with pytest.raises(ValidationError, match="p10 <= median <= p90"):
+        CountyResult.model_validate(
+            county(bill={"median": 1.0, "p10": 2.0, "p90": 3.0})
+        )
+
+
+def test_county_result_rejects_an_unknown_field_in_a_level() -> None:
+    data = county(bill={"median": 1.0, "p10": 0.0, "p90": 2.0, "mean": 1.0})
+    with pytest.raises(ValidationError, match="mean"):
+        CountyResult.model_validate(data)
+
+
 def test_state_result_rejects_p10_above_median() -> None:
     data = {
         "scenario": "sb-1234",
@@ -175,6 +207,27 @@ def test_state_result_rejects_p10_above_median() -> None:
     }
     with pytest.raises(ValidationError, match="p10 <= median <= p90"):
         StateResult.model_validate(copy.deepcopy(data))
+
+
+def test_state_result_keeps_bill_and_today_levels_and_checks_their_order() -> None:
+    data = {
+        "scenario": "sb-1234",
+        "median": 10.0,
+        "p10": 5.0,
+        "p90": 20.0,
+        "bill": {"median": 14.0, "p10": 8.0, "p90": 25.0},
+        "today": {"median": 4.0, "p10": 3.0, "p90": 5.0},
+        "funnel": [{"name": "in scope", "count": 5}],
+        "buildout": [{"year": 1, "median": 1.0, "p10": 0.0, "p90": 2.0}],
+        "tornado": [],
+        "top_driver": None,
+    }
+    got = StateResult.model_validate(copy.deepcopy(data))
+    assert got.bill is not None and got.bill.median == 14.0
+    assert got.today is not None and got.today.median == 4.0
+    data["today"] = {"median": 4.0, "p10": 5.0, "p90": 6.0}
+    with pytest.raises(ValidationError, match="p10 <= median <= p90"):
+        StateResult.model_validate(data)
 
 
 def test_parcel_result_rejects_probability_above_one() -> None:

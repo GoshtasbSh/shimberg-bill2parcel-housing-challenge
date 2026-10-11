@@ -322,6 +322,71 @@ def test_funnel_last_stage_is_the_rounded_median_of_five_year_bill_permits() -> 
     assert state.funnel[-1] == FunnelStage(name="permits_authorized_median", count=13)
 
 
+def test_county_results_keep_the_bill_and_today_levels_behind_the_outcome() -> None:
+    sim = sim_of(
+        {
+            bill(ALACHUA): np.full((3, HORIZON), 10.0),
+            today(ALACHUA): np.full((3, HORIZON), 4.0),
+        }
+    )
+    flags = flags_for([ALACHUA], ["s1"])
+    (alachua,) = county_results(sim, empty_hist(), flags, "permits_authorized")
+    assert alachua.bill is not None and alachua.today is not None
+    assert (alachua.bill.median, alachua.bill.p10, alachua.bill.p90) == (50.0,) * 3
+    assert (alachua.today.median, alachua.today.p10, alachua.today.p90) == (20.0,) * 3
+    assert alachua.median == alachua.bill.median - alachua.today.median
+
+
+def test_a_no_estimate_county_has_no_bill_or_today_level(tmp_path: Path) -> None:
+    run = write_flag_run(tmp_path / "run", monroe_exempt=True)
+    flags = read_county_flags(run, ["s1"], no_estimate_share(default_set()))
+    sim = sim_of({bill(ALACHUA): np.ones((4, HORIZON))})
+    by_county = {
+        c.county_fips: c
+        for c in county_results(sim, empty_hist(), flags, "permits_authorized")
+    }
+    assert (by_county[MONROE].bill, by_county[MONROE].today) == (None, None)
+    alachua = by_county[ALACHUA]
+    assert alachua.bill is not None and alachua.bill.median == float(HORIZON)
+    assert alachua.today is not None and alachua.today.median == 0.0
+
+
+def test_state_bill_and_today_levels_sum_draws_over_estimated_counties() -> None:
+    up = np.linspace(0.0, 10.0, 11)
+    a = np.zeros((11, HORIZON))
+    b = np.zeros((11, HORIZON))
+    a[:, 0], b[:, 0] = up, up[::-1]  # opposed: the bill sum is 10 in every draw
+    sim = sim_of(
+        {
+            bill(ALACHUA): a,
+            bill(BAKER): b,
+            today(ALACHUA): np.full((11, HORIZON), 1.0),
+            today(BAKER): np.full((11, HORIZON), 2.0),
+        }
+    )
+    flags = flags_for([ALACHUA, BAKER], ["s1"])
+    (state,) = state_results(
+        sim, flags, {"s1": FUNNEL}, {"s1": []}, "permits_authorized"
+    )
+    assert state.bill is not None and state.today is not None
+    assert (state.bill.p10, state.bill.median, state.bill.p90) == (10.0,) * 3
+    assert (state.today.p10, state.today.median, state.today.p90) == (15.0,) * 3
+    assert state.median == state.bill.median - state.today.median
+
+
+def test_state_levels_are_zero_when_every_county_has_no_estimate() -> None:
+    sim = sim_of({bill(ALACHUA): np.ones((4, HORIZON))})
+    flags = {
+        (ALACHUA, "s1"): CountyFlags(no_estimate_reason="none", proxy_zoning=False)
+    }
+    (state,) = state_results(
+        sim, flags, {"s1": FUNNEL}, {"s1": []}, "permits_authorized"
+    )
+    assert state.bill is not None and state.today is not None
+    assert (state.bill.median, state.bill.p10, state.bill.p90) == (0.0,) * 3
+    assert (state.today.median, state.today.p10, state.today.p90) == (0.0,) * 3
+
+
 def test_read_funnel_returns_the_bill_side_stages(tmp_path: Path) -> None:
     run = write_flag_run(tmp_path / "run", monroe_exempt=False)
     assert read_funnel(run, "s1") == FUNNEL
