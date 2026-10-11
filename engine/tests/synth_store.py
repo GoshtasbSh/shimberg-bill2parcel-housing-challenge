@@ -2,14 +2,19 @@
 
 Fifty parcels in two counties, two side by side municipalities, two polygons without
 NAL rows and one NAL row without a polygon. Session 02 made it; nothing is committed.
+Session 05 added build_sample and write_illustrative_assumptions, and a main so make
+reproduce-sample can build the store: python engine/tests/synth_store.py <folder>
+[<illustrative assumptions file>].
 """
 
+import sys
 from pathlib import Path
 from typing import Any
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 import shapely
+import yaml
 
 # Two synthetic municipalities side by side, in lon, lat degrees (EPSG:4269).
 CITY_A = ("1200001", "Synthetic City A", (-82.40, 29.60, -82.30, 29.70))
@@ -140,3 +145,47 @@ def write_counties(data: Path) -> None:
         }
     )
     pq.write_table(table, folder / "counties-census.parquet")
+
+
+# Illustrative only (ruling R3): at the fl-2026q3 defaults no synthetic parcel is
+# feasible, so tests that need non-zero ranges lower the hard cost. At 100 USD per sqft
+# the fees benchmark makes about 31 synthetic county 11 parcels feasible, none today.
+ILLUSTRATIVE_CHANGES: dict[str, float] = {"hard_cost_per_sqft": 100}
+
+
+def build_sample(data: Path) -> Path:
+    """Write every synthetic layer into data, build the DuckDB store and return data."""
+    from b2p.store import build_store
+    from synth_parcels import write_new_layers  # imports this module, so loaded here
+
+    write_polygons(data)
+    write_attributes(data)
+    write_places(data, [CITY_A, CITY_B])
+    write_new_layers(data)
+    build_store(data)
+    return data
+
+
+def write_illustrative_assumptions(
+    path: Path, changes: dict[str, float] | None = None
+) -> Path:
+    """Write a copy of fl-2026q3.yaml with ILLUSTRATIVE_CHANGES (or changes) applied."""
+    source = Path(__file__).resolve().parents[2] / "assumptions" / "fl-2026q3.yaml"
+    content = yaml.safe_load(source.read_text(encoding="utf-8"))
+    wanted = ILLUSTRATIVE_CHANGES if changes is None else changes
+    for item in content["assumptions"]:
+        if item["key"] in wanted:
+            item["value"] = wanted[item["key"]]
+    path.write_text(yaml.safe_dump(content, sort_keys=False), encoding="utf-8")
+    return path
+
+
+if __name__ == "__main__":
+    if len(sys.argv) not in (2, 3):
+        raise SystemExit(
+            "usage: python engine/tests/synth_store.py <new data folder> "
+            "[<illustrative assumptions file>]"
+        )
+    print(build_sample(Path(sys.argv[1])))
+    if len(sys.argv) == 3:
+        print(write_illustrative_assumptions(Path(sys.argv[2])))

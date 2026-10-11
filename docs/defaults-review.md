@@ -619,6 +619,31 @@ meant to be changed in the UI settings; no value lives in code.
   its parcels that are not exempt?
 - Where: `no_estimate_county_share` in `assumptions/fl-2026q3.yaml`.
 
+### 13.7 `simulation_horizon_years`
+
+- Meaning: how many years of take-up a simulation run covers.
+- Engine use: permits, completions and stock are simulated for this many years; the
+  outcome is the total (or last-year level) over them. The run manifest allows 5 or 10.
+- Current value and source: 5. Estimate (lead ruling 7: five-year horizon; ten years
+  optional, not tested yet).
+- Effect on results: a longer horizon adds plateau years of the take-up ramp, so
+  totals grow.
+- Question: Should the headline numbers cover five years or ten?
+- Where: `simulation_horizon_years` in `assumptions/fl-2026q3.yaml`.
+
+### 13.8 `simulation_counties_per_chunk`
+
+- Meaning: how many counties a simulation run reads and runs at once.
+- Engine use: the counties are split into chunks of this size; each chunk is one
+  deterministic run and one set of histograms, merged afterwards. The CLI flag
+  `--chunk` overrides it.
+- Current value and source: 4. Estimate (lead choice, S05); Session 05 WP6 measures it
+  on the Alachua sample. The statewide run is deferred by the data rule.
+- Effect on results: none; only memory and run time change.
+- Question: none for the results; change it only if a run runs out of memory or is
+  slow.
+- Where: `simulation_counties_per_chunk` in `assumptions/fl-2026q3.yaml`.
+
 ## 14. Answer sheet
 
 Copy this table, fill the last two columns and send it back; the project lead enters
@@ -655,3 +680,5 @@ for each number so the page can cite it.
 | 13.4 | `simulation_seed` | 42 | | |
 | 13.5 | `veto_expected_value` | true | | |
 | 13.6 | `no_estimate_county_share` | 0.5 | | |
+| 13.7 | `simulation_horizon_years` | 5 | | |
+| 13.8 | `simulation_counties_per_chunk` | 4 | | |

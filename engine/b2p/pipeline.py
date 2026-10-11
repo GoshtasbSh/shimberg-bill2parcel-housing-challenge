@@ -2,7 +2,8 @@
 
 It reads the parcels view for some counties once, computes today once, then each
 scenario (rules file) under the bill, and writes options.parquet, funnel.json and
-run.json into one run folder that appears whole or not at all. Session 04 made it.
+run.json into one run folder that appears whole or not at all. Session 04 made it;
+Session 05 added the optional assumption set path (ruling R3).
 """
 
 import datetime as dt
@@ -676,10 +677,12 @@ def run_deterministic(
     out: Path,
     data: Path | None = None,
     settings: RunSettings | None = None,
+    assumptions: Path | None = None,
 ) -> Path:
     """Run every scenario on the counties' parcels and return the new run folder.
 
     Writes <out>/<run_id>/<scenario>/options.parquet and funnel.json, and run.json.
+    assumptions is the assumption set file (default ASSUMPTIONS, fl-2026q3.yaml).
     Raise ValueError for an unknown or unrunnable scenario, or a county without data.
     """
     started = dt.datetime.now(dt.UTC)
@@ -687,7 +690,8 @@ def run_deterministic(
     total = time.perf_counter()
     numbers = _counties(counties)
     loaded = _load_scenarios(scenarios)
-    assumption_set = load_assumptions(ASSUMPTIONS)
+    assumptions_path = ASSUMPTIONS if assumptions is None else assumptions
+    assumption_set = load_assumptions(assumptions_path)
     params = pro_forma_params(assumption_set)
     cfg = (settings or RunSettings()).filled(assumption_set)
     baseline = load_baseline(BASELINE)
@@ -803,7 +807,7 @@ def run_deterministic(
                 "id": assumption_set.id,
                 "version": assumption_set.version,
                 "hash": inputs["assumptions"],
-                "path": _shown(ASSUMPTIONS),
+                "path": _shown(assumptions_path),
             },
             "baseline": {
                 "id": baseline.id,

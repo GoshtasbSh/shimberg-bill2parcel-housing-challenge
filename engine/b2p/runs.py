@@ -1,0 +1,559 @@
+"""This module runs a simulation into a run folder and reproduces it from its manifest.
+
+run_simulation runs the deterministic engine per county chunk, builds the break-even
+histograms, simulates the draws and writes manifest.json, state.json, counties.json,
+funnel.json and run.log; reproduce re-hashes every input, fails naming each change, then
+re-runs into a temporary folder and compares output hashes. Session 05 made it.
+"""
+
+import datetime as dt
+import hashlib
+import json
+import logging
+import math
+import os
+import shutil
+import tempfile
+import time
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, cast
+
+from b2p import __version__
+from b2p.aggregate import (
+    METRICS,
+    CountyFlags,
+    Metric,
+    county_results,
+    no_estimate_share,
+    read_county_flags,
+    read_funnel,
+    state_results,
+    tornado,
+)
+from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
+from b2p.download import REPO, data_dir
+from b2p.draws import draw_frame, simulation_settings
+from b2p.histograms import Histograms, HistogramSettings, build, merge
+from b2p.manifests import (
+    FunnelStage,
+    InputHash,
+    InputRef,
+    LayerSnapshotRef,
+    RunManifest,
+    footer_line,
+    is_active,
+    load_layer,
+)
+from b2p.pipeline import (
+    ASSUMPTIONS,
+    BASELINE,
+    _counties,
+    _git_commit,
+    _load_scenarios,
+    _rules_path,
+    _shown,
+    _table_hash,
+    read_parcels,
+    run_deterministic,
+)
+from b2p.registry import layers_dir
+from b2p.rules import content_hash, rules_hash
+from b2p.simulate import simulate
+from b2p.store import COUNTY_FIPS, STORE, connect
+
+log = logging.getLogger("b2p.runs")
+
+RESULT_FILES: tuple[str, ...] = ("state.json", "counties.json", "funnel.json")
+DETERMINISTIC = "deterministic"  # subfolder holding the per-chunk deterministic runs
+HORIZONS: tuple[int, ...] = (5, 10)  # the run manifest allows these two
+# Significant digits of every float in the results JSON: the same inputs give the same
+# bytes, and a last-bit difference of summation order never shows.
+FLOAT_DIGITS = 12
+
+
+class ReproduceError(ValueError):
+    """An input changed since the run, or the run folder cannot be reproduced."""
+
+
+@dataclass(frozen=True)
+class ReproduceReport:
+    """What reproduce compared: matches is True when every output hash is equal."""
+
+    run_id: str
+    rerun_id: str
+    compared: list[str]
+    mismatched: list[str]
+
+    @property
+    def matches(self) -> bool:
+        return not self.mismatched
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
+def _whole(value: object, name: str, least: int) -> int:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int | float)
+        or not float(value).is_integer()
+        or int(value) < least
+    ):
+        raise ValueError(
+            f"{name} must be a whole number of at least {least}: {value!r}"
+        )
+    return int(value)
+
+
+def run_settings(s: AssumptionSet) -> tuple[int, int]:
+    """Return (simulation_horizon_years, simulation_counties_per_chunk) of the set."""
+    values = {a.key: a.value for a in s.assumptions}
+    keys = ("simulation_horizon_years", "simulation_counties_per_chunk")
+    missing = [k for k in keys if k not in values]
+    if missing:
+        raise ValueError(
+            f"assumption set {s.id} {s.version} lacks run keys: {', '.join(missing)}"
+        )
+    horizon = _whole(values[keys[0]], keys[0], 1)
+    if horizon not in HORIZONS:
+        raise ValueError(f"simulation_horizon_years must be 5 or 10: {horizon}")
+    return horizon, _whole(values[keys[1]], keys[1], 1)
+
+
+def _check_out(out: Path) -> None:
+    if ".." in out.parts:
+        raise ValueError(f"refused: the output folder {out} has a .. part")
+    if out.exists() and not out.is_dir():
+        raise ValueError(f"refused: the output folder {out} is not a folder")
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _resolve(shown: str) -> Path:
+    path = Path(shown)
+    return path if path.is_absolute() else REPO / path
+
+
+def _canonical(value: Any) -> Any:
+    """Return value with floats at FLOAT_DIGITS significant digits, -0.0 as 0.0."""
+    if isinstance(value, Mapping):
+        return {str(k): _canonical(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_canonical(v) for v in value]
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(f"a result number is not finite: {value}")
+        return float(f"{value:.{FLOAT_DIGITS}g}") + 0.0
+    return value
+
+
+def canonical_bytes(value: Any) -> bytes:
+    """Return value as canonical JSON: sorted keys, fixed floats, two-space indent."""
+    text = json.dumps(
+        _canonical(value), sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False
+    )
+    return (text + "\n").encode("utf-8")
+
+
+def read_ceilings(data: Path, fips: Sequence[str]) -> dict[str, float]:
+    """Return ceiling_units_per_year per county FIPS from the store's projections.
+
+    The parcels view takes the smallest ceiling of a county, so this does too; a
+    county without one (or a store without the layer) is left out.
+    """
+    con = connect(data)
+    try:
+        views = {
+            str(r[0])
+            for r in con.sql(
+                "SELECT view_name FROM duckdb_views() WHERE NOT internal"
+            ).fetchall()
+        }
+        if "bebr_projections" not in views:
+            return {}
+        rows = con.execute(
+            "SELECT county_fips, min(ceiling_units_per_year) FROM bebr_projections "
+            "WHERE ceiling_units_per_year IS NOT NULL AND county_fips IN "
+            "(SELECT unnest(?)) GROUP BY 1 ORDER BY 1",
+            [list(fips)],
+        ).fetchall()
+    finally:
+        con.close()
+    return {str(c): float(v) for c, v in rows}
+
+
+def _layer_inputs() -> tuple[list[InputHash], list[LayerSnapshotRef]]:
+    """Return the snapshot of every active layer with one, as inputs and refs."""
+    inputs: list[InputHash] = []
+    refs: list[LayerSnapshotRef] = []
+    for path in sorted(layers_dir().glob("*/manifest.yaml")):
+        layer = load_layer(path)
+        if layer.snapshot is None or not is_active(layer):
+            continue
+        inputs.append(
+            InputHash(
+                path=_shown(path),
+                role="layer_snapshot",
+                key=layer.id,
+                sha256=layer.snapshot.sha256,
+            )
+        )
+        refs.append(
+            LayerSnapshotRef(
+                id=layer.id, date=layer.snapshot.date, sha256=layer.snapshot.sha256
+            )
+        )
+    return inputs, refs
+
+
+def _chunks(numbers: list[int], size: int) -> list[list[int]]:
+    return [numbers[i : i + size] for i in range(0, len(numbers), size)]
+
+
+def _chunk_key(chunk: Sequence[int]) -> str:
+    return ",".join(str(n) for n in chunk)
+
+
+def _file_inputs(
+    rule_paths: Sequence[Path], rule_ids: Sequence[str], assumptions: Path
+) -> list[InputHash]:
+    """Return the rules, assumption set (file and each key) and baseline inputs."""
+    out = [
+        InputHash(path=_shown(p), role="rules", key=rid, sha256=_sha256(p))
+        for p, rid in zip(rule_paths, rule_ids, strict=True)
+    ]
+    shown = _shown(assumptions)
+    out.append(InputHash(path=shown, role="assumptions", sha256=_sha256(assumptions)))
+    for item in load_assumptions(assumptions).assumptions:
+        out.append(
+            InputHash(
+                path=shown,
+                role="assumption_key",
+                key=item.key,
+                sha256=content_hash(item.model_dump(mode="json")),
+            )
+        )
+    out.append(
+        InputHash(path=_shown(BASELINE), role="baseline", sha256=_sha256(BASELINE))
+    )
+    return out
+
+
+def _ceiling_input(data: Path, ceilings: Mapping[str, float]) -> InputHash:
+    return InputHash(
+        path=str(data / STORE),
+        role="ceilings",
+        key="bebr_projections",
+        sha256=content_hash(dict(sorted(ceilings.items()))),
+    )
+
+
+def _parcels_input(data: Path, chunk: Sequence[int], digest: str) -> InputHash:
+    return InputHash(
+        path=str(data / STORE), role="parcels", key=_chunk_key(chunk), sha256=digest
+    )
+
+
+def _merged_funnel(
+    parts: Sequence[Sequence[FunnelStage]], scenario: str
+) -> list[FunnelStage]:
+    """Return the per-chunk funnels of one scenario added stage by stage."""
+    first = list(parts[0])
+    names = [stage.name for stage in first]
+    counts = [0] * len(first)
+    for part in parts:
+        if [stage.name for stage in part] != names:
+            raise ValueError(f"chunk funnels of {scenario} name different stages")
+        counts = [c + stage.count for c, stage in zip(counts, part, strict=True)]
+    return [FunnelStage(name=n, count=c) for n, c in zip(names, counts, strict=True)]
+
+
+def run_simulation(
+    counties: list[int],
+    scenarios: list[str],
+    out: Path,
+    draws: int | None = None,
+    seed: int | None = None,
+    metric: str = "permits_authorized",
+    data: Path | None = None,
+    chunk: int | None = None,
+    assumptions: Path | None = None,
+) -> Path:
+    """Run the simulation and return the new run folder <out>/<run_id>.
+
+    draws, seed and chunk default to simulation_draws, simulation_seed and
+    simulation_counties_per_chunk of the assumption set (default fl-2026q3.yaml); the
+    outcome metric is a run setting. The folder appears whole or not at all; an
+    existing folder or an output path with a .. part is refused. Results JSON is
+    canonical, so the same inputs give the same bytes.
+    """
+    started = _now()
+    total = time.perf_counter()
+    lines: list[str] = []
+
+    def tick(step: str, since: float) -> float:
+        now = time.perf_counter()
+        lines.append(f"{step}: {now - since:.3f} s")
+        log.info("%s: %.3f s", step, now - since)
+        return now
+
+    _check_out(out)
+    if metric not in METRICS:
+        raise ValueError(f"metric must be one of {', '.join(METRICS)}: {metric!r}")
+    numbers = _counties(counties)
+    assumptions_path = (ASSUMPTIONS if assumptions is None else assumptions).resolve()
+    s = load_assumptions(assumptions_path)
+    yaml_draws, yaml_seed = simulation_settings(s)
+    horizon, yaml_chunk = run_settings(s)
+    n_draws = _whole(yaml_draws if draws is None else draws, "draws", 1)
+    n_seed = _whole(yaml_seed if seed is None else seed, "seed", 0)
+    size = _whole(yaml_chunk if chunk is None else chunk, "counties per chunk", 1)
+    rule_paths = [_rules_path(name).resolve() for name in scenarios]
+    loaded = _load_scenarios([str(p) for p in rule_paths])
+    ids = [rf.id for rf in loaded]
+    root = (data or data_dir()).resolve()
+    hsettings = HistogramSettings.from_assumptions(s)
+    share = no_estimate_share(s)
+    files = _file_inputs(rule_paths, ids, assumptions_path)
+    layers, snapshots = _layer_inputs()
+    settings = {
+        "counties": numbers,
+        "draws": n_draws,
+        "seed": n_seed,
+        "metric": metric,
+        "horizon": horizon,
+        "chunk": size,
+        "data": str(root),
+    }
+    digest = content_hash(
+        {"inputs": [i.model_dump() for i in files + layers], **settings}
+    )
+    run_id = f"{started:%Y%m%dT%H%M%S%fZ}-{digest[:8]}"
+    final = out / run_id
+    if final.exists():
+        raise ValueError(f"refused: run folder {final} already exists")
+    out.mkdir(parents=True, exist_ok=True)
+    if final.resolve().parent != out.resolve():
+        raise ValueError(f"refused: run folder {final} would leave {out}")
+    scratch = out / f".tmp-{run_id}"
+    lines.append(
+        f"run {run_id}: counties {_chunk_key(numbers)}, scenarios {', '.join(ids)}, "
+        f"{n_draws:,} draws, seed {n_seed}, metric {metric}, horizon {horizon} years, "
+        f"{size} counties per chunk"
+    )
+    scratch.mkdir()  # raises if another run holds this name; then nothing is removed
+    try:
+        mark = time.perf_counter()
+        h: Histograms | None = None
+        flags: dict[tuple[str, str], CountyFlags] = {}
+        funnel_parts: dict[str, list[list[FunnelStage]]] = {sc: [] for sc in ids}
+        parcels: list[InputHash] = []
+        outputs: dict[str, str] = {}
+        for i, part in enumerate(_chunks(numbers, size)):
+            det = run_deterministic(
+                part,
+                [str(p) for p in rule_paths],
+                scratch / DETERMINISTIC,
+                root,
+                assumptions=assumptions_path,
+            )
+            run = json.loads((det / "run.json").read_text(encoding="utf-8"))
+            parcels.append(_parcels_input(root, part, str(run["parcels"]["hash"])))
+            for group, names in sorted(run["outputs"].items()):
+                for name, sha in sorted(names.items()):
+                    outputs[f"{DETERMINISTIC}/{i}/{group}/{name}"] = str(sha)
+            piece = build(det, ids, hsettings, root)
+            h = piece if h is None else merge(h, piece)
+            flags.update(read_county_flags(det, ids, share))
+            for sc in ids:
+                funnel_parts[sc].append(read_funnel(det, sc))
+            mark = tick(f"chunk {_chunk_key(part)}: deterministic and histograms", mark)
+        if h is None:  # unreachable: _counties never returns an empty list
+            raise ValueError("no county to run")
+        fips = [COUNTY_FIPS[n] for n in numbers]
+        ceilings = read_ceilings(root, fips)
+        frame = draw_frame(s, n_draws, n_seed)
+        sim = simulate(h, frame, s, ceilings, horizon)
+        mark = tick("draws and simulation", mark)
+        chosen = cast(Metric, metric)
+        county = county_results(sim, h, flags, chosen)
+        tornadoes = {
+            sc: tornado(
+                h,
+                s,
+                ceilings,
+                chosen,
+                horizon,
+                sc,
+                exclude={
+                    c
+                    for (c, x), f in flags.items()
+                    if x == sc and f.no_estimate_reason is not None
+                },
+            )
+            for sc in ids
+        }
+        funnels = {sc: _merged_funnel(funnel_parts[sc], sc) for sc in ids}
+        state = state_results(sim, flags, funnels, tornadoes, chosen)
+        mark = tick("aggregation and tornado", mark)
+        content = {
+            "state.json": [r.model_dump(mode="json") for r in state],
+            "counties.json": [r.model_dump(mode="json") for r in county],
+            "funnel.json": {
+                r.scenario: [f.model_dump(mode="json") for f in r.funnel] for r in state
+            },
+        }
+        for name in RESULT_FILES:
+            body = canonical_bytes(content[name])
+            (scratch / name).write_bytes(body)
+            outputs[name] = hashlib.sha256(body).hexdigest()
+        tick("write results", mark)
+        first = loaded[0]
+        manifest = RunManifest(
+            run_id=run_id,
+            engine_version=__version__,
+            git_commit=_git_commit(),
+            rules=InputRef(id=first.id, version=first.version, hash=rules_hash(first)),
+            assumptions=InputRef(id=s.id, version=s.version, hash=assumptions_hash(s)),
+            layer_snapshots=snapshots,
+            data_snapshot_date=max((r.date for r in snapshots), default=started.date()),
+            scenarios=ids,
+            geography=f"county_fips {','.join(fips)}",
+            horizon_years=cast(Any, horizon),
+            draws=n_draws,
+            seed=n_seed,
+            outcome_metric=metric,
+            started_at=started,
+            duration_s=round(time.perf_counter() - total, 6),
+            status="unpublished",
+            counties=numbers,
+            counties_per_chunk=size,
+            inputs=[*files, *parcels, _ceiling_input(root, ceilings), *layers],
+            outputs=dict(sorted(outputs.items())),
+        )
+        (scratch / "manifest.json").write_bytes(
+            canonical_bytes(manifest.model_dump(mode="json"))
+        )
+        lines.append(f"total: {manifest.duration_s:.3f} s")
+        lines.append(footer_line(manifest))
+        (scratch / "run.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        if final.exists():
+            raise ValueError(f"refused: run folder {final} already exists")
+        os.rename(scratch, final)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    log.info("run %s written to %s", run_id, final)
+    return final
+
+
+def _current(m: RunManifest, data: Path) -> dict[tuple[str, str | None], InputHash]:
+    """Return every input of the manifest's run as it is now, by (role, key)."""
+    now: list[InputHash] = []
+    by_role: dict[str, list[InputHash]] = {}
+    for item in m.inputs:
+        by_role.setdefault(item.role, []).append(item)
+    for item in by_role.get("rules", []) + by_role.get("baseline", []):
+        path = _resolve(item.path)
+        if path.is_file():
+            now.append(item.model_copy(update={"sha256": _sha256(path)}))
+    for item in by_role.get("assumptions", []):
+        path = _resolve(item.path)
+        if not path.is_file():
+            continue
+        now.append(item.model_copy(update={"sha256": _sha256(path)}))
+        for a in load_assumptions(path).assumptions:
+            now.append(
+                InputHash(
+                    path=item.path,
+                    role="assumption_key",
+                    key=a.key,
+                    sha256=content_hash(a.model_dump(mode="json")),
+                )
+            )
+    for item in by_role.get("parcels", []):
+        chunk = [int(n) for n in (item.key or "").split(",")]
+        digest = _table_hash(read_parcels(data, chunk))
+        now.append(_parcels_input(data, chunk, digest))
+    if "ceilings" in by_role:
+        fips = [COUNTY_FIPS[n] for n in m.counties]
+        now.append(_ceiling_input(data, read_ceilings(data, fips)))
+    now.extend(_layer_inputs()[0])
+    return {(i.role, i.key): i for i in now}
+
+
+def check_inputs(m: RunManifest, data: Path) -> list[str]:
+    """Return one line per input changed, missing or added since the run."""
+    was: dict[tuple[str, str | None], InputHash] = {
+        (i.role, i.key): i for i in m.inputs
+    }
+    now = _current(m, data)
+    lines: list[str] = []
+    for key, item in was.items():
+        label = item.path + (f" (key {item.key})" if item.key else "")
+        if key not in now:
+            lines.append(f"missing {item.role}: {label}")
+        elif now[key].sha256 != item.sha256:
+            lines.append(f"changed {item.role}: {label}")
+    for key, item in now.items():
+        if key not in was and item.role in ("assumption_key", "layer_snapshot"):
+            lines.append(f"added {item.role}: {item.path} (key {item.key})")
+    return lines
+
+
+def _manifest_path(path: Path) -> Path:
+    return path / "manifest.json" if path.is_dir() else path
+
+
+def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
+    """Re-hash every input of a run, then re-run it and compare output hashes.
+
+    manifest_path is a run's manifest.json or its run folder. Raise ReproduceError
+    naming each changed input (path and key) before anything runs. The re-run goes
+    to a temporary folder that is removed afterwards; the original is never written.
+    """
+    path = _manifest_path(manifest_path)
+    try:
+        m = RunManifest.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError) as exc:
+        raise ReproduceError(f"cannot read the run manifest {path}: {exc}") from exc
+    if not m.inputs or not m.outputs or not m.counties:
+        raise ReproduceError(f"{path} has no input or output hashes to reproduce")
+    root = (data or data_dir()).resolve()
+    changed = check_inputs(m, root)
+    if changed:
+        raise ReproduceError(
+            f"run {m.run_id} cannot be reproduced; inputs changed since the run:\n"
+            + "\n".join(f"  {line}" for line in changed)
+        )
+    rules = [_resolve(i.path) for i in m.inputs if i.role == "rules"]
+    assumptions = next(_resolve(i.path) for i in m.inputs if i.role == "assumptions")
+    scratch = Path(tempfile.mkdtemp(prefix="b2p-reproduce-"))
+    try:
+        again = run_simulation(
+            m.counties,
+            [str(p) for p in rules],
+            scratch,
+            draws=m.draws,
+            seed=m.seed,
+            metric=m.outcome_metric,
+            data=root,
+            chunk=m.counties_per_chunk,
+            assumptions=assumptions,
+        )
+        new = RunManifest.model_validate(
+            json.loads((again / "manifest.json").read_text(encoding="utf-8"))
+        )
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    keys = sorted(set(m.outputs) | set(new.outputs))
+    return ReproduceReport(
+        run_id=m.run_id,
+        rerun_id=new.run_id,
+        compared=keys,
+        mismatched=[k for k in keys if m.outputs.get(k) != new.outputs.get(k)],
+    )

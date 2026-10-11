@@ -2,7 +2,8 @@
 
 A layer manifest says where one data layer comes from and whether it is usable.
 Session 01 made it; Session 02 added the layer index, the add-layer form and its checks;
-Session 03 added the calibration consumer step.
+Session 03 added the calibration consumer step; Session 05 added the input and output
+hashes, counties and chunk size a run manifest needs for b2p reproduce.
 """
 
 import datetime as dt
@@ -175,12 +176,35 @@ class LayerSnapshotRef(BaseModel):
     sha256: Hex64
 
 
+InputRole = Literal[
+    "rules",
+    "assumptions",
+    "assumption_key",
+    "baseline",
+    "parcels",
+    "ceilings",
+    "layer_snapshot",
+]
+
+
+class InputHash(BaseModel):
+    """One input of a run: a file (raw bytes hashed), one assumption key, the logical
+    parcels of a county chunk, the demand ceilings or a layer snapshot."""
+
+    model_config = _STRICT
+
+    path: str = Field(min_length=1)
+    role: InputRole
+    key: str | None = None
+    sha256: Hex64
+
+
 class RunManifest(BaseModel):
     model_config = _STRICT
 
     run_id: RunId
     engine_version: str
-    git_commit: GitCommit
+    git_commit: GitCommit | None
     rules: InputRef
     assumptions: InputRef
     layer_snapshots: list[LayerSnapshotRef]
@@ -194,6 +218,10 @@ class RunManifest(BaseModel):
     started_at: dt.datetime
     duration_s: float = Field(ge=0)
     status: Literal["unpublished", "published", "archived"]
+    counties: list[Annotated[int, Field(ge=11, le=77)]] = Field(default_factory=list)
+    counties_per_chunk: int | None = Field(default=None, gt=0)
+    inputs: list[InputHash] = Field(default_factory=list)
+    outputs: dict[str, Hex64] = Field(default_factory=dict)
 
 
 def load_run_manifest(path: Path) -> RunManifest:
