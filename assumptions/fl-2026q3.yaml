@@ -19,8 +19,13 @@
 # option_choice_max_surplus (value true unchanged; the option is now chosen by residual minus
 # threshold, lead ruling R10b) and adds simulation_draws_max (100000), the most draws a run or a
 # reproduced manifest may ask for, as a provisional default the user will review in the UI settings.
+# 1.6.0 (Session 06 WP2, 2026-10-11) replaces annual_take_up_rate (0.004, lognormal_pct 60) with
+# one rate per option group, take_up_rate_adu (0.0058, p10 0.0048, p90 0.0070),
+# take_up_rate_missing_middle (0.00055, p10 0.0002, p90 0.0015) and take_up_rate_multifamily
+# (0.01, p10 0.0041, p90 0.0245), drawn from the new lognormal_bounds distribution; the bounds cite
+# evidence/studies.yaml; provisional defaults a housing reviewer edits (docs/defaults-review.md 12).
 id: fl-2026q3
-version: 1.5.0
+version: 1.6.0
 title: Florida default assumptions, 2026 Q3
 assumptions:
   - key: hard_cost_per_sqft
@@ -120,18 +125,45 @@ assumptions:
     distribution:
       kind: fixed
     note: limits are per county in the income-limits-fhfc layer; not for public display without Florida Housing written consent
-  - key: annual_take_up_rate
-    value: 0.004
+  - key: take_up_rate_adu
+    value: 0.0058
     unit: share of feasible units per year
     step: take_up
     source:
       kind: estimate
-      ref: research-notes/03-evidence-notes.md, Recommended priors
+      ref: "evidence/studies.yaml: ca_adu_2016_2025, vancouver_laneway_2009, seattle_adu_2019"
       verified: false
     distribution:
-      kind: lognormal_pct
-      spread_pct: 60
-    note: estimate, calibrate in Session 06
+      kind: lognormal_bounds
+      p10: 0.0048
+      p90: 0.0070
+    note: "applies to the adu option; p10 and p90 are the lowest and highest implied rate of the verified ADU studies (0.48% to 0.70% of eligible lots per year, measured per lot, applied here to feasible units); edit p10 and p90; value is the deterministic-pass figure, keep it near sqrt(p10 x p90)"
+  - key: take_up_rate_missing_middle
+    value: 0.00055
+    unit: share of feasible units per year
+    step: take_up
+    source:
+      kind: estimate
+      ref: "evidence/studies.yaml: ca_sb9_2021_2025, edmonton_zbr_2024, portland_rip_2021, minneapolis_2040, houston_lot_size_1998"
+      verified: false
+    distribution:
+      kind: lognormal_bounds
+      p10: 0.0002
+      p90: 0.0015
+    note: "applies to the duplex and triplex_fourplex options; p10 and p90 are the lowest and highest implied rate of the verified missing middle studies (0.02% to 0.15% of eligible lots per year, measured per lot, applied here to feasible units); edit p10 and p90; value is the deterministic-pass figure, keep it near sqrt(p10 x p90)"
+  - key: take_up_rate_multifamily
+    value: 0.01
+    unit: share of feasible units per year
+    step: take_up
+    source:
+      kind: estimate
+      ref: "evidence/studies.yaml: live_local_2023_2026, auckland_implied_rate"
+      verified: false
+    distribution:
+      kind: lognormal_bounds
+      p10: 0.0041
+      p90: 0.0245
+    note: "applies to the small_apartments and transit_multifamily options; no verified study carries a multifamily rate, so this is the research prior (median 1% of feasible units per year, log sigma 0.7, so p10 and p90 = 0.01 x exp(-/+ 1.2816 x 0.7)); the two cited studies are context, not the source of the numbers; edit p10 and p90; value is the deterministic-pass figure, keep it near sqrt(p10 x p90)"
   - key: take_up_ramp
     value: [0.2, 0.5, 0.8, 1.0, 1.0]
     unit: share of plateau

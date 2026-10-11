@@ -8,8 +8,9 @@ would like answered; no value needs a code change to replace.
 
 Status: Session 04 follow-up, 2026-10-10; Session 05 simulation keys added 2026-10-11
 (final fix: one key renamed, one added, version 1.5.0); closeout: `annual_take_up_rate` row added to section 12;
-Session 06 WP1 (2026-10-11): evidence library `evidence/studies.yaml` 1.0.0 added (section 15).
-Files: `assumptions/fl-2026q3.yaml` version 1.5.0 and `assumptions/baseline-zoning.yaml` version 1.0.0. Every number on this page is
+Session 06 WP1 (2026-10-11): evidence library `evidence/studies.yaml` 1.0.0 added (section 15);
+Session 06 WP2 (2026-10-11): `annual_take_up_rate` split into three take-up priors (section 12).
+Files: `assumptions/fl-2026q3.yaml` version 1.6.0 and `assumptions/baseline-zoning.yaml` version 1.0.0. Every number on this page is
 copied from those files or from a measured run on the Alachua County sample (107,934
 parcels); a number with no source there is labeled estimate.
 
@@ -26,7 +27,7 @@ parcels); a number with no source there is labeled estimate.
 9. [Building size values (envelope)](#9-building-size-values-envelope)
 10. [NOT FOUND handling (the switch and its fallbacks)](#10-not-found-handling-the-switch-and-its-fallbacks)
 11. [Baseline local zoning values (today's rules per zoning class)](#11-baseline-local-zoning-values-todays-rules-per-zoning-class)
-12. [Other estimates you may see (calibrated in Session 06)](#12-other-estimates-you-may-see-calibrated-in-session-06)
+12. [Take-up priors (Session 06)](#12-take-up-priors-session-06)
 13. [Simulation values (Session 05)](#13-simulation-values-session-05)
 14. [Answer sheet](#14-answer-sheet)
 15. [Evidence library: studies and limitations (Session 06)](#15-evidence-library-studies-and-limitations-session-06)
@@ -118,6 +119,12 @@ Measured on the Alachua sample (107,934 parcels), five handbook benchmark scenar
 - NOT FOUND as missing input (Q3): parcels counted as missing inputs (any option,
   today) went from 169 to 21,704; 18,937 of them are in the class `other` (planned
   development, section 11).
+
+- Take-up priors (Session 06, section 12; seed 42, 1,000 draws): every scenario's
+  median five-year permits stays 0; the 90th percentile of today's five-year permits
+  rose from 15.3 (one rate, 0.004) to 48.2, of the fees benchmark outcome (bill minus
+  today) from 200.7 to 273.4, and of the ADU and parking benchmark outcomes from 0.007
+  to 0.019; missing middle and transit stay 0.
 
 Values with no measured effect yet say "not measured yet". The Session 06 calibration
 and the Session 05 simulation will add measured ranges.
@@ -513,11 +520,73 @@ The class `other` matters most: 18,937 parcels (section 10.1).
 
 Where: `assumptions/baseline-zoning.yaml`, under `rows:` then the class then the key.
 
-## 12. Other estimates you may see (calibrated in Session 06)
+## 12. Take-up priors (Session 06)
+
+The take-up rate is the share of feasible new units that get a building permit each
+year once a reform allows them. Until Session 05 one rate (`annual_take_up_rate`,
+0.004) served every building type. Since Session 06 there is one rate per option
+group, each with a range (its 10th and 90th percentile) taken from the published
+studies in `evidence/studies.yaml` (section 15). The simulation draws each rate from
+a lognormal curve that passes through those two numbers, so 80 percent of draws fall
+between them.
+
+| key | applies to | p10 | p90 | value | studies (ids in `evidence/studies.yaml`) | tag |
+|---|---|---|---|---|---|---|
+| `take_up_rate_adu` | adu | 0.0048 | 0.0070 | 0.0058 | `ca_adu_2016_2025`, `vancouver_laneway_2009`, `seattle_adu_2019` | estimate (bounds from verified studies) |
+| `take_up_rate_missing_middle` | duplex, triplex_fourplex | 0.0002 | 0.0015 | 0.00055 | `ca_sb9_2021_2025`, `edmonton_zbr_2024`, `portland_rip_2021`, `minneapolis_2040`, `houston_lot_size_1998` | estimate (bounds from verified studies) |
+| `take_up_rate_multifamily` | small_apartments, transit_multifamily | 0.0041 | 0.0245 | 0.01 | `live_local_2023_2026`, `auckland_implied_rate` (context only) | estimate (research prior) |
+
+Unit of all three: share of feasible units per year (0.0058 means 0.58 percent a
+year). Where the numbers come from:
+
+- ADU: p10 is the lowest and p90 the highest implied rate of the verified ADU studies
+  (California 0.48 to 0.56, Vancouver 0.5 to 0.7, Seattle 0.70 percent of eligible
+  lots a year), divided by 100.
+- Missing middle: the same rule over the verified missing middle studies (Minneapolis
+  0.02 up to California SB 9 and Edmonton 0.15 percent of eligible lots a year).
+- Multifamily: no verified study gives a rate per feasible unit, so the range is the
+  research prior: median 1 percent a year with a log spread of 0.7, which puts p10 at
+  0.0041 and p90 at 0.0245. Live Local Act counts and the Auckland implied rate (our
+  own arithmetic, tagged estimate) are cited as context, not as the source.
+- `value` is the figure the deterministic pass and the tornado midpoint use; it is
+  near the curve's median, the square root of p10 x p90.
+
+Caution (limitation `base_mismatch`, section 15.3): the studies count permits per
+eligible lot or parcel; the engine applies the rates to feasible units (parcels x
+units that fit). A rate per lot applied to units may overstate or understate take-up.
+
+Effect on results: higher rates mean more permits in every year, in proportion; on the
+Alachua sample the median is 0 permits in every scenario (no parcel is feasible at
+default costs, section 4), so the rates move the upper end (90th percentile) of the
+range only.
+
+How to change these values (no code):
+
+1. Open `assumptions/fl-2026q3.yaml` and find the key, for example
+   `- key: take_up_rate_adu`.
+2. Change `p10:` and `p90:` under `distribution:`. Both must be above 0 and p10 must be
+   below p90; write them as shares, not percent (0.5 percent a year is 0.005).
+3. Set `value:` near the square root of p10 x p90 (for p10 0.004 and p90 0.009 that is
+   0.006); it must lie between p10 and p90.
+4. If your numbers come from a different study, add the study to
+   `evidence/studies.yaml` (section 15.1) and list its id after
+   `evidence/studies.yaml:` in the key's `ref:` line, separated by commas; the Evidence
+   screen lists exactly those studies.
+5. Raise `version:` at the top of the file and add a changelog line, then run
+   `uv run b2p validate assumptions/fl-2026q3.yaml`. A value outside its bounds, a
+   bound of 0 or below, or p10 not below p90 stops the check with a message naming the
+   key. The project lead can do all of this for you from your answer sheet (section 14).
+
+Questions: Are the ADU and missing middle ranges, measured per eligible lot in other
+cities, fair for feasible units in Florida? What multifamily take-up rate per year
+would you expect on parcels where apartments become feasible by right (Live Local
+Act sites)? Should missing middle stay this far below ADU?
+
+### 12.2 Other estimates you may see (calibrated in Session 06)
 
 These Session 01 values are labeled "estimate, calibrate in Session 06" rather than
-provisional defaults; the Session 06 calibration will revise them. They are listed
-so experts can comment on them now (decision Q2).
+provisional defaults. They are listed so experts can comment on them now (decision
+Q2). Change each by its `value:` line in `assumptions/fl-2026q3.yaml` (section 2).
 
 | key | value | meaning | direction |
 |---|---|---|---|
@@ -526,11 +595,9 @@ so experts can comment on them now (decision Q2).
 | `builder_margin` | 0.15 | profit the builder needs on cost | higher: down |
 | `cap_rate` | 0.055 | yield that turns yearly net rent into value | higher: down |
 | `rent_premium_new_build` | 0.10 | how much more a new unit rents for than the Fair Market Rent | higher: up |
-| `annual_take_up_rate` | 0.004 share of feasible units per year | share of feasible units that get a permit each year (Session 05 lead ruling 1: base is feasible units; the prior was measured on eligible lots) | higher: up |
 
 Question: What hard cost per sqft, soft cost share, margin and cap rate would a small
-local builder use in Alachua County in 2026? Is 0.004 per year a fair take-up share
-when the base is feasible units rather than eligible lots (Session 05 report, question 1)?
+local builder use in Alachua County in 2026?
 
 ## 13. Simulation values (Session 05)
 
@@ -702,7 +769,10 @@ for each number so the page can cite it.
 | 11.1 | 13 NOT FOUND baseline values | NOT FOUND | | |
 | 11.2 | 3 lot coverage estimates | 0.5 | | |
 | 11.3 | 7 derived values | see table | | |
-| 12 | Session 06 estimates | see table | | |
+| 12 | `take_up_rate_adu` p10, p90, value | 0.0048, 0.0070, 0.0058 | | |
+| 12 | `take_up_rate_missing_middle` p10, p90, value | 0.0002, 0.0015, 0.00055 | | |
+| 12 | `take_up_rate_multifamily` p10, p90, value | 0.0041, 0.0245, 0.01 | | |
+| 12.2 | other Session 06 estimates | see table | | |
 | 13.1 | `histogram_bins` | 200 | | |
 | 13.2 | `option_choice_max_surplus` | true | | |
 | 13.3 | `simulation_draws` | 1,000 | | |

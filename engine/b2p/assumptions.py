@@ -4,6 +4,8 @@ An assumption set holds the cost, finance and take-up inputs with their uncertai
 Session 01 made it so the pro forma and simulation steps read one checked contract.
 Session 02 added keys_citing, which names the keys whose source is a given layer.
 Session 05 added SIMULATION_KEYS, the simulation settings the set must hold.
+Session 06 split the take-up rate in three keys (one per option group) whose
+distribution, lognormal_bounds, is set by its 10th and 90th percentiles.
 """
 
 from pathlib import Path
@@ -23,7 +25,9 @@ CORE_KEYS: tuple[str, ...] = (
     "cap_rate",
     "interest_rate",
     "rent_premium_new_build",
-    "annual_take_up_rate",
+    "take_up_rate_adu",
+    "take_up_rate_missing_middle",
+    "take_up_rate_multifamily",
     "take_up_ramp",
     "completion_lag_years_adu",
     "completion_lag_years_missing_middle",
@@ -86,8 +90,23 @@ class Uniform(BaseModel):
         return self
 
 
+class LognormalBounds(BaseModel):
+    """A lognormal set by its 10th (p10) and 90th (p90) percentiles.
+
+    The bounds are checked by Assumption, so a refusal names the key: both above 0,
+    p10 below p90, and the value (the deterministic figure) inside [p10, p90].
+    """
+
+    model_config = _STRICT
+
+    kind: Literal["lognormal_bounds"]
+    p10: float
+    p90: float
+
+
 Distribution = Annotated[
-    Fixed | LognormalPct | NormalAbs | Uniform, Field(discriminator="kind")
+    Fixed | LognormalPct | NormalAbs | Uniform | LognormalBounds,
+    Field(discriminator="kind"),
 ]
 
 
@@ -130,6 +149,22 @@ class Assumption(BaseModel):
             )
         if isinstance(dist, LognormalPct) and value <= 0:
             raise ValueError(f"{self.key}: a lognormal_pct value must be above 0")
+        if isinstance(dist, LognormalBounds):
+            if not (dist.p10 > 0 and dist.p90 > 0):
+                raise ValueError(
+                    f"{self.key}: lognormal_bounds p10 and p90 must be above 0, got "
+                    f"{dist.p10} and {dist.p90}"
+                )
+            if not dist.p10 < dist.p90:
+                raise ValueError(
+                    f"{self.key}: lognormal_bounds p10 ({dist.p10}) must be below p90 "
+                    f"({dist.p90})"
+                )
+            if not dist.p10 <= value <= dist.p90:
+                raise ValueError(
+                    f"{self.key}: value {value} must lie inside the lognormal_bounds "
+                    f"[{dist.p10}, {dist.p90}]"
+                )
         if isinstance(dist, Uniform) and not dist.low <= value <= dist.high:
             raise ValueError(
                 f"{self.key}: value {value} must lie inside the uniform bounds "

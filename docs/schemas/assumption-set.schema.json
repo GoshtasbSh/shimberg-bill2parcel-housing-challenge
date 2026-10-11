@@ -10,6 +10,7 @@
           "discriminator": {
             "mapping": {
               "fixed": "#/$defs/Fixed",
+              "lognormal_bounds": "#/$defs/LognormalBounds",
               "lognormal_pct": "#/$defs/LognormalPct",
               "normal_abs": "#/$defs/NormalAbs",
               "uniform": "#/$defs/Uniform"
@@ -28,6 +29,9 @@
             },
             {
               "$ref": "#/$defs/Uniform"
+            },
+            {
+              "$ref": "#/$defs/LognormalBounds"
             }
           ],
           "title": "Distribution"
@@ -142,6 +146,32 @@
         }
       },
       "title": "Fixed",
+      "type": "object"
+    },
+    "LognormalBounds": {
+      "additionalProperties": false,
+      "description": "A lognormal set by its 10th (p10) and 90th (p90) percentiles.\n\nThe bounds are checked by Assumption, so a refusal names the key: both above 0,\np10 below p90, and the value (the deterministic figure) inside [p10, p90].",
+      "properties": {
+        "kind": {
+          "const": "lognormal_bounds",
+          "title": "Kind",
+          "type": "string"
+        },
+        "p10": {
+          "title": "P10",
+          "type": "number"
+        },
+        "p90": {
+          "title": "P90",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "p10",
+        "p90"
+      ],
+      "title": "LognormalBounds",
       "type": "object"
     },
     "LognormalPct": {

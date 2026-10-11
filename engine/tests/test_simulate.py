@@ -76,13 +76,17 @@ def synthetic(
     return from_points(strata, stratum, bc, br, units, edges())
 
 
-def one_draw(cost: float, rent: float, take_up: float, veto: float) -> DrawFrame:
+def one_draw(
+    cost: float, rent: float, take_up: float | tuple[float, float, float], veto: float
+) -> DrawFrame:
+    """Return one draw; a single take_up is the rate of all three option groups."""
+    rates = take_up if isinstance(take_up, tuple) else (take_up,) * 3
     return DrawFrame(
         cost_mult=np.array([cost]),
         rent_mult=np.array([rent]),
         cap_rate=np.array([0.06]),
         interest_rate=np.array([0.07]),
-        take_up=np.array([take_up]),
+        take_up=np.array([rates]),
         veto=np.array([veto]),
         keys=[],
     )
@@ -289,6 +293,89 @@ def test_today_and_each_scenario_are_separate_groups() -> None:
     ]
     assert sim.feasible_units[sim.index(ALACHUA, "s1", "bill"), 0] == 4.0
     assert sim.feasible_units[sim.index(ALACHUA, TODAY, "today"), 0] == 1.0
+
+
+# --- Session 06: one take-up rate per option group ---
+
+# Distinct synthetic rates of the adu, missing middle and multifamily groups.
+RATES = (0.1, 0.02, 0.005)
+
+
+def every_option(units: dict[str, float], count: int = 10) -> Histograms:
+    """Return one bill stratum per option in units, count parcels each feasible at
+    defaults, units each as given (illustrative)."""
+    c = bin_centers(edges())
+    hi, lo = c[c > 2.0][0], c[c < 0.5][-1]
+    options = sorted(units)
+    strata = [Stratum(ALACHUA, "s1", "bill", o, "vacant") for o in options]  # type: ignore[arg-type]
+    order = sorted(range(len(strata)), key=strata.__getitem__)
+    remap = np.argsort(order)
+    stratum = np.repeat(np.arange(len(options)), count)
+    return synthetic(
+        [strata[i] for i in order],
+        remap[stratum],
+        np.full(stratum.size, hi),
+        np.full(stratum.size, lo),
+        np.repeat([units[o] for o in options], count),
+    )
+
+
+def ramp_of(s: AssumptionSet) -> np.ndarray:
+    return np.array(next(a.value for a in s.assumptions if a.key == "take_up_ramp"))
+
+
+def test_each_option_uses_its_group_rate() -> None:
+    s = default_set()
+    units = {
+        "adu": 1.0,
+        "duplex": 2.0,
+        "triplex_fourplex": 4.0,
+        "small_apartments": 10.0,
+        "transit_multifamily": 20.0,
+    }
+    h = every_option(units)
+    sim = simulate(h, one_draw(1.0, 1.0, RATES, 0.25), s, {ALACHUA: NO_CEILING}, 5)
+    g = sim.index(ALACHUA, "s1", "bill")
+    # Hand values: 10 parcels per option; adu 10 x 0.1, missing middle (20 + 40) x
+    # 0.02, multifamily (100 + 200) x 0.005, all x (1 - 0.25) x ramp.
+    plateau = (10.0 * 0.1 + 60.0 * 0.02 + 300.0 * 0.005) * 0.75
+    assert plateau == pytest.approx(2.775)
+    assert np.allclose(sim.permits[g, 0], plateau * ramp_of(s)[:5])
+    assert sim.feasible_units[g, 0] == 370.0
+    alone = simulate(
+        h, one_draw(1.0, 1.0, (0.1, 0.0, 0.0), 0.0), s, {ALACHUA: NO_CEILING}, 5
+    )
+    assert np.allclose(alone.permits[g, 0], 1.0 * ramp_of(s)[:5])
+
+
+def test_ceiling_caps_the_sum_over_option_groups() -> None:
+    s = default_set()
+    h = every_option({"adu": 1.0, "duplex": 2.0, "small_apartments": 10.0})
+    frame = one_draw(1.0, 1.0, RATES, 0.0)
+    # Plateau 10 x 0.1 + 20 x 0.02 + 100 x 0.005 = 1.9 units per year; each group
+    # alone is below 1.5, the sum is above it.
+    sim = simulate(h, frame, s, {ALACHUA: 1.5}, 5)
+    g = sim.index(ALACHUA, "s1", "bill")
+    want = np.minimum(1.9 * ramp_of(s)[:5], 1.5)
+    assert np.allclose(sim.permits[g, 0], want)
+    assert sim.permits[g, 0, -1] == pytest.approx(1.5)
+
+
+def test_lag_split_follows_rate_weighted_share() -> None:
+    s = default_set()
+    h = every_option({"adu": 1.0, "small_apartments": 10.0})
+    sim = simulate(
+        h, one_draw(1.0, 1.0, (0.3, 0.0, 0.01), 0.0), s, {ALACHUA: NO_CEILING}, 8
+    )
+    g = sim.index(ALACHUA, "s1", "bill")
+    # Effective units: adu 10 x 0.3 = 3, multifamily 100 x 0.01 = 1, so the adu share
+    # of permits is 3 / 4 (its feasible unit share would be 10 / 110).
+    permits = sim.permits[g, 0]
+    a, m = int(lag_months(s, "adu") // 12), int(lag_months(s, "small_apartments") // 12)
+    want = np.zeros(8)
+    want[a:] += 0.75 * permits[: 8 - a]
+    want[m:] += 0.25 * permits[: 8 - m]
+    assert np.allclose(sim.completions[g, 0], want)
 
 
 # --- p_profit and structure ---

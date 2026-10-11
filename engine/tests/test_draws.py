@@ -9,11 +9,13 @@ import pytest
 from b2p.assumptions import (
     AssumptionSet,
     Fixed,
+    LognormalBounds,
     LognormalPct,
     load_assumptions,
     stochastic_keys,
 )
 from b2p.draws import (
+    TAKE_UP_GROUPS,
     DrawFrame,
     check_draws,
     draw_frame,
@@ -25,6 +27,7 @@ from b2p.draws import (
     simulation_settings,
     sobol_uniforms,
     take_up,
+    take_up_group,
     values,
 )
 from hypothesis import given, settings
@@ -103,7 +106,8 @@ def test_cost_multiplier_is_one_at_default_values() -> None:
     frame = frame_at(s, defaults_of(s))
     assert frame.cost_mult == pytest.approx([1.0])
     assert frame.rent_mult == pytest.approx([1.0])
-    assert frame.take_up == pytest.approx([0.004])
+    assert frame.take_up.shape == (1, 3)
+    assert frame.take_up[0] == pytest.approx([0.0058, 0.00055, 0.01])
     assert frame.veto == pytest.approx([0.10])
 
 
@@ -206,9 +210,11 @@ def test_simulation_draws_and_seed_come_from_the_assumption_set() -> None:
 def test_frame_has_one_value_per_draw_in_every_field() -> None:
     frame = draw_frame(default_set(), 7, 3)
     assert isinstance(frame, DrawFrame)
-    for name in ("cost_mult", "rent_mult", "cap_rate", "interest_rate", "take_up"):
+    for name in ("cost_mult", "rent_mult", "cap_rate", "interest_rate"):
         array = getattr(frame, name)
         assert array.shape == (7,) and array.dtype == np.float64, name
+    assert frame.take_up.shape == (7, len(TAKE_UP_GROUPS))
+    assert frame.take_up.dtype == np.float64
     assert ((frame.veto >= 0.0) & (frame.veto <= 1.0)).all()
     assert ((frame.take_up >= 0.0) & (frame.take_up <= 1.0)).all()
 
@@ -299,3 +305,60 @@ def test_draw_functions_refuse_bad_input_by_name(call: object, match: str) -> No
 
 def test_draw_count_one_with_no_stochastic_key_gives_an_empty_point_set() -> None:
     assert sobol_uniforms(3, 0, 1).shape == (3, 0)
+
+
+# --- Session 06: lognormal_bounds and the take-up groups ---
+
+
+def test_lognormal_bounds_maps_u_0_1_and_0_9_to_p10_and_p90() -> None:
+    s = edited(
+        default_set(),
+        "take_up_rate_adu",
+        value=0.0058,
+        distribution=LognormalBounds(kind="lognormal_bounds", p10=0.0048, p90=0.007),
+    )
+    adu = next(a for a in s.assumptions if a.key == "take_up_rate_adu")
+    assert percentile_value(adu, 0.1) == pytest.approx(0.0048, rel=1e-9)
+    assert percentile_value(adu, 0.9) == pytest.approx(0.007, rel=1e-9)
+    assert percentile_value(adu, 0.5) == pytest.approx(np.sqrt(0.0048 * 0.007))
+    keys = stochastic_keys(s)
+    u = np.full((2, len(keys)), 0.5)
+    u[:, keys.index("take_up_rate_adu")] = [0.1, 0.9]
+    assert values(s, u)["take_up_rate_adu"] == pytest.approx([0.0048, 0.007])
+
+
+def test_take_up_groups_follow_the_lag_grouping() -> None:
+    assert TAKE_UP_GROUPS == ("adu", "missing_middle", "multifamily")
+    assert [
+        take_up_group(o)
+        for o in (
+            "adu",
+            "duplex",
+            "triplex_fourplex",
+            "small_apartments",
+            "transit_multifamily",
+        )
+    ] == [0, 1, 1, 2, 2]
+    with pytest.raises(ValueError, match="castle"):
+        take_up_group("castle")
+
+
+def test_drawn_take_up_columns_are_the_three_keys_in_group_order() -> None:
+    s = default_set()
+    frame = draw_frame(s, 256, 42)
+    v = values(s, sobol_uniforms(256, len(stochastic_keys(s)), 42))
+    for j, group in enumerate(TAKE_UP_GROUPS):
+        assert np.array_equal(frame.take_up[:, j], v[f"take_up_rate_{group}"])
+
+
+def test_a_set_with_the_old_take_up_key_is_refused_by_name() -> None:
+    s = default_set()
+    items = [
+        a.model_copy(update={"key": "annual_take_up_rate"})
+        if a.key == "take_up_rate_adu"
+        else a
+        for a in s.assumptions
+    ]
+    old = s.model_copy(update={"assumptions": items})
+    with pytest.raises(ValueError, match="take_up_rate_adu"):
+        draw_frame(old, 4, 1)
