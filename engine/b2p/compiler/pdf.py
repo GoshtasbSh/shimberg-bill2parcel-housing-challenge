@@ -215,8 +215,11 @@ def ocr_pdf(path: Path) -> str:
     pdftoppm, tesseract = (str(Path(str(tool)).resolve()) for tool in tools)
     start = _clock()
     texts: list[str] = []
-    with tempfile.TemporaryDirectory(prefix="b2p-ocr-") as tmp:
-        prefix = Path(tmp) / "page"
+    with tempfile.TemporaryDirectory(prefix="b2p-ocr-") as name:
+        # Resolve the folder: on macOS /tmp links to /private/tmp, and Leptonica in
+        # tesseract cannot open a /tmp path (TMPDIR unset under launchd, cron, env -i).
+        tmp = Path(name).resolve()
+        prefix = tmp / "page"
         for n in range(1, pages + 1):
             if _clock() - start > OCR_BUDGET_S:
                 raise IngestError("unreadable", f"OCR ran past {OCR_BUDGET_S} s")
@@ -225,7 +228,7 @@ def ocr_pdf(path: Path) -> str:
             source = str(path.resolve())
             args = [pdftoppm, "-r", str(OCR_DPI), "-png", *page, source, str(prefix)]
             _run(args, _ocr_timeout(start))
-            for png in sorted(Path(tmp).glob("page*.png")):
+            for png in sorted(tmp.glob("page*.png")):
                 text = _run([tesseract, str(png), "stdout"], _ocr_timeout(start))
                 texts.append(text.decode("utf-8", "replace"))
                 png.unlink()
