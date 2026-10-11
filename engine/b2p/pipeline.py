@@ -453,8 +453,14 @@ def _rules_column(
 ) -> pa.DictionaryArray:
     """Return the causing rules per row: the parcel's rules where the option changed."""
     codes, texts = rules
-    texts = [*texts, ""]
-    codes = np.where(changed, np.tile(codes, k), len(texts) - 1).astype(np.int32)
+    # Reuse the "" that _parcel_rules gives parcels with no changed field: a
+    # dictionary holding "" twice makes pyarrow write 4 uninitialized bytes into the
+    # dictionary page, so the file bytes vary and b2p reproduce can fail.
+    if "" in texts:
+        empty = texts.index("")
+    else:
+        texts, empty = [*texts, ""], len(texts)
+    codes = np.where(changed, np.tile(codes, k), empty).astype(np.int32)
     return pa.DictionaryArray.from_arrays(pa.array(codes), pa.array(texts, pa.string()))
 
 
