@@ -27,7 +27,7 @@ Commits: e6dd25d WP1, a3f3c60 WP2-3, d959417 WP4, 3f7e88c WP5, 003ac4b WP6, 3d02
 - `exempt_historic` not applied: no historic layer. Listed in method.md limits.
 - `ParcelResult.p_profit` not filled: Session 05 (simulation).
 - Hardening left (minor, not bugs): lot_sqft 0 or negative stays eligible with 0 units (never feasible); total_millage 0 accepted as real value (only NULL -> missing). Candidates for S13.
-- Graph: code graph updated; semantic doc extraction of `docs/method.md` not run (needs LLM `/graphify --update` doc pass).
+- Graph: code and docs updated after the follow-up (`graphify update .`, 2026-10-11): 8,216 nodes, 19,758 edges; `docs/method.md`, `docs/defaults-review.md` and this report are in the graph section by section (structural); no LLM semantic edges added for them.
 - Perf round 1 found one gain (libyaml loader, 0.085 -> 0.016 s, ~4%) under 5% gate; reverted since it rewrites YAML security guard.
 
 ## BUGS
@@ -66,7 +66,7 @@ make lint: rc 0; 208 files already formatted; mypy: Success: no issues found in 
 - ADU sensitivity (WP5 builder, real Alachua): at the design-example fee 4,120, 8,359 of 46,300 ADU candidates feasible; at 50,000 none.
 - Golden fixture (design fixture, illustrative inputs): ADU feasible under bill, not today; teardowns not feasible.
 - Engine .py files: 26 at main -> 32 (+6 per budget). Lines: scenario 447, eligibility 523, envelope 246, proforma 314, funnel 93, pipeline 842.
-- Graph: 8,034 nodes, 19,429 edges (was 7,440 nodes); mirrored to docs/graph.
+- Graph: 8,034 nodes, 19,429 edges after WP6 (was 7,440); 8,216 nodes, 19,758 edges after the follow-up; mirrored to docs/graph; query "adu fee per unit default" returns `docs/defaults-review.md` 5.2.
 - Agents: 1 workflow, 28 agents, ~641k subagent tokens, ~90 min.
 
 ## CHECKS
