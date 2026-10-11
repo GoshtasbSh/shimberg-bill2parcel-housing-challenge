@@ -562,6 +562,47 @@ meant to be changed in the UI settings; no value lives in code.
   option with the most homes?
 - Where: `option_choice_max_residual` in `assumptions/fl-2026q3.yaml`.
 
+### 13.3 `simulation_draws`
+
+- Meaning: how many sets of assumption values the simulation tries in one run.
+- Engine use: the number of scrambled Sobol draws; the 80% interval is the 10th to
+  90th percentile over them. 1000 is not a power of two, so the engine draws 1,024
+  and keeps the first 1,000, so scipy gives no balance warning.
+- Current value and source: 1,000. Estimate (lead ruling, user said go, 2026-10-11).
+- Effect on results: more draws give steadier percentiles and take longer; the
+  draws themselves take about 0.7 ms per 1,000.
+- Question: Is 1,000 draws enough for the intervals you want to show, or should the
+  final runs use more?
+- Where: `simulation_draws` in `assumptions/fl-2026q3.yaml`; the CLI flag `--draws`
+  overrides it for one run.
+
+### 13.4 `simulation_seed`
+
+- Meaning: the starting number of the draws; the same seed and inputs give the same
+  results byte for byte.
+- Engine use: seeds the scrambled Sobol sequence.
+- Current value and source: 42. Estimate, no source (any whole number of at least 0).
+- Effect on results: a different seed moves the percentiles slightly (for the
+  default set the cost multiplier median is 0.997 at seed 42 and 0.998 at seed 43);
+  it should never change a conclusion.
+- Question: none for experts; the project keeps one fixed seed so results reproduce.
+- Where: `simulation_seed` in `assumptions/fl-2026q3.yaml`; the CLI flag `--seed`
+  overrides it for one run.
+
+### 13.5 `veto_expected_value`
+
+- Meaning: how the local veto probability (`local_veto_probability`, 0.10, uniform
+  0 to 0.2) reduces permits.
+- Engine use: true multiplies each county's permits in each draw by (1 - p), the
+  expected reduction. False would draw a yes or no veto per county; it is not built
+  and the engine refuses it with a clear error.
+- Current value and source: true. Estimate (lead ruling, user said go, 2026-10-11).
+- Effect on results: the median is the same either way; a yes or no draw would widen
+  the intervals.
+- Question: Should a local veto be shown as an average reduction, or as a chance
+  that a whole county blocks the change?
+- Where: `veto_expected_value` in `assumptions/fl-2026q3.yaml`.
+
 ## 14. Answer sheet
 
 Copy this table, fill the last two columns and send it back; the project lead enters
@@ -594,3 +635,6 @@ for each number so the page can cite it.
 | 12 | Session 06 estimates | see table | | |
 | 13.1 | `histogram_bins` | 200 | | |
 | 13.2 | `option_choice_max_residual` | true | | |
+| 13.3 | `simulation_draws` | 1,000 | | |
+| 13.4 | `simulation_seed` | 42 | | |
+| 13.5 | `veto_expected_value` | true | | |

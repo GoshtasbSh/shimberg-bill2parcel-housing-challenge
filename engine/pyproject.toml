@@ -15,6 +15,7 @@ dependencies = [
     "pypdf>=6.19",
     "pyproj>=3.8.0",
     "pyyaml>=6",
+    "scipy>=1.18.1",
     "shapely>=2.1.2",
 ]
 

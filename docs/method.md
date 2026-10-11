@@ -223,7 +223,8 @@ infeasible. `by_option` holds the same funnel for each option on its own.
 Generated from `assumptions/fl-2026q3.yaml`; the YAML is the source of truth. A source
 kind `estimate` is an unverified estimate. The take-up keys and the two HUD and Florida
 Housing edition keys are read by later sessions, not by the deterministic engine;
-`interest_rate` is not read (section 10).
+`interest_rate` is not read (section 10); the Session 05 draws record it but do not
+consume it (section 13).
 
 | key | value | unit | step | source | reference | note |
 |---|---|---|---|---|---|---|
@@ -235,7 +236,7 @@ Housing edition keys are read by later sessions, not by the deterministic engine
 | `rent_premium_new_build` | 0.1 | ratio | pro_forma | estimate | none | estimate, calibrate in Session 06 |
 | `market_rent_fmr_fiscal_year` | 2,027 | HUD fiscal year of the Fair Market Rents each parcel takes from the rents-hud layer | pro_forma | citation (verified) | HUD FY2027 Fair Market Rents, county file https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_FMRs.xlsx and Small Area file https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_safmrs.xlsx, effective 2026-10-01 (91 FR 56156); opened 2026-10-04 | rents are per parcel in the rents-hud layer (ZIP Small Area FMR, else county FMR); this key names the edition read |
 | `income_rent_limits_year` | 2,026 | year of the Florida Housing income and rent limits each parcel takes from the income-limits-fhfc layer | pro_forma | citation (verified) | Florida Housing Finance Corporation 2026 income and rent limits PDF, header "HUD release: 5/1/2026, Effective: 5/1/2026", https://www.floridahousing.org/docs/default-source/developers-and-property-managers/compliance/limits/florida-housing-rental-programs---2026-income-and-rent-limits-(eff-5-1-2026).pdf?sfvrsn=21bc8923_1; opened 2026-10-04 | limits are per county in the income-limits-fhfc layer; not for public display without Florida Housing written consent |
-| `annual_take_up_rate` | 0.004 | share of eligible lots per year | take_up | estimate | research-notes/03-evidence-notes.md, Recommended priors | estimate, calibrate in Session 06 |
+| `annual_take_up_rate` | 0.004 | share of feasible units per year | take_up | estimate | research-notes/03-evidence-notes.md, Recommended priors | estimate, calibrate in Session 06 |
 | `take_up_ramp` | [0.2, 0.5, 0.8, 1, 1] | share of plateau | take_up | estimate | research-notes/03-evidence-notes.md, Recommended priors | estimate, calibrate in Session 06; the year-5 value extends the 4-step prior |
 | `completion_lag_years_adu` | 1 | years | take_up | estimate | none | estimate, calibrate in Session 06 |
 | `completion_lag_years_missing_middle` | 2 | years | take_up | estimate | none | estimate, calibrate in Session 06 |
@@ -283,6 +284,9 @@ Housing edition keys are read by later sessions, not by the deterministic engine
 | `not_found_as_missing_input` | true | switch | eligibility | estimate | none | lead recommendation approved by user 2026-10-10; set false to use the *_not_found fallbacks; provisional default, user to review (S04) |
 | `histogram_bins` | 200 | bins per axis | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; log-spaced bins per axis of the break-even cost and rent histograms over [breakeven_multiplier_min, breakeven_multiplier_max]; 1.0 is always an exact edge |
 | `option_choice_max_residual` | true | switch | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; true counts each parcel once under the option with the largest residual at defaults (ties to fewer units), false under the option with the most units |
+| `simulation_draws` | 1,000 | draws | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; number of Sobol draws per run (the CLI flag --draws overrides it); 1000 is not a power of two, so the engine draws 1024 and keeps the first 1000 |
+| `simulation_seed` | 42 | seed | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; seed of the scrambled Sobol draws (the CLI flag --seed overrides it); the same seed and inputs give the same results |
+| `veto_expected_value` | true | switch | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; true applies the local veto as an expected reduction, permits x (1 - local_veto_probability) per county per draw; false (a yes or no veto draw per county) is reserved and refused until built |
 
 ## 9. Provisional defaults (provisional default, user to review)
 
@@ -340,6 +344,9 @@ provisional values).
 | `not_found_as_missing_input` | true | eligibility | estimate | provisional default, user to review |
 | `histogram_bins` | 200 | simulation (histograms) | estimate | provisional default, user to review (S05) |
 | `option_choice_max_residual` | true | simulation (histograms) | estimate | provisional default, user to review (S05) |
+| `simulation_draws` | 1,000 | simulation (draws) | estimate | provisional default, user to review (S05) |
+| `simulation_seed` | 42 | simulation (draws) | estimate | provisional default, user to review (S05) |
+| `veto_expected_value` | true | simulation (take-up) | estimate | provisional default, user to review (S05) |
 
 Baseline zoning values (`assumptions/baseline-zoning.yaml` 1.0.0, read 2026-10-10)
 marked `estimate` or `derived` are also provisional defaults, user to review; each
@@ -433,3 +440,75 @@ afterwards works on those.
   strata, 8.3 MB for units and 8.3 MB for parcels at 200 bins. Every step is vector
   work over whole columns; the option choice loops over the five options only.
 
+## 13. Draws and take-up (Session 05)
+
+`engine/b2p/draws.py` turns the assumption set into draws and the draws into permits
+and completions per year. Every number it uses is a key in `assumptions/fl-2026q3.yaml`.
+
+- Draws: scrambled Sobol points from `scipy.stats.qmc.Sobol` (LMS plus digital shift
+  scrambling), seeded by `simulation_seed`, one column per stochastic assumption in
+  file order (today: `hard_cost_per_sqft`, `soft_cost_share`, `builder_margin`,
+  `cap_rate`, `interest_rate`, `rent_premium_new_build`, `annual_take_up_rate`,
+  `local_veto_probability`). For `simulation_draws` = n the engine draws the next power
+  of two at or above n (1,024 for 1,000) and keeps the first n, so scipy never warns
+  about balance and the first n points do not depend on how many more were drawn. One
+  draw and seed 0 work; any whole seed of at least 0 works, also a very large one.
+- Point to value (z is the standard normal quantile of the point u, which is kept
+  inside (2^-53, 1 - 2^-53) so z is finite): `lognormal_pct` gives value x exp(sigma z)
+  with sigma = spread_pct / 100 (a 20 percent spread puts the 10th and 90th
+  percentiles at 0.774 and 1.292 of the value); `normal_abs` gives value + spread x z,
+  floored at the smallest positive number; `uniform` gives low + u (high - low).
+  `annual_take_up_rate` and `local_veto_probability` are clipped to [0, 1].
+- Draw to multipliers (lead ruling 3). Cost multiplier = hard x (1 + soft) x (1 +
+  margin) at the draw over the same at defaults. Rent multiplier = (1 + premium) / (1 +
+  premium at default) x (cap rate at default / cap rate at the draw). The simulation
+  reads feasibility by comparing these with the Session 04 break-even multipliers
+  (section 5, `proforma.py`: cost multiplier = ((value - threshold) / (1 + margin) -
+  other cost) / hard and soft cost; rent multiplier = (threshold + total cost x (1 +
+  margin)) / value, where other cost is fees, parking, review and insurance).
+  - Exact: hard cost and soft share scale `cost_hard_soft` linearly, so a draw that moves
+    only these two is exact. The rent premium scales value linearly, so a draw that
+    moves only the premium is exact. The threshold (just value plus demolition) holds
+    no drawn key, so it is exact at every draw.
+  - Approximate (documented): the margin multiplies the whole cost (hard and soft plus
+    other cost), but the cost multiplier puts the margin change on hard and soft cost
+    only; at a margin above default the true cost is higher by other cost x (margin at
+    the draw - margin at default). This is exact when the margin is at default or the
+    parcel has no fees, parking or review cost.
+  - Approximate (documented): value divides by cap rate + total millage / 1000, but the
+    rent multiplier uses cap rate at default / cap rate at the draw, keeping the
+    per-parcel millage term at default. It overstates the swing of value by a share
+    that grows with the parcel's millage; exact where millage is 0 or the cap rate is
+    at default.
+  - `interest_rate` is drawn and recorded in the frame but not consumed: the pro forma
+    has no financing term (section 10).
+- Tornado frames: `frame_at` builds one draw with chosen keys set (for example one key
+  at its 10th or 90th percentile from `percentile_value`) and every other key at its
+  distribution's median (lognormal and normal: the value; uniform: the midpoint).
+- Take-up (lead ruling 1): permits in year y of a draw = feasible units (parcels x
+  units that fit, from the histograms) x `annual_take_up_rate` x `take_up_ramp[y]` x (1
+  - `local_veto_probability`). Years past the ramp keep its last value. The unit of
+  `annual_take_up_rate` reads "share of feasible units per year" (value 0.004
+  unchanged).
+- Veto (lead ruling 4): with `veto_expected_value` true the veto is an expected
+  reduction, permits x (1 - p) per county per draw. False is reserved for a later yes
+  or no veto draw per county; it is not built, and the engine refuses it with an error
+  naming the key.
+- Demand ceiling (lead ruling 5): when `demand_ceiling_enabled` is true the caller
+  passes the county's `ceiling_units_per_year` (parcels view) and permits are at most
+  that ceiling in each year, so five-year permits are at most ceiling x 5. The ceiling
+  applies after the veto.
+- Lags (lead ruling 2): the lag keys stay in years (`completion_lag_years_adu` 1,
+  `_missing_middle` 2, `_multifamily` 3); the engine works in months (years x 12).
+  adu takes the ADU lag; duplex and triplex_fourplex the missing middle lag;
+  small_apartments and transit_multifamily the multifamily lag. A lag of k whole years
+  and a fraction f moves (1 - f) of a year's permits k years on and f of them k + 1
+  years on (six months splits half and half over two years). Completions after the
+  horizon are dropped.
+- Speed (2026-10-11, this machine): 1,000 draws of the default set take about 0.7 ms
+  (Sobol about 0.45 ms of it); take-up plus one lag for 1,000 draws over five years
+  about 0.14 ms. Every step is vector work over the draws; no loop over parcels.
+- Sample figures (default set, 1,000 draws, seed 42; illustrative, provisional
+  defaults): cost multiplier 10th, 50th, 90th percentiles 0.802, 0.997, 1.196; rent
+  multiplier 0.891, 1.000, 1.136; take-up rate 0.0019, 0.0040, 0.0086; veto 0.020,
+  0.100, 0.180. Seed 43 gives a cost multiplier of 0.802, 0.998, 1.198.
