@@ -153,4 +153,7 @@ Timing, real Alachua, 107,934 parcels, 5 benchmarks + today, in-process `run_det
 
 Tests (2026-10-11): `uv run pytest -q` 2039 passed in 259.90s (2028 in the Session 04 report; 10 new tests here); `ruff check .` All checks passed; `ruff format --check .` 211 files already formatted; `mypy engine api` Success: no issues found in 33 source files. One flaky run of `test_console_script_b2p_validate_runs` (subprocess `uv run b2p` exit -11 while another `uv run` was running) passed 3 of 3 on rerun and in the full suite.
 
+Lead verification after follow-up (2026-10-11): `make test`: pytest 2039 passed in 253.39s, vitest 7 files / 128 tests passed, playwright 32 passed (22 skipped by design); `make lint` rc 0. Merged to main by fast-forward (user approved 2026-10-10: "merge to the main"), main = fb33eda, CI success https://github.com/GoshtasbSh/bill2parcel/actions/runs/38112857960 (sbom success, codeql skipped while private). Known flake: one subprocess CLI test exited -11 once while another `uv run` ran in parallel; passed 3 of 3 reruns and in every full suite.
+Expert questions for the housing-policy group: `docs/defaults-review.md` (answer sheet at the end). UI: Session 12 Run screen assumption editor must expose every provisional key and baseline-zoning row (note added to the private Session 12 and 14 plans).
+
 READY FOR SESSION 05
