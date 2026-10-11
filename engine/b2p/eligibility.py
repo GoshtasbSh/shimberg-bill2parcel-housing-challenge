@@ -20,6 +20,8 @@ import pyarrow.compute as pc  # type: ignore[import-untyped]
 from b2p.assumptions import AssumptionSet
 from b2p.rules import RulesFile
 from b2p.scenario import (
+    BASELINE_FIELD,
+    BASELINE_KEYS,
     ZONING_CLASSES,
     Resolved,
     default_assumptions,
@@ -58,6 +60,15 @@ UNIT_CAP_FIELDS: Mapping[str, tuple[str, ...]] = MappingProxyType(
         "transit_multifamily": ("max_units_by_right", "transit_max_units"),
     }
 )
+# Stories an option may use; the largest known value wins (as for the unit caps).
+STORY_FIELDS: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "duplex": ("height_max_stories", "mm_max_stories"),
+        "triplex_fourplex": ("height_max_stories", "mm_max_stories"),
+        "small_apartments": ("height_max_stories", "mm_max_stories"),
+        "transit_multifamily": ("height_max_stories", "transit_max_stories"),
+    }
+)
 
 # Parcel columns that may be missing, in the order a missing list names them.
 INPUT_COLUMNS: tuple[str, ...] = (
@@ -73,6 +84,12 @@ INPUT_COLUMNS: tuple[str, ...] = (
     "flood_zone",
 )
 _BIT = {name: np.uint32(1 << i) for i, name in enumerate(INPUT_COLUMNS)}
+# With not_found_as_missing_input on, a needed baseline value that is NOT FOUND (and
+# no applied rule gives one) is a missing input: one bit per baseline key from bit
+# 16, and the parcel's zoning class position in bits 24 to 27 so the entry names it.
+_NF_SHIFT, _CLASS_SHIFT = 16, 24
+_NF_BIT = {key: np.uint32(1 << (_NF_SHIFT + i)) for i, key in enumerate(BASELINE_KEYS)}
+_NF_MASK = int(np.bitwise_or.reduce(list(_NF_BIT.values())))
 # Columns each option needs besides use_code (base), rent and the exemption inputs.
 _MULTI_NEEDS = (
     "zoning_class",
@@ -98,7 +115,10 @@ class EligibilitySettings:
     """Values the UI settings panel may change; build them with from_assumptions.
 
     The provisional defaults (S04) live in the assumption set, never here:
-    base_use_codes_<option>, vacant_use_codes and min_units_<option>. flood_zones
+    base_use_codes_<option>, vacant_use_codes, min_units_<option> and
+    not_found_as_missing_input (true: a needed NOT FOUND baseline value with no rule
+    value makes the option missing_inputs; false: the *_not_found fallbacks of the
+    envelope and pro forma apply). flood_zones
     None means a flood exemption excludes FEMA special flood hazard areas (sfha
     true). rent_bedrooms None means every rent column is needed.
     """
@@ -106,6 +126,7 @@ class EligibilitySettings:
     base_use_codes: Mapping[str, tuple[str, ...]]
     min_units: Mapping[str, int]
     vacant_use_codes: tuple[str, ...]
+    not_found_as_missing_input: bool
     flood_zones: tuple[str, ...] | None = None
     rent_bedrooms: Mapping[str, int] | None = None
 
@@ -125,6 +146,7 @@ class EligibilitySettings:
             },
             min_units={o: int(cast(float, v[f"min_units_{o}"])) for o in _MULTI},
             vacant_use_codes=cast(tuple[str, ...], v["vacant_use_codes"]),
+            not_found_as_missing_input=bool(v["not_found_as_missing_input"]),
         )
 
 
@@ -140,7 +162,8 @@ class Eligibility:
 
     status holds one of STATUSES; eligible is status == "eligible"; base is True when
     the parcel's use (and, for an ADU, an existing dwelling) fits the option. missing
-    holds a tuple of the option's missing input columns per parcel, empty when none.
+    holds a tuple of the option's missing entries per parcel (input columns, then
+    "baseline <key> NOT FOUND (<class>)"), empty when none.
     """
 
     option: str
@@ -255,8 +278,25 @@ def _null_bits(parcels: pa.Table, living: Array) -> Array:
     return bits
 
 
+@cache
+def missing_names(bits: int) -> tuple[str, ...]:
+    """Return the missing entries one bit pattern stands for, input columns first.
+
+    A NOT FOUND baseline value reads "baseline <key> NOT FOUND (<zoning class>)".
+    """
+    names = [name for name in INPUT_COLUMNS if bits & int(_BIT[name])]
+    if bits & _NF_MASK:
+        cls = ZONING_CLASSES[(bits >> _CLASS_SHIFT) & 0xF]
+        names += [
+            f"baseline {key} NOT FOUND ({cls})"
+            for key in BASELINE_KEYS
+            if bits & int(_NF_BIT[key])
+        ]
+    return tuple(names)
+
+
 def _names(bits: Array) -> tuple[Array, Array, Array]:
-    """Return tuples of missing column names and reasons per distinct bit pattern.
+    """Return tuples of missing entries and reasons per distinct bit pattern.
 
     The third array maps each parcel to its pattern; the last slot holds no names.
     """
@@ -264,7 +304,7 @@ def _names(bits: Array) -> tuple[Array, Array, Array]:
     tuples = np.empty(len(keys) + 1, dtype=object)
     texts = np.empty(len(keys) + 1, dtype=object)
     for i, key in enumerate(keys):
-        names = tuple(name for name in INPUT_COLUMNS if key & _BIT[name])
+        names = missing_names(int(key))
         tuples[i] = names
         texts[i] = f"missing inputs: {', '.join(names)}"
     tuples[-1], texts[-1] = (), ""
@@ -307,12 +347,104 @@ def _unit_cap(
     return np.fmax.reduce(caps) if len(caps) > 1 else caps[0]
 
 
+def _all(not_found: Mapping[str, Array], names: tuple[str, ...]) -> Array:
+    """Return True where every one of the fields is NOT FOUND (no value to use)."""
+    out = not_found[names[0]]
+    for name in names[1:]:
+        out = out & not_found[name]
+    return np.asarray(out, dtype=bool)
+
+
+def _flag_bits(parts: list[tuple[str, Array]], n: int) -> Array:
+    """Return the uint32 NOT FOUND bits of (baseline key, flags) pairs, in place."""
+    bits = np.zeros(n, dtype=np.uint32)
+    for name, flags in parts:
+        part = flags.astype(np.uint32)
+        part <<= np.uint32(_NF_SHIFT + BASELINE_KEYS.index(name))
+        bits |= part
+    return bits
+
+
+def _side_nf_bits(
+    values: Mapping[str, Array], not_found: Mapping[str, Array], known: Array
+) -> dict[str, Array]:
+    """Return one side's NOT FOUND baseline bits per option, before the zoning step.
+
+    A value counts as NOT FOUND only when no field the option reads for it has a
+    value: a rule value on the field or on a sibling (mm_max_stories beside
+    height_max_stories, the larger is used) overrides it. Unknown classes get no
+    bits: they are left to the "no baseline row" refusal. Options that read the same
+    fields share one array, so each is built once per side.
+    """
+    n = len(known)
+    key = BASELINE_FIELD
+    coverage = ("lot_coverage_max", not_found[key["lot_coverage_max"]])
+    density = _all(not_found, ("min_lot_per_unit_sqft", "max_density_du_per_acre"))
+    common = _flag_bits(
+        [
+            coverage,
+            ("parking_min_per_unit", not_found[key["parking_min_per_unit"]]),
+            ("approval_by_right", not_found[key["approval_by_right"]]),
+        ],
+        n,
+    )
+    adu = _flag_bits(
+        [
+            coverage,
+            (
+                "parking_min_per_unit",
+                _all(not_found, (key["parking_min_per_unit"], "adu_parking_spaces")),
+            ),
+            ("adu_by_right", not_found[key["adu_by_right"]]),
+        ],
+        n,
+    )
+    multi = common | _flag_bits(
+        [
+            ("min_lot_per_unit_sqft", density),
+            ("height_max_stories", _all(not_found, STORY_FIELDS["duplex"])),
+        ],
+        n,
+    )
+    transit = common | _flag_bits(
+        [
+            (
+                "min_lot_per_unit_sqft",
+                density & np.isnan(values["transit_density_du_per_acre"]),
+            ),
+            (
+                "height_max_stories",
+                _all(not_found, STORY_FIELDS["transit_multifamily"]),
+            ),
+        ],
+        n,
+    )
+    out = {"adu": adu, "transit_multifamily": transit}
+    out |= {o: multi for o in _MULTI if o != "transit_multifamily"}
+    for bits in (adu, multi, transit):
+        np.multiply(bits, known, out=bits)
+    return out
+
+
+def _nf_bits(
+    option: str, side_bits: Array, zoning_nf: Array, known: Array, class_bits: Array
+) -> Array:
+    """Return one option's NOT FOUND bits with its zoning step's own NOT FOUND
+    (adu_allowed, or every per-lot unit cap field) and the class bits."""
+    name = "adu_allowed" if option == "adu" else "max_units_by_right"
+    bits = (zoning_nf & known).astype(np.uint32)
+    bits <<= np.uint32(_NF_SHIFT + BASELINE_KEYS.index(name))
+    bits |= side_bits
+    np.bitwise_or(bits, class_bits, out=bits, where=bits != 0)
+    return bits
+
+
 class _Assign:
     """Fill status and reason in precedence order: the first claim of a parcel wins."""
 
     def __init__(self, n: int) -> None:
         self.status = np.full(n, "eligible", dtype="<U14")
-        self.reason = np.full(n, "", dtype=object)
+        self.reason = _no_texts(n)
         self.done = np.zeros(n, dtype=bool)
 
     def claim(self, mask: Array, status: str, reason: Array | str) -> None:
@@ -333,8 +465,10 @@ def eligibility(
     """Return each option's per-parcel eligibility on one side (today or the bill).
 
     Precedence: no_estimate (critical state concern exemption), missing base inputs,
-    not in the option base, excluded (listed flood zone), no zoning class, not allowed
-    by zoning, other missing inputs, eligible. Keep is eligible for every parcel.
+    not in the option base, excluded (listed flood zone), no zoning class, zoning's
+    answer NOT FOUND (switch on), not allowed by zoning, other missing inputs (with
+    the switch on, also every other NOT FOUND baseline value the option needs),
+    eligible. Keep is eligible for every parcel.
     """
     if side not in _SIDE_TEXT:
         raise ValueError(f"side must be 'today' or 'bill', not {side!r}")
@@ -348,6 +482,14 @@ def eligibility(
     living = existing_living_area(parcels, cfg)
     null_bits = _null_bits(parcels, living)
     idx, class_text = _class_names(parcels)
+    known = idx < len(ZONING_CLASSES)
+    class_bits = np.where(known, idx, 0).astype(np.uint32)
+    class_bits <<= np.uint32(_CLASS_SHIFT)
+    side_nf = (
+        _side_nf_bits(values, not_found, known)
+        if cfg.not_found_as_missing_input
+        else None
+    )
 
     acsc_on = values["exempt_critical_state_concern"].astype(bool)
     in_acsc = _bool(parcels, "in_acsc", False)
@@ -383,7 +525,7 @@ def eligibility(
             base=keep,
             eligible=keep.copy(),
             status=np.full(n, "eligible", dtype="<U14"),
-            reason=np.full(n, "", dtype=object),
+            reason=_no_texts(n),
             proxy_flag=proxy,
             missing=_empty_tuples(n),
             missing_bits=np.zeros(n, dtype=np.uint32),
@@ -407,6 +549,11 @@ def eligibility(
         for name in (*_NEEDS[option], *rent):
             need |= _BIT[name]
         bits = null_bits & (need | base_bits | exempt_bits)
+        allowed, why, zoning_nf = _zoning(
+            option, values, not_found, idx, class_text, cfg, when
+        )
+        if side_nf is not None:
+            bits |= _nf_bits(option, side_nf[option], zoning_nf, known, class_bits)
         tuples, texts, pattern = _names(bits)
         missing_text = texts[pattern]
 
@@ -433,7 +580,9 @@ def eligibility(
         )
         a.claim(excluded, "excluded", flood_text)
         a.claim((null_bits & _BIT["zoning_class"]) > 0, "missing_inputs", missing_text)
-        allowed, why = _zoning(option, values, not_found, idx, class_text, cfg, when)
+        if cfg.not_found_as_missing_input:
+            # Zoning's answer is NOT FOUND: unknown, so a missing input, not a no.
+            a.claim(zoning_nf & known, "missing_inputs", missing_text)
         a.claim(~allowed, "not_allowed", why)
         a.claim(bits > 0, "missing_inputs", missing_text)
         is_missing = a.status == "missing_inputs"
@@ -461,8 +610,9 @@ def _zoning(
     class_text: Array,
     cfg: EligibilitySettings,
     when: str,
-) -> tuple[Array, Array]:
-    """Return whether zoning allows the option on this side, and why not."""
+) -> tuple[Array, Array, Array]:
+    """Return whether zoning allows the option on this side, why not, and where the
+    answer is NOT FOUND (adu_allowed, or every per-lot unit cap field)."""
     n = len(idx)
     unknown = idx == len(ZONING_CLASSES)
     classes = [*ZONING_CLASSES, ""]
@@ -482,7 +632,7 @@ def _zoning(
         nf = np.isnan(cap)
         allowed = ~nf & (cap >= need)
         blocked = ~allowed & ~nf
-        reason = np.full(n, "", dtype=object)
+        reason = _no_texts(n)
         if blocked.any():
             # One text per distinct (class, cap) pair, then a lookup per parcel.
             caps, cap_at = np.unique(cap[blocked], return_inverse=True)
@@ -504,7 +654,7 @@ def _zoning(
         )
         reason[nf] = nf_text[idx[nf]]
     reason[unknown] = "zoning class " + class_text[unknown] + " has no baseline row"
-    return allowed, reason
+    return allowed, reason, np.asarray(nf, dtype=bool)
 
 
 def _bool_in(parcels: pa.Table, name: str, values: tuple[str, ...]) -> Array:
@@ -515,6 +665,13 @@ def _bool_in(parcels: pa.Table, name: str, values: tuple[str, ...]) -> Array:
 def _bool_text(parcels: pa.Table, name: str, value: str) -> Array:
     hit = pc.equal(parcels.column(name), value)
     return np.asarray(pc.fill_null(hit, False).to_numpy(zero_copy_only=False), bool)
+
+
+def _no_texts(n: int) -> Array:
+    """Return n empty texts; empty then fill is about 5 times faster than np.full."""
+    out = np.empty(n, dtype=object)
+    out.fill("")
+    return out
 
 
 def _empty_tuples(n: int) -> Array:

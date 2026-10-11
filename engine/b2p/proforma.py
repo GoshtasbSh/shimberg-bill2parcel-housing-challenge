@@ -43,7 +43,9 @@ class ProFormaSettings:
 
     The provisional defaults (S04) live in the assumption set, never here.
     structured_parking picks the structured (True) or surface (False) cost per space.
-    parking_not_found is the spaces per unit when the parking field has no value.
+    parking_not_found is the spaces per unit when the parking field has no value
+    (reached only with not_found_as_missing_input off; on, eligibility already made
+    the option missing_inputs).
     adu_fee_per_unit_usd is the default per-unit fee of an ADU (the handbook 50,000
     in the set); a rule fee always wins. rent_bedrooms None takes bedrooms_adu and
     bedrooms_multi from the pro forma parameters.
