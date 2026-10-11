@@ -21,6 +21,7 @@ from b2p.pipeline import (
     TODAY_COLUMNS,
     RunSettings,
     _git_commit,
+    _keys,
     _table_hash,
     read_parcels,
     run_deterministic,
@@ -116,6 +117,32 @@ def test_pipeline_output_is_byte_identical_on_rerun(data: Path, tmp_path: Path) 
     assert (first / "today.parquet").read_bytes() == (
         second / "today.parquet"
     ).read_bytes()
+
+
+def test_parcel_id_dictionary_has_no_duplicate_ids_when_two_counties_share_an_id(
+    data: Path, tmp_path: Path
+) -> None:
+    # Parcel id 00042 is in county 11 and in county 12 (synthetic sample).
+    folder = run_deterministic([11, 12], ["fees-benchmark"], tmp_path, data)
+    column = pq.read_table(folder / "fees-benchmark" / "options.parquet")
+    ids = read_parcels(data, [11, 12]).column("parcel_id")
+    assert len(pc.unique(ids)) < len(ids)
+    written = _keys(read_parcels(data, [11, 12]))["parcel_id"]
+    assert len(pc.unique(written.dictionary)) == len(written.dictionary)
+    assert column.column("parcel_id").to_pylist() == ids.to_pylist() * 5
+
+
+def test_two_county_pipeline_output_is_byte_identical_on_six_reruns(
+    data: Path, tmp_path: Path
+) -> None:
+    names = ("fees-benchmark/options.parquet", "today.parquet")
+    seen: set[tuple[bytes, ...]] = set()
+    for i in range(6):
+        folder = run_deterministic(
+            [11, 12], ["fees-benchmark"], tmp_path / str(i), data
+        )
+        seen.add(tuple((folder / name).read_bytes() for name in names))
+    assert len(seen) == 1
 
 
 def test_pipeline_logs_step_timings(

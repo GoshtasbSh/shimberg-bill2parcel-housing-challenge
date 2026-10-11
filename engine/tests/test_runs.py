@@ -11,7 +11,11 @@ import pytest
 from b2p import runs
 from b2p.manifests import footer_line, load_run_manifest
 from b2p.runs import ReproduceError, reproduce, run_simulation
-from synth_store import build_sample, write_illustrative_assumptions
+from synth_store import (
+    ILLUSTRATIVE_CHANGES,
+    build_sample,
+    write_illustrative_assumptions,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 SCENARIOS = ["fees-benchmark"]
@@ -97,6 +101,30 @@ def test_reproduce_on_the_sample_passes(run: Path, data: Path) -> None:
     assert report.matches
     assert report.mismatched == []
     assert set(RESULTS) <= set(report.compared)
+
+
+def test_reproduce_of_a_two_county_chunk_matches_four_times_in_a_row(
+    data: Path, tmp_path: Path
+) -> None:
+    # The synthetic store has no ceiling for county 12, so this copy turns it off.
+    own = write_illustrative_assumptions(
+        tmp_path / "own.yaml",
+        {**ILLUSTRATIVE_CHANGES, "demand_ceiling_enabled": False},
+    )
+    folder = run_simulation(
+        [11, 12],
+        ["adu-benchmark", "fees-benchmark"],
+        tmp_path / "runs",
+        draws=DRAWS,
+        seed=7,
+        data=data,
+        chunk=2,
+        assumptions=own,
+    )
+    for _ in range(4):
+        report = reproduce(folder / "manifest.json", data)
+        assert report.mismatched == []
+        assert report.matches
 
 
 def test_reproduce_after_changing_one_assumption_value_fails_naming_the_input(
