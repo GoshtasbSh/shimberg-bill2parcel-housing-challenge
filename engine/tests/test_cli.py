@@ -1,6 +1,7 @@
 # These tests check the b2p command line, its validate and schemas export commands.
 # Session 01 made them; each test checks one behavior of b2p.cli.
 import copy
+import json
 import shutil
 import subprocess
 import sys
@@ -15,9 +16,11 @@ ROOT = Path(__file__).resolve().parents[2]
 ADU = ROOT / "rules" / "adu-benchmark.yaml"
 SCHEMA_NAMES = [
     "assumption-set.schema.json",
+    "county-result.schema.json",
     "layer-manifest.schema.json",
     "rules-file.schema.json",
     "run-manifest.schema.json",
+    "state-result.schema.json",
 ]
 
 
@@ -160,7 +163,7 @@ def test_validate_lists_unconsumed_fields(
     assert "not consumed by engine: garage_color" in text
 
 
-def test_schemas_export_writes_four_files(
+def test_schemas_export_writes_six_files(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = tmp_path / "schemas"
@@ -175,6 +178,18 @@ def test_exported_schemas_match_committed_schemas(tmp_path: Path) -> None:
     for path in written:
         committed = ROOT / "docs" / "schemas" / path.name
         assert path.read_bytes() == committed.read_bytes(), path.name
+
+
+@pytest.mark.parametrize(
+    "name", ["county-result.schema.json", "state-result.schema.json"]
+)
+def test_committed_result_schemas_hold_bill_and_today_levels(name: str) -> None:
+    schema = json.loads((ROOT / "docs" / "schemas" / name).read_text(encoding="utf-8"))
+    level = schema["$defs"]["Level"]
+    assert sorted(level["required"]) == ["median", "p10", "p90"]
+    for side in ("bill", "today"):
+        refs = [opt.get("$ref") for opt in schema["properties"][side]["anyOf"]]
+        assert "#/$defs/Level" in refs, side
 
 
 def test_console_script_b2p_validate_runs() -> None:

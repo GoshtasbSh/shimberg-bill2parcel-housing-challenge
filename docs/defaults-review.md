@@ -7,7 +7,7 @@ where the current number comes from, what it changes in the results and the ques
 would like answered; no value needs a code change to replace.
 
 Status: Session 04 follow-up, 2026-10-10; Session 05 simulation keys added 2026-10-11
-(final fix: one key renamed, one added, version 1.5.0).
+(final fix: one key renamed, one added, version 1.5.0); closeout: `annual_take_up_rate` row added to section 12.
 Files: `assumptions/fl-2026q3.yaml` version 1.5.0 and `assumptions/baseline-zoning.yaml` version 1.0.0. Every number on this page is
 copied from those files or from a measured run on the Alachua County sample (107,934
 parcels); a number with no source there is labeled estimate.
@@ -524,9 +524,11 @@ so experts can comment on them now (decision Q2).
 | `builder_margin` | 0.15 | profit the builder needs on cost | higher: down |
 | `cap_rate` | 0.055 | yield that turns yearly net rent into value | higher: down |
 | `rent_premium_new_build` | 0.10 | how much more a new unit rents for than the Fair Market Rent | higher: up |
+| `annual_take_up_rate` | 0.004 share of feasible units per year | share of feasible units that get a permit each year (Session 05 lead ruling 1: base is feasible units; the prior was measured on eligible lots) | higher: up |
 
 Question: What hard cost per sqft, soft cost share, margin and cap rate would a small
-local builder use in Alachua County in 2026?
+local builder use in Alachua County in 2026? Is 0.004 per year a fair take-up share
+when the base is feasible units rather than eligible lots (Session 05 report, question 1)?
 
 ## 13. Simulation values (Session 05)
 
