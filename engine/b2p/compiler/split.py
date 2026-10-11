@@ -93,6 +93,8 @@ _INSTRUCTION_LINES = 12
 _CATCHLINE = re.compile(r"(\d{1,3}\.\d{2,5})\s", re.A)
 _NAMED = re.compile(r"(\d{1,3}\.\d{2,5}),? Florida Statutes", re.A)
 _SECTION_NUMBER = re.compile(r"\d{1,3}\.\d{2,5}", re.A)
+# A clause whose text ends in one of these has finished its sentence.
+_SENTENCE_END = ".:;?!"
 
 
 def clause_id(
@@ -175,12 +177,18 @@ def _units(
     """Turn marked lines into clauses; lines before the first marker are returned.
 
     A level-skipping marker line kept in its parent's text is named in warnings.
+    A bare marker line that gets no text and no child, after a sentence left open,
+    is a wrapped number such as the 1. of February 1., so it stays in that text.
     """
     preamble: list[_Line] = []
     clauses: list[Clause] = []
     # Levels rise strictly from the bottom of the stack; each entry is an open ancestor.
     stack: list[_Open] = []
     own: list[_Line] = []
+    # The clause before the open one with its lines, and, when the open one began
+    # as a bare marker, that marker line and the stack as it was before it.
+    before: tuple[Clause, list[_Line]] | None = None
+    bare: tuple[_Line, list[_Open]] | None = None
     # Deliberate: each clause is made empty, then its text and line_end are set
     # in place as its lines arrive, so the stack can hold it as a parent.
     for line in lines:
@@ -190,7 +198,8 @@ def _units(
         tokens, rest = found or ([], "")
         if tokens:
             if clauses:
-                clauses[-1].text = _join(own)
+                before = _close(clauses, own, before, bare, stack, tokens[0][0])
+            bare = None if rest else (line, stack[:])
             clauses.append(_open(stack, tokens, line, (section, bill_section)))
             own = [line._replace(text=rest)]
         elif clauses:
@@ -199,8 +208,38 @@ def _units(
         else:
             preamble.append(line)
     if clauses:
-        clauses[-1].text = _join(own)
+        _close(clauses, own, before, bare, stack, None)
     return preamble, [c for c in clauses if c.text]
+
+
+def _close(
+    clauses: list[Clause],
+    own: list[_Line],
+    before: tuple[Clause, list[_Line]] | None,
+    bare: tuple[_Line, list[_Open]] | None,
+    stack: list[_Open],
+    next_level: int | None,
+) -> tuple[Clause, list[_Line]]:
+    """Set the last clause's text, or fold a wrapped bare marker into the one before.
+
+    A bare marker folds back when it got no text, the next marker (if any) is not
+    its child, and the clause before ends without sentence punctuation, as in
+    annually by February then 1. on the next line. The stack is put back as it was.
+    Returns the clause now last, with its lines.
+    """
+    if bare is not None and before is not None and len(own) == 1:
+        clause, lines = before
+        line, saved = bare
+        child = next_level is not None and next_level > stack[-1].level
+        if clause.text and clause.text[-1] not in _SENTENCE_END and not child:
+            clauses.pop()
+            stack[:] = saved
+            lines.append(line)
+            clause.text = _join(lines)
+            clause.line_end = line.number
+            return before
+    clauses[-1].text = _join(own)
+    return clauses[-1], own
 
 
 def _whole(lines: list[_Line], section: str | None, bill_section: int) -> Clause:

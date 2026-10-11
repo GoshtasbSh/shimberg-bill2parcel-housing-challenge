@@ -199,3 +199,59 @@ def test_a_reenacted_section_names_its_clauses_section_n_then_the_statute_path()
         "    4  (2) Words."
     )
     assert [c.id for c in split_bill(text)] == ["Section 5, 420.615(2)"]
+
+
+@pytest.mark.parametrize("name", ["sb1730-2025-er.html", "sb1730-2025-er.pdf"])
+def test_a_wrapped_date_number_ending_a_sentence_stays_in_its_clause(
+    name: str,
+) -> None:
+    # SB 1730 line 372 ends "annually by February" and line 373 holds only "1.".
+    for section in ("Section 1, 125.01055", "Section 2, 166.04151"):
+        clause = by_id(name)[f"{section}(10)(b)"]
+        assert clause.text.endswith("annually by February 1.")
+        assert f"{section}(10)(b)1." not in by_id(name)
+
+
+def test_a_marker_alone_after_a_finished_sentence_still_opens_its_clause() -> None:
+    text = "\n".join(
+        [
+            "1 Section 1. Section 163.9901, Florida Statutes, is created to read:",
+            "2 163.9901 Test.-",
+            "3 (1) The county shall act as follows:",
+            "4 (a)",
+            "5 1. A first step.",
+        ]
+    )
+    ids = [c.id for c in split_bill(text)]
+    assert ids == ["Section 1, 163.9901(1)", "Section 1, 163.9901(1)(a)1."]
+
+
+def test_a_bare_number_continuing_a_sentence_is_text_not_a_marker() -> None:
+    text = "\n".join(
+        [
+            "1 Section 1. Section 163.9901, Florida Statutes, is created to read:",
+            "2 163.9901 Test.-",
+            "3 (1)(a) The county shall report by February",
+            "4 1.",
+            "5 (b) Next.",
+        ]
+    )
+    clauses = split_bill(text)
+    assert [(c.id, c.text, c.line_end) for c in clauses] == [
+        ("Section 1, 163.9901(1)(a)", "The county shall report by February 1.", 4),
+        ("Section 1, 163.9901(1)(b)", "Next.", 5),
+    ]
+
+
+def test_a_bare_number_followed_by_its_own_child_stays_a_marker() -> None:
+    text = "\n".join(
+        [
+            "1 Section 1. Section 163.9901, Florida Statutes, is created to read:",
+            "2 163.9901 Test.-",
+            "3 (1)(a) The county shall report by February",
+            "4 1.",
+            "5 a. A child.",
+        ]
+    )
+    ids = [c.id for c in split_bill(text)]
+    assert ids == ["Section 1, 163.9901(1)(a)", "Section 1, 163.9901(1)(a)1.a."]
