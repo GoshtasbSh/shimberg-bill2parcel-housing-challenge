@@ -664,6 +664,16 @@ state results; it reads no parcel table except the per-county flags below.
   and draw. permits_authorized (the default) and completions are totals over the
   horizon (five years); stock is the level in the last year (new units only, so it
   equals the completions total). A county or side with no simulated group counts 0.
+- Bill and today levels (lead ruling 9, closeout): beside the outcome, every county
+  and state result holds `bill` and `today`, each the median, 10th and 90th
+  percentile of that side's level of the same metric at the horizon end (five years).
+  The outcome's numbers are percentiles of the per-draw difference, so they are not
+  the bill numbers minus the today numbers in general. A county with a no-estimate
+  reason has both empty; the state levels sum the same counties per draw as the
+  outcome (0, 0, 0 when no county has an estimate). Today does not depend on the
+  scenario, but the state today level can differ between scenarios when the set of
+  counties with an estimate differs. Both fields are optional in the result models,
+  so result files written before the closeout still validate.
 - County results: median, 10th and 90th percentile of the county's outcome draws (the
   80% interval is the 10th to 90th percentile of draws, a product rule, not a
   setting). A county where no parcel is feasible in any draw gets 0, 0, 0, never NaN.

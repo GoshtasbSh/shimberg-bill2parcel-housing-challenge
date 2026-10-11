@@ -112,6 +112,16 @@ def test_different_seed_gives_different_results(
     assert (other / "state.json").read_bytes() != (run / "state.json").read_bytes()
 
 
+def test_result_files_hold_bill_and_today_levels(run: Path) -> None:
+    state = json.loads((run / "state.json").read_text(encoding="utf-8"))
+    counties = json.loads((run / "counties.json").read_text(encoding="utf-8"))
+    for row in [*state, *counties]:
+        for side in ("bill", "today"):
+            level = row[side]
+            assert set(level) == {"median", "p10", "p90"}, (side, row)
+            assert level["p10"] <= level["median"] <= level["p90"]
+
+
 def test_reproduce_on_the_sample_passes(run: Path, data: Path) -> None:
     report = reproduce(run / "manifest.json", data)
     assert report.matches

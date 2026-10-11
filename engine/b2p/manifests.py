@@ -240,6 +240,22 @@ def footer_line(m: RunManifest) -> str:
     )
 
 
+class Level(BaseModel):
+    """The median and 80% interval of one side's level (bill or today) at the
+    horizon end, kept beside the bill minus today outcome (lead ruling 9)."""
+
+    model_config = _STRICT
+
+    median: float
+    p10: float
+    p90: float
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "Level":
+        _check_interval(self.p10, self.median, self.p90)
+        return self
+
+
 class CountyResult(BaseModel):
     model_config = _STRICT
 
@@ -248,6 +264,8 @@ class CountyResult(BaseModel):
     median: float | None
     p10: float | None
     p90: float | None
+    bill: Level | None = None
+    today: Level | None = None
     parcels_affected: int = Field(ge=0)
     newly_feasible: int = Field(ge=0)
     proxy_zoning: bool
@@ -259,6 +277,8 @@ class CountyResult(BaseModel):
         if self.no_estimate_reason is not None:
             if any(n is not None for n in numbers):
                 raise ValueError("with no_estimate_reason, median, p10, p90 are None")
+            if self.bill is not None or self.today is not None:
+                raise ValueError("with no_estimate_reason, bill and today are None")
             return self
         if self.median is None or self.p10 is None or self.p90 is None:
             raise ValueError("without no_estimate_reason, median, p10, p90 are set")
@@ -302,6 +322,8 @@ class StateResult(BaseModel):
     median: float
     p10: float
     p90: float
+    bill: Level | None = None
+    today: Level | None = None
     funnel: list[FunnelStage]
     buildout: list[YearBand]
     tornado: list[TornadoBar]
