@@ -1,0 +1,803 @@
+"""This module runs the deterministic engine: scope through pro forma and the funnel.
+
+It reads the parcels view for some counties once, computes today once, then each
+scenario (rules file) under the bill, and writes options.parquet, funnel.json and
+run.json into one run folder that appears whole or not at all. Session 04 made it.
+"""
+
+import datetime as dt
+import hashlib
+import json
+import logging
+import math
+import os
+import shutil
+import time
+from collections.abc import Mapping, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import asdict, dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+import pyarrow as pa  # type: ignore[import-untyped]
+import pyarrow.compute as pc  # type: ignore[import-untyped]
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
+
+from b2p import __version__
+from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
+from b2p.download import REPO, data_dir
+from b2p.eligibility import (
+    INPUT_COLUMNS,
+    OPTIONS,
+    STATUSES,
+    Eligibility,
+    EligibilitySettings,
+    Side,
+    apply_scope,
+    eligibility,
+    existing_living_area,
+    in_scope,
+    settings_for,
+)
+from b2p.envelope import LIMITS, EnvelopeSettings, Fit, fit
+from b2p.funnel import OptionStages, funnel, funnel_by_option, stages_of
+from b2p.proforma import (
+    CLIP_FLAGS,
+    INSURANCE_SOURCE,
+    ProForma,
+    ProFormaSettings,
+    proforma,
+)
+from b2p.rules import RulesFile, content_hash, load_rules, rules_hash, runnable_problems
+from b2p.scenario import Resolved, load_baseline, pro_forma_params, resolve
+from b2p.store import COUNTY_FIPS, connect
+
+Array = npt.NDArray[Any]
+log = logging.getLogger("b2p.pipeline")
+
+RULES_DIR = REPO / "rules"
+ASSUMPTIONS = REPO / "assumptions" / "fl-2026q3.yaml"
+BASELINE = REPO / "assumptions" / "baseline-zoning.yaml"
+DEFAULT_SCENARIOS: tuple[str, ...] = (
+    "adu-benchmark",
+    "fees-benchmark",
+    "missing-middle-benchmark",
+    "parking-benchmark",
+    "transit-benchmark",
+)
+RUN_OPTIONS: tuple[str, ...] = OPTIONS[1:]  # keep has no numbers, so no rows
+PARCEL_COLUMNS: tuple[str, ...] = (
+    "co_no",
+    "parcel_id",
+    "county_fips",
+    "place_geoid",
+    "use_code",
+    "zoning_class",
+    "zoning_source",
+    "lot_sqft",
+    "just_value",
+    "living_area",
+    "total_millage",
+    "transit_dist_m",
+    "transit_within_1mi",
+    "rent_0br",
+    "rent_1br",
+    "rent_2br",
+    "rent_3br",
+    "rent_4br",
+    "in_acsc",
+    "acsc_name",
+    "flood_zone",
+    "sfha",
+)
+# Scenarios computed and written at once; numpy and Parquet encoding release the GIL.
+SCENARIO_THREADS = 4
+# One row group per file, so column statistics could prune nothing: not written.
+# Float columns hold mostly distinct values: no dictionary attempt (measured faster).
+PARQUET_OPTIONS: dict[str, Any] = {"compression": "zstd", "write_statistics": False}
+SETTINGS_NOTE = "provisional default, user to review (S04); change in the UI settings"
+# Pro forma lines written for each side; unsuffixed is under the bill, _today today.
+_NUMBERS: tuple[str, ...] = (
+    "parking_spaces",
+    "cost_hard_soft",
+    "cost_fees",
+    "cost_parking",
+    "cost_review",
+    "insurance",
+    "cost_total",
+    "value",
+    "residual",
+    "threshold",
+    "breakeven_cost_multiplier",
+    "breakeven_rent_multiplier",
+)
+# <scenario>/options.parquet: under the bill, with the four today columns the brief
+# names; the rest of today is the same for every scenario and is in today.parquet.
+COLUMNS: tuple[str, ...] = (
+    "co_no",
+    "parcel_id",
+    "option",
+    "in_scope",
+    "allowed_today",
+    "allowed_under_bill",
+    "status_today",
+    "status_bill",
+    "reason",
+    "units_today",
+    "units_bill",
+    "fit_limit_bill",
+    "computed",
+    *_NUMBERS,
+    "feasible_today",
+    "feasible_under_bill",
+    "clip_flag_cost",
+    "clip_flag_rent",
+    "teardown",
+    "demolition_not_included",
+    "proxy_flag",
+    "missing",
+    "causing_rules",
+)
+# today.parquet: every today column, rows in the same order as each options.parquet.
+TODAY_COLUMNS: tuple[str, ...] = (
+    "co_no",
+    "parcel_id",
+    "option",
+    "allowed_today",
+    "status_today",
+    "reason_today",
+    "units_today",
+    "fit_limit_today",
+    "computed_today",
+    *(f"{name}_today" for name in _NUMBERS),
+    "feasible_today",
+    "clip_flag_cost_today",
+    "clip_flag_rent_today",
+    "teardown_today",
+    "demolition_not_included_today",
+    "proxy_flag",
+    "missing_today",
+)
+_SCENARIO_TODAY = ("allowed_today", "status_today", "units_today", "feasible_today")
+_FLOATS = frozenset({*_NUMBERS, *(f"{name}_today" for name in _NUMBERS)})
+PARQUET_OPTIONS["use_dictionary"] = sorted({*COLUMNS, *TODAY_COLUMNS} - _FLOATS)
+
+
+@dataclass(frozen=True)
+class RunSettings:
+    """Every value the UI settings panel may change for a run.
+
+    None takes the settings from the run's assumption set (fl-2026q3.yaml), where
+    every provisional default lives. baseline_overrides maps a zoning class to
+    baseline keys and values (marked user set). The pro forma rent bedrooms, when
+    set, also apply to eligibility.
+    """
+
+    eligibility: EligibilitySettings | None = None
+    envelope: EnvelopeSettings | None = None
+    proforma: ProFormaSettings | None = None
+    baseline_overrides: Mapping[str, Mapping[str, bool | float | None]] = field(
+        default_factory=dict
+    )
+
+    def filled(self, s: AssumptionSet) -> "FilledSettings":
+        """Return the settings with every None built from the assumption set."""
+        return FilledSettings(
+            eligibility=self.eligibility or EligibilitySettings.from_assumptions(s),
+            envelope=self.envelope or EnvelopeSettings.from_assumptions(s),
+            proforma=self.proforma or ProFormaSettings.from_assumptions(s),
+            baseline_overrides=self.baseline_overrides,
+        )
+
+
+@dataclass(frozen=True)
+class FilledSettings:
+    """RunSettings with every value present, as one run uses them."""
+
+    eligibility: EligibilitySettings
+    envelope: EnvelopeSettings
+    proforma: ProFormaSettings
+    baseline_overrides: Mapping[str, Mapping[str, bool | float | None]]
+
+
+@dataclass(frozen=True)
+class _SideResult:
+    elig: dict[str, Eligibility]
+    fits: dict[str, Fit]
+    units: dict[str, Array]
+    pf: dict[str, ProForma]
+
+
+_TodayResult = tuple[_SideResult, dict[str, pa.Array], "_Clock"]
+
+
+class _Clock:
+    """Collects step timings in seconds and logs each one."""
+
+    def __init__(self) -> None:
+        self.timings: dict[str, float] = {}
+        self._start = time.perf_counter()
+
+    def tick(self, step: str) -> None:
+        now = time.perf_counter()
+        self.timings[step] = round(now - self._start, 6)
+        log.info("%s: %.3f s", step, now - self._start)
+        self._start = now
+
+
+def _counties(counties: Sequence[int]) -> list[int]:
+    numbers = sorted({int(c) for c in counties})
+    if not numbers or not all(11 <= n <= 77 for n in numbers):
+        raise ValueError(f"DOR county numbers run from 11 to 77: {list(counties)}")
+    return numbers
+
+
+def read_parcels(data: Path | None, counties: Sequence[int]) -> pa.Table:
+    """Return the parcels view rows of the counties, in a fixed order, as one chunk.
+
+    Raise ValueError when a county has no parcels, FileNotFoundError without a store.
+    """
+    numbers = _counties(counties)
+    con = connect(data)
+    try:
+        # Column names are constants here and county numbers are validated integers.
+        sql = (
+            f"SELECT {', '.join(PARCEL_COLUMNS)} FROM parcels "  # noqa: S608
+            f"WHERE co_no IN ({', '.join(str(n) for n in numbers)}) ORDER BY ALL"
+        )
+        table = con.sql(sql).to_arrow_table().combine_chunks()
+    finally:
+        con.close()
+    present = set(table.column("co_no").to_pylist()) if table.num_rows else set()
+    empty = [n for n in numbers if n not in present]
+    if empty:
+        raise ValueError(f"no parcels for county {empty} in the store")
+    return table
+
+
+def _rules_path(name: str) -> Path:
+    path = (
+        Path(name) if name.endswith((".yaml", ".yml")) else RULES_DIR / f"{name}.yaml"
+    )
+    if not path.is_file():
+        raise ValueError(f"no rules file for scenario {name!r} (looked at {path})")
+    return path
+
+
+def _load_scenarios(names: Sequence[str]) -> list[RulesFile]:
+    if not names:
+        raise ValueError("no scenario to run")
+    loaded: list[RulesFile] = []
+    for name in names:
+        rf = load_rules(_rules_path(name))
+        problems = runnable_problems(rf)
+        if problems:
+            raise ValueError(f"scenario {rf.id} is not runnable: {'; '.join(problems)}")
+        if any(other.id == rf.id for other in loaded):
+            raise ValueError(f"scenario {rf.id} is listed twice")
+        loaded.append(rf)
+    return loaded
+
+
+def _run_side(
+    resolved: Resolved,
+    parcels: pa.Table,
+    side: Side,
+    params: Mapping[str, float],
+    settings: FilledSettings,
+    elig_cfg: EligibilitySettings,
+    living: Array,
+    clock: _Clock,
+    prefix: str,
+) -> _SideResult:
+    elig = eligibility(resolved, parcels, side, elig_cfg)
+    clock.tick(f"{prefix}eligibility")
+    fields = resolved.today if side == "today" else resolved.bill
+    env = settings.envelope
+    fits = {o: fit(o, fields, parcels, params, env, living) for o in RUN_OPTIONS}
+    units = {o: np.where(elig[o].eligible, fits[o].units, 0) for o in RUN_OPTIONS}
+    clock.tick(f"{prefix}envelope")
+    cfg = settings.proforma
+    pf = {
+        o: proforma(o, units[o], fields, parcels, params, side, cfg, living)
+        for o in RUN_OPTIONS
+    }
+    clock.tick(f"{prefix}pro forma")
+    return _SideResult(elig=elig, fits=fits, units=units, pf=pf)
+
+
+def _differs(a: Array, b: Array) -> Array:
+    if a.dtype == bool:
+        return np.asarray(a != b)
+    return np.asarray(~((a == b) | (np.isnan(a) & np.isnan(b))))
+
+
+def _parcel_rules(resolved: Resolved, n: int) -> tuple[Array, list[str]]:
+    """Return per parcel a code into texts: the ids of the rules that changed one of
+    its field values ("" for none), one text per distinct pattern."""
+    fields = [f for f in resolved.causing_rules if f in resolved.bill]
+    bits = np.zeros(n, dtype=np.uint64)
+    for i, name in enumerate(fields):
+        hit = _differs(resolved.bill[name], resolved.today[name])
+        bits |= hit.astype(np.uint64) << np.uint64(i)
+    order: list[str] = []
+    for name in fields:
+        order += [r for r in resolved.causing_rules[name] if r not in order]
+    values, inverse = np.unique(bits, return_inverse=True)
+    texts: list[str] = []
+    for value in values:
+        ids = {
+            r
+            for i, f in enumerate(fields)
+            if int(value) >> i & 1
+            for r in resolved.causing_rules[f]
+        }
+        texts.append(", ".join(r for r in order if r in ids))
+    return inverse.reshape(-1).astype(np.int32), texts
+
+
+def _missing_column(bits: Array) -> pa.DictionaryArray:
+    """Return the missing input names per row as text codes over distinct patterns."""
+    values, inverse = np.unique(bits, return_inverse=True)
+    texts = [
+        ", ".join(c for i, c in enumerate(INPUT_COLUMNS) if int(value) >> i & 1)
+        for value in values
+    ]
+    codes = pa.array(inverse.reshape(-1).astype(np.int32))
+    return pa.DictionaryArray.from_arrays(codes, pa.array(texts, pa.string()))
+
+
+def _coded(values: Array, names: tuple[str, ...]) -> pa.DictionaryArray:
+    """Return a dictionary array over names from text values or integer codes."""
+    if values.dtype.kind in "iu":
+        codes = values.astype(np.int32)
+    else:
+        codes = np.full(len(values), -1, dtype=np.int32)
+        for i, name in enumerate(names):
+            codes[values == name] = i
+        if (codes < 0).any():
+            raise ValueError(f"value outside {names}")
+    return pa.DictionaryArray.from_arrays(pa.array(codes), pa.array(names, pa.string()))
+
+
+# Column name per side: (today name, bill name) for values read from one side only.
+_SIDE_NAMES: dict[str, tuple[str, str]] = {
+    "allowed": ("allowed_today", "allowed_under_bill"),
+    "status": ("status_today", "status_bill"),
+    "reason": ("reason_today", "reason"),
+    "units": ("units_today", "units_bill"),
+    "fit_limit": ("fit_limit_today", "fit_limit_bill"),
+    "computed": ("computed_today", "computed"),
+    "feasible": ("feasible_today", "feasible_under_bill"),
+    "clip_flag_cost": ("clip_flag_cost_today", "clip_flag_cost"),
+    "clip_flag_rent": ("clip_flag_rent_today", "clip_flag_rent"),
+    "missing": ("missing_today", "missing"),
+    **{name: (f"{name}_today", name) for name in _NUMBERS},
+}
+_CODED: dict[str, tuple[str, ...]] = {
+    "status": STATUSES,
+    "fit_limit": LIMITS,
+    "clip_flag_cost": CLIP_FLAGS,
+    "clip_flag_rent": CLIP_FLAGS,
+}
+
+
+def _side_columns(side: _SideResult, bill: bool) -> dict[str, pa.Array]:
+    """Return the columns read from one side, option after option, in parcel order."""
+    parts: dict[str, list[Array]] = {key: [] for key in _SIDE_NAMES}
+    for o in RUN_OPTIONS:
+        e, pf = side.elig[o], side.pf[o]
+        parts["allowed"].append(e.eligible)
+        parts["status"].append(e.status)
+        parts["reason"].append(e.reason)
+        parts["units"].append(side.units[o].astype(np.int64))
+        parts["fit_limit"].append(side.fits[o].limit)
+        parts["computed"].append(pf.computed)
+        parts["feasible"].append(pf.feasible)
+        parts["clip_flag_cost"].append(pf.clip_flag_cost)
+        parts["clip_flag_rent"].append(pf.clip_flag_rent)
+        parts["missing"].append(e.missing_bits)
+        for name in _NUMBERS:
+            parts[name].append(np.asarray(getattr(pf, name), dtype=np.float64))
+    out: dict[str, pa.Array] = {}
+    for key, chunks in parts.items():
+        joined = np.concatenate(chunks)
+        if key in _CODED:
+            array = _coded(joined, _CODED[key])
+        elif key == "missing":
+            array = _missing_column(joined)
+        elif key == "reason":
+            # Few distinct texts: a dictionary column encodes and writes fastest.
+            array = pc.dictionary_encode(pa.array(joined, pa.string()))
+        elif joined.dtype == object:
+            array = pa.array(joined, pa.string())
+        else:
+            array = pa.array(joined)
+        out[_SIDE_NAMES[key][int(bill)]] = array
+    return out
+
+
+def _keys(parcels: pa.Table) -> dict[str, pa.Array]:
+    """Return co_no, parcel_id and option, option after option, in parcel order."""
+    n, k = parcels.num_rows, len(RUN_OPTIONS)
+    rows = pa.array(np.tile(np.arange(n, dtype=np.int32), k))
+    return {
+        "co_no": pa.concat_arrays([parcels.column("co_no").chunk(0)] * k),
+        # Each parcel id appears once per option: a dictionary over the parcel ids.
+        "parcel_id": pa.DictionaryArray.from_arrays(
+            rows, parcels.column("parcel_id").chunk(0)
+        ),
+        "option": _coded(np.repeat(np.arange(k, dtype=np.int32), n), RUN_OPTIONS),
+    }
+
+
+def _flags(side: _SideResult, name: str) -> pa.Array:
+    return pa.array(np.concatenate([getattr(side.pf[o], name) for o in RUN_OPTIONS]))
+
+
+def _today_table(
+    keys: Mapping[str, pa.Array],
+    today: _SideResult,
+    today_columns: Mapping[str, pa.Array],
+) -> pa.Table:
+    """Return today's rows for today.parquet, in the order of every options.parquet."""
+    arrays: dict[str, pa.Array] = {
+        **keys,
+        **today_columns,
+        "teardown_today": _flags(today, "teardown"),
+        "demolition_not_included_today": _flags(today, "demolition_not_included"),
+        "proxy_flag": pa.array(
+            np.concatenate([today.elig[o].proxy_flag for o in RUN_OPTIONS])
+        ),
+    }
+    return pa.table({name: arrays[name] for name in TODAY_COLUMNS})
+
+
+def _rules_column(
+    changed: Array, rules: tuple[Array, list[str]], k: int
+) -> pa.DictionaryArray:
+    """Return the causing rules per row: the parcel's rules where the option changed."""
+    codes, texts = rules
+    texts = [*texts, ""]
+    codes = np.where(changed, np.tile(codes, k), len(texts) - 1).astype(np.int32)
+    return pa.DictionaryArray.from_arrays(pa.array(codes), pa.array(texts, pa.string()))
+
+
+def _options_table(
+    keys: Mapping[str, pa.Array],
+    scope: Array,
+    today: _SideResult,
+    today_columns: Mapping[str, pa.Array],
+    bill: _SideResult,
+    rules: tuple[Array, list[str]],
+) -> pa.Table:
+    """Return one row per parcel and option (option after option, parcel order).
+
+    today_columns are _side_columns(today, False), built once for every scenario.
+    """
+    k = len(RUN_OPTIONS)
+    changed = []
+    for o in RUN_OPTIONS:
+        pt, pb = today.pf[o], bill.pf[o]
+        changed.append(
+            (today.elig[o].status != bill.elig[o].status)
+            | (today.units[o] != bill.units[o])
+            | (pt.feasible != pb.feasible)
+            | (pt.cost_total != pb.cost_total)
+            | (pt.value != pb.value)
+        )
+    arrays: dict[str, pa.Array] = {
+        **keys,
+        "in_scope": pa.array(np.tile(scope, k)),
+        "teardown": _flags(bill, "teardown"),
+        "demolition_not_included": _flags(bill, "demolition_not_included"),
+        "proxy_flag": pa.array(
+            np.concatenate([bill.elig[o].proxy_flag for o in RUN_OPTIONS])
+        ),
+        "causing_rules": _rules_column(np.concatenate(changed), rules, k),
+        **{name: today_columns[name] for name in _SCENARIO_TODAY},
+        **_side_columns(bill, True),
+    }
+    return pa.table({name: arrays[name] for name in COLUMNS})
+
+
+def _stages(side: _SideResult) -> dict[str, OptionStages]:
+    return {
+        o: stages_of(side.elig[o], side.units[o], side.pf[o].feasible)
+        for o in RUN_OPTIONS
+    }
+
+
+def _funnel_json(scope: Array, today: _SideResult, bill: _SideResult) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for name, side in (("bill", bill), ("today", today)):
+        stages = _stages(side)
+        out[name] = {
+            "all": [s.model_dump() for s in funnel(stages, scope)],
+            "by_option": {
+                o: [s.model_dump() for s in f]
+                for o, f in funnel_by_option(stages, scope).items()
+            },
+        }
+    return out
+
+
+def _write_funnel(path: Path, content: dict[str, Any]) -> None:
+    path.write_text(json.dumps(content, indent=2) + "\n", encoding="utf-8")
+
+
+def _write_scenario(
+    folder: Path, table: pa.Table, content: dict[str, Any]
+) -> dict[str, str]:
+    """Write one scenario's files and return their SHA-256 by file name."""
+    pq.write_table(table, folder / "options.parquet", **PARQUET_OPTIONS)
+    _write_funnel(folder / "funnel.json", content)
+    names = ("options.parquet", "funnel.json")
+    return {name: _sha256(folder / name) for name in names}
+
+
+def _write_today(folder: Path, table: pa.Table) -> dict[str, str]:
+    """Write today.parquet and return its SHA-256 by file name."""
+    pq.write_table(table, folder / "today.parquet", **PARQUET_OPTIONS)
+    return {"today.parquet": _sha256(folder / "today.parquet")}
+
+
+def _scenario_info(rf: RulesFile, resolved: Resolved) -> dict[str, Any]:
+    return {
+        "id": rf.id,
+        "version": rf.version,
+        "hash": rules_hash(rf),
+        "title": rf.title,
+        "scope": rf.scope.model_dump(mode="json"),
+        "unknown_fields": resolved.unknown_fields,
+        "lookup_rules": resolved.lookup_rules,
+        "unknown_classes": resolved.unknown_classes,
+    }
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _table_hash(table: pa.Table) -> str:
+    sink = pa.BufferOutputStream()
+    with pa.ipc.new_stream(sink, table.schema) as writer:
+        writer.write_table(table)
+    return hashlib.sha256(sink.getvalue().to_pybytes()).hexdigest()
+
+
+def _git_dir(repo: Path) -> Path | None:
+    dot = repo / ".git"
+    if dot.is_file():  # a worktree: "gitdir: <path>"
+        text = dot.read_text(encoding="utf-8").strip()
+        return (repo / text.removeprefix("gitdir:").strip()).resolve()
+    return dot if dot.is_dir() else None
+
+
+def _git_commit(repo: Path = REPO) -> str | None:
+    """Return the checked-out commit, read from the .git files; None when unknown.
+
+    No git process: forking after pyarrow and DuckDB started threads can crash the
+    child on macOS, and reading two small files is faster.
+    """
+    try:
+        git = _git_dir(repo)
+        if git is None:
+            return None
+        head = (git / "HEAD").read_text(encoding="utf-8").strip()
+        if not head.startswith("ref:"):
+            return head or None
+        ref = head.removeprefix("ref:").strip()
+        common = git
+        if (git / "commondir").is_file():
+            shared = (git / "commondir").read_text(encoding="utf-8").strip()
+            common = (git / shared).resolve()
+        for folder in (git, common):
+            if (folder / ref).is_file():
+                return (folder / ref).read_text(encoding="utf-8").strip() or None
+        packed = common / "packed-refs"
+        if packed.is_file():
+            for line in packed.read_text(encoding="utf-8").splitlines():
+                sha, _, name = line.partition(" ")
+                if name == ref:
+                    return sha
+    except OSError:
+        return None
+    return None
+
+
+def _plain(value: Any) -> Any:
+    """Return value as JSON-safe data: mappings to dicts, inf and NaN to text."""
+    if isinstance(value, Mapping):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_plain(v) for v in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    return value
+
+
+def _settings_json(settings: FilledSettings) -> dict[str, Any]:
+    return {
+        "note": SETTINGS_NOTE,
+        "eligibility": _plain(asdict(settings.eligibility)),
+        "envelope": _plain(asdict(settings.envelope)),
+        "proforma": _plain(asdict(settings.proforma)),
+        "baseline_overrides": _plain(settings.baseline_overrides),
+    }
+
+
+def _shown(path: Path) -> str:
+    try:
+        return str(path.resolve().relative_to(REPO))
+    except ValueError:
+        return str(path)
+
+
+def run_deterministic(
+    counties: list[int],
+    scenarios: list[str],
+    out: Path,
+    data: Path | None = None,
+    settings: RunSettings | None = None,
+) -> Path:
+    """Run every scenario on the counties' parcels and return the new run folder.
+
+    Writes <out>/<run_id>/<scenario>/options.parquet and funnel.json, and run.json.
+    Raise ValueError for an unknown or unrunnable scenario, or a county without data.
+    """
+    started = dt.datetime.now(dt.UTC)
+    clock = _Clock()
+    total = time.perf_counter()
+    numbers = _counties(counties)
+    loaded = _load_scenarios(scenarios)
+    assumption_set = load_assumptions(ASSUMPTIONS)
+    params = pro_forma_params(assumption_set)
+    cfg = (settings or RunSettings()).filled(assumption_set)
+    baseline = load_baseline(BASELINE)
+    if cfg.baseline_overrides:
+        baseline = baseline.with_overrides(cfg.baseline_overrides)
+    clock.tick("load inputs")
+    root = (data or data_dir()).resolve()
+    parcels = read_parcels(root, numbers)
+    clock.tick("read parcels")
+
+    def elig_settings(rf: RulesFile | None) -> EligibilitySettings:
+        made = settings_for(rf, params, cfg.eligibility)
+        if cfg.proforma.rent_bedrooms:
+            rooms = {**(made.rent_bedrooms or {}), **cfg.proforma.rent_bedrooms}
+            made = replace(made, rent_bedrooms=rooms)
+        return made
+
+    # Today depends only on the baseline (no rule, no exemption), so it runs once.
+    base_cfg = elig_settings(None)
+    living = existing_living_area(parcels, base_cfg)
+    keys = _keys(parcels)
+
+    def today_side() -> _TodayResult:
+        """Compute today once, in a worker thread beside the scenarios' bill sides."""
+        own = _Clock()
+        resolved_today = resolve(None, baseline, parcels)
+        own.tick("today: resolve")
+        side = _run_side(
+            resolved_today,
+            parcels,
+            "today",
+            params,
+            cfg,
+            base_cfg,
+            living,
+            own,
+            "today: ",
+        )
+        columns = _side_columns(side, False)
+        own.tick("today: columns")
+        return side, columns, own
+
+    inputs = {
+        "counties": numbers,
+        "assumptions": assumptions_hash(assumption_set),
+        "baseline": content_hash(baseline.model_dump(mode="json")),
+        "scenarios": [rules_hash(rf) for rf in loaded],
+        "settings": _settings_json(cfg),
+    }
+    run_id = f"{started:%Y%m%dT%H%M%S%fZ}-{content_hash(inputs)[:8]}"
+    out.mkdir(parents=True, exist_ok=True)
+    scratch = out / f".tmp-{run_id}"
+    final = out / run_id
+    outputs: dict[str, dict[str, str]] = {}
+    scenario_info: list[dict[str, Any]] = []
+
+    def one_scenario(
+        rf: RulesFile,
+        today_job: "Future[tuple[_SideResult, dict[str, pa.Array], _Clock]]",
+    ) -> tuple[dict[str, Any], dict[str, str], _Clock]:
+        """Compute and write one scenario in a worker thread with its own clock."""
+        own = _Clock()
+        p = f"{rf.id}: "
+        resolved = resolve(rf, baseline, parcels)
+        scope = in_scope(rf, parcels)
+        resolved = apply_scope(resolved, scope)
+        own.tick(f"{p}resolve and scope")
+        rf_cfg = elig_settings(rf)
+        bill = _run_side(resolved, parcels, "bill", params, cfg, rf_cfg, living, own, p)
+        rules = _parcel_rules(resolved, parcels.num_rows)
+        today, today_columns, _ = today_job.result()
+        own.tick(f"{p}wait for today")
+        table = _options_table(keys, scope, today, today_columns, bill, rules)
+        content = {"scenario": rf.id, **_funnel_json(scope, today, bill)}
+        own.tick(f"{p}funnel and table")
+        folder = scratch / rf.id
+        folder.mkdir()
+        hashes = _write_scenario(folder, table, content)
+        own.tick(f"{p}write")
+        return _scenario_info(rf, resolved), hashes, own
+
+    try:
+        scratch.mkdir()
+        # Today and the scenarios run in threads: numpy, Arrow compute and Parquet
+        # encoding release the GIL. Today is submitted first, so it never waits on a
+        # scenario that waits on it.
+        with ThreadPoolExecutor(max_workers=SCENARIO_THREADS + 1) as pool:
+            today_job = pool.submit(today_side)
+            jobs = [pool.submit(one_scenario, rf, today_job) for rf in loaded]
+            today, today_columns, own_today = today_job.result()
+            today_table = _today_table(keys, today, today_columns)
+            outputs["today"] = _write_today(scratch, today_table)
+            clock.timings.update(own_today.timings)
+            clock.timings["today"] = round(sum(own_today.timings.values()), 6)
+            clock.tick("today: table and write (main thread)")
+            for rf, job in zip(loaded, jobs, strict=True):
+                info, outputs[rf.id], own = job.result()
+                scenario_info.append(info)
+                clock.timings.update(own.timings)
+        clock.tick("scenarios (threads, wall)")
+        clock.timings["total"] = round(time.perf_counter() - total, 6)
+        manifest = {
+            "run_id": run_id,
+            "kind": "deterministic",
+            "engine_version": __version__,
+            "git_commit": _git_commit(),
+            "started_utc": started.isoformat(),
+            "counties": numbers,
+            "county_fips": [COUNTY_FIPS[n] for n in numbers],
+            "assumptions": {
+                "id": assumption_set.id,
+                "version": assumption_set.version,
+                "hash": inputs["assumptions"],
+                "path": _shown(ASSUMPTIONS),
+            },
+            "baseline": {
+                "id": baseline.id,
+                "version": baseline.version,
+                "hash": inputs["baseline"],
+                "path": _shown(BASELINE),
+            },
+            "scenarios": scenario_info,
+            "parcels": {
+                "rows": parcels.num_rows,
+                "hash": _table_hash(parcels),
+                "store": str(root / "b2p.duckdb"),
+            },
+            "options": list(RUN_OPTIONS),
+            "rent_columns": {o: today.pf[o].rent_column for o in RUN_OPTIONS},
+            "insurance_source": INSURANCE_SOURCE,
+            "columns_note": (
+                "unsuffixed numbers are under the bill, _today is today; "
+                "today.parquet holds every today column, row for row with each "
+                "<scenario>/options.parquet"
+            ),
+            "settings": inputs["settings"],
+            "outputs": outputs,
+            "timings_s": clock.timings,
+        }
+        (scratch / "run.json").write_text(
+            json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+        )
+        os.replace(scratch, final)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    log.info("run %s written to %s", run_id, final)
+    return final

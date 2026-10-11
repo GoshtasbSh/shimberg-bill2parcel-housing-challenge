@@ -16,7 +16,7 @@ from b2p.assumptions import (
     missing_core_keys,
     stochastic_keys,
 )
-from b2p.scenario import PRO_FORMA_KEYS
+from b2p.scenario import PRO_FORMA_KEYS, SETTING_KEYS
 from pydantic import ValidationError
 
 DEFAULT = Path(__file__).parents[2] / "assumptions" / "fl-2026q3.yaml"
@@ -25,6 +25,7 @@ CITED = {
     "income_rent_limits_year",
     "unit_sqft_adu",
     "fee_per_unit_default_usd",
+    "adu_fee_per_unit_usd",
 }
 HUD_FMR = "https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_FMRs.xlsx"
 HUD_SAFMR = "https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_safmrs.xlsx"
@@ -63,14 +64,13 @@ def with_distribution(key: str, value: object, dist: dict[str, Any]) -> dict[str
 def test_default_set_loads_with_every_core_key() -> None:
     s = load_assumptions(DEFAULT)
     assert s.id == "fl-2026q3"
-    assert s.version == "1.1.0"
+    assert s.version == "1.2.0"
     assert missing_core_keys(s) == []
-    assert {a.key for a in s.assumptions} == set(CORE_KEYS) | CITED | set(
-        PRO_FORMA_KEYS
-    )
+    keys = set(CORE_KEYS) | CITED | set(PRO_FORMA_KEYS) | set(SETTING_KEYS)
+    assert {a.key for a in s.assumptions} == keys
 
 
-def test_default_set_sources_are_estimates_except_the_four_citations() -> None:
+def test_default_set_sources_are_estimates_except_the_five_citations() -> None:
     s = load_assumptions(DEFAULT)
     rest = [a for a in s.assumptions if a.key not in CITED]
     assert all(a.source.kind == "estimate" for a in rest)

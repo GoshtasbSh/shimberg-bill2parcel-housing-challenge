@@ -1,0 +1,351 @@
+# Bill2Parcel deterministic engine: method
+
+This page states how the deterministic engine turns a rules file, the baseline zoning
+lookup and the assumption set into one row per parcel and option. Session 04 made it;
+every formula, assumption key, provisional default and deviation from master plan
+section 4 is listed here, and the code in `engine/b2p/` must match it.
+
+Run it with `b2p run deterministic --counties 11 [--scenarios a,b] [--out workspace/runs]`.
+The five benchmark rules files run when `--scenarios` is left out.
+
+## 1. Inputs
+
+- Parcels: the `parcels` view of the store (`$B2P_DATA_DIR/b2p.duckdb`), read once per
+  run for the named DOR counties, 22 columns, ordered by every column (`ORDER BY ALL`)
+  so the row order never depends on the store's insert order.
+- Rules files: `rules/<id>.yaml`. Only `approved` and `edited` rules apply; a file with
+  a `pending` rule is refused (not runnable).
+- Baseline zoning: `assumptions/baseline-zoning.yaml`, one row per zoning class, the
+  district holding the most verified Alachua parcels in that class (table in section 9).
+- Assumption set: `assumptions/fl-2026q3.yaml` (version 1.2.0). Every number the engine
+  uses that is not a parcel value, a baseline value or a rule value is a key there
+  (section 8). Engine code holds no provisional default: the settings objects
+  (`EligibilitySettings`, `EnvelopeSettings`, `ProFormaSettings`) have no default
+  values and are built with `from_assumptions`, which raises `ValueError` naming every
+  missing key (`b2p.scenario.setting_values`).
+- UI settings: `b2p.pipeline.RunSettings` may replace any settings object or baseline
+  value for one run; replaced baseline values are marked `user` with the old value in
+  the note. The settings used are written to `run.json`.
+
+## 2. Scenario resolution (today and under the bill)
+
+For every parcel, field values come from its zoning class row in the baseline (today).
+Fields that only a bill sets take today's district limit as their today value:
+`mm_max_units` and `transit_max_units` copy `max_units_by_right`, `mm_max_stories` and
+`transit_max_stories` copy `height_max_stories`, `adu_parking_spaces` copies
+`parking_min_per_unit`. Under the bill, each applicable rule overwrites its field, only
+on the parcels its narrowing (use codes, zoning classes, the group `residential`)
+selects. A baseline value marked NOT FOUND stays NOT FOUND (flag per parcel) until a
+rule sets it. A parcel with no known zoning class has every baseline value NOT FOUND.
+
+Scope: a state scope keeps Florida parcels (county FIPS starting `12`), a county scope
+the listed county FIPS, a municipality scope the listed place GEOIDs. Outside the scope
+the bill values are exactly today's values.
+
+Today has no rule and no exemption, so it is computed once per run and shared by every
+scenario.
+
+## 3. Eligibility (status per parcel and option)
+
+Options: keep, adu, duplex, triplex_fourplex, small_apartments, transit_multifamily.
+Keep is eligible on every parcel and has no numbers, so it has no output row.
+Each option gets exactly one status, the first that applies in this order:
+
+1. `no_estimate`: the rules file exempts areas of critical state concern
+   (`exempt_critical_state_concern`) and the parcel is in one (`in_acsc`). Never 0,
+   never feasible, never infeasible; the reason names the area and the rule.
+2. `missing_inputs`: the ACSC flag is NULL where that exemption applies, or the use
+   code is NULL.
+3. `not_allowed`: the use code is not in the option base (`base_use_codes_<option>`);
+   for an ADU also a NULL living area (`missing_inputs`) or no existing dwelling
+   (living area not above 0).
+4. `missing_inputs`: the flood zone is NULL where the flood exemption applies.
+5. `excluded`: the rules file exempts flood zones (`exempt_flood_zone`) and the parcel
+   is in one: FEMA special flood hazard area (`sfha`) unless the rules file lists zones
+   in `scope.thresholds.flood_zones`.
+6. `missing_inputs`: the zoning class is NULL.
+7. `not_allowed`: zoning does not allow the option on this side. ADU: `adu_allowed`
+   false or NOT FOUND. Unit options: the largest per-lot cap of `max_units_by_right`
+   and `mm_max_units` (`transit_max_units` for transit) is NOT FOUND or below
+   `min_units_<option>`; a cap with no value and no NOT FOUND flag means no cap.
+8. `missing_inputs`: any other input the option needs is NULL: ADU `lot_sqft`,
+   `living_area`, `total_millage`; unit options `lot_sqft`, `just_value`,
+   `living_area`, `total_millage`, plus `transit_dist_m` for transit (NULL with
+   `transit_within_1mi` false is known: no stop within 1 mile); the rent column of the
+   option's bedrooms (`bedrooms_adu`, `bedrooms_multi`).
+9. `eligible`.
+
+A NULL living area on a vacant use code (`vacant_use_codes`) is 0 sqft, not missing.
+`missing` lists the missing columns only when the status is `missing_inputs`.
+`proxy_flag` is true where the zoning class comes from the proxy, not verified zoning.
+
+## 4. Envelope (units that fit)
+
+`units = 0` unless the option is eligible on that side. For a unit option with lot
+area `A` (sqft, known and above 0):
+
+- cap `U_cap` = largest of the per-lot caps above (inf when uncapped), floored;
+- density `U_den` = most permissive of `A / min_lot_per_unit_sqft`,
+  `A x max_density_du_per_acre / 43,560` and, for transit within `transit_distance_m`
+  of a stop, `A x transit_density_du_per_acre / 43,560`, floored (inf when none);
+- volume `U_vol` = floor(`A x c x s / unit_sqft_multi`), with `c` = `lot_coverage_max`
+  (`coverage_not_found` when NOT FOUND) and `s` = the largest of `height_max_stories`
+  and `mm_max_stories` (`transit_max_stories` for transit), `stories_not_found` when
+  NOT FOUND;
+- option maximum `U_max` = `max_units_<option>` (0 in the set means no maximum).
+
+`units = min(U_cap, U_den, U_vol, U_max)` when that is at least `min_units_<option>`,
+else 0. `fit_limit` names the binding limit (first of cap, density, volume,
+option_max that equals the units), or missing, no_stop, below_min. Floors use a
+relative slack of 1e-9 so 2.0000000000000004 and 1.9999999999999998 floor to 2.
+
+ADU: it fits when `A x c - living_area / existing_stories >= max(adu_min_size_sqft,
+unit_sqft_adu)` (one-story footprint beside the house); then `units = adu_per_lot`.
+
+## 5. Pro forma (value, cost, residual, feasibility)
+
+For each option with `u` units on one side, rent `r` = the parcel's monthly rent column
+of `bedrooms_adu` (ADU) or `bedrooms_multi` (unit options), `m` = `total_millage`:
+
+```
+V = u x r x 12 x (1 + rent_premium_new_build) x (1 - vacancy_rate)
+      x (1 - operating_expense_share) / (cap_rate + m / 1000)
+K = u x unit_sqft x hard_cost_per_sqft x (1 + soft_cost_share)
+F = u x fee x fee_multiplier
+P = spaces x cost_per_space
+R = review_cost_discretionary_usd when the path is not by right, else 0
+I = 0  (insurance; source "none" while the property-insurance layer is proposed)
+C = K + F + P + R + I
+residual = V - C x (1 + builder_margin)
+feasible = computed and residual >= T
+```
+
+- `unit_sqft` is `unit_sqft_adu` or `unit_sqft_multi`.
+- `fee` is the rule value `fee_per_unit_usd` where a rule sets it, else
+  `adu_fee_per_unit_usd` for an ADU and `fee_per_unit_default_usd` for unit options;
+  `fee_multiplier` is the rule value, 1 when no rule sets it.
+- `spaces = u x max(p, 0)` with `p` = `parking_min_per_unit` (for an ADU the lower of
+  `adu_parking_spaces` and `parking_min_per_unit`), `parking_not_found` when neither
+  has a value. `cost_per_space` is `parking_cost_structured_per_space` when
+  `structured_parking_<option>` is true, else `parking_cost_surface_per_space`.
+- By right: `adu_allowed_by_right` for an ADU, `approval_by_right` for unit options.
+- Threshold `T`: 0 for an ADU (the owner's backyard unit). Unit options:
+  `just_value + demolition_cost_per_sqft x living_area` on a lot with a dwelling
+  (living area above 0, a teardown), `just_value` on a vacant lot.
+  `demolition_cost_per_sqft` is 0 (NOT FOUND for Alachua), so every teardown row has
+  `demolition_not_included` true ("demolition cost not included").
+- Not computed (`computed` false, every number 0, `feasible` false, both clip flags
+  `not_computed`): units 0, rent or millage NULL or negative, `cap_rate + m/1000` not
+  above 0, and for unit options a NULL just value or unknown living area.
+
+Break-even multipliers (closed form; the residual is linear in each):
+
+```
+m_cost = ((V - T) / (1 + builder_margin) - F - P - R) / K
+m_rent = (T + C x (1 + builder_margin)) / V
+```
+
+The cost multiplier scales `K` only (fees, parking and review are policy values); the
+rent multiplier scales gross rent. Both are clipped to [`breakeven_multiplier_min`,
+`breakeven_multiplier_max`]; a clipped value carries `clipped_low` or `clipped_high`.
+Over `K = 0` the cost multiplier is +inf (clipped_high) when the numerator is at least
+0, else -inf (clipped_low); over `V = 0` the rent multiplier is +inf when the
+numerator is above 0, else -inf. No output number is inf or NaN.
+
+## 6. Funnel
+
+Per scenario and side (today, under the bill), `funnel.json` counts parcels at each
+stage: `all parcels`, `in scope`, `option base`, `eligible`, `fits` (units above 0),
+`feasible`. A parcel reaches a stage when any non-keep option reaches it together with
+every earlier stage for that same option, so the counts never increase from one stage
+to the next. `missing inputs` (any option `missing_inputs`) and `no estimate` (any
+option `no_estimate`) count in-scope parcels apart: they are never feasible and never
+infeasible. `by_option` holds the same funnel for each option on its own.
+
+## 7. Outputs (`<out>/<run_id>/`)
+
+- `<scenario>/options.parquet`: one row per parcel and option (adu through
+  transit_multifamily, option after option, parcels in read order): `co_no`,
+  `parcel_id`, `option`, `in_scope`, `allowed_today`, `allowed_under_bill`,
+  `status_today`, `status_bill`, `reason`, `units_today`, `units_bill`,
+  `fit_limit_bill`, `computed`, `parking_spaces`, `cost_hard_soft`, `cost_fees`,
+  `cost_parking`, `cost_review`, `insurance`, `cost_total`, `value`, `residual`,
+  `threshold`, `breakeven_cost_multiplier`, `breakeven_rent_multiplier`,
+  `feasible_today`, `feasible_under_bill`, `clip_flag_cost`, `clip_flag_rent`,
+  `teardown`, `demolition_not_included`, `proxy_flag`, `missing`, `causing_rules`.
+  Unsuffixed numbers are under the bill. `causing_rules` lists the rules that changed
+  one of the parcel's field values, only on rows where the option changed (status,
+  units, feasibility, cost or value differ from today), else empty.
+- `today.parquet`: every today column (`*_today` numbers, reason, missing, limits,
+  clip flags, teardown), row for row with each `options.parquet`; written once
+  because today is the same for every scenario.
+- `<scenario>/funnel.json`: section 6, both sides.
+- `run.json`: run id, engine version, git commit, start time, counties and FIPS,
+  assumption set id, version and hash, baseline id, version and hash, each scenario's
+  id, version, hash, scope, unknown fields, lookup rules and unknown classes, parcel
+  row count and content hash, rent column per option, insurance source, settings
+  used, SHA-256 of every output file and the timing of every step.
+- The run folder is written under a temporary name and renamed when complete, so it
+  appears whole or not at all. A rerun with the same inputs writes byte-identical
+  Parquet and funnel files (the run id differs: it holds the start time).
+
+## 8. Every assumption key (fl-2026q3 1.2.0)
+
+Generated from `assumptions/fl-2026q3.yaml`; the YAML is the source of truth. A source
+kind `estimate` is an unverified estimate. The take-up keys and the two HUD and Florida
+Housing edition keys are read by later sessions, not by the deterministic engine;
+`interest_rate` is not read (section 10).
+
+| key | value | unit | step | source | reference | note |
+|---|---|---|---|---|---|---|
+| `hard_cost_per_sqft` | 200 | USD per sqft | pro_forma | estimate | none | estimate, calibrate in Session 06 |
+| `soft_cost_share` | 0.25 | ratio | pro_forma | estimate | none | estimate, calibrate in Session 06 |
+| `builder_margin` | 0.15 | ratio | pro_forma | estimate | none | estimate, calibrate in Session 06 |
+| `cap_rate` | 0.055 | ratio | pro_forma | estimate | none | estimate, calibrate in Session 06 |
+| `interest_rate` | 0.07 | ratio | pro_forma | estimate | none | estimate, calibrate in Session 06 |
+| `rent_premium_new_build` | 0.1 | ratio | pro_forma | estimate | none | estimate, calibrate in Session 06 |
+| `market_rent_fmr_fiscal_year` | 2,027 | HUD fiscal year of the Fair Market Rents each parcel takes from the rents-hud layer | pro_forma | citation (verified) | HUD FY2027 Fair Market Rents, county file https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_FMRs.xlsx and Small Area file https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_safmrs.xlsx, effective 2026-10-01 (91 FR 56156); opened 2026-10-04 | rents are per parcel in the rents-hud layer (ZIP Small Area FMR, else county FMR); this key names the edition read |
+| `income_rent_limits_year` | 2,026 | year of the Florida Housing income and rent limits each parcel takes from the income-limits-fhfc layer | pro_forma | citation (verified) | Florida Housing Finance Corporation 2026 income and rent limits PDF, header "HUD release: 5/1/2026, Effective: 5/1/2026", https://www.floridahousing.org/docs/default-source/developers-and-property-managers/compliance/limits/florida-housing-rental-programs---2026-income-and-rent-limits-(eff-5-1-2026).pdf?sfvrsn=21bc8923_1; opened 2026-10-04 | limits are per county in the income-limits-fhfc layer; not for public display without Florida Housing written consent |
+| `annual_take_up_rate` | 0.004 | share of eligible lots per year | take_up | estimate | research-notes/03-evidence-notes.md, Recommended priors | estimate, calibrate in Session 06 |
+| `take_up_ramp` | [0.2, 0.5, 0.8, 1, 1] | share of plateau | take_up | estimate | research-notes/03-evidence-notes.md, Recommended priors | estimate, calibrate in Session 06; the year-5 value extends the 4-step prior |
+| `completion_lag_years_adu` | 1 | years | take_up | estimate | none | estimate, calibrate in Session 06 |
+| `completion_lag_years_missing_middle` | 2 | years | take_up | estimate | none | estimate, calibrate in Session 06 |
+| `completion_lag_years_multifamily` | 3 | years | take_up | estimate | none | estimate, calibrate in Session 06 |
+| `local_veto_probability` | 0.1 | probability | take_up | estimate | none | estimate, calibrate in Session 06 |
+| `demand_ceiling_enabled` | true | switch | take_up | estimate | none | estimate, calibrate in Session 06 |
+| `operating_expense_share` | 0.3 | share of effective gross rent | pro_forma | estimate | Terner Center Housing Policy Simulator operating expense parameter, per project research notes | provisional default, user to review (S04); estimate |
+| `vacancy_rate` | 0.05 | share of gross rent | pro_forma | estimate | Terner Center Housing Policy Simulator vacancy parameter, per project research notes | provisional default, user to review (S04); estimate |
+| `demolition_cost_per_sqft` | 0 | USD per sqft of existing living area | pro_forma | estimate | Session 04 research B: Alachua and Gainesville demolition cost per sqft NOT FOUND (read 2026-10-10) | provisional default, user to review (S04); NOT FOUND for Alachua, so 0 and every teardown row is flagged demolition cost not included; candidates for the UI setting: 10.50 or 4.26665 USD per sqft, Town of Davie ITB RM-22-64 tabulation 2022 (https://www.davie-fl.gov/DocumentCenter/View/18877), Broward 2022 single bid, not Alachua |
+| `parking_cost_surface_per_space` | 6,600 | USD per space | pro_forma | estimate | Terner Center Housing Policy Simulator surface parking cost, per project research notes | provisional default, user to review (S04); estimate; used for adu, duplex and triplex_fourplex |
+| `parking_cost_structured_per_space` | 35,500 | USD per space | pro_forma | estimate | Terner Center Housing Policy Simulator structured parking cost, per project research notes | provisional default, user to review (S04); estimate; used for small_apartments and transit_multifamily |
+| `review_cost_discretionary_usd` | 6,942 | USD per project | pro_forma | estimate | Gainesville Code of Ordinances Appendix A Schedule of Fees, LAND DEVELOPMENT CODE (2) c. Zoning map change $4,514.50 plus d.3 Rapid plan review $2,427.50, https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=APXASCFERACH (read 2026-10-10) | provisional default, user to review (S04); derived estimate, the sum of two cited Gainesville fees for a project that is not by right; alternative for the UI setting: Alachua County rezoning, special use permit or special exception $5,900 (Development Services Fee Schedule FY2027, https://growth-management.alachuacounty.us/Development/DevelopmentServicesFeeSchedule); a 50 percent reduction applies in the Gainesville enterprise zone and County NE and SE urban clusters (not modeled); excludes consultant, survey, advertising and impact fees |
+| `unit_sqft_adu` | 600 | sqft per unit | pro_forma | citation (verified) | Housing Challenge handbook https://housingchallenge.turnout.rocks/handbook.html (fetched 2026-10-04), Benchmark Policy Scenarios, 1. Accessory Dwelling Units (ADUs): Assume detached and semi-detached ADUs of at least 600 square feet are allowed, and no additional parking is required. | provisional default, user to review (S04); the benchmark minimum size |
+| `unit_sqft_multi` | 1,000 | sqft per unit | pro_forma | estimate | MBTA Communities compliance model unit size convention, per project research notes | provisional default, user to review (S04); estimate |
+| `bedrooms_adu` | 1 | bedrooms per unit | pro_forma | estimate | none | provisional default, user to review (S04); estimate; picks the 1-bedroom rent |
+| `bedrooms_multi` | 2 | bedrooms per unit | pro_forma | estimate | none | provisional default, user to review (S04); estimate; picks the 2-bedroom rent |
+| `fee_per_unit_default_usd` | 50,000 | USD per unit | pro_forma | citation (verified) | Housing Challenge handbook https://housingchallenge.turnout.rocks/handbook.html (fetched 2026-10-04), Benchmark Policy Scenarios, 5. Development Fee Reduction: Teams should assume development fees total $50,000 per unit across all major fee categories. | provisional default, user to review (S04); a rules file fee_per_unit_usd overrides it per parcel |
+| `breakeven_multiplier_min` | 0.1 | ratio | pro_forma | estimate | none | provisional default, user to review (S04); estimate; lower clip of the break-even multipliers |
+| `breakeven_multiplier_max` | 10 | ratio | pro_forma | estimate | none | provisional default, user to review (S04); estimate; upper clip of the break-even multipliers |
+| `base_use_codes_adu` | [1] | DOR land use codes | eligibility | estimate | Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml | provisional default, user to review (S04); estimate; an ADU goes beside a single family house (001); codes are written as numbers, 1 is 001 |
+| `base_use_codes_duplex` | [0, 1, 2] | DOR land use codes | eligibility | estimate | Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml | provisional default, user to review (S04); estimate; duplex rebuilds a vacant residential, single family or mobile home lot (000, 001, 002) |
+| `base_use_codes_triplex_fourplex` | [0, 1, 2] | DOR land use codes | eligibility | estimate | Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml | provisional default, user to review (S04); estimate; triplex_fourplex rebuilds a vacant residential, single family or mobile home lot (000, 001, 002) |
+| `base_use_codes_small_apartments` | [0, 1, 2, 8] | DOR land use codes | eligibility | estimate | Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml | provisional default, user to review (S04); estimate; small_apartments rebuilds a vacant or small residential lot, including multi-family fewer than 10 units (000, 001, 002, 008) |
+| `base_use_codes_transit_multifamily` | [0, 1, 2, 8] | DOR land use codes | eligibility | estimate | Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml | provisional default, user to review (S04); estimate; transit_multifamily rebuilds a vacant or small residential lot, including multi-family fewer than 10 units (000, 001, 002, 008) |
+| `vacant_use_codes` | [0] | DOR land use codes | eligibility | estimate | Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml | provisional default, user to review (S04); estimate; a NULL living area on these codes means no dwelling (0 sqft), not a missing input; in Alachua the NAL living area is NULL on 8,279 of 8,286 code 000 parcels (S04 count) |
+| `min_units_duplex` | 2 | units per lot | eligibility | estimate | Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes | provisional default, user to review (S04); estimate; fewest units that make duplex |
+| `min_units_triplex_fourplex` | 3 | units per lot | eligibility | estimate | Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes | provisional default, user to review (S04); estimate; fewest units that make triplex_fourplex |
+| `min_units_small_apartments` | 5 | units per lot | eligibility | estimate | Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes | provisional default, user to review (S04); estimate; fewest units that make small_apartments |
+| `min_units_transit_multifamily` | 5 | units per lot | eligibility | estimate | Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes | provisional default, user to review (S04); estimate; fewest units that make transit_multifamily |
+| `max_units_duplex` | 2 | units per lot | envelope | estimate | Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes | provisional default, user to review (S04); estimate; most units of duplex: Census class 2 units |
+| `max_units_triplex_fourplex` | 4 | units per lot | envelope | estimate | Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes | provisional default, user to review (S04); estimate; most units of triplex_fourplex: Census class 3 and 4 units |
+| `max_units_small_apartments` | 9 | units per lot | envelope | estimate | Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes | provisional default, user to review (S04); estimate; most units of small_apartments: DOR use code 008 is multi-family fewer than 10 units; ACS structure class 5 to 9 |
+| `max_units_transit_multifamily` | 0 | units per lot | envelope | estimate | none | provisional default, user to review (S04); estimate; most units of transit_multifamily: 0 means no option maximum (unit caps, density and volume still apply) |
+| `coverage_not_found` | 1 | share of lot area | envelope | estimate | none | provisional default, user to review (S04); estimate; lot coverage used where the baseline or rule lot coverage is NOT FOUND (1.0 is the whole lot) |
+| `stories_not_found` | 1 | stories | envelope | estimate | none | provisional default, user to review (S04); estimate; story limit used where the baseline or rule height is NOT FOUND (the lowest building) |
+| `existing_stories` | 1 | stories | envelope | estimate | none | provisional default, user to review (S04); estimate; stories of the existing house, turning its living area into a footprint for the ADU fit test |
+| `adu_per_lot` | 1 | ADUs per lot | envelope | estimate | none | provisional default, user to review (S04); estimate; ADUs that one lot holds when an ADU fits |
+| `parking_not_found` | 0 | parking spaces per unit | pro_forma | estimate | none | provisional default, user to review (S04); estimate; spaces per unit where the parking minimum has no value (no rule and NOT FOUND baseline) |
+| `structured_parking_adu` | false | switch | pro_forma | estimate | none | provisional default, user to review (S04); estimate; true prices adu parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
+| `structured_parking_duplex` | false | switch | pro_forma | estimate | none | provisional default, user to review (S04); estimate; true prices duplex parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
+| `structured_parking_triplex_fourplex` | false | switch | pro_forma | estimate | none | provisional default, user to review (S04); estimate; true prices triplex_fourplex parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
+| `structured_parking_small_apartments` | true | switch | pro_forma | estimate | none | provisional default, user to review (S04); estimate; true prices small_apartments parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
+| `structured_parking_transit_multifamily` | true | switch | pro_forma | estimate | none | provisional default, user to review (S04); estimate; true prices transit_multifamily parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
+| `adu_fee_per_unit_usd` | 50,000 | USD per unit | pro_forma | citation (verified) | Housing Challenge handbook https://housingchallenge.turnout.rocks/handbook.html (fetched 2026-10-04), Benchmark Policy Scenarios, 5. Development Fee Reduction: Teams should assume development fees total $50,000 per unit across all major fee categories. | provisional default, user to review (S04); the handbook per-unit fee also charged to an ADU; a rules file fee_per_unit_usd overrides it per parcel; with 4,120 (the design example impact fee) 8,359 of 46,300 Alachua ADUs become feasible (S04 Task 4 check), so the user should review this value first |
+
+## 9. Provisional defaults (provisional default, user to review)
+
+The user said "use default for now" (2026-10-10). Each value below is a provisional
+default, user to review; each is a key in `assumptions/fl-2026q3.yaml` with the note
+"provisional default, user to review (S04)" and may be changed there or in the UI
+settings panel, never in engine code. The engine fails loudly when one is missing.
+The first value to review is `adu_fee_per_unit_usd`: with the handbook 50,000 no
+Alachua ADU is feasible; with 4,120 (the design example's impact fee) 8,359 of 46,300
+eligible ADUs that fit become feasible (Session 04 task 4 check, an estimate on
+provisional values).
+
+| key | value | consumer | source kind | status |
+|---|---|---|---|---|
+| `operating_expense_share` | 0.3 | pro_forma | estimate | provisional default, user to review |
+| `vacancy_rate` | 0.05 | pro_forma | estimate | provisional default, user to review |
+| `demolition_cost_per_sqft` | 0 | pro_forma | estimate | provisional default, user to review |
+| `parking_cost_surface_per_space` | 6,600 | pro_forma | estimate | provisional default, user to review |
+| `parking_cost_structured_per_space` | 35,500 | pro_forma | estimate | provisional default, user to review |
+| `review_cost_discretionary_usd` | 6,942 | pro_forma | estimate | provisional default, user to review |
+| `unit_sqft_adu` | 600 | pro_forma | citation | provisional default, user to review |
+| `unit_sqft_multi` | 1,000 | pro_forma | estimate | provisional default, user to review |
+| `bedrooms_adu` | 1 | pro_forma | estimate | provisional default, user to review |
+| `bedrooms_multi` | 2 | pro_forma | estimate | provisional default, user to review |
+| `fee_per_unit_default_usd` | 50,000 | pro_forma | citation | provisional default, user to review |
+| `breakeven_multiplier_min` | 0.1 | pro_forma | estimate | provisional default, user to review |
+| `breakeven_multiplier_max` | 10 | pro_forma | estimate | provisional default, user to review |
+| `base_use_codes_adu` | [1] | eligibility | estimate | provisional default, user to review |
+| `base_use_codes_duplex` | [0, 1, 2] | eligibility | estimate | provisional default, user to review |
+| `base_use_codes_triplex_fourplex` | [0, 1, 2] | eligibility | estimate | provisional default, user to review |
+| `base_use_codes_small_apartments` | [0, 1, 2, 8] | eligibility | estimate | provisional default, user to review |
+| `base_use_codes_transit_multifamily` | [0, 1, 2, 8] | eligibility | estimate | provisional default, user to review |
+| `vacant_use_codes` | [0] | eligibility | estimate | provisional default, user to review |
+| `min_units_duplex` | 2 | eligibility | estimate | provisional default, user to review |
+| `min_units_triplex_fourplex` | 3 | eligibility | estimate | provisional default, user to review |
+| `min_units_small_apartments` | 5 | eligibility | estimate | provisional default, user to review |
+| `min_units_transit_multifamily` | 5 | eligibility | estimate | provisional default, user to review |
+| `max_units_duplex` | 2 | envelope | estimate | provisional default, user to review |
+| `max_units_triplex_fourplex` | 4 | envelope | estimate | provisional default, user to review |
+| `max_units_small_apartments` | 9 | envelope | estimate | provisional default, user to review |
+| `max_units_transit_multifamily` | 0 | envelope | estimate | provisional default, user to review |
+| `coverage_not_found` | 1 | envelope | estimate | provisional default, user to review |
+| `stories_not_found` | 1 | envelope | estimate | provisional default, user to review |
+| `existing_stories` | 1 | envelope | estimate | provisional default, user to review |
+| `adu_per_lot` | 1 | envelope | estimate | provisional default, user to review |
+| `parking_not_found` | 0 | pro_forma | estimate | provisional default, user to review |
+| `structured_parking_adu` | false | pro_forma | estimate | provisional default, user to review |
+| `structured_parking_duplex` | false | pro_forma | estimate | provisional default, user to review |
+| `structured_parking_triplex_fourplex` | false | pro_forma | estimate | provisional default, user to review |
+| `structured_parking_small_apartments` | true | pro_forma | estimate | provisional default, user to review |
+| `structured_parking_transit_multifamily` | true | pro_forma | estimate | provisional default, user to review |
+| `adu_fee_per_unit_usd` | 50,000 | pro_forma | citation | provisional default, user to review |
+ provisional default, user to review |
+
+Baseline zoning values (`assumptions/baseline-zoning.yaml` 1.0.0, read 2026-10-10)
+marked `estimate` or `derived` are also provisional defaults, user to review; each
+value's URL and quote are in the YAML. NOT FOUND means the option is not allowed
+today on that value (eligibility `not_allowed` or the settings fallback above).
+
+| class | district (jurisdiction, parcels) | max_units_by_right | min_lot_per_unit_sqft | lot_coverage_max | height_max_stories | parking_min_per_unit | adu_allowed | adu_by_right | approval_by_right |
+|---|---|---|---|---|---|---|---|---|---|
+| single_family | 0103SF (City of Gainesville, 18,686) | 1 (citation) | 3,630 (derived) | 0.5 (estimate) | 3 (citation) | 0 (citation) | true (citation) | true (citation) | true (citation) |
+| two_family | 0103RC (City of Gainesville, 1,000) | 2 (citation) | 3,630 (derived) | 0.5 (estimate) | 3 (citation) | 0 (citation) | true (citation) | true (citation) | true (citation) |
+| multifamily | 0103RMF8 (City of Gainesville, 2,469) | none (citation) | 2,178 (derived) | 0.5 (estimate) | 3 (citation) | 0 (citation) | true (citation) | true (citation) | true (citation) |
+| mixed | 0103U9 (City of Gainesville, 1,541) | none (citation) | 435.6 (derived) | NOT FOUND | 6 (citation) | 0 (citation) | true (citation) | true (citation) | true (citation) |
+| commercial | 0101CI (City of Alachua, 247) | none (citation) | 2,904 (derived) | 1 (derived) | NOT FOUND | 1.5 (citation) | false (citation) | false (citation) | true (citation) |
+| agricultural | 0100A (Alachua County (unincorporated), 19,319) | 1 (citation) | 217,800 (derived) | 0.2 (citation) | NOT FOUND | 2 (citation) | true (citation) | true (citation) | true (citation) |
+| industrial | 0103I1 (City of Gainesville, 446) | 0 (citation) | NOT FOUND | NOT FOUND | 5 (citation) | NOT FOUND | false (citation) | false (citation) | false (citation) |
+| other | 0100PD (Alachua County (unincorporated), 13,165) | NOT FOUND | NOT FOUND | NOT FOUND | NOT FOUND | 2 (citation) | NOT FOUND | NOT FOUND | NOT FOUND |
+
+## 10. Deviations from master plan section 4
+
+| section 4 says | the engine does | reason |
+|---|---|---|
+| Pro forma value uses "taxes" | taxes enter as millage on value: the cap rate becomes `cap_rate + total_millage / 1000` | a property tax proportional to value capitalizes exactly that way; no separate tax line can double count it |
+| Value uses "insurance when connected" | insurance is 0 with source `none` | the property-insurance layer ships as proposed (no fetch script); the line exists so a later layer fills it |
+| Default set includes interest rate | `interest_rate` is not read | section 4's pro forma has no financing term (cost, value, residual after margin); adding one would be a new method |
+| Cost from hard cost, soft share, fees and parking | adds `R`, the discretionary review cost, where the path is not by right | the bills and benchmarks change by-right approval; without a cost for review, the by-right rules would change nothing in the numbers |
+| Threshold is existing value plus demolition for teardowns | demolition is 0 USD per sqft and every teardown row is flagged `demolition cost not included` | no Alachua or Gainesville demolition cost per sqft was found (NOT FOUND, research B, 2026-10-10); the threshold is the just value until the user sets a value |
+| Break-even cost and rent multipliers stored | both clipped to [0.1, 10] with a flag; the cost multiplier scales hard and soft cost only | an unclipped multiplier is inf over a zero denominator; fees, parking and review are policy values a bill changes, not construction cost |
+| Eligibility tests exemptions for critical state concern, historic and flood zones | critical state concern and flood zone apply; `exempt_historic` is a registry field the engine accepts but does not apply | there is no historic district layer; historic parcels are counted as eligible (limitation) |
+| Envelope from lot size, coverage, stories and minimum lot per unit | also the per-lot unit caps, maximum density, transit density bonus near a stop and an option unit range (`min_units_*`, `max_units_*`); an ADU fits by footprint | the registry fields a rules file sets (caps, density) must change the units, and an option such as triplex_fourplex has a unit range by definition |
+| Run manifest with draws, seed, horizon, layer snapshots | `run.json` with its own shape (no draws, seed or horizon) | Session 04 is deterministic; a RunManifest needs draws above 0 (ledger ruling); Session 05 maps `run.json` into the run manifest |
+| Parcel results with probability of profit | not written | probability of profit needs the Session 05 draws |
+| Baseline is local zoning | one district per zoning class (the district with the most verified Alachua parcels in it) | the zoning layer gives a class, not every district's limits; values are per class until per-district rows are added |
+| Pro forma rent | HUD Fair Market Rent per parcel (Small Area by ZIP, else county), bedrooms set by `bedrooms_adu` and `bedrooms_multi` | the rents-hud layer is the connected market rent source |
+| Parcel results per option | today columns other than allowed, status, units and feasible are in `today.parquet`, row for row, not repeated in every scenario file | today is the same for every scenario; writing it once saves four repeated copies of the today columns per run of five scenarios (section 11) |
+
+## 11. Performance (Alachua, 107,934 parcels, five benchmarks)
+
+The parcels view is read once (22 columns, Arrow). Every step is numpy or Arrow
+vector arithmetic over whole columns; text columns are built once per distinct value.
+Today is computed once. Today and the scenarios run in worker threads, four scenarios at once (numpy,
+Arrow and Parquet encoding release the GIL); the break-even multipliers are closed form. Parquet
+is written by pyarrow with zstd, no column statistics (one row group per file, so they
+could prune nothing) and no dictionary attempt on float columns; text columns and
+parcel ids are dictionary columns. Measured timings are in the Session 04 task 5
+report; the 60 s limit is a ceiling.

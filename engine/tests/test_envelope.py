@@ -1,6 +1,7 @@
 # These tests check the envelope step: how many units of each option physically fit on
 # a lot from lot size, coverage, stories, minimum lot per unit and the per-lot caps, and
 # whether an ADU footprint fits beside the house. Session 04 made them.
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -9,10 +10,9 @@ import pyarrow as pa
 import pytest
 from b2p.eligibility import existing_living_area
 from b2p.envelope import (
-    DEFAULT_MAX_UNITS,
     LIMITS,
-    EnvelopeSettings,
     adu_fits,
+    default_settings,
     fit,
     units_that_fit,
 )
@@ -142,7 +142,7 @@ def test_units_never_exceed_the_rule_maximum(option: str) -> None:
     units = units_that_fit(option, f, parcels(lots), PARAMS)
     cap = np.fmax(f["max_units_by_right"], f["mm_max_units"])
     assert (units <= cap).all()
-    assert (units <= DEFAULT_MAX_UNITS[option]).all()
+    assert (units <= default_settings().max_units[option]).all()
 
 
 def test_transit_units_never_exceed_the_transit_maximum() -> None:
@@ -204,12 +204,13 @@ def test_not_found_coverage_and_stories_use_the_settings_values() -> None:
     f["mm_max_units"][:] = 50.0
     table = parcels([LARGE])
     assert units_that_fit("small_apartments", f, table, PARAMS)[0] == 9
-    tight = EnvelopeSettings(coverage_not_found=0.1)
+    tight = replace(default_settings(), coverage_not_found=0.1)
     assert units_that_fit("small_apartments", f, table, PARAMS, tight)[0] == 0
 
 
 def test_option_ranges_are_a_setting() -> None:
-    wide = EnvelopeSettings(max_units={"small_apartments": 6.0})
+    top = default_settings().max_units
+    wide = replace(default_settings(), max_units={**top, "small_apartments": 6.0})
     f = fields(1, min_lot_per_unit_sqft=1.0, max_density_du_per_acre=np.nan)
     f["mm_max_units"][:] = 50.0
     table = parcels([LARGE])
@@ -285,4 +286,4 @@ def test_out_of_range_envelope_settings_are_refused(
     values: dict[str, Any], words: str
 ) -> None:
     with pytest.raises(ValueError, match=words):
-        EnvelopeSettings(**values)
+        replace(default_settings(), **values)

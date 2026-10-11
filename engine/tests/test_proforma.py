@@ -1,6 +1,7 @@
 # These tests check the pro forma step: value from capitalized net rent, cost lines
 # (hard and soft, fees, parking, review), residual, threshold, feasibility and the two
 # break-even multipliers. Session 04 made them.
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +16,7 @@ from b2p.proforma import (
     INSURANCE_SOURCE,
     PRO_FORMA_OPTIONS,
     ProForma,
-    ProFormaSettings,
+    default_settings,
     proforma,
     residual_at,
 )
@@ -318,7 +319,7 @@ def test_a_rule_fee_per_unit_replaces_the_default() -> None:
 
 def test_an_adu_fee_setting_replaces_the_default_for_adus_only() -> None:
     params = default_params()
-    cfg = ProFormaSettings(adu_fee_per_unit_usd=DESIGN_ADU_FEE)
+    cfg = replace(default_settings(), adu_fee_per_unit_usd=DESIGN_ADU_FEE)
     assert one("adu", 1, fields()).cost_fees[0] == params["fee_per_unit_default_usd"]
     assert one("adu", 1, fields(), settings=cfg).cost_fees[0] == DESIGN_ADU_FEE
     duplex = one("duplex", 2, fields(), settings=cfg)
@@ -368,7 +369,10 @@ def test_parking_uses_surface_or_structured_cost_by_option() -> None:
     assert duplex.cost_parking[0] == 3 * params["parking_cost_surface_per_space"]
     apartments = one("small_apartments", 6, f)
     assert apartments.cost_parking[0] == 9 * params["parking_cost_structured_per_space"]
-    cfg = ProFormaSettings(structured_parking={"duplex": True})
+    cfg = replace(
+        default_settings(),
+        structured_parking={**default_settings().structured_parking, "duplex": True},
+    )
     duplex = one("duplex", 2, f, settings=cfg)
     assert duplex.cost_parking[0] == 3 * params["parking_cost_structured_per_space"]
 
@@ -380,7 +384,7 @@ def test_adu_parking_is_the_lower_of_the_adu_and_per_unit_minimums() -> None:
     f = fields(adu_parking_spaces=1.0, parking_min_per_unit=0.0)
     assert one("adu", 1, f).cost_parking[0] == 0.0
     assert one("adu", 1, fields()).cost_parking[0] == 0.0
-    cfg = ProFormaSettings(parking_not_found=1.0)
+    cfg = replace(default_settings(), parking_not_found=1.0)
     assert one("adu", 1, fields(), settings=cfg).cost_parking[0] == space
 
 
@@ -388,7 +392,7 @@ def test_rent_bedrooms_come_from_the_assumptions_or_the_settings() -> None:
     pf = one("duplex", 2, fields())
     assert pf.rent_column == "rent_2br"
     assert one("adu", 1, fields()).rent_column == "rent_1br"
-    cfg = ProFormaSettings(rent_bedrooms={"duplex": 3})
+    cfg = replace(default_settings(), rent_bedrooms={"duplex": 3})
     assert one("duplex", 2, fields(), settings=cfg).rent_column == "rent_3br"
 
 
@@ -443,11 +447,11 @@ def test_out_of_range_parameters_are_refused(key: str, value: float) -> None:
 
 def test_settings_refuse_negative_parking_and_bad_bedrooms() -> None:
     with pytest.raises(ValueError, match="parking_not_found"):
-        ProFormaSettings(parking_not_found=-1.0)
+        replace(default_settings(), parking_not_found=-1.0)
     with pytest.raises(ValueError, match="bedrooms"):
-        ProFormaSettings(rent_bedrooms={"adu": 5})
+        replace(default_settings(), rent_bedrooms={"adu": 5})
     with pytest.raises(ValueError, match="adu_fee_per_unit_usd"):
-        ProFormaSettings(adu_fee_per_unit_usd=-1.0)
+        replace(default_settings(), adu_fee_per_unit_usd=-1.0)
 
 
 def test_a_precomputed_living_area_is_used() -> None:

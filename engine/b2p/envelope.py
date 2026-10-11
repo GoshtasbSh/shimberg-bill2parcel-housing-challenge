@@ -7,16 +7,18 @@ footprint fits within lot coverage beside the house. Session 04 made it.
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import cache
 from types import MappingProxyType
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import numpy.typing as npt
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 
-from b2p.eligibility import DEFAULT_MIN_UNITS, UNIT_CAP_FIELDS, existing_living_area
-from b2p.scenario import SQFT_PER_ACRE
+from b2p.assumptions import AssumptionSet
+from b2p.eligibility import UNIT_CAP_FIELDS, existing_living_area
+from b2p.scenario import SQFT_PER_ACRE, default_assumptions, setting_values
 
 Array = npt.NDArray[Any]
 
@@ -28,18 +30,6 @@ STORY_FIELDS: Mapping[str, tuple[str, ...]] = MappingProxyType(
         "triplex_fourplex": ("height_max_stories", "mm_max_stories"),
         "small_apartments": ("height_max_stories", "mm_max_stories"),
         "transit_multifamily": ("height_max_stories", "transit_max_stories"),
-    }
-)
-# Provisional defaults (S04), user to review; each is a field of EnvelopeSettings.
-# Most units per option: duplex 2, triplex_fourplex 4 (Census classes 2 and 3 to 4),
-# small_apartments 9 (DOR use code 008 is multi-family fewer than 10 units; ACS
-# structure class 5 to 9), transit_multifamily no option maximum (caps still apply).
-DEFAULT_MAX_UNITS: Mapping[str, float] = MappingProxyType(
-    {
-        "duplex": 2.0,
-        "triplex_fourplex": 4.0,
-        "small_apartments": 9.0,
-        "transit_multifamily": float("inf"),
     }
 )
 # Why a parcel has the units it has. For a unit option with units > 0 the first of
@@ -63,29 +53,52 @@ _EPS = 1e-9
 
 @dataclass(frozen=True)
 class EnvelopeSettings:
-    """Values the UI settings panel may change; the defaults are provisional (S04).
+    """Values the UI settings panel may change; build them with from_assumptions.
 
+    The provisional defaults (S04) live in the assumption set, never here.
     coverage_not_found and stories_not_found replace a NaN (NOT FOUND) lot coverage
-    or story limit: 1.0 is the whole lot, 1 the lowest building. existing_stories
-    turns the house living area into its footprint for the ADU test.
+    or story limit. existing_stories turns the house living area into its footprint
+    for the ADU test. A max_units of inf is no option maximum (0 in the set).
     """
 
-    min_units: Mapping[str, int] = DEFAULT_MIN_UNITS
-    max_units: Mapping[str, float] = DEFAULT_MAX_UNITS
-    coverage_not_found: float = 1.0
-    stories_not_found: float = 1.0
-    existing_stories: float = 1.0
-    adu_per_lot: int = 1
+    min_units: Mapping[str, int]
+    max_units: Mapping[str, float]
+    coverage_not_found: float
+    stories_not_found: float
+    existing_stories: float
+    adu_per_lot: int
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "min_units", {**DEFAULT_MIN_UNITS, **self.min_units})
-        object.__setattr__(self, "max_units", {**DEFAULT_MAX_UNITS, **self.max_units})
+        for name in ("min_units", "max_units"):
+            missing = [o for o in UNIT_OPTIONS if o not in getattr(self, name)]
+            if missing:
+                raise ValueError(f"{name} lacks options: {', '.join(missing)}")
         if not 0.0 <= self.coverage_not_found <= 1.0:
             raise ValueError("coverage_not_found must be from 0 to 1")
         if not self.stories_not_found > 0 or not self.existing_stories > 0:
             raise ValueError("stories_not_found and existing_stories must be positive")
         if self.adu_per_lot < 0:
             raise ValueError("adu_per_lot must not be negative")
+
+    @classmethod
+    def from_assumptions(cls, s: AssumptionSet) -> "EnvelopeSettings":
+        """Return the settings the assumption set gives; raise ValueError on a gap."""
+        v = cast(dict[str, float], setting_values(s))
+        top = {o: v[f"max_units_{o}"] for o in UNIT_OPTIONS}
+        return cls(
+            min_units={o: int(v[f"min_units_{o}"]) for o in UNIT_OPTIONS},
+            max_units={o: m if m > 0 else float("inf") for o, m in top.items()},
+            coverage_not_found=v["coverage_not_found"],
+            stories_not_found=v["stories_not_found"],
+            existing_stories=v["existing_stories"],
+            adu_per_lot=int(v["adu_per_lot"]),
+        )
+
+
+@cache
+def default_settings() -> EnvelopeSettings:
+    """Return the settings of the default assumption set (fl-2026q3.yaml), once."""
+    return EnvelopeSettings.from_assumptions(default_assumptions())
 
 
 @dataclass(frozen=True)
@@ -138,7 +151,7 @@ def adu_fits(
     Room is lot_sqft x lot_coverage_max - living_area / existing_stories; the ADU
     needs the larger of the rule's adu_min_size_sqft and unit_sqft_adu (one story).
     """
-    cfg = settings or EnvelopeSettings()
+    cfg = settings or default_settings()
     size = _positive(params, "unit_sqft_adu")
     need = np.fmax(np.asarray(fields["adu_min_size_sqft"], dtype=np.float64), size)
     lot = _column(parcels, "lot_sqft")
@@ -162,7 +175,7 @@ def fit(
     means no limit; a NaN coverage or story limit takes the settings value. NULL or
     non-positive lot size, or (transit) no stop within the rule distance, fits 0.
     """
-    cfg = settings or EnvelopeSettings()
+    cfg = settings or default_settings()
     if option == "adu":
         lot = _column(parcels, "lot_sqft")
         house = existing_living_area(parcels) if living is None else living

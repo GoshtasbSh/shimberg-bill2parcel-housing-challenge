@@ -8,6 +8,7 @@ Session 04 made it so eligibility, envelope and pro forma read one resolved scen
 import datetime as dt
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 from typing import Any, Literal
 
@@ -17,7 +18,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from b2p.assumptions import AssumptionSet
+from b2p.assumptions import AssumptionSet, load_assumptions
 from b2p.fields import REGISTRY
 from b2p.rules import Rule, RulesFile, Semver, Slug, read_yaml
 
@@ -246,6 +247,83 @@ def pro_forma_params(s: AssumptionSet) -> dict[str, float]:
     if bad:
         raise ValueError(f"pro forma keys need a scalar number: {', '.join(bad)}")
     return {key: float(values[key]) for key in PRO_FORMA_KEYS}  # type: ignore[arg-type]
+
+
+DEFAULT_ASSUMPTIONS = Path(__file__).resolve().parents[2] / "assumptions/fl-2026q3.yaml"
+SETTING_OPTIONS: tuple[str, ...] = (
+    "adu",
+    "duplex",
+    "triplex_fourplex",
+    "small_apartments",
+    "transit_multifamily",
+)
+_UNIT_SETTING_OPTIONS = SETTING_OPTIONS[1:]
+# Every provisional default of the eligibility, envelope and pro forma settings, by
+# kind: use_codes (a list of DOR codes 0 to 99), count (a whole number >= 0), number
+# (>= 0) or flag (true or false). The values live only in the assumption set.
+SETTING_KEYS: dict[str, str] = {
+    **{f"base_use_codes_{o}": "use_codes" for o in SETTING_OPTIONS},
+    "vacant_use_codes": "use_codes",
+    **{f"min_units_{o}": "count" for o in _UNIT_SETTING_OPTIONS},
+    **{f"max_units_{o}": "count" for o in _UNIT_SETTING_OPTIONS},
+    "coverage_not_found": "number",
+    "stories_not_found": "number",
+    "existing_stories": "number",
+    "adu_per_lot": "count",
+    "parking_not_found": "number",
+    **{f"structured_parking_{o}": "flag" for o in SETTING_OPTIONS},
+    "adu_fee_per_unit_usd": "number",
+}
+SettingValue = bool | float | tuple[str, ...]
+
+
+def _setting(key: str, kind: str, value: object) -> SettingValue:
+    """Return one setting value checked against its kind; raise ValueError if not."""
+    if kind == "flag":
+        if not isinstance(value, bool):
+            raise ValueError(f"setting {key} must be true or false: {value!r}")
+        return value
+    if kind == "use_codes":
+        if not isinstance(value, list) or not all(
+            not isinstance(v, bool)
+            and isinstance(v, int | float)
+            and float(v).is_integer()
+            and 0 <= v <= 99
+            for v in value
+        ):
+            raise ValueError(
+                f"setting {key} must list whole DOR codes 0 to 99: {value}"
+            )
+        return tuple(f"{int(v):03d}" for v in value)
+    if isinstance(value, bool) or not isinstance(value, int | float) or value < 0:
+        raise ValueError(f"setting {key} must be a number >= 0: {value!r}")
+    if kind == "count" and not float(value).is_integer():
+        raise ValueError(f"setting {key} must be a whole number: {value!r}")
+    return float(value)
+
+
+def setting_values(s: AssumptionSet) -> dict[str, SettingValue]:
+    """Return every SETTING_KEYS value of the set; raise ValueError naming each gap.
+
+    Use codes come back as three-digit text ("001"), numbers as floats.
+    """
+    values = {a.key: a.value for a in s.assumptions}
+    missing = [key for key in SETTING_KEYS if key not in values]
+    if missing:
+        names = ", ".join(missing)
+        raise ValueError(
+            f"assumption set {s.id} {s.version} lacks setting keys: {names}"
+        )
+    return {key: _setting(key, kind, values[key]) for key, kind in SETTING_KEYS.items()}
+
+
+@cache
+def default_assumptions() -> AssumptionSet:
+    """Return the default assumption set, read once from assumptions/fl-2026q3.yaml.
+
+    Engine functions called without settings take their provisional defaults here.
+    """
+    return load_assumptions(DEFAULT_ASSUMPTIONS)
 
 
 def _class_index(parcels: pa.Table) -> Array:

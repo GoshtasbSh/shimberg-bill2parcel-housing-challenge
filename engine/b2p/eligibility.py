@@ -8,16 +8,23 @@ can change.
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from functools import cache
 from types import MappingProxyType
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import numpy as np
 import numpy.typing as npt
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 
+from b2p.assumptions import AssumptionSet
 from b2p.rules import RulesFile
-from b2p.scenario import ZONING_CLASSES, Resolved
+from b2p.scenario import (
+    ZONING_CLASSES,
+    Resolved,
+    default_assumptions,
+    setting_values,
+)
 
 Array = npt.NDArray[Any]
 Side = Literal["today", "bill"]
@@ -41,34 +48,6 @@ STATUSES: tuple[str, ...] = (
 _MULTI = OPTIONS[2:]
 RENT_COLUMNS: tuple[str, ...] = tuple(f"rent_{b}br" for b in range(5))
 
-# Provisional defaults (S04), user to review; each is a field of EligibilitySettings.
-# Option base by DOR use code (2026 NAL Users Guide, layers/zoning-proxy/lookup.yaml):
-# 000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer
-# than 10 units. An ADU goes beside a single family house; the unit options rebuild
-# a vacant or small residential lot.
-DEFAULT_BASE_USE_CODES: Mapping[str, tuple[str, ...]] = MappingProxyType(
-    {
-        "adu": ("001",),
-        "duplex": ("000", "001", "002"),
-        "triplex_fourplex": ("000", "001", "002"),
-        "small_apartments": ("000", "001", "002", "008"),
-        "transit_multifamily": ("000", "001", "002", "008"),
-    }
-)
-# Fewest units that make the option; the split follows the Census building permit
-# structure classes (2 units, 3 and 4 units, 5 units or more).
-# Use codes whose DOR description says the parcel is vacant (000 Vacant Residential):
-# a NULL living area there means no dwelling (0), not a missing input. In Alachua the
-# NAL living area is never 0 and is NULL on 8,279 of 8,286 code 000 parcels (S04).
-DEFAULT_VACANT_USE_CODES: tuple[str, ...] = ("000",)
-DEFAULT_MIN_UNITS: Mapping[str, int] = MappingProxyType(
-    {
-        "duplex": 2,
-        "triplex_fourplex": 3,
-        "small_apartments": 5,
-        "transit_multifamily": 5,
-    }
-)
 # Per-lot unit caps an option may use; the largest known cap wins. NaN with no NOT
 # FOUND flag means no per-lot cap (density governs, checked by the envelope).
 UNIT_CAP_FIELDS: Mapping[str, tuple[str, ...]] = MappingProxyType(
@@ -116,23 +95,43 @@ _SIDE_TEXT = {"today": "today", "bill": "under the bill"}
 
 @dataclass(frozen=True)
 class EligibilitySettings:
-    """Values the UI settings panel may change; the defaults are provisional (S04).
+    """Values the UI settings panel may change; build them with from_assumptions.
 
-    flood_zones None means a flood exemption excludes FEMA special flood hazard areas
-    (sfha true). rent_bedrooms None means every rent column is needed.
+    The provisional defaults (S04) live in the assumption set, never here:
+    base_use_codes_<option>, vacant_use_codes and min_units_<option>. flood_zones
+    None means a flood exemption excludes FEMA special flood hazard areas (sfha
+    true). rent_bedrooms None means every rent column is needed.
     """
 
-    base_use_codes: Mapping[str, tuple[str, ...]] = DEFAULT_BASE_USE_CODES
-    min_units: Mapping[str, int] = DEFAULT_MIN_UNITS
-    vacant_use_codes: tuple[str, ...] = DEFAULT_VACANT_USE_CODES
+    base_use_codes: Mapping[str, tuple[str, ...]]
+    min_units: Mapping[str, int]
+    vacant_use_codes: tuple[str, ...]
     flood_zones: tuple[str, ...] | None = None
     rent_bedrooms: Mapping[str, int] | None = None
 
     def __post_init__(self) -> None:
-        object.__setattr__(
-            self, "base_use_codes", {**DEFAULT_BASE_USE_CODES, **self.base_use_codes}
+        for name, options in (("base_use_codes", OPTIONS[1:]), ("min_units", _MULTI)):
+            missing = [o for o in options if o not in getattr(self, name)]
+            if missing:
+                raise ValueError(f"{name} lacks options: {', '.join(missing)}")
+
+    @classmethod
+    def from_assumptions(cls, s: AssumptionSet) -> "EligibilitySettings":
+        """Return the settings the assumption set gives; raise ValueError on a gap."""
+        v = setting_values(s)
+        return cls(
+            base_use_codes={
+                o: cast(tuple[str, ...], v[f"base_use_codes_{o}"]) for o in OPTIONS[1:]
+            },
+            min_units={o: int(cast(float, v[f"min_units_{o}"])) for o in _MULTI},
+            vacant_use_codes=cast(tuple[str, ...], v["vacant_use_codes"]),
         )
-        object.__setattr__(self, "min_units", {**DEFAULT_MIN_UNITS, **self.min_units})
+
+
+@cache
+def default_settings() -> EligibilitySettings:
+    """Return the settings of the default assumption set (fl-2026q3.yaml), once."""
+    return EligibilitySettings.from_assumptions(default_assumptions())
 
 
 @dataclass(frozen=True)
@@ -164,7 +163,7 @@ def settings_for(
     The flood zone list is scope.thresholds["flood_zones"], comma separated. Bedrooms
     come from the assumption keys bedrooms_adu and bedrooms_multi.
     """
-    out = base or EligibilitySettings()
+    out = base or default_settings()
     if rf is not None and "flood_zones" in rf.scope.thresholds:
         listed = rf.scope.thresholds["flood_zones"]
         if not isinstance(listed, str):
@@ -229,7 +228,7 @@ def existing_living_area(
 
     A vacant-coded parcel with no value gets 0. Envelope and pro forma read it here.
     """
-    cfg = settings or EligibilitySettings()
+    cfg = settings or default_settings()
     living = _number(parcels, "living_area")
     vacant = _bool_in(parcels, "use_code", cfg.vacant_use_codes)
     living[np.isnan(living) & vacant] = 0.0
@@ -339,7 +338,7 @@ def eligibility(
     """
     if side not in _SIDE_TEXT:
         raise ValueError(f"side must be 'today' or 'bill', not {side!r}")
-    cfg = settings or EligibilitySettings()
+    cfg = settings or default_settings()
     values = resolved.today if side == "today" else resolved.bill
     not_found = resolved.today_not_found if side == "today" else resolved.bill_not_found
     n = parcels.num_rows
