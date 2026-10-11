@@ -24,6 +24,9 @@
 # take_up_rate_missing_middle (0.00055, p10 0.0002, p90 0.0015) and take_up_rate_multifamily
 # (0.01, p10 0.0041, p90 0.0245), drawn from the new lognormal_bounds distribution; the bounds cite
 # evidence/studies.yaml; provisional defaults a housing reviewer edits (docs/defaults-review.md 12).
+# 1.6.0 (Session 06 WP3, 2026-10-11, version unchanged) adds backtest_first_year (2015) and
+# backtest_last_year (2025), the window of the Census permits backtest; not drawn, so draws unchanged;
+# provisional defaults a housing reviewer edits (docs/defaults-review.md 13.10).
 id: fl-2026q3
 version: 1.6.0
 title: Florida default assumptions, 2026 Q3
@@ -760,3 +763,25 @@ assumptions:
     distribution:
       kind: fixed
     note: "provisional default, user to review (S05); change in the UI settings; counties a simulation run reads and runs at once (the CLI flag --chunk overrides it); results do not depend on it, only memory and time do; Session 05 WP6 measures it on the Alachua sample"
+  - key: backtest_first_year
+    value: 2015
+    unit: calendar year
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S06); window of the Census permits backtest: first year whose observed permits (permits-bps layer) are averaged against the engine's today-side annual permits; a whole year, at most backtest_last_year"
+  - key: backtest_last_year
+    value: 2025
+    unit: calendar year
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S06); window of the Census permits backtest: last year whose observed permits are averaged; a whole year, at least backtest_first_year; 2025 is the latest annual county file in the permits-bps layer"

@@ -5,7 +5,8 @@ Session 01 made it so the pro forma and simulation steps read one checked contra
 Session 02 added keys_citing, which names the keys whose source is a given layer.
 Session 05 added SIMULATION_KEYS, the simulation settings the set must hold.
 Session 06 split the take-up rate in three keys (one per option group) whose
-distribution, lognormal_bounds, is set by its 10th and 90th percentiles.
+distribution, lognormal_bounds, is set by its 10th and 90th percentiles. WP3 added
+CALIBRATION_KEYS, the backtest window a reviewer may change.
 """
 
 from pathlib import Path
@@ -47,6 +48,12 @@ SIMULATION_KEYS: tuple[str, ...] = (
     "no_estimate_county_share",
     "simulation_horizon_years",
     "simulation_counties_per_chunk",
+)
+
+# Calibration settings (Session 06 WP3): the years of the Census permits backtest.
+CALIBRATION_KEYS: tuple[str, ...] = (
+    "backtest_first_year",
+    "backtest_last_year",
 )
 
 Key = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]

@@ -293,6 +293,8 @@ consume it (section 13).
 | `no_estimate_county_share` | 0.5 | share of in-scope parcels | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; a county shows no estimate (its reason instead of numbers, and it is left out of the state totals) when at least this share of its in-scope parcels have the status no_estimate under the bill, such as Monroe under the critical state concern exemption; must lie above 0 and at most 1 |
 | `simulation_horizon_years` | 5 | years | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; years of take-up a simulation run covers (the run manifest allows 5 or 10); lead ruling 7 runs five years, the ten-year horizon is optional and not tested yet |
 | `simulation_counties_per_chunk` | 4 | counties per chunk | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; counties a simulation run reads and runs at once (the CLI flag --chunk overrides it); results do not depend on it, only memory and time do; Session 05 WP6 measures it on the Alachua sample |
+| `backtest_first_year` | 2015 | calendar year | take_up | estimate | none | provisional default, user to review (S06); window of the Census permits backtest: first year whose observed permits are averaged (section 18) |
+| `backtest_last_year` | 2025 | calendar year | take_up | estimate | none | provisional default, user to review (S06); window of the Census permits backtest: last year whose observed permits are averaged; 2025 is the latest annual county file in permits-bps |
 
 ## 9. Provisional defaults (provisional default, user to review)
 
@@ -855,3 +857,40 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
 - Limitations (each names the results it affects): feasible_not_realized,
   permits_exclude_adus, veto_endogenous, proxy_zoning, no_parcel_forecasts,
   insurance_not_modeled, macro_timing, infill_only, base_mismatch (lead ruling R2).
+
+## 18. Backtest against Census permits (Session 06 WP3)
+
+- Code: `engine/b2p/backtest.py`. `observed_permits(con, fips, first, last)` reads the
+  `permits` view (layer `permits-bps`, Census Building Permits Survey annual county
+  files) and returns units per county, year and structure (1-unit, 2-units, 3-4 units,
+  5+ units; the imputed totals, column `units`). Only the asked counties and the years
+  first to last are read.
+- Window: the editable keys `backtest_first_year` (2015) and `backtest_last_year`
+  (2025) in `assumptions/fl-2026q3.yaml` (set `CALIBRATION_KEYS`, lead ruling R3),
+  read by `backtest_window`, which refuses a missing key, a year that is not whole, or
+  a first year after the last, naming the key. The keys are fixed, not drawn, so the
+  draws and every simulated number are unchanged.
+- Modeled side: each county's today-side level at the horizon end (median, p10, p90
+  of `counties.json` `today`) divided by the horizon in years, the engine's permits
+  per year with no bill (lead decision D6).
+- Observed side: the mean over the years present in the window of the yearly total
+  over the four structures, and the same mean per structure.
+- Per county: error = modeled annual median - observed mean; pct_error = 100 x error /
+  observed mean; abs_pct_error = |pct_error|. Reasons instead of a percent error: "no
+  estimate" (the county has no today level), "no observed permits" (no row in the
+  window), "observed mean is zero" (error kept, percent error null, never a division
+  by zero).
+- State: over the compared counties (an estimate and a nonzero observed mean), the sum
+  of modeled annual medians against the sum of observed means, their error and
+  percent error, and mean_abs_pct_error, the mean of the county absolute percent
+  errors. With no county compared every state figure is null.
+- No default is tuned from the backtest: the engine counts only units the bill
+  options make feasible, while the Census counts every new privately owned unit (and
+  leaves out ADUs that are not a separate structure, limitation
+  `permits_exclude_adus`), so the gap is reported as a coverage gap.
+- Alachua sample (2026-10-11, duckdb on the real store, 2015-2025, 11 years
+  observed): observed mean 1,971 units a year (1-unit 779.7, 2-units 4.9, 3-4 units
+  1.6, 5+ units 1,184.7). Run `20261011T162426881288Z-8a1d94ab` (assumptions 1.6.0
+  before the window keys, seed 42, 1,000 draws, horizon 5): today-side annual median
+  0 (p10 0, p90 9.6), so error -1,971 and percent error -100 (estimate; the default
+  costs make no parcel feasible, section 4 of `docs/defaults-review.md`).
