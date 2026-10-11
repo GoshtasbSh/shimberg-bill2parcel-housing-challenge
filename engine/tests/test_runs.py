@@ -177,3 +177,40 @@ def test_hostile_out_path_is_refused(
         simulate_run(hostile, data, assumptions)
     assert not (tmp_path.parent / "escaped").exists()
     assert not (tmp_path / "runs").exists()
+
+
+def test_two_county_chunks_give_the_same_results_as_one(
+    data: Path, tmp_path: Path
+) -> None:
+    # Counties 11 and 12 one per chunk or together in one chunk: same result bytes.
+    own = write_illustrative_assumptions(
+        tmp_path / "own.yaml",
+        {**ILLUSTRATIVE_CHANGES, "demand_ceiling_enabled": False},
+    )
+    folders = {
+        size: run_simulation(
+            [11, 12],
+            ["adu-benchmark", "fees-benchmark"],
+            tmp_path / f"runs-{size}",
+            draws=DRAWS,
+            seed=7,
+            data=data,
+            chunk=size,
+            assumptions=own,
+        )
+        for size in (1, 2)
+    }
+    chunks = {
+        size: [
+            i.key
+            for i in load_run_manifest(folders[size] / "manifest.json").inputs
+            if i.role == "parcels"
+        ]
+        for size in (1, 2)
+    }
+    assert chunks == {1: ["11", "12"], 2: ["11,12"]}
+    state = json.loads((folders[2] / "state.json").read_text(encoding="utf-8"))
+    assert any(row["p90"] > 0 for row in state)  # the comparison is not all zeros
+    for name in RESULTS:
+        one, two = (folders[s] / name for s in (1, 2))
+        assert one.read_bytes() == two.read_bytes(), name
