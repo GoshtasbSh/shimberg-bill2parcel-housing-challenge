@@ -22,9 +22,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ValidationError
 
-from b2p.aggregate import METRICS
 from b2p.assumptions import AssumptionSet, assumptions_hash, missing_core_keys
-from b2p.calibrate import calibrate
 from b2p.compiler.assemble import (
     CompileLog,
     JobError,
@@ -54,10 +52,8 @@ from b2p.compiler.verify import (
     load_gold,
 )
 from b2p.download import ManualStepsNeeded
-from b2p.evidence import EvidenceLibrary
 from b2p.manifests import CountyResult, LayerManifest, RunManifest, StateResult
 from b2p.parcels_view import proxy_accuracy
-from b2p.pipeline import DEFAULT_SCENARIOS, run_deterministic
 from b2p.registry import (
     MANUAL,
     LayerState,
@@ -80,10 +76,14 @@ from b2p.rules import (
     runnable_problems,
     unconsumed_fields,
 )
-from b2p.runs import ReproduceError, reproduce, run_simulation
+from b2p.runnames import DEFAULT_SCENARIOS, METRICS
 from b2p.store import build_store, join_report, view_names
 
 Kind = Literal["rules", "assumptions", "layer", "run"]
+
+# The simulation stack (b2p.aggregate, calibrate, evidence, pipeline, runs) pulls in
+# numpy, pyarrow and scipy, about 1 s of startup; the handlers that need it import it
+# inside, so compile, compile-eval and validate start fast (Session 07 recheck PERF-1).
 
 SCHEMAS: dict[str, type[BaseModel]] = {
     "rules-file.schema.json": RulesFile,
@@ -92,8 +92,10 @@ SCHEMAS: dict[str, type[BaseModel]] = {
     "run-manifest.schema.json": RunManifest,
     "state-result.schema.json": StateResult,
     "county-result.schema.json": CountyResult,
-    "evidence-studies.schema.json": EvidenceLibrary,
 }
+# evidence-studies.schema.json comes last; export_schemas imports EvidenceLibrary
+# there because b2p.evidence loads scipy through b2p.draws.
+EVIDENCE_SCHEMA = "evidence-studies.schema.json"
 
 
 def detect_kind(data: dict[str, object]) -> Kind | None:
@@ -112,9 +114,12 @@ def detect_kind(data: dict[str, object]) -> Kind | None:
 
 def export_schemas(out_dir: Path) -> list[Path]:
     """Write the seven JSON Schemas (inputs, result rows, evidence) into out_dir."""
+    from b2p.evidence import EvidenceLibrary
+
     out_dir.mkdir(parents=True, exist_ok=True)
     written = []
-    for name, model in SCHEMAS.items():
+    models: dict[str, type[BaseModel]] = {**SCHEMAS, EVIDENCE_SCHEMA: EvidenceLibrary}
+    for name, model in models.items():
         path = out_dir / name
         schema = model.model_json_schema()
         text = json.dumps(schema, indent=2, sort_keys=True) + "\n"
@@ -696,6 +701,8 @@ def _run_parser(sub: SubParsers) -> None:
 
 def _simulate(args: argparse.Namespace) -> int:
     """Run b2p run simulate; print the run folder, state medians and the footer."""
+    from b2p.runs import run_simulation
+
     try:
         folder = run_simulation(
             args.counties,
@@ -727,6 +734,8 @@ def _simulate(args: argparse.Namespace) -> int:
 
 def _reproduce(folder: Path) -> int:
     """Run b2p reproduce; exit 1 when an input changed or an output differs."""
+    from b2p.runs import ReproduceError, reproduce
+
     try:
         report = reproduce(folder)
     except ReproduceError as exc:
@@ -753,6 +762,8 @@ def _reproduce(folder: Path) -> int:
 
 def _calibrate(folder: Path, data: Path | None) -> int:
     """Run b2p calibrate; print the calibration file path, or one line and exit 1."""
+    from b2p.calibrate import calibrate
+
     try:
         path = calibrate(folder, data)
     except ValidationError as err:
@@ -771,6 +782,8 @@ def _run(args: argparse.Namespace) -> int:
     """Run b2p run deterministic; print the run folder, funnels and timings."""
     if args.action == "simulate":
         return _simulate(args)
+    from b2p.pipeline import run_deterministic
+
     try:
         folder = run_deterministic(args.counties, args.scenarios, args.out)
     except ValidationError as err:

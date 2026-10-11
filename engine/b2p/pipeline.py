@@ -52,6 +52,7 @@ from b2p.proforma import (
     proforma,
 )
 from b2p.rules import RulesFile, content_hash, load_rules, rules_hash, runnable_problems
+from b2p.runnames import DEFAULT_SCENARIOS as DEFAULT_SCENARIOS
 from b2p.scenario import Resolved, load_baseline, pro_forma_params, resolve
 from b2p.store import COUNTY_FIPS, connect
 
@@ -61,13 +62,6 @@ log = logging.getLogger("b2p.pipeline")
 RULES_DIR = REPO / "rules"
 ASSUMPTIONS = REPO / "assumptions" / "fl-2026q3.yaml"
 BASELINE = REPO / "assumptions" / "baseline-zoning.yaml"
-DEFAULT_SCENARIOS: tuple[str, ...] = (
-    "adu-benchmark",
-    "fees-benchmark",
-    "missing-middle-benchmark",
-    "parking-benchmark",
-    "transit-benchmark",
-)
 RUN_OPTIONS: tuple[str, ...] = OPTIONS[1:]  # keep has no numbers, so no rows
 PARCEL_COLUMNS: tuple[str, ...] = (
     "co_no",
