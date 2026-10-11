@@ -24,6 +24,7 @@ from b2p.pipeline import (
     RunSettings,
     _git_commit,
     _keys,
+    _rules_column,
     _table_hash,
     read_parcels,
     run_deterministic,
@@ -299,6 +300,18 @@ def test_causing_rules_name_the_rules_only_where_the_option_changed(run: Path) -
         and r["feasible_today"] == r["feasible_under_bill"]
     ]
     assert all(r["causing_rules"] == "" for r in same)
+
+
+def test_rules_column_reuses_the_empty_text_and_keeps_every_value() -> None:
+    # A dictionary holding "" twice makes pyarrow write 4 uninitialized bytes into
+    # the dictionary page, so options.parquet bytes vary and b2p reproduce can fail.
+    changed = np.array([True, True, False, False])
+    with_empty = _rules_column(changed, (np.array([0, 1]), ["", "mm-max-units"]), 2)
+    assert with_empty.dictionary.to_pylist() == ["", "mm-max-units"]
+    assert with_empty.to_pylist() == ["", "mm-max-units", "", ""]
+    without = _rules_column(changed, (np.array([0, 0]), ["a, b"]), 2)
+    assert without.dictionary.to_pylist() == ["a, b", ""]
+    assert without.to_pylist() == ["a, b", "a, b", "", ""]
 
 
 def test_run_json_records_inputs_hashes_counties_and_settings(run: Path) -> None:
