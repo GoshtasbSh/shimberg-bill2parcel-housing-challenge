@@ -11,7 +11,7 @@ import json
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, get_args
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -31,11 +31,11 @@ from b2p.manifests import (
     YearBand,
 )
 from b2p.pipeline import RUN_OPTIONS
+from b2p.runnames import METRICS as METRICS
+from b2p.runnames import Metric as Metric
 from b2p.simulate import Simulated, feasible_units, simulate
 
 Array = npt.NDArray[Any]
-Metric = Literal["permits_authorized", "completions", "stock"]
-METRICS: tuple[str, ...] = get_args(Metric)
 # The 80% simulation interval is the 10th to 90th percentile (product rule, not a
 # setting); the tornado moves each key to the same two percentiles (lead ruling 7).
 LOW_Q, HIGH_Q = 0.1, 0.9
