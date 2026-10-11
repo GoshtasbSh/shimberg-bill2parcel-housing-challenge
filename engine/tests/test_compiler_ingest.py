@@ -4,6 +4,7 @@
 import hashlib
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -239,6 +240,35 @@ def test_a_truncated_pdf_is_refused_with_code_unreadable() -> None:
 def test_a_scanned_pdf_falls_back_to_ocr_when_both_tools_are_installed() -> None:
     result = ingest.ingest_pdf(BILLS / "scanned-page.pdf")
     assert "ENROLLED" in result.text
+
+
+@pytest.mark.skipif(not HAVE_OCR, reason="pdftoppm or tesseract is not installed")
+def test_a_scanned_pdf_ocrs_when_the_temp_folder_is_the_tmp_symlink(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # On macOS /tmp links to /private/tmp, and Leptonica in tesseract refuses a /tmp
+    # path: with TMPDIR unset (launchd, cron, env -i), Python falls back to /tmp.
+    monkeypatch.setenv("TMPDIR", "/tmp")  # noqa: S108 - the /tmp case under test
+    monkeypatch.setattr(tempfile, "tempdir", None)
+    result = ingest.ingest_pdf(BILLS / "scanned-page.pdf")
+    assert "ENROLLED" in result.text
+
+
+def test_ocr_hands_the_tools_resolved_page_paths_without_symlinks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(real, target_is_directory=True)
+    monkeypatch.setattr(tempfile, "tempdir", str(link))
+    calls = fake_tools(monkeypatch)
+    pdf.ocr_pdf(blank_pdf(tmp_path / "scan.pdf", 1))
+    paths = [c[-1] for c in calls if c[0].endswith("pdftoppm")]
+    paths += [c[1] for c in calls if c[0].endswith("tesseract")]
+    assert len(paths) == 2
+    assert all(Path(p).resolve() == Path(p) for p in paths)
+    assert all(str(p).startswith(str(real.resolve())) for p in paths)
 
 
 def test_a_scanned_pdf_without_ocr_tools_is_refused_with_code_ocr_unavailable(
