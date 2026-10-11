@@ -7,15 +7,17 @@ far cost or rent must move for the residual to meet the threshold. Session 04 ma
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from types import MappingProxyType
-from typing import Any
+from functools import cache
+from typing import Any, cast
 
 import numpy as np
 import numpy.typing as npt
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 
+from b2p.assumptions import AssumptionSet
 from b2p.eligibility import RENT_COLUMNS, existing_living_area
+from b2p.scenario import default_assumptions, setting_values
 
 Array = npt.NDArray[Any]
 
@@ -34,45 +36,53 @@ _NONE, _LOW, _HIGH, _NOT = (np.int8(i) for i in range(len(CLIP_FLAGS)))
 INSURANCE_SOURCE = "none"
 DEMOLITION_NOTE = "demolition cost not included"
 
-# Provisional defaults (S04), user to review; each is a field of ProFormaSettings.
-# Surface parking for the small options, structured parking for 5 units or more.
-DEFAULT_STRUCTURED_PARKING: Mapping[str, bool] = MappingProxyType(
-    {
-        "adu": False,
-        "duplex": False,
-        "triplex_fourplex": False,
-        "small_apartments": True,
-        "transit_multifamily": True,
-    }
-)
-
 
 @dataclass(frozen=True)
 class ProFormaSettings:
-    """Values the UI settings panel may change; the defaults are provisional (S04).
+    """Values the UI settings panel may change; build them with from_assumptions.
 
+    The provisional defaults (S04) live in the assumption set, never here.
     structured_parking picks the structured (True) or surface (False) cost per space.
     parking_not_found is the spaces per unit when the parking field has no value.
-    rent_bedrooms None takes bedrooms_adu and bedrooms_multi from the assumptions.
-    adu_fee_per_unit_usd None charges an ADU the default per-unit fee (the handbook
-    50,000); a number replaces that default for ADUs. A rule fee always wins.
+    adu_fee_per_unit_usd is the default per-unit fee of an ADU (the handbook 50,000
+    in the set); a rule fee always wins. rent_bedrooms None takes bedrooms_adu and
+    bedrooms_multi from the pro forma parameters.
     """
 
-    structured_parking: Mapping[str, bool] = DEFAULT_STRUCTURED_PARKING
-    parking_not_found: float = 0.0
+    structured_parking: Mapping[str, bool]
+    parking_not_found: float
+    adu_fee_per_unit_usd: float
     rent_bedrooms: Mapping[str, int] | None = None
-    adu_fee_per_unit_usd: float | None = None
 
     def __post_init__(self) -> None:
-        merged = {**DEFAULT_STRUCTURED_PARKING, **self.structured_parking}
-        object.__setattr__(self, "structured_parking", merged)
+        missing = [o for o in PRO_FORMA_OPTIONS if o not in self.structured_parking]
+        if missing:
+            raise ValueError(f"structured_parking lacks options: {', '.join(missing)}")
         if not self.parking_not_found >= 0.0:
             raise ValueError("parking_not_found must not be negative")
-        if self.adu_fee_per_unit_usd is not None and not self.adu_fee_per_unit_usd >= 0:
+        if not self.adu_fee_per_unit_usd >= 0:
             raise ValueError("adu_fee_per_unit_usd must not be negative")
         for option, rooms in (self.rent_bedrooms or {}).items():
             if not 0 <= rooms < len(RENT_COLUMNS):
                 raise ValueError(f"rent bedrooms for {option} must be 0 to 4: {rooms}")
+
+    @classmethod
+    def from_assumptions(cls, s: AssumptionSet) -> "ProFormaSettings":
+        """Return the settings the assumption set gives; raise ValueError on a gap."""
+        v = setting_values(s)
+        return cls(
+            structured_parking={
+                o: bool(v[f"structured_parking_{o}"]) for o in PRO_FORMA_OPTIONS
+            },
+            parking_not_found=cast(float, v["parking_not_found"]),
+            adu_fee_per_unit_usd=cast(float, v["adu_fee_per_unit_usd"]),
+        )
+
+
+@cache
+def default_settings() -> ProFormaSettings:
+    """Return the settings of the default assumption set (fl-2026q3.yaml), once."""
+    return ProFormaSettings.from_assumptions(default_assumptions())
 
 
 @dataclass(frozen=True)
@@ -189,7 +199,7 @@ def proforma(
         raise ValueError(f"no pro forma for option {option!r}; keep has none")
     if side not in SIDES:
         raise ValueError(f"side must be today or bill: {side!r}")
-    cfg = settings or ProFormaSettings()
+    cfg = settings or default_settings()
     p = _checked(params)
     n = parcels.num_rows
     count = np.asarray(units, dtype=np.float64)
@@ -227,7 +237,7 @@ def proforma(
     hard = u * (sqft * p["hard_cost_per_sqft"] * (1.0 + p["soft_cost_share"]))
     fee = np.asarray(fields["fee_per_unit_usd"], dtype=np.float64)
     default_fee = p["fee_per_unit_default_usd"]
-    if adu and cfg.adu_fee_per_unit_usd is not None:
+    if adu:
         default_fee = float(cfg.adu_fee_per_unit_usd)
     fee = np.where(np.isnan(fee), default_fee, fee)
     factor = np.asarray(fields["fee_multiplier"], dtype=np.float64)

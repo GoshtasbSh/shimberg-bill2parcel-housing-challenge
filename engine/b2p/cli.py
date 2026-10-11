@@ -1,10 +1,10 @@
-"""This module is the b2p command line: validate, schemas, data, compile, compile-eval.
+"""This module is the b2p command line: validate, schemas, data, compile, run and more.
 
 Validate checks one rules file, assumption set, layer manifest or run manifest.
 Session 01 made it; Session 02 added data status, validate, add, remove, fetch and
 build-store, and made a fetch that succeeded rebuild the store. Session 03 added
 data proxy-accuracy. Session 07 added compile (a bill to a draft rules file) and
-compile-eval (a draft scored against gold labels).
+compile-eval (a draft scored against gold labels). Session 04 added run deterministic.
 """
 
 import argparse
@@ -50,6 +50,7 @@ from b2p.compiler.verify import (
 from b2p.download import ManualStepsNeeded
 from b2p.manifests import LayerManifest, RunManifest
 from b2p.parcels_view import proxy_accuracy
+from b2p.pipeline import DEFAULT_SCENARIOS, run_deterministic
 from b2p.registry import (
     MANUAL,
     LayerState,
@@ -627,6 +628,53 @@ def _data(action: str, args: argparse.Namespace) -> int:
     return 1
 
 
+def _scenario_list(text: str) -> list[str]:
+    names = [part.strip() for part in text.split(",") if part.strip()]
+    if not names:
+        raise argparse.ArgumentTypeError("name at least one scenario")
+    return names
+
+
+def _run_parser(sub: SubParsers) -> None:
+    run = sub.add_parser("run", help="run the engine")
+    run_sub = run.add_subparsers(dest="action", required=True)
+    det = run_sub.add_parser("deterministic", help="one run with no draws")
+    det.add_argument(
+        "--counties", type=_county_list, required=True, help="DOR numbers, e.g. 11"
+    )
+    det.add_argument(
+        "--scenarios",
+        type=_scenario_list,
+        default=list(DEFAULT_SCENARIOS),
+        help="rules file ids in rules/ or paths, comma separated",
+    )
+    det.add_argument("--out", type=Path, default=Path("workspace/runs"))
+
+
+def _run(args: argparse.Namespace) -> int:
+    """Run b2p run deterministic; print the run folder, funnels and timings."""
+    try:
+        folder = run_deterministic(args.counties, args.scenarios, args.out)
+    except ValidationError as err:
+        print("b2p run: refused", file=sys.stderr)
+        for line in error_lines(err):
+            print(line, file=sys.stderr)
+        return 1
+    except (ValueError, OSError) as exc:
+        print(f"b2p run: {exc}", file=sys.stderr)
+        return 1
+    print(f"run written to {folder}")
+    manifest = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+    for scenario in manifest["scenarios"]:
+        path = folder / scenario["id"] / "funnel.json"
+        stages = json.loads(path.read_text(encoding="utf-8"))["bill"]["all"]
+        line = ", ".join(f"{s['name']} {s['count']:,}" for s in stages)
+        print(f"{scenario['id']} (under the bill): {line}")
+    for step, seconds in manifest["timings_s"].items():
+        print(f"  {step}: {seconds:.3f} s")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the b2p command line and return the exit code."""
     parser = argparse.ArgumentParser(prog="b2p")
@@ -658,6 +706,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     _compile_parser(sub)
     _eval_parser(sub)
+    _run_parser(sub)
     args = parser.parse_args(argv)
     if args.command == "validate":
         return _validate(args.file)
@@ -667,6 +716,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_compile(args)
     if args.command == "compile-eval":
         return _compile_eval(args)
+    if args.command == "run":
+        return _run(args)
     for path in export_schemas(args.dir):
         print(path)
     return 0

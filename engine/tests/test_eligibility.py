@@ -1,6 +1,7 @@
 # These tests check the scope step and the eligibility step: which parcels a rules file
 # reaches, and for each option whether a parcel is in the base, excluded, not allowed,
 # missing inputs, without an estimate or eligible. Session 04 made them.
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ from b2p.eligibility import (
     STATUSES,
     EligibilitySettings,
     apply_scope,
+    default_settings,
     eligibility,
     existing_living_area,
     in_scope,
@@ -312,7 +314,8 @@ def test_use_code_outside_the_option_base_is_not_allowed() -> None:
 
 def test_base_use_codes_can_be_changed_in_settings() -> None:
     table = parcels({"use_code": "010", "zoning_class": "two_family"})
-    custom = EligibilitySettings(base_use_codes={"duplex": ("010",)})
+    codes = default_settings().base_use_codes
+    custom = replace(default_settings(), base_use_codes={**codes, "duplex": ("010",)})
     result = eligibility(resolve(None, baseline(), table), table, "today", custom)
     assert result["duplex"].status[0] == "eligible"
 

@@ -4,9 +4,11 @@
 # Distributions marked other than fixed are sampled by the simulation in file order.
 # Changelog: 1.0.0 (Session 01, 2026-10-03) first set; 1.1.0 (Session 04, 2026-10-10) adds the
 # pro forma keys operating_expense_share through breakeven_multiplier_max as provisional defaults
-# the user will review; each may be overridden from the UI settings panel.
+# the user will review; each may be overridden from the UI settings panel; 1.2.0 (Session 04,
+# 2026-10-10) moves the eligibility, envelope and pro forma settings base_use_codes_adu through
+# adu_fee_per_unit_usd out of engine code into this set, so no provisional default lives in code.
 id: fl-2026q3
-version: 1.1.0
+version: 1.2.0
 title: Florida default assumptions, 2026 Q3
 assumptions:
   - key: hard_cost_per_sqft
@@ -329,3 +331,278 @@ assumptions:
     distribution:
       kind: fixed
     note: "provisional default, user to review (S04); estimate; upper clip of the break-even multipliers"
+  - key: base_use_codes_adu
+    value: [1]
+    unit: DOR land use codes
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; an ADU goes beside a single family house (001); codes are written as numbers, 1 is 001"
+  - key: base_use_codes_duplex
+    value: [0, 1, 2]
+    unit: DOR land use codes
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; duplex rebuilds a vacant residential, single family or mobile home lot (000, 001, 002)"
+  - key: base_use_codes_triplex_fourplex
+    value: [0, 1, 2]
+    unit: DOR land use codes
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; triplex_fourplex rebuilds a vacant residential, single family or mobile home lot (000, 001, 002)"
+  - key: base_use_codes_small_apartments
+    value: [0, 1, 2, 8]
+    unit: DOR land use codes
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; small_apartments rebuilds a vacant or small residential lot, including multi-family fewer than 10 units (000, 001, 002, 008)"
+  - key: base_use_codes_transit_multifamily
+    value: [0, 1, 2, 8]
+    unit: DOR land use codes
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; transit_multifamily rebuilds a vacant or small residential lot, including multi-family fewer than 10 units (000, 001, 002, 008)"
+  - key: vacant_use_codes
+    value: [0]
+    unit: DOR land use codes
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; a NULL living area on these codes means no dwelling (0 sqft), not a missing input; in Alachua the NAL living area is NULL on 8,279 of 8,286 code 000 parcels (S04 count)"
+  - key: min_units_duplex
+    value: 2
+    unit: units per lot
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; fewest units that make duplex"
+  - key: min_units_triplex_fourplex
+    value: 3
+    unit: units per lot
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; fewest units that make triplex_fourplex"
+  - key: min_units_small_apartments
+    value: 5
+    unit: units per lot
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; fewest units that make small_apartments"
+  - key: min_units_transit_multifamily
+    value: 5
+    unit: units per lot
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; fewest units that make transit_multifamily"
+  - key: max_units_duplex
+    value: 2
+    unit: units per lot
+    step: envelope
+    source:
+      kind: estimate
+      ref: "Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; most units of duplex: Census class 2 units"
+  - key: max_units_triplex_fourplex
+    value: 4
+    unit: units per lot
+    step: envelope
+    source:
+      kind: estimate
+      ref: "Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; most units of triplex_fourplex: Census class 3 and 4 units"
+  - key: max_units_small_apartments
+    value: 9
+    unit: units per lot
+    step: envelope
+    source:
+      kind: estimate
+      ref: "Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; most units of small_apartments: DOR use code 008 is multi-family fewer than 10 units; ACS structure class 5 to 9"
+  - key: max_units_transit_multifamily
+    value: 0
+    unit: units per lot
+    step: envelope
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; most units of transit_multifamily: 0 means no option maximum (unit caps, density and volume still apply)"
+  - key: coverage_not_found
+    value: 1.0
+    unit: share of lot area
+    step: envelope
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; lot coverage used where the baseline or rule lot coverage is NOT FOUND (1.0 is the whole lot)"
+  - key: stories_not_found
+    value: 1
+    unit: stories
+    step: envelope
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; story limit used where the baseline or rule height is NOT FOUND (the lowest building)"
+  - key: existing_stories
+    value: 1
+    unit: stories
+    step: envelope
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; stories of the existing house, turning its living area into a footprint for the ADU fit test"
+  - key: adu_per_lot
+    value: 1
+    unit: ADUs per lot
+    step: envelope
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; ADUs that one lot holds when an ADU fits"
+  - key: parking_not_found
+    value: 0
+    unit: parking spaces per unit
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; spaces per unit where the parking minimum has no value (no rule and NOT FOUND baseline)"
+  - key: structured_parking_adu
+    value: false
+    unit: switch
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; true prices adu parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more)"
+  - key: structured_parking_duplex
+    value: false
+    unit: switch
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; true prices duplex parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more)"
+  - key: structured_parking_triplex_fourplex
+    value: false
+    unit: switch
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; true prices triplex_fourplex parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more)"
+  - key: structured_parking_small_apartments
+    value: true
+    unit: switch
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; true prices small_apartments parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more)"
+  - key: structured_parking_transit_multifamily
+    value: true
+    unit: switch
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; true prices transit_multifamily parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more)"
+  - key: adu_fee_per_unit_usd
+    value: 50000
+    unit: USD per unit
+    step: pro_forma
+    source:
+      kind: citation
+      ref: "Housing Challenge handbook https://housingchallenge.turnout.rocks/handbook.html (fetched 2026-10-04), Benchmark Policy Scenarios, 5. Development Fee Reduction: Teams should assume development fees total $50,000 per unit across all major fee categories."
+      verified: true
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); the handbook per-unit fee also charged to an ADU; a rules file fee_per_unit_usd overrides it per parcel; with 4,120 (the design example impact fee) 8,359 of 46,300 Alachua ADUs become feasible (S04 Task 4 check), so the user should review this value first"
