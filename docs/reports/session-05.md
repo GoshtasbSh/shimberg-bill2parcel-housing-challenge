@@ -82,7 +82,7 @@ make sbom: rc 0
 - [x] No dataset committed (git ls-files data-extension check empty).
 - [x] CI green on branch head 47a442c (run 38127638413, incl. new reproduce job). CodeQL off while private (as S00-S04). Dependabot config unchanged.
 - [x] SBOM: make sbom rc 0.
-- [x] Graph updated (`graphify update .`, 2026-10-11): 8,216 -> 9,008 nodes, 19,758 -> 22,442 edges, 439 communities; mirrored to docs/graph (private); session-05.md (10 nodes), method.md and the 5 new modules in graph (structural).
+- [x] Graph updated (`graphify update .`, 2026-10-11): 8,216 -> 9,008 nodes, 19,758 -> 22,442 edges, 439 communities; mirrored to docs/graph (private); session-05.md (10 nodes), method.md and the 5 new modules in graph (structural). Closeout (2026-10-11, after f166eea): `graphify update .` -> 9,208 nodes, 22,748 edges, 461 communities; new nodes include `Level`, `_sides()`, `state-result.schema.json`, `county-result.schema.json` and the new schema tests; mirrored to docs/graph (byte-identical copy).
 - [x] Report written.
 - [x] Simplicity: 5 new engine files, as budgeted.
 
