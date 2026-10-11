@@ -36,6 +36,9 @@ CORE_KEYS: tuple[str, ...] = (
 SIMULATION_KEYS: tuple[str, ...] = (
     "histogram_bins",
     "option_choice_max_residual",
+    "simulation_draws",
+    "simulation_seed",
+    "veto_expected_value",
 )
 
 Key = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
