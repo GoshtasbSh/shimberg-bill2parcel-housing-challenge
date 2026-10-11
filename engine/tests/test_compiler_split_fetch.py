@@ -220,3 +220,26 @@ def test_a_cache_path_that_is_a_directory_raises_a_coded_error(tmp_path: Path) -
     assert fetch_code(
         "166.04151", 2026, cache_dir=tmp_path, handlers=[serve(PAGE)]
     ) == ("fetch_failed")
+
+
+SITE_CHECK = (
+    b'<!DOCTYPE html><html><head><meta charset="utf-8"><title>Florida Statutes'
+    b"</title><script>document.cookie='fls_st=9f90268fbe433707eb54f4f215c988fb0cc65138;"
+    b" Path=/; Max-Age=3600; SameSite=Lax; Secure';location.replace(location.href);"
+    b"</script></head><body><p>Loading Florida Statutes&hellip;</p><noscript>Please "
+    b"enable JavaScript to view Florida Statutes.</noscript></body></html>"
+)
+
+
+def test_a_statute_fetch_passes_the_site_check_and_caches_the_real_page(
+    tmp_path: Path,
+) -> None:
+    def reply(req: urllib.request.Request) -> urllib.response.addinfourl:
+        body = PAGE if req.get_header("Cookie") else SITE_CHECK
+        return response(body, req.full_url)
+
+    text = fetch_statute(
+        "166.04151", 2026, cache_dir=tmp_path, handlers=[FakeHTTPS(reply)]
+    )
+    assert "166.04151" in text
+    assert (tmp_path / "166.04151-2026.html").read_bytes() == PAGE

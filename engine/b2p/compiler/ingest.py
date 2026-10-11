@@ -38,6 +38,14 @@ _SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]+:")
 # HTML and URL budgets use this clock; PDF and OCR budgets use pdf._clock, so a test
 # that fakes time patches the module whose budget it drives.
 _clock = time.monotonic
+# The flsenate.gov script check page (seen 2026-10-11) is about 380 bytes; its
+# script sets fls_st and reloads. Only a short body with both parts counts.
+_SITE_CHECK_MAX = 4096
+_SITE_CHECK = re.compile(
+    rb"<script>document\.cookie='fls_st=([^';]{0,256})[^']{0,256}';"
+    rb"location\.replace\(location\.href\);</script>"
+)
+_SITE_CHECK_VALUE = re.compile(rb"[A-Za-z0-9]{1,128}")
 
 
 class IngestError(Exception):
@@ -313,30 +321,76 @@ def ingest_url(
     return ingest_bytes(fetch_url(url, handlers=handlers), url)
 
 
+def _download(
+    opener: urllib.request.OpenerDirector,
+    request: urllib.request.Request,
+    url: str,
+    deadline: float,
+) -> tuple[bytes, str]:
+    """Read one response body under the size cap and the shared deadline."""
+    data = bytearray()
+    with opener.open(request, timeout=FETCH_TIMEOUT_S) as resp:
+        final = resp.geturl()
+        check_url(final)
+        # read1 returns as soon as any bytes arrive, so a slow drip still
+        # reaches the deadline check after every packet.
+        while len(data) <= MAX_BYTES and _clock() <= deadline:
+            if not (chunk := resp.read1(_CHUNK)):
+                break
+            data += chunk
+        if _clock() > deadline:
+            raise IngestError("fetch_failed", f"{url} took over {FETCH_TOTAL_S} s")
+    return bytes(data), final
+
+
+def _site_check_cookie(data: bytes, url: str) -> str | None:
+    """Return the fls_st cookie when the body is the flsenate.gov script check page.
+
+    First seen on 2026-10-11: flsenate.gov sometimes answers with a short page whose
+    script sets one cookie and reloads; a browser then gets the real page.
+    """
+    if len(data) > _SITE_CHECK_MAX or not (found := _SITE_CHECK.search(data)):
+        return None
+    value = found.group(1)
+    if not _SITE_CHECK_VALUE.fullmatch(value):
+        raise IngestError(
+            "fetch_failed", f"{url} answered with an unreadable site check"
+        )
+    return "fls_st=" + value.decode("ascii")
+
+
 def fetch_url(
     url: str, *, handlers: Sequence[urllib.request.BaseHandler] = ()
 ) -> bytes:
-    """Fetch the raw body of an allowed URL with a timeout and a size cap."""
+    """Fetch the raw body of an allowed URL with a timeout and a size cap.
+
+    When flsenate.gov answers with its script check page, the fetch honors that
+    one cookie and asks the same checked URL once more.
+    """
     check_url(url)
     deadline = _clock() + FETCH_TOTAL_S
-    data = bytearray()
+    opener = build_opener(handlers)
     try:
-        with build_opener(handlers).open(url, timeout=FETCH_TIMEOUT_S) as resp:
-            check_url(resp.geturl())
-            # read1 returns as soon as any bytes arrive, so a slow drip still
-            # reaches the deadline check after every packet.
-            while len(data) <= MAX_BYTES and _clock() <= deadline:
-                if not (chunk := resp.read1(_CHUNK)):
-                    break
-                data += chunk
-            if _clock() > deadline:
-                raise IngestError("fetch_failed", f"{url} took over {FETCH_TOTAL_S} s")
+        # Both URLs passed check_url: url above, final inside _download.
+        first = urllib.request.Request(url)  # noqa: S310
+        data, final = _download(opener, first, url, deadline)
+        if (cookie := _site_check_cookie(data, url)) is not None:
+            retry = urllib.request.Request(final)  # noqa: S310
+            # Unredirected, so the cookie never follows a redirect to another host.
+            retry.add_unredirected_header("Cookie", cookie)
+            data, _ = _download(opener, retry, url, deadline)
+            if _site_check_cookie(data, url) is not None:
+                raise IngestError(
+                    "fetch_failed",
+                    f"{url} answered twice with its site check page "
+                    "(Please enable JavaScript); try again later or paste the text",
+                )
     except (urllib.error.URLError, HTTPException, OSError, ValueError) as exc:
         status = getattr(exc, "code", None)
         why = f"HTTP {status}" if status else type(exc).__name__
         raise IngestError("fetch_failed", f"could not fetch {url} ({why})") from exc
     check_size(len(data), url)
-    return bytes(data)
+    return data
 
 
 _MONTH = (
