@@ -1,0 +1,558 @@
+# Defaults review: values we need housing-policy experts to check
+
+This page lists every value the Bill2Parcel engine uses today that is a provisional
+default, an estimate or NOT FOUND, written for housing-policy researchers who are asked
+to supply or confirm them. For each value it says what it means, how the engine uses it,
+where the current number comes from, what it changes in the results and the question we
+would like answered; no value needs a code change to replace.
+
+Status: Session 04 follow-up, 2026-10-10. Files: `assumptions/fl-2026q3.yaml` version
+1.3.0 and `assumptions/baseline-zoning.yaml` version 1.0.0. Every number on this page is
+copied from those files or from a measured run on the Alachua County sample (107,934
+parcels); a number with no source there is labeled estimate.
+
+## Contents
+
+1. [How to read this page](#1-how-to-read-this-page)
+2. [How to change a value](#2-how-to-change-a-value)
+3. [Decisions taken for now](#3-decisions-taken-for-now)
+4. [What the results look like with the current values](#4-what-the-results-look-like-with-the-current-values)
+5. [Pro forma values (cost, rent, fees)](#5-pro-forma-values-cost-rent-fees)
+6. [Parking values](#6-parking-values)
+7. [Which parcels each option starts from (option bases)](#7-which-parcels-each-option-starts-from-option-bases)
+8. [Unit ranges of each option](#8-unit-ranges-of-each-option)
+9. [Building size values (envelope)](#9-building-size-values-envelope)
+10. [NOT FOUND handling (the switch and its fallbacks)](#10-not-found-handling-the-switch-and-its-fallbacks)
+11. [Baseline local zoning values (today's rules per zoning class)](#11-baseline-local-zoning-values-todays-rules-per-zoning-class)
+12. [Other estimates you may see (calibrated in Session 06)](#12-other-estimates-you-may-see-calibrated-in-session-06)
+13. [Answer sheet](#13-answer-sheet)
+
+## 1. How to read this page
+
+The engine asks, for every parcel and each building option (an accessory dwelling unit
+or ADU, a duplex, a triplex or fourplex, small apartments of 5 to 9 units, and
+multifamily near transit), four questions in order:
+
+1. Eligibility: may this option be built here (today, and under the bill)?
+2. Envelope: how many units fit on the lot?
+3. Pro forma: what would the finished building be worth, and what would it cost?
+4. Feasibility: is the building worth more than it costs, with a builder margin, and
+   more than what is on the lot now?
+
+In formulas (from `docs/method.md` section 5):
+
+- value = units x monthly rent x 12 x (1 + new-build premium) x (1 - vacancy) x
+  (1 - operating expenses) / (cap rate + millage / 1000)
+- cost = hard and soft cost + fees + parking + review cost (+ insurance, now 0)
+- residual = value - cost x (1 + builder margin)
+- feasible when residual is at least the threshold: 0 for an ADU; the assessed just
+  value of the lot (plus demolition, now 0) for the other options.
+
+Each entry below has the same parts:
+
+- Meaning: the value in plain words.
+- Engine use: the step, the formula and the options it touches, and which way it moves
+  feasibility (up means more parcels become feasible when the number goes up).
+- Current value and source: the number, and the quote or link it comes from, or
+  "estimate" when it has no source yet.
+- Effect on results: what we measured, or "not measured yet".
+- Question: what we would like you to tell us.
+- Where: the key and file to change.
+
+Words used here:
+
+- DOR use code: the Florida Department of Revenue land use code on every parcel (000
+  vacant residential, 001 single family, 002 mobile home, 008 multi-family fewer than
+  10 units).
+- Missing input: a parcel the engine cannot judge because a needed value is unknown. It
+  is counted apart and is never called feasible or infeasible.
+- NOT FOUND: we searched the adopting code and could not read the value; we did not
+  guess it.
+
+## 2. How to change a value
+
+No value on this page lives in program code. Three ways to change one:
+
+1. Today (Session 04): change the `value:` line of the key in
+   `assumptions/fl-2026q3.yaml`, or the value of the class and key in
+   `assumptions/baseline-zoning.yaml`. A baseline value that was NOT FOUND also needs
+   its `source` changed to kind `user` with a note saying who gave it (the file refuses
+   a value under a NOT FOUND source). The project lead can do this for you from your
+   answer sheet (section 13). The engine stops with an error naming the key if a key
+   is deleted, so nothing silently falls back to a hidden number.
+2. For one run only: `b2p.pipeline.RunSettings` replaces any of these values for one
+   run (baseline values through `baseline_overrides`, marked `user` with the old value
+   kept in the note). The values used are written into the run's `run.json`.
+3. From Session 12 on: the Run screen assumption editor shows and edits every key of
+   `assumptions/fl-2026q3.yaml` and every row of `assumptions/baseline-zoning.yaml`
+   (value, source quote, NOT FOUND state), grouped as Pro forma, Envelope, Option bases
+   and Baseline zoning. Editing a value duplicates the set as a new version and marks
+   current results stale, so a new run is needed; the switch
+   `not_found_as_missing_input` is a visible toggle. No code change is needed.
+
+## 3. Decisions taken for now
+
+These are the four questions from the Session 04 report and what was decided on
+2026-10-10. Each stays open for the experts.
+
+| # | question | decision for now | still to ask experts |
+|---|---|---|---|
+| Q1 | Charge ADUs the handbook fee of 50,000 per unit, or a local ADU fee? | Keep 50,000 per unit (`adu_fee_per_unit_usd`), the handbook value, for comparability with other teams. Handbook: "Teams should assume development fees total $50,000 per unit across all major fee categories." | Yes: what do ADUs really pay in Alachua County and Gainesville (section 5)? |
+| Q2 | Hard cost 200 USD per sqft and builder margin 0.15 make nothing feasible in Alachua. Keep them? | Keep until the Session 06 calibration. | Yes: section 12. |
+| Q3 | When a baseline zoning value is NOT FOUND, use permissive fallbacks (coverage 1.0, 1 story, 0 parking) or something else? | NOT FOUND now makes the option a missing input, behind the switch `not_found_as_missing_input` (true). Lead recommendation approved by the user 2026-10-10. | Yes: the NOT FOUND values themselves (section 11). |
+| Q4 | Merge the Session 04 branch into main? | Yes, merge to main. | No. |
+
+## 4. What the results look like with the current values
+
+Measured on the Alachua sample (107,934 parcels), five handbook benchmark scenarios:
+
+- Feasible parcels: 0 in every benchmark, today and under the bill, with the current
+  defaults (Session 04 report; the follow-up run of 2026-10-11 gives 0 again).
+- The single biggest lever we have measured: with the ADU fee at 4,120 per unit (the
+  impact fee of the design example) instead of 50,000, 8,359 of 46,300 Alachua ADU
+  candidates become feasible (Session 04 task 4 check).
+- NOT FOUND as missing input (Q3): parcels counted as missing inputs (any option,
+  today) went from 169 to 21,704; 18,937 of them are in the class `other` (planned
+  development, section 11).
+
+Values with no measured effect yet say "not measured yet". The Session 06 calibration
+and the Session 05 simulation will add measured ranges.
+
+## 5. Pro forma values (cost, rent, fees)
+
+### 5.1 `adu_fee_per_unit_usd` (review first)
+
+- Meaning: the development fees (impact, connection and permit fees) one ADU pays.
+- Engine use: pro forma cost line `fees` for the ADU option: fees = units x fee x
+  fee multiplier. A rules file value `fee_per_unit_usd` replaces it where a rule sets
+  it. Higher fee: fewer feasible ADUs (down).
+- Current value and source: 50,000 USD per unit. Handbook
+  (https://housingchallenge.turnout.rocks/handbook.html, fetched 2026-10-04), Benchmark
+  Policy Scenarios, 5. Development Fee Reduction: "Teams should assume development fees
+  total $50,000 per unit across all major fee categories."
+- Effect on results: at 50,000, 0 Alachua ADUs are feasible; at 4,120, 8,359 of 46,300
+  ADU candidates are feasible (Session 04 task 4 check).
+- Question: What fees does one detached ADU pay today in Gainesville and in
+  unincorporated Alachua County (impact, water and sewer connection, permit)? Is the
+  handbook's per-unit total meant to apply to ADUs?
+- Where: `adu_fee_per_unit_usd` in `assumptions/fl-2026q3.yaml`.
+
+### 5.2 `fee_per_unit_default_usd`
+
+- Meaning: the development fees one new unit of a duplex, triplex or fourplex or
+  apartment building pays.
+- Engine use: pro forma `fees` for every non-ADU option, unless a rule sets
+  `fee_per_unit_usd`. Higher: down.
+- Current value and source: 50,000 USD per unit. Handbook, same quote as 5.1.
+- Effect on results: not measured yet on its own; it is part of the 0 feasible result.
+- Question: Is 50,000 per unit right for small multi-unit buildings in Alachua County,
+  or should we use a local fee schedule (per unit, per sqft or per bedroom)?
+- Where: `fee_per_unit_default_usd` in `assumptions/fl-2026q3.yaml`.
+
+### 5.3 `operating_expense_share`
+
+- Meaning: the share of rent (after vacancy) spent on running the building: management,
+  maintenance, utilities paid by the owner, reserves.
+- Engine use: pro forma value: value x (1 - operating_expense_share). Every option.
+  Higher: down.
+- Current value and source: 0.3 (30 percent). Estimate: Terner Center Housing Policy
+  Simulator operating expense parameter, per project research notes (not verified).
+- Effect on results: not measured yet.
+- Question: What operating expense share fits small rental buildings (1 to 9 units) in
+  Alachua County? Does it differ between an ADU and an apartment building?
+- Where: `operating_expense_share` in `assumptions/fl-2026q3.yaml`.
+
+### 5.4 `vacancy_rate`
+
+- Meaning: the share of the year a unit stands empty or rent is not collected.
+- Engine use: pro forma value: value x (1 - vacancy_rate). Every option. Higher: down.
+- Current value and source: 0.05 (5 percent). Estimate: Terner Center Housing Policy
+  Simulator vacancy parameter, per project research notes (not verified).
+- Effect on results: not measured yet.
+- Question: What vacancy and collection loss should we assume for new small rentals in
+  Alachua County (and near the University of Florida)?
+- Where: `vacancy_rate` in `assumptions/fl-2026q3.yaml`.
+
+### 5.5 `demolition_cost_per_sqft`
+
+- Meaning: the cost to tear down the existing house, per square foot of its living
+  area, when a lot is rebuilt as a duplex or larger.
+- Engine use: feasibility threshold of non-ADU options on a lot with a house: threshold
+  = just value + demolition_cost_per_sqft x living area. Higher: down.
+- Current value and source: 0. NOT FOUND for Alachua and Gainesville (Session 04
+  research, read 2026-10-10), so every teardown row carries the flag "demolition cost
+  not included". Candidates in the YAML note, not from Alachua: 10.50 or 4.26665 USD per
+  sqft, Town of Davie ITB RM-22-64 tabulation 2022
+  (https://www.davie-fl.gov/DocumentCenter/View/18877), a Broward County bid of 2022.
+- Effect on results: not measured yet; at 0 the threshold is the lowest it can be.
+- Question: What does demolishing a single-family house cost in Alachua County, per
+  sqft or per house? Is there a public bid or permit record we can cite?
+- Where: `demolition_cost_per_sqft` in `assumptions/fl-2026q3.yaml`.
+
+### 5.6 `review_cost_discretionary_usd`
+
+- Meaning: the cost of a discretionary approval (rezoning, special use permit, public
+  hearing) for a project that is not allowed by right.
+- Engine use: pro forma cost line `review`, only where the approval is not by right
+  (`approval_by_right`, or `adu_by_right` for an ADU, is false). Higher: down, only on
+  those parcels.
+- Current value and source: 6,942 USD per project. Derived estimate: the sum of two
+  cited Gainesville fees, Code of Ordinances Appendix A Schedule of Fees, LAND
+  DEVELOPMENT CODE (2) c. Zoning map change $4,514.50 plus d.3 Rapid plan review
+  $2,427.50 (https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=APXASCFERACH,
+  read 2026-10-10). Alternative in the note: Alachua County rezoning, special use
+  permit or special exception $5,900 (Development Services Fee Schedule FY2027,
+  https://growth-management.alachuacounty.us/Development/DevelopmentServicesFeeSchedule).
+  A 50 percent reduction in the Gainesville enterprise zone and County NE and SE urban
+  clusters is not modeled. Consultant, survey, advertising and impact fees are not
+  included.
+- Effect on results: not measured yet.
+- Question: What does a discretionary approval really cost a small builder, in fees and
+  in time and consultants? Should the cost include holding cost for the months it
+  takes?
+- Where: `review_cost_discretionary_usd` in `assumptions/fl-2026q3.yaml`.
+
+### 5.7 `unit_sqft_adu`
+
+- Meaning: the size of one ADU.
+- Engine use: pro forma hard cost = units x unit_sqft_adu x hard cost per sqft x (1 +
+  soft cost share); envelope: an ADU fits only if its footprint fits within lot coverage
+  beside the house. Larger: down (more cost, fewer lots fit; the rent does not change).
+- Current value and source: 600 sqft. Handbook
+  (https://housingchallenge.turnout.rocks/handbook.html, fetched 2026-10-04), Benchmark
+  Policy Scenarios, 1. Accessory Dwelling Units (ADUs): "Assume detached and
+  semi-detached ADUs of at least 600 square feet are allowed, and no additional parking
+  is required."
+- Effect on results: not measured yet.
+- Question: Is 600 sqft a typical ADU size in Alachua County, or should we use the size
+  most ADU permits show?
+- Where: `unit_sqft_adu` in `assumptions/fl-2026q3.yaml`.
+
+### 5.8 `unit_sqft_multi`
+
+- Meaning: the size of one unit in a duplex, triplex or fourplex or apartment building.
+- Engine use: pro forma hard cost per unit; envelope: units that fit by building volume
+  = floor(lot area x coverage x stories / unit_sqft_multi). Larger: down.
+- Current value and source: 1,000 sqft. Estimate: MBTA Communities compliance model
+  unit size convention, per project research notes (not verified).
+- Effect on results: not measured yet.
+- Question: What unit size should we assume for new small multi-unit buildings in
+  Alachua County (gross or net of common areas)?
+- Where: `unit_sqft_multi` in `assumptions/fl-2026q3.yaml`.
+
+### 5.9 `bedrooms_adu` and `bedrooms_multi`
+
+- Meaning: the bedrooms of one new unit; they pick which HUD Fair Market Rent column a
+  parcel uses (0 to 4 bedrooms).
+- Engine use: pro forma value uses that rent; eligibility counts the parcel as a
+  missing input when that rent is unknown. More bedrooms: up (higher rent; the cost
+  does not change, since size is set by 5.7 and 5.8).
+- Current value and source: `bedrooms_adu` 1 and `bedrooms_multi` 2. Estimate, no
+  source.
+- Effect on results: not measured yet.
+- Question: How many bedrooms do new ADUs and new small multi-unit units in Alachua
+  County typically have? Should the bedrooms match the unit size?
+- Where: `bedrooms_adu`, `bedrooms_multi` in `assumptions/fl-2026q3.yaml`.
+
+### 5.10 `breakeven_multiplier_min` and `breakeven_multiplier_max`
+
+- Meaning: the lowest and highest break-even multiplier reported. A break-even cost
+  multiplier of 0.8 means construction cost must fall 20 percent for the project to
+  work; a rent multiplier of 1.3 means rents must rise 30 percent.
+- Engine use: only clips the two reported multipliers and flags clipped values. No
+  effect on feasibility.
+- Current value and source: 0.1 and 10. Estimate, no source.
+- Effect on results: none on feasible counts; changes only the reported range.
+- Question: What range is useful for a reader: is anything below 0.1 or above 10 worth
+  showing as a number?
+- Where: `breakeven_multiplier_min`, `breakeven_multiplier_max` in
+  `assumptions/fl-2026q3.yaml`.
+
+## 6. Parking values
+
+### 6.1 `parking_cost_surface_per_space` and `parking_cost_structured_per_space`
+
+- Meaning: the cost of one parking space, in a surface lot or in a structure.
+- Engine use: pro forma parking cost = spaces x cost per space, where spaces = units x
+  required spaces per unit (from zoning or the bill). Which cost applies is set by 6.2.
+  Higher: down.
+- Current value and source: surface 6,600 USD and structured 35,500 USD per space.
+  Estimate: Terner Center Housing Policy Simulator parking costs, per project research
+  notes (not verified).
+- Effect on results: not measured yet. Today most residential classes require 0 spaces
+  per unit (section 11), so these costs bite mainly in the agricultural, commercial
+  and planned development classes.
+- Question: What does a surface space and a structured space cost to build in Alachua
+  County?
+- Where: the two keys in `assumptions/fl-2026q3.yaml`.
+
+### 6.2 `structured_parking_<option>` (five switches)
+
+- Meaning: whether an option's parking is priced as structured (true) or surface
+  (false).
+- Engine use: picks the cost per space in 6.1. True: down (structured costs more).
+- Current value and source: estimate, no source; surface for the small options,
+  structured for 5 units or more.
+
+| key | value |
+|---|---|
+| `structured_parking_adu` | false |
+| `structured_parking_duplex` | false |
+| `structured_parking_triplex_fourplex` | false |
+| `structured_parking_small_apartments` | true |
+| `structured_parking_transit_multifamily` | true |
+
+- Effect on results: not measured yet.
+- Question: Do 5 to 9 unit buildings in Alachua County ever build structured parking,
+  or is surface parking the norm up to some size?
+- Where: the five keys in `assumptions/fl-2026q3.yaml`.
+
+### 6.3 `parking_not_found`
+
+See section 10: it is a fallback used only when the switch there is off.
+
+## 7. Which parcels each option starts from (option bases)
+
+- Meaning: the DOR use codes on which an option may be built at all. An ADU goes beside
+  an existing single-family house; the other options rebuild a vacant or small
+  residential lot.
+- Engine use: eligibility, first test: a parcel whose use code is not in the list is
+  "not allowed" for that option. A longer list: more candidate parcels.
+- Current value and source: estimate. Codes from the Florida Department of Revenue 2026
+  NAL Users Guide (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008
+  Multi-family fewer than 10 units), as listed in `layers/zoning-proxy/lookup.yaml`; the
+  choice of codes per option is ours.
+
+| key | codes | plain words |
+|---|---|---|
+| `base_use_codes_adu` | 001 | beside a single-family house |
+| `base_use_codes_duplex` | 000, 001, 002 | vacant residential, single family, mobile home |
+| `base_use_codes_triplex_fourplex` | 000, 001, 002 | same as duplex |
+| `base_use_codes_small_apartments` | 000, 001, 002, 008 | also small multi-family |
+| `base_use_codes_transit_multifamily` | 000, 001, 002, 008 | also small multi-family |
+| `vacant_use_codes` | 000 | a lot with no dwelling: unknown living area means 0 sqft, not missing |
+
+- Effect on results: for `vacant_use_codes`, the NAL living area is NULL on 8,279 of
+  8,286 Alachua code 000 parcels (Session 04 count), so without this list they would all
+  be missing inputs. Others not measured yet.
+- Question: Should ADUs also be allowed beside a mobile home (002) or a duplex? Should
+  the multi-unit options include other codes (for example 003 multi-family 10 units or
+  more, or commercial vacant land)? Is 000 the only code that means "no dwelling"?
+- Where: the six keys in `assumptions/fl-2026q3.yaml` (codes are written as numbers: 1
+  is 001).
+
+## 8. Unit ranges of each option
+
+- Meaning: the fewest units that make an option (eligibility) and the most units it may
+  have (envelope).
+- Engine use: eligibility: an option is "not allowed" when zoning's per-lot unit cap is
+  below its minimum; envelope: units = the smallest of the zoning cap, density, building
+  volume and the option maximum, and 0 when that is below the minimum. A higher minimum:
+  down; a higher maximum: more units per lot.
+- Current value and source: estimate. Census Bureau Building Permits Survey structure
+  classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research
+  notes; small apartments end at 9 because DOR code 008 is multi-family fewer than 10
+  units (ACS structure class 5 to 9).
+
+| option | minimum key, value | maximum key, value |
+|---|---|---|
+| duplex | `min_units_duplex` 2 | `max_units_duplex` 2 |
+| triplex_fourplex | `min_units_triplex_fourplex` 3 | `max_units_triplex_fourplex` 4 |
+| small_apartments | `min_units_small_apartments` 5 | `max_units_small_apartments` 9 |
+| transit_multifamily | `min_units_transit_multifamily` 5 | `max_units_transit_multifamily` 0 (no option maximum; zoning caps, density and volume still apply) |
+
+- Effect on results: not measured yet. Note: the handbook's missing middle benchmark
+  speaks of 2 to 6 units per lot; the 5 to 9 range of small apartments is ours.
+- Question: Do these ranges match how Florida and Alachua practitioners talk about
+  missing middle housing? Should missing middle be one 2 to 6 unit option, as in the
+  handbook?
+- Where: the eight keys in `assumptions/fl-2026q3.yaml`.
+
+## 9. Building size values (envelope)
+
+### 9.1 `existing_stories`
+
+- Meaning: the stories of the existing house, used to turn its living area into a
+  ground footprint.
+- Engine use: ADU fit test: room = lot area x lot coverage - living area /
+  existing_stories; the ADU fits when room is at least its size. Higher: up (a smaller
+  house footprint leaves more room).
+- Current value and source: 1 story. Estimate, no source.
+- Effect on results: not measured yet.
+- Question: Should we read stories from the property appraiser record instead, or is 1
+  story right for most Alachua single-family houses?
+- Where: `existing_stories` in `assumptions/fl-2026q3.yaml`.
+
+### 9.2 `adu_per_lot`
+
+- Meaning: how many ADUs one lot holds when an ADU fits.
+- Engine use: envelope units of the ADU option. Higher: more units per feasible lot.
+- Current value and source: 1. Estimate, no source.
+- Effect on results: not measured yet.
+- Question: Do Gainesville or Alachua County allow more than one ADU per lot, and
+  should the benchmark assume it?
+- Where: `adu_per_lot` in `assumptions/fl-2026q3.yaml`.
+
+## 10. NOT FOUND handling (the switch and its fallbacks)
+
+### 10.1 `not_found_as_missing_input` (the switch)
+
+- Meaning: what to do when a zoning value an option needs is NOT FOUND in the baseline
+  (section 11) and no rule of the bill gives a value.
+- Engine use: eligibility. True: the option on that parcel becomes a missing input,
+  with an entry such as `baseline lot_coverage_max NOT FOUND (mixed)` naming the value
+  and the zoning class; it is counted under "missing inputs", never as feasible or
+  infeasible. A rule value on the same field, or on a field the option reads beside it
+  (for example the bill's story limit beside the district's), replaces the NOT FOUND
+  value. False: the fallbacks 10.2 to 10.4 are used instead, and the output is exactly
+  what Session 04 produced.
+- Current value and source: true. Lead recommendation approved by the user 2026-10-10;
+  provisional default, user to review.
+- Effect on results (Alachua, today, measured 2026-10-11): parcels with any option
+  missing inputs went from 169 to 21,704. Parcels moved by each NOT FOUND value:
+
+| NOT FOUND value (class) | parcels |
+|---|---|
+| max units, min lot per unit, lot coverage, height, approval by right (other) | 18,937 |
+| ADU allowed, ADU by right (other) | 17,122 |
+| lot coverage (mixed) | 2,081 |
+| height in stories (commercial) | 550 |
+| height in stories (agricultural) | 67 |
+
+  Industrial NOT FOUND values move no parcel: industrial already allows 0 units.
+- Question: Do you agree that an unknown zoning value should mean "we cannot say" rather
+  than a guess? If not, which fallback values would you defend?
+- Where: `not_found_as_missing_input` in `assumptions/fl-2026q3.yaml`; a toggle in the
+  Session 12 Run screen.
+
+### 10.2 `coverage_not_found`, 10.3 `stories_not_found`, 10.4 `parking_not_found`
+
+- Meaning: the values used in place of a NOT FOUND lot coverage, story limit or parking
+  requirement.
+- Engine use: only when the switch 10.1 is false. Coverage and stories enter the
+  envelope (building volume, ADU fit); parking enters the pro forma parking cost.
+  Higher coverage or stories: up; higher parking: down.
+- Current value and source: estimate, no source; all three are the most permissive
+  choice except stories.
+
+| key | value | meaning |
+|---|---|---|
+| `coverage_not_found` | 1.0 | the whole lot may be covered |
+| `stories_not_found` | 1 | the lowest building |
+| `parking_not_found` | 0 | no parking required |
+
+- Effect on results: none while the switch is true.
+- Question: If the switch is turned off, are these fallbacks defensible, or would you
+  give different ones?
+- Where: the three keys in `assumptions/fl-2026q3.yaml`.
+
+## 11. Baseline local zoning values (today's rules per zoning class)
+
+Today's zoning comes from one district per zoning class: the district holding the most
+verified Alachua parcels in that class. Each value quotes the adopting code (read
+2026-10-10) or says NOT FOUND. The values below are the ones that are NOT FOUND,
+estimates, or derived (computed by us from a cited number). All other values cite the
+code directly and are not listed.
+
+How the engine uses each key:
+
+- `max_units_by_right`: principal units allowed per lot by right. Eligibility (a unit
+  option needs at least its minimum, section 8) and the envelope cap. Higher: up.
+- `min_lot_per_unit_sqft`: lot area needed per unit (density). Envelope: units by
+  density = lot area / this value. Higher: down.
+- `lot_coverage_max`: share of the lot a building may cover. Envelope: building volume
+  and ADU fit. Higher: up.
+- `height_max_stories`: story limit. Envelope: building volume. Higher: up.
+- `parking_min_per_unit`: required spaces per unit. Pro forma parking cost. Higher: down.
+- `adu_allowed`, `adu_by_right`, `approval_by_right`: whether an ADU is allowed, and
+  whether the ADU or a unit option needs a discretionary review (cost in 5.6). True: up.
+
+### 11.1 NOT FOUND values (13)
+
+| class (district, jurisdiction, parcels in district) | key | why NOT FOUND (from the YAML) | question |
+|---|---|---|---|
+| mixed (0103U9, City of Gainesville, 1,541) | `lot_coverage_max` | Table V-2 prints four merged values across ten transect columns, so the U9 value cannot be read, and it is nonresidential only. Quote: "Nonresidential building coverage (max) 60% 80% 90% 100%" | What residential lot coverage applies in U9 (or in the Gainesville urban transects in general)? |
+| commercial (0101CI, City of Alachua, 247) | `height_max_stories` | NOT FOUND in stories; height is 65 feet by right; a feet per story setting has not been chosen | How many stories does 65 feet allow in practice (what feet per story should we use)? |
+| agricultural (0100A, Alachua County unincorporated, 19,319) | `height_max_stories` | NOT FOUND in stories; residential height is 35 feet. Quote: "Building heights are unlimited with the exception of residential structures, which shall not exceed thirty-five (35) feet in height." | How many stories does 35 feet allow for a house (2, or 3)? |
+| industrial (0103I1, City of Gainesville, 446) | `min_lot_per_unit_sqft` | not applicable because residential use is not allowed in I-1 | Confirm that no residential use is possible in I-1 (then the value is not needed). |
+| industrial | `lot_coverage_max` | same as above | Same. |
+| industrial | `parking_min_per_unit` | same as above | Same. |
+| other (0100PD, Alachua County unincorporated, 13,165) | `max_units_by_right` | each planned development (PD) master plan sets its own standards. Quote: "The development standards and expiration dates shall be established by the zoning master plan and development order approved for each district." | Is there a typical PD density or unit count we may use for Alachua County PDs, or a source listing each PD's approved units? |
+| other | `min_lot_per_unit_sqft` | each PD master plan sets its own density. Quote: "Permitted uses and residential densities approved by the BOCC shall be consistent with the designations on the Future Land Use Map." | Should PD density follow the Future Land Use Map category of each parcel? |
+| other | `lot_coverage_max` | each PD master plan sets its own standards | A typical PD coverage? |
+| other | `height_max_stories` | each PD master plan sets its own standards | A typical PD height? |
+| other | `adu_allowed` | PD uses are set by each master plan; the county use table read has no PD column | Are ADUs generally allowed in Alachua County PDs? |
+| other | `adu_by_right` | PD uses are set by each master plan | If allowed, by right or by review? |
+| other | `approval_by_right` | standards and uses are approved by the BOCC per PD; a new option needs the master plan to allow it | Would adding units in a PD need a master plan amendment (not by right)? |
+
+The class `other` matters most: 18,937 parcels (section 10.1).
+
+### 11.2 Estimates (3)
+
+| class (district) | key | value | source and note | question |
+|---|---|---|---|---|
+| single_family (0103SF, City of Gainesville, 18,686) | `lot_coverage_max` | 0.5 | estimate: the nonresidential figure is used; residential coverage NOT FOUND in Table V-5. Quote: "Nonresidential building coverage 50% 50% 50% 50% 50% 50% 50%" (https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST) | What lot coverage limits a house and an ADU in Gainesville SF (setbacks, impervious surface)? |
+| two_family (0103RC, City of Gainesville, 1,000) | `lot_coverage_max` | 0.5 | same estimate and quote | Same for RC. |
+| multifamily (0103RMF8, City of Gainesville, 2,469) | `lot_coverage_max` | 0.5 | same estimate and quote | Same for RMF-8. |
+
+### 11.3 Derived values (7)
+
+| class (district) | key | value | how derived (from the YAML) | question |
+|---|---|---|---|---|
+| single_family (0103SF) | `min_lot_per_unit_sqft` | 3,630 | 43,560 / 12 units per acre; Table V-5 minimum lot area is 3,000 sqft | Which governs for a new unit: 12 units per acre or the 3,000 sqft minimum lot? |
+| two_family (0103RC) | `min_lot_per_unit_sqft` | 3,630 | 43,560 / 12 units per acre; minimum lot area 3,000 sqft | Same for RC. |
+| multifamily (0103RMF8) | `min_lot_per_unit_sqft` | 2,178 | 43,560 / 20 units per acre | Is 20 units per acre by right correct for RMF-8? |
+| mixed (0103U9) | `min_lot_per_unit_sqft` | 435.6 | 43,560 / 100 units per acre | Is 100 units per acre by right correct for U9? |
+| commercial (0101CI) | `min_lot_per_unit_sqft` | 2,904 | 43,560 / 15 units per acre | Is 15 units per acre correct for City of Alachua CI? |
+| commercial (0101CI) | `lot_coverage_max` | 1.0 | the Max. Lot Coverage column reads None, taken as no maximum | Is there really no coverage limit in CI? |
+| agricultural (0100A) | `min_lot_per_unit_sqft` | 217,800 | 5 x 43,560: "Maximum residential density 1 unit per 5 acres" | Confirm 1 unit per 5 acres for the A district. |
+
+Where: `assumptions/baseline-zoning.yaml`, under `rows:` then the class then the key.
+
+## 12. Other estimates you may see (calibrated in Session 06)
+
+These Session 01 values are labeled "estimate, calibrate in Session 06" rather than
+provisional defaults; the Session 06 calibration will revise them. They are listed
+so experts can comment on them now (decision Q2).
+
+| key | value | meaning | direction |
+|---|---|---|---|
+| `hard_cost_per_sqft` | 200 USD per sqft | construction cost | higher: down |
+| `soft_cost_share` | 0.25 | soft costs (design, engineering and the like) as a share of hard cost | higher: down |
+| `builder_margin` | 0.15 | profit the builder needs on cost | higher: down |
+| `cap_rate` | 0.055 | yield that turns yearly net rent into value | higher: down |
+| `rent_premium_new_build` | 0.10 | how much more a new unit rents for than the Fair Market Rent | higher: up |
+
+Question: What hard cost per sqft, soft cost share, margin and cap rate would a small
+local builder use in Alachua County in 2026?
+
+## 13. Answer sheet
+
+Copy this table, fill the last two columns and send it back; the project lead enters
+the values (section 2). Please give a source (document, link, or "expert judgment")
+for each number so the page can cite it.
+
+| section | key (class) | current value | your value | your source |
+|---|---|---|---|---|
+| 5.1 | `adu_fee_per_unit_usd` | 50,000 | | |
+| 5.2 | `fee_per_unit_default_usd` | 50,000 | | |
+| 5.3 | `operating_expense_share` | 0.3 | | |
+| 5.4 | `vacancy_rate` | 0.05 | | |
+| 5.5 | `demolition_cost_per_sqft` | 0 | | |
+| 5.6 | `review_cost_discretionary_usd` | 6,942 | | |
+| 5.7 | `unit_sqft_adu` | 600 | | |
+| 5.8 | `unit_sqft_multi` | 1,000 | | |
+| 5.9 | `bedrooms_adu`, `bedrooms_multi` | 1, 2 | | |
+| 5.10 | `breakeven_multiplier_min`, `_max` | 0.1, 10 | | |
+| 6.1 | `parking_cost_surface_per_space`, `parking_cost_structured_per_space` | 6,600, 35,500 | | |
+| 6.2 | `structured_parking_<option>` | false, false, false, true, true | | |
+| 7 | `base_use_codes_<option>`, `vacant_use_codes` | see table | | |
+| 8 | `min_units_<option>`, `max_units_<option>` | see table | | |
+| 9.1 | `existing_stories` | 1 | | |
+| 9.2 | `adu_per_lot` | 1 | | |
+| 10.1 | `not_found_as_missing_input` | true | | |
+| 10.2 to 10.4 | `coverage_not_found`, `stories_not_found`, `parking_not_found` | 1.0, 1, 0 | | |
+| 11.1 | 13 NOT FOUND baseline values | NOT FOUND | | |
+| 11.2 | 3 lot coverage estimates | 0.5 | | |
+| 11.3 | 7 derived values | see table | | |
+| 12 | Session 06 estimates | see table | | |

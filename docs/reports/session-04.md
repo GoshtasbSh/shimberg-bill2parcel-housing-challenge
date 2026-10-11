@@ -120,4 +120,37 @@ Questions for user:
 
 Session 05 (engine stochastic). Entry point: `B2P_DATA_DIR=~/code/b2p-data uv run b2p run deterministic --counties 11` -> `workspace/runs/<run_id>/` with `today.parquet`, `<scenario>/options.parquet` (columns `breakeven_cost_multiplier`, `breakeven_rent_multiplier`, `clip_flag_*`, status, units), `<scenario>/funnel.json`, `run.json`. Read `docs/method.md` sections 5, 7, 10. Provisional defaults above stay open.
 
+## FOLLOW-UP (2026-10-10)
+
+User approved the lead recommendations for the four questions (DECISIONS): Q1 ADU fee stays 50,000 per unit (handbook, for comparability), question kept for experts; Q2 hard cost 200 per sqft and margin 0.15 stay until Session 06 calibration; Q3 NOT FOUND baseline values become missing inputs behind a switch; Q4 merge to main.
+
+What changed:
+- `assumptions/fl-2026q3.yaml` 1.2.0 -> 1.3.0: new key `not_found_as_missing_input` true (switch, eligibility, estimate, "lead recommendation approved by user 2026-10-10; set false to use the *_not_found fallbacks; provisional default, user to review (S04)"). 54 keys.
+- `engine/b2p/eligibility.py`: with the switch true, a baseline value an option needs that is NOT FOUND, with no rule value on it or on a field read beside it, makes the option `missing_inputs` with entry `baseline <key> NOT FOUND (<class>)`; zoning's own NOT FOUND (ADU allowed, unit cap) is a missing input before `not_allowed`. Vectorized (uint32 bit masks: input columns bits 0-14, baseline keys 16-23, class 24-27; shared per side). Switch false: output byte-identical to d8c6f32. Missing switch key: `ValueError` naming it. `STORY_FIELDS` moved here from envelope (envelope imports it).
+- `engine/b2p/pipeline.py`: `missing` column decoded by `eligibility.missing_names`.
+- Perf: empty object text arrays built with `np.empty` + `fill` instead of `np.full` (about 5x faster per array), which pays for the new check.
+- Tests: `engine/tests/test_not_found_missing.py` (10, each failed first), fixture `engine/tests/fixtures/eligibility-not-found-fallbacks.json` written by d8c6f32 (201 synthetic parcels x 6 options x today, missing middle, transit). Old test renamed `test_with_the_switch_off_a_not_found_allowance_is_not_allowed_with_its_reason`.
+- Docs: new `docs/defaults-review.md` (every provisional default, estimate and NOT FOUND value for the housing-policy group: meaning, engine use, source, effect, question, where to change; decisions; answer sheet); `docs/method.md` sections 1, 3, 4, 5, 8, 9, 11.
+
+Funnel, real Alachua, all options (all / in scope / option base / eligible / fits / feasible / missing inputs / no estimate), before (d8c6f32) -> after (switch true):
+
+| scenario, side | before | after |
+|---|---|---|
+| today (every scenario) | 107,934 / 107,934 / 81,121 / 50,525 / 48,319 / 0 / 169 / 0 | 107,934 / 107,934 / 81,121 / 47,902 / 45,870 / 0 / 21,704 / 0 |
+| adu-benchmark bill | 107,934 / 107,934 / 81,121 / 50,525 / 48,319 / 0 / 169 / 0 | 107,934 / 107,934 / 81,121 / 47,902 / 45,870 / 0 / 21,704 / 0 |
+| fees-benchmark bill | same as adu-benchmark | same as adu-benchmark |
+| parking-benchmark bill | same as adu-benchmark | same as adu-benchmark |
+| missing-middle-benchmark bill | 107,934 / 107,934 / 81,121 / 55,329 / 52,081 / 0 / 194 / 0 | 107,934 / 107,934 / 81,121 / 52,706 / 49,632 / 0 / 21,729 / 0 |
+| transit-benchmark bill | 107,934 / 107,934 / 81,121 / 55,358 / 48,807 / 0 / 194 / 0 | 107,934 / 107,934 / 81,121 / 52,735 / 46,358 / 0 / 21,729 / 0 |
+
+Parcels moved to missing inputs today, by NOT FOUND value: class other (PD) 18,937 (unit cap, density, coverage, stories, approval; ADU allowed and ADU by right 17,122); mixed (U9) lot coverage 2,081; commercial (CI) stories 550; agricultural (A) stories 67; industrial none (cap 0 refuses first). Option rows that changed today: adu 17,097 not_allowed and 1,445 eligible -> missing_inputs; duplex and triplex_fourplex 18,522 and 2,277 each; small_apartments and transit_multifamily 18,913 and 2,623 each. No other status changed.
+
+Switch false on real Alachua: SHA-256 of today.parquet and every options.parquet and funnel.json equal to d8c6f32 (3 of 3 runs).
+
+Timing, real Alachua, 107,934 parcels, 5 benchmarks + today, in-process `run_deterministic`, 3 interleaved rounds of 5 runs each (15 per variant; machine under external load, load average 4 to 15, so pooled medians):
+- pipeline total: before (d8c6f32 worktree) median 2.728 s, min 2.483; after, switch true, median 2.798 s, min 2.408; after, switch false, median 2.809 s, min 2.289. Within noise.
+- eligibility alone (today + 5 bill sides, median of 15 per process, 3 processes each): single thread before 0.709 / 0.775 / 0.712 s (min 0.667 to 0.677), after 0.732 / 0.703 / 0.762 s (min 0.649 to 0.650); 5 threads before 0.520 / 0.666 / 0.648 s (min 0.468 to 0.495), after 0.610 / 0.556 / 0.625 s (min 0.437 to 0.459). Before the `np.empty` change the switch cost about 45 ms per 6 sides (min 0.75 s), so that change was kept.
+
+Tests (2026-10-11): `uv run pytest -q` 2039 passed in 259.90s (2028 in the Session 04 report; 10 new tests here); `ruff check .` All checks passed; `ruff format --check .` 211 files already formatted; `mypy engine api` Success: no issues found in 33 source files. One flaky run of `test_console_script_b2p_validate_runs` (subprocess `uv run b2p` exit -11 while another `uv run` was running) passed 3 of 3 on rerun and in the full suite.
+
 READY FOR SESSION 05

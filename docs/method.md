@@ -17,7 +17,7 @@ The five benchmark rules files run when `--scenarios` is left out.
   a `pending` rule is refused (not runnable).
 - Baseline zoning: `assumptions/baseline-zoning.yaml`, one row per zoning class, the
   district holding the most verified Alachua parcels in that class (table in section 9).
-- Assumption set: `assumptions/fl-2026q3.yaml` (version 1.2.0). Every number the engine
+- Assumption set: `assumptions/fl-2026q3.yaml` (version 1.3.0). Every number the engine
   uses that is not a parcel value, a baseline value or a rule value is a key there
   (section 8). Engine code holds no provisional default: the settings objects
   (`EligibilitySettings`, `EnvelopeSettings`, `ProFormaSettings`) have no default
@@ -64,19 +64,46 @@ Each option gets exactly one status, the first that applies in this order:
    is in one: FEMA special flood hazard area (`sfha`) unless the rules file lists zones
    in `scope.thresholds.flood_zones`.
 6. `missing_inputs`: the zoning class is NULL.
-7. `not_allowed`: zoning does not allow the option on this side. ADU: `adu_allowed`
-   false or NOT FOUND. Unit options: the largest per-lot cap of `max_units_by_right`
-   and `mm_max_units` (`transit_max_units` for transit) is NOT FOUND or below
-   `min_units_<option>`; a cap with no value and no NOT FOUND flag means no cap.
-8. `missing_inputs`: any other input the option needs is NULL: ADU `lot_sqft`,
+7. `missing_inputs` (switch `not_found_as_missing_input` true, the default): zoning's
+   own answer is NOT FOUND on this side: ADU `adu_allowed`; unit options every per-lot
+   cap field (`max_units_by_right` and `mm_max_units`, `transit_max_units` for
+   transit).
+8. `not_allowed`: zoning does not allow the option on this side. ADU: `adu_allowed`
+   false (or NOT FOUND with the switch false). Unit options: the largest per-lot cap
+   of `max_units_by_right` and `mm_max_units` (`transit_max_units` for transit) is
+   below `min_units_<option>` (or NOT FOUND with the switch false); a cap with no
+   value and no NOT FOUND flag means no cap.
+9. `missing_inputs`: any other input the option needs is NULL: ADU `lot_sqft`,
    `living_area`, `total_millage`; unit options `lot_sqft`, `just_value`,
    `living_area`, `total_millage`, plus `transit_dist_m` for transit (NULL with
    `transit_within_1mi` false is known: no stop within 1 mile); the rent column of the
-   option's bedrooms (`bedrooms_adu`, `bedrooms_multi`).
-9. `eligible`.
+   option's bedrooms (`bedrooms_adu`, `bedrooms_multi`). With the switch true, also
+   any other baseline value the option needs that is NOT FOUND (the list below).
+10. `eligible`.
+
+NOT FOUND as missing input (switch `not_found_as_missing_input`, Session 04
+follow-up, approved by the user 2026-10-10). The baseline values each option needs:
+
+| option | baseline values read (fields that can replace a NOT FOUND one) |
+|---|---|
+| adu | `adu_allowed`; `lot_coverage_max`; `parking_min_per_unit` (or `adu_parking_spaces`); `adu_by_right` |
+| duplex, triplex_fourplex, small_apartments | per-lot cap `max_units_by_right` (or `mm_max_units`); density `min_lot_per_unit_sqft` (or `max_density_du_per_acre`); `lot_coverage_max`; stories `height_max_stories` (or `mm_max_stories`); `parking_min_per_unit`; `approval_by_right` |
+| transit_multifamily | as above with `transit_max_units` and `transit_max_stories`; density also replaced by `transit_density_du_per_acre` |
+
+A needed value counts as NOT FOUND only when every field the engine reads for it is NOT
+FOUND on that side: a rule value on the field or on a field read beside it (the engine
+takes the larger of the two) replaces it, as the envelope does. A parcel whose zoning
+class has no baseline row stays `not_allowed` ("has no baseline row"). The missing
+entry reads `baseline <key> NOT FOUND (<zoning class>)`, for example
+`baseline lot_coverage_max NOT FOUND (mixed)`, after any NULL input columns. With the
+switch false the engine takes the fallbacks `coverage_not_found`, `stories_not_found`
+and `parking_not_found` (sections 4 and 5) and its output is byte-identical to Session
+04 (test `test_switch_off_restores_the_permissive_fallbacks_byte_for_byte`, and equal
+SHA-256 of every Parquet and funnel file on the Alachua sample). The engine stops with
+`ValueError` naming the key when the switch is missing from the assumption set.
 
 A NULL living area on a vacant use code (`vacant_use_codes`) is 0 sqft, not missing.
-`missing` lists the missing columns only when the status is `missing_inputs`.
+`missing` lists the missing entries only when the status is `missing_inputs`.
 `proxy_flag` is true where the zoning class comes from the proxy, not verified zoning.
 
 ## 4. Envelope (units that fit)
@@ -91,7 +118,9 @@ area `A` (sqft, known and above 0):
 - volume `U_vol` = floor(`A x c x s / unit_sqft_multi`), with `c` = `lot_coverage_max`
   (`coverage_not_found` when NOT FOUND) and `s` = the largest of `height_max_stories`
   and `mm_max_stories` (`transit_max_stories` for transit), `stories_not_found` when
-  NOT FOUND;
+  NOT FOUND (the two fallbacks reach a counted unit only with
+  `not_found_as_missing_input` false; true makes the option a missing input, section
+  3);
 - option maximum `U_max` = `max_units_<option>` (0 in the set means no maximum).
 
 `units = min(U_cap, U_den, U_vol, U_max)` when that is at least `min_units_<option>`,
@@ -126,7 +155,7 @@ feasible = computed and residual >= T
   `fee_multiplier` is the rule value, 1 when no rule sets it.
 - `spaces = u x max(p, 0)` with `p` = `parking_min_per_unit` (for an ADU the lower of
   `adu_parking_spaces` and `parking_min_per_unit`), `parking_not_found` when neither
-  has a value. `cost_per_space` is `parking_cost_structured_per_space` when
+  has a value (only with `not_found_as_missing_input` false, section 3). `cost_per_space` is `parking_cost_structured_per_space` when
   `structured_parking_<option>` is true, else `parking_cost_surface_per_space`.
 - By right: `adu_allowed_by_right` for an ADU, `approval_by_right` for unit options.
 - Threshold `T`: 0 for an ADU (the owner's backyard unit). Unit options:
@@ -189,7 +218,7 @@ infeasible. `by_option` holds the same funnel for each option on its own.
   appears whole or not at all. A rerun with the same inputs writes byte-identical
   Parquet and funnel files (the run id differs: it holds the start time).
 
-## 8. Every assumption key (fl-2026q3 1.2.0)
+## 8. Every assumption key (fl-2026q3 1.3.0)
 
 Generated from `assumptions/fl-2026q3.yaml`; the YAML is the source of truth. A source
 kind `estimate` is an unverified estimate. The take-up keys and the two HUD and Florida
@@ -251,9 +280,12 @@ Housing edition keys are read by later sessions, not by the deterministic engine
 | `structured_parking_small_apartments` | true | switch | pro_forma | estimate | none | provisional default, user to review (S04); estimate; true prices small_apartments parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
 | `structured_parking_transit_multifamily` | true | switch | pro_forma | estimate | none | provisional default, user to review (S04); estimate; true prices transit_multifamily parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
 | `adu_fee_per_unit_usd` | 50,000 | USD per unit | pro_forma | citation (verified) | Housing Challenge handbook https://housingchallenge.turnout.rocks/handbook.html (fetched 2026-10-04), Benchmark Policy Scenarios, 5. Development Fee Reduction: Teams should assume development fees total $50,000 per unit across all major fee categories. | provisional default, user to review (S04); the handbook per-unit fee also charged to an ADU; a rules file fee_per_unit_usd overrides it per parcel; with 4,120 (the design example impact fee) 8,359 of 46,300 Alachua ADUs become feasible (S04 Task 4 check), so the user should review this value first |
+| `not_found_as_missing_input` | true | switch | eligibility | estimate | none | lead recommendation approved by user 2026-10-10; set false to use the *_not_found fallbacks; provisional default, user to review (S04) |
 
 ## 9. Provisional defaults (provisional default, user to review)
 
+Every value below is explained for housing-policy experts, with the question to ask
+them and where to change it, in [`docs/defaults-review.md`](defaults-review.md).
 The user said "use default for now" (2026-10-10). Each value below is a provisional
 default, user to review; each is a key in `assumptions/fl-2026q3.yaml` with the note
 "provisional default, user to review (S04)" and may be changed there or in the UI
@@ -303,12 +335,14 @@ provisional values).
 | `structured_parking_small_apartments` | true | pro_forma | estimate | provisional default, user to review |
 | `structured_parking_transit_multifamily` | true | pro_forma | estimate | provisional default, user to review |
 | `adu_fee_per_unit_usd` | 50,000 | pro_forma | citation | provisional default, user to review |
- provisional default, user to review |
+| `not_found_as_missing_input` | true | eligibility | estimate | provisional default, user to review |
 
 Baseline zoning values (`assumptions/baseline-zoning.yaml` 1.0.0, read 2026-10-10)
 marked `estimate` or `derived` are also provisional defaults, user to review; each
-value's URL and quote are in the YAML. NOT FOUND means the option is not allowed
-today on that value (eligibility `not_allowed` or the settings fallback above).
+value's URL and quote are in the YAML. NOT FOUND makes an option that needs the value a
+missing input (switch `not_found_as_missing_input` true, section 3); with the switch
+false the option is `not_allowed` (unit cap, ADU allowed) or takes the settings
+fallback above (coverage, stories, parking).
 
 | class | district (jurisdiction, parcels) | max_units_by_right | min_lot_per_unit_sqft | lot_coverage_max | height_max_stories | parking_min_per_unit | adu_allowed | adu_by_right | approval_by_right |
 |---|---|---|---|---|---|---|---|---|---|
@@ -348,4 +382,7 @@ Arrow and Parquet encoding release the GIL); the break-even multipliers are clos
 is written by pyarrow with zstd, no column statistics (one row group per file, so they
 could prune nothing) and no dictionary attempt on float columns; text columns and
 parcel ids are dictionary columns. Measured timings are in the Session 04 task 5
-report; the 60 s limit is a ceiling.
+report; the 60 s limit is a ceiling. The NOT FOUND check (Session 04 follow-up) adds
+vector work per side (bit masks shared by the options that read the same fields); it
+was paid for by building empty text arrays with `np.empty` and `fill` (about 5 times
+faster than `np.full` for object arrays), so eligibility is no slower than before.
