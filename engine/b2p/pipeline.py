@@ -561,11 +561,48 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _column_bytes(column: pa.ChunkedArray) -> list[Any]:
+    """Return the logical content of a column as canonical bytes.
+
+    Only values count: bytes under null slots, buffer padding, slice offsets and
+    chunk boundaries (which DuckDB leaves uninitialised or varying) never do.
+    """
+    arr = column.combine_chunks() if column.num_chunks != 1 else column.chunk(0)
+    kind = arr.type
+    valid = np.packbits(pc.is_valid(arr).to_numpy(zero_copy_only=False))
+    parts: list[Any] = [str(kind).encode(), len(arr).to_bytes(8, "little"), valid]
+    if pa.types.is_boolean(kind):
+        filled = pc.fill_null(arr, False).to_numpy(zero_copy_only=False)
+        parts.append(np.packbits(filled))
+    elif pa.types.is_integer(kind) or pa.types.is_floating(kind):
+        filled = pc.fill_null(arr, pa.scalar(0, kind))
+        parts.append(np.ascontiguousarray(filled.to_numpy(zero_copy_only=False)))
+    elif pa.types.is_string(kind) or pa.types.is_large_string(kind):
+        filled = pc.fill_null(arr, "")
+        lengths = pc.binary_length(filled).to_numpy(zero_copy_only=False)
+        offsets = np.frombuffer(
+            filled.buffers()[1],
+            dtype=np.int64 if pa.types.is_large_string(kind) else np.int32,
+            count=len(filled) + 1,
+            offset=filled.offset * (8 if pa.types.is_large_string(kind) else 4),
+        )
+        data = filled.buffers()[2]
+        body = b"" if data is None else data[offsets[0] : offsets[-1]]
+        parts += [lengths.astype("<i8"), body]
+    else:  # a type the parcels view does not have: slow but canonical
+        parts.append(repr(arr.to_pylist()).encode())
+    return parts
+
+
 def _table_hash(table: pa.Table) -> str:
-    sink = pa.BufferOutputStream()
-    with pa.ipc.new_stream(sink, table.schema) as writer:
-        writer.write_table(table)
-    return hashlib.sha256(sink.getvalue().to_pybytes()).hexdigest()
+    """SHA-256 of the table's column names, types and values, never of its buffers."""
+    digest = hashlib.sha256()
+    for name, column in zip(table.column_names, table.columns, strict=True):
+        for part in [name.encode(), *_column_bytes(column)]:
+            view = memoryview(part)  # hashed in place, no copy
+            digest.update(view.nbytes.to_bytes(8, "little"))
+            digest.update(view)
+    return digest.hexdigest()
 
 
 def _git_dir(repo: Path) -> Path | None:
@@ -743,6 +780,8 @@ def run_deterministic(
         with ThreadPoolExecutor(max_workers=SCENARIO_THREADS + 1) as pool:
             today_job = pool.submit(today_side)
             jobs = [pool.submit(one_scenario, rf, today_job) for rf in loaded]
+            # The main thread would only wait here: hash the parcels meanwhile.
+            parcels_hash = _table_hash(parcels)
             today, today_columns, own_today = today_job.result()
             today_table = _today_table(keys, today, today_columns)
             outputs["today"] = _write_today(scratch, today_table)
@@ -778,7 +817,7 @@ def run_deterministic(
             "scenarios": scenario_info,
             "parcels": {
                 "rows": parcels.num_rows,
-                "hash": _table_hash(parcels),
+                "hash": parcels_hash,
                 "store": str(root / "b2p.duckdb"),
             },
             "options": list(RUN_OPTIONS),
