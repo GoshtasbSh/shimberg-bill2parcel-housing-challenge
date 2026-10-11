@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: setup test guard-tests lint guard sbom public-gates fetch fetch-sample run reproduce reproduce-sample calibrate report up node-version
+.PHONY: setup test guard-tests lint guard sbom public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval report up node-version
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -99,6 +99,12 @@ reproduce-sample:
 		--assumptions "$$tmp/data/illustrative.yaml" && \
 	B2P_DATA_DIR="$$tmp/data" uv run b2p calibrate --run "$$(ls -d "$$tmp"/runs/*/ | head -n 1)" && \
 	B2P_DATA_DIR="$$tmp/data" uv run b2p reproduce "$$(ls -d "$$tmp"/runs/*/ | head -n 1)"
+# Session 07 recheck: compile every compiler gold fixture offline (fake provider replaying
+# the committed recordings), score it and write evidence/compiler-accuracy.json, which
+# calibrate reads after checking its gold, recordings and sources hashes. Rerun and
+# commit the file after any change to the gold, the recordings or the compiler.
+compiler-eval:
+	uv run b2p compiler-accuracy
 report:
 	@echo "make report is available from Session 12"
 up:

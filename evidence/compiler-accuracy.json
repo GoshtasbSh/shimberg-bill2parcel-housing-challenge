@@ -1,0 +1,2212 @@
+{
+  "about": "Compiler accuracy on the committed gold fixtures: each input is compiled offline and scored by field, clause and value (b2p compile-eval). Written by make compiler-eval; calibrate checks the hashes.",
+  "endpoint": null,
+  "hashes": {
+    "gold": "9402f32a939555a7fcb927db9dc34769e9b4564e1001281d2b7d850f3aa31131",
+    "recordings": "cf5f26ba67cd835cda6c6dda43aeaa0543622a2d0e508324dae38ca00a7db3dc",
+    "sources": "6a4b70b441421702f4ba275356a0915d3308441f6bcebde6aee34beb568d01f0"
+  },
+  "inputs": [
+    {
+      "citation_accuracy": 1.0,
+      "gold": 3,
+      "id": "synthetic-adu",
+      "inputs": [
+        "bills/synthetic-adu.txt"
+      ],
+      "labeler": "Claude subagent (prep agent, s07), 2026-10-04; written alongside the synthetic bill from the benchmark rules files",
+      "matched": 2,
+      "per_field": [
+        {
+          "field": "adu_allowed_by_right",
+          "gold": 1,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": 0.0
+        },
+        {
+          "field": "adu_max_per_parcel",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "adu_min_size_sqft",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "adu_parking_spaces",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "applies_to_parcel",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "jurisdiction_level",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        }
+      ],
+      "precision": 0.3333,
+      "proposed": 6,
+      "recall": 0.6667,
+      "rejected_hallucinations": 0,
+      "status": "ok",
+      "subsection": null
+    },
+    {
+      "citation_accuracy": 1.0,
+      "gold": 2,
+      "id": "synthetic-missing-middle",
+      "inputs": [
+        "bills/synthetic-missing-middle.txt"
+      ],
+      "labeler": "Claude subagent (prep agent, s07), 2026-10-04; written alongside the synthetic bill from the benchmark rules files",
+      "matched": 2,
+      "per_field": [
+        {
+          "field": "applies_to_zoning",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "mm_max_stories",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "mm_max_units",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "mm_min_units",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        }
+      ],
+      "precision": 0.5,
+      "proposed": 4,
+      "recall": 1.0,
+      "rejected_hallucinations": 0,
+      "status": "ok",
+      "subsection": null
+    },
+    {
+      "citation_accuracy": 1.0,
+      "gold": 3,
+      "id": "synthetic-transit",
+      "inputs": [
+        "bills/synthetic-transit.txt"
+      ],
+      "labeler": "Claude subagent (prep agent, s07), 2026-10-04; written alongside the synthetic bill from the benchmark rules files",
+      "matched": 3,
+      "per_field": [
+        {
+          "field": "transit_distance_m",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "transit_max_stories",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "transit_max_units",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "zoning_scope",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        }
+      ],
+      "precision": 0.75,
+      "proposed": 4,
+      "recall": 1.0,
+      "rejected_hallucinations": 0,
+      "status": "ok",
+      "subsection": null
+    },
+    {
+      "citation_accuracy": 1.0,
+      "gold": 1,
+      "id": "synthetic-parking",
+      "inputs": [
+        "bills/synthetic-parking.txt"
+      ],
+      "labeler": "Claude subagent (prep agent, s07), 2026-10-04; written alongside the synthetic bill from the benchmark rules files",
+      "matched": 1,
+      "per_field": [
+        {
+          "field": "parking_min_per_unit",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        }
+      ],
+      "precision": 1.0,
+      "proposed": 1,
+      "recall": 1.0,
+      "rejected_hallucinations": 0,
+      "status": "ok",
+      "subsection": null
+    },
+    {
+      "citation_accuracy": 1.0,
+      "gold": 2,
+      "id": "synthetic-fees",
+      "inputs": [
+        "bills/synthetic-fees.txt"
+      ],
+      "labeler": "Claude subagent (prep agent, s07), 2026-10-04; written alongside the synthetic bill from the benchmark rules files",
+      "matched": 1,
+      "per_field": [
+        {
+          "field": "fee_multiplier",
+          "gold": 1,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "fee_per_unit_usd",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "fee_reduction_pct",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        }
+      ],
+      "precision": 0.5,
+      "proposed": 2,
+      "recall": 0.5,
+      "rejected_hallucinations": 0,
+      "status": "ok",
+      "subsection": null
+    },
+    {
+      "citation_accuracy": 1.0,
+      "gold": 2,
+      "id": "synthetic-contradiction",
+      "inputs": [
+        "bills/synthetic-contradiction.txt"
+      ],
+      "labeler": "Claude subagent (prep agent, s07), 2026-10-04; written alongside the synthetic bill from the benchmark rules files",
+      "matched": 2,
+      "per_field": [
+        {
+          "field": "adu_min_size_sqft",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        }
+      ],
+      "precision": 1.0,
+      "proposed": 2,
+      "recall": 1.0,
+      "rejected_hallucinations": 0,
+      "status": "ok",
+      "subsection": null
+    },
+    {
+      "citation_accuracy": null,
+      "gold": 0,
+      "id": "synthetic-hallucination",
+      "inputs": [
+        "bills/synthetic-hallucination.txt"
+      ],
+      "labeler": "Claude subagent (Task 0 builder, s07), 2026-10-04; written alongside the synthetic bill, before any model output",
+      "matched": 0,
+      "per_field": [],
+      "precision": null,
+      "proposed": 0,
+      "recall": null,
+      "rejected_hallucinations": 1,
+      "status": "no_rules",
+      "subsection": null
+    },
+    {
+      "citation_accuracy": 1.0,
+      "gold": 119,
+      "id": "livelocal",
+      "inputs": [
+        "statutes/166.04151-2026.html",
+        "statutes/125.01055-2026.html"
+      ],
+      "labeler": "independent Claude subagent (gold labeler), 2026-10-04, before any model output",
+      "matched": 32,
+      "per_field": [
+        {
+          "field": "adjacent_building_height_pct",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "adjacent_parcel_inclusion_allowed",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "adjacent_sf_min_contiguous_homes",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "adjacent_single_family_min_homes",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "affordability_definition_ref",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "affordability_share",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "affordability_term_years",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "affordable_unit_tenure",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "applies_to",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "approval_by_right",
+          "gold": 2,
+          "matched": 2,
+          "precision": 0.5,
+          "proposed": 4,
+          "recall": 1.0
+        },
+        {
+          "field": "assemblage_max_separation_ft",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "assemblage_rule_expiration_date",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "attorney_fee_award_cap_usd",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "attorney_fee_award_max_usd",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "available_parking_distance_ft",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "bonus_administrative_approval",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "bonus_approval_by_right",
+          "gold": 2,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 0.5
+        },
+        {
+          "field": "bonus_eligible",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "commercial_industrial_land_share_max",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "commercial_use_by_right_zoning_counts",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "demolition_administrative_approval",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "demolition_approval_by_right",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "district_commercial_industrial_land_share_max",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "eligible_flexibly_zoned_area",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "eligible_public_owned_land",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "eligible_religious_institution_land",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "eligible_zoning_commercial",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "eligible_zoning_industrial",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "eligible_zoning_mixed_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "exempt_admin_approval_military_distance_mi",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "exempt_airport_impacted_area",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "exempt_airport_zone",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "exempt_conservation_easement",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "exempt_critical_state_concern",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "exempt_everglades_protection_area",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "exempt_military_installation_proximity",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "exempt_open_space_areas",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "exempt_open_space_districts",
+          "gold": 2,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 0.5
+        },
+        {
+          "field": "exempt_wekiva_study_area",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "exempt_working_waterfront",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "exempt_working_waterfront_industrial",
+          "gold": 2,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 0.5
+        },
+        {
+          "field": "far_floor_multiplier",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "far_includes_lot_coverage",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "farms_not_commercial_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "farms_not_industrial_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "farms_not_mixed_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "height_adjacent_sf_cap_stories",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "height_adjacent_sf_tallest_multiplier",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "height_lookup_radius_mi",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "height_lookup_radius_miles",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "height_max_stories",
+          "gold": 2,
+          "matched": 2,
+          "precision": 0.2222,
+          "proposed": 9,
+          "recall": 1.0
+        },
+        {
+          "field": "height_min_stories",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "height_restriction_cap_stories",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "height_restriction_min_stories",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 3,
+          "recall": null
+        },
+        {
+          "field": "height_restriction_pct_of_tallest_adjacent",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "historic_architectural_design_compliance_allowed",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "historic_architectural_design_rules_allowed",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "historic_district_listed_before_date",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "historic_height_floor_stories",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "historic_height_lookup_radius_mi",
+          "gold": 2,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 0.5
+        },
+        {
+          "field": "historic_height_reference_date",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "industrial_use_by_right_zoning_counts",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "livelocal_baseline_reference_date",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "local_height_density_far_bonus_allowed",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "max_density_du_per_acre",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "max_floor_area_ratio",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "military_installation_distance_miles",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "min_adjacent_sides_single_family",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "min_contiguous_single_family_homes",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "mixed_use_max_required_nonresidential_share",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "mixed_use_min_residential_share",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "mixed_use_nonresidential_sqft_max_required",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "mixed_use_only_below_commercial_industrial_land_share",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "mixed_use_required",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "mixed_use_residential_sqft_min",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "multifamily_mixed_use_allowed_public_property",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "multifamily_mixed_use_allowed_zoning",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "open_space_ldr_in_existence_before_date",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "parking_eliminated_tod_mixed_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "parking_reduction_available_parking_distance_ft",
+          "gold": 2,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 0.5
+        },
+        {
+          "field": "parking_reduction_pct",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "parking_reduction_share",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "parking_reduction_transit_hub_distance_mi",
+          "gold": 2,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 0.5
+        },
+        {
+          "field": "parking_reduction_transit_stop_distance_mi",
+          "gold": 2,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 0.5
+        },
+        {
+          "field": "parking_requirements_eliminated",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "religious_property_min_acres",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "religious_site_min_acres",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "religious_worship_min_years",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "residential_recreational_not_commercial_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "residential_recreational_not_industrial_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "residential_recreational_not_mixed_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "story_max_height_ft",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "sunset_date",
+          "gold": 2,
+          "matched": 2,
+          "precision": 0.5,
+          "proposed": 4,
+          "recall": 1.0
+        },
+        {
+          "field": "tod_mixed_use_residential_required",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "tod_requires_mixed_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "top_story_max_height_ft",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "transit_hub_distance_miles",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "transit_stop_distance_miles",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "zoning_change_not_required",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        }
+      ],
+      "precision": 0.3137,
+      "proposed": 102,
+      "recall": 0.2689,
+      "rejected_hallucinations": 0,
+      "status": "ok",
+      "subsection": "7"
+    }
+  ],
+  "prompt_version": "extract-v1",
+  "provider": "fake provider replaying Claude subagent (claude-opus-5-5) recordings",
+  "recording_producers": {
+    "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer": 104,
+    "hand-planted test recording (hallucination bill, clause with no rule)": 3,
+    "hand-planted test recording (hallucination)": 1
+  },
+  "totals": {
+    "all": {
+      "citation_accuracy": 1.0,
+      "gold": 132,
+      "inputs": 8,
+      "matched": 43,
+      "per_field": [
+        {
+          "field": "adjacent_building_height_pct",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "adjacent_parcel_inclusion_allowed",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "adjacent_sf_min_contiguous_homes",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "adjacent_single_family_min_homes",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "adu_allowed_by_right",
+          "gold": 1,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": 0.0
+        },
+        {
+          "field": "adu_max_per_parcel",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "adu_min_size_sqft",
+          "gold": 3,
+          "matched": 3,
+          "precision": 1.0,
+          "proposed": 3,
+          "recall": 1.0
+        },
+        {
+          "field": "adu_parking_spaces",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "affordability_definition_ref",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "affordability_share",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "affordability_term_years",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "affordable_unit_tenure",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "applies_to",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "applies_to_parcel",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "applies_to_zoning",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "approval_by_right",
+          "gold": 2,
+          "matched": 2,
+          "precision": 0.5,
+          "proposed": 4,
+          "recall": 1.0
+        },
+        {
+          "field": "assemblage_max_separation_ft",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "assemblage_rule_expiration_date",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "attorney_fee_award_cap_usd",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "attorney_fee_award_max_usd",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "available_parking_distance_ft",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "bonus_administrative_approval",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "bonus_approval_by_right",
+          "gold": 2,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 0.5
+        },
+        {
+          "field": "bonus_eligible",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "commercial_industrial_land_share_max",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "commercial_use_by_right_zoning_counts",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "demolition_administrative_approval",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "demolition_approval_by_right",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "district_commercial_industrial_land_share_max",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "eligible_flexibly_zoned_area",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "eligible_public_owned_land",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "eligible_religious_institution_land",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "eligible_zoning_commercial",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "eligible_zoning_industrial",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "eligible_zoning_mixed_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "exempt_admin_approval_military_distance_mi",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "exempt_airport_impacted_area",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "exempt_airport_zone",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "exempt_conservation_easement",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "exempt_critical_state_concern",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "exempt_everglades_protection_area",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "exempt_military_installation_proximity",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "exempt_open_space_areas",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "exempt_open_space_districts",
+          "gold": 2,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 0.5
+        },
+        {
+          "field": "exempt_wekiva_study_area",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "exempt_working_waterfront",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "exempt_working_waterfront_industrial",
+          "gold": 2,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 0.5
+        },
+        {
+          "field": "far_floor_multiplier",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "far_includes_lot_coverage",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "farms_not_commercial_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "farms_not_industrial_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "farms_not_mixed_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "fee_multiplier",
+          "gold": 1,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "fee_per_unit_usd",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "fee_reduction_pct",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "height_adjacent_sf_cap_stories",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "height_adjacent_sf_tallest_multiplier",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "height_lookup_radius_mi",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "height_lookup_radius_miles",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "height_max_stories",
+          "gold": 2,
+          "matched": 2,
+          "precision": 0.2222,
+          "proposed": 9,
+          "recall": 1.0
+        },
+        {
+          "field": "height_min_stories",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "height_restriction_cap_stories",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "height_restriction_min_stories",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 3,
+          "recall": null
+        },
+        {
+          "field": "height_restriction_pct_of_tallest_adjacent",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "historic_architectural_design_compliance_allowed",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "historic_architectural_design_rules_allowed",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "historic_district_listed_before_date",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "historic_height_floor_stories",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "historic_height_lookup_radius_mi",
+          "gold": 2,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 0.5
+        },
+        {
+          "field": "historic_height_reference_date",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "industrial_use_by_right_zoning_counts",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "jurisdiction_level",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "livelocal_baseline_reference_date",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "local_height_density_far_bonus_allowed",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "max_density_du_per_acre",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "max_floor_area_ratio",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "military_installation_distance_miles",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "min_adjacent_sides_single_family",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "min_contiguous_single_family_homes",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "mixed_use_max_required_nonresidential_share",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "mixed_use_min_residential_share",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "mixed_use_nonresidential_sqft_max_required",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "mixed_use_only_below_commercial_industrial_land_share",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "mixed_use_required",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "mixed_use_residential_sqft_min",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "mm_max_stories",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "mm_max_units",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "mm_min_units",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "multifamily_mixed_use_allowed_public_property",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "multifamily_mixed_use_allowed_zoning",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "open_space_ldr_in_existence_before_date",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "parking_eliminated_tod_mixed_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "parking_min_per_unit",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "parking_reduction_available_parking_distance_ft",
+          "gold": 2,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 0.5
+        },
+        {
+          "field": "parking_reduction_pct",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "parking_reduction_share",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "parking_reduction_transit_hub_distance_mi",
+          "gold": 2,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 0.5
+        },
+        {
+          "field": "parking_reduction_transit_stop_distance_mi",
+          "gold": 2,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 0.5
+        },
+        {
+          "field": "parking_requirements_eliminated",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "religious_property_min_acres",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "religious_site_min_acres",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "religious_worship_min_years",
+          "gold": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "proposed": 2,
+          "recall": 1.0
+        },
+        {
+          "field": "residential_recreational_not_commercial_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "residential_recreational_not_industrial_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "residential_recreational_not_mixed_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "story_max_height_ft",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "sunset_date",
+          "gold": 2,
+          "matched": 2,
+          "precision": 0.5,
+          "proposed": 4,
+          "recall": 1.0
+        },
+        {
+          "field": "tod_mixed_use_residential_required",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "tod_requires_mixed_use",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "top_story_max_height_ft",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "transit_distance_m",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "transit_hub_distance_miles",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "transit_max_stories",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "transit_max_units",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "transit_stop_distance_miles",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "zoning_change_not_required",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "zoning_scope",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        }
+      ],
+      "precision": 0.3554,
+      "proposed": 121,
+      "recall": 0.3258,
+      "rejected_hallucinations": 1
+    },
+    "synthetic": {
+      "citation_accuracy": 1.0,
+      "gold": 13,
+      "inputs": 7,
+      "matched": 11,
+      "per_field": [
+        {
+          "field": "adu_allowed_by_right",
+          "gold": 1,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": 0.0
+        },
+        {
+          "field": "adu_max_per_parcel",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "adu_min_size_sqft",
+          "gold": 3,
+          "matched": 3,
+          "precision": 1.0,
+          "proposed": 3,
+          "recall": 1.0
+        },
+        {
+          "field": "adu_parking_spaces",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "applies_to_parcel",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "applies_to_zoning",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "fee_multiplier",
+          "gold": 1,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "fee_per_unit_usd",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "fee_reduction_pct",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "jurisdiction_level",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "mm_max_stories",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "mm_max_units",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "mm_min_units",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "parking_min_per_unit",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "transit_distance_m",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "transit_max_stories",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "transit_max_units",
+          "gold": 1,
+          "matched": 1,
+          "precision": 1.0,
+          "proposed": 1,
+          "recall": 1.0
+        },
+        {
+          "field": "zoning_scope",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        }
+      ],
+      "precision": 0.5789,
+      "proposed": 19,
+      "recall": 0.8462,
+      "rejected_hallucinations": 1
+    }
+  }
+}

@@ -6,7 +6,8 @@ build-store, and made a fetch that succeeded rebuild the store. Session 03 added
 data proxy-accuracy. Session 07 added compile (a bill to a draft rules file) and
 compile-eval (a draft scored against gold labels). Session 04 added run deterministic.
 Session 05 added run simulate and reproduce. Session 06 added the evidence schema and
-calibrate (calibration.json next to a run).
+calibrate (calibration.json next to a run). The Session 07 recheck added
+compiler-accuracy (the committed compiler gold evaluation that calibrate reads).
 """
 
 import argparse
@@ -32,6 +33,7 @@ from b2p.compiler.assemble import (
     text_hash,
     write_atomic,
 )
+from b2p.compiler.evaluation import ARTIFACT, write_evaluation
 from b2p.compiler.ingest import MAX_BYTES, IngestError
 from b2p.compiler.provider import (
     Ask,
@@ -500,6 +502,18 @@ def _compile_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+def _compiler_accuracy(out: Path) -> int:
+    """Run b2p compiler-accuracy: compile every gold fixture and write the result."""
+    if not out.parent.is_dir():
+        return _fail("unwritable", f"folder for {out.name} does not exist")
+    try:
+        path = write_evaluation(out)
+    except (ValueError, OSError) as exc:
+        return _fail("eval", str(exc))
+    print(f"compiler evaluation written to {path}")
+    return 0
+
+
 def _data_validate() -> int:
     """Print one line per layer and return 1 when any manifest is invalid."""
     invalid = 0
@@ -810,6 +824,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     _compile_parser(sub)
     _eval_parser(sub)
+    acc = sub.add_parser(
+        "compiler-accuracy", help="score every gold fixture; write the evaluation"
+    )
+    acc.add_argument("--out", type=Path, default=ARTIFACT)
     _run_parser(sub)
     again = sub.add_parser("reproduce", help="re-run a run and compare its hashes")
     again.add_argument("folder", type=Path, help="run folder or its manifest.json")
@@ -825,6 +843,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_compile(args)
     if args.command == "compile-eval":
         return _compile_eval(args)
+    if args.command == "compiler-accuracy":
+        return _compiler_accuracy(args.out)
     if args.command == "run":
         return _run(args)
     if args.command == "reproduce":
