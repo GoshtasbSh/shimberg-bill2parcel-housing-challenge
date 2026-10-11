@@ -287,6 +287,7 @@ consume it (section 13).
 | `simulation_draws` | 1,000 | draws | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; number of Sobol draws per run (the CLI flag --draws overrides it); 1000 is not a power of two, so the engine draws 1024 and keeps the first 1000 |
 | `simulation_seed` | 42 | seed | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; seed of the scrambled Sobol draws (the CLI flag --seed overrides it); the same seed and inputs give the same results |
 | `veto_expected_value` | true | switch | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; true applies the local veto as an expected reduction, permits x (1 - local_veto_probability) per county per draw; false (a yes or no veto draw per county) is reserved and refused until built |
+| `no_estimate_county_share` | 0.5 | share of in-scope parcels | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; a county shows no estimate (its reason instead of numbers, and it is left out of the state totals) when at least this share of its in-scope parcels have the status no_estimate under the bill, such as Monroe under the critical state concern exemption; must lie above 0 and at most 1 |
 
 ## 9. Provisional defaults (provisional default, user to review)
 
@@ -347,6 +348,7 @@ provisional values).
 | `simulation_draws` | 1,000 | simulation (draws) | estimate | provisional default, user to review (S05) |
 | `simulation_seed` | 42 | simulation (draws) | estimate | provisional default, user to review (S05) |
 | `veto_expected_value` | true | simulation (take-up) | estimate | provisional default, user to review (S05) |
+| `no_estimate_county_share` | 0.5 | aggregation (county flags) | estimate | provisional default, user to review (S05) |
 
 Baseline zoning values (`assumptions/baseline-zoning.yaml` 1.0.0, read 2026-10-10)
 marked `estimate` or `derived` are also provisional defaults, user to review; each
@@ -569,3 +571,54 @@ section 13, the assumption set, the county ceilings and the horizon.
   0 parcels feasible at default multipliers (as in Session 04), so every scenario's
   median five-year permits is 0; some draws make parcels feasible (up to 46,200 in one
   group and draw), which the intervals of Session 05 aggregation will show.
+
+## 15. Aggregation and tornado (Session 05)
+
+`engine/b2p/aggregate.py` turns the simulated series of section 14 into county and
+state results; it reads no parcel table except the per-county flags below.
+
+- Outcome (lead ruling 9): bill minus today of the run's metric, per county, scenario
+  and draw. permits_authorized (the default) and completions are totals over the
+  horizon (five years); stock is the level in the last year (new units only, so it
+  equals the completions total). A county or side with no simulated group counts 0.
+- County results: median, 10th and 90th percentile of the county's outcome draws (the
+  80% interval is the 10th to 90th percentile of draws, a product rule, not a
+  setting). A county where no parcel is feasible in any draw gets 0, 0, 0, never NaN.
+  `parcels_affected` counts the parcels of the county's bill strata (parcels with an
+  allowed option with units under the bill, section 12); `newly_feasible` is bill minus
+  today parcels feasible at default multipliers (1, 1) read from the histograms, set
+  to 0 if negative (a bill that makes fewer parcels feasible than today shows 0, not a
+  negative count).
+- County flags (pre-flight ruling R1) are read from the deterministic run folder, one
+  row per parcel (the first run option) of each scenario's `options.parquet`, counted
+  per county with Arrow group-by. A county shows no estimate when at least
+  `no_estimate_county_share` (0.5, provisional default, user to review (S05)) of its
+  in-scope parcels have the bill status `no_estimate` (the critical state concern
+  exemption, section 3); its reason reads "N of M in-scope parcels have no estimate:"
+  followed by the most common reason text. Its median, 10th and 90th percentile are
+  then empty and it is left out of the state totals. `proxy_zoning` is true when any
+  parcel of the county uses proxy zoning.
+- State results: per draw, the sum over counties without a no-estimate reason, then
+  the percentiles, so the state interval is never a sum of county percentiles. The
+  build-out holds each year's cumulative level (permits and completions summed from
+  year 1, stock as is) with its band. A running maximum over p10, median and p90 only
+  removes rounding steps of the interpolation.
+- Funnel: the scenario's Session 04 bill funnel (all options, `funnel.json`) plus a
+  last stage `permits_authorized_median`, the median over draws of five-year bill
+  permits (bill level, not minus today) summed over the counties with an estimate,
+  rounded half up. With a take-up rate of 0 it is 0.
+- Tornado (lead ruling 7): each stochastic key moves to its 10th (low) and 90th (high)
+  percentile with every other key at its distribution's median; each end is one
+  deterministic evaluation of the state outcome (five-year horizon, counties with an
+  estimate). All ends run as one simulation of 2 x keys draws plus one all-median
+  draw. Bars are sorted by width (|high - low|) widest first, ties by key; the top
+  driver is the widest bar and is empty when every width is 0. `interest_rate` is
+  drawn but not consumed (section 13), so its bar always has width 0. A stochastic key
+  the simulation does not read gets a zero-width bar at the all-median outcome.
+- Speed (2026-10-11, this machine, Alachua sample run, 107,934 parcels, five
+  benchmarks, 1,000 draws): reading county flags about 0.05 s, the five tornadoes
+  about 0.04 s, county results about 0.006 s, state results under 0.001 s.
+  Alachua sample: every scenario's median five-year permits is 0 and the funnel's last
+  stage is 0 (0 parcels feasible at defaults, as in Session 04); the fees benchmark
+  shows a 90th percentile near 202 permits and top driver `hard_cost_per_sqft`, the
+  others a 90th percentile near 0 and no top driver.

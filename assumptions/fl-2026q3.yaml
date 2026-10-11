@@ -11,7 +11,8 @@
 # needed NOT FOUND baseline zoning value with no rule value is a missing input, not a fallback;
 # 1.4.0 (Session 05, 2026-10-11) adds the simulation keys histogram_bins (200) and
 # option_choice_max_residual (true), then simulation_draws (1000), simulation_seed (42) and
-# veto_expected_value (true), as provisional defaults the user will review in the UI settings;
+# veto_expected_value (true), then no_estimate_county_share (0.5), as provisional defaults the
+# user will review in the UI settings;
 # the annual_take_up_rate unit now reads share of feasible units per year (value unchanged).
 id: fl-2026q3
 version: 1.4.0
@@ -678,3 +679,14 @@ assumptions:
     distribution:
       kind: fixed
     note: "provisional default, user to review (S05); change in the UI settings; true applies the local veto as an expected reduction, permits x (1 - local_veto_probability) per county per draw; false (a yes or no veto draw per county) is reserved and refused until built"
+  - key: no_estimate_county_share
+    value: 0.5
+    unit: share of in-scope parcels
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S05); change in the UI settings; a county shows no estimate (its reason instead of numbers, and it is left out of the state totals) when at least this share of its in-scope parcels have the status no_estimate under the bill, such as Monroe under the critical state concern exemption; must lie above 0 and at most 1"
