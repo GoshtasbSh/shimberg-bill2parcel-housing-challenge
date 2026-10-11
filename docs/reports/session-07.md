@@ -16,7 +16,7 @@ Bill -> draft rules file. Model proposes, verifier checks, human approves. Nothi
 - `engine/b2p/cli.py`: `b2p compile <input...> --provider fake|openai [--recordings DIR] [--record DIR] [--subsection N] [--dump-requests DIR] --out --log [--force]`; `b2p compile-eval <gold> <draft> --log`. Keeps S02 `b2p data ...` commands after merge (645 lines).
 - `engine/b2p/rules.py`: ruling R3, one change: approved principle rule with null value + `lookup_table` does not block runnable.
 - `engine/b2p/compiler/__init__.py`; dependency `pypdf>=6.19`.
-- Fixtures `engine/tests/fixtures/compiler/`: statutes 166.04151 and 125.01055 (2026 flsenate HTML + text), bills HB 1389 (2026) enrolled PDF, SB 1730 (2025) enrolled PDF + HTML, SB 962 (2026) filed PDF, 7 synthetic bills (5 benchmarks, contradiction, hallucination), synthetic struck HTML, scanned, broken, empty; gold for 7 synthetic + Live Local (119 rules, independent labeler before any model output) + spot-check list; 123 recordings; `SOURCES.md` (URL, date, sha256, hand counts).
+- Fixtures `engine/tests/fixtures/compiler/`: statutes 166.04151 and 125.01055 (2026 flsenate HTML + text), bills HB 1389 (2026) enrolled PDF, SB 1730 (2025) enrolled PDF + HTML, SB 962 (2026) filed PDF, 7 synthetic bills (5 benchmarks, contradiction, hallucination), synthetic struck HTML, scanned, broken, empty; gold for 7 synthetic + Live Local (119 rules, independent labeler before any model output) + spot-check list; 108 recordings (104 Claude subagent recordings plus 4 hand-planted; corrected in the 2026-10-11 recheck, was "123"); `SOURCES.md` (URL, date, sha256, hand counts).
 - Rules: `rules/livelocal.yaml` (draft 0.x, 102 rules all pending: 63 parameter, 16 exemption, 12 principle, 6 scope, 5 date; source "SB 102 (2023) as amended through HB 1389 (2026)", enacted, state ["12"]), `rules/livelocal-review.md` (review sheet, 7 questions), `rules/livelocal-max-density.yaml` (10 verified Alachua rows, coverage "10 of 478").
 - Tests: 25 `engine/tests/test_compiler_*.py` + `test_livelocal.py` (5,387 lines).
 - Local only (gitignored): decisions file, implementation plan with lead rulings R2 to R7.
@@ -76,7 +76,7 @@ Compiler accuracy, fake provider replaying Claude subagent (claude-opus-5-5) rec
 - `make lint`: rc 0, 8.0 s. ruff "All checks passed!", 85 files formatted, mypy "Success: no issues found in 18 source files", tsc clean.
 - Coverage `b2p.compiler`: 1,567 stmts, 21 miss, 99% (assemble 98, extract 97, ingest 99, pdf 100, provider 98, split 99, verify 99).
 - Files: compiler 8 py (`__init__` + 7 stages); engine `b2p` 14 py after S02 merge (budget < 25). Lines: ingest 510, pdf 204, split 457, provider 356, extract 317, verify 432, assemble 496, cli 645 (S02 + S07).
-- Branch diff vs main before merge: 187 files, +18,532 / -4 (123 recordings, fixtures, tests).
+- Branch diff vs main before merge: 187 files, +18,532 / -4 (108 recordings, fixtures, tests; recording count corrected in the 2026-10-11 recheck, was "123").
 - Gold: Live Local 119 rules (parameter 55, scope 30, exemption 18, date 10, principle 6); quotes 119/119 verbatim.
 - Max density: 10 rows verified (Alachua County 24, Alachua 20, Archer 12, Gainesville 150, Hawthorne 20, High Springs 12, LaCrosse 2, Micanopy 12, Newberry 20, Waldo 4 du/ac); denominator 478 = 411 active places (Census 2025 Gazetteer) + 67 counties (Census 2020 codes).
 - Dead endpoint: exit 1 "could not reach provider at 127.0.0.1 (ConnectionRefusedError)", no draft; unroutable https host times out at 60.01 s, no draft.
