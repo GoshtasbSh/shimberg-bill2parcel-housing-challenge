@@ -404,6 +404,45 @@ vector work per side (bit masks shared by the options that read the same fields)
 was paid for by building empty text arrays with `np.empty` and `fill` (about 5 times
 faster than `np.full` for object arrays), so eligibility is no slower than before.
 
+Simulation runs (Session 05 WP6, Alachua sample; statewide deferred by user decision).
+Counties run in chunks of `simulation_counties_per_chunk` (section 16): each chunk is
+one deterministic run and one set of histograms, merged by adding histograms and funnel
+counts, so only one chunk's parcel arrays are in memory at a time and a statewide run
+needs no code change. The chunk size changes memory and time, never the results: a test
+runs synthetic counties 11 and 12 one per chunk and both in one chunk and gets the same
+bytes in `state.json`, `counties.json` and `funnel.json`. Measured on 2026-10-11 on this
+machine (Apple silicon laptop), Alachua sample, 107,934 parcels, five benchmarks, 1,000
+draws, one chunk:
+
+| Measure | Value |
+|---|---|
+| `make run` wall time, three runs (`/usr/bin/time -l`) | 3.30 s, 2.81 s, 2.78 s |
+| Peak memory (maximum resident set size), same three runs | 1.91 GB, 1.73 GB, 1.69 GB |
+| Inside the run (`run.log`): deterministic run and histograms | 1.98 s, 1.74 s, 1.78 s |
+| Inside the run: draws and simulation | 0.042 s, 0.038 s, 0.032 s |
+| Inside the run: aggregation and tornado | 0.055 s, 0.047 s, 0.046 s |
+| Inside the run: write results | 0.001 s to 0.002 s |
+| Inside the run: total | 2.19 s, 1.94 s, 1.96 s |
+| `b2p run deterministic --counties 11` alone: wall, peak memory | 2.54 s, 1.94 GB |
+| `make reproduce` (seed 7 run): wall, peak memory | 2.93 s, 1.68 GB; matches |
+
+The peak memory is the deterministic step's (the Session 04 run alone peaks at about the
+same size); the draws, simulation and aggregation work on the histograms and add no
+measurable memory or time. The three seed 42 runs gave identical SHA-256 for the three
+results files. Results at defaults (Alachua sample, permits authorized over five years):
+
+| Scenario | Seed 42: median, p10, p90 | Seed 7: median, p10, p90 |
+|---|---|---|
+| adu-benchmark | 0, 0, 0.019 | 0, 0, 0.070 |
+| fees-benchmark | 0, 0, 192.7 | 0, 0, 195.1 |
+| missing-middle-benchmark | 0, 0, 0 | 0, 0, 0 |
+| parking-benchmark | 0, 0, 0.019 | 0, 0, 0.070 |
+| transit-benchmark | 0, 0, 0 | 0, 0, 0 |
+
+Every median is 0 because no parcel is feasible at default multipliers (Session 04);
+the upper ends come from draws where costs fall or rents rise. These are estimates from
+provisional defaults, not forecasts.
+
 ## 12. Break-even histograms (Session 05)
 
 The simulation never reads parcels. `engine/b2p/histograms.py` (`build`) reads one

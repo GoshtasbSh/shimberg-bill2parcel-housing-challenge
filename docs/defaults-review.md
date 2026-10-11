@@ -637,8 +637,11 @@ meant to be changed in the UI settings; no value lives in code.
 - Engine use: the counties are split into chunks of this size; each chunk is one
   deterministic run and one set of histograms, merged afterwards. The CLI flag
   `--chunk` overrides it.
-- Current value and source: 4. Estimate (lead choice, S05); Session 05 WP6 measures it
-  on the Alachua sample. The statewide run is deferred by the data rule.
+- Current value and source: 4. Estimate (lead choice, S05). Session 05 WP6 measured
+  one chunk of Alachua (107,934 parcels) at about 3 s wall and about 1.7 to 1.9 GB peak
+  memory (method.md section 11). Memory grows with the parcels in a chunk; a chunk of
+  four real counties was not measured, because the statewide run is deferred by the
+  data rule.
 - Effect on results: none; only memory and run time change.
 - Question: none for the results; change it only if a run runs out of memory or is
   slow.
