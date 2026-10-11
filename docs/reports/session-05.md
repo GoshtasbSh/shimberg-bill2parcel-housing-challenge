@@ -12,6 +12,7 @@ Deterministic pass -> ranges. Sobol draws -> exact feasibility from per-stratum 
 - `engine/b2p/aggregate.py` (WP4): outcome = bill minus today (permits authorized default; completions; stock). County results with no-estimate reason and proxy flag. State percentiles over per-draw county sums. Build-out bands. Tornado (p10/p90 one key at a time, others median), sorted by width, top driver.
 - `engine/b2p/runs.py` (WP5, WP6): `run_simulation`, `reproduce`. Run folder: `manifest.json`, `state.json`, `counties.json`, `funnel.json`, `run.log` (+ `deterministic/`). Canonical JSON -> byte-identical results. Counties in chunks (`simulation_counties_per_chunk`), so statewide needs no code change.
 - `engine/b2p/cli.py`: `b2p run simulate --counties --scenarios --draws --seed --metric --assumptions --out --chunk`; `b2p reproduce <run folder>`.
+- Closeout (branch `s05-closeout`, lead ruling 9): `CountyResult.bill`, `CountyResult.today`, `StateResult.bill`, `StateResult.today` hold the bill and today levels (new strict model `Level`: median, p10, p90, ordered) beside the bill minus today outcome. County level = percentiles of each side's metric at the horizon end; state level = percentiles of per-draw sums over the counties with an estimate. Optional (`None` default) so older result files still validate; a county with a no-estimate reason has both None. Outcome numbers unchanged. `b2p schemas export` now also writes `docs/schemas/state-result.schema.json` and `docs/schemas/county-result.schema.json` (one row each of `state.json` / `counties.json`, with `Level`). `docs/method.md` section 15 bullet "Bill and today levels".
 - `engine/b2p/manifests.py`: RunManifest gains `inputs` (path, role, sha256 of every rules file, assumption set, baseline zoning, parcels, layer snapshots; paths relative to repo or data root) and `outputs` (sha256 per file). Schemas regenerated.
 - `engine/b2p/pipeline.py`: optional `assumptions` path; parcel_id dictionary deduplicated (bug fix, see BUGS).
 - `engine/b2p/assumptions.py`: `SIMULATION_KEYS`.
@@ -22,7 +23,7 @@ Deterministic pass -> ranges. Sobol draws -> exact feasibility from per-stratum 
 - Docs: `docs/method.md` (draw mapping, exact feasibility, take-up, lag, veto, ceiling, aggregation, tornado, run/reproduce, performance), `docs/defaults-review.md` (new keys for housing-policy group).
 - Tests: `test_histograms.py`, `test_draws.py`, `test_simulate.py`, `test_simulate_property.py` (hypothesis), `test_aggregate.py`, `test_runs.py`, `test_cli_run.py`; added to `test_pipeline.py`.
 
-Commits: 160ca42 WP1, ba3b93b WP2, 6ab50e2 WP3, 887d8b2 WP4, b027bef WP5, 32c4991 WP5 fix, 4f09383 WP6, 47a442c final fix.
+Commits: 160ca42 WP1, ba3b93b WP2, 6ab50e2 WP3, 887d8b2 WP4, b027bef WP5, 32c4991 WP5 fix, 4f09383 WP6, 47a442c final fix, 7352618 report; closeout branch `s05-closeout`: 113e546 bill and today levels, then the closeout fix commit (result schemas, report, graph).
 
 ## NOT DONE
 
@@ -54,7 +55,8 @@ make lint: rc 0; mypy: Success: no issues found in 38 source files; tsc clean
 make reproduce-sample: reproduce: run 20261011T091340117346Z-0be38b86 matches (14 output hashes compared)
 make sbom: rc 0
 ```
-- Tests 2039 (S04) -> 2197 (+158).
+- Closeout (lead, 2026-10-11, branch `s05-closeout`): `uv run pytest -q` 2208 passed (311 s); `make lint` rc 0 (mypy 38 source files clean, tsc clean). 113e546 added 9 tests (bill and today levels); the fix commit added 2 (committed result schemas hold `Level` for `bill` and `today`) and changed 1 (export writes six files). Alachua sample `state.json` and `counties.json` (run 20261011T100115053116Z-6981d40c, `make reproduce` matches) validate row by row against the new committed schemas (jsonschema, 5 + 5 rows).
+- Tests 2039 (S04) -> 2197 (+158) -> 2208 after closeout (+11).
 - Coverage new files (final fix checker): aggregate 99%, draws 100%, histograms 97%, runs 94%, simulate 99%.
 - Engine new .py files: 5 (budget 5). Lines: histograms 730, runs 632, aggregate 445, simulate 369, draws 360 (all over 300: accepted under user rule performance first).
 - Alachua sample, real, 107,934 parcels, 5 benchmarks, 1,000 draws, seed 42 (WP6 builder, 3 runs, `/usr/bin/time -l make run`): wall 3.30 / 2.81 / 2.78 s; peak RSS 1.91 / 1.73 / 1.69 GB; in run: deterministic + histograms 1.99 / 1.74 / 1.78 s, draws + simulation 0.042 / 0.038 / 0.032 s, aggregation + tornado 0.055 / 0.047 / 0.046 s, total 2.19 / 1.94 / 1.96 s. Labeled Alachua sample.
@@ -108,7 +110,7 @@ Lead assumptions accepted by user (Q1-Q8):
 8. Branch + ff merge after green; CI reproduce on synthetic sample.
 
 Lead rulings (made during session; cost if wrong in brackets):
-- 9. Outcome = bill minus today (spec "Compared with current rules"); bill and today levels kept. Effect: a ceiling binding both sides gives 0 [rework aggregate output field].
+- 9. Outcome = bill minus today (spec "Compared with current rules"); bill and today levels stored as `bill` and `today` (median, p10, p90) in every `state.json` and `counties.json` row (closeout 113e546; schemas `state-result.schema.json`, `county-result.schema.json`). Effect: a ceiling binding both sides gives outcome 0, but the levels still show what each side builds [was: rework aggregate output field; now done].
 - 10/R10b. One option per parcel, largest surplus (residual minus threshold), ties fewer units; switch `option_choice_max_surplus` (false = most units) [one-line revert].
 - 11. New keys in YAML, never code (list below).
 - 12. `p_profit` vectorized fn for selected county; Session 08 calls it.
@@ -128,10 +130,14 @@ NEW S05 SETTINGS (provisional defaults, user to review; UI settings Sessions 10-
 PROVISIONAL DEFAULTS FROM S04, still open (user to review, keep to final; details `docs/defaults-review.md`):
 - opex 0.30, vacancy 0.05 (Terner); demolition 0 (NOT FOUND); parking 6,600 surface / 35,500 structured; review cost 6,942; unit sizes ADU 600 / multi 1,000, bedrooms 1 / 2; fees 50,000 per unit incl. ADU (handbook); break-even clip 0.1 to 10; option bases by use code; units per option; NOT FOUND -> missing inputs switch true; 18 NOT FOUND baseline zoning values; transit class mapping; hard cost 200/sqft and margin 0.15 until S06 calibration.
 
-Questions for user:
+Questions for user (lead best answers, 2026-10-11; open for the user and the team to revise):
 1. Take-up prior 0.004 was measured on eligible lots; applied now to feasible units. Keep, or raise for feasible base after Session 06 calibration?
+   - Answer: keep 0.004 for now (editable key `annual_take_up_rate`, no default changed). Session 06 calibration revisits it against observed permits on the feasible base; flagged for expert review in `docs/defaults-review.md`.
 2. Outcome bill minus today: OK, or also headline bill level?
+   - Answer: keep bill minus today as the headline (spec "Compared with current rules"), and also show the bill level beside it. Done in closeout: `bill` and `today` levels (median, p10, p90) are stored in `state.json` and `counties.json` (ruling 9), so Session 08 screens can show both without a rerun. Example, Alachua sample, permits authorized, 1,000 draws, seed 42, state: today median 0, p90 15.27 in every scenario; fees-benchmark bill median 0, p90 256.6 (outcome p90 200.7).
 3. Merge done per Q8. Anything to change before Session 06?
+   - Answer: nothing blocks Session 06. Open items stay as listed under NOT DONE (statewide run deferred by user decision, Live Local rules pending, 10-year horizon optional).
+- If needed, the user has asked other team members to look at these questions, so the answers can be revised in future sessions.
 
 ## NEXT
 

@@ -1,0 +1,134 @@
+{
+  "$defs": {
+    "Level": {
+      "additionalProperties": false,
+      "description": "The median and 80% interval of one side's level (bill or today) at the\nhorizon end, kept beside the bill minus today outcome (lead ruling 9).",
+      "properties": {
+        "median": {
+          "title": "Median",
+          "type": "number"
+        },
+        "p10": {
+          "title": "P10",
+          "type": "number"
+        },
+        "p90": {
+          "title": "P90",
+          "type": "number"
+        }
+      },
+      "required": [
+        "median",
+        "p10",
+        "p90"
+      ],
+      "title": "Level",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "bill": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Level"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "county_fips": {
+      "pattern": "^12\\d{3}$",
+      "title": "County Fips",
+      "type": "string"
+    },
+    "median": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Median"
+    },
+    "newly_feasible": {
+      "minimum": 0,
+      "title": "Newly Feasible",
+      "type": "integer"
+    },
+    "no_estimate_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "No Estimate Reason"
+    },
+    "p10": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "P10"
+    },
+    "p90": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "P90"
+    },
+    "parcels_affected": {
+      "minimum": 0,
+      "title": "Parcels Affected",
+      "type": "integer"
+    },
+    "proxy_zoning": {
+      "title": "Proxy Zoning",
+      "type": "boolean"
+    },
+    "scenario": {
+      "title": "Scenario",
+      "type": "string"
+    },
+    "today": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Level"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "scenario",
+    "county_fips",
+    "median",
+    "p10",
+    "p90",
+    "parcels_affected",
+    "newly_feasible",
+    "proxy_zoning",
+    "no_estimate_reason"
+  ],
+  "title": "CountyResult",
+  "type": "object"
+}

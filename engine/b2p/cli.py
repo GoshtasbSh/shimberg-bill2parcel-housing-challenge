@@ -50,7 +50,7 @@ from b2p.compiler.verify import (
     load_gold,
 )
 from b2p.download import ManualStepsNeeded
-from b2p.manifests import LayerManifest, RunManifest
+from b2p.manifests import CountyResult, LayerManifest, RunManifest, StateResult
 from b2p.parcels_view import proxy_accuracy
 from b2p.pipeline import DEFAULT_SCENARIOS, run_deterministic
 from b2p.registry import (
@@ -85,6 +85,8 @@ SCHEMAS: dict[str, type[BaseModel]] = {
     "assumption-set.schema.json": AssumptionSet,
     "layer-manifest.schema.json": LayerManifest,
     "run-manifest.schema.json": RunManifest,
+    "state-result.schema.json": StateResult,
+    "county-result.schema.json": CountyResult,
 }
 
 
@@ -103,7 +105,7 @@ def detect_kind(data: dict[str, object]) -> Kind | None:
 
 
 def export_schemas(out_dir: Path) -> list[Path]:
-    """Write the four JSON Schemas into out_dir and return their paths."""
+    """Write the six JSON Schemas (four inputs, two result rows) into out_dir."""
     out_dir.mkdir(parents=True, exist_ok=True)
     written = []
     for name, model in SCHEMAS.items():

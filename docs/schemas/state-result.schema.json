@@ -1,0 +1,188 @@
+{
+  "$defs": {
+    "FunnelStage": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "count"
+      ],
+      "title": "FunnelStage",
+      "type": "object"
+    },
+    "Level": {
+      "additionalProperties": false,
+      "description": "The median and 80% interval of one side's level (bill or today) at the\nhorizon end, kept beside the bill minus today outcome (lead ruling 9).",
+      "properties": {
+        "median": {
+          "title": "Median",
+          "type": "number"
+        },
+        "p10": {
+          "title": "P10",
+          "type": "number"
+        },
+        "p90": {
+          "title": "P90",
+          "type": "number"
+        }
+      },
+      "required": [
+        "median",
+        "p10",
+        "p90"
+      ],
+      "title": "Level",
+      "type": "object"
+    },
+    "TornadoBar": {
+      "additionalProperties": false,
+      "properties": {
+        "assumption_key": {
+          "title": "Assumption Key",
+          "type": "string"
+        },
+        "high": {
+          "title": "High",
+          "type": "number"
+        },
+        "low": {
+          "title": "Low",
+          "type": "number"
+        }
+      },
+      "required": [
+        "assumption_key",
+        "low",
+        "high"
+      ],
+      "title": "TornadoBar",
+      "type": "object"
+    },
+    "YearBand": {
+      "additionalProperties": false,
+      "properties": {
+        "median": {
+          "title": "Median",
+          "type": "number"
+        },
+        "p10": {
+          "title": "P10",
+          "type": "number"
+        },
+        "p90": {
+          "title": "P90",
+          "type": "number"
+        },
+        "year": {
+          "minimum": 1,
+          "title": "Year",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "year",
+        "median",
+        "p10",
+        "p90"
+      ],
+      "title": "YearBand",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "bill": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Level"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "buildout": {
+      "items": {
+        "$ref": "#/$defs/YearBand"
+      },
+      "title": "Buildout",
+      "type": "array"
+    },
+    "funnel": {
+      "items": {
+        "$ref": "#/$defs/FunnelStage"
+      },
+      "title": "Funnel",
+      "type": "array"
+    },
+    "median": {
+      "title": "Median",
+      "type": "number"
+    },
+    "p10": {
+      "title": "P10",
+      "type": "number"
+    },
+    "p90": {
+      "title": "P90",
+      "type": "number"
+    },
+    "scenario": {
+      "title": "Scenario",
+      "type": "string"
+    },
+    "today": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Level"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "top_driver": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Top Driver"
+    },
+    "tornado": {
+      "items": {
+        "$ref": "#/$defs/TornadoBar"
+      },
+      "title": "Tornado",
+      "type": "array"
+    }
+  },
+  "required": [
+    "scenario",
+    "median",
+    "p10",
+    "p90",
+    "funnel",
+    "buildout",
+    "tornado",
+    "top_driver"
+  ],
+  "title": "StateResult",
+  "type": "object"
+}
