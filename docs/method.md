@@ -894,3 +894,47 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   before the window keys, seed 42, 1,000 draws, horizon 5): today-side annual median
   0 (p10 0, p90 9.6), so error -1,971 and percent error -100 (estimate; the default
   costs make no parcel feasible, section 4 of `docs/defaults-review.md`).
+
+## 19. Calibration file (Session 06 WP4)
+
+- Command: `b2p calibrate --run <run folder> [--data <data folder>]` (code
+  `engine/b2p/calibrate.py`); `make calibrate` runs it on the newest run under
+  `workspace/runs` with `B2P_DATA_DIR` (default `~/code/b2p-data`), and
+  `make reproduce-sample` calibrates the synthetic sample run before reproducing it.
+- Output: `calibration.json` in the run folder, canonical JSON (sorted keys, floats at
+  12 significant digits), written to a temporary file in the folder and renamed, so a
+  failure leaves no partial file. The same run, store and library give the same bytes.
+- Sections: `run_id`; `label`; `evidence_version` (of `evidence/studies.yaml`);
+  `priors` (one entry per take-up key, section 13 and `priors_payload`: value, p10,
+  p90, source tag, the bounds derived from the verified studies, and the studies the
+  key cites); `backtest` (section 18, plus `scenario`, the scenario whose today-side
+  levels were used, which is the run's first; the today side does not depend on the
+  bill, and `permits_layer`, "present" or "missing from the store"); `proxy_accuracy`
+  (`counties`, one entry per run county: the `b2p data proxy-accuracy` result, or
+  `{"co_no", "reason"}` with "no verified zoning" when no parcel has a verified class,
+  or "no parcel joins in the store; run b2p data build-store"; and `label`);
+  `compiler_accuracy` null with `compiler_accuracy_note` "filled by Session 07";
+  `limitations` (id, text, affects, from the library); `studies` (id, title, tag, url).
+- Label: "statewide" when the run holds all 67 counties, "Alachua sample" when it
+  holds Alachua alone, else "sample (N counties)". The backtest and proxy accuracy
+  sections carry the same label, so no sample number reads as a state figure.
+- Refusals (exit 1, one line, nothing written): a folder that is missing, not a
+  folder or a symbolic link; no `manifest.json` or an unreadable one; no
+  `counties.json`, a link in its place, or a `counties.json` whose hash differs from
+  the manifest's; an assumption set path outside the repo and data roots, or a set
+  whose hash differs from the one the run recorded (the backtest window and the
+  priors must be the run's); a missing store; an evidence library that does not load.
+- `reproduce` ignores `calibration.json`: it compares only the output hashes the
+  manifest lists (state, counties, funnel and the deterministic files).
+- No value is new here: the backtest window is the two keys of section 18, the priors
+  the take-up keys of section 13, the studies and limitations the library of section
+  17; every one is edited in YAML (`docs/defaults-review.md` sections 12, 13.10, 15
+  and 16).
+- Alachua sample (2026-10-11, run `20261011T170200205000Z-b2e31b7d`, assumptions
+  fl-2026q3 1.6.0 hash f7ac4ab, seed 42, 1,000 draws, horizon 5): backtest 2015-2025,
+  today-side annual median 0 (p10 0, p90 9.6) against an observed mean of 1,971 units
+  a year, error -1,971, percent error -100, 1 county compared (estimate; the default
+  costs make no parcel feasible). Proxy accuracy: 63,268 of 107,801 parcels with both
+  classes match (58.7%); verified class not other 62,610 of 85,215 (73.5%); 1,000
+  verified two_family parcels never match. Timing: `make calibrate` about 1.6 s wall;
+  `make reproduce` still matches (14 output hashes).

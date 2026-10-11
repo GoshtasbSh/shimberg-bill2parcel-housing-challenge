@@ -10,7 +10,8 @@ Status: Session 04 follow-up, 2026-10-10; Session 05 simulation keys added 2026-
 (final fix: one key renamed, one added, version 1.5.0); closeout: `annual_take_up_rate` row added to section 12;
 Session 06 WP1 (2026-10-11): evidence library `evidence/studies.yaml` 1.0.0 added (section 15);
 Session 06 WP2 (2026-10-11): `annual_take_up_rate` split into three take-up priors (section 12);
-Session 06 WP3 (2026-10-11): backtest window keys `backtest_first_year` and `backtest_last_year` added (section 13.10).
+Session 06 WP3 (2026-10-11): backtest window keys `backtest_first_year` and `backtest_last_year` added (section 13.10);
+Session 06 WP4 (2026-10-11): `b2p calibrate` and the calibration file, with how to change what feeds it (section 16).
 Files: `assumptions/fl-2026q3.yaml` version 1.6.0 and `assumptions/baseline-zoning.yaml` version 1.0.0. Every number on this page is
 copied from those files or from a measured run on the Alachua County sample (107,934
 parcels); a number with no source there is labeled estimate.
@@ -32,6 +33,7 @@ parcels); a number with no source there is labeled estimate.
 13. [Simulation values (Session 05)](#13-simulation-values-session-05)
 14. [Answer sheet](#14-answer-sheet)
 15. [Evidence library: studies and limitations (Session 06)](#15-evidence-library-studies-and-limitations-session-06)
+16. [Calibration file: what it shows and how to change it (Session 06)](#16-calibration-file-what-it-shows-and-how-to-change-it-session-06)
 
 ## 1. How to read this page
 
@@ -897,3 +899,55 @@ Should any medium study be high or low?
 | `base_mismatch` | study rates per eligible lot, engine applies them to feasible homes | state median, county map, build-out curve, tornado |
 
 Question: Is each limitation clear to a non-specialist, and is any missing?
+
+## 16. Calibration file: what it shows and how to change it (Session 06)
+
+Every simulation run can get a `calibration.json` file next to its results
+(`make calibrate`, or `uv run b2p calibrate --run <run folder>`). It holds no new
+number of its own: it gathers, for one run, the values already on this page and what
+they lead to. Session 12 shows it on the Evidence screen.
+
+### 16.1 What is in it
+
+| section | what it shows | where its values come from (change them there) |
+|---|---|---|
+| `label` | "Alachua sample", "sample (N counties)" or "statewide" | the counties of the run (no setting) |
+| `priors` | the three take-up rates, their 80% range, and the studies each cites | section 12 (`take_up_rate_*` keys) and section 15 |
+| `backtest` | the engine's no-bill permits per year against the Census permits counted | section 13.10 (window keys) |
+| `proxy_accuracy` | how often the zoning proxy matches verified zoning, per county | the zoning layers (no setting) |
+| `limitations` | the plain-language list of what the model cannot say | section 15.3 |
+| `studies` | id, title, tag and link of every study | section 15.2 |
+| `compiler_accuracy` | empty until Session 07 | not yet set |
+
+### 16.2 What it says on the Alachua sample (2026-10-11)
+
+Run `20261011T170200205000Z-b2e31b7d` (assumptions fl-2026q3 1.6.0, seed 42, 1,000
+draws, five years), labeled Alachua sample:
+
+- Backtest 2015 to 2025: the Census counted 1,971 new units a year in Alachua; the
+  engine predicts 0 a year with no bill (90th percentile 9.6), so the error is -1,971
+  (-100 percent). This is a coverage gap, not a fit: at the default costs no parcel is
+  feasible (section 4), and no value is tuned from the backtest.
+- Proxy accuracy: of 107,801 parcels with both a verified and a proxy zoning class,
+  63,268 match (58.7 percent); leaving out verified class "other", 62,610 of 85,215
+  (73.5 percent). The proxy never predicts two-family (1,000 parcels), because the
+  property-use codes have no duplex code.
+- Priors: ADU 0.0058 (80% range 0.0048 to 0.0070, three studies), missing middle
+  0.00055 (0.0002 to 0.0015, five studies), multifamily 0.01 (0.0041 to 0.0245, an
+  estimate citing two studies; no verified study gives a rate).
+
+### 16.3 How to change what the file shows (no code)
+
+1. Change the value at its source, as the table in 16.1 says: the backtest years in
+   section 13.10, a take-up rate in section 12, a study or a limitation in section 15.
+   Each section has its own step-by-step "How to change it".
+2. Run `uv run b2p validate assumptions/fl-2026q3.yaml` (for an assumption) or
+   `uv run pytest engine/tests/test_evidence.py -q` (for the evidence library).
+3. A changed assumption set needs a new run before calibrating: run `make run`, then
+   `make calibrate`. Calibrating an old run after its assumption set changed is
+   refused with a message naming the file, so the file never mixes two sets. A change
+   to `evidence/studies.yaml` alone only needs `make calibrate` again.
+4. The new `calibration.json` replaces the old one in the run folder; the run's
+   results and `make reproduce` are not affected.
+
+The project lead can do all of this for you from your answer sheet (section 14).
