@@ -1,0 +1,410 @@
+# Evidence library: the uptake studies the take-up priors cite, and the limitations of the model.
+# Session 06 made it (WP1, 2026-10-11). Every entry can be edited here by a reviewer without code;
+# the engine checks the file when it loads it, and `uv run pytest engine/tests/test_evidence.py`
+# checks it after an edit (docs/defaults-review.md section 15 says how to change an entry).
+# Rules the loader enforces: implied rates are in PERCENT of the eligible base per year, both
+# bounds or neither, 0 < low <= high, and an implied rate needs its eligible_base; a rate that is
+# our own arithmetic has derived true and tag estimate; an estimate has confidence low; every
+# url is https. Tag is copied from the research graph: [V] -> verified, otherwise estimate.
+# Confidence: high = verified with a counterfactual design; medium = verified descriptive count;
+# low = estimate. measured_effect holds only what the opened source states; a graph figure the
+# opened source did not show is kept in note, with the research note it comes from.
+# Changelog: 1.0.0 (Session 06 WP1, 2026-10-11) first library, 15 studies and 9 limitations.
+version: 1.0.0
+
+studies:
+  - id: ca_adu_2016_2025
+    title: California ADU permits after the 2016 to 2020 state ADU laws (HCD APR Table A2)
+    place: California, statewide
+    years: 2016-2025
+    reform_type: adu
+    measured_effect: >-
+      HCD ADU Handbook (March 2026): between 2016 and 2024 the number of ADUs permitted
+      annually in the state grew from 1,336 to 30,354, a 20-fold increase; in 2024 ADUs were
+      more than 26.6 percent of all homes permitted statewide.
+    implied_pct_per_year_low: 0.48
+    implied_pct_per_year_high: 0.56
+    eligible_base: California single-family parcels (about 7.5 million)
+    derived: false
+    informs: [adu]
+    confidence: medium
+    url: https://www.hcd.ca.gov/sites/default/files/docs/policy-and-research/adu-handbook-update.pdf
+    opened: 2026-10-11
+    tag: verified
+    research_ref: "research-notes/08-california-verified.md ## ADU permits statewide"
+    note: >-
+      source opened did not show the uptake rate per single-family parcel (0.07%/yr 2017,
+      0.48% 2023, 0.53-0.56% 2024-25, cumulative 2.9%) or the Table A2 counts 35,730 / 39,641
+      / 41,851; graph [V] from research-notes/08-california-verified.md ## ADU permits
+      statewide. The handbook's 30,354 for 2024 is HCD's conservative count.
+
+  - id: ca_sb9_2021_2025
+    title: California SB 9 duplexes and lot splits, expected (Terner 2021) versus realized
+    place: California, statewide
+    years: 2021-2025
+    reform_type: gentle_density
+    measured_effect: >-
+      Terner Center (July 2021): SB 9 would make 714,000 net new units market-feasible
+      statewide (counties under 45,000 people excluded), from 7,470,500 single-family parcels,
+      6,182,500 eligible, 410,000 feasible and 111,500 newly feasible parcels.
+    implied_pct_per_year_low: 0.15
+    implied_pct_per_year_high: 0.15
+    eligible_base: SB 9 net new market-feasible units (Terner 2021, 714,000)
+    derived: false
+    informs: [missing_middle]
+    confidence: medium
+    url: https://ternercenter.berkeley.edu/wp-content/uploads/2021/07/SB-9-Brief-July-2021-Final.pdf
+    opened: 2026-10-11
+    tag: verified
+    research_ref: "research-notes/08-california-verified.md ## SB 9"
+    note: >-
+      source opened did not show the realized SB 9 duplex units 376 / 958 / 1,348 (2023-25,
+      APR Table A2) or the rate of about 0.15%/yr of feasible units; graph [V] from
+      research-notes/08-california-verified.md ## SB 9.
+
+  - id: vancouver_laneway_2009
+    title: Vancouver laneway house program
+    place: Vancouver, British Columbia
+    years: 2009-2023
+    reform_type: adu
+    measured_effect: >-
+      City of Vancouver policy report (June 5, 2018): the laneway house program began in 2009
+      in the RS-1 and RS-5 districts (94% of single family lots), expanded city-wide in 2013,
+      and over 3,300 permits had been issued since it was adopted.
+    implied_pct_per_year_low: 0.5
+    implied_pct_per_year_high: 0.7
+    eligible_base: Vancouver single-family lots eligible for a laneway house (about 68,000)
+    derived: false
+    informs: [adu]
+    confidence: medium
+    url: https://council.vancouver.ca/20180619/documents/rr1c.pdf
+    opened: 2026-10-11
+    tag: verified
+    research_ref: "research-notes/07-international-upzoning-verified.md ## Vancouver laneway"
+    note: >-
+      source opened did not show about 4,500 laneway homes by 2023, the base of about 68,000
+      lots or the rate of 0.5-0.7%/yr; graph [V] from
+      research-notes/07-international-upzoning-verified.md ## Vancouver laneway.
+
+  - id: edmonton_zbr_2024
+    title: Edmonton zoning bylaw renewal (up to 8 units on any residential lot)
+    place: Edmonton, Alberta
+    years: 2024
+    reform_type: gentle_density
+    measured_effect: >-
+      Taproot Edmonton (May 28, 2025), citing the city's first-year report: the city approved
+      16,519 new dwelling units in 2024, a 30% increase compared to 2023; row housing added 146
+      new units per year on average in 2019 to 2023 and 1,216 in 2024. No counterfactual.
+    implied_pct_per_year_low: 0.15
+    implied_pct_per_year_high: 0.15
+    eligible_base: Edmonton mature-neighbourhood residential lots
+    derived: false
+    informs: [missing_middle]
+    confidence: medium
+    url: https://edmonton.taproot.news/news/2025/05/28/one-year-after-zoning-reform-housing-surges-but-sprawl-continues
+    opened: 2026-10-11
+    tag: verified
+    research_ref: "research-notes/07-international-upzoning-verified.md ## Edmonton ZBR 2024"
+    note: >-
+      source opened did not show the rate of about 0.15%/yr of mature lots; graph [V] from
+      research-notes/07-international-upzoning-verified.md ## Edmonton ZBR 2024. The source
+      is a news report on the city report, not the city report itself.
+
+  - id: auckland_aup_jue_2023
+    title: Greenaway-McGrevy and Phillips, The impact of upzoning on housing construction in Auckland, JUE 136 (2023)
+    place: Auckland, New Zealand
+    years: 2016-2021
+    reform_type: broad_upzoning
+    measured_effect: >-
+      Spillover-adjusted treatment effects per 2016-2021 year of -2.63, 2.34, 6.79, 8.95,
+      12.09 and 18.00 (times 479 = about 1.1k, 3.3k, 4.3k, 5.8k, 8.6k extra permits a year);
+      21,808 additional dwellings permitted over the five years after the reform, about 4.11%
+      of the dwelling stock of the Auckland region.
+    derived: false
+    informs: []
+    confidence: high
+    url: https://cowles.yale.edu/sites/default/files/2024-02/p1863.pdf
+    opened: 2026-10-11
+    tag: verified
+    research_ref: "research-notes/07-international-upzoning-verified.md ## Auckland AUP"
+    note: >-
+      Published as Journal of Urban Economics 136 (2023) 103555; the opened file is the
+      Cowles reprint of the journal version.
+
+  - id: auckland_synthetic_2026
+    title: Greenaway-McGrevy, Can zoning reform increase housing construction? Evidence from Auckland, Economic Modelling 160 (2026)
+    place: Auckland, New Zealand
+    years: 2017-2023
+    reform_type: broad_upzoning
+    measured_effect: >-
+      Synthetic control: seven years on from the reform, cumulative permits exceed the
+      synthetic control by approximately 52,200, forty-six percent of the 112,300 permits
+      issued over the period; the upzoning approximately doubled new dwelling permits per
+      capita within five years.
+    derived: false
+    informs: []
+    confidence: high
+    url: https://econpapers.repec.org/article/eeeecmode/v_3a160_3ay_3a2026_3ai_3ac_3as0264999326001215.htm
+    opened: 2026-10-11
+    tag: verified
+    research_ref: "research-notes/07-international-upzoning-verified.md ## Auckland AUP"
+    note: >-
+      source opened did not show the exact 52,172 or +86.8% (the abstract rounds to 52,200;
+      52,172 / (112,300 - 52,172) = 86.8% over the counterfactual) or the rents 26-28% below
+      counterfactual; graph [V] from research-notes/07-international-upzoning-verified.md
+      ## Auckland AUP. DOI 10.1016/j.econmod.2026.107592.
+
+  - id: auckland_implied_rate
+    title: Auckland implied causal redevelopment rate (our derivation from the JUE 2023 paper)
+    place: Auckland, New Zealand
+    years: 2016-2021
+    reform_type: broad_upzoning
+    measured_effect: >-
+      Implied causal rate of about 0.35%/yr of upzoned parcels averaged over years 1 to 5 and
+      about 0.65%/yr by year 5, from the JUE 2023 extra permits divided by the upzoned parcel
+      base; near-linear ramp.
+    implied_pct_per_year_low: 0.35
+    implied_pct_per_year_high: 0.65
+    eligible_base: Auckland upzoned residential parcels
+    derived: true
+    informs: [multifamily]
+    confidence: low
+    url: https://cowles.yale.edu/sites/default/files/2024-02/p1863.pdf
+    opened: 2026-10-11
+    tag: estimate
+    research_ref: "research-notes/07-international-upzoning-verified.md ## Auckland AUP"
+    note: >-
+      Not [V] in the graph: our arithmetic on the verified paper, so it is an estimate. The
+      opened paper states the 21,808 extra permits it is built from, not the rate.
+
+  - id: seattle_adu_2019
+    title: Seattle ADU reforms of August 2019 (OPCD ADU Annual Report 2024)
+    place: Seattle, Washington
+    years: 2018-2024
+    reform_type: adu
+    measured_effect: >-
+      OPCD ADU Annual Report 2024: ADUs permitted rose from 245 (2018) and 283 (2019, the year
+      the reforms took effect) to more than 900 a year in 2022-2024 (924, 905, 913); ADUs now
+      outpace single-family construction two-to-one.
+    implied_pct_per_year_low: 0.70
+    implied_pct_per_year_high: 0.70
+    eligible_base: Seattle single-family (neighborhood residential) lots (about 130,000)
+    derived: false
+    informs: [adu]
+    confidence: medium
+    url: https://seattle.gov/documents/Departments/OPCD/OngoingInitiatives/EncouragingBackyardCottages/OPCD-ADUAnnualReport2024.pdf
+    opened: 2026-10-11
+    tag: verified
+    research_ref: "research-notes/06-us-reform-uptake-verified.md table row Seattle"
+    note: >-
+      source opened did not show the base of about 130,000 lots or the rate of about 0.70%/yr;
+      graph [V] from research-notes/06-us-reform-uptake-verified.md table row Seattle. Seattle
+      MHA is not in the graph and is left out (NOT FOUND, lead decision D3).
+
+  - id: portland_rip_2021
+    title: Portland Residential Infill Project (RIP 1 August 2021, RIP 2 July 2022)
+    place: Portland, Oregon
+    years: 2021-2024
+    reform_type: gentle_density
+    measured_effect: >-
+      Portland BPS progress report (January 2025): over 1,400 ADUs and middle housing units
+      permitted between August 1, 2021 and June 30, 2024 in single-dwelling zones; just over 4
+      middle housing units per 1,000 lots a year in R2.5 and 2 per 1,000 in R5.
+    implied_pct_per_year_low: 0.08
+    implied_pct_per_year_high: 0.08
+    eligible_base: Portland single-dwelling zone lots (middle housing only, ADUs excluded)
+    derived: false
+    informs: [missing_middle]
+    confidence: medium
+    url: https://efiles.portlandoregon.gov/record/17159748/file/document
+    opened: 2026-10-11
+    tag: verified
+    research_ref: "research-notes/06-us-reform-uptake-verified.md table row Portland"
+    note: >-
+      source opened did not show about 0.08% of lots a year (middle housing) or about 0.26%
+      including ADUs (the report gives units per 1,000 lots by zone); graph [V] from
+      research-notes/06-us-reform-uptake-verified.md table row Portland.
+
+  - id: dong_2021_portland
+    title: Dong, Exploring the impacts of zoning and upzoning on housing development, JPER 44(1) (online 2021)
+    place: Portland, Oregon
+    years: 2000-2017
+    reform_type: broad_upzoning
+    measured_effect: >-
+      Propensity score matching on Portland parcels 2000 to 2017: upzoning and higher-density
+      zoning increase the probability of development, development density and housing supply,
+      with stronger effects on vacant and underutilized parcels.
+    derived: false
+    informs: []
+    confidence: high
+    url: https://doi.org/10.1177/0739456X21990728
+    opened: 2026-10-11
+    tag: verified
+    research_ref: "research-notes/09-econometric-evidence-verified.md table row Dong"
+    note: >-
+      source opened did not show 5.1% vs 2.6% of parcels developed in 15 years or 7.1 vs 4.3
+      units per acre (the publisher page refused the request; the abstract was read from the
+      Crossref record of the DOI); graph [V] from
+      research-notes/09-econometric-evidence-verified.md table row Dong.
+
+  - id: minneapolis_2040
+    title: Minneapolis 2040 plan (duplexes and triplexes on single-family lots from 2020)
+    place: Minneapolis, Minnesota
+    years: 2020-2024
+    reform_type: gentle_density
+    measured_effect: >-
+      Federal Reserve Bank of Minneapolis (October 7, 2026): from 2020 through 2025 the city
+      permitted 317 new units in duplexes, triplexes and fourplexes, in 106 buildings, 47 of
+      them on parcels that previously allowed only single-family homes.
+    implied_pct_per_year_low: 0.02
+    implied_pct_per_year_high: 0.02
+    eligible_base: Minneapolis single-family parcels (about 75,000)
+    derived: false
+    informs: [missing_middle]
+    confidence: medium
+    url: https://www.minneapolisfed.org/article/2026/minneapolis-2040-plan-indicators-point-to-stable-rents-stalled-development
+    opened: 2026-10-11
+    tag: verified
+    research_ref: "research-notes/06-us-reform-uptake-verified.md table row Minneapolis"
+    note: >-
+      source opened did not show the yearly units 36/43/38/57/22 (2020-24), the base of about
+      75,000 parcels or the rate of about 0.02%/yr; graph [V] from
+      research-notes/06-us-reform-uptake-verified.md table row Minneapolis.
+
+  - id: houston_lot_size_1998
+    title: Houston minimum lot size reform of 1998 (extended 2013); Gray and Millsap, JPER 2020
+    place: Houston, Texas
+    years: 1999-2016
+    reform_type: lot_size
+    measured_effect: >-
+      Gray and Millsap (Mercatus summary of the JPER article): in 1998 Houston reformed its
+      subdivision rules to allow parcels smaller than five thousand square feet citywide.
+    implied_pct_per_year_low: 0.04
+    implied_pct_per_year_high: 0.04
+    eligible_base: Houston single-family lots
+    derived: false
+    informs: [missing_middle]
+    confidence: medium
+    url: https://www.mercatus.org/publications/subdividing-unzoned-city
+    opened: 2026-10-11
+    tag: verified
+    research_ref: "research-notes/06-us-reform-uptake-verified.md table row Houston"
+    note: >-
+      source opened did not show 25k+ small-lot homes 1999-2016 or SF-lot conversions of about
+      0.04%/yr (the journal and two secondary pages refused the request); graph [V] from
+      research-notes/06-us-reform-uptake-verified.md table row Houston.
+
+  - id: live_local_2023_2026
+    title: Florida Live Local Act land-use preemption, project pipeline 2023 to 2026
+    place: Florida, statewide
+    years: 2023-2026
+    reform_type: by_right_multifamily
+    measured_effect: >-
+      Tax Credit Advisor (August 3, 2026), citing tracking by Glazer's team: 24 projects have
+      broken ground using the land-use mandate, almost 10,000 new units; an additional 234
+      projects, 70,000 new units, have been proposed.
+    derived: false
+    informs: []
+    confidence: medium
+    url: https://www.taxcreditadvisor.com/articles/live-local-act-2026-update/
+    opened: 2026-10-11
+    tag: verified
+    research_ref: "research-notes/03-evidence-notes.md ## Live Local Act [V]"
+    note: >-
+      Context for the multifamily prior, not a rate. source opened did not show about 14% of
+      proposed units started within 3 years or year 1 about 0; graph [V] from
+      research-notes/03-evidence-notes.md ## Live Local Act [V].
+
+  - id: fl_missing_middle_certs
+    title: Florida Housing Multifamily Middle Market (missing middle) tax-exemption certificates
+    place: Florida, statewide
+    years: 2024-2026
+    reform_type: by_right_multifamily
+    measured_effect: >-
+      Florida Housing publishes one applicant units list per tax year (2024, 2025, 2026) with
+      each development, its county, its total units and the units applied for at 80% and 120%
+      of AMI.
+    derived: false
+    informs: []
+    confidence: medium
+    url: https://floridahousing.org/live-local-act/multifamily-middle-market-certification
+    opened: 2026-10-11
+    tag: verified
+    research_ref: "research-notes/03-evidence-notes.md ## Live Local Act [V]"
+    note: >-
+      source opened did not show the yearly totals 2024 121 developments / 15.1k units, 2025
+      273 / 35.6k, 2026 377 / 53k; graph [V] from research-notes/03-evidence-notes.md ## Live
+      Local Act [V]. A count of the linked lists on 2026-10-11 found about 120 confirmed 2024
+      developments with 14,919 units applied for, and 273 and 376 listed 2025 and 2026 rows;
+      the lists carry no yearly total, so the graph figures are kept as tagged.
+
+  - id: ca_sb35_sb423
+    title: California SB 35 streamlining (extended by SB 423), Terner Center evaluation 2023
+    place: California, statewide
+    years: 2018-2021
+    reform_type: process
+    measured_effect: >-
+      Terner Center (August 2023): 161 projects pursued SB 35 streamlining between 2018 and
+      2021, encompassing 18,819 proposed units; 97 of the 156 approved or pending projects (62
+      percent) are 100 percent affordable for lower-income households (95-100% counted as 100).
+    derived: false
+    informs: []
+    confidence: medium
+    url: https://ternercenter.berkeley.edu/wp-content/uploads/2023/08/Terner-Center-SB-35-Paper-August-2023-Final.pdf
+    opened: 2026-10-11
+    tag: verified
+    research_ref: "research-notes/08-california-verified.md ## SB 35 / SB 423"
+    note: >-
+      source opened did not show the Los Angeles approval time of 2.7 vs about 7 months; graph
+      [V] from research-notes/08-california-verified.md ## SB 35 / SB 423. The effect is time
+      and certainty, not clearly quantity.
+
+limitations:
+  - id: feasible_not_realized
+    text: >-
+      Feasible is not built. The engine counts homes that would pay for themselves; most
+      owners of a feasible lot never build, so the take-up step turns feasible homes into
+      expected homes with a wide range.
+    affects: [state median, county map, build-out curve]
+  - id: permits_exclude_adus
+    text: >-
+      The Census permits data we compare against leaves out units added by alteration or
+      conversion, so it undercounts ADUs and some small infill. A gap against those permits is
+      partly a gap in the data.
+    affects: [backtest error, county map]
+  - id: veto_endogenous
+    text: >-
+      Local pushback is not random. Places that dislike a reform also slow it down, so the
+      local veto chance we use is an average and may be too low in some counties and too
+      high in others.
+    affects: [state median, county map, tornado]
+  - id: proxy_zoning
+    text: >-
+      Counties without verified zoning use a proxy built from land use codes. In this
+      Alachua sample the zoning is verified; the proxy matters for the other counties.
+    affects: [county map, state median, proxy accuracy]
+  - id: no_parcel_forecasts
+    text: >-
+      The engine does not predict which parcel will be built. Parcel results say what is
+      allowed and what pays; only county and state totals are forecasts.
+    affects: [parcel view, county map]
+  - id: insurance_not_modeled
+    text: >-
+      Property insurance cost is set to 0 until an insurance layer is connected, so costs
+      are too low where insurance is high, such as near the coast.
+    affects: [state median, county map, break-even histograms]
+  - id: macro_timing
+    text: >-
+      Interest rates, building costs and the economy change year to year. The ranges cover
+      some of this, but a downturn or boom can move the real numbers outside them.
+    affects: [build-out curve, state median]
+  - id: infill_only
+    text: >-
+      The engine models new homes on existing parcels, not new subdivisions on open land, so
+      its baseline sits below the permits a county actually issues.
+    affects: [backtest error, build-out curve]
+  - id: base_mismatch
+    text: >-
+      Study rates are measured per eligible lot or parcel; the engine applies them to feasible
+      homes. The two bases differ, so every take-up result carries this extra uncertainty.
+    affects: [state median, county map, build-out curve, tornado]

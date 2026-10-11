@@ -17,6 +17,7 @@ ADU = ROOT / "rules" / "adu-benchmark.yaml"
 SCHEMA_NAMES = [
     "assumption-set.schema.json",
     "county-result.schema.json",
+    "evidence-studies.schema.json",
     "layer-manifest.schema.json",
     "rules-file.schema.json",
     "run-manifest.schema.json",
@@ -163,7 +164,7 @@ def test_validate_lists_unconsumed_fields(
     assert "not consumed by engine: garage_color" in text
 
 
-def test_schemas_export_writes_six_files(
+def test_schemas_export_writes_seven_files(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = tmp_path / "schemas"

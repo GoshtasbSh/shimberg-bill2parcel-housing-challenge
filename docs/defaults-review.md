@@ -7,7 +7,8 @@ where the current number comes from, what it changes in the results and the ques
 would like answered; no value needs a code change to replace.
 
 Status: Session 04 follow-up, 2026-10-10; Session 05 simulation keys added 2026-10-11
-(final fix: one key renamed, one added, version 1.5.0); closeout: `annual_take_up_rate` row added to section 12.
+(final fix: one key renamed, one added, version 1.5.0); closeout: `annual_take_up_rate` row added to section 12;
+Session 06 WP1 (2026-10-11): evidence library `evidence/studies.yaml` 1.0.0 added (section 15).
 Files: `assumptions/fl-2026q3.yaml` version 1.5.0 and `assumptions/baseline-zoning.yaml` version 1.0.0. Every number on this page is
 copied from those files or from a measured run on the Alachua County sample (107,934
 parcels); a number with no source there is labeled estimate.
@@ -28,6 +29,7 @@ parcels); a number with no source there is labeled estimate.
 12. [Other estimates you may see (calibrated in Session 06)](#12-other-estimates-you-may-see-calibrated-in-session-06)
 13. [Simulation values (Session 05)](#13-simulation-values-session-05)
 14. [Answer sheet](#14-answer-sheet)
+15. [Evidence library: studies and limitations (Session 06)](#15-evidence-library-studies-and-limitations-session-06)
 
 ## 1. How to read this page
 
@@ -710,3 +712,81 @@ for each number so the page can cite it.
 | 13.7 | `simulation_horizon_years` | 5 | | |
 | 13.8 | `simulation_counties_per_chunk` | 4 | | |
 | 13.9 | `simulation_draws_max` | 100,000 | | |
+| 15.2 | study implied rates (`implied_pct_per_year_low`, `_high`, `eligible_base`) | see table 15.2 | | |
+| 15.2 | study confidence and reform type | see table 15.2 | | |
+| 15.3 | limitation wording and affected results | see table 15.3 | | |
+
+## 15. Evidence library: studies and limitations (Session 06)
+
+File: `evidence/studies.yaml` version 1.0.0. It holds the published studies on how fast
+owners actually build after a zoning reform, which the take-up priors (Session 06 WP2)
+are drawn from, and the plain-language list of what the model cannot say, which the
+Evidence screen and the overview document show. No value here lives in program code.
+
+### 15.1 How to change a study or a limitation
+
+1. Open `evidence/studies.yaml` in any text editor. Each study starts with `- id:`.
+2. To change a number, edit its line, for example `implied_pct_per_year_low: 0.48`.
+   Rates are in percent per year of the base named in `eligible_base` (0.48 means 0.48%
+   of California single-family parcels a year, not 48%).
+3. To add a study, copy a whole entry, give it a new `id` (lower case letters, digits
+   and underscores), and fill every line: `url` must start with `https://`, `opened` is
+   the date you opened the link (YYYY-MM-DD), `measured_effect` is what the source says.
+4. Tag and confidence: `tag: verified` only when the figure was checked in the source;
+   a number we worked out ourselves is `derived: true`, `tag: estimate` and
+   `confidence: low`. `confidence: high` means the study compares against what would
+   have happened without the reform (a counterfactual); `medium` is a verified count.
+5. To change a limitation, edit its `text:` (plain words) or its `affects:` list (the
+   results it changes, such as state median, county map, build-out curve).
+6. Raise `version:` at the top (for example 1.0.0 to 1.1.0) and add a changelog line.
+7. Run `uv run pytest engine/tests/test_evidence.py -q`. If an entry breaks a rule the
+   check stops and names the study id (for example an implied rate with no
+   `eligible_base`, a low above the high, or an estimate tagged verified). The project
+   lead can do all of this for you from your answer sheet (section 14).
+
+Note: the test `test_every_study_tag_matches_the_graph_tag` pins each study's tag to
+the research graph; changing a tag on purpose also needs that table changed, so a tag
+never flips silently.
+
+### 15.2 Studies (all opened 2026-10-11)
+
+Rate: implied percent per year of the base. Graph [V] notes: where the opened page did
+not show a figure, the file keeps it in `note` with the research note it came from.
+
+| id | place, years | rate (%/yr) | base | informs | tag | confidence |
+|---|---|---|---|---|---|---|
+| `ca_adu_2016_2025` | California, 2016-2025 | 0.48-0.56 | single-family parcels (about 7.5 million) | ADU | verified | medium |
+| `vancouver_laneway_2009` | Vancouver, 2009-2023 | 0.5-0.7 | laneway-eligible lots (about 68,000) | ADU | verified | medium |
+| `seattle_adu_2019` | Seattle, 2018-2024 | 0.70 | single-family lots (about 130,000) | ADU | verified | medium |
+| `ca_sb9_2021_2025` | California, 2021-2025 | 0.15 | SB 9 net new feasible units (714,000) | missing middle | verified | medium |
+| `edmonton_zbr_2024` | Edmonton, 2024 | 0.15 | mature-neighbourhood lots | missing middle | verified | medium |
+| `portland_rip_2021` | Portland, 2021-2024 | 0.08 | single-dwelling lots (middle housing only) | missing middle | verified | medium |
+| `minneapolis_2040` | Minneapolis, 2020-2024 | 0.02 | single-family parcels (about 75,000) | missing middle | verified | medium |
+| `houston_lot_size_1998` | Houston, 1999-2016 | 0.04 | single-family lots | missing middle | verified | medium |
+| `auckland_implied_rate` | Auckland, 2016-2021 | 0.35-0.65 | upzoned parcels | multifamily | estimate (our derivation) | low |
+| `auckland_aup_jue_2023` | Auckland, 2016-2021 | none | | context | verified | high |
+| `auckland_synthetic_2026` | Auckland, 2017-2023 | none | | context | verified | high |
+| `dong_2021_portland` | Portland, 2000-2017 | none | | context | verified | high |
+| `live_local_2023_2026` | Florida, 2023-2026 | none | | context (multifamily) | verified | medium |
+| `fl_missing_middle_certs` | Florida, 2024-2026 | none | | context | verified | medium |
+| `ca_sb35_sb423` | California, 2018-2021 | none | | context | verified | medium |
+
+Question: Are these bases right for Florida (lots versus parcels versus feasible units)?
+Is there a Florida or Southeast study we should add, especially for ADUs or duplexes?
+Should any medium study be high or low?
+
+### 15.3 Limitations
+
+| id | plain text (short) | affects |
+|---|---|---|
+| `feasible_not_realized` | feasible is not built | state median, county map, build-out curve |
+| `permits_exclude_adus` | Census permits undercount ADUs and conversions | backtest error, county map |
+| `veto_endogenous` | local pushback is not random | state median, county map, tornado |
+| `proxy_zoning` | counties without verified zoning use a proxy (Alachua is verified) | county map, state median, proxy accuracy |
+| `no_parcel_forecasts` | no prediction of which parcel builds | parcel view, county map |
+| `insurance_not_modeled` | insurance cost is 0 until connected | state median, county map, break-even histograms |
+| `macro_timing` | the economy can move results outside the ranges | build-out curve, state median |
+| `infill_only` | existing parcels only, no new subdivisions | backtest error, build-out curve |
+| `base_mismatch` | study rates per eligible lot, engine applies them to feasible homes | state median, county map, build-out curve, tornado |
+
+Question: Is each limitation clear to a non-specialist, and is any missing?

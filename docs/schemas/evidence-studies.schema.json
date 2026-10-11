@@ -1,0 +1,221 @@
+{
+  "$defs": {
+    "Limitation": {
+      "additionalProperties": false,
+      "properties": {
+        "affects": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Affects",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "affects"
+      ],
+      "title": "Limitation",
+      "type": "object"
+    },
+    "Study": {
+      "additionalProperties": false,
+      "description": "One study; implied rates are in percent of the eligible base per year.",
+      "properties": {
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "derived": {
+          "title": "Derived",
+          "type": "boolean"
+        },
+        "eligible_base": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eligible Base"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "implied_pct_per_year_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Implied Pct Per Year High"
+        },
+        "implied_pct_per_year_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Implied Pct Per Year Low"
+        },
+        "informs": {
+          "items": {
+            "enum": [
+              "adu",
+              "missing_middle",
+              "multifamily"
+            ],
+            "type": "string"
+          },
+          "title": "Informs",
+          "type": "array"
+        },
+        "measured_effect": {
+          "minLength": 1,
+          "title": "Measured Effect",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "opened": {
+          "format": "date",
+          "title": "Opened",
+          "type": "string"
+        },
+        "place": {
+          "minLength": 1,
+          "title": "Place",
+          "type": "string"
+        },
+        "reform_type": {
+          "enum": [
+            "adu",
+            "gentle_density",
+            "by_right_multifamily",
+            "broad_upzoning",
+            "lot_size",
+            "process"
+          ],
+          "title": "Reform Type",
+          "type": "string"
+        },
+        "research_ref": {
+          "minLength": 1,
+          "title": "Research Ref",
+          "type": "string"
+        },
+        "tag": {
+          "enum": [
+            "verified",
+            "estimate"
+          ],
+          "title": "Tag",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "pattern": "^https://\\S+$",
+          "title": "Url",
+          "type": "string"
+        },
+        "years": {
+          "title": "Years",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "place",
+        "years",
+        "reform_type",
+        "measured_effect",
+        "derived",
+        "confidence",
+        "url",
+        "opened",
+        "tag",
+        "research_ref"
+      ],
+      "title": "Study",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "limitations": {
+      "items": {
+        "$ref": "#/$defs/Limitation"
+      },
+      "minItems": 1,
+      "title": "Limitations",
+      "type": "array"
+    },
+    "studies": {
+      "items": {
+        "$ref": "#/$defs/Study"
+      },
+      "minItems": 1,
+      "title": "Studies",
+      "type": "array"
+    },
+    "version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "version",
+    "studies",
+    "limitations"
+  ],
+  "title": "EvidenceLibrary",
+  "type": "object"
+}
