@@ -3,7 +3,8 @@
 run_simulation runs the deterministic engine per county chunk, builds the break-even
 histograms, simulates the draws and writes manifest.json, state.json, counties.json,
 funnel.json and run.log; reproduce re-hashes every input, fails naming each change, then
-re-runs into a temporary folder and compares output hashes. Session 05 made it.
+re-runs into a temporary folder and compares output hashes. Session 05 made it; its
+final fix keeps data paths relative to the data root and confines reproduce's inputs.
 """
 
 import datetime as dt
@@ -34,7 +35,7 @@ from b2p.aggregate import (
 )
 from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
 from b2p.download import REPO, data_dir
-from b2p.draws import draw_frame, simulation_settings
+from b2p.draws import check_draws, draw_frame, simulation_settings
 from b2p.histograms import Histograms, HistogramSettings, build, merge
 from b2p.manifests import (
     FunnelStage,
@@ -71,6 +72,9 @@ HORIZONS: tuple[int, ...] = (5, 10)  # the run manifest allows these two
 # Significant digits of every float in the results JSON: the same inputs give the same
 # bytes, and a last-bit difference of summation order never shows.
 FLOAT_DIGITS = 12
+# A manifest input path under the data root starts with this, so no manifest holds the
+# data folder (often in a home directory); reproduce reads it against its data root.
+DATA_PREFIX = "$B2P_DATA_DIR/"
 
 
 class ReproduceError(ValueError):
@@ -124,8 +128,15 @@ def run_settings(s: AssumptionSet) -> tuple[int, int]:
 
 
 def _check_out(out: Path) -> None:
+    """Refuse an output folder with a .. part, a symbolic link or a file there.
+
+    An absolute folder elsewhere stays allowed: the CLI is local and the operator
+    chooses it (ruling R14); an API must confine runs to its runs root itself.
+    """
     if ".." in out.parts:
         raise ValueError(f"refused: the output folder {out} has a .. part")
+    if out.is_symlink():
+        raise ValueError(f"refused: the output folder {out} is a symbolic link")
     if out.exists() and not out.is_dir():
         raise ValueError(f"refused: the output folder {out} is not a folder")
 
@@ -134,9 +145,23 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _resolve(shown: str) -> Path:
+def _resolve(shown: str, data: Path) -> Path:
+    """Return the file a manifest input path names: under the data root when it
+    starts with DATA_PREFIX, else absolute or relative to the repo root."""
+    if shown.startswith(DATA_PREFIX):
+        return data / shown[len(DATA_PREFIX) :]
     path = Path(shown)
     return path if path.is_absolute() else REPO / path
+
+
+def _shown_in(path: Path, data: Path) -> str:
+    """Return how a manifest names an input file: relative to the repo root, else
+    DATA_PREFIX and the path relative to the data root, else absolute."""
+    resolved = path.resolve()
+    for root, prefix in ((REPO.resolve(), ""), (data.resolve(), DATA_PREFIX)):
+        if resolved.is_relative_to(root):
+            return prefix + resolved.relative_to(root).as_posix()
+    return str(path)
 
 
 def _canonical(value: Any) -> Any:
@@ -220,14 +245,17 @@ def _chunk_key(chunk: Sequence[int]) -> str:
 
 
 def _file_inputs(
-    rule_paths: Sequence[Path], rule_ids: Sequence[str], assumptions: Path
+    rule_paths: Sequence[Path],
+    rule_ids: Sequence[str],
+    assumptions: Path,
+    data: Path,
 ) -> list[InputHash]:
     """Return the rules, assumption set (file and each key) and baseline inputs."""
     out = [
-        InputHash(path=_shown(p), role="rules", key=rid, sha256=_sha256(p))
+        InputHash(path=_shown_in(p, data), role="rules", key=rid, sha256=_sha256(p))
         for p, rid in zip(rule_paths, rule_ids, strict=True)
     ]
-    shown = _shown(assumptions)
+    shown = _shown_in(assumptions, data)
     out.append(InputHash(path=shown, role="assumptions", sha256=_sha256(assumptions)))
     for item in load_assumptions(assumptions).assumptions:
         out.append(
@@ -244,19 +272,31 @@ def _file_inputs(
     return out
 
 
-def _ceiling_input(data: Path, ceilings: Mapping[str, float]) -> InputHash:
+def _ceiling_input(ceilings: Mapping[str, float]) -> InputHash:
     return InputHash(
-        path=str(data / STORE),
+        path=DATA_PREFIX + STORE,
         role="ceilings",
         key="bebr_projections",
         sha256=content_hash(dict(sorted(ceilings.items()))),
     )
 
 
-def _parcels_input(data: Path, chunk: Sequence[int], digest: str) -> InputHash:
+def _parcels_input(chunk: Sequence[int], digest: str) -> InputHash:
     return InputHash(
-        path=str(data / STORE), role="parcels", key=_chunk_key(chunk), sha256=digest
+        path=DATA_PREFIX + STORE, role="parcels", key=_chunk_key(chunk), sha256=digest
     )
+
+
+def _chunk_numbers(key: str | None) -> list[int]:
+    """Return the county numbers of a parcels input key such as "11,12"; raise
+    ReproduceError naming the key when it is not that."""
+    parts = (key or "").split(",")
+    if not all(p.isdigit() and int(p) in COUNTY_FIPS for p in parts):
+        raise ReproduceError(
+            f"the manifest's parcels input key {key!r} is not a comma separated list "
+            f"of DOR county numbers {min(COUNTY_FIPS)} to {max(COUNTY_FIPS)}"
+        )
+    return [int(p) for p in parts]
 
 
 def _merged_funnel(
@@ -310,7 +350,7 @@ def run_simulation(
     s = load_assumptions(assumptions_path)
     yaml_draws, yaml_seed = simulation_settings(s)
     horizon, yaml_chunk = run_settings(s)
-    n_draws = _whole(yaml_draws if draws is None else draws, "draws", 1)
+    n_draws = check_draws(s, _whole(yaml_draws if draws is None else draws, "draws", 1))
     n_seed = _whole(yaml_seed if seed is None else seed, "seed", 0)
     size = _whole(yaml_chunk if chunk is None else chunk, "counties per chunk", 1)
     rule_paths = [_rules_path(name).resolve() for name in scenarios]
@@ -319,7 +359,7 @@ def run_simulation(
     root = (data or data_dir()).resolve()
     hsettings = HistogramSettings.from_assumptions(s)
     share = no_estimate_share(s)
-    files = _file_inputs(rule_paths, ids, assumptions_path)
+    files = _file_inputs(rule_paths, ids, assumptions_path, root)
     layers, snapshots = _layer_inputs()
     settings = {
         "counties": numbers,
@@ -363,7 +403,7 @@ def run_simulation(
                 assumptions=assumptions_path,
             )
             run = json.loads((det / "run.json").read_text(encoding="utf-8"))
-            parcels.append(_parcels_input(root, part, str(run["parcels"]["hash"])))
+            parcels.append(_parcels_input(part, str(run["parcels"]["hash"])))
             for group, names in sorted(run["outputs"].items()):
                 for name, sha in sorted(names.items()):
                     outputs[f"{DETERMINISTIC}/{i}/{group}/{name}"] = str(sha)
@@ -433,7 +473,7 @@ def run_simulation(
             status="unpublished",
             counties=numbers,
             counties_per_chunk=size,
-            inputs=[*files, *parcels, _ceiling_input(root, ceilings), *layers],
+            inputs=[*files, *parcels, _ceiling_input(ceilings), *layers],
             outputs=dict(sorted(outputs.items())),
         )
         (scratch / "manifest.json").write_bytes(
@@ -458,11 +498,11 @@ def _current(m: RunManifest, data: Path) -> dict[tuple[str, str | None], InputHa
     for item in m.inputs:
         by_role.setdefault(item.role, []).append(item)
     for item in by_role.get("rules", []) + by_role.get("baseline", []):
-        path = _resolve(item.path)
+        path = _resolve(item.path, data)
         if path.is_file():
             now.append(item.model_copy(update={"sha256": _sha256(path)}))
     for item in by_role.get("assumptions", []):
-        path = _resolve(item.path)
+        path = _resolve(item.path, data)
         if not path.is_file():
             continue
         now.append(item.model_copy(update={"sha256": _sha256(path)}))
@@ -476,12 +516,13 @@ def _current(m: RunManifest, data: Path) -> dict[tuple[str, str | None], InputHa
                 )
             )
     for item in by_role.get("parcels", []):
-        chunk = [int(n) for n in (item.key or "").split(",")]
+        chunk = _chunk_numbers(item.key)
         digest = _table_hash(read_parcels(data, chunk))
-        now.append(_parcels_input(data, chunk, digest))
+        now.append(_parcels_input(chunk, digest).model_copy(update={"path": item.path}))
     if "ceilings" in by_role:
         fips = [COUNTY_FIPS[n] for n in m.counties]
-        now.append(_ceiling_input(data, read_ceilings(data, fips)))
+        ceiling = _ceiling_input(read_ceilings(data, fips))
+        now.append(ceiling.model_copy(update={"path": by_role["ceilings"][0].path}))
     now.extend(_layer_inputs()[0])
     return {(i.role, i.key): i for i in now}
 
@@ -509,6 +550,27 @@ def _manifest_path(path: Path) -> Path:
     return path / "manifest.json" if path.is_dir() else path
 
 
+def _confine(m: RunManifest, data: Path) -> None:
+    """Raise ReproduceError naming every manifest input path that lies outside the
+    repo root and the data root (a layer snapshot may also lie in the layers folder),
+    so a crafted manifest cannot make reproduce read or hash another file."""
+    roots = [REPO.resolve(), data.resolve()]
+    outside: list[str] = []
+    for item in m.inputs:
+        allowed = roots + (
+            [layers_dir().resolve()] if item.role == "layer_snapshot" else []
+        )
+        path = _resolve(item.path, data).resolve()
+        if not any(path.is_relative_to(root) for root in allowed):
+            key = f" (key {item.key})" if item.key else ""
+            outside.append(f"  {item.role}: {item.path}{key}")
+    if outside:
+        raise ReproduceError(
+            f"run {m.run_id} cannot be reproduced; input paths lie outside the repo "
+            f"root {REPO} and the data root {data}:\n" + "\n".join(outside)
+        )
+
+
 def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
     """Re-hash every input of a run, then re-run it and compare output hashes.
 
@@ -524,14 +586,25 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
     if not m.inputs or not m.outputs or not m.counties:
         raise ReproduceError(f"{path} has no input or output hashes to reproduce")
     root = (data or data_dir()).resolve()
+    _confine(m, root)
+    for item in m.inputs:
+        if item.role == "parcels":
+            _chunk_numbers(item.key)
+    named = [i for i in m.inputs if i.role == "assumptions"]
+    if len(named) != 1:
+        raise ReproduceError(f"{path} must name exactly one assumption set file")
+    assumptions = _resolve(named[0].path, root)
+    try:
+        check_draws(load_assumptions(assumptions), m.draws)
+    except (OSError, ValueError) as exc:
+        raise ReproduceError(f"run {m.run_id} cannot be reproduced: {exc}") from exc
     changed = check_inputs(m, root)
     if changed:
         raise ReproduceError(
             f"run {m.run_id} cannot be reproduced; inputs changed since the run:\n"
             + "\n".join(f"  {line}" for line in changed)
         )
-    rules = [_resolve(i.path) for i in m.inputs if i.role == "rules"]
-    assumptions = next(_resolve(i.path) for i in m.inputs if i.role == "assumptions")
+    rules = [_resolve(i.path, root) for i in m.inputs if i.role == "rules"]
     scratch = Path(tempfile.mkdtemp(prefix="b2p-reproduce-"))
     try:
         again = run_simulation(

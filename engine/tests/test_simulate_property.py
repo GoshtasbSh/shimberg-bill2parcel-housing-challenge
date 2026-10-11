@@ -1,6 +1,6 @@
 # These property tests check that feasibility read from the break-even histograms
-# equals the same rule applied to each parcel, exactly when parcels sit at bin centers
-# and within the bins the break-even boundary crosses otherwise. Session 05 made them;
+# equals the same rule applied to each parcel, exactly, wherever the parcels sit (the
+# final fix reads feasibility from the stored break-even atoms). Session 05 made them;
 # every parcel and draw here is synthetic.
 from pathlib import Path
 
@@ -11,8 +11,7 @@ from b2p.histograms import (
     HistogramSettings,
     Stratum,
     bin_edges,
-    cost_bins,
-    rent_bins,
+    from_points,
 )
 from b2p.simulate import bin_centers, brute_force_feasible, feasible_units
 from hypothesis import given, settings
@@ -37,18 +36,10 @@ def histograms(
     e: np.ndarray,
 ) -> Histograms:
     """Return synthetic histograms holding these parcels (one stratum index each)."""
-    b = len(e) - 1
-    cell = (stratum * b + cost_bins(bc, e)) * b + rent_bins(br, e)
-    size = STRATA * b * b
-    return Histograms(
-        strata=[
-            Stratum("12001", f"s{k}", "bill", "duplex", "vacant") for k in range(STRATA)
-        ],
-        units=np.bincount(cell, weights=units, minlength=size).reshape(STRATA, b, b),
-        parcels=np.bincount(cell, minlength=size).reshape(STRATA, b, b),
-        edges=e,
-        affected=np.bincount(stratum, minlength=STRATA),
-    )
+    strata = [
+        Stratum("12001", f"s{k}", "bill", "duplex", "vacant") for k in range(STRATA)
+    ]
+    return from_points(strata, stratum, bc, br, units, e)
 
 
 def per_stratum(values: np.ndarray, stratum: np.ndarray) -> np.ndarray:
@@ -78,48 +69,29 @@ def test_histogram_feasibility_equals_brute_force_on_500_random_parcels(
     assert np.array_equal(got_units[:, 0], per_stratum(units * ok, stratum))
 
 
-def corner_verdicts(e: np.ndarray, c: float, r: float) -> np.ndarray:
-    """Return, per (cost bin, rent bin), whether its four corners disagree.
-
-    Within one cost bin the rule is bilinear in the two break-even multipliers, so it
-    is constant over a bin whose four corners agree.
-    """
-    b = len(e) - 1
-    lo_c, hi_c = e[:-1, None], e[1:, None]
-    lo_r, hi_r = e[None, :-1], e[None, 1:]
-    side = np.where(e[:-1] >= 1.0, 1.0, -1.0)[:, None]
-
-    def rule(x: np.ndarray, y: np.ndarray) -> np.ndarray:
-        alpha = side * (r * (x - 1.0) - (c - 1.0))
-        beta = side * (x - c)
-        return np.asarray(alpha - beta * y >= 0.0)
-
-    shape = (b, b)
-    corners = [
-        np.broadcast_to(rule(x, y), shape) for x in (lo_c, hi_c) for y in (lo_r, hi_r)
-    ]
-    stacked = np.stack(corners)
-    return np.asarray(stacked.any(axis=0) & ~stacked.all(axis=0))
-
-
 @settings(max_examples=60, deadline=None)
-@given(seed=st.integers(0, 2**32 - 1), c=multiplier, r=multiplier)
-def test_unsnapped_parcels_differ_from_brute_force_only_in_bins_the_boundary_crosses(
-    seed: int, c: float, r: float
+@given(seed=st.integers(0, 2**32 - 1))
+def test_histogram_feasibility_equals_brute_force_on_500_random_parcels_without_snapping(  # noqa: E501
+    seed: int,
 ) -> None:
+    # Break-even points anywhere in the clipped range, not on bin centers, and 64
+    # draws at once: exact feasibility comes from the stored break-even atoms.
     e = edges()
     rng = np.random.default_rng(seed)
     logs = np.log(e[[0, -1]])
     bc = np.exp(rng.uniform(logs[0], logs[1], PARCELS))
     br = np.exp(rng.uniform(logs[0], logs[1], PARCELS))
+    bc[:20], br[:20] = e[0], e[-1]  # clipped values, as Session 04 writes them
     units = rng.integers(1, 9, PARCELS).astype(np.float64)
     stratum = rng.integers(0, STRATA, PARCELS)
     h = histograms(bc, br, units, stratum, e)
-    _, got = feasible_units(h, np.array([c]), np.array([r]))
-    want = per_stratum(brute_force_feasible(bc, br, c, r) * 1.0, stratum)
-    mixed = corner_verdicts(e, c, r)[cost_bins(bc, e), rent_bins(br, e)]
-    bound = per_stratum(mixed * 1.0, stratum)
-    assert (np.abs(got[:, 0] - want) <= bound).all()
+    c = np.exp(rng.normal(0.0, 0.8, 64))
+    r = np.exp(rng.normal(0.0, 0.8, 64))
+    got_units, got_parcels = feasible_units(h, c, r)
+    for d in range(c.size):
+        ok = brute_force_feasible(bc, br, float(c[d]), float(r[d]))
+        assert np.array_equal(got_parcels[:, d], per_stratum(ok * 1.0, stratum))
+        assert np.array_equal(got_units[:, d], per_stratum(units * ok, stratum))
 
 
 @settings(max_examples=200, deadline=None)

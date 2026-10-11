@@ -6,8 +6,9 @@ to supply or confirm them. For each value it says what it means, how the engine 
 where the current number comes from, what it changes in the results and the question we
 would like answered; no value needs a code change to replace.
 
-Status: Session 04 follow-up, 2026-10-10; Session 05 simulation keys added 2026-10-11.
-Files: `assumptions/fl-2026q3.yaml` version 1.4.0 and `assumptions/baseline-zoning.yaml` version 1.0.0. Every number on this page is
+Status: Session 04 follow-up, 2026-10-10; Session 05 simulation keys added 2026-10-11
+(final fix: one key renamed, one added, version 1.5.0).
+Files: `assumptions/fl-2026q3.yaml` version 1.5.0 and `assumptions/baseline-zoning.yaml` version 1.0.0. Every number on this page is
 copied from those files or from a measured run on the Alachua County sample (107,934
 parcels); a number with no source there is labeled estimate.
 
@@ -538,29 +539,37 @@ meant to be changed in the UI settings; no value lives in code.
 - Meaning: how finely the simulation sorts parcels by their break-even cost and rent
   multipliers: the number of log-spaced bins per axis between
   `breakeven_multiplier_min` and `breakeven_multiplier_max`.
-- Engine use: every draw reads feasibility from these bins instead of from each
-  parcel. 1.0 is always an exact bin edge, so feasibility at default values matches
-  the deterministic count exactly.
+- Engine use: the bins are the stored summary of each stratum, used by the per-parcel
+  profit share and the UI. Since the Session 05 final fix the draws no longer read
+  feasibility from the bins: they read it exactly from each distinct break-even point
+  kept beside them, so the bin count no longer changes any simulated number. 1.0 is
+  always an exact bin edge, so feasibility at default values matches the
+  deterministic count exactly.
 - Current value and source: 200. Estimate, no source.
-- Effect on results: more bins give a finer reading of a drawn cost or rent change
-  and use more memory (about 0.64 MB per stratum at 200); fewer bins are coarser.
-  Not measured yet on results.
+- Effect on results: none on the simulated permits; more bins give a finer picture in
+  the UI and use more memory (about 0.64 MB per stratum at 200).
 - Question: Is a resolution of about 2.3 percent per bin (200 bins from 0.1 to 10)
-  fine enough for the cost and rent changes you expect?
+  fine enough for the charts you expect?
 - Where: `histogram_bins` in `assumptions/fl-2026q3.yaml`.
 
-### 13.2 `option_choice_max_residual`
+### 13.2 `option_choice_max_surplus`
 
 - Meaning: which single option a parcel is counted under when several fit (for
   example an ADU and a duplex on the same lot).
-- Engine use: true picks the option with the largest residual at default values
-  (ties go to fewer units); false picks the option with the most units.
+- Engine use: true picks the option with the largest surplus at default values, the
+  residual minus the threshold the pro forma compares it with (0 for an ADU, the just
+  value for a vacant lot, the just value plus demolition for a teardown); ties go to
+  fewer units. False picks the option with the most units. Renamed from
+  `option_choice_max_residual` in version 1.5.0 (lead ruling R10b): a raw residual
+  would count a lot under a duplex whose residual is larger but below its threshold
+  instead of a feasible ADU.
 - Current value and source: true. Estimate (lead ruling, user said go, 2026-10-11).
 - Effect on results: decides which building type and lag a parcel's units take, and
-  how many units a feasible parcel adds. Not measured yet.
+  how many units a feasible parcel adds. On the Alachua sample the change from
+  residual to surplus moved no parcel to another option (measured 2026-10-11).
 - Question: Should a lot be counted under its most profitable option, or under the
   option with the most homes?
-- Where: `option_choice_max_residual` in `assumptions/fl-2026q3.yaml`.
+- Where: `option_choice_max_surplus` in `assumptions/fl-2026q3.yaml`.
 
 ### 13.3 `simulation_draws`
 
@@ -647,6 +656,19 @@ meant to be changed in the UI settings; no value lives in code.
   slow.
 - Where: `simulation_counties_per_chunk` in `assumptions/fl-2026q3.yaml`.
 
+### 13.9 `simulation_draws_max`
+
+- Meaning: the most draws one run may ask for.
+- Engine use: a run (the `--draws` flag or `simulation_draws`) or a run manifest given
+  to reproduce that asks for more draws is refused before anything runs, so a crafted
+  manifest cannot exhaust memory. Added in version 1.5.0 (lead ruling R15).
+- Current value and source: 100,000. Estimate (lead choice, S05): one hundred times
+  the default draw count. Not measured at that size; on the Alachua sample 1,000
+  draws take about 0.02 s of simulation (method.md section 11).
+- Effect on results: none; it only caps what a run may ask for.
+- Question: none for the results; raise it only if final runs need more draws.
+- Where: `simulation_draws_max` in `assumptions/fl-2026q3.yaml`.
+
 ## 14. Answer sheet
 
 Copy this table, fill the last two columns and send it back; the project lead enters
@@ -678,10 +700,11 @@ for each number so the page can cite it.
 | 11.3 | 7 derived values | see table | | |
 | 12 | Session 06 estimates | see table | | |
 | 13.1 | `histogram_bins` | 200 | | |
-| 13.2 | `option_choice_max_residual` | true | | |
+| 13.2 | `option_choice_max_surplus` | true | | |
 | 13.3 | `simulation_draws` | 1,000 | | |
 | 13.4 | `simulation_seed` | 42 | | |
 | 13.5 | `veto_expected_value` | true | | |
 | 13.6 | `no_estimate_county_share` | 0.5 | | |
 | 13.7 | `simulation_horizon_years` | 5 | | |
 | 13.8 | `simulation_counties_per_chunk` | 4 | | |
+| 13.9 | `simulation_draws_max` | 100,000 | | |

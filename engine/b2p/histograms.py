@@ -2,7 +2,9 @@
 
 After choosing one option per parcel and side, it counts parcels and units per stratum
 (county, scenario, side, option, use class) in log-spaced bins of the Session 04
-break-even cost and rent multipliers. Session 05 made it.
+break-even cost and rent multipliers, and keeps each distinct break-even point (atom)
+with its parcel count and units, from which the draws read feasibility exactly.
+Session 05 made it.
 """
 
 import json
@@ -35,6 +37,10 @@ _NOT_COMPUTED = CLIP_FLAGS.index("not_computed")
 # A multiplier this close to 1 (in log terms) may sit on the wrong side of the 1.0 edge
 # by rounding; Session 04 feasibility then decides its bin. Farther off is an error.
 _ROUNDING = 1e-9
+# Such a multiplier is moved to 1 (feasible) or this far past 1 (not feasible), so its
+# bin and the feasibility rule at default multipliers both agree with Session 04. A
+# numeric guard far above rounding and far below a bin width, not an assumption.
+_NUDGE = 1e-12
 _CHOICE_COLUMNS = (
     "side",
     "co_no",
@@ -44,6 +50,7 @@ _CHOICE_COLUMNS = (
     "units",
     "computed",
     "residual",
+    "threshold",
 )
 
 
@@ -62,15 +69,15 @@ class HistogramSettings:
     """Histogram values the UI settings panel may change; build with from_assumptions.
 
     bins is the number of log-spaced bins per axis over [multiplier_min,
-    multiplier_max]; max_residual True picks each parcel's option by largest residual
-    at defaults (ties to fewer units), False by most units. The provisional defaults
-    (S05) live in the assumption set, never here.
+    multiplier_max]; max_surplus True picks each parcel's option by largest surplus
+    (residual minus threshold) at defaults (ties to fewer units), False by most units.
+    The provisional defaults (S05) live in the assumption set, never here.
     """
 
     bins: int
     multiplier_min: float
     multiplier_max: float
-    max_residual: bool
+    max_surplus: bool
     vacant_use_codes: tuple[str, ...]
 
     def __post_init__(self) -> None:
@@ -83,10 +90,9 @@ class HistogramSettings:
                 "breakeven_multiplier_min and _max must satisfy 0 < min < 1 < max: "
                 f"{self.multiplier_min}, {self.multiplier_max}"
             )
-        if not isinstance(self.max_residual, bool):
+        if not isinstance(self.max_surplus, bool):
             raise ValueError(
-                "option_choice_max_residual must be true or false: "
-                f"{self.max_residual!r}"
+                f"option_choice_max_surplus must be true or false: {self.max_surplus!r}"
             )
 
     @classmethod
@@ -95,7 +101,7 @@ class HistogramSettings:
         values = {a.key: a.value for a in s.assumptions}
         needed = (
             "histogram_bins",
-            "option_choice_max_residual",
+            "option_choice_max_surplus",
             "breakeven_multiplier_min",
             "breakeven_multiplier_max",
         )
@@ -122,7 +128,7 @@ class HistogramSettings:
             bins=int(bins),
             multiplier_min=float(lo),  # type: ignore[arg-type]
             multiplier_max=float(hi),  # type: ignore[arg-type]
-            max_residual=values["option_choice_max_residual"],  # type: ignore[arg-type]
+            max_surplus=values["option_choice_max_surplus"],  # type: ignore[arg-type]
             vacant_use_codes=vacant,
         )
 
@@ -137,6 +143,13 @@ class Histograms:
     at default cost and rent lies at i >= one_index(edges) and j < one_index(edges).
     affected[s] counts every parcel of the stratum, also those with no multipliers
     (not computed), which no histogram holds. Today's strata carry scenario TODAY.
+
+    The atoms are every distinct (break-even cost, break-even rent) point of a stratum:
+    atom_stratum indexes strata, atom_cost and atom_rent are the multipliers as
+    Session 04 wrote them (clipped ones as clipped), atom_parcels and atom_units sum
+    the parcels at that point. They hold the same parcels as the bins, sorted by
+    stratum, cost and rent; the draws read feasibility from them exactly, the bins
+    serve p_profit and the UI. Build with build, from_points or merge.
     """
 
     strata: list[Stratum]
@@ -144,6 +157,11 @@ class Histograms:
     parcels: Array
     edges: Array
     affected: Array
+    atom_stratum: Array
+    atom_cost: Array
+    atom_rent: Array
+    atom_units: Array
+    atom_parcels: Array
 
 
 def bin_edges(lo: float, hi: float, bins: int) -> Array:
@@ -186,6 +204,103 @@ def rent_bins(values: Array, edges: Array) -> Array:
     """Return each rent multiplier's bin, (e_j, e_j+1]; outside ones go to the ends."""
     index = np.searchsorted(edges, values, side="left") - 1
     return np.clip(index, 0, len(edges) - 2)
+
+
+def feasible_rule(bc: Array, br: Array, cost_mult: Any, rent_mult: Any) -> Array:
+    """Return whether a point (bc, br) is feasible with cost and rent scaled.
+
+    bc and br are Session 04 break-even cost and rent multipliers; cost_mult and
+    rent_mult broadcast against them. The residual rule rent x value - (cost x hard and
+    soft + other) x (1 + margin) >= threshold holds exactly when the point (cost, rent)
+    lies on or above the parcel's break-even line through (bc, 1) and (1, br); written
+    without division that is g x sign >= 0, sign 1 for bc >= 1 and -1 below (an
+    exact sign flip), with g = (rent (bc - 1) - (cost - 1)) - (bc - cost) br. A NaN
+    multiplier is never feasible. Every feasibility count of the engine uses this one
+    expression, so the histograms and the per-parcel oracle round alike.
+    """
+    b_c = np.asarray(bc, dtype=np.float64)
+    b_r = np.asarray(br, dtype=np.float64)
+    g = (rent_mult * (b_c - 1.0) - (cost_mult - 1.0)) - (b_c - cost_mult) * b_r
+    return np.asarray(g * rule_sign(b_c) >= 0.0)
+
+
+def rule_sign(bc: Array) -> Array:
+    """Return the sign feasible_rule gives g: 1 where bc >= 1, else -1 (NaN: -1)."""
+    return np.where(np.asarray(bc) >= 1.0, 1.0, -1.0)
+
+
+def _atoms(
+    stratum: Array, cost: Array, rent: Array, units: Array, count: Array
+) -> tuple[Array, Array, Array, Array, Array]:
+    """Return the distinct (stratum, cost, rent) points, sorted, with summed units and
+    counts. Vector work: one sort and one reduce."""
+    if stratum.size == 0:
+        return (
+            np.zeros(0, dtype=np.int64),
+            np.zeros(0),
+            np.zeros(0),
+            np.zeros(0),
+            np.zeros(0, dtype=np.int64),
+        )
+    order = np.lexsort((rent, cost, stratum))
+    s, c, r = stratum[order], cost[order], rent[order]
+    start = np.ones(s.size, dtype=bool)
+    start[1:] = (s[1:] != s[:-1]) | (c[1:] != c[:-1]) | (r[1:] != r[:-1])
+    first = np.flatnonzero(start)
+    return (
+        s[first].astype(np.int64),
+        c[first].astype(np.float64),
+        r[first].astype(np.float64),
+        np.add.reduceat(np.asarray(units, np.float64)[order], first),
+        np.add.reduceat(np.asarray(count, np.int64)[order], first),
+    )
+
+
+def from_points(
+    strata: list[Stratum],
+    stratum: Array,
+    cost: Array,
+    rent: Array,
+    units: Array,
+    edges: Array,
+    affected: Array | None = None,
+) -> Histograms:
+    """Return the histograms of parcels given one by one: stratum[i] indexes strata,
+    cost and rent are finite positive break-even multipliers, units each parcel's
+    units. affected defaults to the parcels per stratum. Used by build and by tests.
+    """
+    st = np.asarray(stratum, dtype=np.int64)
+    c = np.asarray(cost, dtype=np.float64)
+    r = np.asarray(rent, dtype=np.float64)
+    u = np.asarray(units, dtype=np.float64)
+    n_s, b = len(strata), len(edges) - 1
+    if not (st.shape == c.shape == r.shape == u.shape) or st.ndim != 1:
+        raise ValueError("stratum, cost, rent and units must be one value per parcel")
+    if st.size and (st.min() < 0 or st.max() >= n_s):
+        raise ValueError(f"a stratum index lies outside the {n_s} strata")
+    if not (np.isfinite(c).all() and np.isfinite(r).all() and np.isfinite(u).all()):
+        raise ValueError("break-even multipliers and units must be finite numbers")
+    if (c <= 0).any() or (r <= 0).any():
+        raise ValueError("break-even multipliers must be above 0")
+    cell = (st * b + cost_bins(c, edges)) * b + rent_bins(r, edges)
+    size = n_s * b * b
+    atoms = _atoms(st, c, r, u, np.ones(st.size, dtype=np.int64))
+    return Histograms(
+        strata=list(strata),
+        units=np.bincount(cell, weights=u, minlength=size).reshape(n_s, b, b),
+        parcels=np.bincount(cell, minlength=size).astype(np.int64).reshape(n_s, b, b),
+        edges=edges,
+        affected=(
+            np.bincount(st, minlength=n_s).astype(np.int64)
+            if affected is None
+            else np.asarray(affected, dtype=np.int64)
+        ),
+        atom_stratum=atoms[0],
+        atom_cost=atoms[1],
+        atom_rent=atoms[2],
+        atom_units=atoms[3],
+        atom_parcels=atoms[4],
+    )
 
 
 def _codes(column: pa.ChunkedArray, names: Sequence[str], what: str) -> Array:
@@ -247,13 +362,15 @@ def _same_parcels(table: pa.Table, co_no: Array, ids: pa.Array, k: int) -> bool:
 
 
 def _choice(
-    allowed: Array, units: Array, computed: Array, residual: Array, max_residual: bool
+    allowed: Array, units: Array, computed: Array, surplus: Array, max_surplus: bool
 ) -> Array:
     """Return each parcel's chosen option position, -1 where no option has units.
 
-    Inputs have shape (options, parcels). A computed option beats one that is not;
-    then the largest residual (ties to fewer units) or the most units (ties to the
-    larger residual); a full tie keeps the earlier option. Loops over options only.
+    Inputs have shape (options, parcels); surplus is residual minus threshold (the
+    pro forma threshold: 0 for an ADU, just value plus any demolition otherwise). A
+    computed option beats one that is not; then the largest surplus (ties to fewer
+    units) or the most units (ties to the larger surplus); a full tie keeps the
+    earlier option. Loops over options only.
     """
     k, n = units.shape
     best = np.full(n, -1, dtype=np.int64)
@@ -261,8 +378,8 @@ def _choice(
     b_res = np.full(n, -np.inf)
     b_units = np.zeros(n, dtype=np.int64)
     for o in range(k):
-        c, r, u = computed[o], residual[o], units[o]
-        if max_residual:
+        c, r, u = computed[o], surplus[o], units[o]
+        if max_surplus:
             better = (r > b_res) | ((r == b_res) & (u < b_units))
         else:
             better = (u > b_units) | ((u == b_units) & (r > b_res))
@@ -274,12 +391,12 @@ def _choice(
     return best
 
 
-def choose_option(options: pa.Table, max_residual: bool) -> pa.Table:
+def choose_option(options: pa.Table, max_surplus: bool) -> pa.Table:
     """Return one row per parcel and side: its option among allowed ones with units.
 
-    options holds the columns side, co_no, parcel_id, option, allowed, units, computed
-    and residual (others pass through), each side's rows in the Session 04 layout.
-    Parcels with no allowed option with units are left out.
+    options holds the columns side, co_no, parcel_id, option, allowed, units, computed,
+    residual and threshold (others pass through), each side's rows in the Session 04
+    layout. Parcels with no allowed option with units are left out.
     """
     missing = [name for name in _CHOICE_COLUMNS if name not in options.column_names]
     if missing:
@@ -299,12 +416,15 @@ def choose_option(options: pa.Table, max_residual: bool) -> pa.Table:
                 "rows must run option after option in RUN_OPTIONS order, every option "
                 "over the same parcels in the same order (the Session 04 layout)"
             )
+        surplus = _array(rows, "residual", np.float64) - _array(
+            rows, "threshold", np.float64
+        )
         best = _choice(
             _array(rows, "allowed", bool).reshape(k, n),
             _array(rows, "units", np.int64).reshape(k, n),
             _array(rows, "computed", bool).reshape(k, n),
-            _array(rows, "residual", np.float64).reshape(k, n),
-            max_residual,
+            surplus.reshape(k, n),
+            max_surplus,
         )
         parcel = np.flatnonzero(best >= 0)
         out.append(rows.take(pa.array(best[parcel] * n + parcel)))
@@ -320,6 +440,7 @@ _SIDE_COLUMNS: dict[str, dict[str, str]] = {
         "units": "units_today",
         "computed": "computed_today",
         "residual": "residual_today",
+        "threshold": "threshold_today",
         "cost": "breakeven_cost_multiplier_today",
         "rent": "breakeven_rent_multiplier_today",
         "clip_cost": "clip_flag_cost_today",
@@ -331,6 +452,7 @@ _SIDE_COLUMNS: dict[str, dict[str, str]] = {
         "units": "units_bill",
         "computed": "computed",
         "residual": "residual",
+        "threshold": "threshold",
         "cost": "breakeven_cost_multiplier",
         "rent": "breakeven_rent_multiplier",
         "clip_cost": "clip_flag_cost",
@@ -382,7 +504,7 @@ def _read_parcels(
     )
 
 
-_Piece = tuple[list[Stratum], Array, Array, Array]
+_Piece = Histograms  # one file's side; its strata are not yet in sorted order
 
 
 def _piece(
@@ -393,7 +515,7 @@ def _piece(
     settings: HistogramSettings,
     edges: Array,
 ) -> _Piece:
-    """Return the strata, units, parcels and affected counts of one file's side."""
+    """Return the histograms and atoms of one file's side."""
     names = _SIDE_COLUMNS[side]
     table = pq.read_table(
         path, columns=["co_no", "parcel_id", "option", *names.values()]
@@ -410,8 +532,12 @@ def _piece(
     allowed = _array(table, names["allowed"], bool).reshape(k, n)
     units = _array(table, names["units"], np.int64).reshape(k, n)
     computed = _array(table, names["computed"], bool).reshape(k, n)
-    residual = _array(table, names["residual"], np.float64).reshape(k, n)
-    best = _choice(allowed, units, computed, residual, settings.max_residual)
+    surplus = _array(table, names["residual"], np.float64) - _array(
+        table, names["threshold"], np.float64
+    )
+    best = _choice(
+        allowed, units, computed, surplus.reshape(k, n), settings.max_surplus
+    )
 
     parcel = np.flatnonzero(best >= 0)
     option = best[parcel]
@@ -430,21 +556,12 @@ def _piece(
         & (cost > 0)
         & (rent > 0)
     )
-
-    cost_bin = cost_bins(cost[ok], edges)
-    rent_bin = rent_bins(rent[ok], edges)
-    _agree(path, side, feasible[ok], cost[ok], rent[ok], cost_bin, rent_bin, edges)
+    cost_ok, rent_ok = _agree(path, side, feasible[ok], cost[ok], rent[ok], edges)
 
     n_use = len(USE_CLASSES)
     key = (parcels.county[parcel] * k + option) * n_use + parcels.use[parcel]
     present, inverse = np.unique(key, return_inverse=True)
     inverse = inverse.reshape(-1)
-    s, b = len(present), len(edges) - 1
-    affected = np.bincount(inverse, minlength=s).astype(np.int64)
-    cell = (inverse[ok] * b + cost_bin) * b + rent_bin
-    counts = np.bincount(cell, minlength=s * b * b).astype(np.int64).reshape(s, b, b)
-    weight = units.reshape(-1)[flat][ok].astype(np.float64)
-    weighted = np.bincount(cell, weights=weight, minlength=s * b * b).reshape(s, b, b)
     strata = [
         Stratum(
             county_fips=parcels.fips[int(v) // (k * n_use)],
@@ -455,61 +572,86 @@ def _piece(
         )
         for v in present
     ]
-    return strata, weighted, counts, affected
+    return from_points(
+        strata,
+        inverse[ok],
+        cost_ok,
+        rent_ok,
+        units.reshape(-1)[flat][ok],
+        edges,
+        affected=np.bincount(inverse, minlength=len(present)),
+    )
 
 
 def _agree(
-    path: Path,
-    side: str,
-    feasible: Array,
-    cost: Array,
-    rent: Array,
-    cost_bin: Array,
-    rent_bin: Array,
-    edges: Array,
-) -> None:
-    """Move a bin across the 1.0 edge where rounding put it against Session 04
-    feasibility, so the histogram at default multipliers counts what Session 04 did.
+    path: Path, side: str, feasible: Array, cost: Array, rent: Array, edges: Array
+) -> tuple[Array, Array]:
+    """Return the multipliers with those that rounding put against Session 04
+    feasibility moved to 1 (feasible) or 1 +- _NUDGE (not), so the bins and the
+    feasibility rule at default multipliers count what Session 04 did.
 
-    Raise ValueError when a disagreeing multiplier is farther from 1 than rounding.
+    Cost moves first (by its bin); rent then moves where its bin or the rule at
+    (1, 1) disagrees. Raise ValueError when a disagreeing multiplier is farther from 1
+    than rounding.
     """
     one = one_index(edges)
-    # (values, bins, bins read as feasible, bin if feasible, bin if not feasible)
-    for values, bins, feasible_bins, yes, no in (
-        (cost, cost_bin, cost_bin >= one, one, one - 1),
-        (rent, rent_bin, rent_bin < one, one - 1, one),
-    ):
-        wrong = feasible != feasible_bins
-        if not wrong.any():
-            continue
+    cost, rent = cost.copy(), rent.copy()
+
+    def move(values: Array, wrong: Array, yes: float, no: float) -> None:
         if (np.abs(np.log(values[wrong])) > _ROUNDING).any():
             raise ValueError(
                 f"{path} ({side}): {int(wrong.sum())} rows have break-even multipliers "
                 "that disagree with their feasible flag beyond rounding"
             )
-        bins[wrong] = np.where(feasible[wrong], yes, no)
+        values[wrong] = np.where(feasible[wrong], yes, no)
+
+    move(cost, feasible != (cost_bins(cost, edges) >= one), 1.0, 1.0 - _NUDGE)
+    rule = feasible_rule(cost, rent, 1.0, 1.0)
+    rent_wrong = (feasible != (rent_bins(rent, edges) < one)) | (feasible != rule)
+    move(rent, rent_wrong, 1.0, 1.0 + _NUDGE)
+    if (
+        (feasible != (cost_bins(cost, edges) >= one))
+        | (feasible != (rent_bins(rent, edges) < one))
+        | (feasible != feasible_rule(cost, rent, 1.0, 1.0))
+    ).any():  # unreachable for multipliers within rounding of 1
+        raise ValueError(f"{path} ({side}): feasibility at defaults cannot be kept")
+    return cost, rent
 
 
 def _assemble(pieces: list[_Piece], edges: Array) -> Histograms:
     """Return the pieces as one Histograms with strata in sorted order."""
-    strata = [s for piece in pieces for s in piece[0]]
+    strata = [s for piece in pieces for s in piece.strata]
     b = len(edges) - 1
-    order = sorted(range(len(strata)), key=strata.__getitem__)
     if not strata:
-        return Histograms(
-            strata=[],
-            units=np.zeros((0, b, b)),
-            parcels=np.zeros((0, b, b), dtype=np.int64),
-            edges=edges,
-            affected=np.zeros(0, dtype=np.int64),
+        return from_points(
+            [], np.zeros(0, np.int64), np.zeros(0), np.zeros(0), np.zeros(0), edges
         )
+    order = sorted(range(len(strata)), key=strata.__getitem__)
     take = np.array(order, dtype=np.int64)
+    rank = np.empty(len(strata), dtype=np.int64)
+    rank[take] = np.arange(len(strata))
+    offsets = np.cumsum([0] + [len(p.strata) for p in pieces])
+    atom_stratum = np.concatenate(
+        [rank[p.atom_stratum + o] for p, o in zip(pieces, offsets, strict=False)]
+    )
+    atoms = _atoms(
+        atom_stratum,
+        np.concatenate([p.atom_cost for p in pieces]),
+        np.concatenate([p.atom_rent for p in pieces]),
+        np.concatenate([p.atom_units for p in pieces]),
+        np.concatenate([p.atom_parcels for p in pieces]),
+    )
     return Histograms(
         strata=[strata[i] for i in order],
-        units=np.concatenate([p[1] for p in pieces])[take],
-        parcels=np.concatenate([p[2] for p in pieces])[take],
+        units=np.concatenate([p.units for p in pieces]).reshape(-1, b, b)[take],
+        parcels=np.concatenate([p.parcels for p in pieces]).reshape(-1, b, b)[take],
         edges=edges,
-        affected=np.concatenate([p[3] for p in pieces])[take],
+        affected=np.concatenate([p.affected for p in pieces])[take],
+        atom_stratum=atoms[0],
+        atom_cost=atoms[1],
+        atom_rent=atoms[2],
+        atom_units=atoms[3],
+        atom_parcels=atoms[4],
     )
 
 
@@ -559,16 +701,30 @@ def merge(a: Histograms, b: Histograms) -> Histograms:
     units = np.zeros((len(keys), nb, nb))
     parcels = np.zeros((len(keys), nb, nb), dtype=np.int64)
     affected = np.zeros(len(keys), dtype=np.int64)
+    remapped: list[Array] = []
     for h in (a, b):
         rows = np.array([index[s] for s in h.strata], dtype=np.int64)
         if rows.size:
             units[rows] += h.units
             parcels[rows] += h.parcels
             affected[rows] += h.affected
+        remapped.append(rows[h.atom_stratum] if rows.size else h.atom_stratum)
+    atoms = _atoms(
+        np.concatenate(remapped),
+        np.concatenate([a.atom_cost, b.atom_cost]),
+        np.concatenate([a.atom_rent, b.atom_rent]),
+        np.concatenate([a.atom_units, b.atom_units]),
+        np.concatenate([a.atom_parcels, b.atom_parcels]),
+    )
     return Histograms(
         strata=keys,
         units=units,
         parcels=parcels,
         edges=a.edges.copy(),
         affected=affected,
+        atom_stratum=atoms[0],
+        atom_cost=atoms[1],
+        atom_rent=atoms[2],
+        atom_units=atoms[3],
+        atom_parcels=atoms[4],
     )

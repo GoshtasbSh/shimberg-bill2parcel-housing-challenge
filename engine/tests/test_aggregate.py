@@ -22,7 +22,7 @@ from b2p.aggregate import (
 )
 from b2p.assumptions import AssumptionSet, Fixed, load_assumptions, stochastic_keys
 from b2p.draws import draw_frame
-from b2p.histograms import TODAY, Histograms, Stratum
+from b2p.histograms import TODAY, Histograms, Stratum, from_points
 from b2p.manifests import FunnelStage, TornadoBar
 from b2p.pipeline import RUN_OPTIONS
 from b2p.simulate import Group, Simulated, bin_centers, simulate
@@ -73,15 +73,8 @@ def sim_of(series: dict[Group, np.ndarray]) -> Simulated:
 
 
 def empty_hist() -> Histograms:
-    e = edges()
-    b = len(e) - 1
-    return Histograms(
-        strata=[],
-        units=np.zeros((0, b, b)),
-        parcels=np.zeros((0, b, b), dtype=np.int64),
-        edges=e,
-        affected=np.zeros(0, dtype=np.int64),
-    )
+    empty = np.zeros(0)
+    return from_points([], empty.astype(np.int64), empty, empty, empty, edges())
 
 
 def flags_for(counties: list[str], scenarios: list[str]) -> dict:

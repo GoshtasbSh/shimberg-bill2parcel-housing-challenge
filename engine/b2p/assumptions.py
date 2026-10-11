@@ -35,8 +35,9 @@ CORE_KEYS: tuple[str, ...] = (
 # Simulation settings (Session 05); their values live only in the assumption set.
 SIMULATION_KEYS: tuple[str, ...] = (
     "histogram_bins",
-    "option_choice_max_residual",
+    "option_choice_max_surplus",
     "simulation_draws",
+    "simulation_draws_max",
     "simulation_seed",
     "veto_expected_value",
     "no_estimate_county_share",

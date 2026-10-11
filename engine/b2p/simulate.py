@@ -1,8 +1,8 @@
 """This module runs the draws over the break-even histograms, never over parcels.
 
-Per draw it reads feasible units and parcels per stratum from cumulative sums of the
-histograms, then gives permits, completions and stock per county, scenario and side
-over the horizon. Session 05 made it.
+Per draw it reads feasible units and parcels per stratum exactly from the histograms'
+break-even atoms, then gives permits, completions and stock per county, scenario and
+side over the horizon. Session 05 made it.
 """
 
 from dataclasses import dataclass
@@ -13,12 +13,19 @@ import numpy.typing as npt
 
 from b2p.assumptions import AssumptionSet
 from b2p.draws import LAG_KEYS, DrawFrame, lag, lag_months, take_up
-from b2p.histograms import Histograms, Side
+from b2p.histograms import Histograms, Side, feasible_rule, rule_sign
 
 Array = npt.NDArray[Any]
 
 # The building options a stratum may hold, in the order of their lag keys.
 OPTIONS: tuple[str, ...] = tuple(LAG_KEYS)
+# Numeric guards of the exact feasibility read, not assumptions: the margin (relative
+# to the size of the terms of g) past which an atom's verdict is the same at every
+# draw of the box, far above rounding (about 1e-15); and the atoms evaluated at once.
+_SETTLE_MARGIN = 1e-12
+_ATOM_CHUNK = 4096
+# Draws per tile of nearby draws (see feasible_units); a speed setting only.
+_TILE_DRAWS = 64
 
 
 class Group(NamedTuple):
@@ -61,31 +68,16 @@ def bin_centers(edges: Array) -> Array:
     return np.asarray(np.sqrt(e[:-1] * e[1:]), dtype=np.float64)
 
 
-def _terms(bc: Array, c: Any, r: Any) -> tuple[Array, Array]:
-    """Return (alpha, beta) of the feasibility rule alpha - beta x br >= 0."""
-    side = np.where(bc >= 1.0, 1.0, -1.0)
-    alpha = side * (r * (bc - 1.0) - (c - 1.0))
-    beta = side * (bc - c)
-    return np.asarray(alpha), np.asarray(beta)
-
-
 def brute_force_feasible(
     bc: Array, br: Array, cost_mult: float, rent_mult: float
 ) -> Array:
     """Return per parcel whether it is feasible with cost and rent scaled.
 
-    bc and br are the Session 04 break-even cost and rent multipliers. The residual
-    rule rent x value - (cost x hard and soft + other) x (1 + margin) >= threshold
-    holds exactly when the point (cost, rent) lies on or above the parcel's break-even
-    line through (bc, 1) and (1, br); written without division that is
-    alpha - beta x br >= 0 with s = 1 where bc >= 1 else -1,
-    alpha = s (rent (bc - 1) - (cost - 1)) and beta = s (bc - cost).
-    A NaN multiplier is never feasible. This is the test oracle of feasible_units.
+    bc and br are the Session 04 break-even cost and rent multipliers; the rule is
+    histograms.feasible_rule (the break-even line through (bc, 1) and (1, br)). A NaN
+    multiplier is never feasible. This is the test oracle of feasible_units.
     """
-    b_c = np.asarray(bc, dtype=np.float64)
-    b_r = np.asarray(br, dtype=np.float64)
-    alpha, beta = _terms(b_c, float(cost_mult), float(rent_mult))
-    return np.asarray(alpha - beta * b_r >= 0.0)
+    return feasible_rule(bc, br, float(cost_mult), float(rent_mult))
 
 
 def _draws(cost_mult: Array, rent_mult: Array) -> tuple[Array, Array]:
@@ -101,44 +93,34 @@ def _draws(cost_mult: Array, rent_mult: Array) -> tuple[Array, Array]:
     return c, r
 
 
-def _rent_ranges(alpha: Array, beta: Array, centers: Array) -> tuple[Array, Array]:
-    """Return per (draw, cost bin) the feasible rent bins as [lo, hi).
+def _settled(
+    bc: Array, br: Array, sign: Array, c: Array, r: Array
+) -> tuple[Array, Array]:
+    """Return per atom (always, never): feasible at every draw, or at none.
 
-    The rule is linear in br, so the feasible rent bins are a prefix (beta > 0), a
-    suffix (beta < 0) or all or none (beta = 0). The cut comes from alpha / beta and is
-    then moved bin by bin until the rule itself agrees at both sides of it, so the
-    result equals the rule at every bin center, rounding included.
+    For one atom, g of feasible_rule is affine in (cost, rent) (bc - 1 is rounded
+    once per atom, the rest is exact), so over the box spanned by the draws its
+    extremes lie at the four corners. Rounding moves a computed g by at most about
+    6 x 2^-53 x M, M = |rent (bc - 1)| + |cost - 1| + |bc - cost| |br| bounded over the
+    box; an atom whose signed g clears _SETTLE_MARGIN x M at all four corners has the
+    same verdict, as computed, at every draw. Others are evaluated draw by draw.
     """
-    b = centers.size
-    pos, neg = beta > 0.0, beta < 0.0
-    with np.errstate(divide="ignore", invalid="ignore"):
-        cut = np.where(beta != 0.0, alpha / beta, 0.0)
-    k = np.where(
-        neg,
-        np.searchsorted(centers, cut, side="left"),
-        np.searchsorted(centers, cut, side="right"),
-    ).astype(np.int64)
-
-    def rule(j: Array) -> Array:
-        return np.asarray(alpha - beta * centers[np.clip(j, 0, b - 1)] >= 0.0)
-
-    # The rule is monotone in the rent bin, so this ends within b + 1 steps.
-    for _ in range(b + 2):
-        # prefix: bin k-1 must pass and bin k must fail; suffix: the other way round.
-        down = (k > 0) & np.where(pos, ~rule(k - 1), rule(k - 1)) & (pos | neg)
-        up = (k < b) & np.where(pos, rule(k), ~rule(k)) & (pos | neg) & ~down
-        if not (down.any() or up.any()):
-            break
-        k = k - down + up
-    else:
-        raise ValueError(
-            "the feasible rent bins did not settle; a multiplier is not finite"
-        )
-    flat = ~(pos | neg)
-    every = flat & (alpha >= 0.0)
-    lo = np.where(neg, k, 0)
-    hi = np.where(pos, k, np.where(neg, b, np.where(every, b, 0)))
-    return lo.astype(np.int64), hi.astype(np.int64)
+    lo_c, hi_c, lo_r, hi_r = c.min(), c.max(), r.min(), r.max()
+    bm1 = bc - 1.0
+    bound = (
+        max(abs(lo_r), abs(hi_r)) * np.abs(bm1)
+        + max(abs(lo_c - 1.0), abs(hi_c - 1.0))
+        + (np.abs(bc) + max(abs(lo_c), abs(hi_c))) * np.abs(br)
+    )
+    margin = _SETTLE_MARGIN * bound
+    always = np.ones(bc.size, dtype=bool)
+    never = np.ones(bc.size, dtype=bool)
+    for cc in (lo_c, hi_c):
+        for rr in (lo_r, hi_r):
+            g = ((rr * bm1 - (cc - 1.0)) - (bc - cc) * br) * sign
+            always &= g > margin
+            never &= g < -margin
+    return always, never
 
 
 def feasible_units(
@@ -146,40 +128,136 @@ def feasible_units(
 ) -> tuple[Array, Array]:
     """Return feasible units and parcels per stratum and draw, each shape (S, n).
 
-    A histogram cell counts as feasible at a draw when brute_force_feasible holds at
-    its bin centers. Rent bins are summed once into cumulative sums per stratum and
-    cost bin; each draw then reads one difference of two sums per cost bin. Units are
-    whole numbers, so the cumulative sums are exact.
+    Feasibility is read exactly from the stratum's break-even atoms (each distinct
+    break-even point with its summed parcels and units) by feasible_rule, so the
+    counts equal brute_force_feasible over the parcels. Atoms feasible at every draw
+    or at none (judged over the box spanned by the draws, see _settled) add once; the
+    rest are evaluated as draws x atoms in chunks of _ATOM_CHUNK. Units are whole
+    numbers, so the float sums are exact.
     """
     c, r = _draws(cost_mult, rent_mult)
     n, s = c.size, len(h.strata)
     if s == 0:
         return np.zeros((0, n)), np.zeros((0, n), dtype=np.int64)
-    centers = bin_centers(h.edges)
-    b = centers.size
-    if h.units.shape != (s, b, b) or h.parcels.shape != (s, b, b):
-        raise ValueError(
-            f"histograms must have shape ({s}, {b}, {b}): {h.units.shape}, "
-            f"{h.parcels.shape}"
-        )
-    active = np.flatnonzero(np.asarray(h.parcels).any(axis=(0, 2)))
-    out = np.zeros((n, 2 * s))
-    if active.size:
-        both = np.concatenate(
-            [np.asarray(h.units, np.float64), np.asarray(h.parcels, np.float64)]
-        )[:, active, :]
-        cum = np.zeros((2 * s, active.size, b + 1))
-        np.cumsum(both, axis=2, out=cum[:, :, 1:])
-        cum = np.ascontiguousarray(cum.transpose(1, 2, 0))  # (cost bin, b + 1, 2s)
-        alpha, beta = _terms(centers[active][None, :], c[:, None], r[:, None])
-        lo, hi = _rent_ranges(alpha, beta, centers)
-        for a in range(active.size):
-            sums = cum[a]
-            out += sums[hi[:, a]]
-            out -= sums[lo[:, a]]
-    units = np.ascontiguousarray(out[:, :s].T)
-    parcels = np.rint(out[:, s:].T).astype(np.int64)
-    return units, parcels
+    st = np.asarray(h.atom_stratum, dtype=np.int64)
+    bc = np.asarray(h.atom_cost, dtype=np.float64)
+    br = np.asarray(h.atom_rent, dtype=np.float64)
+    wu = np.asarray(h.atom_units, dtype=np.float64)
+    wp = np.asarray(h.atom_parcels, dtype=np.float64)
+    if not (st.ndim == 1 and st.shape == bc.shape == br.shape == wu.shape == wp.shape):
+        raise ValueError("the histogram atoms must be one value per atom")
+    if st.size and (st.min() < 0 or st.max() >= s or (np.diff(st) < 0).any()):
+        raise ValueError(f"atom strata must be sorted and lie within the {s} strata")
+    if not (np.isfinite(bc).all() and np.isfinite(br).all()):
+        raise ValueError("histogram atoms must hold finite break-even multipliers")
+    units = np.zeros((s, n))
+    parcels = np.zeros((s, n))
+    if st.size == 0 or n == 0:
+        return units, parcels.astype(np.int64)
+    sign = rule_sign(bc)
+    always, never = _settled(bc, br, sign, c, r)
+    units += np.bincount(st[always], weights=wu[always], minlength=s)[:, None]
+    parcels += np.bincount(st[always], weights=wp[always], minlength=s)[:, None]
+    open_ = np.flatnonzero(~(always | never))
+    if open_.size == 0:
+        return units, np.rint(parcels).astype(np.int64)
+    # The draws in tiles of nearby (cost, rent): within a tile's smaller box most open
+    # atoms settle too, so far fewer are evaluated draw by draw.
+    order = _tile_order(c, r)
+    cs, rs = c[order], r[order]
+    tile_units = np.zeros((s, n))
+    tile_parcels = np.zeros((s, n))
+    for lo, hi in _tiles(n):
+        a, nv = _settled(bc[open_], br[open_], sign[open_], cs[lo:hi], rs[lo:hi])
+        some = open_[a]
+        tile_units[:, lo:hi] += np.bincount(st[some], wu[some], minlength=s)[:, None]
+        tile_parcels[:, lo:hi] += np.bincount(st[some], wp[some], minlength=s)[:, None]
+        rest = open_[~(a | nv)]
+        if rest.size:
+            _accumulate(
+                tile_units[:, lo:hi],
+                tile_parcels[:, lo:hi],
+                rest,
+                (st, bc, br, sign, wu, wp),
+                cs[lo:hi],
+                rs[lo:hi],
+            )
+    units[:, order] += tile_units
+    parcels[:, order] += tile_parcels
+    return units, np.rint(parcels).astype(np.int64)
+
+
+def _tiles(n: int) -> list[tuple[int, int]]:
+    """Return the (start, stop) of each tile of the _tile_order draws."""
+    k = _tile_grid(n)
+    out: list[tuple[int, int]] = []
+    for part in np.array_split(np.arange(n), k):
+        for tile in np.array_split(part, k):
+            if tile.size:
+                out.append((int(tile[0]), int(tile[-1]) + 1))
+    return out
+
+
+def _tile_grid(n: int) -> int:
+    """Return the tiles per axis: about _TILE_DRAWS draws per tile, at least one."""
+    return max(1, round(float(np.sqrt(n / _TILE_DRAWS))))
+
+
+def _tile_order(c: Array, r: Array) -> Array:
+    """Return the draws ordered by cost slice, then by rent within each slice, so
+    each tile of _tiles is a run of draws close in both multipliers."""
+    k = _tile_grid(c.size)
+    by_cost = np.argsort(c, kind="stable")
+    parts = [
+        part[np.argsort(r[part], kind="stable")] for part in np.array_split(by_cost, k)
+    ]
+    return np.concatenate(parts)
+
+
+def _accumulate(
+    units: Array,
+    parcels: Array,
+    atoms: Array,
+    arrays: tuple[Array, Array, Array, Array, Array, Array],
+    c: Array,
+    r: Array,
+) -> None:
+    """Add the feasible units and parcels of these atoms per stratum and draw.
+
+    g is computed in the order feasible_rule computes it, so each verdict is the
+    one brute_force_feasible gives that parcel. Chunks bound the memory to a few
+    (draws x _ATOM_CHUNK) float arrays.
+    """
+    st, bc, br, sign, wu, wp = arrays
+    n = c.size
+    cm1 = (c - 1.0)[:, None]
+    cc = c[:, None]
+    rr = r[:, None]
+    width = min(_ATOM_CHUNK, atoms.size)
+    g = np.empty((n, width))
+    t = np.empty((n, width))
+    ok = np.empty((n, width), dtype=bool)
+    for lo in range(0, atoms.size, _ATOM_CHUNK):
+        a = atoms[lo : lo + _ATOM_CHUNK]
+        m = a.size
+        gv, tv, okv = g[:, :m], t[:, :m], ok[:, :m]
+        np.multiply(rr, bc[a] - 1.0, out=gv)
+        np.subtract(gv, cm1, out=gv)
+        np.subtract(bc[a], cc, out=tv)
+        np.multiply(tv, br[a], out=tv)
+        np.subtract(gv, tv, out=gv)
+        np.multiply(gv, sign[a], out=gv)
+        np.greater_equal(gv, 0.0, out=okv)
+        strata = st[a]
+        first = np.flatnonzero(np.r_[True, strata[1:] != strata[:-1]])
+        rows = strata[first]
+        weights = np.zeros((m, 2 * rows.size))
+        block = np.repeat(np.arange(rows.size), np.diff(np.r_[first, m]))
+        weights[np.arange(m), 2 * block] = wu[a]
+        weights[np.arange(m), 2 * block + 1] = wp[a]
+        sums = np.matmul(okv, weights, dtype=np.float64)
+        units[rows] += sums[:, 0::2].T
+        parcels[rows] += sums[:, 1::2].T
 
 
 def _settings(s: AssumptionSet) -> tuple[list[float], bool]:

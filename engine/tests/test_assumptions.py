@@ -2,7 +2,7 @@
 # Session 01 made them; each test checks one behavior of b2p.assumptions.
 # Session 03 added the HUD rent and Florida Housing limit citations of the default set.
 # Session 04 added the pro forma keys (version 1.1.0) and their two handbook citations.
-# Session 05 added the simulation keys (version 1.4.0).
+# Session 05 added the simulation keys (version 1.4.0; 1.5.0 renames one and adds one).
 import copy
 from pathlib import Path
 from typing import Any
@@ -66,7 +66,7 @@ def with_distribution(key: str, value: object, dist: dict[str, Any]) -> dict[str
 def test_default_set_loads_with_every_core_key() -> None:
     s = load_assumptions(DEFAULT)
     assert s.id == "fl-2026q3"
-    assert s.version == "1.4.0"
+    assert s.version == "1.5.0"
     assert missing_core_keys(s) == []
     keys = set(CORE_KEYS) | CITED | set(PRO_FORMA_KEYS) | set(SETTING_KEYS)
     keys |= set(SIMULATION_KEYS)

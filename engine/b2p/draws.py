@@ -148,6 +148,27 @@ def percentile_value(a: Assumption, q: float) -> float:
     return float(_ppf(a, np.array([q]))[0])
 
 
+def draws_max(s: AssumptionSet) -> int:
+    """Return simulation_draws_max of the set, the most draws a run may ask for."""
+    item = next((a for a in s.assumptions if a.key == "simulation_draws_max"), None)
+    if item is None:
+        raise ValueError(
+            f"assumption set {s.id} {s.version} lacks simulation_draws_max"
+        )
+    return _whole(item.value, "simulation_draws_max", 1)
+
+
+def check_draws(s: AssumptionSet, draws: int) -> int:
+    """Return draws; raise ValueError when it exceeds simulation_draws_max."""
+    most = draws_max(s)
+    if draws > most:
+        raise ValueError(
+            f"refused: {draws:,} draws exceed simulation_draws_max ({most:,}) of "
+            f"assumption set {s.id} {s.version}"
+        )
+    return draws
+
+
 def simulation_settings(s: AssumptionSet) -> tuple[int, int]:
     """Return (simulation_draws, simulation_seed) of the set; CLI flags override."""
     by_key = {a.key: a.value for a in s.assumptions}
@@ -269,7 +290,8 @@ def take_up(
     ceiling: float | None,
     horizon: int,
 ) -> Array:
-    """Return permits per draw and year, shape (n, horizon).
+    """Return permits per draw and year, shape (n, horizon); refuse (ValueError) a NaN
+    or infinite feasible unit count, rate or veto.
 
     permits[d, y] = feasible_units[d] x rate[d] x ramp[y] x (1 - veto[d]), then at most
     ceiling in each year when ceiling is not None. Years past the ramp keep its last
@@ -281,6 +303,9 @@ def take_up(
     n = units.shape[0]
     r = _vector(rate, n, "rate")
     p = _vector(veto, n, "veto")
+    for values, name in ((units, "feasible units"), (r, "rate"), (p, "veto")):
+        if not np.isfinite(values).all():
+            raise ValueError(f"take_up needs finite {name}; got a NaN or infinity")
     horizon = _whole(horizon, "horizon", 1)
     steps = np.asarray(list(ramp), dtype=np.float64)
     if steps.size == 0 or not np.isfinite(steps).all() or (steps < 0).any():

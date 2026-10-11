@@ -75,7 +75,9 @@ fetch-sample:
 # reproduce of the newest simulation run there (inputs re-hashed, outputs compared).
 # reproduce-sample builds the clearly synthetic store in a temporary folder, runs the
 # five benchmarks on it with an illustrative assumption copy (hard cost lowered so the
-# ranges are not all 0) and reproduces the run; CI runs it. Nothing is downloaded.
+# ranges are not all 0) and reproduces the run; CI runs it. Nothing is downloaded. The
+# assumption copy sits in the data folder, since reproduce reads inputs only under the
+# repo root or the data root.
 B2P_DATA ?= $${B2P_DATA_DIR:-$$HOME/code/b2p-data}
 run:
 	B2P_DATA_DIR=$(B2P_DATA) uv run b2p run simulate --counties 11
@@ -85,9 +87,9 @@ reproduce:
 	B2P_DATA_DIR=$(B2P_DATA) uv run b2p reproduce "$$latest"
 reproduce-sample:
 	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
-	uv run python engine/tests/synth_store.py "$$tmp/data" "$$tmp/illustrative.yaml" && \
+	uv run python engine/tests/synth_store.py "$$tmp/data" "$$tmp/data/illustrative.yaml" && \
 	B2P_DATA_DIR="$$tmp/data" uv run b2p run simulate --counties 11 --out "$$tmp/runs" \
-		--assumptions "$$tmp/illustrative.yaml" && \
+		--assumptions "$$tmp/data/illustrative.yaml" && \
 	B2P_DATA_DIR="$$tmp/data" uv run b2p reproduce "$$(ls -d "$$tmp"/runs/*/ | head -n 1)"
 report:
 	@echo "make report is available from Session 12"
