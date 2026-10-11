@@ -4,6 +4,7 @@
 # Session 04 added the pro forma keys (version 1.1.0) and their two handbook citations.
 # Session 05 added the simulation keys (version 1.4.0; 1.5.0 renames one and adds one).
 # Session 06 split the take-up rate in three keys with lognormal_bounds (version 1.6.0).
+# Session 06 WP3 added the two backtest window keys (CALIBRATION_KEYS, still 1.6.0).
 import copy
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ from typing import Any
 import pytest
 import yaml
 from b2p.assumptions import (
+    CALIBRATION_KEYS,
     CORE_KEYS,
     SIMULATION_KEYS,
     AssumptionSet,
@@ -70,7 +72,7 @@ def test_default_set_loads_with_every_core_key() -> None:
     assert s.version == "1.6.0"
     assert missing_core_keys(s) == []
     keys = set(CORE_KEYS) | CITED | set(PRO_FORMA_KEYS) | set(SETTING_KEYS)
-    keys |= set(SIMULATION_KEYS)
+    keys |= set(SIMULATION_KEYS) | set(CALIBRATION_KEYS)
     assert {a.key for a in s.assumptions} == keys
 
 

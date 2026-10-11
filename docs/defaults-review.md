@@ -9,7 +9,8 @@ would like answered; no value needs a code change to replace.
 Status: Session 04 follow-up, 2026-10-10; Session 05 simulation keys added 2026-10-11
 (final fix: one key renamed, one added, version 1.5.0); closeout: `annual_take_up_rate` row added to section 12;
 Session 06 WP1 (2026-10-11): evidence library `evidence/studies.yaml` 1.0.0 added (section 15);
-Session 06 WP2 (2026-10-11): `annual_take_up_rate` split into three take-up priors (section 12).
+Session 06 WP2 (2026-10-11): `annual_take_up_rate` split into three take-up priors (section 12);
+Session 06 WP3 (2026-10-11): backtest window keys `backtest_first_year` and `backtest_last_year` added (section 13.10).
 Files: `assumptions/fl-2026q3.yaml` version 1.6.0 and `assumptions/baseline-zoning.yaml` version 1.0.0. Every number on this page is
 copied from those files or from a measured run on the Alachua County sample (107,934
 parcels); a number with no source there is labeled estimate.
@@ -740,6 +741,41 @@ meant to be changed in the UI settings; no value lives in code.
 - Question: none for the results; raise it only if final runs need more draws.
 - Where: `simulation_draws_max` in `assumptions/fl-2026q3.yaml`.
 
+### 13.10 `backtest_first_year` and `backtest_last_year` (Session 06)
+
+- Meaning: the years of the backtest, which compares what the engine predicts with no
+  bill (permits per year today) against the building permits the Census Building
+  Permits Survey actually counted in the same county.
+- Engine use: the observed side is the mean, over the years from
+  `backtest_first_year` to `backtest_last_year` that have data, of each county's
+  yearly permitted units (1-unit, 2-units, 3-4 units and 5+ units). The modeled side
+  is the engine's today-side level at the horizon end divided by the horizon. The
+  result is an error and a percent error per county and for the state. Nothing in the
+  results is tuned from it; it shows how much of the real permit flow the engine's
+  options cover. These keys are not drawn, so no simulated number changes.
+- Current value and source: 2015 and 2025, eleven years. Estimate (lead decision D6
+  and ruling R3, 2026-10-11); 2025 is the latest annual county file in the
+  `permits-bps` layer.
+- Effect on results (measured on the Alachua sample, 2026-10-11): observed mean
+  1,971 units a year (1-unit 779.7, 2-units 4.9, 3-4 units 1.6, 5+ units 1,184.7).
+  The engine's today-side median is 0 a year (90th percentile 9.6), because no parcel
+  is feasible at the default costs (section 4), so the error is -1,971 (-100 percent).
+  A shorter window (for example 2020 to 2025) weighs recent years more; Alachua's
+  yearly totals range from 1,060 (2016) to 3,336 (2025).
+- Question: Which years best stand for "today's" permit flow in Florida: the full
+  2015 to 2025 window, or recent years only (after 2020)?
+- How to change it (no code):
+  1. Open `assumptions/fl-2026q3.yaml` and find `- key: backtest_first_year` (and
+     `- key: backtest_last_year` just below it).
+  2. Change the `value:` line to a whole year, for example `value: 2020`. The first
+     year must not be after the last year.
+  3. Add a changelog line at the top of the file, then run
+     `uv run b2p validate assumptions/fl-2026q3.yaml`. A year that is not whole, or a
+     first year after the last, stops the backtest with a message naming the key.
+     The project lead can do this for you from your answer sheet (section 14).
+- Where: `backtest_first_year` and `backtest_last_year` in
+  `assumptions/fl-2026q3.yaml`.
+
 ## 14. Answer sheet
 
 Copy this table, fill the last two columns and send it back; the project lead enters
@@ -782,6 +818,7 @@ for each number so the page can cite it.
 | 13.7 | `simulation_horizon_years` | 5 | | |
 | 13.8 | `simulation_counties_per_chunk` | 4 | | |
 | 13.9 | `simulation_draws_max` | 100,000 | | |
+| 13.10 | `backtest_first_year`, `backtest_last_year` | 2015, 2025 | | |
 | 15.2 | study implied rates (`implied_pct_per_year_low`, `_high`, `eligible_base`) | see table 15.2 | | |
 | 15.2 | study confidence and reform type | see table 15.2 | | |
 | 15.3 | limitation wording and affected results | see table 15.3 | | |
