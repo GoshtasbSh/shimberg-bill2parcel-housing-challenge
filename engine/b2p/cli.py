@@ -5,7 +5,8 @@ Session 01 made it; Session 02 added data status, validate, add, remove, fetch a
 build-store, and made a fetch that succeeded rebuild the store. Session 03 added
 data proxy-accuracy. Session 07 added compile (a bill to a draft rules file) and
 compile-eval (a draft scored against gold labels). Session 04 added run deterministic.
-Session 05 added run simulate and reproduce. Session 06 added the evidence schema.
+Session 05 added run simulate and reproduce. Session 06 added the evidence schema and
+calibrate (calibration.json next to a run).
 """
 
 import argparse
@@ -22,6 +23,7 @@ from pydantic import BaseModel, ValidationError
 
 from b2p.aggregate import METRICS
 from b2p.assumptions import AssumptionSet, assumptions_hash, missing_core_keys
+from b2p.calibrate import calibrate
 from b2p.compiler.assemble import (
     CompileLog,
     JobError,
@@ -735,6 +737,22 @@ def _reproduce(folder: Path) -> int:
     return 0
 
 
+def _calibrate(folder: Path, data: Path | None) -> int:
+    """Run b2p calibrate; print the calibration file path, or one line and exit 1."""
+    try:
+        path = calibrate(folder, data)
+    except ValidationError as err:
+        print("b2p calibrate: refused", file=sys.stderr)
+        for line in error_lines(err):
+            print(line, file=sys.stderr)
+        return 1
+    except (ValueError, OSError) as exc:
+        print(f"b2p calibrate: {exc}", file=sys.stderr)
+        return 1
+    print(f"calibration written to {path}")
+    return 0
+
+
 def _run(args: argparse.Namespace) -> int:
     """Run b2p run deterministic; print the run folder, funnels and timings."""
     if args.action == "simulate":
@@ -795,6 +813,9 @@ def main(argv: list[str] | None = None) -> int:
     _run_parser(sub)
     again = sub.add_parser("reproduce", help="re-run a run and compare its hashes")
     again.add_argument("folder", type=Path, help="run folder or its manifest.json")
+    cal = sub.add_parser("calibrate", help="write calibration.json next to a run")
+    cal.add_argument("--run", dest="folder", type=Path, required=True)
+    cal.add_argument("--data", type=Path, help="data folder; default: B2P_DATA_DIR")
     args = parser.parse_args(argv)
     if args.command == "validate":
         return _validate(args.file)
@@ -808,6 +829,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run(args)
     if args.command == "reproduce":
         return _reproduce(args.folder)
+    if args.command == "calibrate":
+        return _calibrate(args.folder, args.data)
     for path in export_schemas(args.dir):
         print(path)
     return 0

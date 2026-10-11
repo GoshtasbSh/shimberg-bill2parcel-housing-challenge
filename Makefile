@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: setup test guard-tests lint guard sbom public-gates fetch fetch-sample run reproduce reproduce-sample report up node-version
+.PHONY: setup test guard-tests lint guard sbom public-gates fetch fetch-sample run reproduce reproduce-sample calibrate report up node-version
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -78,6 +78,9 @@ fetch-sample:
 # ranges are not all 0) and reproduces the run; CI runs it. Nothing is downloaded. The
 # assumption copy sits in the data folder, since reproduce reads inputs only under the
 # repo root or the data root.
+# Session 06: calibrate writes calibration.json (priors, backtest, proxy accuracy,
+# limitations) next to the newest simulation run; reproduce-sample also calibrates the
+# sample run before reproducing it, which shows reproduce ignores that file.
 B2P_DATA ?= $${B2P_DATA_DIR:-$$HOME/code/b2p-data}
 run:
 	B2P_DATA_DIR=$(B2P_DATA) uv run b2p run simulate --counties 11
@@ -85,11 +88,16 @@ reproduce:
 	@latest=$$(ls -t workspace/runs/*/manifest.json 2>/dev/null | head -n 1); \
 	if [ -z "$$latest" ]; then echo "reproduce: no simulation run in workspace/runs; run make run first" >&2; exit 1; fi; \
 	B2P_DATA_DIR=$(B2P_DATA) uv run b2p reproduce "$$latest"
+calibrate:
+	@latest=$$(ls -t workspace/runs/*/manifest.json 2>/dev/null | head -n 1); \
+	if [ -z "$$latest" ]; then echo "calibrate: no simulation run in workspace/runs; run make run first" >&2; exit 1; fi; \
+	B2P_DATA_DIR=$(B2P_DATA) uv run b2p calibrate --run "$$(dirname "$$latest")"
 reproduce-sample:
 	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
 	uv run python engine/tests/synth_store.py "$$tmp/data" "$$tmp/data/illustrative.yaml" && \
 	B2P_DATA_DIR="$$tmp/data" uv run b2p run simulate --counties 11 --out "$$tmp/runs" \
 		--assumptions "$$tmp/data/illustrative.yaml" && \
+	B2P_DATA_DIR="$$tmp/data" uv run b2p calibrate --run "$$(ls -d "$$tmp"/runs/*/ | head -n 1)" && \
 	B2P_DATA_DIR="$$tmp/data" uv run b2p reproduce "$$(ls -d "$$tmp"/runs/*/ | head -n 1)"
 report:
 	@echo "make report is available from Session 12"
