@@ -88,7 +88,7 @@ make sbom: rc 0
 - [x] No unlabeled fixture numbers: real figures labeled Alachua sample; synthetic labeled illustrative; priors labeled estimate (source kind estimate, verified false).
 - [x] No unverified figure in docs: study figures tag-matched to graph; source mismatches noted per study, not hidden.
 - [x] No dataset committed (git ls-files data-extension check empty).
-- [ ] CI green on pushed commit: filled after push (below).
+- [x] CI green on branch head (report commit): run 38160970884 test, reproduce (now runs calibrate before reproduce), secrets success. https://github.com/GoshtasbSh/bill2parcel/actions/runs/38160970884. Main CI after ff merge: see final lead reply.
 - [x] SBOM: make sbom rc 0. CodeQL off while private (as S00-S05); Dependabot unchanged.
 - [x] Graph updated (2026-10-11): `graphify update .` (AST, WP3/WP4/fix code) 9,891 -> 9,901 nodes, 24,060 edges; semantic pass on session-06 report, studies.yaml, method.md 17-19, defaults-review 12/13.10/15/16, S06 plan (164 nodes, 246 edges, 3 hyperedges) merged -> 10,065 nodes, 24,306 edges, 517 communities; mirrored to docs/graph (byte-identical). Query "session 06 calibrate entry point" returns this report's NEXT.
 - [x] Report written.
