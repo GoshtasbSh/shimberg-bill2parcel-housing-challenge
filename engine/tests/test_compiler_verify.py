@@ -285,3 +285,78 @@ def test_a_number_restated_in_parentheses_after_its_words_is_still_found() -> No
 
 def test_a_decimal_value_written_in_the_quote_is_still_found() -> None:
     assert value_in_quote(0.65, "ratio", "a share of 0.65 of the floor area")
+
+
+# S07 recheck C1: a fraction word or a date part is not the value it contains.
+def test_a_whole_number_inside_a_fraction_word_is_not_found() -> None:
+    assert not value_in_quote(1, "miles", "within one-quarter mile of a transit stop")
+    assert not value_in_quote(1, "miles", "within one-half mile of a major hub")
+    assert not value_in_quote(3, "miles", "within three-fourths of a mile of it")
+
+
+def test_a_fraction_word_matches_its_decimal_value() -> None:
+    assert value_in_quote(0.25, "miles", "within one-quarter mile of a transit stop")
+    assert value_in_quote(0.5, "miles", "within one-half mile of a major hub")
+    assert value_in_quote(0.75, "miles", "within three-fourths of a mile of it")
+    assert value_in_quote(0.25, "miles", "within one quarter mile of a stop")
+    assert value_in_quote(1.5, "stories", "one and one-half stories in height")
+    assert value_in_quote(0.5, "miles", "within 1/2 mile of the stop")
+
+
+def test_a_repeating_fraction_matches_its_value_rounded_to_its_own_places() -> None:
+    assert value_in_quote(0.33, "ratio", "at least one-third of the units")
+    assert value_in_quote(0.667, "ratio", "at least two-thirds of the units")
+    assert not value_in_quote(0.3, "ratio", "at least one-third of the units")
+
+
+def test_a_hyphenated_word_before_a_noun_is_still_its_number() -> None:
+    assert value_in_quote(3, "stories", "a three-story building on the parcel")
+    assert value_in_quote(1, "spaces", "a one-third party review and one space")
+    assert not value_in_quote(1, "none", "a one-third party review")
+
+
+def test_the_last_word_of_a_compound_number_is_not_its_value() -> None:
+    assert not value_in_quote(8, "du per acre", "forty-eight units per acre")
+    assert value_in_quote(48, "du per acre", "forty-eight units per acre")
+
+
+def test_the_day_or_year_of_a_date_is_not_a_value() -> None:
+    assert not value_in_quote(1, "miles", "allowed on July 1, 2023")
+    assert not value_in_quote(2023, "years", "allowed on July 1, 2023")
+    assert not value_in_quote(2023, "years", "allowed after 2023-07-01 only")
+    assert value_in_quote(30, "years", "for 30 years after July 1, 2023")
+
+
+def test_a_date_value_is_still_found_in_its_date_phrase() -> None:
+    assert value_in_quote("2023-07-01", "none", "allowed on July 1, 2023")
+
+
+def test_a_misread_fraction_on_the_real_live_local_clauses_is_flagged() -> None:
+    from pathlib import Path
+
+    from b2p.compiler.ingest import ingest
+    from b2p.compiler.split import split
+
+    statute = Path(__file__).parent / "fixtures/compiler/statutes/166.04151-2026.txt"
+    clauses = split(ingest(statute), subsection="7")
+
+    def p(clause: str, value: float, quote: str) -> Proposal:
+        return proposal(
+            clause_id=clause,
+            field="transit_stop_distance_miles",
+            value=value,
+            unit="miles",
+            evidence_quote=quote,
+        )
+
+    got = verify_all(
+        [
+            p("166.04151(7)(f)1.a.", 1, "within one-quarter mile of a transit stop"),
+            p("166.04151(7)(d)3.", 3, "within three-fourths of a mile of the"),
+            p("166.04151(7)(f)1.a.", 0.25, "within one-quarter mile of a transit stop"),
+        ],
+        clauses,
+    )
+    assert [v.accepted for v in got] == [True, True, True]
+    assert ["value_not_in_quote" in v.flags for v in got] == [True, True, False]
+    assert [v.confidence for v in got] == [0.5, 0.5, 0.81]
