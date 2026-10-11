@@ -14,6 +14,7 @@ import tempfile
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 from pypdf import PageObject, PdfReader
 from pypdf.generic import RectangleObject
@@ -69,31 +70,64 @@ def pdf_text(path: Path) -> str:
         return _extract(_pdf_reader(_ingest.read_file(path), path.name)[0], path.name)
 
 
-def _forms_size(page: PageObject, allowance: int, start: float) -> int:
-    """Sum the decoded size of the form XObjects a page draws (one level deep).
+def _xobjects(owner: object) -> dict[Any, Any]:
+    """The /XObject dictionary under an owner's /Resources, or {} if it has none."""
+    resources = owner.get("/Resources") if isinstance(owner, dict) else None
+    resources = resources.get_object() if resources is not None else None
+    xobjects = resources.get("/XObject") if isinstance(resources, dict) else None
+    xobjects = xobjects.get_object() if xobjects is not None else None
+    return xobjects if isinstance(xobjects, dict) else {}
 
-    It stops once the sum passes the allowance or the PDF time budget runs out.
+
+def _forms_size(page: PageObject, allowance: int, start: float) -> int:
+    """Sum the decoded size of every form XObject a page can draw, at any depth.
+
+    Each form counts once however often it is drawn (the time budget bounds the
+    repeats), so a cycle of forms ends. It stops once the sum passes the allowance
+    or the PDF time budget runs out.
     """
-    resources = page.get("/Resources")
-    xobjects = resources.get_object().get("/XObject") if resources else None
-    total = 0
-    for ref in (xobjects.get_object() if xobjects else {}).values():
-        if _clock() - start > PDF_BUDGET_S:
-            raise IngestError("unreadable", f"a PDF took over {PDF_BUDGET_S} s")
-        form = ref.get_object()
-        if form.get("/Subtype") == "/Form":
+    total, seen, todo = 0, set(), [_xobjects(page)]
+    while todo:
+        for ref in todo.pop().values():
+            if _clock() - start > PDF_BUDGET_S:
+                raise IngestError("unreadable", f"a PDF took over {PDF_BUDGET_S} s")
+            form = ref.get_object()
+            if id(form) in seen or form.get("/Subtype") != "/Form":
+                continue
+            seen.add(id(form))
             total += len(form.get_data())
-        if total > allowance:
-            break
+            if total > allowance:
+                return total
+            todo.append(_xobjects(form))
     return total
+
+
+class _Timer:
+    """A pypdf visitor that stops reading a page once the PDF time budget is spent.
+
+    pypdf calls it before every operator, inside forms too, so a page that draws a
+    form many times stops near the budget. pypdf swallows an error raised inside a
+    form, so once spent the timer raises again at every next operator.
+    """
+
+    def __init__(self, name: str, start: float) -> None:
+        self.start, self.spent = start, False
+        self.error = IngestError("unreadable", f"{name} took over {PDF_BUDGET_S} s")
+
+    def __call__(self, *_: object) -> None:
+        if self.spent or _clock() - self.start > PDF_BUDGET_S:
+            self.spent = True
+            raise self.error
 
 
 def _page_text(page: PageObject, name: str, start: float) -> str:
     """Extract one page, refusing a page whose decoded content is over the cap.
 
-    The cap counts the page content and the forms it draws; forms nested in forms
-    are bounded by pypdf's own guards, so one page can still take some seconds.
+    The cap counts the page content and every form it can draw, each once. On a
+    page that lists XObjects the time budget is checked before every operator,
+    inside forms too, so a page that draws forms many times is refused near it.
     """
+    timer = _Timer(name, start)
     try:
         contents = page.get_contents()
         size = len(contents.get_data()) if contents is not None else 0
@@ -103,11 +137,19 @@ def _page_text(page: PageObject, name: str, start: float) -> str:
             or _forms_size(page, allowance, start) > allowance
         ):
             raise IngestError("too_large", f"a page of {name} holds too much content")
-        return page.extract_text()
+        # Only a page that lists XObjects can repeat work through forms; a bill page
+        # lists none, so it reads without the per-operator check (about 1-2% slower).
+        visit = timer if _xobjects(page) else None
+        text = page.extract_text(visitor_operand_before=visit)
     except IngestError:
         raise
     except Exception as exc:  # pypdf raises many types on damaged files
+        if timer.spent:
+            raise timer.error from exc
         raise IngestError("unreadable", f"{name} is not a readable PDF") from exc
+    if timer.spent:  # spent inside a form whose error pypdf swallowed at the end
+        raise timer.error
+    return text
 
 
 def _extract(reader: PdfReader, name: str) -> str:
