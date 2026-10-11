@@ -420,13 +420,14 @@ def _side_columns(side: _SideResult, bill: bool) -> dict[str, pa.Array]:
 def _keys(parcels: pa.Table) -> dict[str, pa.Array]:
     """Return co_no, parcel_id and option, option after option, in parcel order."""
     n, k = parcels.num_rows, len(RUN_OPTIONS)
-    rows = pa.array(np.tile(np.arange(n, dtype=np.int32), k))
+    # Each parcel id appears once per option: a dictionary over the distinct parcel
+    # ids. Two counties can share an id, and a dictionary holding the same value twice
+    # makes the Parquet writer's bytes vary from run to run, so it is encoded first.
+    ids = pc.dictionary_encode(parcels.column("parcel_id").chunk(0))
+    codes = np.tile(ids.indices.to_numpy(zero_copy_only=False), k)
     return {
         "co_no": pa.concat_arrays([parcels.column("co_no").chunk(0)] * k),
-        # Each parcel id appears once per option: a dictionary over the parcel ids.
-        "parcel_id": pa.DictionaryArray.from_arrays(
-            rows, parcels.column("parcel_id").chunk(0)
-        ),
+        "parcel_id": pa.DictionaryArray.from_arrays(pa.array(codes), ids.dictionary),
         "option": _coded(np.repeat(np.arange(k, dtype=np.int32), n), RUN_OPTIONS),
     }
 
