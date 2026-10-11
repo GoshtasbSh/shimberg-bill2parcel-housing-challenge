@@ -273,6 +273,7 @@ SETTING_KEYS: dict[str, str] = {
     "parking_not_found": "number",
     **{f"structured_parking_{o}": "flag" for o in SETTING_OPTIONS},
     "adu_fee_per_unit_usd": "number",
+    "not_found_as_missing_input": "flag",
 }
 SettingValue = bool | float | tuple[str, ...]
 

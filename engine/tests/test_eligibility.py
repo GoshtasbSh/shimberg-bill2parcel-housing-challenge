@@ -339,11 +339,12 @@ def test_class_with_no_per_lot_cap_allows_every_unit_option() -> None:
         assert result[option].status[0] == "eligible", option
 
 
-def test_not_found_baseline_value_makes_the_option_not_allowed_with_that_reason() -> (
+def test_with_the_switch_off_a_not_found_allowance_is_not_allowed_with_its_reason() -> (
     None
 ):
     table = parcels({"zoning_class": "other"}, {"zoning_class": "industrial"})
-    result = eligibility(resolve(None, baseline(), table), table, "today")
+    off = replace(default_settings(), not_found_as_missing_input=False)
+    result = eligibility(resolve(None, baseline(), table), table, "today", off)
     assert list(result["duplex"].status) == ["not_allowed", "not_allowed"]
     assert "NOT FOUND" in result["duplex"].reason[0]
     assert "NOT FOUND" in result["adu"].reason[0]

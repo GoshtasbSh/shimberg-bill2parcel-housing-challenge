@@ -8,7 +8,6 @@ footprint fits within lot coverage beside the house. Session 04 made it.
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
-from types import MappingProxyType
 from typing import Any, cast
 
 import numpy as np
@@ -17,21 +16,12 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 
 from b2p.assumptions import AssumptionSet
-from b2p.eligibility import UNIT_CAP_FIELDS, existing_living_area
+from b2p.eligibility import STORY_FIELDS, UNIT_CAP_FIELDS, existing_living_area
 from b2p.scenario import SQFT_PER_ACRE, default_assumptions, setting_values
 
 Array = npt.NDArray[Any]
 
 UNIT_OPTIONS: tuple[str, ...] = tuple(UNIT_CAP_FIELDS)
-# Stories an option may use; the largest known value wins (as for the unit caps).
-STORY_FIELDS: Mapping[str, tuple[str, ...]] = MappingProxyType(
-    {
-        "duplex": ("height_max_stories", "mm_max_stories"),
-        "triplex_fourplex": ("height_max_stories", "mm_max_stories"),
-        "small_apartments": ("height_max_stories", "mm_max_stories"),
-        "transit_multifamily": ("height_max_stories", "transit_max_stories"),
-    }
-)
 # Why a parcel has the units it has. For a unit option with units > 0 the first of
 # cap, density, volume, option_max that equals the units binds.
 LIMITS: tuple[str, ...] = (
@@ -57,7 +47,9 @@ class EnvelopeSettings:
 
     The provisional defaults (S04) live in the assumption set, never here.
     coverage_not_found and stories_not_found replace a NaN (NOT FOUND) lot coverage
-    or story limit. existing_stories turns the house living area into its footprint
+    or story limit; with not_found_as_missing_input on (the default set) eligibility
+    has already made such an option missing_inputs, so they only reach units that
+    are then zeroed. existing_stories turns the house living area into its footprint
     for the ADU test. A max_units of inf is no option maximum (0 in the set).
     """
 

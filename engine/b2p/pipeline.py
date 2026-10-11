@@ -29,7 +29,6 @@ from b2p import __version__
 from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
 from b2p.download import REPO, data_dir
 from b2p.eligibility import (
-    INPUT_COLUMNS,
     OPTIONS,
     STATUSES,
     Eligibility,
@@ -39,6 +38,7 @@ from b2p.eligibility import (
     eligibility,
     existing_living_area,
     in_scope,
+    missing_names,
     settings_for,
 )
 from b2p.envelope import LIMITS, EnvelopeSettings, Fit, fit
@@ -341,10 +341,7 @@ def _parcel_rules(resolved: Resolved, n: int) -> tuple[Array, list[str]]:
 def _missing_column(bits: Array) -> pa.DictionaryArray:
     """Return the missing input names per row as text codes over distinct patterns."""
     values, inverse = np.unique(bits, return_inverse=True)
-    texts = [
-        ", ".join(c for i, c in enumerate(INPUT_COLUMNS) if int(value) >> i & 1)
-        for value in values
-    ]
+    texts = [", ".join(missing_names(int(value))) for value in values]
     codes = pa.array(inverse.reshape(-1).astype(np.int32))
     return pa.DictionaryArray.from_arrays(codes, pa.array(texts, pa.string()))
 
