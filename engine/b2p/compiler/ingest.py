@@ -376,6 +376,18 @@ _BILL_MARK = re.compile(
 _TITLE = re.compile(r"(An act relating to (?:[^;(]|\([^()]*\))+);")
 _TITLE_WINDOW = 2000
 _BILL_NUMBER = re.compile(r"\b((?:CS/)*(?:HB|SB)) (\d+)\b")
+# The House writes a committee substitute as "CS/CS/HB 1", the Senate as
+# "CS for CS for SB 1"; the Senate prefix is read only just before the number
+# found, so the whole-text scan stays the fast one above.
+_SENATE_CS = re.compile(r"(?:CS for )+\Z")
+_SENATE_CS_WINDOW = 64
+# Header years, tried in this order: "2026 Legislature" (enrolled and engrossed),
+# "Florida Senate - 2025" (Senate filed and CS), then the rest of the House header
+# line after the bill number, as in "CS/HB 1389  2026". Separate searches keep the
+# literal prefilters fast; the House check only reads the bill number's own line.
+_LEGISLATURE_YEAR = re.compile(r"\b(\d{4}) Legislature\b")
+_SENATE_YEAR = re.compile(r"Florida Senate - (\d{4})\b")
+_HOUSE_YEAR = re.compile(r"(?:, Engrossed \d+)?[ \t]+(\d{4})[ \t]*$", re.MULTILINE)
 
 
 def number_column(lines: list[str]) -> str | None:
@@ -492,14 +504,26 @@ def detect_metadata(text: str, fmt: Format) -> BillMetadata:
         return meta
     meta.title = _title(flat)
     number = _BILL_NUMBER.search(text)
+    substitutes = 0
     if number:
-        meta.bill_number = f"{number.group(1)} {number.group(2)}"
-    year = re.search(r"\b(\d{4}) Legislature\b", text)
+        start = number.start()
+        senate = _SENATE_CS.search(text[max(0, start - _SENATE_CS_WINDOW) : start])
+        substitutes = number.group(1).count("CS/") + (
+            senate.group(0).count("CS") if senate else 0
+        )
+        chamber = number.group(1)[-2:]
+        meta.bill_number = f"{'CS/' * substitutes}{chamber} {number.group(2)}"
+    year = _LEGISLATURE_YEAR.search(text)
+    if year is None and number:
+        # A Senate header year sits before the number; a House one after it.
+        year = _SENATE_YEAR.search(text, 0, number.start()) or _HOUSE_YEAR.match(
+            text, number.end()
+        )
     meta.session_year = int(year.group(1)) if year else None
     if re.search(r"^\s*ENROLLED\s*$", text, re.MULTILINE):
         meta.version, meta.status = "er", "enrolled"
     elif number:
-        meta.version = ("filed", "c1", "c2")[min(number.group(1).count("CS/"), 2)]
+        meta.version = ("filed", "c1", "c2")[min(substitutes, 2)]
         meta.status = "filed" if meta.version == "filed" else None
     meta.amended_sections = _sections(
         flat, "(?:(?:reenacted and )?amended|added to that section)"
