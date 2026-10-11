@@ -15,10 +15,13 @@ from b2p.histograms import (
     TODAY,
     Histograms,
     HistogramSettings,
+    Stratum,
     bin_edges,
     build,
     choose_option,
+    from_points,
     merge,
+    one_index,
 )
 from b2p.pipeline import RUN_OPTIONS, read_parcels, run_deterministic
 from b2p.store import COUNTY_FIPS, build_store
@@ -82,6 +85,7 @@ def numbers(n: int, seed: int) -> Numbers:
         "clip_cost": np.where(computed, clip_cost, "not_computed"),
         "clip_rent": np.where(computed, clip_rent, "not_computed"),
         "feasible": computed & (raw >= 1.0),
+        "threshold": np.where(computed, np.round(rng.uniform(0, 1e5, (K, n))), 0.0),
     }
     return out
 
@@ -95,6 +99,7 @@ def table(parcels: pa.Table, nums: Numbers, today: bool) -> pa.Table:
         "units": "units_today" if today else "units_bill",
         "computed": f"computed{s}",
         "residual": f"residual{s}",
+        "threshold": f"threshold{s}",
         "cost": f"breakeven_cost_multiplier{s}",
         "rent": f"breakeven_rent_multiplier{s}",
         "clip_cost": f"clip_flag_cost{s}",
@@ -148,14 +153,19 @@ def side_rows(parcels: pa.Table, nums: Numbers, side: str) -> pa.Table:
             "units": pa.array(nums["units"].reshape(-1)),
             "computed": pa.array(nums["computed"].reshape(-1)),
             "residual": pa.array(nums["residual"].reshape(-1)),
+            "threshold": pa.array(nums["threshold"].reshape(-1)),
         }
     )
 
 
 def small(
-    residual: list[float], units: list[int], computed: list[bool] | None = None
+    residual: list[float],
+    units: list[int],
+    computed: list[bool] | None = None,
+    threshold: list[float] | None = None,
 ) -> pa.Table:
-    """Return one parcel's five option rows for choose_option."""
+    """Return one parcel's five option rows for choose_option (threshold 0 unless
+    given, so surplus equals residual)."""
     return pa.table(
         {
             "side": ["bill"] * K,
@@ -166,6 +176,7 @@ def small(
             "units": units,
             "computed": computed if computed is not None else [u > 0 for u in units],
             "residual": residual,
+            "threshold": threshold if threshold is not None else [0.0] * K,
         }
     )
 
@@ -275,7 +286,7 @@ def test_units_weighting_matches_units_that_fit(
     bill = numbers(n, 7)
     run = write_run(tmp_path / "run", data, parcels, numbers(n, 8), {"s1": bill})
     h = build(run, ["s1"], settings)
-    picked = choose_option(side_rows(parcels, bill, "bill"), max_residual=True)
+    picked = choose_option(side_rows(parcels, bill, "bill"), max_surplus=True)
     k = np.array([RUN_OPTIONS.index(o) for o in chosen(picked)])
     # Parcel ids repeat across counties ("00042"): find rows by county and id.
     keys = list(
@@ -298,40 +309,47 @@ def test_units_weighting_matches_units_that_fit(
     assert np.all(h.units[rows] >= h.parcels[rows])
 
 
-def test_one_option_per_parcel_by_largest_residual() -> None:
+def test_option_choice_uses_surplus_not_raw_residual() -> None:
+    # The ADU is feasible with a small residual over its threshold of 0; the duplex
+    # has a larger residual but stays below its threshold (just value): surplus -500.
+    t = small([10.0, 500.0, 0.0, 0.0, 0.0], [1, 2, 0, 0, 0], None, [0, 1000, 0, 0, 0])
+    assert chosen(choose_option(t, max_surplus=True)) == ["adu"]
+
+
+def test_one_option_per_parcel_by_largest_surplus() -> None:
     t = small([5.0, 9.0, 7.0, -1.0, 0.0], [1, 2, 4, 6, 0])
-    picked = choose_option(t, max_residual=True)
+    picked = choose_option(t, max_surplus=True)
     assert picked.num_rows == 1
     assert chosen(picked) == ["duplex"]
 
 
 def test_ties_go_to_fewer_units() -> None:
     t = small([3.0, 9.0, 9.0, 9.0, 0.0], [1, 4, 2, 6, 0])
-    assert chosen(choose_option(t, max_residual=True)) == ["triplex_fourplex"]
+    assert chosen(choose_option(t, max_surplus=True)) == ["triplex_fourplex"]
 
 
 def test_switch_off_picks_the_option_with_most_units() -> None:
     t = small([3.0, 9.0, 9.0, 1.0, 0.0], [1, 4, 2, 6, 0])
-    assert chosen(choose_option(t, max_residual=False)) == ["small_apartments"]
+    assert chosen(choose_option(t, max_surplus=False)) == ["small_apartments"]
 
 
 def test_an_option_without_units_is_never_chosen() -> None:
     t = small([0.0, 0.0, 0.0, 0.0, 0.0], [0, 0, 0, 0, 0])
-    assert choose_option(t, max_residual=True).num_rows == 0
+    assert choose_option(t, max_surplus=True).num_rows == 0
 
 
 def test_a_computed_option_beats_an_uncomputed_one() -> None:
     t = small(
         [-5.0, 0.0, 0.0, 0.0, 0.0], [1, 2, 0, 0, 0], [True, False, False, False, False]
     )
-    assert chosen(choose_option(t, max_residual=True)) == ["adu"]
+    assert chosen(choose_option(t, max_surplus=True)) == ["adu"]
 
 
 def test_rows_out_of_session_04_order_are_refused() -> None:
     t = small([5.0, 9.0, 7.0, -1.0, 0.0], [1, 2, 4, 6, 0])
     shuffled = t.take(pa.array([1, 0, 2, 3, 4]))
     with pytest.raises(ValueError, match="option after option"):
-        choose_option(shuffled, max_residual=True)
+        choose_option(shuffled, max_surplus=True)
 
 
 def test_feasibility_at_default_multipliers_matches_session_04(
@@ -404,12 +422,12 @@ def test_new_keys_are_read_from_the_assumption_set_not_code(
     for item in raw["assumptions"]:
         if item["key"] == "histogram_bins":
             item["value"] = 10
-        if item["key"] == "option_choice_max_residual":
+        if item["key"] == "option_choice_max_surplus":
             item["value"] = False
     path = tmp_path / "edited.yaml"
     path.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
     edited = HistogramSettings.from_assumptions(load_assumptions(path))
-    assert edited.bins == 10 and edited.max_residual is False
+    assert edited.bins == 10 and edited.max_surplus is False
     n = parcels.num_rows
     run = write_run(
         tmp_path / "run", data, parcels, numbers(n, 16), {"s1": numbers(n, 17)}
@@ -449,3 +467,136 @@ def test_multipliers_that_contradict_feasibility_are_refused(
     run = write_run(tmp_path / "run", data, parcels, numbers(n, 21), {"s1": bill})
     with pytest.raises(ValueError, match="beyond rounding"):
         build(run, ["s1"], settings)
+
+
+def test_build_stores_each_distinct_break_even_point_with_its_counts(
+    tmp_path: Path, data: Path, parcels: pa.Table, settings: HistogramSettings
+) -> None:
+    n = parcels.num_rows
+    bill = numbers(n, 22)
+    c = bill["computed"]
+    # Half the parcels share one break-even point: one atom holds all of them.
+    shared = np.zeros(n, dtype=bool)
+    shared[: n // 2] = True
+    bill["cost"] = np.where(c & shared, 2.5, bill["cost"])
+    bill["rent"] = np.where(c & shared, 0.4, bill["rent"])
+    bill["feasible"] = np.where(shared, c, bill["feasible"])
+    run = write_run(tmp_path / "run", data, parcels, numbers(n, 23), {"s1": bill})
+    h = build(run, ["s1"], settings)
+    s = len(h.strata)
+    per_parcels = np.bincount(h.atom_stratum, weights=h.atom_parcels, minlength=s)
+    per_units = np.bincount(h.atom_stratum, weights=h.atom_units, minlength=s)
+    assert np.array_equal(per_parcels, h.parcels.sum(axis=(1, 2)))
+    assert np.array_equal(per_units, h.units.sum(axis=(1, 2)))
+    keys = np.stack([h.atom_stratum, h.atom_cost, h.atom_rent], axis=1)
+    assert len(np.unique(keys, axis=0)) == len(keys)  # one atom per distinct point
+    at_point = (h.atom_cost == 2.5) & (h.atom_rent == 0.4)
+    assert int(h.atom_parcels[at_point].max()) > 1
+
+
+ST = [Stratum("12001", "s1", "bill", "duplex", "vacant")]
+E = bin_edges(LO, HI, 4)
+
+
+def settings_with(**changes: object) -> HistogramSettings:
+    base = {
+        "bins": 4,
+        "multiplier_min": LO,
+        "multiplier_max": HI,
+        "max_surplus": True,
+        "vacant_use_codes": ("000",),
+    }
+    return HistogramSettings(**{**base, **changes})  # type: ignore[arg-type]
+
+
+def edited_set(tmp_path: Path, key: str, value: object) -> Path:
+    raw = yaml.safe_load(DEFAULT.read_text(encoding="utf-8"))
+    for item in raw["assumptions"]:
+        if item["key"] == key:
+            item["value"] = value
+    path = tmp_path / "edited.yaml"
+    path.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+    return path
+
+
+def one(values: list[float]) -> np.ndarray:
+    return np.array(values, dtype=np.float64)
+
+
+@pytest.mark.parametrize(
+    ("call", "match"),
+    [
+        (lambda: settings_with(bins=2.5), "whole number"),
+        (lambda: settings_with(bins=0), "at least 1"),
+        (lambda: settings_with(multiplier_min=2.0), "0 < min < 1 < max"),
+        (lambda: settings_with(max_surplus="yes"), "true or false"),
+        (lambda: bin_edges(2.0, 1.0, 4), "0 < lo < hi"),
+        (lambda: one_index(np.array([0.5, 2.0])), "no exact 1.0 edge"),
+        (
+            lambda: from_points(
+                ST, np.zeros(2, np.int64), one([1]), one([1]), one([1]), E
+            ),
+            "one value per parcel",
+        ),
+        (
+            lambda: from_points(ST, np.array([1]), one([1]), one([1]), one([1]), E),
+            "outside the 1 strata",
+        ),
+        (
+            lambda: from_points(
+                ST, np.array([0]), one([np.nan]), one([1]), one([1]), E
+            ),
+            "finite",
+        ),
+        (
+            lambda: from_points(ST, np.array([0]), one([0]), one([1]), one([1]), E),
+            "above 0",
+        ),
+        (
+            lambda: choose_option(pa.table({"side": ["bill"]}), True),
+            "needs the columns",
+        ),
+        (
+            lambda: choose_option(
+                small([1.0] * K, [1] * K).set_column(
+                    0, "side", pa.array(["later"] * K)
+                ),
+                True,
+            ),
+            "today or bill",
+        ),
+        (
+            lambda: merge(
+                from_points(ST, np.array([0]), one([2]), one([2]), one([1]), E),
+                from_points(ST, np.array([0]), one([2]), one([2]), one([1]), E[:-1]),
+            ),
+            "different bin edges",
+        ),
+    ],
+)
+def test_histogram_functions_refuse_bad_input_by_name(call: object, match: str) -> None:
+    with pytest.raises(ValueError, match=match):
+        call()  # type: ignore[operator]
+
+
+def test_a_fractional_histogram_bins_value_is_refused_by_name(tmp_path: Path) -> None:
+    path = edited_set(tmp_path, "histogram_bins", 2.5)
+    with pytest.raises(ValueError, match="histogram_bins must be a whole number"):
+        HistogramSettings.from_assumptions(load_assumptions(path))
+
+
+def test_choose_option_of_no_rows_returns_no_rows() -> None:
+    assert choose_option(small([1.0] * K, [1] * K).slice(0, 0), True).num_rows == 0
+
+
+def test_a_scenario_listed_twice_or_named_today_is_refused(
+    tmp_path: Path, data: Path, parcels: pa.Table, settings: HistogramSettings
+) -> None:
+    n = parcels.num_rows
+    run = write_run(
+        tmp_path / "run", data, parcels, numbers(n, 24), {"s1": numbers(n, 25)}
+    )
+    with pytest.raises(ValueError, match="listed twice"):
+        build(run, ["s1", "s1"], settings)
+    with pytest.raises(ValueError, match="no scenario"):
+        build(run, [TODAY], settings)

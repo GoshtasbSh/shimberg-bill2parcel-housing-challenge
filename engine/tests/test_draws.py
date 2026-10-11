@@ -15,7 +15,9 @@ from b2p.assumptions import (
 )
 from b2p.draws import (
     DrawFrame,
+    check_draws,
     draw_frame,
+    draws_max,
     frame_at,
     lag,
     lag_months,
@@ -209,3 +211,91 @@ def test_frame_has_one_value_per_draw_in_every_field() -> None:
         assert array.shape == (7,) and array.dtype == np.float64, name
     assert ((frame.veto >= 0.0) & (frame.veto <= 1.0)).all()
     assert ((frame.take_up >= 0.0) & (frame.take_up <= 1.0)).all()
+
+
+@pytest.mark.parametrize(
+    ("units", "rate", "veto"),
+    [
+        ([np.nan], [0.1], [0.0]),
+        ([np.inf], [0.1], [0.0]),
+        ([10.0], [np.nan], [0.0]),
+        ([10.0], [0.1], [np.nan]),
+        ([10.0], [0.1], [-np.inf]),
+    ],
+)
+def test_take_up_refuses_non_finite_inputs(
+    units: list[float], rate: list[float], veto: list[float]
+) -> None:
+    with pytest.raises(ValueError, match="finite"):
+        take_up(np.array(units), np.array(rate), RAMP, np.array(veto), None, 5)
+
+
+def without(s: AssumptionSet, key: str) -> AssumptionSet:
+    return s.model_copy(
+        update={"assumptions": [a for a in s.assumptions if a.key != key]}
+    )
+
+
+@pytest.mark.parametrize(
+    ("call", "match"),
+    [
+        (lambda s: values(s, np.zeros((2, 1))), "one per key"),
+        (lambda s: percentile_value(s.assumptions[0], 1.0), "strictly between"),
+        (lambda s: frame_at(s, {"no_such_key": 1.0}), "cannot override"),
+        (
+            lambda s: draw_frame(edited(s, "hard_cost_per_sqft", value=0), 4, 1),
+            "above 0",
+        ),
+        (
+            lambda s: draw_frame(edited(s, "rent_premium_new_build", value=-1), 4, 1),
+            "above -1",
+        ),
+        (
+            lambda s: frame_at(s, {"cap_rate": 0.0}),
+            "cap_rate must be above 0",
+        ),
+        (
+            lambda s: draw_frame(edited(s, "hard_cost_per_sqft", value=[1]), 4, 1),
+            "scalar number",
+        ),
+        (lambda s: draw_frame(without(s, "cap_rate"), 4, 1), "lacks draw keys"),
+        (lambda s: simulation_settings(without(s, "simulation_seed")), "lacks"),
+        (lambda s: draws_max(without(s, "simulation_draws_max")), "lacks"),
+        (lambda s: check_draws(s, draws_max(s) + 1), "simulation_draws_max"),
+        (
+            lambda s: take_up(np.zeros(2), np.zeros(3), RAMP, np.zeros(2), None, 5),
+            "shape",
+        ),
+        (
+            lambda s: take_up(
+                np.zeros((2, 2)), np.zeros(2), RAMP, np.zeros(2), None, 5
+            ),
+            "one value per draw",
+        ),
+        (
+            lambda s: take_up(np.zeros(2), np.zeros(2), (), np.zeros(2), None, 5),
+            "take_up_ramp",
+        ),
+        (
+            lambda s: take_up(np.zeros(2), np.zeros(2), RAMP, np.zeros(2), -1.0, 5),
+            "ceiling",
+        ),
+        (lambda s: lag(np.zeros(3), 12.0), "draws, years"),
+        (lambda s: lag(np.zeros((1, 3)), -1.0), "at least 0"),
+        (lambda s: lag_months(s, "keep"), "no completion lag"),
+        (lambda s: lag_months(without(s, "completion_lag_years_adu"), "adu"), "lacks"),
+        (
+            lambda s: lag_months(
+                edited(s, "completion_lag_years_adu", value=-1), "adu"
+            ),
+            "must not be negative",
+        ),
+    ],
+)
+def test_draw_functions_refuse_bad_input_by_name(call: object, match: str) -> None:
+    with pytest.raises(ValueError, match=match):
+        call(default_set())  # type: ignore[operator]
+
+
+def test_draw_count_one_with_no_stochastic_key_gives_an_empty_point_set() -> None:
+    assert sobol_uniforms(3, 0, 1).shape == (3, 0)

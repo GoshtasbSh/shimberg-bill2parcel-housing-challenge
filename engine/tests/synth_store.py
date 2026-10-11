@@ -4,7 +4,8 @@ Fifty parcels in two counties, two side by side municipalities, two polygons wit
 NAL rows and one NAL row without a polygon. Session 02 made it; nothing is committed.
 Session 05 added build_sample and write_illustrative_assumptions, and a main so make
 reproduce-sample can build the store: python engine/tests/synth_store.py <folder>
-[<illustrative assumptions file>].
+[<illustrative assumptions file>]. Its final fix gives county 12 a ceiling row in the
+sample, so a two-county run works with the demand ceiling on.
 """
 
 import sys
@@ -151,17 +152,28 @@ def write_counties(data: Path) -> None:
 # feasible, so tests that need non-zero ranges lower the hard cost. At 100 USD per sqft
 # the fees benchmark makes about 31 synthetic county 11 parcels feasible, none today.
 ILLUSTRATIVE_CHANGES: dict[str, float] = {"hard_cost_per_sqft": 100}
+# Synthetic demand ceilings (units per year) of the sample's two counties: Alachua's
+# Session 03 synthetic row and an invented one for county 12 (FIPS 12003).
+SAMPLE_CEILINGS: dict[str, float] = {"12001": 1389.2, "12003": 250.0}
 
 
 def build_sample(data: Path) -> Path:
     """Write every synthetic layer into data, build the DuckDB store and return data."""
     from b2p.store import build_store
-    from synth_parcels import write_new_layers  # imports this module, so loaded here
+    from synth_parcels import write_new_layers, write_statewide  # import this module
 
     write_polygons(data)
     write_attributes(data)
     write_places(data, [CITY_A, CITY_B])
     write_new_layers(data)
+    write_statewide(
+        data,
+        "bebr-projections",
+        {
+            "county_fips": list(SAMPLE_CEILINGS),
+            "ceiling_units_per_year": list(SAMPLE_CEILINGS.values()),
+        },
+    )
     build_store(data)
     return data
 

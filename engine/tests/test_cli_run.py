@@ -16,7 +16,10 @@ def data(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def run_cli(out: Path, data: Path, monkeypatch: pytest.MonkeyPatch) -> int:
     monkeypatch.setenv("B2P_DATA_DIR", str(data))
-    assumptions = write_illustrative_assumptions(out.parent / "illustrative.yaml")
+    # Under the data root, since reproduce reads inputs only there or in the repo.
+    folder = data / "test-inputs" / out.parent.name
+    folder.mkdir(parents=True, exist_ok=True)
+    assumptions = write_illustrative_assumptions(folder / "illustrative.yaml")
     return main(
         [
             "run",

@@ -2,6 +2,8 @@
 # store sample: the five files, the footer, identical bytes for the same seed, and that
 # reproduce fails naming a changed input. Session 05 made them; every number is
 # illustrative (a test-only assumption copy with a lower hard cost, ruling R3).
+# Test-only assumption and rules copies live in the data folder, since reproduce reads
+# inputs only under the repo root or the data root (ruling R15).
 import datetime as dt
 import json
 import shutil
@@ -12,7 +14,6 @@ from b2p import runs
 from b2p.manifests import footer_line, load_run_manifest
 from b2p.runs import ReproduceError, reproduce, run_simulation
 from synth_store import (
-    ILLUSTRATIVE_CHANGES,
     build_sample,
     write_illustrative_assumptions,
 )
@@ -30,9 +31,24 @@ def data(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture(scope="module")
-def assumptions(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    folder = tmp_path_factory.mktemp("assumptions")
-    return write_illustrative_assumptions(folder / "illustrative.yaml")
+def assumptions(data: Path) -> Path:
+    return write_illustrative_assumptions(data / "illustrative.yaml")
+
+
+def in_data(data: Path, tmp_path: Path, name: str) -> Path:
+    """Return a path for a test-only input file under the data root, one per test."""
+    folder = data / "test-inputs" / tmp_path.name
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / name
+
+
+def edited_manifest(run: Path, tmp_path: Path, **changes: object) -> Path:
+    """Return a copy of the run's manifest with top-level fields changed."""
+    manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
+    manifest.update(changes)
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    return path
 
 
 def simulate_run(
@@ -106,11 +122,7 @@ def test_reproduce_on_the_sample_passes(run: Path, data: Path) -> None:
 def test_reproduce_of_a_two_county_chunk_matches_four_times_in_a_row(
     data: Path, tmp_path: Path
 ) -> None:
-    # The synthetic store has no ceiling for county 12, so this copy turns it off.
-    own = write_illustrative_assumptions(
-        tmp_path / "own.yaml",
-        {**ILLUSTRATIVE_CHANGES, "demand_ceiling_enabled": False},
-    )
+    own = write_illustrative_assumptions(in_data(data, tmp_path, "own.yaml"))
     folder = run_simulation(
         [11, 12],
         ["adu-benchmark", "fees-benchmark"],
@@ -130,19 +142,20 @@ def test_reproduce_of_a_two_county_chunk_matches_four_times_in_a_row(
 def test_reproduce_after_changing_one_assumption_value_fails_naming_the_input(
     data: Path, tmp_path: Path
 ) -> None:
-    own = write_illustrative_assumptions(tmp_path / "own.yaml")
+    own = write_illustrative_assumptions(in_data(data, tmp_path, "own.yaml"))
     folder = simulate_run(tmp_path / "runs", data, own)
     write_illustrative_assumptions(own, {"hard_cost_per_sqft": 101})
     with pytest.raises(ReproduceError) as caught:
         reproduce(folder / "manifest.json", data)
-    assert str(own) in str(caught.value)
+    # Named as the manifest names it: relative to the data root (no home directory).
+    assert "$B2P_DATA_DIR/" + own.relative_to(data).as_posix() in str(caught.value)
     assert "hard_cost_per_sqft" in str(caught.value)
 
 
 def test_reproduce_after_editing_a_rules_file_fails_naming_it(
     data: Path, assumptions: Path, tmp_path: Path
 ) -> None:
-    rules = tmp_path / "fees-copy.yaml"
+    rules = in_data(data, tmp_path, "fees-copy.yaml")
     shutil.copyfile(ROOT / "rules" / "fees-benchmark.yaml", rules)
     folder = simulate_run(tmp_path / "runs", data, assumptions, scenarios=[str(rules)])
     rules.write_text(rules.read_text(encoding="utf-8") + "# edited\n", "utf-8")
@@ -183,10 +196,7 @@ def test_two_county_chunks_give_the_same_results_as_one(
     data: Path, tmp_path: Path
 ) -> None:
     # Counties 11 and 12 one per chunk or together in one chunk: same result bytes.
-    own = write_illustrative_assumptions(
-        tmp_path / "own.yaml",
-        {**ILLUSTRATIVE_CHANGES, "demand_ceiling_enabled": False},
-    )
+    own = write_illustrative_assumptions(in_data(data, tmp_path, "own.yaml"))
     folders = {
         size: run_simulation(
             [11, 12],
@@ -214,3 +224,93 @@ def test_two_county_chunks_give_the_same_results_as_one(
     for name in RESULTS:
         one, two = (folders[s] / name for s in (1, 2))
         assert one.read_bytes() == two.read_bytes(), name
+
+
+def test_two_county_run_with_ceiling_on_succeeds(
+    data: Path, assumptions: Path, tmp_path: Path
+) -> None:
+    # The synthetic store gives county 12 a ceiling row too, so the default
+    # demand_ceiling_enabled true runs both counties.
+    folder = run_simulation(
+        [11, 12],
+        SCENARIOS,
+        tmp_path,
+        draws=DRAWS,
+        seed=7,
+        data=data,
+        assumptions=assumptions,
+    )
+    counties = json.loads((folder / "counties.json").read_text(encoding="utf-8"))
+    assert {row["county_fips"] for row in counties} == {"12001", "12003"}
+
+
+def test_manifest_holds_no_absolute_home_path(run: Path, data: Path) -> None:
+    text = (run / "manifest.json").read_text(encoding="utf-8")
+    log = (run / "run.log").read_text(encoding="utf-8")
+    for body in (text, log):
+        assert str(Path.home()) not in body
+        assert str(data) not in body and str(data.resolve()) not in body
+    manifest = load_run_manifest(run / "manifest.json")
+    for item in manifest.inputs:
+        assert not Path(item.path).is_absolute(), item
+
+
+def test_reproduce_refuses_an_input_path_outside_the_allowed_roots(
+    run: Path, data: Path, tmp_path: Path
+) -> None:
+    outside = tmp_path / "outside.yaml"
+    shutil.copyfile(ROOT / "rules" / "fees-benchmark.yaml", outside)
+    manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
+    for item in manifest["inputs"]:
+        if item["role"] == "rules":
+            item["path"] = str(outside)
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ReproduceError, match="outside") as caught:
+        reproduce(path, data)
+    assert str(outside) in str(caught.value)
+
+
+def test_reproduce_refuses_draws_above_the_maximum(
+    run: Path, data: Path, tmp_path: Path
+) -> None:
+    path = edited_manifest(run, tmp_path, draws=100_001)
+    with pytest.raises(ReproduceError, match="simulation_draws_max"):
+        reproduce(path, data)
+
+
+def test_run_refuses_draws_above_the_maximum(
+    data: Path, assumptions: Path, tmp_path: Path
+) -> None:
+    with pytest.raises(ValueError, match="simulation_draws_max"):
+        run_simulation(
+            [11], SCENARIOS, tmp_path, draws=100_001, data=data, assumptions=assumptions
+        )
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("key", ["11,x", "", "11,,12", "99"])
+def test_reproduce_names_a_malformed_parcels_key(
+    run: Path, data: Path, tmp_path: Path, key: str
+) -> None:
+    manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
+    for item in manifest["inputs"]:
+        if item["role"] == "parcels":
+            item["key"] = key
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ReproduceError, match="parcels") as caught:
+        reproduce(path, data)
+    assert repr(key) in str(caught.value)
+
+
+def test_symlinked_out_folder_is_refused(
+    data: Path, assumptions: Path, tmp_path: Path
+) -> None:
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(real, target_is_directory=True)
+    with pytest.raises(ValueError, match="symbolic link"):
+        simulate_run(link, data, assumptions)
+    assert list(real.iterdir()) == []

@@ -14,9 +14,13 @@
 # veto_expected_value (true), then no_estimate_county_share (0.5), then simulation_horizon_years
 # (5) and simulation_counties_per_chunk (4), as provisional defaults the user will review in the
 # UI settings;
-# the annual_take_up_rate unit now reads share of feasible units per year (value unchanged).
+# the annual_take_up_rate unit now reads share of feasible units per year (value unchanged);
+# 1.5.0 (Session 05 final fix, 2026-10-11) renames option_choice_max_residual to
+# option_choice_max_surplus (value true unchanged; the option is now chosen by residual minus
+# threshold, lead ruling R10b) and adds simulation_draws_max (100000), the most draws a run or a
+# reproduced manifest may ask for, as a provisional default the user will review in the UI settings.
 id: fl-2026q3
-version: 1.4.0
+version: 1.5.0
 title: Florida default assumptions, 2026 Q3
 assumptions:
   - key: hard_cost_per_sqft
@@ -636,7 +640,7 @@ assumptions:
     distribution:
       kind: fixed
     note: "provisional default, user to review (S05); change in the UI settings; log-spaced bins per axis of the break-even cost and rent histograms over [breakeven_multiplier_min, breakeven_multiplier_max]; 1.0 is always an exact edge"
-  - key: option_choice_max_residual
+  - key: option_choice_max_surplus
     value: true
     unit: switch
     step: take_up
@@ -646,7 +650,7 @@ assumptions:
       verified: false
     distribution:
       kind: fixed
-    note: "provisional default, user to review (S05); change in the UI settings; true counts each parcel once under the option with the largest residual at defaults (ties to fewer units), false under the option with the most units"
+    note: "provisional default, user to review (S05); change in the UI settings; true counts each parcel once under the option with the largest surplus at defaults, residual minus the pro forma threshold (0 for an ADU, just value plus any demolition otherwise; ties to fewer units), false under the option with the most units"
   - key: simulation_draws
     value: 1000
     unit: draws
@@ -658,6 +662,17 @@ assumptions:
     distribution:
       kind: fixed
     note: "provisional default, user to review (S05); change in the UI settings; number of Sobol draws per run (the CLI flag --draws overrides it); 1000 is not a power of two, so the engine draws 1024 and keeps the first 1000"
+  - key: simulation_draws_max
+    value: 100000
+    unit: draws
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S05); change in the UI settings; the most draws a run may ask for (the --draws flag, simulation_draws, or a manifest given to reproduce); a larger count is refused before anything runs, so a crafted manifest cannot exhaust memory"
   - key: simulation_seed
     value: 42
     unit: seed

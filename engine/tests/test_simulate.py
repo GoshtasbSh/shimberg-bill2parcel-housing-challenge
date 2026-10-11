@@ -3,6 +3,7 @@
 # ceiling, the per-parcel profit share and the speed of 1,000 draws. Session 05 made
 # them; every histogram, run folder and number here is synthetic or illustrative.
 import ast
+import dataclasses
 import inspect
 import time
 from pathlib import Path
@@ -19,8 +20,7 @@ from b2p.histograms import (
     Stratum,
     bin_edges,
     build,
-    cost_bins,
-    rent_bins,
+    from_points,
 )
 from b2p.pipeline import RUN_OPTIONS, read_parcels
 from b2p.proforma import CLIP_FLAGS, ProForma, proforma, residual_at
@@ -73,16 +73,7 @@ def synthetic(
     units: np.ndarray,
 ) -> Histograms:
     """Return histograms of these parcels; stratum[i] indexes strata."""
-    e = edges()
-    b, s = len(e) - 1, len(strata)
-    cell = (stratum * b + cost_bins(bc, e)) * b + rent_bins(br, e)
-    return Histograms(
-        strata=strata,
-        units=np.bincount(cell, weights=units, minlength=s * b * b).reshape(s, b, b),
-        parcels=np.bincount(cell, minlength=s * b * b).reshape(s, b, b),
-        edges=e,
-        affected=np.bincount(stratum, minlength=s),
-    )
+    return from_points(strata, stratum, bc, br, units, edges())
 
 
 def one_draw(cost: float, rent: float, take_up: float, veto: float) -> DrawFrame:
@@ -354,6 +345,45 @@ def test_no_parcel_level_array_enters_the_draw_loop() -> None:
         assert parcel_level not in imported, parcel_level
 
 
+def test_parcels_sharing_one_break_even_point_are_counted_exactly() -> None:
+    # 6,796 parcels at one break-even point (the count the final review found sharing
+    # one point on the Alachua sample), plus scattered parcels; draws whose break-even
+    # line passes exactly through that point, so rounding alone decides.
+    rng = np.random.default_rng(23)
+    point_c, point_r, heavy = 1.37, 0.83, 6_796
+    scattered = 500
+    bc = np.concatenate(
+        [np.full(heavy, point_c), np.exp(rng.uniform(-2, 2, scattered))]
+    )
+    br = np.concatenate(
+        [np.full(heavy, point_r), np.exp(rng.uniform(-2, 2, scattered))]
+    )
+    units = np.concatenate([np.full(heavy, 2.0), rng.integers(1, 9, scattered) * 1.0])
+    stratum = np.zeros(bc.size, dtype=np.int64)
+    h = synthetic(
+        [Stratum(ALACHUA, "s1", "bill", "duplex", "improved")], stratum, bc, br, units
+    )
+    c = np.exp(rng.uniform(-0.6, 0.6, 400))
+    on_line = ((point_c - c) * point_r + (c - 1.0)) / (point_c - 1.0)
+    r = np.concatenate(
+        [on_line, np.nextafter(on_line, 0.0), np.exp(rng.normal(0, 0.3, 400))]
+    )
+    c = np.concatenate([c, c, c])
+    got_units, got_parcels = feasible_units(h, c, r)
+    for d in range(c.size):
+        ok = brute_force_feasible(bc, br, float(c[d]), float(r[d]))
+        assert got_parcels[0, d] == int(ok.sum()), d
+        assert got_units[0, d] == float(units[ok].sum()), d
+    at_point = got_parcels[0] - np.array(
+        [
+            brute_force_feasible(bc[heavy:], br[heavy:], float(x), float(y)).sum()
+            for x, y in zip(c, r, strict=True)
+        ]
+    )
+    assert set(np.unique(at_point)) <= {0, heavy}
+    assert len(set(np.unique(at_point))) == 2  # the draws do cross the shared point
+
+
 # --- speed ---
 
 ALACHUA_PARCELS = 107_934  # Alachua sample parcel count (Session 04)
@@ -404,3 +434,97 @@ def test_one_thousand_draws_on_the_sample_take_under_two_seconds() -> None:
     assert sim.feasible_parcels.any()
     assert best < 2.0, f"1,000 draws took {best:.3f} s"
     print(f"1,000 draws on {ALACHUA_PARCELS} parcels x 6 sides: {best:.3f} s")
+
+
+def broken(**changes: object) -> Histograms:
+    """Return a one-stratum synthetic histogram with fields replaced."""
+    h = feasible_parcels_at("duplex", 3, 2.0)
+    return dataclasses.replace(h, **changes)  # type: ignore[arg-type]
+
+
+ONE = np.array([1.0])
+
+
+@pytest.mark.parametrize(
+    ("call", "match"),
+    [
+        (lambda: feasible_units(broken(), np.ones(2), ONE), "one value per draw"),
+        (lambda: feasible_units(broken(), np.array([np.nan]), ONE), "finite"),
+        (
+            lambda: feasible_units(broken(atom_cost=np.ones(2)), ONE, ONE),
+            "one value per atom",
+        ),
+        (
+            lambda: feasible_units(broken(atom_stratum=np.array([5])), ONE, ONE),
+            "within the 1 strata",
+        ),
+        (
+            lambda: feasible_units(broken(atom_cost=np.array([np.inf])), ONE, ONE),
+            "finite break-even",
+        ),
+        (
+            lambda: simulate(
+                feasible_parcels_at("adu", 1, 1.0),
+                one_draw(1.0, 1.0, 0.1, 0.0),
+                default_set(),
+                {ALACHUA: NO_CEILING},
+                0,
+            ),
+            "horizon",
+        ),
+        (
+            lambda: simulate(
+                feasible_parcels_at("keep", 1, 1.0),
+                one_draw(1.0, 1.0, 0.1, 0.0),
+                default_set(),
+                {ALACHUA: NO_CEILING},
+                1,
+            ),
+            "no completion lag",
+        ),
+        (
+            lambda: simulate(
+                feasible_parcels_at("adu", 1, 1.0),
+                one_draw(1.0, 1.0, 0.1, 0.0),
+                edited(default_set(), "take_up_ramp", "fast"),
+                {ALACHUA: NO_CEILING},
+                1,
+            ),
+            "take_up_ramp",
+        ),
+        (
+            lambda: simulate(
+                feasible_parcels_at("adu", 1, 1.0),
+                one_draw(1.0, 1.0, 0.1, 0.0),
+                edited(default_set(), "demand_ceiling_enabled", "yes"),
+                {ALACHUA: NO_CEILING},
+                1,
+            ),
+            "demand_ceiling_enabled",
+        ),
+        (
+            lambda: p_profit(np.ones(2), np.ones(3), draw_frame(default_set(), 2, 0)),
+            "differ in shape",
+        ),
+        (
+            lambda: Simulated([], *[np.zeros(0)] * 5).index("1", "2", "bill"),
+            "no simulated",
+        ),
+    ],
+)
+def test_simulation_refuses_bad_input_by_name(call: object, match: str) -> None:
+    with pytest.raises(ValueError, match=match):
+        call()  # type: ignore[operator]
+
+
+def test_a_histogram_without_atoms_has_nothing_feasible() -> None:
+    empty = np.zeros(0)
+    h = broken(
+        atom_stratum=empty.astype(np.int64),
+        atom_cost=empty,
+        atom_rent=empty,
+        atom_units=empty,
+        atom_parcels=empty.astype(np.int64),
+    )
+    units, parcels = feasible_units(h, np.ones(4), np.ones(4))
+    assert units.shape == (1, 4) and not units.any() and not parcels.any()

@@ -218,7 +218,7 @@ infeasible. `by_option` holds the same funnel for each option on its own.
   appears whole or not at all. A rerun with the same inputs writes byte-identical
   Parquet and funnel files (the run id differs: it holds the start time).
 
-## 8. Every assumption key (fl-2026q3 1.4.0)
+## 8. Every assumption key (fl-2026q3 1.5.0)
 
 Generated from `assumptions/fl-2026q3.yaml`; the YAML is the source of truth. A source
 kind `estimate` is an unverified estimate. The take-up keys and the two HUD and Florida
@@ -283,8 +283,9 @@ consume it (section 13).
 | `adu_fee_per_unit_usd` | 50,000 | USD per unit | pro_forma | citation (verified) | Housing Challenge handbook https://housingchallenge.turnout.rocks/handbook.html (fetched 2026-10-04), Benchmark Policy Scenarios, 5. Development Fee Reduction: Teams should assume development fees total $50,000 per unit across all major fee categories. | provisional default, user to review (S04); the handbook per-unit fee also charged to an ADU; a rules file fee_per_unit_usd overrides it per parcel; with 4,120 (the design example impact fee) 8,359 of 46,300 Alachua ADUs become feasible (S04 Task 4 check), so the user should review this value first |
 | `not_found_as_missing_input` | true | switch | eligibility | estimate | none | lead recommendation approved by user 2026-10-10; set false to use the *_not_found fallbacks; provisional default, user to review (S04) |
 | `histogram_bins` | 200 | bins per axis | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; log-spaced bins per axis of the break-even cost and rent histograms over [breakeven_multiplier_min, breakeven_multiplier_max]; 1.0 is always an exact edge |
-| `option_choice_max_residual` | true | switch | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; true counts each parcel once under the option with the largest residual at defaults (ties to fewer units), false under the option with the most units |
+| `option_choice_max_surplus` | true | switch | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; true counts each parcel once under the option with the largest surplus at defaults, residual minus the pro forma threshold (0 for an ADU, just value plus any demolition otherwise; ties to fewer units), false under the option with the most units |
 | `simulation_draws` | 1,000 | draws | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; number of Sobol draws per run (the CLI flag --draws overrides it); 1000 is not a power of two, so the engine draws 1024 and keeps the first 1000 |
+| `simulation_draws_max` | 100,000 | draws | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; the most draws a run may ask for (the --draws flag, simulation_draws, or a manifest given to reproduce); a larger count is refused before anything runs, so a crafted manifest cannot exhaust memory |
 | `simulation_seed` | 42 | seed | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; seed of the scrambled Sobol draws (the CLI flag --seed overrides it); the same seed and inputs give the same results |
 | `veto_expected_value` | true | switch | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; true applies the local veto as an expected reduction, permits x (1 - local_veto_probability) per county per draw; false (a yes or no veto draw per county) is reserved and refused until built |
 | `no_estimate_county_share` | 0.5 | share of in-scope parcels | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; a county shows no estimate (its reason instead of numbers, and it is left out of the state totals) when at least this share of its in-scope parcels have the status no_estimate under the bill, such as Monroe under the critical state concern exemption; must lie above 0 and at most 1 |
@@ -346,8 +347,9 @@ provisional values).
 | `adu_fee_per_unit_usd` | 50,000 | pro_forma | citation | provisional default, user to review |
 | `not_found_as_missing_input` | true | eligibility | estimate | provisional default, user to review |
 | `histogram_bins` | 200 | simulation (histograms) | estimate | provisional default, user to review (S05) |
-| `option_choice_max_residual` | true | simulation (histograms) | estimate | provisional default, user to review (S05) |
+| `option_choice_max_surplus` | true | simulation (histograms) | estimate | provisional default, user to review (S05) |
 | `simulation_draws` | 1,000 | simulation (draws) | estimate | provisional default, user to review (S05) |
+| `simulation_draws_max` | 100,000 | simulation (run and reproduce) | estimate | provisional default, user to review (S05) |
 | `simulation_seed` | 42 | simulation (draws) | estimate | provisional default, user to review (S05) |
 | `veto_expected_value` | true | simulation (take-up) | estimate | provisional default, user to review (S05) |
 | `no_estimate_county_share` | 0.5 | aggregation (county flags) | estimate | provisional default, user to review (S05) |
@@ -426,6 +428,14 @@ draws, one chunk:
 | `b2p run deterministic --counties 11` alone: wall, peak memory | 2.54 s, 1.94 GB |
 | `make reproduce` (seed 7 run): wall, peak memory | 2.93 s, 1.68 GB; matches |
 
+Re-measured after the Session 05 final fix (exact feasibility from break-even atoms,
+option by surplus; 2026-10-11, same machine and run): `make run` wall 3.67 s (first,
+cold), 2.64 s, 2.64 s (before the fix, same session: 4.40 s cold, 2.76 s); peak memory
+1.84, 1.61, 1.65 GB (before: 1.94, 1.82 GB); inside the run, deterministic run and
+histograms 2.01, 1.65, 1.67 s, draws and simulation 0.021, 0.019, 0.019 s (before
+0.033 s), aggregation and tornado 0.009, 0.008, 0.009 s (before 0.044 s); `make
+reproduce` 3.16 s wall, 1.97 GB, matches.
+
 The peak memory is the deterministic step's (the Session 04 run alone peaks at about the
 same size); the draws, simulation and aggregation work on the histograms and add no
 measurable memory or time. The three seed 42 runs gave identical SHA-256 for the three
@@ -433,11 +443,15 @@ results files. Results at defaults (Alachua sample, permits authorized over five
 
 | Scenario | Seed 42: median, p10, p90 | Seed 7: median, p10, p90 |
 |---|---|---|
-| adu-benchmark | 0, 0, 0.019 | 0, 0, 0.070 |
-| fees-benchmark | 0, 0, 192.7 | 0, 0, 195.1 |
+| adu-benchmark | 0, 0, 0.0071 | 0, 0, 0.039 |
+| fees-benchmark | 0, 0, 200.7 | 0, 0, 191.4 |
 | missing-middle-benchmark | 0, 0, 0 | 0, 0, 0 |
-| parking-benchmark | 0, 0, 0.019 | 0, 0, 0.070 |
+| parking-benchmark | 0, 0, 0.0071 | 0, 0, 0.039 |
 | transit-benchmark | 0, 0, 0 | 0, 0, 0 |
+
+These are the values after the final fix (exact feasibility). With feasibility read at
+bin centers before it, the same runs gave 0.019 and 0.070 (adu and parking) and 192.7
+and 195.1 (fees); the option choice by surplus changed no Alachua parcel's option.
 
 Every median is 0 because no parcel is feasible at default multipliers (Session 04);
 the upper ends come from draws where costs fall or rents rise. These are estimates from
@@ -451,12 +465,17 @@ afterwards works on those.
 
 - One option per parcel and side. Among the options that are allowed and have units
   that fit (units above 0), a computed option beats one that is not computed (no
-  multipliers); then, with `option_choice_max_residual` true, the largest residual at
+  multipliers); then, with `option_choice_max_surplus` true, the largest surplus at
   default assumptions wins and a tie goes to fewer units; with it false, the most
-  units win and a tie goes to the larger residual. A full tie keeps the earlier option
+  units win and a tie goes to the larger surplus. A full tie keeps the earlier option
   in the order adu, duplex, triplex_fourplex, small_apartments, transit_multifamily.
-  This stops one lot from counting under ADU and duplex at once. Residual here is the
-  Session 04 `residual` (value minus cost times one plus margin), before the threshold.
+  This stops one lot from counting under ADU and duplex at once. Surplus is the
+  Session 04 `residual` (value minus cost times one plus margin) minus its `threshold`
+  as `proforma.py` defines it: 0 for an ADU, just value for a vacant lot, just value
+  plus demolition for a teardown (lead ruling R10b, final fix). Raw residual would
+  favor a larger building whose residual is larger but stays below its threshold over
+  an ADU that is feasible. On the Alachua sample the switch from residual to surplus
+  changed no parcel's option (0 of about 46,000 per side, 2026-10-11).
 - Stratum: county FIPS, scenario, side (today or bill), chosen option and use class.
   The use class comes from the parcel's DOR use code in the store the run read:
   `vacant` (a code in `vacant_use_codes`), `improved` (another code) or `unknown` (no
@@ -469,17 +488,28 @@ afterwards works on those.
   default cost and rent (cost multiplier at least 1, rent multiplier at most 1, the
   same inequality as `residual >= threshold`) lies in cost bins from the 1.0 edge up
   and rent bins below it. Where rounding puts a multiplier within 1e-9 (log) on the
-  other side of 1.0 from the Session 04 `feasible` flag, the flag decides its bin, so
-  histogram feasibility at (1, 1) equals the Session 04 feasible count exactly; a
-  larger disagreement stops the build with an error naming the file.
+  other side of 1.0 from the Session 04 `feasible` flag (by its bin, or for rent by the
+  feasibility rule of section 14 at (1, 1)), the multiplier is moved to 1.0 (feasible)
+  or 1e-12 past it (not feasible), so feasibility at (1, 1) equals the Session 04
+  feasible count exactly in the bins and the atoms alike; a larger disagreement stops
+  the build with an error naming the file. On the Alachua sample no multiplier moved.
 - Clipped multipliers (at the clip bounds, flagged in Session 04) fall in the first or
   last bin; a value outside the bin range goes to the end bin. A multiplier that is
   not computed (flag `not_computed`), NaN, infinite or not positive never enters a
   histogram; that parcel still counts in the stratum's `affected`.
 - Each stratum stores `parcels` (count) and `units` (sum of the chosen option's units
   that fit) per cell, and `affected`, every parcel assigned to the stratum.
-- County chunks: `merge` adds two `Histograms` with the same edges; histograms of two
-  county chunks merged equal one build over both counties.
+- Atoms (final fix, ruling R13): in the same one pass over the parcels, each stratum
+  also stores every distinct (break-even cost, break-even rent) point with its summed
+  parcel count and units, the multipliers exactly as Session 04 wrote them (clipped
+  ones as clipped). The draws read feasibility from the atoms (section 14), so it is
+  exact; the binned histograms stay the stored artifact for `p_profit` and the UI.
+  Alachua sample (2026-10-11): 6,556 atoms in 26 strata for 279,470 parcel entries
+  (today plus five benchmarks); the ADU strata hold 45,111 parcels in 46 to 69 atoms
+  (6,796 parcels share one point), the others 44 to 1,366 atoms each.
+- County chunks: `merge` adds two `Histograms` with the same edges (bins add, atoms at
+  the same point of the same stratum add); histograms of two county chunks merged
+  equal one build over both counties.
 - Speed (Alachua sample, 107,934 parcels, today plus five benchmarks, 2026-10-11): one
   build takes about 0.31 to 0.38 s, of which about 0.17 s reads the parcels view; 26
   strata, 8.3 MB for units and 8.3 MB for parcels at 200 bins. Every step is vector
@@ -571,24 +601,32 @@ section 13, the assumption set, the county ceilings and the horizon.
   `residual >= threshold`. Its break-even multipliers are bc = (V - B) / A and
   br = (A + B) / V. Dividing by V, the rule is r >= br + (c - 1)(1 - br) / (bc - 1):
   the draw point (c, r) lies on or above the straight line through (bc, 1) and
-  (1, br). Without division it reads alpha - beta x br >= 0 with s = 1 where bc >= 1
-  and -1 otherwise, alpha = s (r (bc - 1) - (c - 1)) and beta = s (bc - c). At c = r =
-  1 this is feasible exactly when bc >= 1 (equivalently br <= 1), so histogram
-  feasibility at default multipliers equals the Session 04 feasible count (tested on
-  a run folder made from `proforma` output).
-- The region is not a rectangle in (bc, br), so it is read per cost bin. For a fixed
-  draw and cost bin the rule is linear in br: the feasible rent bins are a prefix
-  (beta > 0), a suffix (beta < 0) or all or none (beta = 0). Rent bins are summed once
-  into cumulative sums per stratum and cost bin; each draw reads one difference of two
-  sums per cost bin that holds parcels, for units and parcels at once. The cut comes
-  from alpha / beta and is then moved bin by bin until the rule itself agrees on both
-  sides, so the histogram rounds exactly the way the per-parcel rule does.
-- A cell counts at its bin center (the square root of its two edges, the center in log
-  terms). For parcels at bin centers the histogram equals the per-parcel rule exactly
-  (hypothesis test on 500 random parcels, also with parcels on the break-even line).
-  Otherwise the two can differ only in cells the break-even boundary crosses: within
-  one cost bin the rule is bilinear in (bc, br), so a cell whose four corners agree is
-  read correctly for every parcel in it (tested as a bound).
+  (1, br). Without division it reads s x g >= 0 with s = 1 where bc >= 1 and -1
+  otherwise and g = (r (bc - 1) - (c - 1)) - (bc - c) br (`histograms.feasible_rule`,
+  the one expression every feasibility count uses). At c = r = 1 this is feasible
+  exactly when br <= 1 (or bc = 1), the Session 04 `residual >= threshold`, so
+  feasibility at default multipliers equals the Session 04 feasible count (tested on a
+  run folder made from `proforma` output).
+- Exact reading from atoms (final fix, ruling R13). Per draw, each atom of section 12
+  is feasible or not by `feasible_rule` at its own point, computed in the same order as
+  the per-parcel rule, so feasible parcels and units per stratum equal the per-parcel
+  rule (`brute_force_feasible`) exactly, rounding included; parcels sharing one point
+  count together. For speed: for one atom, g is affine in (c, r), so over the box the
+  draws span its extremes lie at the box corners; an atom whose signed g clears
+  1e-12 times the size of its terms (rounding is about 1e-15 of it) at all four corners
+  has the same verdict at every draw and adds once. The draws are then sorted into
+  tiles of about 64 nearby draws, the test repeats per tile, and only atoms still open
+  are evaluated draw by draw, in chunks of 4,096 atoms (memory stays a few MB). These
+  three numbers are numeric guards and speed settings, not assumptions.
+- Measured (2026-10-11, this machine, 1,000 draws, seed 42): Alachua sample 3.1 ms for
+  `feasible_units` (bins before the fix: 16 ms); draws where the result differs from
+  the per-parcel rule: 0 of 1,000 (fees benchmark strata 0; with bin centers before the
+  fix 138 of 1,000 for the fees benchmark and 164 of 1,000 over all strata, worst
+  7,475 parcels off in one stratum). Synthetic store sample (illustrative assumption
+  copy, counties 11 and 12): 0 of 1,000 (bin centers: 156, fees benchmark 137).
+  Synthetic Alachua-sized histograms with unsnapped points (647,604 distinct points,
+  a worst case): 0 of 1,000 in 0.73 s (bin centers: 1,000 of 1,000 differ, 0.09 s);
+  the 2 s timing test (points at bin centers, 593,000 atoms) about 0.4 s.
 - Approximations (documented): a clipped multiplier (at `breakeven_multiplier_min` or
   `_max`, flagged in Session 04) is read at its clipped value, so its line is drawn
   through the clip; the cost and rent multiplier mapping of section 13 keeps its two
@@ -606,11 +644,13 @@ section 13, the assumption set, the county ceilings and the horizon.
   with vector work over parcels and is not called in the draw loop. A parcel without
   multipliers gets NaN.
 - No new assumption keys: the simulation reads `take_up_ramp`, `demand_ceiling_enabled`,
-  the lag keys and the histogram settings already in fl-2026q3 1.4.0.
+  the lag keys and the histogram settings of fl-2026q3 (1.4.0; 1.5.0 renames the
+  option switch and adds `simulation_draws_max` for runs, section 16).
 - Speed (2026-10-11, this machine): 1,000 draws (Sobol draws plus simulation, five
   years) on synthetic histograms with the Alachua parcel count on today and five
-  scenarios (90 strata, 200 bins) take about 0.09 s; on the real Alachua sample
-  histograms (today plus five benchmarks, 26 strata) about 0.019 s. Alachua sample:
+  scenarios (90 strata, 200 bins) took about 0.09 s with bin centers and take about
+  0.4 s with exact atoms (final fix); on the real Alachua sample about 0.019 s (run
+  log, both before and after). Alachua sample:
   0 parcels feasible at default multipliers (as in Session 04), so every scenario's
   median five-year permits is 0; some draws make parcels feasible (up to 46,200 in one
   group and draw), which the intervals of Session 05 aggregation will show.
@@ -663,7 +703,7 @@ state results; it reads no parcel table except the per-county flags below.
   about 0.04 s, county results about 0.006 s, state results under 0.001 s.
   Alachua sample: every scenario's median five-year permits is 0 and the funnel's last
   stage is 0 (0 parcels feasible at defaults, as in Session 04); the fees benchmark
-  shows a 90th percentile near 202 permits and top driver `hard_cost_per_sqft`, the
+  shows a 90th percentile near 201 permits (200.7 at seed 42 after the final fix) and top driver `hard_cost_per_sqft`, the
   others a 90th percentile near 0 and no top driver.
 
 ## 16. Run and reproduce (Session 05)
@@ -695,8 +735,13 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   `run.log` (settings, step timings, and the footer line as its last line). The run id
   is the UTC start time plus 8 hex characters of a hash of the inputs and settings. The
   folder is written under a temporary name and renamed when complete; an existing run
-  folder, an output path with a `..` part or an output path that is not a folder is
-  refused, and nothing is written outside `--out`.
+  folder, an output path with a `..` part, a symbolic link as the output folder or an
+  output path that is not a folder is refused, and nothing is written outside `--out`.
+  An absolute `--out` elsewhere stays allowed: the CLI is local and the operator
+  chooses where runs go (ruling R14). An API that starts runs (Session 08) must confine
+  them to its runs root itself.
+- `--draws` (or `simulation_draws`) above `simulation_draws_max` (100,000, provisional
+  default) is refused before anything is written.
 - Canonical results: JSON with sorted keys, two-space indent and every float at 12
   significant digits (-0.0 written as 0.0), so the same inputs and seed give the same
   bytes on the same machine.
@@ -704,14 +749,23 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   set file's bytes and each assumption key's content, the baseline zoning file's bytes,
   the logical hash of each county chunk's parcels (column names, types and values, as
   Session 04 computes it), the demand ceilings, and the snapshot hash of every active
-  layer with a snapshot (from `layers/<id>/manifest.yaml`). Outputs: the SHA-256 of the
+  layer with a snapshot (from `layers/<id>/manifest.yaml`). Paths are relative to the
+  repo root; a file under the data root (the store for parcels and ceilings, or a test
+  assumption copy) is written `$B2P_DATA_DIR/<path under the data root>`, so neither
+  the manifest nor `run.log` holds the data folder or a home directory; only a file
+  outside both roots keeps its absolute path (and reproduce then refuses it). Outputs: the SHA-256 of the
   three results files and of every deterministic Parquet and funnel file. The footer
   names the first scenario's rules id, version and hash; every scenario is listed in
   `scenarios` and in the inputs. `data_snapshot_date` is the latest layer snapshot
   date.
-- Reproduce: re-hashes every input first and stops with a message naming each changed,
-  missing or added input (path, and key for an assumption key, parcel chunk or layer)
-  before anything runs; then re-runs with the manifest's counties, scenarios, draws,
+- Reproduce: first refuses a manifest whose input paths lie outside the repo root and
+  the data root (a layer snapshot may also lie in the layers folder), naming each
+  path, so a crafted manifest cannot make it read or hash another file (ruling R15); a
+  parcels key that is not a comma separated list of DOR county numbers, naming the
+  key; and draws above `simulation_draws_max` of the manifest's assumption set. It
+  then re-hashes every input and stops with a message naming each changed, missing or
+  added input (path, and key for an assumption key, parcel chunk or layer) before
+  anything runs; then re-runs with the manifest's counties, scenarios, draws,
   seed, metric, chunk size and assumption file into a temporary folder that is removed
   afterwards, and compares every output hash. The original folder is never written.
   Exit code 1 on a changed input or a differing output.
@@ -722,4 +776,5 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   and histograms 1.9 s, draws and simulation 0.04 s, aggregation and tornado 0.05 s),
   peak memory about 1.9 GB; `make reproduce` about 2.9 s wall; `make reproduce-sample`
   about 3.4 s. Alachua sample at defaults: every median 0, the fees benchmark 80%
-  interval 0 to about 193 permits over five years.
+  interval 0 to about 201 permits over five years (about 193 before the final fix read
+  feasibility exactly).
