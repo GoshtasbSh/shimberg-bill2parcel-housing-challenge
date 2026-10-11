@@ -231,3 +231,83 @@ def test_a_url_missing_its_slashes_is_refused_with_code_url_not_allowed() -> Non
     with pytest.raises(IngestError) as err:
         ingest.ingest("https:www.flsenate.gov/x")
     assert err.value.code == "url_not_allowed"
+
+
+# The check page flsenate.gov served on 2026-10-11 for
+# https://www.flsenate.gov/Laws/Statutes/2026/166.04151 (S07 recheck R2-2).
+SITE_CHECK = (
+    b'<!DOCTYPE html><html><head><meta charset="utf-8"><title>Florida Statutes'
+    b"</title><script>document.cookie='fls_st=9f90268fbe433707eb54f4f215c988fb0cc65138;"
+    b" Path=/; Max-Age=3600; SameSite=Lax; Secure';location.replace(location.href);"
+    b"</script></head><body><p>Loading Florida Statutes&hellip;</p><noscript>Please "
+    b"enable JavaScript to view Florida Statutes.</noscript></body></html>"
+)
+CHECK_COOKIE = "fls_st=9f90268fbe433707eb54f4f215c988fb0cc65138"
+
+
+def test_the_site_check_page_is_passed_by_retrying_once_with_its_cookie() -> None:
+    seen: list[tuple[str, str | None]] = []
+
+    def reply(req: urllib.request.Request) -> urllib.response.addinfourl:
+        cookie = req.get_header("Cookie")
+        seen.append((req.full_url, cookie))
+        body = b"Statute text here." if cookie == CHECK_COOKIE else SITE_CHECK
+        return response(body, req.full_url)
+
+    assert ingest.ingest_url(HOME, handlers=[FakeHTTPS(reply)]).text == (
+        "Statute text here."
+    )
+    assert seen == [(HOME, None), (HOME, CHECK_COOKIE)]
+
+
+def test_a_site_check_page_served_again_after_the_retry_is_fetch_failed() -> None:
+    calls: list[str] = []
+
+    def reply(req: urllib.request.Request) -> urllib.response.addinfourl:
+        calls.append(req.full_url)
+        return response(SITE_CHECK, req.full_url)
+
+    with pytest.raises(IngestError) as err:
+        ingest.ingest_url(HOME, handlers=[FakeHTTPS(reply)])
+    assert err.value.code == "fetch_failed"
+    assert "site check" in err.value.message
+    assert len(calls) == 2
+
+
+def test_a_site_check_cookie_with_odd_characters_is_not_sent() -> None:
+    odd = SITE_CHECK.replace(b"fls_st=9f90", b"fls_st=\\r\\nX-Evil: 1;9f90")
+    calls: list[str | None] = []
+
+    def reply(req: urllib.request.Request) -> urllib.response.addinfourl:
+        calls.append(req.get_header("Cookie"))
+        return response(odd, req.full_url)
+
+    with pytest.raises(IngestError) as err:
+        ingest.ingest_url(HOME, handlers=[FakeHTTPS(reply)])
+    assert err.value.code == "fetch_failed"
+    assert calls == [None]
+
+
+def test_the_site_check_cookie_is_not_carried_across_a_redirect() -> None:
+    seen: list[tuple[str | None, str | None]] = []
+
+    def reply(req: urllib.request.Request) -> urllib.response.addinfourl:
+        cookie = req.get_header("Cookie")
+        seen.append((req.host, cookie))
+        if req.host == "leg.state.fl.us":
+            return response(b"Statute text here.", req.full_url)
+        if cookie:
+            return response(
+                b"", req.full_url, 302, {"Location": "https://leg.state.fl.us/s"}
+            )
+        return response(SITE_CHECK, req.full_url)
+
+    assert ingest.ingest_url(HOME, handlers=[FakeHTTPS(reply)]).text == (
+        "Statute text here."
+    )
+    assert seen[-1] == ("leg.state.fl.us", None)
+
+
+def test_ordinary_text_naming_fls_st_is_not_mistaken_for_the_site_check() -> None:
+    body = b"Statute text mentions document.cookie='fls_st=abc' once."
+    assert ingest.ingest_url(HOME, handlers=[serve(body)]).text == body.decode()
