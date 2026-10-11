@@ -8,9 +8,11 @@
 # 2026-10-10) moves the eligibility, envelope and pro forma settings base_use_codes_adu through
 # adu_fee_per_unit_usd out of engine code into this set, so no provisional default lives in code;
 # 1.3.0 (Session 04 follow-up, 2026-10-10) adds the switch not_found_as_missing_input (true), so a
-# needed NOT FOUND baseline zoning value with no rule value is a missing input, not a fallback.
+# needed NOT FOUND baseline zoning value with no rule value is a missing input, not a fallback;
+# 1.4.0 (Session 05, 2026-10-11) adds the simulation keys histogram_bins (200) and
+# option_choice_max_residual (true) as provisional defaults the user will review in the UI settings.
 id: fl-2026q3
-version: 1.3.0
+version: 1.4.0
 title: Florida default assumptions, 2026 Q3
 assumptions:
   - key: hard_cost_per_sqft
@@ -619,3 +621,25 @@ assumptions:
     distribution:
       kind: fixed
     note: "lead recommendation approved by user 2026-10-10; set false to use the *_not_found fallbacks; provisional default, user to review (S04)"
+  - key: histogram_bins
+    value: 200
+    unit: bins per axis
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S05); change in the UI settings; log-spaced bins per axis of the break-even cost and rent histograms over [breakeven_multiplier_min, breakeven_multiplier_max]; 1.0 is always an exact edge"
+  - key: option_choice_max_residual
+    value: true
+    unit: switch
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S05); change in the UI settings; true counts each parcel once under the option with the largest residual at defaults (ties to fewer units), false under the option with the most units"

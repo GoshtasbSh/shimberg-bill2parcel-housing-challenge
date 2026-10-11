@@ -6,8 +6,8 @@ to supply or confirm them. For each value it says what it means, how the engine 
 where the current number comes from, what it changes in the results and the question we
 would like answered; no value needs a code change to replace.
 
-Status: Session 04 follow-up, 2026-10-10. Files: `assumptions/fl-2026q3.yaml` version
-1.3.0 and `assumptions/baseline-zoning.yaml` version 1.0.0. Every number on this page is
+Status: Session 04 follow-up, 2026-10-10; Session 05 simulation keys added 2026-10-11.
+Files: `assumptions/fl-2026q3.yaml` version 1.4.0 and `assumptions/baseline-zoning.yaml` version 1.0.0. Every number on this page is
 copied from those files or from a measured run on the Alachua County sample (107,934
 parcels); a number with no source there is labeled estimate.
 
@@ -25,7 +25,8 @@ parcels); a number with no source there is labeled estimate.
 10. [NOT FOUND handling (the switch and its fallbacks)](#10-not-found-handling-the-switch-and-its-fallbacks)
 11. [Baseline local zoning values (today's rules per zoning class)](#11-baseline-local-zoning-values-todays-rules-per-zoning-class)
 12. [Other estimates you may see (calibrated in Session 06)](#12-other-estimates-you-may-see-calibrated-in-session-06)
-13. [Answer sheet](#13-answer-sheet)
+13. [Simulation values (Session 05)](#13-simulation-values-session-05)
+14. [Answer sheet](#14-answer-sheet)
 
 ## 1. How to read this page
 
@@ -78,7 +79,7 @@ No value on this page lives in program code. Three ways to change one:
    `assumptions/baseline-zoning.yaml`. A baseline value that was NOT FOUND also needs
    its `source` changed to kind `user` with a note saying who gave it (the file refuses
    a value under a NOT FOUND source). The project lead can do this for you from your
-   answer sheet (section 13). The engine stops with an error naming the key if a key
+   answer sheet (section 14). The engine stops with an error naming the key if a key
    is deleted, so nothing silently falls back to a hidden number.
 2. For one run only: `b2p.pipeline.RunSettings` replaces any of these values for one
    run (baseline values through `baseline_overrides`, marked `user` with the old value
@@ -526,7 +527,42 @@ so experts can comment on them now (decision Q2).
 Question: What hard cost per sqft, soft cost share, margin and cap rate would a small
 local builder use in Alachua County in 2026?
 
-## 13. Answer sheet
+## 13. Simulation values (Session 05)
+
+These keys steer the Session 05 simulation, not the deterministic pass. Each is a
+provisional default, user to review (S05), set in `assumptions/fl-2026q3.yaml` and
+meant to be changed in the UI settings; no value lives in code.
+
+### 13.1 `histogram_bins`
+
+- Meaning: how finely the simulation sorts parcels by their break-even cost and rent
+  multipliers: the number of log-spaced bins per axis between
+  `breakeven_multiplier_min` and `breakeven_multiplier_max`.
+- Engine use: every draw reads feasibility from these bins instead of from each
+  parcel. 1.0 is always an exact bin edge, so feasibility at default values matches
+  the deterministic count exactly.
+- Current value and source: 200. Estimate, no source.
+- Effect on results: more bins give a finer reading of a drawn cost or rent change
+  and use more memory (about 0.64 MB per stratum at 200); fewer bins are coarser.
+  Not measured yet on results.
+- Question: Is a resolution of about 2.3 percent per bin (200 bins from 0.1 to 10)
+  fine enough for the cost and rent changes you expect?
+- Where: `histogram_bins` in `assumptions/fl-2026q3.yaml`.
+
+### 13.2 `option_choice_max_residual`
+
+- Meaning: which single option a parcel is counted under when several fit (for
+  example an ADU and a duplex on the same lot).
+- Engine use: true picks the option with the largest residual at default values
+  (ties go to fewer units); false picks the option with the most units.
+- Current value and source: true. Estimate (lead ruling, user said go, 2026-10-11).
+- Effect on results: decides which building type and lag a parcel's units take, and
+  how many units a feasible parcel adds. Not measured yet.
+- Question: Should a lot be counted under its most profitable option, or under the
+  option with the most homes?
+- Where: `option_choice_max_residual` in `assumptions/fl-2026q3.yaml`.
+
+## 14. Answer sheet
 
 Copy this table, fill the last two columns and send it back; the project lead enters
 the values (section 2). Please give a source (document, link, or "expert judgment")
@@ -556,3 +592,5 @@ for each number so the page can cite it.
 | 11.2 | 3 lot coverage estimates | 0.5 | | |
 | 11.3 | 7 derived values | see table | | |
 | 12 | Session 06 estimates | see table | | |
+| 13.1 | `histogram_bins` | 200 | | |
+| 13.2 | `option_choice_max_residual` | true | | |

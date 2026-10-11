@@ -3,6 +3,7 @@
 An assumption set holds the cost, finance and take-up inputs with their uncertainty.
 Session 01 made it so the pro forma and simulation steps read one checked contract.
 Session 02 added keys_citing, which names the keys whose source is a given layer.
+Session 05 added SIMULATION_KEYS, the simulation settings the set must hold.
 """
 
 from pathlib import Path
@@ -29,6 +30,12 @@ CORE_KEYS: tuple[str, ...] = (
     "completion_lag_years_multifamily",
     "local_veto_probability",
     "demand_ceiling_enabled",
+)
+
+# Simulation settings (Session 05); their values live only in the assumption set.
+SIMULATION_KEYS: tuple[str, ...] = (
+    "histogram_bins",
+    "option_choice_max_residual",
 )
 
 Key = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]

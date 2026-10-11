@@ -218,7 +218,7 @@ infeasible. `by_option` holds the same funnel for each option on its own.
   appears whole or not at all. A rerun with the same inputs writes byte-identical
   Parquet and funnel files (the run id differs: it holds the start time).
 
-## 8. Every assumption key (fl-2026q3 1.3.0)
+## 8. Every assumption key (fl-2026q3 1.4.0)
 
 Generated from `assumptions/fl-2026q3.yaml`; the YAML is the source of truth. A source
 kind `estimate` is an unverified estimate. The take-up keys and the two HUD and Florida
@@ -281,6 +281,8 @@ Housing edition keys are read by later sessions, not by the deterministic engine
 | `structured_parking_transit_multifamily` | true | switch | pro_forma | estimate | none | provisional default, user to review (S04); estimate; true prices transit_multifamily parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
 | `adu_fee_per_unit_usd` | 50,000 | USD per unit | pro_forma | citation (verified) | Housing Challenge handbook https://housingchallenge.turnout.rocks/handbook.html (fetched 2026-10-04), Benchmark Policy Scenarios, 5. Development Fee Reduction: Teams should assume development fees total $50,000 per unit across all major fee categories. | provisional default, user to review (S04); the handbook per-unit fee also charged to an ADU; a rules file fee_per_unit_usd overrides it per parcel; with 4,120 (the design example impact fee) 8,359 of 46,300 Alachua ADUs become feasible (S04 Task 4 check), so the user should review this value first |
 | `not_found_as_missing_input` | true | switch | eligibility | estimate | none | lead recommendation approved by user 2026-10-10; set false to use the *_not_found fallbacks; provisional default, user to review (S04) |
+| `histogram_bins` | 200 | bins per axis | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; log-spaced bins per axis of the break-even cost and rent histograms over [breakeven_multiplier_min, breakeven_multiplier_max]; 1.0 is always an exact edge |
+| `option_choice_max_residual` | true | switch | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; true counts each parcel once under the option with the largest residual at defaults (ties to fewer units), false under the option with the most units |
 
 ## 9. Provisional defaults (provisional default, user to review)
 
@@ -336,6 +338,8 @@ provisional values).
 | `structured_parking_transit_multifamily` | true | pro_forma | estimate | provisional default, user to review |
 | `adu_fee_per_unit_usd` | 50,000 | pro_forma | citation | provisional default, user to review |
 | `not_found_as_missing_input` | true | eligibility | estimate | provisional default, user to review |
+| `histogram_bins` | 200 | simulation (histograms) | estimate | provisional default, user to review (S05) |
+| `option_choice_max_residual` | true | simulation (histograms) | estimate | provisional default, user to review (S05) |
 
 Baseline zoning values (`assumptions/baseline-zoning.yaml` 1.0.0, read 2026-10-10)
 marked `estimate` or `derived` are also provisional defaults, user to review; each
@@ -386,3 +390,46 @@ report; the 60 s limit is a ceiling. The NOT FOUND check (Session 04 follow-up) 
 vector work per side (bit masks shared by the options that read the same fields); it
 was paid for by building empty text arrays with `np.empty` and `fill` (about 5 times
 faster than `np.full` for object arrays), so eligibility is no slower than before.
+
+## 12. Break-even histograms (Session 05)
+
+The simulation never reads parcels. `engine/b2p/histograms.py` (`build`) reads one
+deterministic run folder once and condenses it into per-stratum histograms; every draw
+afterwards works on those.
+
+- One option per parcel and side. Among the options that are allowed and have units
+  that fit (units above 0), a computed option beats one that is not computed (no
+  multipliers); then, with `option_choice_max_residual` true, the largest residual at
+  default assumptions wins and a tie goes to fewer units; with it false, the most
+  units win and a tie goes to the larger residual. A full tie keeps the earlier option
+  in the order adu, duplex, triplex_fourplex, small_apartments, transit_multifamily.
+  This stops one lot from counting under ADU and duplex at once. Residual here is the
+  Session 04 `residual` (value minus cost times one plus margin), before the threshold.
+- Stratum: county FIPS, scenario, side (today or bill), chosen option and use class.
+  The use class comes from the parcel's DOR use code in the store the run read:
+  `vacant` (a code in `vacant_use_codes`), `improved` (another code) or `unknown` (no
+  code). Today is the same for every scenario, so today's strata are stored once with
+  scenario `today`.
+- Bins: `histogram_bins` log-spaced bins per axis over [`breakeven_multiplier_min`,
+  `breakeven_multiplier_max`]. 1.0 is always an exact edge (inserted when the bin count
+  is odd or the range is not symmetric in log terms). Cost bins are closed on the left,
+  [e_i, e_i+1), and rent bins on the right, (e_j, e_j+1], so a parcel feasible at
+  default cost and rent (cost multiplier at least 1, rent multiplier at most 1, the
+  same inequality as `residual >= threshold`) lies in cost bins from the 1.0 edge up
+  and rent bins below it. Where rounding puts a multiplier within 1e-9 (log) on the
+  other side of 1.0 from the Session 04 `feasible` flag, the flag decides its bin, so
+  histogram feasibility at (1, 1) equals the Session 04 feasible count exactly; a
+  larger disagreement stops the build with an error naming the file.
+- Clipped multipliers (at the clip bounds, flagged in Session 04) fall in the first or
+  last bin; a value outside the bin range goes to the end bin. A multiplier that is
+  not computed (flag `not_computed`), NaN, infinite or not positive never enters a
+  histogram; that parcel still counts in the stratum's `affected`.
+- Each stratum stores `parcels` (count) and `units` (sum of the chosen option's units
+  that fit) per cell, and `affected`, every parcel assigned to the stratum.
+- County chunks: `merge` adds two `Histograms` with the same edges; histograms of two
+  county chunks merged equal one build over both counties.
+- Speed (Alachua sample, 107,934 parcels, today plus five benchmarks, 2026-10-11): one
+  build takes about 0.31 to 0.38 s, of which about 0.17 s reads the parcels view; 26
+  strata, 8.3 MB for units and 8.3 MB for parcels at 200 bins. Every step is vector
+  work over whole columns; the option choice loops over the five options only.
+
