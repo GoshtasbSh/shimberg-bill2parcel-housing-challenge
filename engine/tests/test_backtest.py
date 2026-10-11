@@ -202,6 +202,23 @@ def test_the_result_carries_the_sample_label(
     assert "no default is tuned" in result["note"]
 
 
+@pytest.mark.parametrize("metric", ["stock", "completions"])
+def test_a_run_whose_metric_is_not_permits_is_not_compared(
+    con: duckdb.DuckDBPyConnection, metric: str
+) -> None:
+    observed = observed_permits(con, FIPS, 2015, 2016)
+    result = backtest(modeled(), HORIZON, observed, 2015, 2016, LABEL, metric=metric)
+    assert result["metric"] == metric
+    reason = f"run metric is {metric}; the backtest needs permits_authorized"
+    for county in result["counties"]:
+        assert county["error"] is None and county["pct_error"] is None
+        assert county["abs_pct_error"] is None
+        assert county["reason"] == reason
+    assert row(result, "12001")["observed_annual_mean"] == pytest.approx(300.0)
+    assert result["state"]["counties_compared"] == 0
+    assert result["state"]["pct_error"] is None
+
+
 def test_a_bad_window_or_horizon_is_refused() -> None:
     with pytest.raises(ValueError, match="first year 2016 is after last year 2015"):
         backtest({}, HORIZON, {}, 2016, 2015, LABEL)

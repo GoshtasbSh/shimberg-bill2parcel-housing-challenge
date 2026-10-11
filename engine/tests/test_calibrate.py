@@ -64,14 +64,20 @@ def assumptions(data: Path) -> Path:
     return write_illustrative_assumptions(data / "illustrative.yaml")
 
 
-def simulate(out: Path, data: Path, assumptions: Path, counties: list[int]) -> Path:
+def simulate(
+    out: Path,
+    data: Path,
+    assumptions: Path,
+    counties: list[int],
+    metric: str = "permits_authorized",
+) -> Path:
     return run_simulation(
         counties,
         SCENARIOS,
         out,
         draws=DRAWS,
         seed=7,
-        metric="permits_authorized",
+        metric=metric,
         data=data,
         assumptions=assumptions,
     )
@@ -169,6 +175,23 @@ def test_backtest_gives_a_reason_for_a_county_without_observed_permits(
     assert row["error"] is None and row["pct_error"] is None
     assert row["reason"] in ("no estimate", "no observed permits")
     assert got["label"] == "sample (2 counties)"
+
+
+def test_backtest_of_a_stock_run_names_its_metric_and_compares_nothing(
+    data: Path, assumptions: Path, tmp_path: Path, result: dict[str, Any]
+) -> None:
+    run = simulate(tmp_path, data, assumptions, [11], metric="stock")
+    got = json.loads(calibrate(run, data).read_text(encoding="utf-8"))
+    back = got["backtest"]
+    assert back["metric"] == "stock"
+    (county,) = back["counties"]
+    assert county["error"] is None and county["pct_error"] is None
+    assert county["reason"] == (
+        "run metric is stock; the backtest needs permits_authorized"
+    )
+    assert back["state"]["counties_compared"] == 0
+    assert result["backtest"]["metric"] == "permits_authorized"
+    assert result["backtest"]["counties"][0]["pct_error"] is not None
 
 
 def test_proxy_accuracy_reports_a_county_without_verified_zoning_with_a_reason(
