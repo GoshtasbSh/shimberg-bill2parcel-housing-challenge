@@ -754,7 +754,11 @@ meant to be changed in the UI settings; no value lives in code.
   is the engine's today-side level at the horizon end divided by the horizon. The
   result is an error and a percent error per county and for the state. Nothing in the
   results is tuned from it; it shows how much of the real permit flow the engine's
-  options cover. These keys are not drawn, so no simulated number changes.
+  options cover. These keys are not drawn, so no simulated number changes. Only a
+  run made with the permits metric (`--metric permits_authorized`, the default of
+  `make run`) is compared; a `stock` or `completions` run keeps its observed side but
+  every county shows no error and the reason "run metric is stock; the backtest needs
+  permits_authorized", because the Census counts permits, not units built or standing.
 - Current value and source: 2015 and 2025, eleven years. Estimate (lead decision D6
   and ruling R3, 2026-10-11); 2025 is the latest annual county file in the
   `permits-bps` layer.

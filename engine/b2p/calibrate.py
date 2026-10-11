@@ -135,7 +135,9 @@ def _backtest(
         raise CalibrateError(f"cannot read the permits in the store: {exc}") from exc
     finally:
         con.close()
-    result = backtest(modeled, m.horizon_years, observed, first, last, label)
+    result = backtest(
+        modeled, m.horizon_years, observed, first, last, label, m.outcome_metric
+    )
     result["scenario"] = m.scenarios[0]
     result["permits_layer"] = "present" if has_permits else "missing from the store"
     return result

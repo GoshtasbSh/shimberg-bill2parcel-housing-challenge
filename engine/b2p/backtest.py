@@ -17,6 +17,8 @@ if TYPE_CHECKING:
 
 # The four structure classes of the permits view, in the Census file order.
 STRUCTURES: tuple[str, ...] = ("1-unit", "2-units", "3-4 units", "5+ units")
+# The Census counts permits, so only a run of this outcome metric is compared.
+METRIC = "permits_authorized"
 NOTE = (
     "Observed permits count every new privately owned unit the Census Building Permits "
     "Survey reports (1-unit to 5+ units, imputed totals); they leave out ADUs that are "
@@ -52,9 +54,16 @@ def observed_permits(
 
 
 def _county(
-    fips: str, level: Level | None, horizon: int, years: dict[int, dict[str, int]]
+    fips: str,
+    level: Level | None,
+    horizon: int,
+    years: dict[int, dict[str, int]],
+    metric: str,
 ) -> dict[str, Any]:
-    """Return one county's backtest row: modeled, observed, errors and reason."""
+    """Return one county's backtest row: modeled, observed, errors and reason.
+
+    A run whose metric is not permits_authorized gets no error and a reason naming it.
+    """
     annual = None
     if level is not None:
         annual = {
@@ -70,7 +79,9 @@ def _county(
         }
         mean = sum(sum(y.values()) for y in years.values()) / n
     error = pct = reason = None
-    if annual is None:
+    if metric != METRIC:
+        reason = f"run metric is {metric}; the backtest needs {METRIC}"
+    elif annual is None:
         reason = "no estimate"
     elif mean is None:
         reason = "no observed permits"
@@ -100,9 +111,12 @@ def backtest(
     first: int,
     last: int,
     label: str,
+    metric: str = METRIC,
 ) -> dict[str, Any]:
     """Return the backtest of every modeled county and the state over compared counties.
 
+    metric is the run's outcome metric; only permits_authorized is compared with the
+    Census permits, so any other metric leaves every county uncompared with a reason.
     A county is compared when it has an estimate and a nonzero observed mean; the state
     figures sum the compared counties' annual medians and observed means, and
     mean_abs_pct_error averages their absolute percent errors. With none compared the
@@ -113,7 +127,8 @@ def backtest(
     if horizon < 1:
         raise ValueError(f"backtest horizon must be at least 1 year, got {horizon}")
     counties = [
-        _county(f, modeled[f], horizon, observed.get(f, {})) for f in sorted(modeled)
+        _county(f, modeled[f], horizon, observed.get(f, {}), metric)
+        for f in sorted(modeled)
     ]
     compared = [c for c in counties if c["pct_error"] is not None]
     state: dict[str, Any] = {
@@ -138,7 +153,7 @@ def backtest(
     return {
         "label": label,
         "years": [first, last],
-        "metric": "permits_authorized",
+        "metric": metric,
         "counties": counties,
         "state": state,
         "note": NOTE,
