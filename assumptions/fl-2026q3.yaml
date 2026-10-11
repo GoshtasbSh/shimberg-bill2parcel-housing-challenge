@@ -11,8 +11,9 @@
 # needed NOT FOUND baseline zoning value with no rule value is a missing input, not a fallback;
 # 1.4.0 (Session 05, 2026-10-11) adds the simulation keys histogram_bins (200) and
 # option_choice_max_residual (true), then simulation_draws (1000), simulation_seed (42) and
-# veto_expected_value (true), then no_estimate_county_share (0.5), as provisional defaults the
-# user will review in the UI settings;
+# veto_expected_value (true), then no_estimate_county_share (0.5), then simulation_horizon_years
+# (5) and simulation_counties_per_chunk (4), as provisional defaults the user will review in the
+# UI settings;
 # the annual_take_up_rate unit now reads share of feasible units per year (value unchanged).
 id: fl-2026q3
 version: 1.4.0
@@ -690,3 +691,25 @@ assumptions:
     distribution:
       kind: fixed
     note: "provisional default, user to review (S05); change in the UI settings; a county shows no estimate (its reason instead of numbers, and it is left out of the state totals) when at least this share of its in-scope parcels have the status no_estimate under the bill, such as Monroe under the critical state concern exemption; must lie above 0 and at most 1"
+  - key: simulation_horizon_years
+    value: 5
+    unit: years
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S05); change in the UI settings; years of take-up a simulation run covers (the run manifest allows 5 or 10); lead ruling 7 runs five years, the ten-year horizon is optional and not tested yet"
+  - key: simulation_counties_per_chunk
+    value: 4
+    unit: counties per chunk
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S05); change in the UI settings; counties a simulation run reads and runs at once (the CLI flag --chunk overrides it); results do not depend on it, only memory and time do; Session 05 WP6 measures it on the Alachua sample"

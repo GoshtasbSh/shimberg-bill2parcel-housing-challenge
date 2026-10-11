@@ -5,6 +5,7 @@ Session 01 made it; Session 02 added data status, validate, add, remove, fetch a
 build-store, and made a fetch that succeeded rebuild the store. Session 03 added
 data proxy-accuracy. Session 07 added compile (a bill to a draft rules file) and
 compile-eval (a draft scored against gold labels). Session 04 added run deterministic.
+Session 05 added run simulate and reproduce.
 """
 
 import argparse
@@ -19,6 +20,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ValidationError
 
+from b2p.aggregate import METRICS
 from b2p.assumptions import AssumptionSet, assumptions_hash, missing_core_keys
 from b2p.compiler.assemble import (
     CompileLog,
@@ -73,6 +75,7 @@ from b2p.rules import (
     runnable_problems,
     unconsumed_fields,
 )
+from b2p.runs import ReproduceError, reproduce, run_simulation
 from b2p.store import build_store, join_report, view_names
 
 Kind = Literal["rules", "assumptions", "layer", "run"]
@@ -649,10 +652,89 @@ def _run_parser(sub: SubParsers) -> None:
         help="rules file ids in rules/ or paths, comma separated",
     )
     det.add_argument("--out", type=Path, default=Path("workspace/runs"))
+    sim = run_sub.add_parser("simulate", help="draws, ranges and a run manifest")
+    sim.add_argument(
+        "--counties", type=_county_list, required=True, help="DOR numbers, e.g. 11"
+    )
+    sim.add_argument(
+        "--scenarios",
+        type=_scenario_list,
+        default=list(DEFAULT_SCENARIOS),
+        help="rules file ids in rules/ or paths, comma separated",
+    )
+    sim.add_argument("--draws", type=int, help="default: simulation_draws")
+    sim.add_argument("--seed", type=int, help="default: simulation_seed")
+    sim.add_argument("--metric", choices=METRICS, default="permits_authorized")
+    sim.add_argument("--out", type=Path, default=Path("workspace/runs"))
+    sim.add_argument(
+        "--chunk", type=int, help="counties per chunk; default: the assumption set's"
+    )
+    sim.add_argument(
+        "--assumptions", type=Path, help="assumption set file; default fl-2026q3.yaml"
+    )
+
+
+def _simulate(args: argparse.Namespace) -> int:
+    """Run b2p run simulate; print the run folder, state medians and the footer."""
+    try:
+        folder = run_simulation(
+            args.counties,
+            args.scenarios,
+            args.out,
+            draws=args.draws,
+            seed=args.seed,
+            metric=args.metric,
+            chunk=args.chunk,
+            assumptions=args.assumptions,
+        )
+    except ValidationError as err:
+        print("b2p run simulate: refused", file=sys.stderr)
+        for line in error_lines(err):
+            print(line, file=sys.stderr)
+        return 1
+    except (ValueError, OSError) as exc:
+        print(f"b2p run simulate: {exc}", file=sys.stderr)
+        return 1
+    print(f"run written to {folder}")
+    for row in json.loads((folder / "state.json").read_text(encoding="utf-8")):
+        print(
+            f"{row['scenario']}: {args.metric} median {row['median']:,.1f} "
+            f"(80% interval {row['p10']:,.1f} to {row['p90']:,.1f})"
+        )
+    print((folder / "run.log").read_text(encoding="utf-8").splitlines()[-1])
+    return 0
+
+
+def _reproduce(folder: Path) -> int:
+    """Run b2p reproduce; exit 1 when an input changed or an output differs."""
+    try:
+        report = reproduce(folder)
+    except ReproduceError as exc:
+        print(f"b2p reproduce: {exc}", file=sys.stderr)
+        return 1
+    except (ValueError, OSError) as exc:
+        print(f"b2p reproduce: {exc}", file=sys.stderr)
+        return 1
+    if not report.matches:
+        print(
+            f"b2p reproduce: run {report.run_id} does not reproduce; "
+            f"{len(report.mismatched)} of {len(report.compared)} output hashes differ:",
+            file=sys.stderr,
+        )
+        for name in report.mismatched:
+            print(f"  {name}", file=sys.stderr)
+        return 1
+    print(
+        f"reproduce: run {report.run_id} matches "
+        f"({len(report.compared)} output hashes compared)"
+    )
+    return 0
 
 
 def _run(args: argparse.Namespace) -> int:
     """Run b2p run deterministic; print the run folder, funnels and timings."""
+    if args.action == "simulate":
+        return _simulate(args)
     try:
         folder = run_deterministic(args.counties, args.scenarios, args.out)
     except ValidationError as err:
@@ -707,6 +789,8 @@ def main(argv: list[str] | None = None) -> int:
     _compile_parser(sub)
     _eval_parser(sub)
     _run_parser(sub)
+    again = sub.add_parser("reproduce", help="re-run a run and compare its hashes")
+    again.add_argument("folder", type=Path, help="run folder or its manifest.json")
     args = parser.parse_args(argv)
     if args.command == "validate":
         return _validate(args.file)
@@ -718,6 +802,8 @@ def main(argv: list[str] | None = None) -> int:
         return _compile_eval(args)
     if args.command == "run":
         return _run(args)
+    if args.command == "reproduce":
+        return _reproduce(args.folder)
     for path in export_schemas(args.dir):
         print(path)
     return 0

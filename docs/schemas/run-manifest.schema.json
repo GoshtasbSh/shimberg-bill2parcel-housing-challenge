@@ -1,5 +1,53 @@
 {
   "$defs": {
+    "InputHash": {
+      "additionalProperties": false,
+      "description": "One input of a run: a file (raw bytes hashed), one assumption key, the logical\nparcels of a county chunk, the demand ceilings or a layer snapshot.",
+      "properties": {
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key"
+        },
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "rules",
+            "assumptions",
+            "assumption_key",
+            "baseline",
+            "parcels",
+            "ceilings",
+            "layer_snapshot"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "role",
+        "sha256"
+      ],
+      "title": "InputHash",
+      "type": "object"
+    },
     "InputRef": {
       "additionalProperties": false,
       "properties": {
@@ -60,6 +108,28 @@
     "assumptions": {
       "$ref": "#/$defs/InputRef"
     },
+    "counties": {
+      "items": {
+        "maximum": 77,
+        "minimum": 11,
+        "type": "integer"
+      },
+      "title": "Counties",
+      "type": "array"
+    },
+    "counties_per_chunk": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Counties Per Chunk"
+    },
     "data_snapshot_date": {
       "format": "date",
       "title": "Data Snapshot Date",
@@ -84,9 +154,16 @@
       "type": "string"
     },
     "git_commit": {
-      "pattern": "^[0-9a-f]{7,40}$",
-      "title": "Git Commit",
-      "type": "string"
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{7,40}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Git Commit"
     },
     "horizon_years": {
       "enum": [
@@ -95,6 +172,13 @@
       ],
       "title": "Horizon Years",
       "type": "integer"
+    },
+    "inputs": {
+      "items": {
+        "$ref": "#/$defs/InputHash"
+      },
+      "title": "Inputs",
+      "type": "array"
     },
     "layer_snapshots": {
       "items": {
@@ -106,6 +190,14 @@
     "outcome_metric": {
       "title": "Outcome Metric",
       "type": "string"
+    },
+    "outputs": {
+      "additionalProperties": {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "title": "Outputs",
+      "type": "object"
     },
     "rules": {
       "$ref": "#/$defs/InputRef"

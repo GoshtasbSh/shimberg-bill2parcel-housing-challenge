@@ -288,6 +288,8 @@ consume it (section 13).
 | `simulation_seed` | 42 | seed | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; seed of the scrambled Sobol draws (the CLI flag --seed overrides it); the same seed and inputs give the same results |
 | `veto_expected_value` | true | switch | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; true applies the local veto as an expected reduction, permits x (1 - local_veto_probability) per county per draw; false (a yes or no veto draw per county) is reserved and refused until built |
 | `no_estimate_county_share` | 0.5 | share of in-scope parcels | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; a county shows no estimate (its reason instead of numbers, and it is left out of the state totals) when at least this share of its in-scope parcels have the status no_estimate under the bill, such as Monroe under the critical state concern exemption; must lie above 0 and at most 1 |
+| `simulation_horizon_years` | 5 | years | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; years of take-up a simulation run covers (the run manifest allows 5 or 10); lead ruling 7 runs five years, the ten-year horizon is optional and not tested yet |
+| `simulation_counties_per_chunk` | 4 | counties per chunk | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; counties a simulation run reads and runs at once (the CLI flag --chunk overrides it); results do not depend on it, only memory and time do; Session 05 WP6 measures it on the Alachua sample |
 
 ## 9. Provisional defaults (provisional default, user to review)
 
@@ -349,6 +351,8 @@ provisional values).
 | `simulation_seed` | 42 | simulation (draws) | estimate | provisional default, user to review (S05) |
 | `veto_expected_value` | true | simulation (take-up) | estimate | provisional default, user to review (S05) |
 | `no_estimate_county_share` | 0.5 | aggregation (county flags) | estimate | provisional default, user to review (S05) |
+| `simulation_horizon_years` | 5 | simulation (take-up horizon) | estimate | provisional default, user to review (S05) |
+| `simulation_counties_per_chunk` | 4 | simulation run (county chunks) | estimate | provisional default, user to review (S05) |
 
 Baseline zoning values (`assumptions/baseline-zoning.yaml` 1.0.0, read 2026-10-10)
 marked `estimate` or `derived` are also provisional defaults, user to review; each
@@ -380,7 +384,7 @@ fallback above (coverage, stories, parking).
 | Break-even cost and rent multipliers stored | both clipped to [0.1, 10] with a flag; the cost multiplier scales hard and soft cost only | an unclipped multiplier is inf over a zero denominator; fees, parking and review are policy values a bill changes, not construction cost |
 | Eligibility tests exemptions for critical state concern, historic and flood zones | critical state concern and flood zone apply; `exempt_historic` is a registry field the engine accepts but does not apply | there is no historic district layer; historic parcels are counted as eligible (limitation) |
 | Envelope from lot size, coverage, stories and minimum lot per unit | also the per-lot unit caps, maximum density, transit density bonus near a stop and an option unit range (`min_units_*`, `max_units_*`); an ADU fits by footprint | the registry fields a rules file sets (caps, density) must change the units, and an option such as triplex_fourplex has a unit range by definition |
-| Run manifest with draws, seed, horizon, layer snapshots | `run.json` with its own shape (no draws, seed or horizon) | Session 04 is deterministic; a RunManifest needs draws above 0 (ledger ruling); Session 05 maps `run.json` into the run manifest |
+| Run manifest with draws, seed, horizon, layer snapshots | the deterministic `run.json` keeps its own shape; the Session 05 simulation run writes `manifest.json` as the run manifest, with input and output hashes added (section 16) | Session 04 is deterministic; a RunManifest needs draws above 0 (ledger ruling) |
 | Parcel results with probability of profit | not written | probability of profit needs the Session 05 draws |
 | Baseline is local zoning | one district per zoning class (the district with the most verified Alachua parcels in it) | the zoning layer gives a class, not every district's limits; values are per class until per-district rows are added |
 | Pro forma rent | HUD Fair Market Rent per parcel (Small Area by ZIP, else county), bedrooms set by `bedrooms_adu` and `bedrooms_multi` | the rents-hud layer is the connected market rent source |
@@ -622,3 +626,61 @@ state results; it reads no parcel table except the per-county flags below.
   stage is 0 (0 parcels feasible at defaults, as in Session 04); the fees benchmark
   shows a 90th percentile near 202 permits and top driver `hard_cost_per_sqft`, the
   others a 90th percentile near 0 and no top driver.
+
+## 16. Run and reproduce (Session 05)
+
+`engine/b2p/runs.py` writes one simulation run folder and reproduces it.
+`b2p run simulate --counties 11` (`make run`, data from `B2P_DATA_DIR`, default
+`~/code/b2p-data`) and `b2p reproduce <run folder>` (`make reproduce`, the newest run
+under `workspace/runs`) are the two commands; `make reproduce-sample` does both on the
+clearly synthetic store sample with an illustrative assumption copy (hard cost 100 USD
+per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
+
+- Settings: `--draws`, `--seed` and `--chunk` override `simulation_draws`,
+  `simulation_seed` and `simulation_counties_per_chunk`; the horizon is
+  `simulation_horizon_years` (5); `--metric` (permits_authorized, completions or stock,
+  default permits_authorized) is a run setting because an assumption value cannot be
+  text (lead ruling 11); `--assumptions` names another assumption set file (default
+  `assumptions/fl-2026q3.yaml`, pre-flight ruling R3), and `--scenarios` takes rules
+  ids or paths.
+- Steps: the counties run in chunks of `simulation_counties_per_chunk`; each chunk is
+  one deterministic run (section 7) under `<run_id>/deterministic/`, then its
+  histograms (section 12), county flags and funnels; chunks merge by adding histograms
+  and funnel counts, so results do not depend on the chunk size. The demand ceilings
+  are the smallest `ceiling_units_per_year` per county in the store's projections
+  layer (as the parcels view takes it). Then the draws (section 13), the simulation
+  (section 14), county and state results and one tornado per scenario (section 15,
+  counties without an estimate left out).
+- Folder `<out>/<run_id>/`: `manifest.json` (the run manifest), `state.json`,
+  `counties.json`, `funnel.json` (each scenario's funnel with its last stage) and
+  `run.log` (settings, step timings, and the footer line as its last line). The run id
+  is the UTC start time plus 8 hex characters of a hash of the inputs and settings. The
+  folder is written under a temporary name and renamed when complete; an existing run
+  folder, an output path with a `..` part or an output path that is not a folder is
+  refused, and nothing is written outside `--out`.
+- Canonical results: JSON with sorted keys, two-space indent and every float at 12
+  significant digits (-0.0 written as 0.0), so the same inputs and seed give the same
+  bytes on the same machine.
+- Manifest inputs (role, path, key, SHA-256): each rules file's bytes, the assumption
+  set file's bytes and each assumption key's content, the baseline zoning file's bytes,
+  the logical hash of each county chunk's parcels (column names, types and values, as
+  Session 04 computes it), the demand ceilings, and the snapshot hash of every active
+  layer with a snapshot (from `layers/<id>/manifest.yaml`). Outputs: the SHA-256 of the
+  three results files and of every deterministic Parquet and funnel file. The footer
+  names the first scenario's rules id, version and hash; every scenario is listed in
+  `scenarios` and in the inputs. `data_snapshot_date` is the latest layer snapshot
+  date.
+- Reproduce: re-hashes every input first and stops with a message naming each changed,
+  missing or added input (path, and key for an assumption key, parcel chunk or layer)
+  before anything runs; then re-runs with the manifest's counties, scenarios, draws,
+  seed, metric, chunk size and assumption file into a temporary folder that is removed
+  afterwards, and compares every output hash. The original folder is never written.
+  Exit code 1 on a changed input or a differing output.
+- Limits: the engine code is not an input (the git commit is recorded, not compared);
+  results are compared on one machine, not across platforms.
+- Speed (2026-10-11, this machine, Alachua sample, 107,934 parcels, five benchmarks,
+  1,000 draws): `make run` about 3.0 s wall (2.1 s inside the run: deterministic run
+  and histograms 1.9 s, draws and simulation 0.04 s, aggregation and tornado 0.05 s),
+  peak memory about 1.9 GB; `make reproduce` about 2.9 s wall; `make reproduce-sample`
+  about 3.4 s. Alachua sample at defaults: every median 0, the fees benchmark 80%
+  interval 0 to about 193 permits over five years.

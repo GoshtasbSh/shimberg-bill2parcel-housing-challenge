@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: setup test guard-tests lint guard sbom public-gates fetch fetch-sample run reproduce report up node-version
+.PHONY: setup test guard-tests lint guard sbom public-gates fetch fetch-sample run reproduce reproduce-sample report up node-version
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -71,10 +71,24 @@ fetch:
 	uv run b2p data fetch --all
 fetch-sample:
 	uv run b2p data fetch --all --counties 11
+# Session 05: a simulation run for Alachua (DOR county 11) into workspace/runs, then
+# reproduce of the newest simulation run there (inputs re-hashed, outputs compared).
+# reproduce-sample builds the clearly synthetic store in a temporary folder, runs the
+# five benchmarks on it with an illustrative assumption copy (hard cost lowered so the
+# ranges are not all 0) and reproduces the run; CI runs it. Nothing is downloaded.
+B2P_DATA ?= $${B2P_DATA_DIR:-$$HOME/code/b2p-data}
 run:
-	@echo "make run is available from Session 05"
+	B2P_DATA_DIR=$(B2P_DATA) uv run b2p run simulate --counties 11
 reproduce:
-	@echo "make reproduce is available from Session 05"
+	@latest=$$(ls -t workspace/runs/*/manifest.json 2>/dev/null | head -n 1); \
+	if [ -z "$$latest" ]; then echo "reproduce: no simulation run in workspace/runs; run make run first" >&2; exit 1; fi; \
+	B2P_DATA_DIR=$(B2P_DATA) uv run b2p reproduce "$$latest"
+reproduce-sample:
+	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
+	uv run python engine/tests/synth_store.py "$$tmp/data" "$$tmp/illustrative.yaml" && \
+	B2P_DATA_DIR="$$tmp/data" uv run b2p run simulate --counties 11 --out "$$tmp/runs" \
+		--assumptions "$$tmp/illustrative.yaml" && \
+	B2P_DATA_DIR="$$tmp/data" uv run b2p reproduce "$$(ls -d "$$tmp"/runs/*/ | head -n 1)"
 report:
 	@echo "make report is available from Session 12"
 up:
