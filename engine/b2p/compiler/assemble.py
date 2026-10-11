@@ -265,10 +265,16 @@ def statute_year(bill: BillText) -> int:
     return (bill.metadata.session_year or dt.date.today().year) - 1
 
 
+# libyaml dumps and re-reads the draft about 5 to 9 times faster than pure Python with
+# the same bytes and data (Session 07 recheck PERF-2); pure Python only without libyaml.
+_DUMPER: type = yaml.CSafeDumper if yaml.__with_libyaml__ else yaml.SafeDumper
+_LOADER: type = yaml.CSafeLoader if yaml.__with_libyaml__ else yaml.SafeLoader
+
+
 def serialize_draft(rf: RulesFile) -> str:
     """The draft as YAML text, keys in model order."""
-    return yaml.safe_dump(
-        rf.model_dump(mode="json"), sort_keys=False, allow_unicode=True
+    return yaml.dump(
+        rf.model_dump(mode="json"), Dumper=_DUMPER, sort_keys=False, allow_unicode=True
     )
 
 
@@ -433,7 +439,7 @@ def compile_bill(
             verdicts, clauses, bills, rules_id=rules_id, title=title, model=model
         )
         text = serialize_draft(draft)
-        RulesFile.model_validate(yaml.safe_load(text))
+        RulesFile.model_validate(yaml.load(text, Loader=_LOADER))  # noqa: S506 (safe)
         result.status = "ok"
         _write_log(log, result, start)  # the log first: a log failure leaves no draft
         _write(out, text)
