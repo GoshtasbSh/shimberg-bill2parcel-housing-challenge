@@ -512,3 +512,60 @@ and completions per year. Every number it uses is a key in `assumptions/fl-2026q
   defaults): cost multiplier 10th, 50th, 90th percentiles 0.802, 0.997, 1.196; rent
   multiplier 0.891, 1.000, 1.136; take-up rate 0.0019, 0.0040, 0.0086; veto 0.020,
   0.100, 0.180. Seed 43 gives a cost multiplier of 0.802, 0.998, 1.198.
+
+## 14. Simulation (Session 05)
+
+`engine/b2p/simulate.py` runs the draws over the break-even histograms of section 12
+and never reads a parcel table; its only inputs are the histograms, the draw frame of
+section 13, the assumption set, the county ceilings and the horizon.
+
+- Feasibility region in break-even coordinates. Write V for value, A for hard and soft
+  cost times (1 + margin) and B for other cost times (1 + margin) plus the threshold
+  (section 5). A draw scales hard and soft cost by c and gross rent (so value) by r;
+  the parcel is feasible when r V - c A - B >= 0, the Session 04 inequality
+  `residual >= threshold`. Its break-even multipliers are bc = (V - B) / A and
+  br = (A + B) / V. Dividing by V, the rule is r >= br + (c - 1)(1 - br) / (bc - 1):
+  the draw point (c, r) lies on or above the straight line through (bc, 1) and
+  (1, br). Without division it reads alpha - beta x br >= 0 with s = 1 where bc >= 1
+  and -1 otherwise, alpha = s (r (bc - 1) - (c - 1)) and beta = s (bc - c). At c = r =
+  1 this is feasible exactly when bc >= 1 (equivalently br <= 1), so histogram
+  feasibility at default multipliers equals the Session 04 feasible count (tested on
+  a run folder made from `proforma` output).
+- The region is not a rectangle in (bc, br), so it is read per cost bin. For a fixed
+  draw and cost bin the rule is linear in br: the feasible rent bins are a prefix
+  (beta > 0), a suffix (beta < 0) or all or none (beta = 0). Rent bins are summed once
+  into cumulative sums per stratum and cost bin; each draw reads one difference of two
+  sums per cost bin that holds parcels, for units and parcels at once. The cut comes
+  from alpha / beta and is then moved bin by bin until the rule itself agrees on both
+  sides, so the histogram rounds exactly the way the per-parcel rule does.
+- A cell counts at its bin center (the square root of its two edges, the center in log
+  terms). For parcels at bin centers the histogram equals the per-parcel rule exactly
+  (hypothesis test on 500 random parcels, also with parcels on the break-even line).
+  Otherwise the two can differ only in cells the break-even boundary crosses: within
+  one cost bin the rule is bilinear in (bc, br), so a cell whose four corners agree is
+  read correctly for every parcel in it (tested as a bound).
+- Approximations (documented): a clipped multiplier (at `breakeven_multiplier_min` or
+  `_max`, flagged in Session 04) is read at its clipped value, so its line is drawn
+  through the clip; the cost and rent multiplier mapping of section 13 keeps its two
+  stated approximations (margin on other cost, millage term at default).
+- Groups: one series per county, scenario and side (today's strata form the scenario
+  `today`). Feasible units of every option in a group add up; permits follow `take_up`
+  (section 13: rate, `take_up_ramp`, expected veto and, when `demand_ceiling_enabled` is
+  true, the county's `ceiling_units_per_year` in each year). When the ceiling is on, a
+  county with no ceiling stops the run with an error naming it. Each option takes its
+  share of feasible units as its share of permits and completes after its own lag;
+  stock is the running sum of completions (new units only). A group with no feasible
+  units gives 0 in every year and draw, never NaN.
+- `p_profit` gives a parcel's share of draws in which it is feasible, for a selected
+  county's parcels (Session 08 parcel inspector, lead ruling 12); it loops over draws
+  with vector work over parcels and is not called in the draw loop. A parcel without
+  multipliers gets NaN.
+- No new assumption keys: the simulation reads `take_up_ramp`, `demand_ceiling_enabled`,
+  the lag keys and the histogram settings already in fl-2026q3 1.4.0.
+- Speed (2026-10-11, this machine): 1,000 draws (Sobol draws plus simulation, five
+  years) on synthetic histograms with the Alachua parcel count on today and five
+  scenarios (90 strata, 200 bins) take about 0.09 s; on the real Alachua sample
+  histograms (today plus five benchmarks, 26 strata) about 0.019 s. Alachua sample:
+  0 parcels feasible at default multipliers (as in Session 04), so every scenario's
+  median five-year permits is 0; some draws make parcels feasible (up to 46,200 in one
+  group and draw), which the intervals of Session 05 aggregation will show.
