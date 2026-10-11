@@ -18,11 +18,10 @@ import re
 import sys
 import urllib.parse
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ValidationError
 
-from b2p.assumptions import AssumptionSet, assumptions_hash, missing_core_keys
 from b2p.compiler.assemble import (
     CompileLog,
     JobError,
@@ -51,22 +50,6 @@ from b2p.compiler.verify import (
     gold_sources,
     load_gold,
 )
-from b2p.download import ManualStepsNeeded
-from b2p.manifests import CountyResult, LayerManifest, RunManifest, StateResult
-from b2p.parcels_view import proxy_accuracy
-from b2p.registry import (
-    MANUAL,
-    LayerState,
-    add_layer,
-    data_dir,
-    error_lines,
-    fetch_all,
-    fetch_layer,
-    layers_dir,
-    remove_layer,
-    scan,
-    status_table,
-)
 from b2p.rules import (
     RulesFile,
     YamlError,
@@ -77,22 +60,35 @@ from b2p.rules import (
     unconsumed_fields,
 )
 from b2p.runnames import DEFAULT_SCENARIOS, METRICS
-from b2p.store import build_store, join_report, view_names
+
+if TYPE_CHECKING:
+    from b2p.registry import LayerState
 
 Kind = Literal["rules", "assumptions", "layer", "run"]
 
 # The simulation stack (b2p.aggregate, calibrate, evidence, pipeline, runs) pulls in
 # numpy, pyarrow and scipy, about 1 s of startup; the handlers that need it import it
 # inside, so compile, compile-eval and validate start fast (Session 07 recheck PERF-1).
+# The layer registry, store, download and input-manifest models (assumptions,
+# manifests) load inside the data, validate, schemas and run handlers too, so compile
+# and compile-eval start about 20 ms sooner (Session 07 recheck PERF-3).
 
-SCHEMAS: dict[str, type[BaseModel]] = {
-    "rules-file.schema.json": RulesFile,
-    "assumption-set.schema.json": AssumptionSet,
-    "layer-manifest.schema.json": LayerManifest,
-    "run-manifest.schema.json": RunManifest,
-    "state-result.schema.json": StateResult,
-    "county-result.schema.json": CountyResult,
-}
+
+def _schemas() -> dict[str, type[BaseModel]]:
+    """The six input and result models whose JSON Schemas b2p schemas export writes."""
+    from b2p.assumptions import AssumptionSet
+    from b2p.manifests import CountyResult, LayerManifest, RunManifest, StateResult
+
+    return {
+        "rules-file.schema.json": RulesFile,
+        "assumption-set.schema.json": AssumptionSet,
+        "layer-manifest.schema.json": LayerManifest,
+        "run-manifest.schema.json": RunManifest,
+        "state-result.schema.json": StateResult,
+        "county-result.schema.json": CountyResult,
+    }
+
+
 # evidence-studies.schema.json comes last; export_schemas imports EvidenceLibrary
 # there because b2p.evidence loads scipy through b2p.draws.
 EVIDENCE_SCHEMA = "evidence-studies.schema.json"
@@ -118,7 +114,10 @@ def export_schemas(out_dir: Path) -> list[Path]:
 
     out_dir.mkdir(parents=True, exist_ok=True)
     written = []
-    models: dict[str, type[BaseModel]] = {**SCHEMAS, EVIDENCE_SCHEMA: EvidenceLibrary}
+    models: dict[str, type[BaseModel]] = {
+        **_schemas(),
+        EVIDENCE_SCHEMA: EvidenceLibrary,
+    }
     for name, model in models.items():
         path = out_dir / name
         schema = model.model_json_schema()
@@ -130,6 +129,9 @@ def export_schemas(out_dir: Path) -> list[Path]:
 
 def _report(kind: Kind, data: dict[str, object]) -> list[str]:
     """Validate data as the given kind and return the lines to print."""
+    from b2p.assumptions import AssumptionSet, assumptions_hash, missing_core_keys
+    from b2p.manifests import LayerManifest, RunManifest
+
     if kind == "rules":
         rf = RulesFile.model_validate(data)
         lines = [f"OK rules {rf.id} {rf.version} hash {rules_hash(rf)[:12]}"]
@@ -157,6 +159,8 @@ def _report(kind: Kind, data: dict[str, object]) -> list[str]:
 
 
 def _validate(path: Path) -> int:
+    from b2p.manifests import error_lines
+
     if not path.is_file():
         print(f"INVALID {path}: file not found", file=sys.stderr)
         return 1
@@ -521,6 +525,8 @@ def _compiler_accuracy(out: Path) -> int:
 
 def _data_validate() -> int:
     """Print one line per layer and return 1 when any manifest is invalid."""
+    from b2p.registry import scan
+
     invalid = 0
     for s in scan():
         if s.status == "invalid":
@@ -534,6 +540,8 @@ def _data_validate() -> int:
 
 
 def _data_remove(layer_id: str) -> int:
+    from b2p.registry import data_dir, remove_layer
+
     deps = remove_layer(layer_id)
     print(f"removed layers/{deps.layer_id}/ and its index entry")
     print(f"steps that used it: {', '.join(deps.steps) or 'none'}")
@@ -553,7 +561,7 @@ def _county_list(text: str) -> list[int]:
     return numbers
 
 
-def _fetched(s: LayerState) -> str:
+def _fetched(s: "LayerState") -> str:
     snap = s.manifest.snapshot if s.manifest else None
     detail = f", {snap.rows:,} rows, snapshot {snap.date}" if snap else ""
     coverage = s.manifest.coverage if s.manifest else "-"
@@ -563,6 +571,8 @@ def _fetched(s: LayerState) -> str:
 def _build_store() -> int:
     """Rebuild the store, print its views and join report, and return the exit code."""
     import duckdb  # loaded here, so the other commands start without it
+
+    from b2p.store import build_store, join_report, view_names
 
     try:
         path = build_store()
@@ -585,6 +595,9 @@ def _data_fetch(args: argparse.Namespace) -> int:
     if args.all == (args.id is not None):
         print("b2p data fetch: give one layer id or --all", file=sys.stderr)
         return 1
+    from b2p.download import ManualStepsNeeded
+    from b2p.registry import MANUAL, fetch_all, fetch_layer
+
     if not args.all:
         try:
             print(_fetched(fetch_layer(args.id, args.counties)))
@@ -617,6 +630,9 @@ def _matched(got: dict[str, Any]) -> str:
 
 def _proxy_accuracy(co_no: int) -> int:
     """Print the share of parcels whose proxy class equals the verified class."""
+    from b2p.parcels_view import proxy_accuracy
+    from b2p.registry import data_dir
+
     got = proxy_accuracy(data_dir(), co_no)
     print(f"county {co_no}: {_matched(got)}")
     print(f"  verified class not other: {_matched(got['excluding_other'])}")
@@ -630,6 +646,8 @@ def _proxy_accuracy(co_no: int) -> int:
 
 def _data(action: str, args: argparse.Namespace) -> int:
     """Run one b2p data action and turn refusals into exit code 1."""
+    from b2p.registry import add_layer, error_lines, layers_dir, scan, status_table
+
     try:
         if action == "status":
             print(status_table(scan()))
@@ -701,6 +719,7 @@ def _run_parser(sub: SubParsers) -> None:
 
 def _simulate(args: argparse.Namespace) -> int:
     """Run b2p run simulate; print the run folder, state medians and the footer."""
+    from b2p.manifests import error_lines
     from b2p.runs import run_simulation
 
     try:
@@ -763,6 +782,7 @@ def _reproduce(folder: Path) -> int:
 def _calibrate(folder: Path, data: Path | None) -> int:
     """Run b2p calibrate; print the calibration file path, or one line and exit 1."""
     from b2p.calibrate import calibrate
+    from b2p.manifests import error_lines
 
     try:
         path = calibrate(folder, data)
@@ -782,6 +802,7 @@ def _run(args: argparse.Namespace) -> int:
     """Run b2p run deterministic; print the run folder, funnels and timings."""
     if args.action == "simulate":
         return _simulate(args)
+    from b2p.manifests import error_lines
     from b2p.pipeline import run_deterministic
 
     try:

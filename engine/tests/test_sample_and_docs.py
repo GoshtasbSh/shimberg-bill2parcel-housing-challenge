@@ -5,7 +5,7 @@ import shlex
 from pathlib import Path
 
 import pytest
-from b2p import cli
+from b2p import cli, registry
 from b2p.manifests import load_layer
 from b2p.registry import LayerState, read_index
 
@@ -45,7 +45,8 @@ def run_target(target: str, monkeypatch: pytest.MonkeyPatch) -> list[object]:
         calls.append(counties)
         return []
 
-    monkeypatch.setattr(cli, "fetch_all", fake_fetch_all)
+    # b2p data fetch imports fetch_all from b2p.registry when it runs.
+    monkeypatch.setattr(registry, "fetch_all", fake_fetch_all)
     assert cli.main(argv[3:]) == 0
     return calls
 
