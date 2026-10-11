@@ -3,6 +3,7 @@
 # Session 03 added the HUD rent and Florida Housing limit citations of the default set.
 # Session 04 added the pro forma keys (version 1.1.0) and their two handbook citations.
 # Session 05 added the simulation keys (version 1.4.0; 1.5.0 renames one and adds one).
+# Session 06 split the take-up rate in three keys with lognormal_bounds (version 1.6.0).
 import copy
 from pathlib import Path
 from typing import Any
@@ -66,7 +67,7 @@ def with_distribution(key: str, value: object, dist: dict[str, Any]) -> dict[str
 def test_default_set_loads_with_every_core_key() -> None:
     s = load_assumptions(DEFAULT)
     assert s.id == "fl-2026q3"
-    assert s.version == "1.5.0"
+    assert s.version == "1.6.0"
     assert missing_core_keys(s) == []
     keys = set(CORE_KEYS) | CITED | set(PRO_FORMA_KEYS) | set(SETTING_KEYS)
     keys |= set(SIMULATION_KEYS)
@@ -104,7 +105,9 @@ def test_stochastic_order_equals_file_order() -> None:
         "cap_rate",
         "interest_rate",
         "rent_premium_new_build",
-        "annual_take_up_rate",
+        "take_up_rate_adu",
+        "take_up_rate_missing_middle",
+        "take_up_rate_multifamily",
         "local_veto_probability",
     ]
 
@@ -142,7 +145,7 @@ def test_uniform_value_outside_bounds_is_refused(tmp_path: Path) -> None:
 
 def test_lognormal_with_zero_spread_is_refused(tmp_path: Path) -> None:
     data = with_distribution(
-        "annual_take_up_rate", 0.004, {"kind": "lognormal_pct", "spread_pct": 0}
+        "cap_rate", 0.055, {"kind": "lognormal_pct", "spread_pct": 0}
     )
     with pytest.raises(ValidationError, match="spread_pct"):
         load_assumptions(write_yaml(tmp_path, data))
@@ -214,3 +217,50 @@ def test_assumption_with_calibration_as_its_step_is_refused(tmp_path: Path) -> N
     data["assumptions"][0]["step"] = "calibration"
     with pytest.raises(ValidationError, match="step"):
         load_assumptions(write_yaml(tmp_path, data))
+
+
+# --- Session 06: lognormal_bounds and the three take-up keys ---
+
+TAKE_UP = (
+    "take_up_rate_adu",
+    "take_up_rate_missing_middle",
+    "take_up_rate_multifamily",
+)
+
+
+def bounds(p10: float, p90: float) -> dict[str, Any]:
+    return {"kind": "lognormal_bounds", "p10": p10, "p90": p90}
+
+
+def test_lognormal_bounds_refuses_p10_not_below_p90(tmp_path: Path) -> None:
+    for p10, p90 in ((0.007, 0.0048), (0.005, 0.005)):
+        data = with_distribution("take_up_rate_adu", 0.005, bounds(p10, p90))
+        with pytest.raises(ValidationError, match="take_up_rate_adu.*p10"):
+            load_assumptions(write_yaml(tmp_path, data))
+
+
+def test_lognormal_bounds_refuses_a_value_outside_the_bounds(tmp_path: Path) -> None:
+    for value in (0.004, 0.008):
+        data = with_distribution("take_up_rate_adu", value, bounds(0.0048, 0.007))
+        with pytest.raises(ValidationError, match="take_up_rate_adu.*inside"):
+            load_assumptions(write_yaml(tmp_path, data))
+
+
+def test_lognormal_bounds_refuses_a_non_positive_bound(tmp_path: Path) -> None:
+    for p10, p90 in ((0.0, 0.007), (-0.001, 0.007), (-0.002, -0.001)):
+        data = with_distribution("take_up_rate_adu", 0.005, bounds(p10, p90))
+        with pytest.raises(ValidationError, match="take_up_rate_adu.*above 0"):
+            load_assumptions(write_yaml(tmp_path, data))
+
+
+def test_old_key_annual_take_up_rate_is_reported_missing_core_key() -> None:
+    data = default_data()
+    old = copy.deepcopy(entry(data, "take_up_rate_adu"))
+    old.update(key="annual_take_up_rate", value=0.004)
+    old["distribution"] = {"kind": "lognormal_pct", "spread_pct": 60}
+    data["assumptions"] = [
+        a for a in data["assumptions"] if a["key"] not in TAKE_UP
+    ] + [old]
+    s = AssumptionSet.model_validate(data)
+    assert missing_core_keys(s) == list(TAKE_UP)
+    assert "annual_take_up_rate" not in CORE_KEYS

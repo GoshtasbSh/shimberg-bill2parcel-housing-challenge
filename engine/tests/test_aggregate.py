@@ -21,7 +21,7 @@ from b2p.aggregate import (
     tornado,
 )
 from b2p.assumptions import AssumptionSet, Fixed, load_assumptions, stochastic_keys
-from b2p.draws import draw_frame
+from b2p.draws import TAKE_UP_KEYS, draw_frame
 from b2p.histograms import TODAY, Histograms, Stratum, from_points
 from b2p.manifests import FunnelStage, TornadoBar
 from b2p.pipeline import RUN_OPTIONS
@@ -29,7 +29,7 @@ from b2p.simulate import Group, Simulated, bin_centers, simulate
 from b2p.store import COUNTY_FIPS
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from test_simulate import edges, synthetic
+from test_simulate import edges, every_option, synthetic
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT = ROOT / "assumptions" / "fl-2026q3.yaml"
@@ -292,7 +292,9 @@ def test_buildout_bands_are_cumulative_and_ordered() -> None:
 
 
 def test_zero_take_up_gives_zero_medians_and_funnel_last_stage_zero() -> None:
-    s = edited(default_set(), "annual_take_up_rate", value=0.0, distribution=Fixed())
+    s = default_set()
+    for key in TAKE_UP_KEYS:
+        s = edited(s, key, value=0.0, distribution=Fixed())
     h = feasible_hist({ALACHUA: 2.0, BAKER: 3.0}, with_today=True)
     frame = draw_frame(s, 64, 3)
     sim = simulate(h, frame, s, CEILINGS, HORIZON)
@@ -308,6 +310,24 @@ def test_zero_take_up_gives_zero_medians_and_funnel_last_stage_zero() -> None:
     assert state.funnel[:-1] == FUNNEL
     assert all(b.low == b.high == 0.0 for b in state.tornado)
     assert state.top_driver is None
+
+
+def every_option_hist() -> Histograms:
+    """Return one bill stratum per run option in Alachua, feasible at defaults."""
+    return every_option(dict.fromkeys(RUN_OPTIONS, 2.0))
+
+
+def test_zero_rates_give_zero_permits_and_no_top_driver() -> None:
+    s = default_set()
+    for key in TAKE_UP_KEYS:
+        s = edited(s, key, value=0.0, distribution=Fixed())
+    h = every_option_hist()
+    sim = simulate(h, draw_frame(s, 64, 5), s, CEILINGS, HORIZON)
+    assert not sim.permits.any() and not sim.completions.any()
+    assert np.isfinite(sim.completions).all()
+    bars = tornado(h, s, CEILINGS, "permits_authorized", HORIZON, "s1")
+    assert all(b.low == b.high == 0.0 for b in bars)
+    assert top_driver(bars) is None
 
 
 def test_funnel_last_stage_is_the_rounded_median_of_five_year_bill_permits() -> None:
@@ -413,8 +433,10 @@ def test_tornado_moves_one_key_to_its_10th_and_90th_percentile() -> None:
         b.assumption_key: b
         for b in tornado(h, s, CEILINGS, "permits_authorized", HORIZON, "s1")
     }
-    rate = bars["annual_take_up_rate"]
+    rate = bars["take_up_rate_missing_middle"]  # the duplex group's rate
     assert rate.low < rate.high
+    for key in ("take_up_rate_adu", "take_up_rate_multifamily"):  # no such option
+        assert bars[key].low == bars[key].high
     assert bars["interest_rate"].low == bars["interest_rate"].high  # recorded only
 
 

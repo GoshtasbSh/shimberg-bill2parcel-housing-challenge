@@ -2,7 +2,8 @@
 
 Per draw it reads feasible units and parcels per stratum exactly from the histograms'
 break-even atoms, then gives permits, completions and stock per county, scenario and
-side over the horizon. Session 05 made it.
+side over the horizon. Session 05 made it; Session 06 applies each option group's
+own take-up rate.
 """
 
 from dataclasses import dataclass
@@ -12,7 +13,15 @@ import numpy as np
 import numpy.typing as npt
 
 from b2p.assumptions import AssumptionSet
-from b2p.draws import LAG_KEYS, DrawFrame, lag, lag_months, take_up
+from b2p.draws import (
+    LAG_KEYS,
+    TAKE_UP_GROUPS,
+    DrawFrame,
+    lag,
+    lag_months,
+    take_up,
+    take_up_group,
+)
 from b2p.histograms import Histograms, Side, feasible_rule, rule_sign
 
 Array = npt.NDArray[Any]
@@ -288,11 +297,13 @@ def simulate(
 ) -> Simulated:
     """Return permits, completions and stock per group and draw over horizon years.
 
-    Per group, feasible units of every option add up; permits follow take_up (rate,
-    take_up_ramp, expected veto and, when demand_ceiling_enabled is true, the county's
-    ceiling in ceilings, keyed by county FIPS). Each option's share of feasible units
-    takes the same share of permits and completes after that option's lag. Raise
-    ValueError when the ceiling is on and a county has none.
+    Per group and draw, effective units are the sum over options of feasible units x
+    the take-up rate of the option's group (frame.take_up); permits follow take_up
+    (effective units, take_up_ramp, expected veto and, when demand_ceiling_enabled is
+    true, the county's ceiling in ceilings, keyed by county FIPS, on that sum). Each
+    option's share of effective units takes the same share of permits and completes
+    after that option's lag. Raise ValueError when the ceiling is on and a county has
+    none, or when frame.take_up is not one rate per draw and option group.
     """
     if isinstance(horizon, bool) or not isinstance(horizon, int) or horizon < 1:
         raise ValueError(f"horizon must be a whole number of at least 1: {horizon!r}")
@@ -322,15 +333,31 @@ def simulate(
     feasible_parcels = np.zeros((g_n, n), dtype=np.int64)
     np.add.at(feasible_parcels, g_of, parcels)
     total = by_option.sum(axis=1)
+    rates = np.asarray(frame.take_up, dtype=np.float64)
+    if rates.shape != (n, len(TAKE_UP_GROUPS)):
+        raise ValueError(
+            f"take_up has shape {rates.shape}; need ({n}, {len(TAKE_UP_GROUPS)}), "
+            "one rate per draw and option group"
+        )
+    if not np.isfinite(rates).all():
+        raise ValueError("take_up needs finite rate; got a NaN or infinity")
+    # (options, draws): each option's rate is its group's column.
+    option_rates = rates.T[[take_up_group(o) for o in OPTIONS]]
+    effective_by_option = by_option * option_rates[None, :, :]
+    effective = effective_by_option.sum(axis=1)
 
+    one = np.ones(n)
     permits = np.zeros((g_n, n, horizon))
     for i, group in enumerate(groups):
         ceiling = float(ceilings[group.county_fips]) if enabled else None
-        permits[i] = take_up(
-            total[i], frame.take_up, ramp, frame.veto, ceiling, horizon
-        )
+        permits[i] = take_up(effective[i], one, ramp, frame.veto, ceiling, horizon)
     share = np.zeros_like(by_option)
-    np.divide(by_option, total[:, None, :], out=share, where=total[:, None, :] > 0.0)
+    np.divide(
+        effective_by_option,
+        effective[:, None, :],
+        out=share,
+        where=effective[:, None, :] > 0.0,
+    )
     completions = np.zeros_like(permits)
     for o, option in enumerate(OPTIONS):
         if not share[:, o].any():

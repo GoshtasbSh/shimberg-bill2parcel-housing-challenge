@@ -218,7 +218,7 @@ infeasible. `by_option` holds the same funnel for each option on its own.
   appears whole or not at all. A rerun with the same inputs writes byte-identical
   Parquet and funnel files (the run id differs: it holds the start time).
 
-## 8. Every assumption key (fl-2026q3 1.5.0)
+## 8. Every assumption key (fl-2026q3 1.6.0)
 
 Generated from `assumptions/fl-2026q3.yaml`; the YAML is the source of truth. A source
 kind `estimate` is an unverified estimate. The take-up keys and the two HUD and Florida
@@ -236,7 +236,9 @@ consume it (section 13).
 | `rent_premium_new_build` | 0.1 | ratio | pro_forma | estimate | none | estimate, calibrate in Session 06 |
 | `market_rent_fmr_fiscal_year` | 2,027 | HUD fiscal year of the Fair Market Rents each parcel takes from the rents-hud layer | pro_forma | citation (verified) | HUD FY2027 Fair Market Rents, county file https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_FMRs.xlsx and Small Area file https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_safmrs.xlsx, effective 2026-10-01 (91 FR 56156); opened 2026-10-04 | rents are per parcel in the rents-hud layer (ZIP Small Area FMR, else county FMR); this key names the edition read |
 | `income_rent_limits_year` | 2,026 | year of the Florida Housing income and rent limits each parcel takes from the income-limits-fhfc layer | pro_forma | citation (verified) | Florida Housing Finance Corporation 2026 income and rent limits PDF, header "HUD release: 5/1/2026, Effective: 5/1/2026", https://www.floridahousing.org/docs/default-source/developers-and-property-managers/compliance/limits/florida-housing-rental-programs---2026-income-and-rent-limits-(eff-5-1-2026).pdf?sfvrsn=21bc8923_1; opened 2026-10-04 | limits are per county in the income-limits-fhfc layer; not for public display without Florida Housing written consent |
-| `annual_take_up_rate` | 0.004 | share of feasible units per year | take_up | estimate | research-notes/03-evidence-notes.md, Recommended priors | estimate, calibrate in Session 06 |
+| `take_up_rate_adu` | 0.0058 (lognormal_bounds p10 0.0048, p90 0.0070) | share of feasible units per year | take_up | estimate | evidence/studies.yaml: ca_adu_2016_2025, vancouver_laneway_2009, seattle_adu_2019 | Session 06: adu option; bounds = lowest and highest implied rate of the verified ADU studies; edit p10 and p90, keep value near sqrt(p10 x p90) |
+| `take_up_rate_missing_middle` | 0.00055 (lognormal_bounds p10 0.0002, p90 0.0015) | share of feasible units per year | take_up | estimate | evidence/studies.yaml: ca_sb9_2021_2025, edmonton_zbr_2024, portland_rip_2021, minneapolis_2040, houston_lot_size_1998 | Session 06: duplex and triplex_fourplex; bounds = lowest and highest implied rate of the verified missing middle studies |
+| `take_up_rate_multifamily` | 0.01 (lognormal_bounds p10 0.0041, p90 0.0245) | share of feasible units per year | take_up | estimate | evidence/studies.yaml: live_local_2023_2026, auckland_implied_rate | Session 06: small_apartments and transit_multifamily; research prior (median 1%/yr, log sigma 0.7), no verified study carries a multifamily rate; the two studies are context |
 | `take_up_ramp` | [0.2, 0.5, 0.8, 1, 1] | share of plateau | take_up | estimate | research-notes/03-evidence-notes.md, Recommended priors | estimate, calibrate in Session 06; the year-5 value extends the 4-step prior |
 | `completion_lag_years_adu` | 1 | years | take_up | estimate | none | estimate, calibrate in Session 06 |
 | `completion_lag_years_missing_middle` | 2 | years | take_up | estimate | none | estimate, calibrate in Session 06 |
@@ -515,7 +517,7 @@ afterwards works on those.
   strata, 8.3 MB for units and 8.3 MB for parcels at 200 bins. Every step is vector
   work over whole columns; the option choice loops over the five options only.
 
-## 13. Draws and take-up (Session 05)
+## 13. Draws and take-up (Session 05; per-option rates Session 06)
 
 `engine/b2p/draws.py` turns the assumption set into draws and the draws into permits
 and completions per year. Every number it uses is a key in `assumptions/fl-2026q3.yaml`.
@@ -523,8 +525,10 @@ and completions per year. Every number it uses is a key in `assumptions/fl-2026q
 - Draws: scrambled Sobol points from `scipy.stats.qmc.Sobol` (LMS plus digital shift
   scrambling), seeded by `simulation_seed`, one column per stochastic assumption in
   file order (today: `hard_cost_per_sqft`, `soft_cost_share`, `builder_margin`,
-  `cap_rate`, `interest_rate`, `rent_premium_new_build`, `annual_take_up_rate`,
-  `local_veto_probability`). For `simulation_draws` = n the engine draws the next power
+  `cap_rate`, `interest_rate`, `rent_premium_new_build`, `take_up_rate_adu`,
+  `take_up_rate_missing_middle`, `take_up_rate_multifamily`, `local_veto_probability`;
+  ten columns since Session 06, eight before, so the Sobol points of every column
+  differ from Session 05 runs at the same seed). For `simulation_draws` = n the engine draws the next power
   of two at or above n (1,024 for 1,000) and keeps the first n, so scipy never warns
   about balance and the first n points do not depend on how many more were drawn. One
   draw and seed 0 work; any whole seed of at least 0 works, also a very large one.
@@ -532,8 +536,13 @@ and completions per year. Every number it uses is a key in `assumptions/fl-2026q
   inside (2^-53, 1 - 2^-53) so z is finite): `lognormal_pct` gives value x exp(sigma z)
   with sigma = spread_pct / 100 (a 20 percent spread puts the 10th and 90th
   percentiles at 0.774 and 1.292 of the value); `normal_abs` gives value + spread x z,
-  floored at the smallest positive number; `uniform` gives low + u (high - low).
-  `annual_take_up_rate` and `local_veto_probability` are clipped to [0, 1].
+  floored at the smallest positive number; `uniform` gives low + u (high - low);
+  `lognormal_bounds` (Session 06) gives exp(m + s z) with m = (ln p10 + ln p90) / 2 and
+  s = (ln p90 - ln p10) / (2 x 1.2816), 1.2816 being the normal 90th percentile, so
+  u = 0.1 maps to p10, u = 0.9 to p90 and the median is sqrt(p10 x p90). Its key's
+  `value` is the deterministic-pass figure and must lie in [p10, p90]; p10 must be
+  above 0 and below p90 (the loader refuses otherwise, naming the key).
+  The three take-up rates and `local_veto_probability` are clipped to [0, 1].
 - Draw to multipliers (lead ruling 3). Cost multiplier = hard x (1 + soft) x (1 +
   margin) at the draw over the same at defaults. Rent multiplier = (1 + premium) / (1 +
   premium at default) x (cap rate at default / cap rate at the draw). The simulation
@@ -560,11 +569,24 @@ and completions per year. Every number it uses is a key in `assumptions/fl-2026q
 - Tornado frames: `frame_at` builds one draw with chosen keys set (for example one key
   at its 10th or 90th percentile from `percentile_value`) and every other key at its
   distribution's median (lognormal and normal: the value; uniform: the midpoint).
-- Take-up (lead ruling 1): permits in year y of a draw = feasible units (parcels x
-  units that fit, from the histograms) x `annual_take_up_rate` x `take_up_ramp[y]` x (1
-  - `local_veto_probability`). Years past the ramp keep its last value. The unit of
-  `annual_take_up_rate` reads "share of feasible units per year" (value 0.004
-  unchanged).
+- Take-up (lead ruling 1, per option group since Session 06): effective units of a
+  draw = sum over options of feasible units of the option (parcels x units that fit,
+  from the histograms) x the take-up rate of its group; permits in year y = effective
+  units x `take_up_ramp[y]` x (1 - `local_veto_probability`). Years past the ramp keep
+  its last value. Groups (the same as the lag keys, `TAKE_UP_GROUPS` in draws.py): adu
+  takes `take_up_rate_adu`; duplex and triplex_fourplex `take_up_rate_missing_middle`;
+  small_apartments and transit_multifamily `take_up_rate_multifamily`. The draw frame
+  holds the three rates per draw (shape draws x 3). Each unit reads "share of feasible
+  units per year". The bounds of the adu and missing middle keys equal
+  `evidence.derive_prior` of their group (lowest low and highest high implied rate of
+  the verified studies informing it, percent / 100); multifamily has no verified study
+  with a rate, so its key is the research prior (estimate). `evidence.priors_payload`
+  lists for the Evidence screen each key with its value, p10, p90, unit, source tag,
+  evidence bounds and the studies its source ref names. Base mismatch: the studies
+  measure rates per eligible lot or parcel, the engine applies them to feasible units
+  (limitation `base_mismatch`). Session 05 used one `annual_take_up_rate` (0.004,
+  lognormal_pct 60) for every option; a set still holding it is refused with the
+  missing keys named.
 - Veto (lead ruling 4): with `veto_expected_value` true the veto is an expected
   reduction, permits x (1 - p) per county per draw. False is reserved for a later yes
   or no veto draw per county; it is not built, and the engine refuses it with an error
@@ -587,6 +609,15 @@ and completions per year. Every number it uses is a key in `assumptions/fl-2026q
   defaults): cost multiplier 10th, 50th, 90th percentiles 0.802, 0.997, 1.196; rent
   multiplier 0.891, 1.000, 1.136; take-up rate 0.0019, 0.0040, 0.0086; veto 0.020,
   0.100, 0.180. Seed 43 gives a cost multiplier of 0.802, 0.998, 1.198.
+- Session 06 sample figures (fl-2026q3 1.6.0, 1,000 draws, seed 42; ten Sobol
+  columns): take-up rate 10th, 50th, 90th percentiles adu 0.00480, 0.00580, 0.00699;
+  missing middle 0.00020, 0.00055, 0.00149; multifamily 0.00410, 0.01003, 0.02447;
+  cost multiplier 0.803, 0.999, 1.198; rent multiplier 0.891, 1.000, 1.136; veto 0.020,
+  0.100, 0.180. Alachua sample run (`make run`, three runs each): in-run total
+  3.8 to 5.2 s before and 2.9 to 3.5 s after; draws and simulation 0.032 to 0.035 s
+  before, 0.028 to 0.084 s after (0.084 is the first run, 0.028 and 0.029 the others);
+  aggregation and tornado 0.015 to 0.017 s before, 0.020 to 0.024 s after (ten tornado
+  keys instead of eight); peak memory 1.71 to 1.82 GB after, 1.85 to 1.94 GB before.
 
 ## 14. Simulation (Session 05)
 
@@ -633,10 +664,12 @@ section 13, the assumption set, the county ceilings and the horizon.
   stated approximations (margin on other cost, millage term at default).
 - Groups: one series per county, scenario and side (today's strata form the scenario
   `today`). Feasible units of every option in a group add up; permits follow `take_up`
-  (section 13: rate, `take_up_ramp`, expected veto and, when `demand_ceiling_enabled` is
-  true, the county's `ceiling_units_per_year` in each year). When the ceiling is on, a
-  county with no ceiling stops the run with an error naming it. Each option takes its
-  share of feasible units as its share of permits and completes after its own lag;
+  (section 13: effective units, each option's units times its group's rate,
+  `take_up_ramp`, expected veto and, when `demand_ceiling_enabled` is true, the
+  county's `ceiling_units_per_year` in each year, on the sum over options). When the
+  ceiling is on, a county with no ceiling stops the run with an error naming it. Each
+  option takes its share of effective units (Session 06; feasible units before) as its
+  share of permits and completes after its own lag;
   stock is the running sum of completions (new units only). A group with no feasible
   units gives 0 in every year and draw, never NaN.
 - `p_profit` gives a parcel's share of draws in which it is feasible, for a selected

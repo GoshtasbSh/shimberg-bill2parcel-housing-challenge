@@ -2,7 +2,8 @@
 
 It maps scrambled Sobol points to the stochastic assumptions in file order, then to
 cost and rent multipliers, and applies the take-up ramp, local veto, county demand
-ceiling and completion lags. Session 05 made it.
+ceiling and completion lags. Session 05 made it. Session 06 gave each option group
+(adu, missing middle, multifamily) its own take-up rate, drawn from lognormal_bounds.
 """
 
 from collections.abc import Mapping, Sequence
@@ -17,6 +18,7 @@ from scipy.stats import qmc  # type: ignore[import-untyped]
 from b2p.assumptions import (
     Assumption,
     AssumptionSet,
+    LognormalBounds,
     LognormalPct,
     NormalAbs,
     Uniform,
@@ -25,19 +27,6 @@ from b2p.assumptions import (
 
 Array = npt.NDArray[Any]
 
-# The assumptions a draw is mapped from; each is drawn when stochastic, else fixed.
-FRAME_KEYS: tuple[str, ...] = (
-    "hard_cost_per_sqft",
-    "soft_cost_share",
-    "builder_margin",
-    "cap_rate",
-    "interest_rate",
-    "rent_premium_new_build",
-    "annual_take_up_rate",
-    "local_veto_probability",
-)
-# Drawn values of these keys are shares or probabilities, so they are clipped to [0, 1].
-PROBABILITY_KEYS: tuple[str, ...] = ("annual_take_up_rate", "local_veto_probability")
 # The completion lag key (in years) of each building option.
 LAG_KEYS: dict[str, str] = {
     "adu": "completion_lag_years_adu",
@@ -46,21 +35,50 @@ LAG_KEYS: dict[str, str] = {
     "small_apartments": "completion_lag_years_multifamily",
     "transit_multifamily": "completion_lag_years_multifamily",
 }
+# The option groups with their own take-up rate, in DrawFrame.take_up column order;
+# an option's group is the one its lag key names (the same grouping as LAG_KEYS).
+TAKE_UP_GROUPS: tuple[str, ...] = ("adu", "missing_middle", "multifamily")
+TAKE_UP_KEYS: tuple[str, ...] = tuple(f"take_up_rate_{g}" for g in TAKE_UP_GROUPS)
+_LAG_PREFIX = "completion_lag_years_"
+# The assumptions a draw is mapped from; each is drawn when stochastic, else fixed.
+FRAME_KEYS: tuple[str, ...] = (
+    "hard_cost_per_sqft",
+    "soft_cost_share",
+    "builder_margin",
+    "cap_rate",
+    "interest_rate",
+    "rent_premium_new_build",
+    *TAKE_UP_KEYS,
+    "local_veto_probability",
+)
+# Drawn values of these keys are shares or probabilities, so they are clipped to [0, 1].
+PROBABILITY_KEYS: tuple[str, ...] = (*TAKE_UP_KEYS, "local_veto_probability")
 # A Sobol point can be exactly 0, where the normal quantile is infinite; points are
 # kept this far inside (0, 1). This is a numeric guard, not an assumption.
 _EDGE = 2.0**-53
+# The standard normal 90th percentile; lognormal_bounds puts p10 and p90 there.
+_Z90 = float(ndtri(0.9))
 # A normal_abs draw is floored at the smallest positive float, so it stays above 0.
 _TINY = float(np.finfo(np.float64).tiny)
 
 
+def take_up_group(option: str) -> int:
+    """Return the TAKE_UP_GROUPS column of option (its lag key's group)."""
+    if option not in LAG_KEYS:
+        raise ValueError(f"no take-up group for option {option!r}")
+    return TAKE_UP_GROUPS.index(LAG_KEYS[option].removeprefix(_LAG_PREFIX))
+
+
 @dataclass(frozen=True, eq=False)
 class DrawFrame:
-    """One value per draw of everything the simulation reads, each shape (n,).
+    """One value per draw of everything the simulation reads, each shape (n,) except
+    take_up, shape (n, 3).
 
     cost_mult scales hard and soft cost, rent_mult scales gross rent (both relative to
     default assumptions); cap_rate and interest_rate are the drawn values (interest is
-    recorded, not consumed); take_up is the annual share of feasible units permitted;
-    veto is the local veto probability. keys are the stochastic keys in file order.
+    recorded, not consumed); take_up holds per option group (TAKE_UP_GROUPS order) the
+    annual share of feasible units permitted; veto is the local veto probability. keys
+    are the stochastic keys in file order.
     """
 
     cost_mult: Array
@@ -115,6 +133,9 @@ def _ppf(a: Assumption, u: Array) -> Array:
     q = np.clip(np.asarray(u, dtype=np.float64), _EDGE, 1.0 - _EDGE)
     if isinstance(dist, LognormalPct):
         out = value * np.exp(dist.spread_pct / 100.0 * ndtri(q))
+    elif isinstance(dist, LognormalBounds):
+        lo, hi = np.log(dist.p10), np.log(dist.p90)
+        out = np.exp((lo + hi) / 2.0 + (hi - lo) / (2.0 * _Z90) * ndtri(q))
     elif isinstance(dist, NormalAbs):
         out = np.maximum(value + dist.spread * ndtri(q), _TINY)
     elif isinstance(dist, Uniform):
@@ -129,7 +150,9 @@ def _ppf(a: Assumption, u: Array) -> Array:
 def values(s: AssumptionSet, u: Array) -> dict[str, Array]:
     """Return each stochastic key's drawn values from u, column j to key j (file order).
 
-    lognormal_pct: value x exp(sigma z) with sigma = spread_pct / 100; normal_abs:
+    lognormal_pct: value x exp(sigma z) with sigma = spread_pct / 100;
+    lognormal_bounds: exp(m + s z) with m = (ln p10 + ln p90) / 2 and
+    s = (ln p90 - ln p10) / (2 z90), z90 the normal 90th percentile; normal_abs:
     value + spread z, floored above 0; uniform: low + u (high - low); z is the standard
     normal quantile of u. Probabilities are clipped to [0, 1].
     """
@@ -236,7 +259,7 @@ def _frame(
         rent_mult=np.asarray(rent, dtype=np.float64),
         cap_rate=x["cap_rate"],
         interest_rate=x["interest_rate"],
-        take_up=np.clip(x["annual_take_up_rate"], 0.0, 1.0),
+        take_up=np.clip(np.stack([x[k] for k in TAKE_UP_KEYS], axis=1), 0.0, 1.0),
         veto=np.clip(x["local_veto_probability"], 0.0, 1.0),
         keys=stochastic_keys(s),
     )
