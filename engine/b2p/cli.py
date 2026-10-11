@@ -5,7 +5,7 @@ Session 01 made it; Session 02 added data status, validate, add, remove, fetch a
 build-store, and made a fetch that succeeded rebuild the store. Session 03 added
 data proxy-accuracy. Session 07 added compile (a bill to a draft rules file) and
 compile-eval (a draft scored against gold labels). Session 04 added run deterministic.
-Session 05 added run simulate and reproduce.
+Session 05 added run simulate and reproduce. Session 06 added the evidence schema.
 """
 
 import argparse
@@ -50,6 +50,7 @@ from b2p.compiler.verify import (
     load_gold,
 )
 from b2p.download import ManualStepsNeeded
+from b2p.evidence import EvidenceLibrary
 from b2p.manifests import CountyResult, LayerManifest, RunManifest, StateResult
 from b2p.parcels_view import proxy_accuracy
 from b2p.pipeline import DEFAULT_SCENARIOS, run_deterministic
@@ -87,6 +88,7 @@ SCHEMAS: dict[str, type[BaseModel]] = {
     "run-manifest.schema.json": RunManifest,
     "state-result.schema.json": StateResult,
     "county-result.schema.json": CountyResult,
+    "evidence-studies.schema.json": EvidenceLibrary,
 }
 
 
@@ -105,7 +107,7 @@ def detect_kind(data: dict[str, object]) -> Kind | None:
 
 
 def export_schemas(out_dir: Path) -> list[Path]:
-    """Write the six JSON Schemas (four inputs, two result rows) into out_dir."""
+    """Write the seven JSON Schemas (inputs, result rows, evidence) into out_dir."""
     out_dir.mkdir(parents=True, exist_ok=True)
     written = []
     for name, model in SCHEMAS.items():

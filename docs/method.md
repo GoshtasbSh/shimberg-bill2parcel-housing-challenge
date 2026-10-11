@@ -788,3 +788,37 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   about 3.4 s. Alachua sample at defaults: every median 0, the fees benchmark 80%
   interval 0 to about 201 permits over five years (about 193 before the final fix read
   feasibility exactly).
+
+## 17. Evidence library (Session 06)
+
+- File: `evidence/studies.yaml` (version 1.0.0), loaded by `b2p.evidence.load_evidence`;
+  its JSON Schema is `docs/schemas/evidence-studies.schema.json` (`b2p schemas export`).
+  Nothing in it lives in code; a reviewer edits the YAML (see `docs/defaults-review.md`
+  section 15).
+- A study holds: id, title, place, years, reform type (adu, gentle_density,
+  by_right_multifamily, broad_upzoning, lot_size, process), the measured effect as the
+  opened source states it, the implied rate low and high in PERCENT of the eligible base
+  per year (lead ruling R1; the assumption keys of WP2 hold fractions, so a prior divides
+  by 100), the eligible base, `derived` (true when the rate is our own arithmetic), the
+  priors it informs (adu, missing_middle, multifamily), confidence, an https url, the
+  date the url was opened, the tag and the research note it comes from (`research_ref`).
+- Tag rule (design rule 5, lead decision D4): the tag is copied from the research graph,
+  [V] -> verified, otherwise estimate; our own derivation is always estimate. Confidence:
+  high = verified with a counterfactual design, medium = verified descriptive count,
+  low = estimate. A graph figure the opened source did not show stays in `note` with the
+  words "source opened did not show ...; graph [V] from <research note>" (lead decision
+  D1); the measured effect holds only text the opened source states.
+- The loader refuses, naming the study id: one implied bound without the other; low
+  above high or a bound at or below 0; an implied rate without `eligible_base`; derived
+  true with tag verified; an estimate with confidence other than low; a plain http url;
+  a duplicate study or limitation id; a limitation with no affected result.
+- Library 1.0.0: 15 studies (14 verified, 1 estimate) and 9 limitations. Implied rates
+  (percent per year of the named base): ADU 0.48-0.56 (California), 0.5-0.7 (Vancouver),
+  0.70 (Seattle); missing middle 0.15 (SB 9, of feasible units), 0.15 (Edmonton), 0.08
+  (Portland, middle housing only), 0.02 (Minneapolis), 0.04 (Houston); multifamily 0.35-0.65
+  (Auckland, our derivation, estimate). Six verified studies have no implied rate and
+  inform no prior; they are context (Auckland JUE 2023, Auckland synthetic control 2026,
+  Dong 2021, Live Local, Florida missing middle certificates, SB 35 / SB 423).
+- Limitations (each names the results it affects): feasible_not_realized,
+  permits_exclude_adus, veto_endogenous, proxy_zoning, no_parcel_forecasts,
+  insurance_not_modeled, macro_timing, infill_only, base_mismatch (lead ruling R2).
