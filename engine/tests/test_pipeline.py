@@ -3,6 +3,8 @@
 # the step timings it logs. Session 04 made them; every layer is synthetic.
 import json
 import logging
+import shutil
+import subprocess
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -365,11 +367,23 @@ def test_units_bill_are_zero_where_the_option_is_not_eligible(run: Path) -> None
 
 
 def test_run_json_names_the_checked_out_commit(run: Path) -> None:
-    head = (ROOT / ".git" / "HEAD").read_text(encoding="utf-8").strip()
+    # Ask git itself, so this holds in a normal checkout and in a worktree
+    # (where .git is a file pointing at the shared repository). An absolute
+    # executable, close_fds=False and no cwd let CPython use posix_spawn
+    # instead of fork: a forked child can crash on macOS once pyarrow and
+    # DuckDB have started threads (see b2p.pipeline._git_commit).
+    git = shutil.which("git")
+    assert git is not None, "git is not on PATH"
+    head = subprocess.run(  # noqa: S603 - fixed git argv, no user input
+        [git, "-C", str(ROOT), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+        close_fds=False,
+    ).stdout.strip()
     got = run_json(run)["git_commit"]
     assert isinstance(got, str) and len(got) == 40
-    if not head.startswith("ref:"):
-        assert got == head
+    assert got == head
 
 
 def test_git_commit_is_read_from_loose_packed_and_detached_heads(
