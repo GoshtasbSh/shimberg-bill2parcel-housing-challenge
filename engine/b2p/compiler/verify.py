@@ -37,6 +37,30 @@ _WORDS = (  # noqa: SIM905 - one readable line beats twenty-one
     "fourteen fifteen sixteen seventeen eighteen nineteen twenty"
 ).split()
 _WORD = re.compile(r"\b(" + "|".join(_WORDS) + r")\b", re.IGNORECASE)
+_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50}
+_TENS |= {"sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
+_UNIT_WORD = "|".join(_WORDS[1:10])
+# "forty-eight" is 48, never 8; it is read whole and removed before single words.
+_COMPOUND = re.compile(
+    r"\b(" + "|".join(_TENS) + r")-(" + _UNIT_WORD + r")\b", re.IGNORECASE
+)
+# A fraction is its value, never its numerator: "one-quarter mile" is 0.25, not 1,
+# and "one and one-half" is 1.5. "one-third party" is no fraction ("-party" follows).
+_DENOMS = {"half": 2, "halves": 2, "third": 3, "thirds": 3, "quarter": 4}
+_DENOMS |= {"quarters": 4, "fourth": 4, "fourths": 4, "fifth": 5, "fifths": 5}
+_NUMERATOR = r"(" + "|".join(_WORDS[1:11]) + r"|a)"
+_FRACTION = re.compile(
+    r"\b(?:("
+    + "|".join(_WORDS[:21])
+    + r"|\d+)\s+and\s+)?"
+    + _NUMERATOR
+    + r"[-\s]("
+    + "|".join(_DENOMS)
+    + r")\b(?!-)",
+    re.IGNORECASE,
+)
+_DENOM_STEMS = ("half", "halves", "third", "quarter", "fourth", "fifth")
+_DIGIT_FRACTION = re.compile(r"(?<![\d/.])(\d+)/([1-9]\d*)(?![\d/])")
 # Citation markers are not values: "subsection (7)", "s. 166.04151(7)(a)", a leading
 # "(4)" and "no one" are removed before numbers are read, so 7, 166.04151, 4 and 1
 # cannot be grounded by them. A restated number such as "forty-eight (48)" is kept.
@@ -55,6 +79,13 @@ _MONTHS = (  # noqa: SIM905
     "January February March April May June July August September October November "
     "December"
 ).split()
+# The day and year of a date are not values: "July 1, 2023" grounds neither 1 nor
+# 2023. A date value itself is checked by _date_in on the untouched quote.
+_DATE = re.compile(
+    r"\b(?:" + "|".join(_MONTHS) + r")\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?\b"
+    r"|\b\d{4}-\d{2}-\d{2}\b"  # case kept, so the verb "may 2" is no date
+)
+_HAS_DATE = re.compile(r"\d{4}-\d\d-|" + "|".join(_MONTHS))
 
 
 class Verdict(BaseModel):
@@ -92,6 +123,41 @@ def _same(a: float, b: float) -> bool:
     return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-9)
 
 
+def _near(value: float, fraction: float) -> bool:
+    """Equal, or equal once the fraction is rounded to the value's own decimals
+    (two or more), so 0.33 and 0.333 both state one-third but 0.3 does not."""
+    if _same(value, fraction):
+        return True
+    text = repr(value)
+    places = len(text) - text.index(".") - 1 if "." in text and "e" not in text else 0
+    return places >= 2 and _same(round(fraction, places), value)
+
+
+def _word_value(word: str) -> float:
+    lower = word.lower()
+    return 1.0 if lower == "a" else float(_WORDS.index(lower))
+
+
+def _take_fraction(match: re.Match[str], out: list[float]) -> str:
+    whole, top, bottom = match.groups()
+    value = _word_value(top) / _DENOMS[bottom.lower()]
+    if whole:
+        value += float(whole) if whole.isdigit() else _word_value(whole)
+    out.append(value)
+    return " "
+
+
+def _take_digit_fraction(match: re.Match[str], out: list[float]) -> str:
+    out.append(int(match.group(1)) / int(match.group(2)))
+    return " "
+
+
+def _take_compound(match: re.Match[str], out: list[float]) -> str:
+    tens, ones = match.groups()
+    out.append(float(_TENS[tens.lower()] + _WORDS.index(ones.lower())))
+    return " "
+
+
 def _date_in(value: dt.date, quote: str) -> bool:
     phrase = f"{_MONTHS[value.month - 1]} {value.day}, {value.year}"
     return phrase in quote or value.isoformat() in quote
@@ -114,8 +180,22 @@ def value_in_quote(value: object, unit: str, quote: str) -> bool:
         return False
     # A ratio is never the bare number of a percent: 40 in "40 percent" is 0.4.
     text = _PRONOUN_ONE.sub(" ", _CITATION.sub(" ", text))
+    # Each pass below runs only when its cheap marker is in the text (a hot path).
+    lower = text.lower()
+    if _HAS_DATE.search(text):
+        text = _DATE.sub(" ", text)
+    fractions: list[float] = []
+    if any(word in lower for word in _DENOM_STEMS):
+        text = _FRACTION.sub(lambda m: _take_fraction(m, fractions), text)
+    if "/" in text:
+        text = _DIGIT_FRACTION.sub(lambda m: _take_digit_fraction(m, fractions), text)
+    if any(_near(number, found) for found in fractions):
+        return True
+    words: list[float] = []
+    if "-" in text:
+        text = _COMPOUND.sub(lambda m: _take_compound(m, words), text)
     plain = _PERCENT.sub(" ", text) if unit == "ratio" else text
-    candidates = _numbers(plain, _NUMBER)
+    candidates = _numbers(plain, _NUMBER) + words
     candidates += [float(_WORDS.index(w.lower())) for w in _WORD.findall(plain)]
     if any(_same(number, found) for found in candidates):
         return True
