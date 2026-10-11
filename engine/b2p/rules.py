@@ -43,8 +43,17 @@ class YamlError(ValueError):
     """Raised when a YAML file is refused before any model validation."""
 
 
-class _NoAliasLoader(yaml.SafeLoader):
-    """Safe loader that refuses anchors, aliases, duplicate keys and deep nesting."""
+def _refuse_duplicate_keys(
+    loader: yaml.constructor.SafeConstructor, node: yaml.MappingNode, deep: bool
+) -> None:
+    keys = [loader.construct_object(k, deep=deep) for k, _ in node.value]
+    for i, key in enumerate(keys):
+        if key in keys[:i]:
+            raise YamlError(f"duplicate key {key!r}")
+
+
+class _PyNoAliasLoader(yaml.SafeLoader):
+    """Pure-Python safe loader: no anchors, aliases, duplicate keys or deep nesting."""
 
     depth = 0
 
@@ -61,11 +70,65 @@ class _NoAliasLoader(yaml.SafeLoader):
             self.depth -= 1
 
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict:  # type: ignore[type-arg]
-        keys = [self.construct_object(k, deep=deep) for k, _ in node.value]
-        for i, key in enumerate(keys):
-            if key in keys[:i]:
-                raise YamlError(f"duplicate key {key!r}")
+        _refuse_duplicate_keys(self, node, deep)
         return super().construct_mapping(node, deep=deep)
+
+
+# libyaml parses about 5 to 9 times faster than pure Python (Session 07 recheck PERF-2).
+# Its composer runs in C, so the anchor, alias and depth guards run as one scan of the
+# C event stream before the load; the duplicate-key guard stays in the constructor.
+_NODE_EVENTS = (yaml.ScalarEvent, yaml.MappingStartEvent, yaml.SequenceStartEvent)
+_START_EVENTS = (yaml.MappingStartEvent, yaml.SequenceStartEvent)
+_END_EVENTS = (yaml.MappingEndEvent, yaml.SequenceEndEvent)
+
+if yaml.__with_libyaml__:
+
+    class _CNoAliasLoader(yaml.CSafeLoader):
+        """libyaml safe loader whose constructor refuses duplicate keys."""
+
+        def construct_mapping(
+            self, node: yaml.MappingNode, deep: bool = False
+        ) -> dict[object, object]:
+            _refuse_duplicate_keys(self, node, deep)
+            return super().construct_mapping(node, deep=deep)
+
+    def _scan_guards(text: str) -> None:
+        """Refuse anchors, aliases and deep nesting as the pure-Python loader does."""
+        parser = yaml.CSafeLoader(text)
+        try:
+            depth = 0
+            documents = 0
+            while True:
+                event = parser.get_event()
+                if isinstance(event, _NODE_EVENTS):
+                    if event.anchor is not None:
+                        raise YamlError("YAML anchors and aliases are not allowed")
+                    if depth >= MAX_YAML_DEPTH:
+                        raise YamlError(
+                            f"YAML is nested too deeply (over {MAX_YAML_DEPTH} levels)"
+                        )
+                    if isinstance(event, _START_EVENTS):
+                        depth += 1
+                elif isinstance(event, _END_EVENTS):
+                    depth -= 1
+                elif isinstance(event, yaml.AliasEvent):
+                    raise YamlError("YAML anchors and aliases are not allowed")
+                elif isinstance(event, yaml.DocumentStartEvent):
+                    documents += 1
+                    if documents > 1:
+                        return  # the load refuses a second document as invalid YAML
+                elif isinstance(event, yaml.StreamEndEvent):
+                    return
+        finally:
+            parser.dispose()
+
+    _NoAliasLoader: type = _CNoAliasLoader
+else:  # pragma: no cover - only without a libyaml build
+
+    def _scan_guards(text: str) -> None:
+        """The pure-Python loader runs the guards while it composes."""
+
+    _NoAliasLoader = _PyNoAliasLoader
 
 
 def read_yaml(path: Path) -> dict[str, object]:
@@ -75,6 +138,7 @@ def read_yaml(path: Path) -> dict[str, object]:
         raise YamlError(f"{path.name} is {size} bytes; files over 1 MB are refused")
     try:
         text = path.read_text(encoding="utf-8")
+        _scan_guards(text)
         data = yaml.load(text, Loader=_NoAliasLoader)  # noqa: S506 (SafeLoader subclass)
     except UnicodeDecodeError as exc:
         raise YamlError(f"{path.name} is not UTF-8 text: {exc}") from exc
