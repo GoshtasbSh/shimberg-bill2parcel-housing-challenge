@@ -39,6 +39,7 @@ SIMULATION_KEYS: tuple[str, ...] = (
     "simulation_draws",
     "simulation_seed",
     "veto_expected_value",
+    "no_estimate_county_share",
 )
 
 Key = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]

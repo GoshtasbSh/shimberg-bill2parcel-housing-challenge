@@ -603,6 +603,22 @@ meant to be changed in the UI settings; no value lives in code.
   that a whole county blocks the change?
 - Where: `veto_expected_value` in `assumptions/fl-2026q3.yaml`.
 
+### 13.6 `no_estimate_county_share`
+
+- Meaning: when a whole county shows "no estimate" instead of numbers. A parcel gets
+  the status no estimate when an exemption the bill grants, such as the area of
+  critical state concern exemption (Monroe, the Florida Keys), applies to it.
+- Engine use: a county shows no estimate (its reason instead of a median and
+  interval, and it is left out of the state totals) when at least this share of its
+  in-scope parcels have that status. Below the share, the exempt parcels simply drop
+  out and the county keeps numbers for the rest.
+- Current value and source: 0.5 (a majority). Estimate (lead choice, S05).
+- Effect on results: a lower share hides more partly exempt counties; a share of 1
+  hides a county only when every in-scope parcel is exempt.
+- Question: Should a county that is mostly exempt show no estimate, or numbers for
+  its parcels that are not exempt?
+- Where: `no_estimate_county_share` in `assumptions/fl-2026q3.yaml`.
+
 ## 14. Answer sheet
 
 Copy this table, fill the last two columns and send it back; the project lead enters
@@ -638,3 +654,4 @@ for each number so the page can cite it.
 | 13.3 | `simulation_draws` | 1,000 | | |
 | 13.4 | `simulation_seed` | 42 | | |
 | 13.5 | `veto_expected_value` | true | | |
+| 13.6 | `no_estimate_county_share` | 0.5 | | |
