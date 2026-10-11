@@ -921,7 +921,7 @@ they lead to. Session 12 shows it on the Evidence screen.
 | `proxy_accuracy` | how often the zoning proxy matches verified zoning, per county | the zoning layers (no setting) |
 | `limitations` | the plain-language list of what the model cannot say | section 15.3 |
 | `studies` | id, title, tag and link of every study | section 15.2 |
-| `compiler_accuracy` | empty until Session 07 | not yet set |
+| `compiler_accuracy` | how well the bill compiler matched hand-labeled gold rules (offline replay, not a live model) | `evidence/compiler-accuracy.json`, rebuilt by `make compiler-eval` (no setting) |
 
 ### 16.2 What it says on the Alachua sample (2026-10-11)
 

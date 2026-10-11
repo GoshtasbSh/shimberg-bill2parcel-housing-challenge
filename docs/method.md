@@ -913,7 +913,10 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   (`counties`, one entry per run county: the `b2p data proxy-accuracy` result, or
   `{"co_no", "reason"}` with "no verified zoning" when no parcel has a verified class,
   or "no parcel joins in the store; run b2p data build-store"; and `label`);
-  `compiler_accuracy` null with `compiler_accuracy_note` "filled by Session 07";
+  `compiler_accuracy`, the committed compiler gold evaluation
+  `evidence/compiler-accuracy.json` copied as is, with `compiler_accuracy_note` naming
+  the provider (fake provider replaying Claude subagent (claude-opus-5-5) recordings),
+  the prompt version and that the hashes match (see "Compiler accuracy" below);
   `limitations` (id, text, affects, from the library); `studies` (id, title, tag, url).
 - Label: "statewide" when the run holds all 67 counties, "Alachua sample" when it
   holds Alachua alone, else "sample (N counties)". The backtest and proxy accuracy
@@ -924,6 +927,23 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   the manifest's; an assumption set path outside the repo and data roots, or a set
   whose hash differs from the one the run recorded (the backtest window and the
   priors must be the run's); a missing store; an evidence library that does not load.
+- Compiler accuracy (Session 07 recheck): `make compiler-eval` (`b2p compiler-accuracy`,
+  code `engine/b2p/compiler/evaluation.py`) compiles each compiler gold fixture offline
+  with the fake provider replaying the committed recordings (seven synthetic bills and
+  Live Local subsection (7) of ss. 166.04151 and 125.01055), scores it as
+  `b2p compile-eval` does (field, clause and value), and writes per input and summed
+  (synthetic, all) counts, precision, recall, citation accuracy, rejected
+  hallucinations and per-field rows, plus the prompt version, the recording producer
+  labels and sha256 hashes of the gold files, the recordings and the sources. The file
+  is canonical JSON and the same fixtures give the same bytes (a test rebuilds it).
+  Calibrate compiles nothing: it reads the file and re-hashes the fixtures (about
+  6 ms). A missing or unreadable file, missing fixtures, or a gold, recordings,
+  sources or prompt version that differ from the checkout leave `compiler_accuracy`
+  null and the note says why and to run `make compiler-eval`, so a stale file never
+  shows numbers. Values (2026-10-11): synthetic, 19 proposed, 13 gold, 11 matched,
+  precision 0.5789, recall 0.8462, citation accuracy 1.0, 1 rejected hallucination;
+  Live Local, 102 proposed, 119 gold, 32 matched, precision 0.3137, recall 0.2689,
+  citation accuracy 1.0 (the Session 07 report table). No real endpoint was used.
 - `reproduce` ignores `calibration.json`: it compares only the output hashes the
   manifest lists (state, counties, funnel and the deterministic files).
 - No value is new here: the backtest window is the two keys of section 18, the priors

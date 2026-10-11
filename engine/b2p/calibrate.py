@@ -2,10 +2,11 @@
 
 The file gathers what makes a run's ranges defensible: the take-up priors and the
 studies behind them, the backtest of the today-side permits against the Census permits,
-the zoning proxy accuracy per county, the limitations and a null compiler accuracy that
-Session 07 fills. Every number is labeled with the run's geography ("Alachua sample"
-for an Alachua run). reproduce ignores the file: it compares the manifest outputs only.
-Session 06 WP4 made it.
+the zoning proxy accuracy per county, the limitations and the compiler accuracy. Every
+run number is labeled with the run's geography ("Alachua sample" for an Alachua run).
+reproduce ignores the file: it compares the manifest outputs only. Session 06 WP4 made
+it; the Session 07 recheck made it read the compiler accuracy from the committed,
+hash-checked evaluation (evidence/compiler-accuracy.json) without compiling anything.
 """
 
 import hashlib
@@ -17,6 +18,8 @@ from typing import Any
 
 from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
 from b2p.backtest import backtest, backtest_window, observed_permits
+from b2p.compiler.evaluation import ARTIFACT, FIXTURES, fixture_hashes
+from b2p.compiler.extract import PROMPT_VERSION
 from b2p.download import REPO, data_dir
 from b2p.evidence import EVIDENCE, load_evidence, priors_payload
 from b2p.manifests import CountyResult, Level, RunManifest
@@ -28,7 +31,7 @@ OUT = "calibration.json"
 STATEWIDE = frozenset(COUNTY_FIPS)  # DOR county numbers 11 to 77
 NO_VERIFIED_ZONING = "no verified zoning"
 NO_JOINS = "no parcel joins in the store; run b2p data build-store"
-COMPILER_NOTE = "filled by Session 07"
+REGENERATE = "run make compiler-eval (b2p compiler-accuracy) and commit the file"
 
 
 class CalibrateError(ValueError):
@@ -158,6 +161,45 @@ def _proxy(m: RunManifest, root: Path, label: str) -> dict[str, Any]:
     return {"counties": rows, "label": label}
 
 
+def _compiler_accuracy(path: Path, fixtures: Path) -> tuple[dict[str, Any] | None, str]:
+    """Return the committed compiler evaluation and its note, or None and the reason
+    when the file is missing, unreadable or stale (its gold, recordings, sources or
+    prompt version differ from this checkout), so a stale file never shows numbers."""
+    if path.is_symlink() or not path.is_file():
+        return None, f"no compiler evaluation at {path.name}; {REGENERATE}"
+    try:
+        body = json.loads(path.read_text(encoding="utf-8"))
+        recorded, prompt = body["hashes"], body["prompt_version"]
+        provider = body["provider"]
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return None, f"cannot read {path.name} ({type(exc).__name__}); {REGENERATE}"
+    try:
+        current = fixture_hashes(fixtures)
+    except (OSError, ValueError) as exc:
+        why = type(exc).__name__
+        return None, f"compiler gold fixtures not found or unreadable ({why})"
+    changed = sorted(
+        k
+        for k in current
+        if not isinstance(recorded, dict) or recorded.get(k) != current[k]
+    )
+    if changed:
+        return None, (
+            f"{path.name} is stale: the {', '.join(changed)} changed since it was "
+            f"written; {REGENERATE}"
+        )
+    if prompt != PROMPT_VERSION:
+        return None, (
+            f"{path.name} is stale: prompt {prompt} is not the current prompt "
+            f"{PROMPT_VERSION}; {REGENERATE}"
+        )
+    return body, (
+        f"{provider}, prompt {prompt}, no real endpoint; read from {path.name}, whose "
+        "gold, recordings and sources hashes match this checkout. It scores the "
+        "compiler on its gold fixtures and does not depend on the run."
+    )
+
+
 def _write(run_dir: Path, body: bytes) -> Path:
     """Write body to run_dir/OUT by a temporary file and a rename."""
     final = run_dir / OUT
@@ -173,7 +215,12 @@ def _write(run_dir: Path, body: bytes) -> Path:
 
 
 def calibrate(
-    run_dir: Path, data: Path | None = None, evidence: Path = EVIDENCE
+    run_dir: Path,
+    data: Path | None = None,
+    evidence: Path = EVIDENCE,
+    *,
+    compiler_eval: Path = ARTIFACT,
+    fixtures: Path = FIXTURES,
 ) -> Path:
     """Write run_dir/calibration.json and return its path.
 
@@ -198,6 +245,7 @@ def calibrate(
         raise CalibrateError(str(exc)) from exc
     except ValueError as exc:
         raise CalibrateError(f"run {m.run_id}: {exc}") from exc
+    compiler, compiler_note = _compiler_accuracy(compiler_eval, fixtures)
     content = {
         "run_id": m.run_id,
         "label": label,
@@ -205,8 +253,8 @@ def calibrate(
         "priors": priors,
         "backtest": back,
         "proxy_accuracy": proxy,
-        "compiler_accuracy": None,
-        "compiler_accuracy_note": COMPILER_NOTE,
+        "compiler_accuracy": compiler,
+        "compiler_accuracy_note": compiler_note,
         "limitations": [x.model_dump(mode="json") for x in lib.limitations],
         "studies": [
             {"id": x.id, "title": x.title, "tag": x.tag, "url": str(x.url)}

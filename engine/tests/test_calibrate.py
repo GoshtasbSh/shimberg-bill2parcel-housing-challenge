@@ -1,8 +1,9 @@
 # These tests check b2p calibrate: the calibration.json it writes next to a run (priors,
-# backtest, proxy accuracy, limitations, studies, a null compiler accuracy), its labels,
-# its refusals of a bad run folder, and that reproduce ignores the file.
-# Session 06 WP4 made them on the clearly synthetic store sample with a permits table
-# added; every number is illustrative.
+# backtest, proxy accuracy, limitations, studies, the compiler accuracy read from the
+# committed compiler evaluation), its labels, its refusals of a bad run folder, and that
+# reproduce ignores the file. Session 06 WP4 made them on the clearly synthetic store
+# sample with a permits table added; every number is illustrative. The Session 07
+# recheck added the compiler accuracy tests.
 import json
 import shutil
 from pathlib import Path
@@ -12,6 +13,7 @@ import duckdb
 import pytest
 from b2p.calibrate import CalibrateError, calibrate, run_label
 from b2p.cli import main
+from b2p.compiler.evaluation import ARTIFACT, FIXTURES
 from b2p.draws import TAKE_UP_KEYS
 from b2p.evidence import load_evidence
 from b2p.runs import reproduce, run_simulation
@@ -110,17 +112,87 @@ def copy_run(run: Path, tmp_path: Path) -> Path:
     return target
 
 
-def test_calibrate_writes_the_four_sections_and_compiler_accuracy_null(
+def test_calibrate_writes_the_four_sections_and_the_compiler_accuracy(
     run: Path, result: dict[str, Any]
 ) -> None:
     assert (run / "calibration.json").is_file()
     assert set(result) == SECTIONS
     assert result["run_id"] == run.name
     assert result["evidence_version"] == load_evidence().version
-    assert result["compiler_accuracy"] is None
-    assert result["compiler_accuracy_note"] == "filled by Session 07"
+    assert result["compiler_accuracy"] is not None
     for section in ("priors", "backtest", "proxy_accuracy", "limitations"):
         assert result[section], section
+
+
+def test_the_calibration_compiler_accuracy_equals_the_evaluation_output(
+    result: dict[str, Any],
+) -> None:
+    assert result["compiler_accuracy"] == json.loads(ARTIFACT.read_bytes())
+    note = result["compiler_accuracy_note"]
+    assert note.startswith("fake provider replaying")
+    assert "extract-v1" in note
+    assert "hashes match" in note
+
+
+def calibrate_with(
+    run: Path, data: Path, tmp_path: Path, artifact: Path, fixtures: Path = FIXTURES
+) -> dict[str, Any]:
+    target = copy_run(run, tmp_path)
+    path = calibrate(target, data, compiler_eval=artifact, fixtures=fixtures)
+    loaded: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return loaded
+
+
+def test_a_stale_compiler_evaluation_leaves_compiler_accuracy_null_with_the_reason(
+    run: Path, data: Path, tmp_path: Path
+) -> None:
+    fixtures = tmp_path / "compiler"
+    shutil.copytree(FIXTURES, fixtures)
+    gold = fixtures / "gold" / "synthetic-adu.gold.yaml"
+    gold.write_text(gold.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    got = calibrate_with(run, data, tmp_path, ARTIFACT, fixtures)
+    assert got["compiler_accuracy"] is None
+    assert "stale" in got["compiler_accuracy_note"]
+    assert "gold" in got["compiler_accuracy_note"]
+    assert "make compiler-eval" in got["compiler_accuracy_note"]
+
+
+def test_an_evaluation_from_another_prompt_version_is_stale(
+    run: Path, data: Path, tmp_path: Path
+) -> None:
+    body = json.loads(ARTIFACT.read_bytes())
+    body["prompt_version"] = "extract-v0"
+    other = tmp_path / "compiler-accuracy.json"
+    other.write_text(json.dumps(body), encoding="utf-8")
+    got = calibrate_with(run, data, tmp_path, other)
+    assert got["compiler_accuracy"] is None
+    assert "prompt" in got["compiler_accuracy_note"]
+
+
+def test_a_missing_compiler_evaluation_leaves_compiler_accuracy_null_with_the_reason(
+    run: Path, data: Path, tmp_path: Path
+) -> None:
+    got = calibrate_with(run, data, tmp_path, tmp_path / "none.json")
+    assert got["compiler_accuracy"] is None
+    assert "no compiler evaluation" in got["compiler_accuracy_note"]
+
+
+def test_an_unreadable_compiler_evaluation_leaves_compiler_accuracy_null(
+    run: Path, data: Path, tmp_path: Path
+) -> None:
+    broken = tmp_path / "compiler-accuracy.json"
+    broken.write_text("{not json", encoding="utf-8")
+    got = calibrate_with(run, data, tmp_path, broken)
+    assert got["compiler_accuracy"] is None
+    assert "cannot read" in got["compiler_accuracy_note"]
+
+
+def test_missing_compiler_fixtures_leave_compiler_accuracy_null_with_the_reason(
+    run: Path, data: Path, tmp_path: Path
+) -> None:
+    got = calibrate_with(run, data, tmp_path, ARTIFACT, tmp_path / "no-fixtures")
+    assert got["compiler_accuracy"] is None
+    assert "fixtures" in got["compiler_accuracy_note"]
 
 
 def test_numbers_are_labeled_sample_when_the_run_is_not_statewide(
