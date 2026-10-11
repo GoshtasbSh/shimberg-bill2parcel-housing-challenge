@@ -21,6 +21,7 @@ from b2p.pipeline import (
     TODAY_COLUMNS,
     RunSettings,
     _git_commit,
+    _table_hash,
     read_parcels,
     run_deterministic,
 )
@@ -387,3 +388,31 @@ def test_git_commit_is_none_outside_a_repository_or_with_an_unknown_ref(
     git.mkdir()
     (git / "HEAD").write_text("ref: refs/heads/gone\n")
     assert _git_commit(tmp_path) is None
+
+
+def _with_garbage_under_nulls(fill: int) -> pa.Table:
+    # The same logical values each time; only the bytes under the null slots, the
+    # padding after the last value and the slice offsets differ, as DuckDB leaves them.
+    ints = np.array([7, fill, 9, fill], dtype=np.int64).tobytes() + bytes([fill]) * 32
+    validity = pa.py_buffer(bytes([0b0101]))
+    num = pa.Array.from_buffers(pa.int64(), 3, [validity, pa.py_buffer(ints)])
+    text = pa.array(["x" * fill, "ab", None, "cd"], pa.string()).slice(1)
+    flag = pa.array([fill % 2 == 0, True, None, False]).slice(1)
+    return pa.table({"num": num, "text": text, "flag": flag})
+
+
+def test_parcels_hash_ignores_bytes_under_nulls_padding_and_slicing() -> None:
+    first, second = _with_garbage_under_nulls(1), _with_garbage_under_nulls(200)
+    assert first.equals(second)
+    assert _table_hash(first) == _table_hash(second)
+    chunked = pa.concat_tables([first.slice(0, 1), first.slice(1)])
+    assert _table_hash(chunked) == _table_hash(first)
+
+
+def test_parcels_hash_changes_when_a_value_or_a_null_changes() -> None:
+    base = pa.table({"num": pa.array([1, None, 3], pa.int64()), "s": ["a", "b", ""]})
+    changed_value = base.set_column(0, "num", pa.array([1, None, 4], pa.int64()))
+    changed_null = base.set_column(1, "s", pa.array(["a", "b", None]))
+    renamed = base.rename_columns(["num", "t"])
+    hashes = {_table_hash(t) for t in (base, changed_value, changed_null, renamed)}
+    assert len(hashes) == 4
