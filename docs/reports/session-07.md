@@ -180,7 +180,7 @@ Integration finding K3 (for NEXT, not a Session 07 defect): only 7 of 66 Live Lo
 
 Low notes (logged, no round triggered; 21): Senate PDF struck units can duplicate clause ids; catchline intro missing from parent context; noisy dropped_bill_lines warning on CS PDFs; OCR PNG at 300 dpi dominates pdftoppm time; a key placed inside B2P_LLM_BASE_URL host is echoed; no cap on clause or amended-section count (1.5 MB bill -> 10,000 fetches and calls); recording key and accuracy staleness hash do not cover the system prompt text or compiler code (prompt version only); default statute cache path is CWD-relative; synthetic bills lack sha256 in SOURCES.md; "one-third party" read as 1/3; accuracy label says Claude subagent although 4 of 108 recordings are hand-planted.
 
-Gate (HEAD b3e6f10 plus review-sheet questions): `make test` rc 0, 4 m 22 s: pytest 2356 passed, vitest 128 passed, Playwright 32 passed 22 skipped. `make lint` rc 0: ruff clean, 238 files formatted, mypy 43 files no issues, tsc clean.
+Gate (HEAD b3e6f10 plus review-sheet questions): `make test` rc 0, 4 m 22 s: pytest 2356 passed, vitest 128 passed, Playwright 32 passed 22 skipped. `make lint` rc 0: ruff clean, 238 files formatted, mypy 43 files no issues, tsc clean. CI on main 81e2f65: ci success (run 38476008785), sbom success (run 38476008797), CodeQL skipped while private. Graph mirror 10,065 -> 12,003 nodes.
 
 ## NEXT
 
