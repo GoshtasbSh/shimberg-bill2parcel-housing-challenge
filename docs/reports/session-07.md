@@ -17,7 +17,7 @@ Bill -> draft rules file. Model proposes, verifier checks, human approves. Nothi
 - `engine/b2p/rules.py`: ruling R3, one change: approved principle rule with null value + `lookup_table` does not block runnable.
 - `engine/b2p/compiler/__init__.py`; dependency `pypdf>=6.19`.
 - Fixtures `engine/tests/fixtures/compiler/`: statutes 166.04151 and 125.01055 (2026 flsenate HTML + text), bills HB 1389 (2026) enrolled PDF, SB 1730 (2025) enrolled PDF + HTML, SB 962 (2026) filed PDF, 7 synthetic bills (5 benchmarks, contradiction, hallucination), synthetic struck HTML, scanned, broken, empty; gold for 7 synthetic + Live Local (119 rules, independent labeler before any model output) + spot-check list; 108 recordings (104 Claude subagent recordings plus 4 hand-planted; corrected in the 2026-10-11 recheck, was "123"); `SOURCES.md` (URL, date, sha256, hand counts).
-- Rules: `rules/livelocal.yaml` (draft 0.x, 102 rules all pending: 63 parameter, 16 exemption, 12 principle, 6 scope, 5 date; source "SB 102 (2023) as amended through HB 1389 (2026)", enacted, state ["12"]), `rules/livelocal-review.md` (review sheet, 7 questions), `rules/livelocal-max-density.yaml` (10 verified Alachua rows, coverage "10 of 478").
+- Rules: `rules/livelocal.yaml` (draft 0.x, 102 rules all pending: 63 parameter, 16 exemption, 12 principle, 6 scope, 5 date; source "SB 102 (2023) as amended through HB 1389 (2026)", enacted, state ["12"]), `rules/livelocal-review.md` (review sheet, 9 questions; questions 8 and 9 added in the 2026-10-11 re-check), `rules/livelocal-max-density.yaml` (10 verified Alachua rows, coverage "10 of 478").
 - Tests: 25 `engine/tests/test_compiler_*.py` + `test_livelocal.py` (5,387 lines).
 - Local only (gitignored): decisions file, implementation plan with lead rulings R2 to R7.
 
@@ -25,15 +25,14 @@ Live Local chain verified on flsenate.gov and the 2026 chapter report: SB 102 ch
 
 ## NOT DONE
 
-- Task 6.3: user review of `rules/livelocal.yaml`. All 102 rules pending, `b2p validate` -> `OK rules livelocal 0.1.1 hash 4078d579f821` (0.1.0 hash fd60e08ddc12 before the 2026-10-11 verifier fix C1 re-compile), `runnable: no`. By design (decision 7): no agent approves legal rules. 7 questions in `rules/livelocal-review.md`. After the user answers, a builder applies exactly the answers, version 1.0.0, runnable tests.
+- Task 6.3: user review of `rules/livelocal.yaml`. All 102 rules pending, `b2p validate` -> `OK rules livelocal 0.1.1 hash 4078d579f821` (0.1.0 hash fd60e08ddc12 before the 2026-10-11 verifier fix C1 re-compile), `runnable: no`. By design (decision 7): no agent approves legal rules. 9 questions in `rules/livelocal-review.md`. After the user answers, a builder applies exactly the answers, version 1.0.0, runnable tests.
 - Gold spot-check by user (`gold/livelocal-spotcheck.md`, 10 items) not done; gold labeled "agent-labeled", not yet "user spot-checked".
 - Real provider never exercised: no `.env` filled. Stub-server tests only. Table below = fake provider replaying Claude subagent recordings, not NaviGator.
 - 0.9 precision target on synthetic bills missed (0.579 summed). Causes below. Not tuned by editing recordings or gold.
-- Session 06 calibration file not on main yet; compiler accuracy for it = NUMBERS table (Task 6.5).
 - Lookup tables `livelocal-max-far`, `livelocal-max-height`, `adjacent-building-height`, `tallest-adjacent-building` do not exist; only `livelocal-max-density` (Alachua only, 10 of 478). Not invented.
 - No real bill HTML with struck markup exists on flsenate.gov for HB 1389 (PDF only); strike handling tested on synthetic HTML + SB 1730 (2025) HTML.
 - `/graphify --update` for docs (LLM pass) not run; code graph updated and merged into mirror.
-- File sizes over the about-300 rule (R7 accepted, see DECISIONS). Simplification item for Session 13.
+- File sizes over the about-300 rule (R7 accepted). Superseded 2026-10-09 by the user rule "performance over simplicity": no size-driven trimming.
 
 ## BUGS
 
@@ -155,8 +154,36 @@ Questions for user (all in `rules/livelocal-review.md`):
 7. Rename `mixed_use_residential_sqft_min` -> `mixed_use_min_residential_share` 0.65 ratio; shares as ratios.
 Also open from S00: CI fake-secret test, registration (closes 2026-10-07 09:00 ET), public flip. Fill `.env` for a real-model compile (`b2p compile ... --provider openai --record ...`).
 
+## RE-CHECK 2026-10-11 (after Sessions 00 to 06 merged)
+
+Branch `s07-recheck` from main 4139e73. 6 parallel auditors (deliverables, integration, correctness, facts, performance, security), 2 independent refuters per candidate (real only if both reproduced), fix builders with failing tests first, 3 bounded re-review rounds (stop when no real bug confirmed; round 3 found only R3-1, fixed by a builder after the workflow hit the usage limit). 53 agents.
+
+Verified unchanged and correct: every NUMBERS row reproduces exactly; live flsenate 2026 pages for 166.04151 and 125.01055 equal the fixtures; all 102 Live Local quotes found in live text; hand clause counts match (38 + 38 = 76); facts auditor found no wrong figure; no later session changed `fields.py`, `rules.py` R3 exception or compiler code.
+
+Real bugs fixed (each reproduced by 2 refuters):
+- K1 Task 6.5 (never done): `make compiler-eval` -> `b2p compiler-accuracy` writes `evidence/compiler-accuracy.json` (8 gold sets, fake provider, hashes of gold, recordings, sources, prompt); `calibrate` fills `compiler_accuracy` from it, hash-checked, stale -> null with reason. Byte-reproducible (md5 b389ce47... before and after rebuild). Totals all inputs: gold 132, matched 43, citation accuracy 1.0 (043ead2).
+- K2 run.json commit test failed inside a git worktree (`.git` is a file); test only (a5f454f).
+- C1 verifier read fraction words and date parts as numbers: "within one-quarter mile" let a wrong value 1 pass while the correct 0.25 was flagged; dates and fractions now read whole (3505805).
+- C2 splitter dropped wrapped "February 1." from SB 1730 (10)(b) as a marker (9272aa9).
+- C3 Senate committee substitutes: bill number lost CS, version/status read filed, no session year (5d20683).
+- SEC-1 nested form XObjects in a 422 KB one-page PDF ran 334 s past the 60 s budget; now refused at 60.3 s (4b8b5d0).
+- PERF-1, PERF-2, PERF-3 compile/eval paid ~1 s importing scipy/pyarrow and used pure-Python YAML: lazy imports, libyaml with the same guards (8ec4213, b788e52, 67ee7df). Live Local compile 1.542 s -> 0.159 s best (CLI); compile-eval 1.653 s -> 0.138 s; outputs byte-identical.
+- R1-1 (Session 04 code) `b2p reproduce` could report a false mismatch: duplicate empty string in the causing_rules dictionary made pyarrow write 4 uninitialized bytes (47c87da).
+- R1-OCR-TMP OCR failed when TMPDIR unset on macOS (2b0a446).
+- R1-REC-COUNT report said 123 recordings; real 108 (104 Claude subagent + 4 hand-planted) (da6f4ab).
+- R2-2 flsenate.gov now serves a 376-byte JavaScript cookie check page; URL ingest honors its cookie once, else `fetch_failed` naming the check (f496dd8).
+- R3-1 committed Live Local draft and review sheet stale after C1: 8 false `value_not_in_quote` flags (r011, r026, r012, r027, r013, r028, r048, r083, all distances written as fractions); regenerated as fresh compile plus documented hand edits, still all pending, 0.1.1 hash 4078d579f821; 5 now-grounded distances join provisional scope thresholds (b3e6f10). Lead check: every rule field equals a fresh compile except lookup_table renames.
+
+Refuted (not real per bounded-review rule): S07R-INT-1 height floor mapped to `height_max_stories` (rules are pending, so no output yet); added to the review sheet as question 8 because approving as drafted would lower heights (approved-copy Alachua run: mixed 6 -> 3 stories on 5,950 parcels, industrial 5 -> 3 on 1,663). Question 9 added for "more than 3 acres" (strict).
+
+Integration finding K3 (for NEXT, not a Session 07 defect): only 7 of 66 Live Local fields are in the registry; the engine never reads `lookup_table` (density, FAR, height lookups ignored) nor `affordability_share`/`affordability_term_years`/rule-level `sunset_date`. An approved copy runs (3.5 s Alachua, 0 feasible) but is not yet Live Local.
+
+Low notes (logged, no round triggered; 21): Senate PDF struck units can duplicate clause ids; catchline intro missing from parent context; noisy dropped_bill_lines warning on CS PDFs; OCR PNG at 300 dpi dominates pdftoppm time; a key placed inside B2P_LLM_BASE_URL host is echoed; no cap on clause or amended-section count (1.5 MB bill -> 10,000 fetches and calls); recording key and accuracy staleness hash do not cover the system prompt text or compiler code (prompt version only); default statute cache path is CWD-relative; synthetic bills lack sha256 in SOURCES.md; "one-third party" read as 1/3; accuracy label says Claude subagent although 4 of 108 recordings are hand-planted.
+
+Gate (HEAD b3e6f10 plus review-sheet questions): `make test` rc 0, 4 m 22 s: pytest 2356 passed, vitest 128 passed, Playwright 32 passed 22 skipped. `make lint` rc 0: ruff clean, 238 files formatted, mypy 43 files no issues, tsc clean.
+
 ## NEXT
 
-Session 08 (API and jobs). Main = this branch merged. Entry: `cd ~/code/bill2parcel && git pull && make setup && make test` (Node 22: make picks an nvm-installed Node 22 itself since Session 03; `nvm use 22` is no longer needed). Offline: `uv run b2p compile engine/tests/fixtures/compiler/bills/synthetic-adu.txt --provider fake --recordings engine/tests/fixtures/compiler/recordings/synthetic-adu --out /tmp/adu.yaml --log /tmp/adu.json`. Session 08 wraps `b2p.compiler.assemble.compile_bill` in a job; the compile log already has the Compile-screen steps, counts, model and elapsed time; errors are `IngestError` / `ProviderError` / `JobError` codes. `rules/livelocal.yaml` is runnable only after the user review (Task 6.3); a builder applies the answers from `rules/livelocal-review.md`, bumps to 1.0.0, adds the runnable tests.
+Session 08 (API and jobs). Main = this branch merged. Entry: `cd ~/code/bill2parcel && git pull && make setup && make test` (Node 22: make picks an nvm-installed Node 22 itself since Session 03; `nvm use 22` is no longer needed). Offline: `uv run b2p compile engine/tests/fixtures/compiler/bills/synthetic-adu.txt --provider fake --recordings engine/tests/fixtures/compiler/recordings/synthetic-adu --out /tmp/adu.yaml --log /tmp/adu.json`. Session 08 wraps `b2p.compiler.assemble.compile_bill` in a job; the compile log already has the Compile-screen steps, counts, model and elapsed time; errors are `IngestError` / `ProviderError` / `JobError` codes. `rules/livelocal.yaml` is runnable only after the user review (Task 6.3); a builder applies the answers from `rules/livelocal-review.md`, bumps to 1.0.0, adds the runnable tests. Engine work for real Live Local output (K3): read `lookup_table` principle rules (density from `rules/livelocal-max-density.yaml`), add `height_min_stories` and affordability consumption. `make calibrate` now fills `compiler_accuracy` from `evidence/compiler-accuracy.json` (`make compiler-eval` rebuilds it).
 
-BLOCKED: rules/livelocal.yaml waits for user review (7 questions in rules/livelocal-review.md); compiler done and merged, Session 08 can start.
+BLOCKED: rules/livelocal.yaml waits for user review (9 questions in rules/livelocal-review.md); compiler done, re-checked 2026-10-11 and merged, Session 08 can start.
