@@ -182,6 +182,37 @@ Low notes (logged, no round triggered; 21): Senate PDF struck units can duplicat
 
 Gate (HEAD b3e6f10 plus review-sheet questions): `make test` rc 0, 4 m 22 s: pytest 2356 passed, vitest 128 passed, Playwright 32 passed 22 skipped. `make lint` rc 0: ruff clean, 238 files formatted, mypy 43 files no issues, tsc clean. CI on main 81e2f65: ci success (run 38476008785), sbom success (run 38476008797), CodeQL skipped while private. Graph mirror 10,065 -> 12,003 nodes.
 
+Real NaviGator trial (2026-10-13, first real-provider run; endpoint host api.ai.it.ufl.edu, key never in any output: 0 of the output files contain it). Six synthetic bills with gold (13 gold rules), one run per model, sample (small n, synthetic bills only, not Live Local):
+
+| Model | proposed | matched | precision | recall | wall time |
+|---|---|---|---|---|---|
+| llama-3.3-70b-instruct | 12 | 11 | 0.917 | 0.846 | 45 s |
+| gemma-4-31b-it | 18 | 12 | 0.667 | 0.923 | 30 s |
+| gpt-oss-120b | 14 | 7 | 0.500 | 0.538 | 87 s |
+| nemotron-3-super-120b-a12b | 11 (2 bills no_rules) | 5 | 0.455 | 0.556 | 65 s |
+
+`.env` set to `llama-3.3-70b-instruct` (only model at or above the 0.9 precision target on this sample). Live Local not yet compiled with it; the committed draft and accuracy file still come from the Claude subagent recordings.
+
+## QUESTIONS FOR HOUSING-POLICY EXPERTS
+
+Added 2026-10-13. Full text with statute quotes, current values and effects: `docs/defaults-review.md` section 17 (answer lines `17.<n>: <answer> | source | name | date` in section 14). Answers become approve / edit / reject decisions in `rules/livelocal-review.md` or rows in `rules/livelocal-max-density.yaml`; no code change.
+
+1. Unincorporated Alachua County highest density: 24 du/ac (High Density Residential, Policy 1.3.10) or 48 du/ac (TOD Village Center, Policy 1.7.5.2)? Is the Village Center maximum a base allowance or a bonus the statute excludes?
+2. Should any Alachua density row use its July 1, 2023 value (not checked) because it was higher than today's?
+3. Gainesville: is the adopted plan (Urban Core 150 du/ac) still in force, or the ImagineGNV plan (draft April 2026)?
+4. Hawthorne: is 20 du/ac (RMF-2) the highest, given downtown commercial allows apartments with no stated density?
+5. Floor area ratio (150 percent of the highest allowed): which code tables give each Alachua jurisdiction's highest FAR, and should the model apply FAR when density and height already bind?
+6. Is "three stories, whichever is higher" in (d)1. a height floor (draft stores it as a cap, which would lower Alachua heights: mixed use 6 -> 3 stories on 5,950 parcels, industrial 5 -> 3 on 1,663)?
+7. "Highest ... height ... within 1 mile": highest zoning allowance within 1 mile, or tallest building actually built? Which Alachua data source?
+8. Optional city height limit next to 25+ contiguous single-family homes ((d)2., "may"): assume cities use it or not?
+9. Does the 10-foot story rule apply to every story under (d)2. or only the case in the sentence before it (county section has no such sentence)?
+10. Affordability (40 percent of units, 30 years, s. 420.0004): which income band for the pro forma, and use the FHFC Alachua rent limits layer for those units?
+11. Religious land "more than 3 acres": confirm exactly 3 acres is not eligible.
+12. Planned unit developments: how to decide which part is "permitted for commercial, industrial, or mixed use" when zoning only says PUD?
+13. Dates: stop applying (a)2. after its July 1, 2030 expiry and treat the rest of subsection (7) (expires October 1, 2033) as in force for the whole 2026 to 2031 horizon?
+
+Questions only for the project lead (software and data naming, not policy) stay in `rules/livelocal-review.md`: field names for city/county twin rules (Q6), residential share field and ratio units (Q7), placeholder lookup tables (Q3), and the 10 gold spot-check ticks (Q5).
+
 ## NEXT
 
 Session 08 (API and jobs). Main = this branch merged. Entry: `cd ~/code/bill2parcel && git pull && make setup && make test` (Node 22: make picks an nvm-installed Node 22 itself since Session 03; `nvm use 22` is no longer needed). Offline: `uv run b2p compile engine/tests/fixtures/compiler/bills/synthetic-adu.txt --provider fake --recordings engine/tests/fixtures/compiler/recordings/synthetic-adu --out /tmp/adu.yaml --log /tmp/adu.json`. Session 08 wraps `b2p.compiler.assemble.compile_bill` in a job; the compile log already has the Compile-screen steps, counts, model and elapsed time; errors are `IngestError` / `ProviderError` / `JobError` codes. `rules/livelocal.yaml` is runnable only after the user review (Task 6.3); a builder applies the answers from `rules/livelocal-review.md`, bumps to 1.0.0, adds the runnable tests. Engine work for real Live Local output (K3): read `lookup_table` principle rules (density from `rules/livelocal-max-density.yaml`), add `height_min_stories` and affordability consumption. `make calibrate` now fills `compiler_accuracy` from `evidence/compiler-accuracy.json` (`make compiler-eval` rebuilds it).

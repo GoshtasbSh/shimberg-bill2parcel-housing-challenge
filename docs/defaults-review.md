@@ -11,7 +11,8 @@ Status: Session 04 follow-up, 2026-10-10; Session 05 simulation keys added 2026-
 Session 06 WP1 (2026-10-11): evidence library `evidence/studies.yaml` 1.0.0 added (section 15);
 Session 06 WP2 (2026-10-11): `annual_take_up_rate` split into three take-up priors (section 12);
 Session 06 WP3 (2026-10-11): backtest window keys `backtest_first_year` and `backtest_last_year` added (section 13.10);
-Session 06 WP4 (2026-10-11): `b2p calibrate` and the calibration file, with how to change what feeds it (section 16).
+Session 06 WP4 (2026-10-11): `b2p calibrate` and the calibration file, with how to change what feeds it (section 16);
+Session 07 (2026-10-13): Live Local Act rule questions, 13 questions (section 17).
 Files: `assumptions/fl-2026q3.yaml` version 1.6.0 and `assumptions/baseline-zoning.yaml` version 1.0.0. Every number on this page is
 copied from those files or from a measured run on the Alachua County sample (107,934
 parcels); a number with no source there is labeled estimate.
@@ -34,6 +35,7 @@ parcels); a number with no source there is labeled estimate.
 14. [Answer sheet](#14-answer-sheet)
 15. [Evidence library: studies and limitations (Session 06)](#15-evidence-library-studies-and-limitations-session-06)
 16. [Calibration file: what it shows and how to change it (Session 06)](#16-calibration-file-what-it-shows-and-how-to-change-it-session-06)
+17. [Live Local Act rules: questions for housing-policy experts (Session 07)](#17-live-local-act-rules-questions-for-housing-policy-experts-session-07)
 
 ## 1. How to read this page
 
@@ -955,3 +957,136 @@ draws, five years), labeled Alachua sample:
    results and `make reproduce` are not affected.
 
 The project lead can do all of this for you from your answer sheet (section 14).
+
+## 17. Live Local Act rules: questions for housing-policy experts (Session 07)
+
+Added 2026-10-13. The compiler read subsection (7) of ss. 166.04151 (cities) and 125.01055
+(counties), Florida Statutes 2026 (the Live Local Act, SB 102 of 2023 as amended through
+HB 1389 of 2026), and drafted 102 rules in `rules/livelocal.yaml`. Every rule is still
+pending: nothing runs until the project lead approves, edits or rejects each one in
+`rules/livelocal-review.md`. The questions below are the ones that need housing-policy or
+land-use judgment, not software judgment. Quotes are copied word for word from
+https://www.flsenate.gov/Laws/Statutes/2026/166.04151 (the county section uses the same
+wording with "county" and "unincorporated land" unless noted).
+
+How the answer is used: the lead turns each answer into an approve, edit or reject
+decision in `rules/livelocal-review.md`, or a row change in
+`rules/livelocal-max-density.yaml`. No answer needs a code change.
+
+### 17.1 Highest allowed density (paragraph (b))
+
+Statute: "A municipality may not restrict the density of a proposed development
+authorized under this subsection below the highest currently allowed, or allowed on
+July 1, 2023, density on any land in the municipality where residential development is
+allowed under the municipality’s land development regulations."
+
+The lookup table `rules/livelocal-max-density.yaml` holds one verified row per Alachua
+County jurisdiction (dwelling units per acre, each copied from an opened code or plan
+page on 2026-10-04): Alachua County unincorporated 24, City of Alachua 20, Archer 12,
+Gainesville 150, Hawthorne 20, High Springs 12, LaCrosse 2, Micanopy 12, Newberry 20,
+Waldo 4. These are current values only; the July 1, 2023 values were not checked.
+
+Questions:
+1. Unincorporated Alachua County: the row uses 24 (High Density Residential, Policy
+   1.3.10). The same county page says "The maximum allowable density within the Village
+   Center is forty-eight (48) units per acre" (Transit Oriented Development, Policy
+   1.7.5.2). Does that Village Center maximum count as "allowed on any land" (use 48), or
+   is it a bonus or special exception that the statute excludes (keep 24)?
+2. Should any row use its July 1, 2023 value because it was higher than today's?
+3. Gainesville's row comes from the adopted comprehensive plan PDF (Urban Core, 150); a
+   newer plan (ImagineGNV) was in draft in April 2026. Which document is in force?
+4. Hawthorne: its downtown commercial district allows apartments but states no density;
+   is 20 (RMF-2) the right highest value?
+
+### 17.2 Floor area ratio (paragraph (c))
+
+Statute: "A municipality may not restrict the floor area ratio of a proposed development
+authorized under this subsection below 150 percent of the highest currently allowed, or
+allowed on July 1, 2023, floor area ratio on any land in the municipality where
+development is allowed under the municipality’s land development regulations."
+
+There is no floor area ratio table yet (NOT FOUND for every jurisdiction).
+
+Question 5: where should the highest allowed floor area ratio for each Alachua
+jurisdiction come from (which code table or district), and should the model apply it at
+all for apartments when density and height already limit the building?
+
+### 17.3 Height floor (paragraph (d)1.)
+
+Statute: "A municipality may not restrict the height of a proposed development authorized
+under this subsection below the highest currently allowed, or allowed on July 1, 2023,
+height for a commercial or residential building located in its jurisdiction within 1 mile
+of the proposed development or three stories, whichever is higher."
+
+The draft stores the "three stories" as a height cap (rules r038 and r076). Read as a cap,
+it would lower heights: on a test run on the Alachua sample, mixed-use classes dropped
+from 6 to 3 stories (5,950 parcels) and industrial from 5 to 3 (1,663). Our reading is
+that it is a floor (the lowest height a local government may impose).
+
+Questions:
+6. Is "three stories, whichever is higher" a floor, so the allowed height is the higher of
+   three stories and the highest height within 1 mile?
+7. "Highest currently allowed ... height for a commercial or residential building located
+   in its jurisdiction within 1 mile": should this be the highest height any zoning
+   district allows within 1 mile, or the tallest building actually built within 1 mile?
+   Which Alachua data source would you use?
+
+### 17.4 Optional local height limit next to single-family homes (paragraph (d)2., cities only)
+
+Statute: "If the proposed development is adjacent to, on two or more sides, a parcel zoned
+for single-family residential use that is within a single-family residential development
+with at least 25 contiguous single-family homes, the municipality may restrict the height
+of the proposed development to 150 percent of the tallest building on any property
+adjacent to the proposed development, the highest currently allowed, or allowed on July 1,
+2023, height for the property provided in the municipality’s land development regulations,
+or three stories, whichever is higher, not to exceed 10 stories." The same paragraph also
+says: "A story may not exceed 10 feet in height measured from finished floor to finished
+floor, including space for mechanical equipment."
+
+Questions:
+8. Should the model assume cities use this optional limit wherever a parcel qualifies, or
+   assume they do not (it is "may", not "must")?
+9. Does the 10-foot story rule apply to every story counted under paragraph (d)2., or only
+   in the case described in the sentence just before it? The county section has no
+   10-foot story sentence.
+
+### 17.5 Affordability condition (paragraph (a)1.)
+
+Statute: the use is allowed "if at least 40 percent of the residential units in a proposed
+multifamily development are rental units that, for a period of at least 30 years, are
+affordable as defined in s. 420.0004".
+
+The engine does not yet price this condition (no rent limit on the 40 percent).
+
+Question 10: for the pro forma, which income band should the affordable 40 percent use
+(the s. 420.0004 definition covers several bands), and should the model use the Florida
+Housing Finance Corporation rent limits for Alachua (already a data layer) for those
+units?
+
+### 17.6 Which land is eligible (paragraph (a)1.)
+
+Statute: the use is allowed "in any area zoned for commercial, industrial, or mixed use;
+in portions of any flexibly zoned area such as a planned unit development permitted for
+commercial, industrial, or mixed use; on property owned by a county, municipality, or
+school district; and on property that is more than 3 acres in size and owned by a
+religious institution".
+
+Questions:
+11. "More than 3 acres": the draft stores 3 as a minimum; the statute says strictly more
+    than 3 acres. Confirm a parcel of exactly 3 acres is not eligible.
+12. Planned unit developments: when zoning only says "PUD", how should the model decide
+    which part is "permitted for commercial, industrial, or mixed use"?
+
+### 17.7 Dates
+
+Statute: paragraph (p) "This subsection expires October 1, 2033." Subparagraph (a)2. ends
+"This subparagraph expires July 1, 2030."
+
+Question 13: over the five-year horizon (2026 to 2031), should the model stop applying
+subparagraph (a)2. after July 1, 2030 and treat the rest of subsection (7) as in force for
+the whole horizon?
+
+### 17.8 Answer lines
+
+Copy into the answer sheet (section 14): `17.<question number>: <answer> | source or
+reasoning | your name | date`.
