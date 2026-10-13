@@ -26,7 +26,7 @@ Citation line numbers (`line_start`, `line_end`) count lines of the text extract
 - `value_conflict height_lookup_radius_miles: ['0.75', '1']`
 - step flag: `not_consumed_by_engine: 77`
 - step flag: `review_first: 31`
-- step flag: `value_not_in_quote: 8`
+- step flag: `value_not_in_quote: 0` (was 8 before the 2026-10-11 verifier fix C1, which reads fraction words and dates whole)
 - step flag: `short_quote: 2`
 - No `struck_text_undetectable` warning and no `struck_text_possible` flag: the inputs are statute pages, not a PDF bill.
 
@@ -42,9 +42,14 @@ Provisional `scope.thresholds` values copied by the compiler from these pending 
 - `assemblage_max_separation_ft`: 15
 - `min_contiguous_single_family_homes`: 25
 - `min_adjacent_sides_single_family`: 2
+- `military_installation_distance_miles`: 0.25
+- `parking_reduction_transit_stop_distance_mi`: 0.25
+- `parking_reduction_transit_hub_distance_mi`: 0.5
 - `parking_reduction_available_parking_distance_ft`: 600
 - `commercial_industrial_land_share_max`: 20
 - `adjacent_single_family_min_homes`: 25
+- `transit_stop_distance_miles`: 0.25
+- `transit_hub_distance_miles`: 0.5
 - `available_parking_distance_ft`: 600
 - `district_commercial_industrial_land_share_max`: 20
 
@@ -69,12 +74,12 @@ Provisional `scope.thresholds` values copied by the compiler from these pending 
 | r025 | 125.01055(7)(d)2. | parameter | adjacent_single_family_min_homes | 25 | homes |  | 0.72 | review first (threshold), not_consumed_by_engine | at least 25 contiguous single-family homes | Applies only when the development is adjacent on two or more sides to such a parcel. |  |
 | r010 | 166.04151(7)(d)2. | parameter | min_adjacent_sides_single_family | 2 | sides |  | 0.72 | review first (threshold), not_consumed_by_engine | adjacent to, on two or more sides, a parcel zoned for single-family residential use |  |  |
 | r009 | 166.04151(7)(d)2. | parameter | min_contiguous_single_family_homes | 25 | homes |  | 0.765 | review first (threshold), not_consumed_by_engine | at least 25 contiguous single-family homes |  |  |
-| r011 | 166.04151(7)(e)1. | parameter | military_installation_distance_miles | 0.25 | miles |  | 0.5 | review first (threshold), value_not_in_quote, not_consumed_by_engine | within one-quarter mile of a military installation |  |  |
-| r026 | 125.01055(7)(e)1. | parameter | military_installation_distance_miles | 0.25 | miles |  | 0.5 | review first (threshold), value_not_in_quote, not_consumed_by_engine | within one-quarter mile of a military installation |  |  |
-| r012 | 166.04151(7)(f)1.a. | parameter | parking_reduction_transit_stop_distance_mi | 0.25 | miles |  | 0.5 | review first (threshold), value_not_in_quote, not_consumed_by_engine | within one-quarter mile of a transit stop | Transit stop must also be accessible from the development transit stop defined by local code. |  |
-| r027 | 125.01055(7)(f)1.a. | parameter | transit_stop_distance_miles | 0.25 | miles |  | 0.5 | review first (threshold), value_not_in_quote, not_consumed_by_engine | within one-quarter mile of a transit stop | Transit stop must also be accessible from the development qualifies for a parking reduction. |  |
-| r013 | 166.04151(7)(f)1.b. | parameter | parking_reduction_transit_hub_distance_mi | 0.5 | miles |  | 0.5 | review first (threshold), value_not_in_quote, not_consumed_by_engine | within one-half mile of a major transportation hub | Hub must be accessible by safe, pedestrian-friendly means. |  |
-| r028 | 125.01055(7)(f)1.b. | parameter | transit_hub_distance_miles | 0.5 | miles |  | 0.5 | review first (threshold), value_not_in_quote, not_consumed_by_engine | within one-half mile of a major transportation hub | Distance test for qualifying for the parking reduction stated in the parent context. |  |
+| r011 | 166.04151(7)(e)1. | parameter | military_installation_distance_miles | 0.25 | miles |  | 0.72 | review first (threshold), not_consumed_by_engine | within one-quarter mile of a military installation |  |  |
+| r026 | 125.01055(7)(e)1. | parameter | military_installation_distance_miles | 0.25 | miles |  | 0.72 | review first (threshold), not_consumed_by_engine | within one-quarter mile of a military installation |  |  |
+| r012 | 166.04151(7)(f)1.a. | parameter | parking_reduction_transit_stop_distance_mi | 0.25 | miles |  | 0.72 | review first (threshold), not_consumed_by_engine | within one-quarter mile of a transit stop | Transit stop must also be accessible from the development transit stop defined by local code. |  |
+| r027 | 125.01055(7)(f)1.a. | parameter | transit_stop_distance_miles | 0.25 | miles |  | 0.72 | review first (threshold), not_consumed_by_engine | within one-quarter mile of a transit stop | Transit stop must also be accessible from the development qualifies for a parking reduction. |  |
+| r013 | 166.04151(7)(f)1.b. | parameter | parking_reduction_transit_hub_distance_mi | 0.5 | miles |  | 0.72 | review first (threshold), not_consumed_by_engine | within one-half mile of a major transportation hub | Hub must be accessible by safe, pedestrian-friendly means. |  |
+| r028 | 125.01055(7)(f)1.b. | parameter | transit_hub_distance_miles | 0.5 | miles |  | 0.765 | review first (threshold), not_consumed_by_engine | within one-half mile of a major transportation hub | Distance test for qualifying for the parking reduction stated in the parent context. |  |
 | r029 | 125.01055(7)(f)1.c. | parameter | available_parking_distance_ft | 600 | feet |  | 0.765 | review first (threshold), not_consumed_by_engine | within 600 feet of the proposed development | Distance test for qualifying for the parking reduction stated in the parent context. |  |
 | r014 | 166.04151(7)(f)1.c. | parameter | parking_reduction_available_parking_distance_ft | 600 | feet |  | 0.765 | review first (threshold), not_consumed_by_engine | within 600 feet of the proposed development | Distance test for the parking reduction stated in the parent context. |  |
 | r015 | 166.04151(7)(g) | parameter | commercial_industrial_land_share_max | 20 | percent |  | 0.765 | review first (threshold), not_consumed_by_engine | less than 20 percent of the land area within its jurisdiction for commercial or industrial use | Municipal land-area test that triggers the mixed-use requirement. |  |
@@ -99,10 +104,10 @@ Provisional `scope.thresholds` values copied by the compiler from these pending 
 | r079 | 125.01055(7)(d)2. | parameter | height_restriction_min_stories | 3 | stories |  | 0.675 | not_consumed_by_engine, short_quote | three stories | Alternative height floor whichever is higher applies. |  |
 | r044 | 166.04151(7)(d)2. | parameter | story_max_height_ft | 10 | feet |  | 0.72 | not_consumed_by_engine | A story may not exceed 10 feet in height measured from finished floor to finished floor |  |  |
 | r045 | 166.04151(7)(d)2. | parameter | top_story_max_height_ft | 10 | feet |  | 0.72 | not_consumed_by_engine | The highest story may not exceed 10 feet from finished floor to the top plate |  |  |
-| r083 | 125.01055(7)(d)3. | parameter | height_lookup_radius_miles | 0.75 | miles |  | 0.5 | value_not_in_quote, not_consumed_by_engine | within three-fourths of a mile of the proposed development | Radius used to find the comparable building height. |  |
+| r083 | 125.01055(7)(d)3. | parameter | height_lookup_radius_miles | 0.75 | miles |  | 0.54 | not_consumed_by_engine | within three-fourths of a mile of the proposed development | Radius used to find the comparable building height. |  |
 | r082 | 125.01055(7)(d)3. | parameter | height_restriction_min_stories | 3 | stories |  | 0.675 | not_consumed_by_engine | three stories, whichever is higher | Floor of the optional county height restriction on historic parcels. |  |
 | r047 | 166.04151(7)(d)3. | parameter | historic_height_floor_stories | 3 | stories |  | 0.675 | not_consumed_by_engine | or three stories, whichever is higher | Restricted height may not be lower than three stories. |  |
-| r048 | 166.04151(7)(d)3. | parameter | historic_height_lookup_radius_mi | 0.75 | miles |  | 0.5 | value_not_in_quote, not_consumed_by_engine | within three-fourths of a mile of the proposed development |  |  |
+| r048 | 166.04151(7)(d)3. | parameter | historic_height_lookup_radius_mi | 0.75 | miles |  | 0.63 | not_consumed_by_engine | within three-fourths of a mile of the proposed development |  |  |
 | r050 | 166.04151(7)(e)1. | parameter | approval_by_right | True | none |  | 0.9 |  | must be administratively approved without further action by the governing body of the municipality or any quasi-judicial or administrative board or reviewing body | Applies if the development meets multifamily land development regulations and is otherwise consistent with the comprehensive plan. |  |
 | r084 | 125.01055(7)(e)1. | parameter | approval_by_right | True | none |  | 0.9 |  | must be administratively approved without further action by the board of county commissioners or any quasi-judicial or administrative board or reviewing body | Applies if the development meets multifamily land development regulations and is otherwise consistent with the comprehensive plan. |  |
 | r052 | 166.04151(7)(e)2. | parameter | demolition_administrative_approval | True | none |  | 0.765 | not_consumed_by_engine | The municipality must administratively approve the demolition of an existing structure associated with a proposed development under this subsection | Conditional on the demolition complying with all state and local regulations. |  |

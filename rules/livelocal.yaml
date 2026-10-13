@@ -3,7 +3,7 @@
 # Read rules/livelocal-review.md for the review sheet and the open questions.
 id: livelocal
 title: Live Local Act, ss. 125.01055(7) and 166.04151(7), F.S. 2026
-version: 0.1.0
+version: 0.1.1
 changelog:
 - version: 0.1.0
   date: '2026-10-04'
@@ -15,6 +15,12 @@ changelog:
     (SB 962, 2026) and ch. 2026-179 (CS/CS/HB 1389, 2026). Source block and lookup
     table names hand-edited in Session 07; sunset_date left empty until the reviewer
     confirms paragraph (p).'
+- version: 0.1.1
+  date: '2026-10-13'
+  note: 'Re-compiled with the same command after verifier fix C1 (2026-10-11): fraction
+    words and dates read whole; 8 false value_not_in_quote flags removed, their confidence
+    restored and their 5 threshold fields added to scope.thresholds. Every rule stays
+    pending; source block and lookup table names keep the Session 07 hand edits.'
 source:
   kind: bill
   bill_number: SB 102 (2023) as amended through HB 1389 (2026)
@@ -36,9 +42,14 @@ scope:
     assemblage_max_separation_ft: 15
     min_contiguous_single_family_homes: 25
     min_adjacent_sides_single_family: 2
+    military_installation_distance_miles: 0.25
+    parking_reduction_transit_stop_distance_mi: 0.25
+    parking_reduction_transit_hub_distance_mi: 0.5
     parking_reduction_available_parking_distance_ft: 600
     commercial_industrial_land_share_max: 20
     adjacent_single_family_min_homes: 25
+    transit_stop_distance_miles: 0.25
+    transit_hub_distance_miles: 0.5
     available_parking_distance_ft: 600
     district_commercial_industrial_land_share_max: 20
 scenario_type: bill
@@ -246,13 +257,13 @@ rules:
     line_start: 101
     line_end: 101
   evidence_quote: within one-quarter mile of a military installation
-  confidence: 0.5
+  confidence: 0.72
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: value_not_in_quote, not_consumed_by_engine'
+  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine'
 - id: r012
   kind: parameter
   field: parking_reduction_transit_stop_distance_mi
@@ -264,15 +275,15 @@ rules:
     line_start: 105
     line_end: 105
   evidence_quote: within one-quarter mile of a transit stop
-  confidence: 0.5
+  confidence: 0.72
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: value_not_in_quote, not_consumed_by_engine;
-    model note: Transit stop must also be accessible from the development; transit
-    stop defined by local code.'
+  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: Transit
+    stop must also be accessible from the development; transit stop defined by local
+    code.'
 - id: r013
   kind: parameter
   field: parking_reduction_transit_hub_distance_mi
@@ -284,14 +295,14 @@ rules:
     line_start: 106
     line_end: 106
   evidence_quote: within one-half mile of a major transportation hub
-  confidence: 0.5
+  confidence: 0.72
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: value_not_in_quote, not_consumed_by_engine;
-    model note: Hub must be accessible by safe, pedestrian-friendly means.'
+  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: Hub must
+    be accessible by safe, pedestrian-friendly means.'
 - id: r014
   kind: parameter
   field: parking_reduction_available_parking_distance_ft
@@ -534,13 +545,13 @@ rules:
     line_start: 101
     line_end: 101
   evidence_quote: within one-quarter mile of a military installation
-  confidence: 0.5
+  confidence: 0.72
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: value_not_in_quote, not_consumed_by_engine'
+  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine'
 - id: r027
   kind: parameter
   field: transit_stop_distance_miles
@@ -552,15 +563,14 @@ rules:
     line_start: 105
     line_end: 105
   evidence_quote: within one-quarter mile of a transit stop
-  confidence: 0.5
+  confidence: 0.72
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: value_not_in_quote, not_consumed_by_engine;
-    model note: Transit stop must also be accessible from the development; qualifies
-    for a parking reduction.'
+  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: Transit
+    stop must also be accessible from the development; qualifies for a parking reduction.'
 - id: r028
   kind: parameter
   field: transit_hub_distance_miles
@@ -572,15 +582,14 @@ rules:
     line_start: 106
     line_end: 106
   evidence_quote: within one-half mile of a major transportation hub
-  confidence: 0.5
+  confidence: 0.765
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: value_not_in_quote, not_consumed_by_engine;
-    model note: Distance test for qualifying for the parking reduction stated in the
-    parent context.'
+  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: Distance
+    test for qualifying for the parking reduction stated in the parent context.'
 - id: r029
   kind: parameter
   field: available_parking_distance_ft
@@ -964,13 +973,13 @@ rules:
     line_start: 100
     line_end: 100
   evidence_quote: within three-fourths of a mile of the proposed development
-  confidence: 0.5
+  confidence: 0.63
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'flags: value_not_in_quote, not_consumed_by_engine'
+  note: 'flags: not_consumed_by_engine'
 - id: r049
   kind: date
   field: historic_height_reference_date
@@ -1651,14 +1660,14 @@ rules:
     line_start: 100
     line_end: 100
   evidence_quote: within three-fourths of a mile of the proposed development
-  confidence: 0.5
+  confidence: 0.54
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'flags: value_not_in_quote, not_consumed_by_engine; model note: Radius used
-    to find the comparable building height.'
+  note: 'flags: not_consumed_by_engine; model note: Radius used to find the comparable
+    building height.'
 - id: r084
   kind: parameter
   field: approval_by_right

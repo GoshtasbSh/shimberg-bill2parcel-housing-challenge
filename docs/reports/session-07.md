@@ -25,7 +25,7 @@ Live Local chain verified on flsenate.gov and the 2026 chapter report: SB 102 ch
 
 ## NOT DONE
 
-- Task 6.3: user review of `rules/livelocal.yaml`. All 102 rules pending, `b2p validate` -> `OK rules livelocal 0.1.0 hash fd60e08ddc12`, `runnable: no`. By design (decision 7): no agent approves legal rules. 7 questions in `rules/livelocal-review.md`. After the user answers, a builder applies exactly the answers, version 1.0.0, runnable tests.
+- Task 6.3: user review of `rules/livelocal.yaml`. All 102 rules pending, `b2p validate` -> `OK rules livelocal 0.1.1 hash 4078d579f821` (0.1.0 hash fd60e08ddc12 before the 2026-10-11 verifier fix C1 re-compile), `runnable: no`. By design (decision 7): no agent approves legal rules. 7 questions in `rules/livelocal-review.md`. After the user answers, a builder applies exactly the answers, version 1.0.0, runnable tests.
 - Gold spot-check by user (`gold/livelocal-spotcheck.md`, 10 items) not done; gold labeled "agent-labeled", not yet "user spot-checked".
 - Real provider never exercised: no `.env` filled. Stub-server tests only. Table below = fake provider replaying Claude subagent recordings, not NaviGator.
 - 0.9 precision target on synthetic bills missed (0.579 summed). Causes below. Not tuned by editing recordings or gold.
@@ -71,7 +71,7 @@ Compiler accuracy, fake provider replaying Claude subagent (claude-opus-5-5) rec
 
 - Synthetic summed (6 bills with gold): 19 proposed, 13 gold, 11 matched, P 0.579, R 0.846. Target 0.9 missed.
 - Why low (lead read of adu and fees drafts): (1) extra scope rules the gold did not label (`applies_to_parcel`, `jurisdiction_level`); (2) clause depth: `adu_allowed_by_right` cited at `(2)` not `(2)(a)`, matching is by field + clause; (3) unit form: "by 50%" -> `fee_reduction_pct 50 percent` vs registry `fee_multiplier 0.5 ratio`; Live Local: many new field names differ from gold names (77 rules `not_consumed_by_engine`). No hallucination survived: citation accuracy 1.000 everywhere, planted quote rejected.
-- Live Local draft flags: review_first 31, value_not_in_quote 8, short_quote 2, not_consumed_by_engine 77; value conflicts sunset_date (2030-07-01 vs 2033-10-01), height_max_stories, height_lookup_radius_miles.
+- Live Local draft flags: review_first 31, value_not_in_quote 0 (was 8 before the 2026-10-11 verifier fix C1), short_quote 2, not_consumed_by_engine 77; value conflicts sunset_date (2030-07-01 vs 2033-10-01), height_max_stories, height_lookup_radius_miles.
 - `make test` (Node v22.22.3, HEAD c839ee8): rc 0, 81.6 s wall. pytest 858 passed; vitest 128 passed (7 files); Playwright 32 passed, 22 skipped.
 - `make lint`: rc 0, 8.0 s. ruff "All checks passed!", 85 files formatted, mypy "Success: no issues found in 18 source files", tsc clean.
 - Coverage `b2p.compiler`: 1,567 stmts, 21 miss, 99% (assemble 98, extract 97, ingest 99, pdf 100, provider 98, split 99, verify 99).
