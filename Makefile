@@ -67,6 +67,9 @@ public-gates:
 
 # Session 02: fetch every layer for all 67 counties, or only Alachua (DOR county 11).
 # Data goes to B2P_DATA_DIR (default data/); docs/data.md explains each layer.
+# Parcels come from the local File Geodatabase B2P_FGIO_GDB (default data/Parcels.gdb).
+# Paths are quoted because the project folder name contains spaces.
+fetch fetch-sample: export B2P_FGIO_GDB ?= $(CURDIR)/data/Parcels.gdb
 fetch:
 	uv run b2p data fetch --all
 fetch-sample:
@@ -81,17 +84,17 @@ fetch-sample:
 # Session 06: calibrate writes calibration.json (priors, backtest, proxy accuracy,
 # limitations) next to the newest simulation run; reproduce-sample also calibrates the
 # sample run before reproducing it, which shows reproduce ignores that file.
-B2P_DATA ?= $${B2P_DATA_DIR:-$$HOME/code/b2p-data}
+B2P_DATA ?= $${B2P_DATA_DIR:-$(CURDIR)/data}
 run:
-	B2P_DATA_DIR=$(B2P_DATA) uv run b2p run simulate --counties 11
+	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p run simulate --counties 11
 reproduce:
 	@latest=$$(ls -t workspace/runs/*/manifest.json 2>/dev/null | head -n 1); \
 	if [ -z "$$latest" ]; then echo "reproduce: no simulation run in workspace/runs; run make run first" >&2; exit 1; fi; \
-	B2P_DATA_DIR=$(B2P_DATA) uv run b2p reproduce "$$latest"
+	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p reproduce "$$latest"
 calibrate:
 	@latest=$$(ls -t workspace/runs/*/manifest.json 2>/dev/null | head -n 1); \
 	if [ -z "$$latest" ]; then echo "calibrate: no simulation run in workspace/runs; run make run first" >&2; exit 1; fi; \
-	B2P_DATA_DIR=$(B2P_DATA) uv run b2p calibrate --run "$$(dirname "$$latest")"
+	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p calibrate --run "$$(dirname "$$latest")"
 reproduce-sample:
 	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
 	uv run python engine/tests/synth_store.py "$$tmp/data" "$$tmp/data/illustrative.yaml" && \

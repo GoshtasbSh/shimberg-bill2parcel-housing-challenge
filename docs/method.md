@@ -755,7 +755,7 @@ state results; it reads no parcel table except the per-county flags below.
 
 `engine/b2p/runs.py` writes one simulation run folder and reproduces it.
 `b2p run simulate --counties 11` (`make run`, data from `B2P_DATA_DIR`, default
-`~/code/b2p-data`) and `b2p reproduce <run folder>` (`make reproduce`, the newest run
+`data/` in the repo) and `b2p reproduce <run folder>` (`make reproduce`, the newest run
 under `workspace/runs`) are the two commands; `make reproduce-sample` does both on the
 clearly synthetic store sample with an illustrative assumption copy (hard cost 100 USD
 per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
@@ -899,7 +899,7 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
 
 - Command: `b2p calibrate --run <run folder> [--data <data folder>]` (code
   `engine/b2p/calibrate.py`); `make calibrate` runs it on the newest run under
-  `workspace/runs` with `B2P_DATA_DIR` (default `~/code/b2p-data`), and
+  `workspace/runs` with `B2P_DATA_DIR` (default `data/` in the repo), and
   `make reproduce-sample` calibrates the synthetic sample run before reproducing it.
 - Output: `calibration.json` in the run folder, canonical JSON (sorted keys, floats at
   12 significant digits), written to a temporary file in the folder and renamed, so a

@@ -54,7 +54,7 @@ CACHE_VERSION = 2  # 2: the file holds a SHA-256 of its own content
 STEPS = f"""parcel polygons come from a File Geodatabase that you download by hand.
   1. Open {SOURCE_URL}
      and download the statewide parcels as a File Geodatabase.
-  2. Unzip it outside the repo, for example to ~/Desktop/Parcels.gdb.
+  2. Unzip it into the repo's gitignored data folder as data/Parcels.gdb.
   3. Set B2P_FGIO_GDB to that .gdb folder, and B2P_FGIO_LAYER to the layer name
      if it is not {DEFAULT_LAYER}.
   4. Run b2p data fetch parcels-fgio again."""

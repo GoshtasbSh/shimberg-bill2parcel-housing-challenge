@@ -5,7 +5,7 @@ Session 02 made it; Session 03 added twelve layers, the parcel joins and the pro
 
 ## Where the data lives
 
-- `B2P_DATA_DIR` names the data folder. Unset, it is `data/` in the repo, which git ignores. The shared folder on the project machine is `~/code/b2p-data`.
+- `B2P_DATA_DIR` names the data folder. Unset, it is `data/` in the repo, which git ignores. On the project machine the data lives in that default `data/` folder (moved there from `~/code/b2p-data` on 2026-10-13).
 - Each layer writes into `<data dir>/<layer id>/`. County layers write one file per county, `co_no=NN/part.parquet`, where NN is the Florida Department of Revenue (DOR) county number, 11 (Alachua) to 77 (Washington). Statewide layers write `<layer id>.parquet`.
 - `<data dir>/incoming/nal-dor/` is the drop folder for NAL roll files placed by hand.
 - `<data dir>/tmp/` holds partial downloads and fetches in progress; a fetch swaps its output in only when it fully succeeded, so a failed fetch leaves the old data and manifest as they were.
@@ -61,7 +61,7 @@ Parcel polygons from the Florida Geographic Information Office (FGIO) statewide 
 
 - Source: https://geodata.floridagio.gov/datasets/FGIO::florida-statewide-parcels/about
 - License: public record (public records disclaimer; the data is owned and maintained by each Florida county property appraiser)
-- Fetch: download the statewide parcels as a File Geodatabase from the source page, unzip it outside the repo (for example to `~/Desktop/Parcels.gdb`), set `B2P_FGIO_GDB` to the `.gdb` folder, then run `b2p data fetch parcels-fgio`. Set `B2P_FGIO_LAYER` when the layer is not named `CADASTRAL_DOR`. Without `B2P_FGIO_GDB` the fetch prints these steps and the layer stays without data.
+- Fetch: download the statewide parcels as a File Geodatabase from the source page, unzip it into the gitignored `data/` folder as `data/Parcels.gdb` (the Makefile default for `B2P_FGIO_GDB`; set `B2P_FGIO_GDB` to use another `.gdb` folder), then run `b2p data fetch parcels-fgio`. Set `B2P_FGIO_LAYER` when the layer is not named `CADASTRAL_DOR`. Without `B2P_FGIO_GDB` the fetch prints these steps and the layer stays without data.
 - Refresh: yearly, when FGIO publishes a new statewide cadastral File Geodatabase
 - Output: `co_no=NN/part.parquet`, one row per parcel id, with `co_no`, `parcel_id` (text, verbatim), `lot_area_m2`, `lon`, `lat`, `polygon_rows` and `geometry` (WKB 2D in the native projection).
 - Merge rule: the source stores some parcels as several polygon rows with the same `PARCEL_ID` (pieces with different shapes, sometimes stacked copies). The fetch groups rows by `CO_NO` and `PARCEL_ID`: the stored geometry is the union of the pieces (repaired with GEOS make_valid first), `lot_area_m2` is the area of that union so a stacked copy is not counted twice, `lon` and `lat` come from the union, and `polygon_rows` says how many source rows were merged (1 when nothing was merged). A one-row parcel keeps its source shape; a row without a parcel id is never merged.
@@ -393,7 +393,7 @@ The 12 Session 03 layers are fetched into the shared data folder `~/code/b2p-dat
 Run on 2026-10-03 on the project machine with `B2P_DATA_DIR=~/code/b2p-data` and `B2P_FGIO_GDB=~/Desktop/Parcels.gdb` (the 2025 File Geodatabase, layer `CADASTRAL_DOR`):
 
 ```
-B2P_DATA_DIR=~/code/b2p-data B2P_FGIO_GDB=~/Desktop/Parcels.gdb make fetch-sample
+make fetch-sample   # defaults: B2P_DATA_DIR=data, B2P_FGIO_GDB=data/Parcels.gdb
 ```
 
 `make fetch-sample` exited 0 in 131.20 s wall time (`/usr/bin/time -p`), including the store build. After the merge rule was added, `b2p data fetch parcels-fgio --counties 11` was run again on 2026-10-03 and exited 0 in 91.15 s wall time, including the store build. The figures below are from that re-run (2025 polygons / 2026 preliminary roll, Alachua sample). `b2p data status` afterwards:
