@@ -519,3 +519,80 @@ def test_starting_a_runner_whose_old_worker_still_runs_is_refused(
     finally:
         gate.set()
         wait_state(r, first.id, "done")
+
+
+def fail_saves_once(
+    monkeypatch: pytest.MonkeyPatch, when: Callable[[Job], bool]
+) -> list[str]:
+    """Make the first job save that matches when raise a disk-full OSError."""
+    import errno
+
+    import b2p_api.jobs as jobs
+
+    real_write = jobs.write_json
+    failed: list[str] = []
+
+    def write(path: Path, job: Job) -> None:
+        if not failed and when(job):
+            failed.append(job.id)
+            raise OSError(errno.ENOSPC, "No space left on device")
+        real_write(path, job)
+
+    monkeypatch.setattr(jobs, "write_json", write)
+    return failed
+
+
+def saved_state(settings: Settings, job_id: str) -> str:
+    path = settings.workspace / "jobs" / f"{job_id}.json"
+    return Job.model_validate_json(path.read_bytes()).state
+
+
+def test_a_failed_save_of_a_finished_job_keeps_the_worker_running_later_jobs(
+    runner: JobRunner, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    failed = fail_saves_once(monkeypatch, lambda j: j.state == "done")
+    first = runner.submit("run", None, done_work)
+    assert wait_state(runner, first.id, "done").state == "done"
+    assert failed == [first.id]
+    second = runner.submit("run", None, done_work)
+    assert wait_state(runner, second.id, "done").state == "done"
+    assert saved_state(settings, first.id) == "done"  # saved again once the disk allows
+
+
+def test_a_failed_save_of_a_starting_job_still_runs_it_and_frees_the_worker(
+    runner: JobRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fail_saves_once(monkeypatch, lambda j: j.state == "running")
+    first = runner.submit("run", None, lambda _: {"run_id": "r1"})
+    final = wait_state(runner, first.id, "done", "failed")
+    assert (final.state, final.result) == ("done", {"run_id": "r1"})
+    second = runner.submit("run", None, done_work)
+    assert wait_state(runner, second.id, "done").state == "done"
+
+
+def test_a_failed_save_when_a_step_ends_keeps_the_work_refusal(
+    runner: JobRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fail_saves_once(
+        monkeypatch, lambda j: bool(j.steps) and j.steps[-1].state == "failed"
+    )
+
+    def work(ctx: JobContext) -> dict[str, str]:
+        with ctx.step("check rules"):
+            ctx.fail("rules_pending", "1 rule is still pending review.")
+
+    final = wait_state(runner, runner.submit("run", None, work).id, "failed")
+    assert final.error is not None and final.error.code == "rules_pending"
+
+
+def test_the_seed_wait_for_a_job_that_never_starts_gives_up_at_its_deadline(
+    settings: Settings,
+) -> None:
+    from b2p_api import app
+
+    r = JobRunner(settings)  # never started, so the job stays queued
+    job = r.submit("run", None, done_work)
+    start = time.monotonic()
+    with pytest.raises(ValueError, match="did not finish within"):
+        app._wait(r, job, timeout_s=0.2)
+    assert time.monotonic() - start < 2

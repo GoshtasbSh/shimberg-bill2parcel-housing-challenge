@@ -94,6 +94,8 @@ class JobRunner:
         self._jobs: dict[str, Job] = {}
         self._queued: list[str] = []
         self._running: str | None = None
+        # Jobs whose last save failed (a full disk); saved again before the next job.
+        self._unsaved: set[str] = set()
         self._queue: queue.Queue[tuple[str, Work] | None] = queue.Queue()
         self._stopping = threading.Event()
         self._thread: threading.Thread | None = None
@@ -104,6 +106,20 @@ class JobRunner:
     def _save(self, snapshot: Job) -> None:
         write_json(self._path(snapshot.id), snapshot)
 
+    def _write(self, snapshot: Job) -> None:
+        """Save a snapshot; the caller holds the save lock.
+
+        A failed save (a full disk) is logged and never raised: the record in memory
+        stays the truth, the worker keeps running and the save is tried again later.
+        """
+        try:
+            self._save(snapshot)
+        except Exception:
+            log.exception("job %s: record not saved; kept in memory", snapshot.id)
+            self._unsaved.add(snapshot.id)
+        else:
+            self._unsaved.discard(snapshot.id)
+
     def _change(self, job_id: str, change: Callable[[Job], None]) -> None:
         """Apply change to the job under the lock, then save a copy outside it."""
         with self._save_lock:
@@ -111,7 +127,15 @@ class JobRunner:
                 job = self._jobs[job_id]
                 change(job)
                 snapshot = job.model_copy(deep=True)
-            self._save(snapshot)
+            self._write(snapshot)
+
+    def _save_again(self) -> None:
+        """Try again to save the records whose last save failed."""
+        with self._save_lock:
+            for job_id in sorted(self._unsaved):
+                with self._lock:
+                    snapshot = self._jobs[job_id].model_copy(deep=True)
+                self._write(snapshot)
 
     def _restore(self) -> list[Job]:
         restored: list[Job] = []
@@ -167,6 +191,7 @@ class JobRunner:
                     j, ApiError(code="server_stopped", reason=STOPPED)
                 ),
             )
+        self._save_again()
 
     def submit(self, kind: Kind, project_id: str | None, work: Work) -> Job:
         """Queue work as a new job and return it with its position."""
@@ -224,8 +249,13 @@ class JobRunner:
             item = self._queue.get()
             if self._stopping.is_set():
                 return
-            if item is not None:  # a sentinel left by an earlier stop is skipped
+            if item is None:  # a sentinel left by an earlier stop is skipped
+                continue
+            try:
+                self._save_again()
                 self._run(*item)
+            except Exception:  # the one worker must outlive any single job
+                log.exception("job worker: job %s could not be handled", item[0])
 
     def _run(self, job_id: str, work: Work) -> None:
         with self._lock:
@@ -235,25 +265,30 @@ class JobRunner:
             self._queued.remove(job_id)
             self._running = job_id
             job.state, job.started_at = "running", _now()
-        self._change(job_id, lambda _: None)
-        error: ApiError | None = None
+        error: ApiError | None = ApiError(code="internal", reason=CRASHED)
         result: dict[str, str] = {}
         try:
+            self._change(job_id, lambda _: None)
             result = dict(work(JobContext(self, job_id)))
+            error = None
         except Refusal as refusal:
             error = refusal.error
         except Exception:
             log.exception("job %s crashed", job_id)
-            error = ApiError(code="internal", reason=CRASHED)
+        finally:
 
-        def finish(job: Job) -> None:
-            self._running = None
-            if error is None:
-                job.state, job.finished_at, job.result = "done", _now(), result
-            else:
-                _end_failed(job, error)
+            def finish(job: Job) -> None:
+                self._running = None
+                if error is None:
+                    job.state, job.finished_at, job.result = "done", _now(), result
+                else:
+                    _end_failed(job, error)
 
-        self._change(job_id, finish)
+            try:
+                self._change(job_id, finish)
+            finally:
+                with self._lock:
+                    self._running = None
 
 
 class JobContext:

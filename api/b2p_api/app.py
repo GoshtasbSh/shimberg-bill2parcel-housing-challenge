@@ -55,6 +55,8 @@ SEED_REVIEWER = "seed-sample"
 SEED_REJECT = "seed: left out of the sample"
 SEED_MARKER = Path("state") / "seeded.json"
 SEED_DRAWS, SEED_SEED = 16, 3
+# The seed compile and run each take seconds; a job past this is reported, not awaited.
+SEED_JOB_TIMEOUT_S = 900.0
 REAL_LABEL = "Alachua sample"
 DEFAULT_ORIGINS = ("http://localhost:5173",)
 TRUSTED_HOSTS = ("127.0.0.1", "localhost")
@@ -220,9 +222,14 @@ def _build_store(s: Settings) -> None:
         ) from None
 
 
-def _wait(runner: JobRunner, job: Job) -> Job:
-    """Wait for a job to end; refuse with its reason when it failed."""
+def _wait(runner: JobRunner, job: Job, timeout_s: float = SEED_JOB_TIMEOUT_S) -> Job:
+    """Wait for a job to end within timeout_s; refuse with its reason when it failed."""
+    end = time.monotonic() + timeout_s
     while job.state not in ("done", "failed"):
+        if time.monotonic() > end:
+            raise ValueError(
+                f"The seed {job.kind} job did not finish within {timeout_s:g} seconds."
+            )
         time.sleep(0.02)
         job = runner.get(job.id)
     if job.error is not None:
