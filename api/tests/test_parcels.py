@@ -32,7 +32,7 @@ from b2p.draws import draw_frame
 from b2p.runnames import DEFAULT_SCENARIOS
 from b2p.simulate import p_profit
 from b2p.store import build_store
-from b2p_api import runs, store
+from b2p_api import parcels, store
 from b2p_api.app import (
     RECORDINGS,
     REPO,
@@ -179,7 +179,7 @@ class Spy:
 def spy_model(monkeypatch: pytest.MonkeyPatch) -> Callable[[Any], Spy]:
     def use(text: Any) -> Spy:
         spy = Spy(text)
-        monkeypatch.setattr(runs, "summary_ask", lambda s: spy)
+        monkeypatch.setattr(parcels, "summary_ask", lambda s: spy)
         return spy
 
     return use
@@ -366,7 +366,7 @@ def tiny_store(
 def sketch(s: Settings, parcel_id: str) -> str:
     cur = store.store_cursor(s)
     try:
-        return runs.parcel_svg(s, cur, 11, parcel_id)
+        return parcels.parcel_svg(s, cur, 11, parcel_id)
     finally:
         cur.close()
 
@@ -496,7 +496,7 @@ def test_without_a_model_the_summary_says_not_available_no_model_configured(
 def allowed_numbers(body: dict[str, Any]) -> set[str]:
     fields = {k: body[k] for k in ("parcel_id", "co_no", "county_fips", "scenario")}
     fields |= {"results": body["results"], "not_computed": body["not_computed"]}
-    return runs.numbers_in(json.dumps(fields))
+    return parcels.numbers_in(json.dumps(fields))
 
 
 def test_a_summary_with_a_number_not_in_the_payload_is_dropped_with_a_reason(
@@ -530,7 +530,7 @@ def test_a_summary_number_that_appears_only_in_the_svg_is_dropped(
     client: TestClient, run: tuple[str, str], spy_model: Callable[[Any], Spy]
 ) -> None:
     body = ok(inspect(client, run, summary="false"))
-    in_svg = runs.numbers_in(body["svg"]) - allowed_numbers(body)
+    in_svg = parcels.numbers_in(body["svg"]) - allowed_numbers(body)
     assert in_svg, "the SVG holds numbers the engine payload does not"
     number = sorted(in_svg)[0]
     spy_model(f"Parcel {CLEAN} measures {number} metres.")
@@ -624,7 +624,7 @@ def test_a_slow_model_gives_not_available_and_the_inspector_still_answers(
     monkeypatch.setenv("B2P_LLM_BASE_URL", NAVIGATOR_URL)
     monkeypatch.setenv("B2P_LLM_API_KEY", "sk-test-slow-0000")
     monkeypatch.setenv("B2P_LLM_MODEL", "stub-model")
-    monkeypatch.setattr(runs, "SUMMARY_HANDLERS", (Loopback(slow_stub),))
+    monkeypatch.setattr(parcels, "SUMMARY_HANDLERS", (Loopback(slow_stub),))
     change_settings(client, summary_timeout_s=0.2)
     start = time.monotonic()
     summary = ok(inspect(client, run))["summary"]
@@ -693,7 +693,7 @@ def test_summary_cache_files_are_named_by_a_sha256_only(
     before = files_under(settings.workspace)
     assert ok(inspect(client, run))["summary"]["status"] == "ok"
     ok(inspect(client, run))  # the second read comes from the cache
-    hostile = runs.ParcelPayload(
+    hostile = parcels.ParcelPayload(
         parcel_id="../../x/../y/<z>",
         co_no=11,
         county_fips="12001",
@@ -706,7 +706,7 @@ def test_summary_cache_files_are_named_by_a_sha256_only(
         label=settings.label,
     )
     spy = Spy("A parcel.")
-    result = runs.cached_summary(settings, pid, run_id, hostile, spy)
+    result = parcels.cached_summary(settings, pid, run_id, hostile, spy)
     assert result.status == "ok"
     new = files_under(settings.workspace) - before
     assert new and all(p.parent == summaries for p in new), new
@@ -750,7 +750,7 @@ def test_a_computed_row_with_out_of_range_values_is_listed_as_engine_values_out_
         "breakeven_rent_multiplier": 1.2,
         "causing_rules": "r1",
     }
-    results, missing = runs.split_rows([row], [0.5])
+    results, missing = parcels.split_rows([row], [0.5])
     assert results == []
     assert [m.model_dump() for m in missing] == [
         {"option": "adu", "reason": "engine values out of range"}
@@ -775,14 +775,14 @@ def test_an_unknown_parcel_gives_404_with_code_no_parcel(
 
 
 def test_numbers_in_reads_fullwidth_digits_number_words_and_separators() -> None:
-    assert runs.numbers_in("１２ and ٣") == {"12", "3"}
-    assert runs.numbers_in("twelve homes, one lot") == {"12", "1"}
-    assert runs.numbers_in("1,200.50 and 0.50 and 1e-05") == {
+    assert parcels.numbers_in("１２ and ٣") == {"12", "3"}
+    assert parcels.numbers_in("twelve homes, one lot") == {"12", "1"}
+    assert parcels.numbers_in("1,200.50 and 0.50 and 1e-05") == {
         "1200.5",
         "0.5",
         "0.00001",
     }
-    assert runs.numbers_in("no digits here") == set()
+    assert parcels.numbers_in("no digits here") == set()
 
 
 # Refresh
@@ -854,10 +854,10 @@ def test_ask_with_deadline_gives_up_after_the_total_timeout() -> None:
         clause_sha256="0" * 64,
     )
     start = time.monotonic()
-    with pytest.raises(runs.ProviderError, match="summary timed out"):
-        runs.ask_with_deadline(stuck, request, 0.1)
+    with pytest.raises(parcels.ProviderError, match="summary timed out"):
+        parcels.ask_with_deadline(stuck, request, 0.1)
     assert time.monotonic() - start < 0.5
     release.set()
-    assert runs.ask_with_deadline(lambda r: {"summary": "x"}, request, 1.0) == {
+    assert parcels.ask_with_deadline(lambda r: {"summary": "x"}, request, 1.0) == {
         "summary": "x"
     }

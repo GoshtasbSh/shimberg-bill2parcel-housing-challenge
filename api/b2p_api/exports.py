@@ -27,7 +27,8 @@ from pydantic import BaseModel
 from b2p_api import store
 from b2p_api.app import SAMPLE_LABEL, ApiError, Refusal, Settings, settings_of
 from b2p_api.jobs import Job, JobContext, RunnerDep
-from b2p_api.runs import _read_small, _sentence, read_manifest, run_dir
+from b2p_api.parcels import _read_small
+from b2p_api.runs import _sentence, read_manifest, run_dir
 
 COMPILER_ACCURACY = ARTIFACT  # module constants, so tests can point them elsewhere
 COMPILER_FIXTURES = FIXTURES
