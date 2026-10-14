@@ -138,6 +138,25 @@ def test_a_single_line_of_a_million_spaces_and_tabs_is_ingested_in_under_a_secon
     assert time.monotonic() - start < 1.0
 
 
+def test_a_bill_with_200_thousand_blank_lines_is_ingested_in_under_a_second() -> None:
+    text = (
+        "Be It Enacted by the Legislature of the State of Florida:\n" + "\n" * 200_000
+    )
+    start = time.monotonic()
+    ingest.ingest_bytes(text.encode(), "pasted.txt")
+    assert time.monotonic() - start < 1.0
+
+
+def test_an_enrolled_line_among_blank_and_whitespace_lines_is_still_found() -> None:
+    for text in (
+        "x\n\n \t\n  ENROLLED \t\n\n y",
+        "x\r\nENROLLED\r\n",
+        "x\n\n\nENROLLED",
+    ):
+        assert ingest.detect_metadata(text, "bill").version == "er", repr(text)
+    assert ingest.detect_metadata("x\nNOT ENROLLED\n", "bill").version != "er"
+
+
 def test_pasted_text_with_a_lone_surrogate_is_refused_with_code_unreadable() -> None:
     assert code_of(ingest.ingest_text, "abc\ud800") == "unreadable"
 

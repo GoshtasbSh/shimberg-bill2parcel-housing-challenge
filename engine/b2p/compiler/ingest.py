@@ -441,6 +441,8 @@ _SENATE_CS_WINDOW = 64
 # literal prefilters fast; the House check only reads the bill number's own line.
 _LEGISLATURE_YEAR = re.compile(r"\b(\d{4}) Legislature\b")
 _SENATE_YEAR = re.compile(r"Florida Senate - (\d{4})\b")
+# [^\S\n] is \s without the newline, so a run of blank lines cannot backtrack.
+_ENROLLED = re.compile(r"^[^\S\n]*ENROLLED[^\S\n]*$", re.MULTILINE)
 _HOUSE_YEAR = re.compile(r"(?:, Engrossed \d+)?[ \t]+(\d{4})[ \t]*$", re.MULTILINE)
 
 
@@ -574,7 +576,7 @@ def detect_metadata(text: str, fmt: Format) -> BillMetadata:
             text, number.end()
         )
     meta.session_year = int(year.group(1)) if year else None
-    if re.search(r"^\s*ENROLLED\s*$", text, re.MULTILINE):
+    if _ENROLLED.search(text):
         meta.version, meta.status = "er", "enrolled"
     elif number:
         meta.version = ("filed", "c1", "c2")[min(substitutes, 2)]
