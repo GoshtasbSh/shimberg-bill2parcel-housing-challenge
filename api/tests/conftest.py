@@ -2,17 +2,21 @@
 
 Session 08 made it. The settings never point at the repo .env, the model variables are
 removed, and the engine folder variables are set through monkeypatch, so they are
-restored after each test.
+restored after each test. The synthetic parcel store is built once per session and is
+only read; run_project gives a project with a committed rules version 1.0.0.
 """
 
 import json
 import shutil
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from b2p_api.app import REPO, SAMPLE_LABEL, Settings, create_app
 from fastapi.testclient import TestClient
+from synth_store import build_sample, write_illustrative_assumptions
 
 LLM_VARS = ("B2P_LLM_BASE_URL", "B2P_LLM_API_KEY", "B2P_LLM_MODEL")
 # Three repo layers copied by layers_copy: connected, partial and proposed ones.
@@ -122,3 +126,80 @@ def layers_copy(settings: Settings) -> Path:
         ]
     (layers / "index.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return layers
+
+
+ADU_BILL = REPO / "engine/tests/fixtures/compiler/bills/synthetic-adu.txt"
+REVIEWER = "Reviewer One"
+
+
+@pytest.fixture(scope="session")
+def sample_store(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Build the synthetic parcel store once (counties 11 and 12); tests only read it.
+
+    The illustrative assumption set is written to data/test-inputs/illustrative.yaml.
+    """
+    data = tmp_path_factory.mktemp("sample") / "data"
+    build_sample(data)
+    (data / "test-inputs").mkdir()
+    write_illustrative_assumptions(data / "test-inputs" / "illustrative.yaml")
+    return data
+
+
+def wait_job(client: TestClient, job_id: str, timeout_s: float = 60) -> dict[str, Any]:
+    """Poll a job until it is done or failed and return its record."""
+    end = time.monotonic() + timeout_s
+    while True:
+        job: dict[str, Any] = client.get(f"/api/jobs/{job_id}").json()
+        if job["state"] in ("done", "failed"):
+            return job
+        assert time.monotonic() < end, f"job {job_id} did not end: {job}"
+        time.sleep(0.01)
+
+
+def make_run_project(client: TestClient) -> str:
+    """Create a project, compile the synthetic ADU bill with the fake provider, approve
+    every rule but the last, reject the last with a reason and commit 1.0.0."""
+    pid = str(client.post("/api/projects", json={"title": "Runs"}).json()["id"])
+    files = {"file": ("adu.txt", ADU_BILL.read_bytes(), "text/plain")}
+    assert client.post(f"/api/projects/{pid}/bill", files=files).status_code == 201
+    job = client.post(f"/api/projects/{pid}/compile", json={}).json()
+    assert wait_job(client, job["id"])["state"] == "done"
+    rules = client.get(f"/api/projects/{pid}/draft").json()["rules_file"]["rules"]
+    for n, rule in enumerate(rules):
+        base = client.get(f"/api/projects/{pid}/draft").json()["hash"]
+        last = n == len(rules) - 1
+        body = {"action": "reject" if last else "approve", "base_hash": base}
+        body |= {"reviewer": REVIEWER} | ({"reason": "not in scope"} if last else {})
+        response = client.patch(
+            f"/api/projects/{pid}/draft/rules/{rule['id']}", json=body
+        )
+        assert response.status_code == 200, response.text
+    base = client.get(f"/api/projects/{pid}/draft").json()["hash"]
+    body = {
+        "version": "1.0.0",
+        "note": "first",
+        "reviewer": REVIEWER,
+        "base_hash": base,
+    }
+    response = client.post(f"/api/projects/{pid}/rules/commit", json=body)
+    assert response.status_code == 201, response.text
+    return pid
+
+
+@pytest.fixture
+def project_maker() -> Callable[[TestClient], str]:
+    """make_run_project, for tests that build their own client (test modules cannot
+    import this conftest by name, since the engine's conftest shares it)."""
+    return make_run_project
+
+
+@pytest.fixture
+def job_waiter() -> Callable[..., dict[str, Any]]:
+    """wait_job, for test modules."""
+    return wait_job
+
+
+@pytest.fixture
+def run_project(client: TestClient) -> str:
+    """A project whose synthetic ADU rules are reviewed and committed as 1.0.0."""
+    return make_run_project(client)

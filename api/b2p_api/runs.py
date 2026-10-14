@@ -1,0 +1,704 @@
+"""This file holds the run routes: create a run job, list runs, read results, diff two
+runs, the full input check, publish and archive.
+
+Session 08 made it. A run is refused up front with every blocking reason at once and
+checked again when the job starts; run folders are written by the engine and never
+changed afterwards, so publish and archive live in project.json only.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import functools
+import os
+import re
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Annotated, Literal
+
+import duckdb
+from b2p.assumptions import assumptions_hash, load_assumptions
+from b2p.draws import draws_max
+from b2p.manifests import (
+    CountyResult,
+    FunnelStage,
+    LayerManifest,
+    RunManifest,
+    StateResult,
+    footer_line,
+    is_active,
+    load_layer,
+)
+from b2p.rules import load_rules, rules_hash, runnable_problems
+from b2p.runnames import DEFAULT_SCENARIOS, Metric
+from b2p.runs import RESULT_FILES, check_inputs, run_simulation
+from b2p.store import STORE
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
+
+from b2p_api import store
+from b2p_api.app import ApiError, Refusal, Settings, settings_of
+from b2p_api.jobs import LOGGERS, Job, JobContext, RunnerDep, log_capture
+from b2p_api.layers import layer_blockers
+from b2p_api.review import SEMVER_RE, committed_path
+from b2p_api.store import Project, RulesVersion
+
+RUN_ID_RE = re.compile(r"^\d{8}T\d{12}Z-[0-9a-f]{8}$")
+BLOCKED = "This run cannot start yet."
+NOT_ALLOWED = "Only the sample counties can be run."
+MAX_SEED = 2**32 - 1
+CACHE_MAX = 512
+__all__ = ["run_simulation"]  # tests patch it here
+
+router = APIRouter(
+    responses={
+        400: {"model": ApiError},
+        404: {"model": ApiError},
+        409: {"model": ApiError},
+        422: {"model": ApiError},
+    }
+)
+SettingsDep = Annotated[Settings, Depends(settings_of)]
+Status = Literal["unpublished", "published", "archived"]
+
+
+class RunRequest(BaseModel):
+    """The body of POST /runs; None fields take the settings or assumption defaults."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rules_version: str | None = Field(default=None, pattern=SEMVER_RE.pattern)
+    benchmarks: list[str] = Field(default=[], max_length=len(DEFAULT_SCENARIOS))
+    counties: list[int] | None = Field(default=None, min_length=1, max_length=67)
+    draws: int | None = Field(default=None, ge=1)
+    seed: int | None = Field(default=None, ge=0, le=MAX_SEED)
+    metric: Metric = "permits_authorized"
+
+    @field_validator("benchmarks")
+    @classmethod
+    def _benchmarks(cls, value: list[str]) -> list[str]:
+        unknown = [v for v in value if v not in DEFAULT_SCENARIOS]
+        if unknown or len(set(value)) != len(value):
+            raise ValueError(
+                f"each benchmark once, from: {', '.join(DEFAULT_SCENARIOS)}"
+            )
+        return value
+
+
+class RunSummary(BaseModel):
+    """One run in the run list."""
+
+    run_id: str
+    started_at: dt.datetime
+    duration_s: float
+    scenarios: list[str]
+    counties: list[int]
+    status: Status
+    stale: bool
+    stale_reasons: list[str]
+    footer: str
+
+
+class RunDetail(BaseModel):
+    """One run: its frozen manifest, status, cheap staleness and state results."""
+
+    manifest: RunManifest
+    status: Status
+    stale: bool
+    stale_reasons: list[str]
+    state: list[StateResult]
+    label: str
+
+
+class InputCheck(BaseModel):
+    """The full input check: every input hashed again and compared."""
+
+    stale: bool
+    reasons: list[str]
+
+
+class ScenarioDelta(BaseModel):
+    """This run minus the other run for one scenario (None when a side has none)."""
+
+    scenario: str
+    median: float | None
+    p10: float | None
+    p90: float | None
+
+
+class CountyDelta(BaseModel):
+    """This run minus the other for one county; None with the reason in note."""
+
+    scenario: str
+    county_fips: str
+    median: float | None
+    p10: float | None
+    p90: float | None
+    parcels_affected: int | None
+    newly_feasible: int | None
+    note: str | None
+
+
+class RunDiff(BaseModel):
+    """What changed between two runs of one project."""
+
+    run_id: str
+    against: str
+    manifest_changes: list[str]
+    scenarios: list[ScenarioDelta]
+    counties: list[CountyDelta]
+    only_in_run: list[str]
+    only_in_against: list[str]
+
+
+_STATE = TypeAdapter(list[StateResult])
+_COUNTIES = TypeAdapter(list[CountyResult])
+_FUNNELS = TypeAdapter(dict[str, list[FunnelStage]])
+# Small caches keyed by (path, mtime_ns, size): run files never change after the run,
+# and layer manifests and the assumption set are read again only when they change.
+_CACHE: dict[tuple[str, str], tuple[tuple[int, int], object]] = {}
+
+
+def _cached[T](kind: str, path: Path, load: Callable[[Path], T]) -> T:
+    st = path.stat()
+    stamp = (st.st_mtime_ns, st.st_size)
+    key = (kind, str(path))
+    hit = _CACHE.get(key)
+    if hit is not None and hit[0] == stamp:
+        return hit[1]  # type: ignore[return-value]
+    value = load(path)
+    if len(_CACHE) >= CACHE_MAX:
+        _CACHE.clear()
+    _CACHE[key] = (stamp, value)
+    return value
+
+
+def _sentence(text: str) -> str:
+    text = " ".join(str(text).splitlines()[0].split()) if str(text).strip() else ""
+    text = text[:1].upper() + text[1:]
+    return text if text.endswith(".") else text + "."
+
+
+@dataclass(frozen=True)
+class AssumptionFacts:
+    """The assumption set's hash and draw limit, or why it cannot be read."""
+
+    hash: str | None
+    draws_max: int | None
+    problem: str | None
+
+
+def _read_facts(path: Path) -> AssumptionFacts:
+    try:
+        aset = load_assumptions(path)
+    except (OSError, ValueError) as exc:
+        return AssumptionFacts(None, None, _sentence(str(exc)))
+    try:
+        most: int | None = draws_max(aset)
+    except ValueError:
+        most = None  # the engine refuses the run and names the missing key
+    return AssumptionFacts(assumptions_hash(aset), most, None)
+
+
+def assumption_facts(s: Settings) -> AssumptionFacts:
+    """Read the settings' assumption set once per change of the file."""
+    try:
+        return _cached("assumptions", s.assumptions, _read_facts)
+    except OSError:
+        return AssumptionFacts(None, None, "The assumption set file is missing.")
+
+
+def _layer(path: Path) -> LayerManifest | None:
+    try:
+        return load_layer(path)
+    except (OSError, ValueError):
+        return None
+
+
+def current_snapshots(s: Settings) -> dict[str, tuple[str, str]]:
+    """Return (date, sha256) of every active layer with a snapshot, as runs record."""
+    out: dict[str, tuple[str, str]] = {}
+    for path in sorted(s.layers_dir.glob("*/manifest.yaml")):
+        try:
+            m = _cached("layer", path, _layer)
+        except OSError:
+            continue
+        if m is not None and m.snapshot is not None and is_active(m):
+            out[m.id] = (m.snapshot.date.isoformat(), m.snapshot.sha256)
+    return out
+
+
+def stale_reasons(
+    m: RunManifest, snapshots: dict[str, tuple[str, str]], facts: AssumptionFacts
+) -> list[str]:
+    """The cheap check: layer snapshot ids, dates and hashes, and the assumptions."""
+    reasons: list[str] = []
+    seen = set()
+    for ref in m.layer_snapshots:
+        seen.add(ref.id)
+        now = snapshots.get(ref.id)
+        if now is None:
+            reasons.append(f"layer {ref.id} is gone (the run used {ref.date})")
+        elif now != (ref.date.isoformat(), ref.sha256):
+            reasons.append(f"layer {ref.id} snapshot changed: {ref.date} to {now[0]}")
+    for layer_id in sorted(set(snapshots) - seen):
+        reasons.append(f"layer {layer_id} was added ({snapshots[layer_id][0]})")
+    if facts.hash is None:
+        reasons.append(f"assumptions cannot be read: {facts.problem}")
+    elif facts.hash != m.assumptions.hash:
+        reasons.append(f"assumptions changed since the run ({m.assumptions.id})")
+    return reasons
+
+
+def _no_run(run_id: str) -> Refusal:
+    shown = run_id if RUN_ID_RE.match(run_id) else "with that id"
+    return Refusal(404, "no_run", f"There is no run {shown}.")
+
+
+def run_dir(s: Settings, project: Project, run_id: str) -> Path:
+    """Return a run folder of the project; 404 no_run for a bad or absent id.
+
+    The id pattern is checked before any path is built.
+    """
+    if not RUN_ID_RE.match(run_id):
+        raise _no_run(run_id)
+    root = (store.project_dir(s, project.id) / "runs").resolve()
+    path = root / run_id
+    if path.is_symlink() or not path.is_dir() or path.resolve().parent != root:
+        raise _no_run(run_id)
+    return path
+
+
+def read_manifest(folder: Path) -> RunManifest:
+    """Read a run's frozen manifest.json; 409 run_unreadable when it is damaged."""
+    try:
+        return _cached(
+            "manifest",
+            folder / "manifest.json",
+            lambda p: RunManifest.model_validate_json(p.read_bytes()),
+        )
+    except (OSError, ValueError):
+        raise Refusal(
+            409, "run_unreadable", "This run folder is incomplete or damaged."
+        ) from None
+
+
+def _results[T](folder: Path, name: str, adapter: TypeAdapter[T]) -> T:
+    try:
+        return _cached(
+            name, folder / name, lambda p: adapter.validate_json(p.read_bytes())
+        )
+    except (OSError, ValueError):
+        raise Refusal(
+            409, "run_unreadable", f"The run's {name} is missing or damaged."
+        ) from None
+
+
+def scenario_of(m: RunManifest, value: str) -> str:
+    """Return value when it is one of the run's scenarios (exact); 400 no_scenario."""
+    if value not in m.scenarios:
+        raise Refusal(400, "no_scenario", "This run has no such scenario.", m.scenarios)
+    return value
+
+
+def run_status(project: Project, run_id: str) -> Status:
+    """Return the run's status from project.json (the manifest file is frozen)."""
+    if run_id in project.archived_run_ids:
+        return "archived"
+    return "published" if project.published_run_id == run_id else "unpublished"
+
+
+def _summary(
+    project: Project,
+    m: RunManifest,
+    snapshots: dict[str, tuple[str, str]],
+    facts: AssumptionFacts,
+) -> RunSummary:
+    reasons = stale_reasons(m, snapshots, facts)
+    return RunSummary(
+        run_id=m.run_id,
+        started_at=m.started_at,
+        duration_s=m.duration_s,
+        scenarios=list(m.scenarios),
+        counties=list(m.counties),
+        status=run_status(project, m.run_id),
+        stale=bool(reasons),
+        stale_reasons=reasons,
+        footer=footer_line(m),
+    )
+
+
+def _version_record(project: Project, version: str | None) -> RulesVersion | None:
+    if version is None:
+        return max(
+            project.rules_versions,
+            key=lambda v: tuple(int(p) for p in v.version.split(".")),
+            default=None,
+        )
+    return next((v for v in project.rules_versions if v.version == version), None)
+
+
+def _rules_reasons(s: Settings, project: Project, record: RulesVersion) -> list[str]:
+    try:
+        rf = load_rules(committed_path(s, project, record.version))
+    except Refusal as refusal:
+        return [f"rules_unreadable: {refusal.error.reason}"]
+    except (OSError, ValueError):
+        return [
+            f"rules_unreadable: The file of version {record.version} cannot be read."
+        ]
+    if rules_hash(rf) != record.hash:
+        return [f"rules_changed: Version {record.version} changed after its commit."]
+    pending = " is pending review"
+    return [
+        f"{'rules_pending' if p.endswith(pending) else 'rules_not_runnable'}: {p}"
+        for p in runnable_problems(rf)
+    ]
+
+
+def _store_reasons(s: Settings, counties: Sequence[int]) -> list[str]:
+    if not (s.data_dir / STORE).is_file():
+        return ["no_store: The parcel store is not built yet; refresh a layer first."]
+    try:
+        cur = store.store_cursor(s)
+        try:
+            counts = [
+                cur.execute(
+                    "SELECT count(*) FROM parcels WHERE co_no = ?", [county]
+                ).fetchone()
+                for county in counties
+            ]
+        finally:
+            cur.close()
+    except (OSError, duckdb.Error):
+        return ["no_store: The parcel store cannot be read; rebuild it."]
+    return [
+        f"no_parcels: county {county} has no parcels in the store"
+        for county, row in zip(counties, counts, strict=True)
+        if not row or not row[0]
+    ]
+
+
+def blocking_reasons(s: Settings, project: Project, req: RunRequest) -> list[str]:
+    """Return every reason the run cannot start, each led by its own code."""
+    reasons: list[str] = []
+    record = _version_record(project, req.rules_version)
+    if record is None:
+        what = (
+            f"version {req.rules_version}" if req.rules_version else "committed rules"
+        )
+        reasons.append(f"no_version: This project has no {what}; commit one first.")
+    else:
+        reasons += _rules_reasons(s, project, record)
+    if (problem := assumption_facts(s).problem) is not None:
+        reasons.append(f"no_assumptions: {problem}")
+    reasons += [f"layer_blocked: {line}" for line in layer_blockers(s)]
+    reasons += _store_reasons(s, req.counties or s.counties)
+    return reasons
+
+
+def _run_work(
+    ctx: JobContext, s: Settings, project_id: str, req: RunRequest, record: RulesVersion
+) -> dict[str, str]:
+    """Check the blocking reasons again, then run the engine into the project's runs."""
+    project = store.read_project(s, project_id)
+    reasons = blocking_reasons(s, project, req)
+    if reasons:
+        ctx.fail("run_blocked", BLOCKED, reasons)
+    rules = committed_path(s, project, record.version)
+    out = store.project_dir(s, project_id) / "runs"
+    with log_capture(ctx, LOGGERS):
+        try:
+            folder = run_simulation(
+                list(req.counties or s.counties),
+                [str(rules), *req.benchmarks],
+                out,
+                draws=req.draws,
+                seed=req.seed,
+                metric=req.metric,
+                data=s.data_dir,
+                assumptions=s.assumptions,
+            )
+        except (OSError, ValueError) as exc:
+            ctx.fail("run_failed", _sentence(str(exc)))
+    return {
+        "run_id": folder.name,
+        "rules_version": record.version,
+        "rules_hash": record.hash,
+    }
+
+
+@router.post("/projects/{project_id}/runs", status_code=202)
+def create_run(
+    project_id: str, body: RunRequest, s: SettingsDep, runner: RunnerDep
+) -> Job:
+    """Queue a run of a committed rules version and benchmarks; refuse with reasons."""
+    project = store.read_project(s, project_id)
+    counties = sorted(set(body.counties or s.counties))
+    if not set(counties) <= set(s.counties):
+        raise Refusal(
+            400, "county_not_allowed", NOT_ALLOWED, [str(c) for c in s.counties]
+        )
+    most = assumption_facts(s).draws_max
+    if body.draws is not None and most is not None and body.draws > most:
+        raise Refusal(
+            400, "too_many_draws", f"A run may ask for at most {most:,} draws."
+        )
+    record = _version_record(project, body.rules_version)
+    fixed = body.model_copy(
+        update={
+            "counties": counties,
+            "rules_version": record.version if record else body.rules_version,
+        }
+    )
+    reasons = blocking_reasons(s, project, fixed)
+    if reasons or record is None:
+        raise Refusal(409, "run_blocked", BLOCKED, reasons)
+    work = functools.partial(
+        _run_work, s=s, project_id=project_id, req=fixed, record=record
+    )
+    return runner.submit("run", project_id, work)
+
+
+def _run_folders(s: Settings, project_id: str) -> list[Path]:
+    root = store.project_dir(s, project_id) / "runs"
+    try:
+        entries = list(os.scandir(root))
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    return [
+        root / e.name
+        for e in entries
+        if RUN_ID_RE.match(e.name) and e.is_dir(follow_symlinks=False)
+    ]
+
+
+@router.get("/projects/{project_id}/runs")
+def list_runs(project_id: str, s: SettingsDep) -> list[RunSummary]:
+    """List the project's readable run folders, newest first."""
+    project = store.read_project(s, project_id)
+    snapshots, facts = current_snapshots(s), assumption_facts(s)
+    out = []
+    for folder in _run_folders(s, project_id):
+        try:
+            m = read_manifest(folder)
+        except Refusal:
+            continue  # a failed or damaged folder; GET on it says why
+        out.append(_summary(project, m, snapshots, facts))
+    return sorted(out, key=lambda r: (r.started_at, r.run_id), reverse=True)
+
+
+def _project_run(
+    s: Settings, project_id: str, run_id: str
+) -> tuple[Project, Path, RunManifest]:
+    project = store.read_project(s, project_id)
+    folder = run_dir(s, project, run_id)
+    return project, folder, read_manifest(folder)
+
+
+@router.get("/projects/{project_id}/runs/{run_id}")
+def get_run(project_id: str, run_id: str, s: SettingsDep) -> RunDetail:
+    """Return one run's manifest, status, staleness and state results."""
+    _, folder, m = _project_run(s, project_id, run_id)
+    project = store.read_project(s, project_id)
+    reasons = stale_reasons(m, current_snapshots(s), assumption_facts(s))
+    return RunDetail(
+        manifest=m,
+        status=run_status(project, run_id),
+        stale=bool(reasons),
+        stale_reasons=reasons,
+        state=_results(folder, "state.json", _STATE),
+        label=s.label,
+    )
+
+
+@router.get("/projects/{project_id}/runs/{run_id}/counties")
+def get_counties(
+    project_id: str, run_id: str, scenario: str, s: SettingsDep
+) -> list[CountyResult]:
+    """Return the county results of one of the run's scenarios."""
+    _, folder, m = _project_run(s, project_id, run_id)
+    name = scenario_of(m, scenario)
+    return [
+        r for r in _results(folder, "counties.json", _COUNTIES) if r.scenario == name
+    ]
+
+
+@router.get("/projects/{project_id}/runs/{run_id}/funnel")
+def get_funnel(
+    project_id: str, run_id: str, scenario: str, s: SettingsDep
+) -> list[FunnelStage]:
+    """Return the eligibility funnel of one of the run's scenarios."""
+    _, folder, m = _project_run(s, project_id, run_id)
+    return _results(folder, "funnel.json", _FUNNELS).get(scenario_of(m, scenario), [])
+
+
+@router.get("/projects/{project_id}/runs/{run_id}/check")
+def check_run(project_id: str, run_id: str, s: SettingsDep) -> InputCheck:
+    """Hash every input of the run again (slow) and list what changed."""
+    _, _, m = _project_run(s, project_id, run_id)
+    try:
+        reasons = check_inputs(m, s.data_dir)
+    except (OSError, ValueError) as exc:
+        reasons = [f"the inputs cannot be checked: {_sentence(str(exc))}"]
+    return InputCheck(stale=bool(reasons), reasons=reasons)
+
+
+def _minus(a: float | None, b: float | None) -> float | None:
+    return None if a is None or b is None else a - b
+
+
+def manifest_changes(m: RunManifest, o: RunManifest) -> list[str]:
+    """One line per manifest setting that differs (this run's value last)."""
+    lines: list[str] = []
+    for name, a, b in (
+        ("rules", m.rules, o.rules),
+        ("assumptions", m.assumptions, o.assumptions),
+    ):
+        if a.hash != b.hash:
+            lines.append(
+                f"{name}: {b.id} {b.version} ({b.hash[:7]}) -> "
+                f"{a.id} {a.version} ({a.hash[:7]})"
+            )
+    mine = {r.id: (r.date, r.sha256) for r in m.layer_snapshots}
+    theirs = {r.id: (r.date, r.sha256) for r in o.layer_snapshots}
+    for layer_id in sorted(set(mine) | set(theirs)):
+        if mine.get(layer_id) != theirs.get(layer_id):
+            was = theirs[layer_id][0].isoformat() if layer_id in theirs else "none"
+            now = mine[layer_id][0].isoformat() if layer_id in mine else "none"
+            lines.append(f"layer {layer_id}: {was} -> {now}")
+    for name, x, y in (
+        ("seed", o.seed, m.seed),
+        ("draws", o.draws, m.draws),
+        ("counties", o.counties, m.counties),
+        ("metric", o.outcome_metric, m.outcome_metric),
+    ):
+        if x != y:
+            lines.append(f"{name}: {x} -> {y}")
+    return lines
+
+
+def _county_delta(
+    key: tuple[str, str], a: CountyResult | None, b: CountyResult | None
+) -> CountyDelta:
+    """This minus the other; None deltas with a note when a side is missing or has a
+    no-estimate reason (a missing estimate is never a zero change)."""
+    if a is None or b is None:
+        note: str | None = "only in this run" if b is None else "only in the other run"
+    elif a.no_estimate_reason or b.no_estimate_reason:
+        sides = (("this run", a), ("other run", b))
+        note = "no estimate; " + "; ".join(
+            f"{side}: {r.no_estimate_reason}"
+            for side, r in sides
+            if r.no_estimate_reason
+        )
+    else:
+        return CountyDelta(
+            scenario=key[0],
+            county_fips=key[1],
+            median=_minus(a.median, b.median),
+            p10=_minus(a.p10, b.p10),
+            p90=_minus(a.p90, b.p90),
+            parcels_affected=a.parcels_affected - b.parcels_affected,
+            newly_feasible=a.newly_feasible - b.newly_feasible,
+            note=None,
+        )
+    return CountyDelta(
+        scenario=key[0],
+        county_fips=key[1],
+        median=None,
+        p10=None,
+        p90=None,
+        parcels_affected=None,
+        newly_feasible=None,
+        note=note,
+    )
+
+
+@router.get("/projects/{project_id}/runs/{run_id}/diff")
+def diff_runs(project_id: str, run_id: str, against: str, s: SettingsDep) -> RunDiff:
+    """Compare this run with another run of the same project (this minus against)."""
+    project, folder, m = _project_run(s, project_id, run_id)
+    other_folder = run_dir(s, project, against)
+    o = read_manifest(other_folder)
+    both = [sc for sc in m.scenarios if sc in o.scenarios]
+    mine = {r.scenario: r for r in _results(folder, "state.json", _STATE)}
+    theirs = {r.scenario: r for r in _results(other_folder, "state.json", _STATE)}
+    none = ScenarioDelta(scenario="", median=None, p10=None, p90=None)
+    scenarios = [
+        ScenarioDelta(
+            scenario=sc,
+            median=_minus(mine[sc].median, theirs[sc].median),
+            p10=_minus(mine[sc].p10, theirs[sc].p10),
+            p90=_minus(mine[sc].p90, theirs[sc].p90),
+        )
+        if sc in mine and sc in theirs
+        else none.model_copy(update={"scenario": sc})
+        for sc in both
+    ]
+    wanted = set(both)
+    a_rows = {
+        (r.scenario, r.county_fips): r
+        for r in _results(folder, "counties.json", _COUNTIES)
+        if r.scenario in wanted
+    }
+    b_rows = {
+        (r.scenario, r.county_fips): r
+        for r in _results(other_folder, "counties.json", _COUNTIES)
+        if r.scenario in wanted
+    }
+    order = {sc: i for i, sc in enumerate(both)}
+    keys = sorted(set(a_rows) | set(b_rows), key=lambda k: (order[k[0]], k[1]))
+    return RunDiff(
+        run_id=run_id,
+        against=against,
+        manifest_changes=manifest_changes(m, o),
+        scenarios=scenarios,
+        counties=[_county_delta(k, a_rows.get(k), b_rows.get(k)) for k in keys],
+        only_in_run=[sc for sc in m.scenarios if sc not in o.scenarios],
+        only_in_against=[sc for sc in o.scenarios if sc not in m.scenarios],
+    )
+
+
+def _set_status(
+    s: Settings, project_id: str, run_id: str, change: Callable[[Project, Path], None]
+) -> RunSummary:
+    store.project_dir(s, project_id)
+    with store.project_lock(project_id):
+        project = store.read_project(s, project_id)
+        folder = run_dir(s, project, run_id)
+        m = read_manifest(folder)
+        change(project, folder)
+        store.save_project(s, project)
+    return _summary(project, m, current_snapshots(s), assumption_facts(s))
+
+
+@router.post("/projects/{project_id}/runs/{run_id}/publish")
+def publish_run(project_id: str, run_id: str, s: SettingsDep) -> RunSummary:
+    """Publish a complete run; the project's previous published run is unpublished."""
+
+    def publish(project: Project, folder: Path) -> None:
+        if run_id in project.archived_run_ids:
+            raise Refusal(409, "run_archived", "An archived run cannot be published.")
+        missing = [n for n in RESULT_FILES if not (folder / n).is_file()]
+        if missing:
+            raise Refusal(
+                409, "run_incomplete", "This run is missing result files.", missing
+            )
+        project.published_run_id = run_id
+
+    return _set_status(s, project_id, run_id, publish)
+
+
+@router.post("/projects/{project_id}/runs/{run_id}/archive")
+def archive_run(project_id: str, run_id: str, s: SettingsDep) -> RunSummary:
+    """Archive a run; archiving the published run clears the published run."""
+
+    def archive(project: Project, _: Path) -> None:
+        if run_id not in project.archived_run_ids:
+            project.archived_run_ids.append(run_id)
+        if project.published_run_id == run_id:
+            project.published_run_id = None
+
+    return _set_status(s, project_id, run_id, archive)
