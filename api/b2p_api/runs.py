@@ -1,44 +1,79 @@
 """This file holds the run routes: create a run job, list runs, read results, diff two
-runs, the full input check, publish and archive.
+runs, the full input check, publish and archive, and the parcel search and inspector.
 
 Session 08 made it. A run is refused up front with every blocking reason at once and
 checked again when the job starts; run folders are written by the engine and never
-changed afterwards, so publish and archive live in project.json only.
+changed afterwards, so publish and archive live in project.json only. The inspector
+shows engine results, an SVG sketch built from numbers only, and a model-written
+summary that is dropped when it states a number the engine did not produce.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import functools
+import hashlib
+import html
+import json
+import logging
+import math
 import os
+import queue
 import re
-from collections.abc import Callable, Sequence
+import stat
+import threading
+import unicodedata
+import urllib.request
+from collections import OrderedDict
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import Future
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, cast
 
 import duckdb
-from b2p.assumptions import assumptions_hash, load_assumptions
-from b2p.draws import draws_max
+import numpy as np
+import shapely  # type: ignore[import-untyped]
+from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
+from b2p.compiler.provider import (
+    AnswerError,
+    Ask,
+    ChatRequest,
+    ProviderError,
+    load_config,
+    navigator_provider,
+)
+from b2p.draws import DrawFrame, draw_frame, draws_max
 from b2p.manifests import (
     CountyResult,
     FunnelStage,
     LayerManifest,
+    ParcelResult,
     RunManifest,
     StateResult,
     footer_line,
     is_active,
     load_layer,
 )
+from b2p.pipeline import RUN_OPTIONS
 from b2p.rules import load_rules, rules_hash, runnable_problems
 from b2p.runnames import DEFAULT_SCENARIOS, Metric
-from b2p.runs import RESULT_FILES, check_inputs, run_simulation
-from b2p.store import STORE
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
+from b2p.runs import DETERMINISTIC, RESULT_FILES, check_inputs, run_simulation
+from b2p.simulate import p_profit
+from b2p.store import COUNTY_FIPS, STORE
+from fastapi import APIRouter, Depends, Query
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+    field_validator,
+)
 
 from b2p_api import store
-from b2p_api.app import ApiError, Refusal, Settings, settings_of
+from b2p_api.app import ApiError, Refusal, Settings, register_secret, settings_of
 from b2p_api.jobs import LOGGERS, Job, JobContext, RunnerDep, log_capture
 from b2p_api.layers import layer_blockers
 from b2p_api.review import SEMVER_RE, committed_path
@@ -702,3 +737,818 @@ def archive_run(project_id: str, run_id: str, s: SettingsDep) -> RunSummary:
             project.published_run_id = None
 
     return _set_status(s, project_id, run_id, archive)
+
+
+# Parcel search and the parcel inspector (WP6).
+
+Q_MIN, Q_MAX, LIMIT_MAX = 2, 100, 50
+BAD_QUERY = "The search text must be 2 to 100 characters."
+NEIGHBOR_M = 30.0
+NEIGHBORS_MAX = 60
+VERTICES_MAX = 500
+SVG_MAX = 200_000
+TREES_MAX = 2
+TITLE_MAX = 200
+SUMMARY_PROMPT_VERSION = "summary-v1"
+RECORDING_MAX = 64 * 1024
+SUMMARY_TEXT_MAX = 4000
+NOT_AVAILABLE = "summary not available: "
+NO_MODEL_SUMMARY = NOT_AVAILABLE + "no model configured"
+DROPPED = (
+    "The model-written summary was removed because it stated a number that is not "
+    "in the engine output."
+)
+NOT_COMPUTED = "not computed"
+OUT_OF_RANGE = "engine values out of range"
+ASSUMPTIONS_CHANGED = (
+    "the run's assumption set changed or cannot be read, so its draws cannot be rebuilt"
+)
+# Test-only urllib handlers for the summary call (a loopback stub); empty in use.
+SUMMARY_HANDLERS: tuple[urllib.request.BaseHandler, ...] = ()
+SUMMARY_SYSTEM = (
+    "You write a short plain-language summary of one parcel's results from a housing "
+    "policy engine, for a reader who is not an analyst. Use only the JSON you are "
+    "given. Write every number with digits, exactly as it appears in the JSON: never "
+    "round, convert to a percent, add up, or write a number as a word, and state no "
+    "other number. Answer with one JSON object of the form "
+    '{"summary": "<at most four sentences>"}.'
+)
+SUMMARY_FORMAT: dict[str, object] = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "bill2parcel_parcel_summary",
+        "schema": {
+            "type": "object",
+            "properties": {"summary": {"type": "string"}},
+            "required": ["summary"],
+            "additionalProperties": False,
+        },
+    },
+}
+_ID_LIKE = re.compile(r"^\S*\d\S*$")
+log = logging.getLogger(__name__)
+
+
+class ParcelHit(BaseModel):
+    """One parcel found by a search."""
+
+    parcel_id: str
+    co_no: int
+    county_fips: str
+    address: str | None
+    city: str | None
+    zip: str | None
+
+
+class NotComputed(BaseModel):
+    """An option the engine did not compute for the parcel, with its reason."""
+
+    option: str
+    reason: str
+
+
+class Summary(BaseModel):
+    """The model-written summary, or why there is none."""
+
+    text: str | None
+    model_written: bool = True
+    status: Literal["ok", "off", "not_available", "dropped"]
+    reason: str | None
+
+
+class ParcelPayload(BaseModel):
+    """What the parcel inspector shows: engine results, a sketch and a summary."""
+
+    parcel_id: str
+    co_no: int
+    county_fips: str
+    address: str | None
+    scenario: str
+    results: list[ParcelResult]
+    not_computed: list[NotComputed]
+    svg: str
+    summary: Summary | None
+    label: str
+
+
+def _parcel_cursor(s: Settings) -> duckdb.DuckDBPyConnection:
+    try:
+        return store.store_cursor(s)
+    except (OSError, duckdb.Error):
+        raise Refusal(
+            409, "no_store", "The parcel store is not built yet; refresh a layer first."
+        ) from None
+
+
+def _has_view(con: duckdb.DuckDBPyConnection, name: str) -> bool:
+    sql = "SELECT 1 FROM duckdb_views() WHERE view_name = ? AND NOT internal"
+    return con.execute(sql, [name]).fetchone() is not None
+
+
+def _like(text: str) -> str:
+    """Escape LIKE wildcards so %, _ and the escape character match literally."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _hit(row: tuple[object, ...]) -> ParcelHit:
+    parcel_id, co_no, address, city, zip_code = row
+    county = int(cast(int, co_no))
+    return ParcelHit(
+        parcel_id=str(parcel_id),
+        co_no=county,
+        county_fips=COUNTY_FIPS.get(county, ""),
+        address=None if address is None else str(address),
+        city=None if city is None else str(city),
+        zip=None if zip_code is None else str(zip_code),
+    )
+
+
+def search_parcels(
+    con: duckdb.DuckDBPyConnection, q: str, counties: Sequence[int], limit: int
+) -> list[ParcelHit]:
+    """Find parcels of the counties by id (exact, then prefix) or by address.
+
+    Every value is a bound parameter; LIKE wildcards in q are escaped. Text with a
+    digit and no space is tried as a parcel id first, then as an address.
+    """
+    numbers = [int(c) for c in counties]
+    if not numbers:
+        return []
+    marks = ", ".join(["?"] * len(numbers))
+    attributes = _has_view(con, "parcel_attributes")
+    rows: list[tuple[object, ...]] = []
+    if _ID_LIKE.match(q):
+        join = (
+            "LEFT JOIN parcel_attributes AS a "
+            "ON a.co_no = p.co_no AND a.parcel_id = p.parcel_id"
+            if attributes
+            else ""
+        )
+        fields = (
+            "a.phy_addr1, a.phy_city, a.phy_zipcd" if attributes else "NULL, NULL, NULL"
+        )
+        sql = (
+            f"SELECT p.parcel_id, p.co_no, {fields} FROM ("  # noqa: S608 (fixed text)
+            f"SELECT parcel_id, co_no FROM parcel_polygons WHERE co_no IN ({marks}) "
+            "AND parcel_id LIKE ? ESCAPE '\\' "
+            "ORDER BY parcel_id <> ?, length(parcel_id), parcel_id, co_no LIMIT ?"
+            f") AS p {join} "
+            "ORDER BY p.parcel_id <> ?, length(p.parcel_id), p.parcel_id, p.co_no"
+        )
+        rows = con.execute(sql, [*numbers, _like(q) + "%", q, limit, q]).fetchall()
+    if not rows and attributes:
+        # Only "?" marks and fixed names are joined into the text; values are bound.
+        sql = (
+            "SELECT a.parcel_id, a.co_no, a.phy_addr1, a.phy_city, a.phy_zipcd "  # noqa: S608
+            f"FROM parcel_attributes AS a WHERE a.co_no IN ({marks}) "
+            "AND a.phy_addr1 ILIKE ? ESCAPE '\\' AND EXISTS (SELECT 1 FROM "
+            "parcel_polygons AS p "
+            "WHERE p.co_no = a.co_no AND p.parcel_id = a.parcel_id) "
+            "ORDER BY NOT starts_with(lower(a.phy_addr1), lower(?)), a.phy_addr1, "
+            "a.parcel_id LIMIT ?"
+        )
+        rows = con.execute(sql, [*numbers, f"%{_like(q)}%", q, limit]).fetchall()
+    seen: set[tuple[object, object]] = set()
+    hits = []
+    for row in rows:
+        if (row[0], row[1]) not in seen:
+            seen.add((row[0], row[1]))
+            hits.append(_hit(row))
+    return hits
+
+
+@router.get("/projects/{project_id}/runs/{run_id}/parcels")
+def find_parcels(
+    project_id: str,
+    run_id: str,
+    q: str,
+    s: SettingsDep,
+    limit: Annotated[int, Query(ge=1, le=LIMIT_MAX)] = 20,
+) -> list[ParcelHit]:
+    """Search the run's counties by parcel id or address (2 to 100 characters)."""
+    _, _, m = _project_run(s, project_id, run_id)
+    text = q.strip()
+    if not Q_MIN <= len(text) <= Q_MAX:
+        raise Refusal(400, "bad_request", BAD_QUERY)
+    cur = _parcel_cursor(s)
+    try:
+        return search_parcels(cur, text, m.counties, limit)
+    finally:
+        cur.close()
+
+
+# The SVG sketch: one STRtree per county, at most TREES_MAX, keyed by the store.
+
+
+@dataclass(frozen=True)
+class CountyTree:
+    """A county's parcel shapes, their ids and the STRtree over them."""
+
+    tree: Any
+    geoms: Any
+    index: dict[str, int]
+
+
+_TREES: OrderedDict[tuple[int, str, int, int], CountyTree] = OrderedDict()
+_TREE_LOCK = threading.Lock()
+
+
+def _county_tree(
+    s: Settings, con: duckdb.DuckDBPyConnection, county: int
+) -> CountyTree:
+    data = s.data_dir.resolve()
+    key = (store.store_generation, str(data), (data / STORE).stat().st_mtime_ns, county)
+    with _TREE_LOCK:
+        hit = _TREES.get(key)
+        if hit is not None:
+            _TREES.move_to_end(key)
+            return hit
+        for old in [k for k in _TREES if k[1] == key[1] and k[:3] != key[:3]]:
+            del _TREES[old]  # an older store of this data folder
+        table = con.execute(
+            "SELECT parcel_id, geometry FROM parcel_polygons "
+            "WHERE co_no = ? AND geometry IS NOT NULL",
+            [county],
+        ).to_arrow_table()
+        geoms = shapely.from_wkb(
+            table["geometry"].to_numpy(zero_copy_only=False), on_invalid="ignore"
+        )
+        index: dict[str, int] = {}
+        for i, parcel_id in enumerate(table["parcel_id"].to_pylist()):
+            index.setdefault(str(parcel_id), i)
+        found = CountyTree(tree=shapely.STRtree(geoms), geoms=geoms, index=index)
+        _TREES[key] = found
+        while len(_TREES) > TREES_MAX:
+            _TREES.popitem(last=False)
+        return found
+
+
+def _simplified(geom: Any) -> Any:
+    """Return geom with at most VERTICES_MAX vertices (else its envelope)."""
+    if shapely.get_num_coordinates(geom) <= VERTICES_MAX:
+        return geom
+    x0, y0, x1, y1 = geom.bounds
+    tolerance = max(x1 - x0, y1 - y0, 1e-9) / 1000
+    for _ in range(30):
+        small = shapely.simplify(geom, tolerance, preserve_topology=False)
+        if not small.is_empty and shapely.get_num_coordinates(small) <= VERTICES_MAX:
+            return small
+        tolerance *= 2
+    return shapely.envelope(geom)
+
+
+def _path_d(geom: Any, x0: float, y1: float) -> str:
+    """Rings as "M x y L x y ... Z", translated to the bounds with y flipped.
+
+    Coordinates are formatted with a fixed number format; a ring with a non-finite
+    coordinate is left out, so only digits, dots and minus signs are written.
+    """
+    parts = []
+    for ring in shapely.get_rings(shapely.get_parts(geom)):
+        xy = shapely.get_coordinates(ring)
+        if len(xy) < 2 or not np.isfinite(xy).all():
+            continue
+        points = [f"{x - x0:.2f} {y1 - y:.2f}" for x, y in xy.tolist()]
+        parts.append("M " + " L ".join(points) + " Z")
+    return " ".join(parts)
+
+
+_XML_BAD = re.compile(r"[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+
+
+def _title(parcel_id: str) -> str:
+    return html.escape(
+        _XML_BAD.sub("\N{REPLACEMENT CHARACTER}", parcel_id[:TITLE_MAX]), quote=True
+    )
+
+
+def _svg(
+    parcel_id: str, shapes: list[tuple[str, Any]], bounds: tuple[float, ...]
+) -> str:
+    x0, y0, x1, y1 = bounds
+    pad = max(x1 - x0, y1 - y0, 1.0) * 0.05
+    x0, y0, x1, y1 = x0 - pad, y0 - pad, x1 + pad, y1 + pad
+    stroke = f"{max(x1 - x0, y1 - y0) / 250:.3f}"
+    head = (
+        '<svg xmlns="http://www.w3.org/2000/svg" '
+        f'viewBox="0 0 {x1 - x0:.2f} {y1 - y0:.2f}" '
+        'preserveAspectRatio="xMidYMid meet" role="img">'
+        f"<title>{_title(parcel_id)}</title>"
+    )
+    style = {
+        "neighbor": f'fill="none" stroke="currentColor" stroke-width="{stroke}"',
+        "parcel": (
+            f'fill="currentColor" stroke="currentColor" stroke-width="{stroke}" '
+            'fill-rule="evenodd"'
+        ),
+    }
+    # shapes[0] is the parcel, drawn last (on top) and always kept; neighbors are
+    # nearest first and kept while the whole document stays within SVG_MAX bytes.
+    paths = []
+    size = len(head) + len("</svg>")
+    for kind, geom in shapes:
+        d = _path_d(geom, x0, y1)
+        element = f'<path class="{kind}" d="{d}" {style[kind]}/>'
+        if d and size + len(element) <= SVG_MAX:
+            paths.append(element)
+            size += len(element)
+    return head + "".join(paths[1:] + paths[:1]) + "</svg>"
+
+
+def parcel_svg(
+    s: Settings, con: duckdb.DuckDBPyConnection, county: int, parcel_id: str
+) -> str:
+    """Return an SVG sketch of the parcel and its neighbors within 30 m (at most 60),
+    built from numbers only; the parcel id is the only text, XML-escaped in <title>."""
+    t = _county_tree(s, con, county)
+    i = t.index.get(parcel_id)
+    if i is None or t.geoms[i] is None or t.geoms[i].is_empty:
+        return _svg(parcel_id, [], (0.0, 0.0, 1.0, 1.0))
+    target = t.geoms[i]
+    near = t.tree.query(target, predicate="dwithin", distance=NEIGHBOR_M)
+    near = near[near != i]
+    if near.size:
+        order = np.argsort(shapely.distance(t.geoms[near], target), kind="stable")
+        near = near[order][:NEIGHBORS_MAX]
+    shapes = [("parcel", _simplified(target))]
+    shapes += [("neighbor", _simplified(g)) for g in t.geoms[near] if g is not None]
+    bounds = tuple(shapely.total_bounds([g for _, g in shapes]).tolist())
+    if not all(math.isfinite(b) for b in bounds):
+        return _svg(parcel_id, [], (0.0, 0.0, 1.0, 1.0))
+    return _svg(parcel_id, shapes, bounds)
+
+
+# Results: options.parquet rows of the parcel and p_profit from the run's own draws.
+
+_OPTION_COLUMNS = (
+    "option",
+    "computed",
+    "reason",
+    "allowed_today",
+    "allowed_under_bill",
+    "feasible_today",
+    "feasible_under_bill",
+    "breakeven_cost_multiplier",
+    "breakeven_rent_multiplier",
+    "causing_rules",
+)
+
+
+def _det_counties(path: Path) -> tuple[int, ...]:
+    return tuple(int(c) for c in json.loads(path.read_bytes())["counties"])
+
+
+def options_path(folder: Path, scenario: str, county: int) -> Path | None:
+    """Find <run>/deterministic/<det run>/<scenario>/options.parquet for a county by
+    reading each deterministic run.json (never from the manifest output keys)."""
+    for run_json in sorted((folder / DETERMINISTIC).glob("*/run.json")):
+        try:
+            counties = _cached("det", run_json, _det_counties)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if county in counties:
+            path = run_json.parent / scenario / "options.parquet"
+            if path.resolve().parent.parent == run_json.parent.resolve():
+                return path
+    return None
+
+
+def _option_rows(
+    con: duckdb.DuckDBPyConnection, path: Path, county: int, parcel_id: str
+) -> list[dict[str, Any]]:
+    sql = (
+        f"SELECT {', '.join(_OPTION_COLUMNS)} FROM read_parquet(?) "  # noqa: S608
+        "WHERE co_no = ? AND parcel_id = ?"
+    )
+    try:
+        rows = con.execute(sql, [str(path), county, parcel_id]).fetchall()
+    except duckdb.Error:
+        raise Refusal(
+            409, "run_unreadable", "The run's options file is missing or damaged."
+        ) from None
+    order = {o: i for i, o in enumerate(RUN_OPTIONS)}
+    out = [dict(zip(_OPTION_COLUMNS, row, strict=True)) for row in rows]
+    return sorted(out, key=lambda r: order.get(str(r["option"]), len(order)))
+
+
+def _rule_list(value: object) -> list[str]:
+    return [r for r in str(value or "").split(", ") if r]
+
+
+def split_rows(
+    rows: Sequence[Mapping[str, Any]], shares: Sequence[float]
+) -> tuple[list[ParcelResult], list[NotComputed]]:
+    """Computed rows become ParcelResult; rows not computed, or whose values the
+    model refuses, go to not_computed with their reason."""
+    results: list[ParcelResult] = []
+    missing: list[NotComputed] = []
+    for row, share in zip(rows, shares, strict=True):
+        option = str(row["option"])
+        if not row["computed"]:
+            reason = str(row["reason"] or "").strip() or NOT_COMPUTED
+            missing.append(NotComputed(option=option, reason=reason))
+            continue
+        try:
+            results.append(
+                ParcelResult(
+                    parcel_id=str(row["parcel_id"]),
+                    option=cast(Any, option),
+                    allowed_today=row["allowed_today"],
+                    allowed_under_bill=row["allowed_under_bill"],
+                    feasible_today=row["feasible_today"],
+                    feasible_under_bill=row["feasible_under_bill"],
+                    p_profit=float(share),
+                    breakeven_rent_multiplier=row["breakeven_rent_multiplier"],
+                    breakeven_cost_multiplier=row["breakeven_cost_multiplier"],
+                    causing_rules=_rule_list(row["causing_rules"]),
+                )
+            )
+        except ValidationError:
+            log.warning(
+                "parcel %r option %s: %s", row["parcel_id"], option, OUT_OF_RANGE
+            )
+            missing.append(NotComputed(option=option, reason=OUT_OF_RANGE))
+    return results, missing
+
+
+def _assumption_set(path: Path) -> tuple[AssumptionSet, str]:
+    aset = load_assumptions(path)
+    return aset, assumptions_hash(aset)
+
+
+_FRAMES: OrderedDict[tuple[str, int, int], DrawFrame] = OrderedDict()
+_FRAME_LOCK = threading.Lock()
+
+
+def run_frame(s: Settings, m: RunManifest) -> DrawFrame | None:
+    """The run's own draws (its assumption set, draws and seed), or None when the
+    settings' assumption set is no longer the one the run used."""
+    try:
+        aset, digest = _cached("aset", s.assumptions, _assumption_set)
+    except (OSError, ValueError):
+        return None
+    if digest != m.assumptions.hash:
+        return None
+    key = (digest, m.draws, m.seed)
+    with _FRAME_LOCK:
+        frame = _FRAMES.get(key)
+        if frame is None:
+            try:
+                frame = draw_frame(aset, m.draws, m.seed)
+            except ValueError:
+                return None
+            _FRAMES[key] = frame
+            while len(_FRAMES) > 8:
+                _FRAMES.popitem(last=False)
+        return frame
+
+
+def parcel_results(
+    s: Settings, m: RunManifest, rows: list[dict[str, Any]], parcel_id: str
+) -> tuple[list[ParcelResult], list[NotComputed]]:
+    """Results and not-computed options of one parcel's options rows."""
+    for row in rows:
+        row["parcel_id"] = parcel_id
+    frame = run_frame(s, m)
+    computed = [r for r in rows if r["computed"]]
+    if frame is None and computed:
+        missing = [
+            NotComputed(option=str(r["option"]), reason=ASSUMPTIONS_CHANGED)
+            for r in computed
+        ]
+        rest = [r for r in rows if not r["computed"]]
+        _, others = split_rows(rest, [math.nan] * len(rest))
+        return [], missing + others
+    shares = [math.nan] * len(rows)
+    if computed and frame is not None:
+        bc = [float(r["breakeven_cost_multiplier"] or math.nan) for r in computed]
+        br = [float(r["breakeven_rent_multiplier"] or math.nan) for r in computed]
+        found = iter(p_profit(np.asarray(bc), np.asarray(br), frame).tolist())
+        shares = [next(found) if r["computed"] else math.nan for r in rows]
+    return split_rows(rows, shares)
+
+
+# The summary: engine fields only, a deadline, a number check and a cache.
+
+_ONES = (
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+    "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+    "seventeen", "eighteen", "nineteen", "twenty",
+)  # fmt: skip
+_TENS = ("thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+_WORDS: dict[str, str] = {w: str(n) for n, w in enumerate(_ONES)}
+_WORDS |= {w: str(10 * n) for n, w in enumerate(_TENS, 3)}
+_WORDS |= {
+    "hundred": "100",
+    "thousand": "1000",
+    "million": "1000000",
+    "billion": "1000000000",
+    "dozen": "12",
+    "half": "0.5",
+    "quarter": "0.25",
+}
+_NUMBER = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][-+]?\d+)?")
+_WORD = re.compile(r"[a-z]+")
+
+
+def _ascii_digits(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text)
+    return "".join(
+        str(unicodedata.decimal(c)) if not c.isascii() and c.isdecimal() else c
+        for c in text
+    )
+
+
+def _normal(token: str) -> str:
+    try:
+        number = Decimal(token.replace(",", ""))
+    except InvalidOperation:
+        return token
+    if not number.is_finite() or abs(number.adjusted()) > 40:
+        return token
+    return format(number.normalize(), "f")
+
+
+def numbers_in(text: str) -> set[str]:
+    """Every number in text, normalized: any script's digits read as ASCII, thousands
+    separators dropped, trailing zeros removed, and number words read as numbers."""
+    plain = _ascii_digits(text)
+    found = {_normal(t) for t in _NUMBER.findall(plain)}
+    found |= {_WORDS[w] for w in _WORD.findall(plain.lower()) if w in _WORDS}
+    return found
+
+
+def engine_fields(payload: ParcelPayload) -> dict[str, Any]:
+    """The payload fields the engine computed: no svg, label, address or summary."""
+    return {
+        "parcel_id": payload.parcel_id,
+        "co_no": payload.co_no,
+        "county_fips": payload.county_fips,
+        "scenario": payload.scenario,
+        "results": [r.model_dump(mode="json") for r in payload.results],
+        "not_computed": [n.model_dump(mode="json") for n in payload.not_computed],
+    }
+
+
+def summary_request(payload: ParcelPayload) -> ChatRequest:
+    """The summary question: the system prompt and the engine fields as JSON."""
+    user = json.dumps(
+        engine_fields(payload),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    key = hashlib.sha256(f"{SUMMARY_PROMPT_VERSION}\n{user}".encode()).hexdigest()
+    return ChatRequest(
+        key=key,
+        prompt_version=SUMMARY_PROMPT_VERSION,
+        system=SUMMARY_SYSTEM,
+        user=user,
+        clause_id="summary",
+        clause_sha256=key,
+        response_format=SUMMARY_FORMAT,
+    )
+
+
+class NoRecording(ProviderError):
+    """No summary recording exists for this parcel and scenario."""
+
+
+def recording_name(co_no: int, parcel_id: str, scenario: str) -> str:
+    """The file name of a summary recording: sha256 of "co_no/parcel_id/scenario"."""
+    key = f"{co_no}/{parcel_id}/{scenario}".encode()
+    return hashlib.sha256(key).hexdigest() + ".json"
+
+
+def _read_small(path: Path, limit: int) -> bytes:
+    """Read a regular file of at most limit bytes without following a symlink."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as handle:
+        if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+            raise OSError("not a regular file")
+        data = handle.read(limit + 1)
+    if len(data) > limit:
+        raise OSError("file too large")
+    return data
+
+
+def replay_summaries(folder: Path) -> Ask:
+    """Replay hand-made summary recordings, found by co_no, parcel id and scenario."""
+
+    def ask(request: ChatRequest) -> dict[str, object]:
+        try:
+            sent = json.loads(request.user)
+            key = (int(sent["co_no"]), str(sent["parcel_id"]), str(sent["scenario"]))
+        except (ValueError, KeyError, TypeError):
+            raise ProviderError("the summary request cannot be read") from None
+        path = folder / recording_name(*key)
+        if path.is_symlink():
+            raise ProviderError("the summary recording is a symlink")
+        if not path.exists():
+            raise NoRecording("no summary recording")
+        try:
+            record = json.loads(_read_small(path, RECORDING_MAX))
+        except (OSError, ValueError):
+            raise ProviderError("the summary recording cannot be read") from None
+        stored = (
+            (record.get("co_no"), record.get("parcel_id"), record.get("scenario"))
+            if isinstance(record, dict)
+            else None
+        )
+        answer = record.get("answer") if isinstance(record, dict) else None
+        if (
+            stored != key
+            or not isinstance(answer, dict)
+            or not record.get("produced_by")
+        ):
+            raise ProviderError("the summary recording does not match this parcel")
+        return dict(answer)
+
+    return ask
+
+
+def _refusing(reason: str) -> Ask:
+    def ask(request: ChatRequest) -> dict[str, object]:
+        raise ProviderError(reason)
+
+    return ask
+
+
+def summary_ask(s: Settings) -> Ask | None:
+    """NaviGator when the model is configured, else the summary recordings, or None."""
+    try:
+        config = load_config(env_file=s.env_file)
+    except ProviderError as exc:
+        if not str(exc).startswith("provider not configured"):
+            return _refusing("the NaviGator model settings cannot be used")
+        folder = s.summary_recordings_dir
+        return replay_summaries(folder) if folder.is_dir() else None
+    register_secret(config.api_key.get_secret_value())
+    return navigator_provider(
+        config, timeout_s=s.summary_timeout_s, handlers=SUMMARY_HANDLERS
+    )
+
+
+_CALLS: queue.SimpleQueue[tuple[Future[dict[str, object]], Ask, ChatRequest]] = (
+    queue.SimpleQueue()
+)
+_POOL_LOCK = threading.Lock()
+_POOL: list[threading.Thread] = []
+
+
+def _call_worker() -> None:
+    while True:
+        future, ask, request = _CALLS.get()
+        if not future.set_running_or_notify_cancel():
+            continue
+        try:
+            future.set_result(ask(request))
+        except BaseException as exc:  # handed to the waiting request
+            future.set_exception(exc)
+
+
+def ask_with_deadline(
+    ask: Ask, request: ChatRequest, timeout_s: float
+) -> dict[str, object]:
+    """Ask on one of two daemon threads and wait at most timeout_s in total.
+
+    The provider's own timeout bounds each socket step, not the whole call; past
+    the deadline the call is left to finish on its thread and its answer is dropped.
+    """
+    with _POOL_LOCK:
+        while len(_POOL) < 2:
+            thread = threading.Thread(
+                target=_call_worker, name="b2p-summary", daemon=True
+            )
+            thread.start()
+            _POOL.append(thread)
+    future: Future[dict[str, object]] = Future()
+    _CALLS.put((future, ask, request))
+    try:
+        return future.result(timeout=timeout_s)
+    except TimeoutError:
+        future.cancel()
+        raise ProviderError("summary timed out") from None
+
+
+def _not_available(reason: str) -> Summary:
+    return Summary(text=None, status="not_available", reason=reason)
+
+
+def _summarize(request: ChatRequest, ask: Ask, timeout_s: float) -> Summary:
+    try:
+        answer = ask_with_deadline(ask, request, timeout_s)
+    except NoRecording:
+        return _not_available(NO_MODEL_SUMMARY)
+    except (ProviderError, AnswerError) as exc:
+        return _not_available(NOT_AVAILABLE + str(exc))
+    except Exception as exc:  # any other failure of the call is not a failed request
+        log.warning("summary call failed (%s)", type(exc).__name__)
+        return _not_available(NOT_AVAILABLE + "the model call failed")
+    text = answer.get("summary")
+    if not isinstance(text, str) or not text.strip():
+        return _not_available(NOT_AVAILABLE + "the model answer held no summary")
+    text = " ".join(text.split())
+    if len(text) > SUMMARY_TEXT_MAX:
+        return _not_available(NOT_AVAILABLE + "the model answer was too long")
+    if numbers_in(text) - numbers_in(request.user):
+        return Summary(text=None, status="dropped", reason=DROPPED)
+    return Summary(text=text, status="ok", reason=None)
+
+
+def summarize(payload: ParcelPayload, ask: Ask, timeout_s: float) -> Summary:
+    """Ask for the summary within timeout_s and drop it when it states a number that
+    is not in engine_fields(payload); any failure is not_available with its reason."""
+    return _summarize(summary_request(payload), ask, timeout_s)
+
+
+def cached_summary(
+    s: Settings,
+    project_id: str,
+    run_id: str,
+    payload: ParcelPayload,
+    ask: Ask | None,
+) -> Summary:
+    """The summary from the project's summaries/ cache, else asked and cached.
+
+    The cache file name is the sha256 of run id, parcel id, scenario and request key,
+    so no request text is ever part of a path. Only ok and dropped answers are kept.
+    """
+    request = summary_request(payload)
+    key = json.dumps([run_id, payload.parcel_id, payload.scenario, request.key])
+    folder = store.project_dir(s, project_id) / "summaries"
+    path = folder / (hashlib.sha256(key.encode()).hexdigest() + ".json")
+    try:
+        return Summary.model_validate_json(_read_small(path, RECORDING_MAX))
+    except (OSError, ValueError):
+        pass
+    if ask is None:
+        return _not_available(NO_MODEL_SUMMARY)
+    summary = _summarize(request, ask, s.summary_timeout_s)
+    if summary.status in ("ok", "dropped"):
+        try:
+            folder.mkdir(exist_ok=True)
+            store.write_json(path, summary)
+        except OSError as exc:
+            log.warning("summary cache not written (%s)", type(exc).__name__)
+    return summary
+
+
+def _no_parcel() -> Refusal:
+    return Refusal(404, "no_parcel", "There is no such parcel in this run.")
+
+
+def _address(con: duckdb.DuckDBPyConnection, county: int, parcel_id: str) -> str | None:
+    if not _has_view(con, "parcel_attributes"):
+        return None
+    row = con.execute(
+        "SELECT phy_addr1 FROM parcel_attributes WHERE co_no = ? AND parcel_id = ? "
+        "LIMIT 1",
+        [county, parcel_id],
+    ).fetchone()
+    return None if row is None or row[0] is None else str(row[0])
+
+
+@router.get("/projects/{project_id}/runs/{run_id}/parcels/{co_no}/{parcel_id:path}")
+def inspect_parcel(
+    project_id: str,
+    run_id: str,
+    co_no: int,
+    parcel_id: str,
+    scenario: str,
+    s: SettingsDep,
+    summary: bool = True,
+) -> ParcelPayload:
+    """One parcel of the run: per option results, a sketch and a checked summary."""
+    project, folder, m = _project_run(s, project_id, run_id)
+    name = scenario_of(m, scenario)
+    path = options_path(folder, name, co_no) if co_no in m.counties else None
+    if path is None:
+        raise _no_parcel()
+    cur = _parcel_cursor(s)
+    try:
+        rows = _option_rows(cur, path, co_no, parcel_id)
+        if not rows:
+            raise _no_parcel()
+        results, missing = parcel_results(s, m, rows, parcel_id)
+        address = _address(cur, co_no, parcel_id)
+        svg = parcel_svg(s, cur, co_no, parcel_id)
+    finally:
+        cur.close()
+    payload = ParcelPayload(
+        parcel_id=parcel_id,
+        co_no=co_no,
+        county_fips=COUNTY_FIPS.get(co_no, ""),
+        address=address,
+        scenario=name,
+        results=results,
+        not_computed=missing,
+        svg=svg,
+        summary=None,
+        label=s.label,
+    )
+    if not summary or not project.settings.summary_enabled:
+        found = Summary(text=None, status="off", reason=None)
+    else:
+        found = cached_summary(s, project_id, run_id, payload, summary_ask(s))
+    return payload.model_copy(update={"summary": found})

@@ -1,0 +1,9 @@
+{
+  "parcel_id": "SYN-11010",
+  "co_no": 11,
+  "scenario": "adu-benchmark",
+  "produced_by": "hand-written fixture",
+  "answer": {
+    "summary": "Parcel SYN-11010 lies in county 11 (county FIPS 12001); the table above lists each option's engine results under this scenario."
+  }
+}
