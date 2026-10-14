@@ -150,6 +150,11 @@ def write_json(path: Path, model_or_dict: BaseModel | dict[str, Any]) -> None:
     _atomic(path, (text + "\n").encode("utf-8"))
 
 
+def write_bytes(path: Path, data: bytes) -> None:
+    """Write bytes atomically."""
+    _atomic(path, data)
+
+
 def write_text(path: Path, text: str) -> None:
     """Write UTF-8 text atomically."""
     _atomic(path, text.encode("utf-8"))

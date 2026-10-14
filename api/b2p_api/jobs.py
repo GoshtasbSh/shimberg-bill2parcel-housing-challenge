@@ -23,7 +23,7 @@ from typing import Annotated, Literal, NoReturn, cast
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
-from b2p_api.app import ApiError, Refusal, Settings
+from b2p_api.app import ApiError, Refusal, Settings, add_redaction
 from b2p_api.store import write_json
 
 JOB_ID_RE = re.compile(r"^[0-9a-f]{32}$")
@@ -306,6 +306,15 @@ class JobContext:
         )
         self._runner._change(self.job_id, lambda j: j.steps.append(new))
 
+    def set_steps(self, steps: Sequence[JobStep]) -> None:
+        """Replace the job's steps with ones measured elsewhere (a compile log)."""
+        copies = [step.model_copy() for step in steps]
+
+        def change(job: Job) -> None:
+            job.steps = copies
+
+        self._runner._change(self.job_id, change)
+
     def fail(self, code: str, reason: str, items: Sequence[str] = ()) -> NoReturn:
         """End the job failed with this ApiError."""
         raise Refusal(409, code, reason, items)
@@ -318,6 +327,7 @@ class _TimingHandler(logging.Handler):
         super().__init__(logging.INFO)
         self.job = job
         self.thread_id = thread_id
+        add_redaction(self)
 
     def emit(self, record: logging.LogRecord) -> None:
         if record.thread != self.thread_id or record.msg != TIMING:

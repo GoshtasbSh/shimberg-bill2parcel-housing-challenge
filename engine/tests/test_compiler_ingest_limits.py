@@ -187,3 +187,7 @@ def test_form_sizes_stop_when_the_pdf_time_budget_runs_out(
     with pytest.raises(IngestError) as err:
         pdf._forms_size(reader.pages[0], 10**9, pdf._clock())
     assert err.value.code == "unreadable"
+
+
+def test_the_ingest_size_limit_is_50_mb() -> None:
+    assert ingest.MAX_BYTES == 50 * 1024 * 1024

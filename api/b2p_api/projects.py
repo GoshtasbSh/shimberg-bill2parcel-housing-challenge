@@ -1,27 +1,86 @@
-"""This file holds the project routes: create, list, read and change project settings.
+"""This file holds the project routes: projects, their bill (upload, paste or URL) and
+the compile job that turns the bill into a draft.
 
-Session 08 made it. Later tasks add the bill and compile routes here; every handler is a
-plain def so FastAPI runs its file work in the threadpool.
+Session 08 made it. File work runs in the threadpool (plain def handlers, or
+run_in_threadpool from the one async upload handler), and a compile writes its draft
+to a temp file renamed into place under the project lock.
 """
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import functools
+import hashlib
+import os
+import re
+import threading
 import unicodedata
-from typing import Annotated
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from pathlib import Path
+from typing import Annotated, NoReturn
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict, field_validator
+from b2p.cli import PASTE_CODES
+from b2p.compiler import ingest
+from b2p.compiler.assemble import CompileLog, compile_bill
+from b2p.compiler.evaluation import EVAL_INPUTS
+from b2p.compiler.ingest import HTML_START, IngestError, check_url, fetch_url
+from b2p.compiler.provider import (
+    Ask,
+    ChatRequest,
+    ProviderError,
+    fake_provider,
+    load_config,
+    navigator_provider,
+)
+from b2p.rules import RulesFile, read_yaml, rules_hash
+from fastapi import APIRouter, Depends, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from b2p_api import store
-from b2p_api.app import ApiError, Settings, settings_of
-from b2p_api.store import Project, ProjectSettings
+from b2p_api.app import ApiError, Refusal, Settings, register_secret, settings_of
+from b2p_api.jobs import Job, JobContext, JobStep, RunnerDep
+from b2p_api.store import BillInfo, DraftInfo, Project, ProjectSettings
 
 TITLE_MAX = 120
 # Bidi embeddings, overrides and isolates can make a title display other than it reads.
 BIDI_CONTROLS = frozenset("‪‫‬‭‮⁦⁧⁨⁩")
 
-router = APIRouter(responses={404: {"model": ApiError}, 422: {"model": ApiError}})
+# Module constants so tests can patch them; handlers read them at call time.
+PASTE_LIMIT = ingest.MAX_BYTES
+URL_HANDLERS: tuple[urllib.request.BaseHandler, ...] = ()
+PROVIDER_HANDLERS: tuple[urllib.request.BaseHandler, ...] = ()
+NAME_MAX = 200
+FAKE_MODEL = "fake provider replaying recordings"
+NO_MODEL = (
+    "no model configured; add .env with B2P_LLM_BASE_URL, B2P_LLM_API_KEY and "
+    "B2P_LLM_MODEL. Only the fixture bills can be compiled without one."
+)
+UNSUPPORTED = "Only PDF or plain text bills can be uploaded."
+TOO_LARGE_FILE = "The file is larger than 50 MB."
+TOO_LARGE_TEXT = "The text is larger than 50 MB."
+BILL_CHANGED = "The bill was replaced while this compile ran; compile again."
+LAST_LOG = "last-compile.log.json"
+PROGRESS_EVERY = 5
+STORED_RE = re.compile(r"^bill-[0-9a-f]{16}\.(pdf|txt|html)$")
+CODE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+# C0 control bytes a text bill may not hold (tab, LF, FF and CR are allowed). In UTF-8
+# they never occur inside a multibyte character, so a byte check is exact.
+_CONTROL_BYTES = bytes(b for b in range(32) if b not in (9, 10, 12, 13))
+_REFUSED_STATUS = {"too_large": 413, "url_not_allowed": 400, "fetch_failed": 502}
+
+router = APIRouter(
+    responses={
+        404: {"model": ApiError},
+        409: {"model": ApiError},
+        413: {"model": ApiError},
+        415: {"model": ApiError},
+        422: {"model": ApiError},
+    }
+)
 SettingsDep = Annotated[Settings, Depends(settings_of)]
 
 
@@ -101,3 +160,385 @@ def patch_settings(project_id: str, body: ProjectSettings, s: SettingsDep) -> Pr
         project.settings = body
         store.save_project(s, project)
     return project
+
+
+class BillPaste(BaseModel):
+    """The body of POST /bill/text: the bill as plain text."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
+
+
+class BillUrl(BaseModel):
+    """The body of POST /bill/url: an https URL on a Florida legislative host."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    url: str = Field(max_length=2048)
+
+
+class CompileRequest(BaseModel):
+    """The body of POST /compile; subsection limits a statute compile to one part."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    subsection: str | None = Field(default=None, pattern=r"^\(?[0-9A-Za-z]{1,8}\)?$")
+
+
+def _sentence(text: str) -> str:
+    text = text.strip()
+    text = text[:1].upper() + text[1:]
+    return text if text.endswith(".") else text + "."
+
+
+def _ingest_refusal(exc: IngestError) -> Refusal:
+    """Turn an engine IngestError into a refusal with its code and a plain reason."""
+    if exc.code == "too_large":
+        return Refusal(413, "too_large", TOO_LARGE_FILE)
+    reason = _sentence(exc.message)
+    if exc.code in PASTE_CODES:
+        reason += " Paste text instead."
+    status = 400 if exc.code == "empty" else _REFUSED_STATUS.get(exc.code, 422)
+    return Refusal(status, exc.code, reason)
+
+
+def sniff(data: bytes) -> str:
+    """Name the stored extension from the bytes: pdf, html or txt; else refuse 415."""
+    if data.startswith(b"%PDF-"):
+        return "pdf"
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise Refusal(415, "unsupported_type", UNSUPPORTED) from None
+    if len(data.translate(None, _CONTROL_BYTES)) != len(data):
+        raise Refusal(415, "unsupported_type", UNSUPPORTED)
+    return "html" if HTML_START.match(text) else "txt"
+
+
+def display_name(name: str) -> str:
+    """Keep a name for display only: no control or direction characters, 200 at most."""
+    kept = "".join(
+        c
+        for c in name
+        if unicodedata.category(c) not in ("Cc", "Cs") and c not in BIDI_CONTROLS
+    )
+    return kept.strip()[:NAME_MAX] or "bill"
+
+
+def _clear_draft(folder: Path, project: Project) -> None:
+    drafts = folder / "drafts"
+    names = [LAST_LOG]
+    if project.draft is not None:
+        names += [Path(project.draft.file).name, Path(project.draft.log_file).name]
+    for name in names:
+        with contextlib.suppress(FileNotFoundError):
+            (drafts / name).unlink()
+    project.draft = None
+
+
+def store_bill(
+    s: Settings,
+    project_id: str,
+    data: bytes,
+    *,
+    original: str,
+    ext: str | None = None,
+    url: str | None = None,
+) -> BillInfo:
+    """Check, read the metadata of, and store a bill; replacing one clears the draft.
+
+    Metadata comes from the bytes in memory (the engine's own page, time and OCR
+    limits apply). The file and project.json are written under the project lock, so
+    a compile that checks the bill there sees either the old bill or the new one.
+    """
+    folder = store.project_dir(s, project_id)
+    if not data:
+        raise Refusal(400, "empty", "The file is empty.")
+    if len(data) > ingest.MAX_BYTES:
+        raise Refusal(413, "too_large", TOO_LARGE_FILE)
+    ext = ext or sniff(data)
+    digest = hashlib.sha256(data).hexdigest()
+    stored = f"bill-{digest[:16]}.{ext}"
+    try:
+        text = ingest.ingest_bytes(data, url or stored)
+    except IngestError as exc:
+        raise _ingest_refusal(exc) from None
+    info = BillInfo(
+        stored_name=stored,
+        original_name=display_name(original),
+        kind="url" if url else ("pdf" if ext == "pdf" else "text"),
+        url=url,
+        bytes=len(data),
+        sha256=digest,
+        uploaded_at=dt.datetime.now(dt.UTC),
+        metadata=text.metadata,
+        warnings=text.warnings,
+    )
+    bills = folder / "bill"
+    with store.project_lock(project_id):
+        project = store.read_project(s, project_id)
+        bills.mkdir(exist_ok=True)
+        store.write_bytes(bills / stored, data)
+        _clear_draft(folder, project)
+        project.bill = info
+        store.save_project(s, project)
+        for entry in os.scandir(bills):
+            if entry.name != stored and not entry.name.startswith(".tmp-"):
+                with contextlib.suppress(OSError):
+                    os.unlink(entry.path)
+    return info
+
+
+@router.post("/projects/{project_id}/bill", status_code=201)
+async def upload_bill(
+    project_id: str, request: Request, file: UploadFile, s: SettingsDep
+) -> BillInfo:
+    """Upload a bill as the multipart field file; the type is sniffed from the bytes."""
+    form = await request.form()  # already parsed for file, so this reads nothing
+    if len(form.getlist("file")) != 1:
+        raise Refusal(400, "bad_request", "Send exactly one file, in the field file.")
+    data = await file.read(ingest.MAX_BYTES + 1)
+    return await run_in_threadpool(
+        functools.partial(store_bill, original=file.filename or "bill"),
+        s,
+        project_id,
+        data,
+    )
+
+
+@router.post("/projects/{project_id}/bill/text", status_code=201)
+def paste_bill(project_id: str, body: BillPaste, s: SettingsDep) -> BillInfo:
+    """Store pasted text as a text bill; at most 50 MB as UTF-8."""
+    store.project_dir(s, project_id)
+    try:
+        data = body.text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise Refusal(
+            400, "unreadable", "The pasted text is not valid Unicode."
+        ) from None
+    if not data:
+        raise Refusal(400, "empty", "The pasted text is empty.")
+    if len(data) > PASTE_LIMIT:
+        raise Refusal(413, "too_large", TOO_LARGE_TEXT)
+    return store_bill(s, project_id, data, original="pasted text", ext="txt")
+
+
+@router.post("/projects/{project_id}/bill/url", status_code=201)
+def url_bill(project_id: str, body: BillUrl, s: SettingsDep) -> BillInfo:
+    """Fetch a bill from an allowed Florida URL (checked first) and store it."""
+    store.project_dir(s, project_id)
+    try:
+        check_url(body.url)
+        data = fetch_url(body.url, handlers=URL_HANDLERS)
+    except IngestError as exc:
+        raise _ingest_refusal(exc) from None
+    return store_bill(s, project_id, data, original=body.url, url=body.url)
+
+
+@functools.lru_cache(maxsize=4)
+def fixture_index(fixtures: Path) -> dict[str, tuple[str, str | None]]:
+    """Map the sha256 of each single-input gold bill to its gold id and subsection.
+
+    Built from EVAL_INPUTS once per fixtures folder; rows with more than one input
+    (livelocal) are left out, since a project stores one bill.
+    """
+    index: dict[str, tuple[str, str | None]] = {}
+    for gold_id, inputs, subsection, _ in EVAL_INPUTS:
+        if len(inputs) != 1:
+            continue
+        try:
+            data = (fixtures / inputs[0]).read_bytes()
+        except OSError:
+            continue
+        index[hashlib.sha256(data).hexdigest()] = (gold_id, subsection)
+    return index
+
+
+def provider_for(s: Settings, bill_sha256: str) -> tuple[Ask, str, str, str | None]:
+    """Return (ask, provider name, model label, subsection) for a bill.
+
+    NaviGator when all three B2P_LLM_* values are set (subsection None: the request's
+    is used); else the fake provider for a fixture bill (the gold subsection, so the
+    recorded keys match); else refuse with no_model.
+    """
+    try:
+        config = load_config(env_file=s.env_file)
+    except ProviderError as exc:
+        if not str(exc).startswith("provider not configured"):
+            reason = f"The NaviGator model settings cannot be used: {exc}."
+            raise Refusal(409, "model_config", reason) from None
+    else:
+        register_secret(config.api_key.get_secret_value())
+        ask = navigator_provider(config, handlers=PROVIDER_HANDLERS)
+        return ask, "navigator", config.model, None
+    found = fixture_index(s.recordings_dir.parent).get(bill_sha256)
+    if found is None:
+        raise Refusal(409, "no_model", NO_MODEL)
+    gold_id, subsection = found
+    return fake_provider(s.recordings_dir / gold_id), "fake", FAKE_MODEL, subsection
+
+
+class _Offline(urllib.request.BaseHandler):
+    """Refuses every request, so an offline compile never downloads (data rule)."""
+
+    handler_order = 100
+
+    def http_open(self, req: urllib.request.Request) -> NoReturn:
+        raise urllib.error.URLError("network refused for an offline compile")
+
+    https_open = ftp_open = file_open = data_open = http_open
+
+
+def offline_handlers() -> tuple[urllib.request.BaseHandler, ...]:
+    """Handlers for a fake provider compile: statute misses become warnings."""
+    return (_Offline(),)
+
+
+def _counting(ask: Ask, ctx: JobContext) -> tuple[Ask, Callable[[], int]]:
+    """Wrap ask so every PROGRESS_EVERY calls the running step shows the count."""
+    calls = 0
+    guard = threading.Lock()
+
+    def counted(request: ChatRequest) -> dict[str, object]:
+        nonlocal calls
+        with guard:
+            calls += 1
+            n = calls
+        if n % PROGRESS_EVERY == 0:
+            ctx.update(count=n, detail=f"{n} clauses asked")
+        return ask(request)
+
+    return counted, lambda: calls
+
+
+def _failure(error: str | None) -> tuple[str, str]:
+    """Split a CompileLog error "code: message" on its first ": "."""
+    code, sep, reason = (error or "").partition(": ")
+    if not sep or not CODE_RE.match(code):
+        return "compile_failed", error or "the compile failed"
+    return code, reason
+
+
+def _bill_matches(s: Settings, project_id: str, sha256: str) -> bool:
+    bill = store.read_project(s, project_id).bill
+    return bill is not None and bill.sha256 == sha256
+
+
+def _compile_work(
+    ctx: JobContext,
+    *,
+    s: Settings,
+    project: Project,
+    bill: BillInfo,
+    ask: Ask,
+    provider: str,
+    model: str,
+    subsection: str | None,
+) -> dict[str, str]:
+    """The compile job: compile into temp files, then rename them under the lock."""
+    pid, sha = project.id, bill.sha256
+    folder = store.project_dir(s, pid)
+    drafts = folder / "drafts"
+    drafts.mkdir(exist_ok=True)
+    tmp_out = drafts / f".compile-{ctx.job_id}.yaml"
+    tmp_log = drafts / f".compile-{ctx.job_id}.log.json"
+    draft, log_file = drafts / f"{pid}.yaml", drafts / f"{pid}.log.json"
+    try:
+        with store.project_lock(pid):
+            if not _bill_matches(s, pid, sha):
+                ctx.fail("bill_changed", BILL_CHANGED)
+        counted, calls = _counting(ask, ctx)
+        with ctx.step("extract"):
+            log = compile_bill(
+                [folder / "bill" / bill.stored_name],
+                counted,
+                provider=provider,
+                model=model,
+                rules_id=pid,
+                title=project.title,
+                out=tmp_out,
+                log=tmp_log,
+                subsection=subsection,
+                statute_cache=s.statute_cache,
+                handlers=offline_handlers() if provider == "fake" else (),
+            )
+            ctx.update(count=calls(), detail=f"{calls()} clauses asked")
+        ctx.set_steps(
+            [
+                JobStep(
+                    name=step.step,
+                    count=step.count,
+                    detail=step.detail,
+                    elapsed_s=step.seconds,
+                    state="done",
+                )
+                for step in log.steps
+            ]
+        )
+        digest = None
+        if log.status == "ok":
+            digest = rules_hash(RulesFile.model_validate(read_yaml(tmp_out)))
+        with store.project_lock(pid):
+            current = store.read_project(s, pid)
+            if current.bill is None or current.bill.sha256 != sha:
+                ctx.fail("bill_changed", BILL_CHANGED)
+            if digest is None:
+                if tmp_log.exists():
+                    os.replace(tmp_log, drafts / LAST_LOG)
+                ctx.fail(*_failure(log.error))
+            os.replace(tmp_out, draft)
+            os.replace(tmp_log, log_file)
+            store.write_bytes(drafts / LAST_LOG, log_file.read_bytes())
+            current.draft = DraftInfo(
+                rules_id=pid,
+                file=f"drafts/{draft.name}",
+                hash=digest,
+                compiled_at=dt.datetime.now(dt.UTC),
+                log_file=f"drafts/{log_file.name}",
+            )
+            store.save_project(s, current)
+        return {"rules_id": pid, "draft": current.draft.file}
+    finally:
+        for temp in (tmp_out, tmp_log):
+            with contextlib.suppress(FileNotFoundError):
+                temp.unlink()
+
+
+@router.post("/projects/{project_id}/compile", status_code=202)
+def compile_project(
+    project_id: str,
+    s: SettingsDep,
+    runner: RunnerDep,
+    body: CompileRequest | None = None,
+) -> Job:
+    """Queue a compile of the project's bill; refused first with no_bill or no_model."""
+    project = store.read_project(s, project_id)
+    if project.bill is None or not STORED_RE.match(project.bill.stored_name):
+        raise Refusal(409, "no_bill", "This project has no bill yet; add one first.")
+    ask, provider, model, subsection = provider_for(s, project.bill.sha256)
+    if provider == "navigator":
+        subsection = body.subsection if body else None
+    work = functools.partial(
+        _compile_work,
+        s=s,
+        project=project,
+        bill=project.bill,
+        ask=ask,
+        provider=provider,
+        model=model,
+        subsection=subsection,
+    )
+    return runner.submit("compile", project_id, work)
+
+
+@router.get("/projects/{project_id}/compile/log")
+def compile_log(project_id: str, s: SettingsDep) -> CompileLog:
+    """Return the log of the latest finished compile of the current bill."""
+    path = store.project_dir(s, project_id) / "drafts" / LAST_LOG
+    try:
+        return CompileLog.model_validate_json(path.read_bytes())
+    except FileNotFoundError:
+        raise Refusal(
+            404, "no_compile_log", "This project has not been compiled yet."
+        ) from None

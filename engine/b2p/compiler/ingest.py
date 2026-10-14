@@ -23,7 +23,7 @@ from pydantic import BaseModel
 
 Format = Literal["bill", "statute"]
 
-MAX_BYTES = 20 * 1024 * 1024
+MAX_BYTES = 50 * 1024 * 1024
 # A design limit: a real statute page parses in well under a second.
 HTML_BUDGET_S = 10
 STRUCK_WARNING = "struck_text_undetectable"

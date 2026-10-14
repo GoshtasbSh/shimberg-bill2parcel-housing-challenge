@@ -2,7 +2,8 @@
 
 Session 08 made it. `create_app` points the engine folder variables at the settings,
 adds the host, cross-site and CORS checks, mounts the routers under /api and holds the
-workspace lock while the app runs.
+workspace lock while the app runs. It also caps request bodies per route and keeps the
+model key out of every log line.
 """
 
 from __future__ import annotations
@@ -11,15 +12,18 @@ import argparse
 import contextlib
 import fcntl
 import json
+import logging
 import os
+import re
 import shutil
 import sys
 from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import b2p
+from b2p.compiler.provider import ProviderError, load_config, read_env_file
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -29,7 +33,7 @@ from starlette._utils import parse_host_header
 from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 REPO = Path(__file__).resolve().parents[2]
 SAMPLE_ROOT = REPO / "workspace" / "sample"
@@ -43,6 +47,15 @@ CLIENT_HEADER = "x-b2p-client"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 LOCK_HELD = "Another API server is already using this workspace."
 ENGINE_DIR_VARS = ("B2P_DATA_DIR", "B2P_LAYERS_DIR")
+MB = 1024 * 1024
+# Body caps per route (module constants, so tests can patch them). A bill upload may be
+# 50 MB plus multipart overhead; a pasted bill may grow up to 6 times in JSON escaping.
+BILL_CAP = 50 * MB + 64 * 1024
+PASTE_CAP = 6 * 50 * MB + 64 * 1024
+DEFAULT_CAP = 2 * MB
+_BILL_ROUTE = re.compile(r"^/api/projects/[^/]+/bill(/text)?$")
+REDACTED = "[redacted]"
+LOGGERS_WITH_HANDLERS = ("", "uvicorn", "uvicorn.error", "uvicorn.access")
 
 
 class ApiError(BaseModel):
@@ -201,6 +214,152 @@ class CrossSiteGuard:
         await self.app(scope, receive, send)
 
 
+def body_cap(method: str, path: str) -> tuple[int, str]:
+    """Return the body cap of a route and the reason given when a body is over it."""
+    found = _BILL_ROUTE.match(path) if method == "POST" else None
+    if found is None:
+        return DEFAULT_CAP, "The request body is larger than this address accepts."
+    if found.group(1):
+        return PASTE_CAP, "The text is larger than 50 MB."
+    return BILL_CAP, "The file is larger than 50 MB."
+
+
+class _TooLarge(Exception):
+    """Raised into the inner app when the body went over its cap."""
+
+
+class BodyLimitMiddleware:
+    """Refuses a body over its route's cap with 413, without reading all of it.
+
+    A Content-Length over the cap is refused before any body message is received;
+    otherwise each body message is counted as it passes, and reading stops at the
+    first one that goes over (chunked bodies included).
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        cap, reason = body_cap(scope["method"], scope["path"])
+        refuse = error_response(413, ApiError(code="too_large", reason=reason))
+        declared = Headers(scope=scope).get("content-length", "")
+        if declared.isdigit() and int(declared) > cap:
+            await refuse(scope, receive, send)
+            return
+        seen, over, started = 0, False, False
+
+        async def counted() -> Message:
+            nonlocal seen, over
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body", b""))
+                if seen > cap:
+                    over = True
+                    raise _TooLarge
+            return message
+
+        async def guarded(message: Message) -> None:
+            nonlocal started
+            if over:
+                return  # the inner app's answer to a cut body is replaced by the 413
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        try:
+            await self.app(scope, counted, guarded)
+        except Exception:
+            if not over:
+                raise
+        if over and not started:
+            await refuse(scope, receive, send)
+
+
+_SECRETS: set[str] = set()
+
+
+def register_secret(value: str | None) -> None:
+    """Add a value (the model key) that KeyRedactionFilter removes from log records."""
+    if value and len(value) >= 4:
+        _SECRETS.add(value)
+
+
+def redact(text: str) -> str:
+    """Replace every registered secret in text with [redacted]."""
+    for secret in tuple(_SECRETS):
+        text = text.replace(secret, REDACTED)
+    return text
+
+
+def _clean(value: Any) -> Any:
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, int | float | bool) or value is None:
+        return value
+    try:
+        shown = f"{value}{value!r}"
+    except Exception:  # an object whose str fails is left for logging to report
+        return value
+    return redact(str(value)) if redact(shown) != shown else value
+
+
+class KeyRedactionFilter(logging.Filter):
+    """Removes the model key from a record's msg, args, traceback and stack text.
+
+    It sits on a handler, not a logger, so records passed up from b2p.* loggers are
+    seen too. The traceback is formatted here with the handler's formatter, redacted
+    into exc_text, and exc_info is cleared so no later formatter prints it raw.
+    """
+
+    def __init__(self, handler: logging.Handler | None = None) -> None:
+        super().__init__()
+        self.handler = handler
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not _SECRETS:
+            return True
+        record.msg = _clean(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(_clean(a) for a in record.args)
+        elif isinstance(record.args, Mapping):
+            record.args = {k: _clean(v) for k, v in record.args.items()}
+        if record.exc_info and record.exc_info[0] is not None:
+            formatter = (self.handler and self.handler.formatter) or logging.Formatter()
+            if not record.exc_text:
+                record.exc_text = formatter.formatException(record.exc_info)
+            record.exc_info = None
+        if record.exc_text:
+            record.exc_text = redact(record.exc_text)
+        if record.stack_info:
+            record.stack_info = redact(record.stack_info)
+        return True
+
+
+def add_redaction(handler: logging.Handler) -> None:
+    """Give a handler its KeyRedactionFilter once."""
+    if not any(isinstance(f, KeyRedactionFilter) for f in handler.filters):
+        handler.addFilter(KeyRedactionFilter(handler))
+
+
+def attach_redaction() -> None:
+    """Filter every handler on the root and uvicorn loggers (they do not propagate)."""
+    for name in LOGGERS_WITH_HANDLERS:
+        for handler in logging.getLogger(name).handlers:
+            add_redaction(handler)
+
+
+def register_model_key(s: Settings) -> None:
+    """Register the model key from the process and the env file, even a bad config."""
+    register_secret(os.environ.get("B2P_LLM_API_KEY", "").strip())
+    if s.env_file.is_file():
+        with contextlib.suppress(ProviderError):
+            register_secret(read_env_file(s.env_file).get("B2P_LLM_API_KEY"))
+    with contextlib.suppress(ProviderError):
+        register_secret(load_config(env_file=s.env_file).api_key.get_secret_value())
+
+
 def settings_of(request: Request) -> Settings:
     """FastAPI dependency: the Settings the app was built with."""
     return cast(Settings, request.app.state.settings)
@@ -255,6 +414,7 @@ def _add_error_handlers(app: FastAPI) -> None:
     async def http(_: Request, exc: Exception) -> JSONResponse:
         status = cast(StarletteHTTPException, exc).status_code
         code, reason = {
+            400: ("bad_request", "The request body could not be read."),
             404: ("not_found", "There is nothing at this address."),
             405: ("method_not_allowed", "This address does not take that method."),
         }.get(status, (f"http_{status}", "The request was refused."))
@@ -279,9 +439,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         copy_layers(REPO / "layers", s.layers_dir)
     from b2p_api import jobs, projects
 
+    projects.fixture_index(s.recordings_dir.parent)  # built once, at startup
+
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         with workspace_lock(s.workspace):
+            register_model_key(s)
+            attach_redaction()
             runner = jobs.JobRunner(s)
             runner.start()
             app.state.runner = runner
@@ -292,7 +456,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="Bill2Parcel API", version=b2p.__version__, lifespan=lifespan)
     app.state.settings = s
-    # add_middleware puts each new one outside the last, so the host check runs first.
+    # add_middleware puts each new one outside the last, so the host check runs first
+    # and the body limit last, inside CORS, so a 413 still carries the CORS headers.
+    app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(s.origins),
