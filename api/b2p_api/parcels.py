@@ -24,6 +24,7 @@ from collections.abc import Mapping, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
 
@@ -563,19 +564,47 @@ _ONES = (
     "seventeen", "eighteen", "nineteen", "twenty",
 )  # fmt: skip
 _TENS = ("thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
-_WORDS: dict[str, str] = {w: str(n) for n, w in enumerate(_ONES)}
-_WORDS |= {w: str(10 * n) for n, w in enumerate(_TENS, 3)}
-_WORDS |= {
-    "hundred": "100",
-    "thousand": "1000",
-    "million": "1000000",
-    "billion": "1000000000",
-    "dozen": "12",
-    "half": "0.5",
-    "quarter": "0.25",
-}
-_NUMBER = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][-+]?\d+)?")
-_WORD = re.compile(r"[a-z]+")
+_SMALL: dict[str, int] = {w: n for n, w in enumerate(_ONES)}
+_SMALL |= {w: 10 * n for n, w in enumerate(_TENS, 3)} | {"dozen": 12}
+_SCALES = {"hundred": 100, "thousand": 10**3, "million": 10**6, "billion": 10**9}
+_SCALES |= {"trillion": 10**12}
+_ORDINALS = (
+    "zeroth", "first", "second", "third", "fourth", "fifth", "sixth", "seventh",
+    "eighth", "ninth", "tenth", "eleventh", "twelfth", "thirteenth", "fourteenth",
+    "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth", "twentieth",
+)  # fmt: skip
+_TENTHS = (
+    "thirtieth", "fortieth", "fiftieth", "sixtieth", "seventieth", "eightieth",
+    "ninetieth",
+)  # fmt: skip
+_ORDINAL: dict[str, int] = {w: n for n, w in enumerate(_ORDINALS)}
+_ORDINAL |= {w: 10 * n for n, w in enumerate(_TENTHS, 3)}
+_ORDINAL |= {"hundredth": 100, "thousandth": 10**3, "millionth": 10**6}
+_ORDINAL |= {"billionth": 10**9}
+# Fraction denominators: half, quarter and every ordinal from third, with plurals.
+_DENOMINATOR: dict[str, int] = {"half": 2, "halves": 2, "quarter": 4, "quarters": 4}
+_DENOMINATOR |= {w: n for w, n in _ORDINAL.items() if n >= 3}
+_DENOMINATOR |= {w + "s": n for w, n in _ORDINAL.items() if n >= 3}
+_MULTIPLIER = {"double": 2, "doubles": 2, "doubled": 2, "doubling": 2, "twice": 2}
+_MULTIPLIER |= {"triple": 3, "triples": 3, "tripled": 3, "tripling": 3, "thrice": 3}
+_MULTIPLIER |= {"treble": 3, "trebled": 3, "quadruple": 4, "quadrupled": 4}
+_MULTIPLIER |= {"quintuple": 5, "quintupled": 5}
+_SIGN_WORDS = ("minus", "negative")
+_PERCENT_WORDS = ("percent", "pct", "percentage")
+# A number (a minus sign only where no letter, digit or dot comes before it, so an id
+# such as SYN-11010 keeps 11010), a European decimal such as 1,5 kept whole, a word,
+# or a percent sign. Text is lowercased and its digits made ASCII first.
+_TOKEN = re.compile(
+    r"(?P<num>(?:(?<![\w.])[-−])?"
+    r"(?:\d+,\d{1,2}(?!\d)|\d+(?:,\d{3})*(?:\.\d+)?(?:e[-+]?\d+)?))"
+    r"|(?P<word>[a-z]+)|(?P<pct>%)"
+)
+_SPLIT_TOKEN = re.compile(
+    r"(?P<num>(?:(?<![\w.])[-−])?\d+(?:\.\d+)?(?:e[-+]?\d+)?)"
+    r"|(?P<word>[a-z]+)|(?P<pct>%)"
+)
+_JOIN_GAP = re.compile(r"[\s\-‐-―]*")
+_EURO = re.compile(r"[-\u2212]?\d+,\d{1,2}")
 
 
 def _ascii_digits(text: str) -> str:
@@ -588,7 +617,7 @@ def _ascii_digits(text: str) -> str:
 
 def _normal(token: str) -> str:
     try:
-        number = Decimal(token.replace(",", ""))
+        number = Decimal(token.replace(",", "").replace("−", "-"))
     except InvalidOperation:
         return token
     if not number.is_finite() or abs(number.adjusted()) > 40:
@@ -596,13 +625,142 @@ def _normal(token: str) -> str:
     return format(number.normalize(), "f")
 
 
-def numbers_in(text: str) -> set[str]:
-    """Every number in text, normalized: any script's digits read as ASCII, thousands
-    separators dropped, trailing zeros removed, and number words read as numbers."""
-    plain = _ascii_digits(text)
-    found = {_normal(t) for t in _NUMBER.findall(plain)}
-    found |= {_WORDS[w] for w in _WORD.findall(plain.lower()) if w in _WORDS}
+def _fraction(value: Fraction) -> str:
+    """A terminating fraction as a normalized decimal, any other as n/d."""
+    den = value.denominator
+    for p in (2, 5):
+        while den % p == 0:
+            den //= p
+    if den != 1:
+        return f"{value.numerator}/{value.denominator}"
+    return _normal(str(Decimal(value.numerator) / Decimal(value.denominator)))
+
+
+def _tail(
+    plain: str,
+    tokens: list[tuple[str, str, int, int]],
+    j: int,
+    value: Decimal,
+    shown: str,
+) -> tuple[str | None, int]:
+    """What follows a number at tokens[j]: a fraction, a percent or a -fold."""
+    if (
+        j >= len(tokens)
+        or _JOIN_GAP.fullmatch(plain, tokens[j - 1][3], tokens[j][2]) is None
+    ):
+        return None, j
+    kind, word = tokens[j][0], tokens[j][1]
+    if word in _DENOMINATOR:
+        return _fraction(Fraction(value) / _DENOMINATOR[word]), j + 1
+    if kind == "pct" or word in _PERCENT_WORDS:
+        return shown + "%", j + 1
+    if word == "per" and j + 1 < len(tokens) and tokens[j + 1][1] == "cent":
+        return shown + "%", j + 2
+    if word == "fold":
+        return "x" + shown, j + 1
+    return None, j
+
+
+def numbers_in(text: str, *, split_commas: bool = False) -> set[str]:
+    """Every number in text, normalized, failing closed on words that state a number.
+
+    Any script's digits read as ASCII, thousands separators are dropped (split_commas
+    reads 1,200 as 1 and 200 instead), trailing zeros are removed and a minus sign is
+    kept. Number words joined by spaces or hyphens read as one number (seventy-five is
+    75, two thousand three hundred is 2300); a fraction (a third, three quarters) reads
+    as its value, a multiplier (double, twice, twofold) as x2, a percent as 75%, and
+    first and second as 1st and 2nd, so none of them passes for a payload number.
+    """
+    plain = _ascii_digits(text).lower()
+    pattern = _SPLIT_TOKEN if split_commas else _TOKEN
+    tokens = [
+        (m.lastgroup or "", m.group(), m.start(), m.end())
+        for m in pattern.finditer(plain)
+    ]
+    n = len(tokens)
+
+    def joined(a: int, b: int) -> bool:
+        return _JOIN_GAP.fullmatch(plain, tokens[a][3], tokens[b][2]) is not None
+
+    found: set[str] = set()
+    i = 0
+    while i < n:
+        kind, word = tokens[i][0], tokens[i][1]
+        sign = 1
+        if word in _SIGN_WORDS and i + 1 < n and joined(i, i + 1):
+            nxt_kind, nxt = tokens[i + 1][0], tokens[i + 1][1]
+            if nxt_kind == "num" or nxt in _SMALL or nxt in _SCALES:
+                sign, i = -1, i + 1
+                kind, word = nxt_kind, nxt
+        if kind == "num" and _EURO.fullmatch(word):
+            found.add(word.replace("\u2212", "-"))  # a European decimal, kept whole
+            i += 1
+            continue
+        if word in _MULTIPLIER:
+            found.add(f"x{_MULTIPLIER[word]}")
+        elif word.endswith("fold") and word[:-4] in _SMALL:
+            found.add(f"x{_SMALL[word[:-4]]}")
+        elif word in ("first", "second"):
+            found.add("1st" if word == "first" else "2nd")
+        elif word in _DENOMINATOR:
+            found.add(_fraction(Fraction(sign, _DENOMINATOR[word])))
+        if kind != "num" and word not in _SMALL and word not in _SCALES:
+            i += 1
+            continue
+        # A number: one digit token or number words, with the words joined to it.
+        total, current, last = Decimal(0), Decimal(0), ""
+        single: str | None = None
+        if kind == "num":
+            single = _normal(word)
+            try:
+                current = Decimal(word.replace(",", "").replace("\u2212", "-"))
+            except InvalidOperation:
+                found.add(single)
+                i += 1
+                continue
+            last = "num"
+            j = i + 1
+        else:
+            j = i
+        while j < n and (j == i or joined(j - 1, j)):
+            w = tokens[j][1] if tokens[j][0] == "word" else ""
+            if w == "and" and last == "scale" and j + 1 < n and joined(j, j + 1):
+                if tokens[j + 1][1] in _SMALL:
+                    j += 1
+                    continue
+                break
+            if w in _SCALES:
+                if _SCALES[w] == 100:
+                    current = (current or Decimal(1)) * 100
+                else:
+                    total, current = (
+                        total + (current or Decimal(1)) * _SCALES[w],
+                        Decimal(0),
+                    )
+                last = "scale"
+            elif w in _SMALL and last in ("", "scale", "tens"):
+                v = _SMALL[w]
+                if last == "tens" and not 1 <= v <= 9:
+                    break
+                current += v
+                last = "tens" if last != "tens" and v >= 20 and v % 10 == 0 else "small"
+            else:
+                break
+            if j > i:
+                single = None
+            j += 1
+        value = (total + current) * sign
+        shown = single if single is not None and sign == 1 else _normal(str(value))
+        tail, j = _tail(plain, tokens, j, value, shown)
+        found.add(tail if tail is not None else shown)
+        i = max(j, i + 1)
     return found
+
+
+def payload_numbers(text: str) -> set[str]:
+    """The numbers a summary may state: those in text read both with and without
+    thousands separators, since JSON lists such as [1,200] hold two numbers."""
+    return numbers_in(text) | numbers_in(text, split_commas=True)
 
 
 def engine_fields(payload: ParcelPayload) -> dict[str, Any]:
@@ -778,7 +936,7 @@ def _summarize(request: ChatRequest, ask: Ask, timeout_s: float) -> Summary:
     text = " ".join(text.split())
     if len(text) > SUMMARY_TEXT_MAX:
         return _not_available(NOT_AVAILABLE + "the model answer was too long")
-    if numbers_in(text) - numbers_in(request.user):
+    if numbers_in(text) - payload_numbers(request.user):
         return Summary(text=None, status="dropped", reason=DROPPED)
     return Summary(text=text, status="ok", reason=None)
 

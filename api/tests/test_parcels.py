@@ -526,6 +526,61 @@ def test_a_summary_with_a_number_not_in_the_payload_is_dropped_with_a_reason(
         }, text
 
 
+def test_a_summary_with_a_fraction_multiplier_or_compound_number_word_is_dropped(
+    client: TestClient,
+    run: tuple[str, str],
+    spy_model: Callable[[Any], Spy],
+    settings: Settings,
+) -> None:
+    body = ok(inspect(client, run, summary="false"))
+    assert not {"75", "37", "-2"} & allowed_numbers(body)
+    folder = store.project_dir(settings, run[0]) / "summaries"
+    for text in (
+        "About a third of draws are profitable.",
+        "Rent must double to break even.",
+        "Costs are twice the rent.",
+        "This is the twentieth parcel.",
+        "Seventy-five percent of draws are profitable.",
+        "It could add thirty-seven homes.",
+        "The margin is -2 in this scenario.",
+    ):
+        shutil.rmtree(folder, ignore_errors=True)  # no cached answer is reused
+        spy_model(text)
+        summary = ok(inspect(client, run))["summary"]
+        assert (summary["status"], summary["text"]) == ("dropped", None), text
+
+
+def test_numbers_in_joins_number_word_compounds_and_keeps_the_sign() -> None:
+    assert parcels.numbers_in("seventy-five homes") == {"75"}
+    assert parcels.numbers_in("thirty seven homes") == {"37"}
+    assert parcels.numbers_in("one hundred and five lots") == {"105"}
+    assert parcels.numbers_in("two thousand three hundred") == {"2300"}
+    assert parcels.numbers_in("one, two and three") == {"1", "2", "3"}
+    assert parcels.numbers_in("-0.25 and \u22120.5") == {"-0.25", "-0.5"}
+    assert parcels.numbers_in("parcel SYN-11010, 2-3 lots") == {"11010", "2", "3"}
+
+
+def test_numbers_in_reads_fractions_ordinals_and_multipliers_as_numbers() -> None:
+    payload = parcels.numbers_in(json.dumps({"p_profit": 0.3125, "count": 2}))
+    for text in (
+        "a third",
+        "two thirds",
+        "rent must double",
+        "twice",
+        "triple",
+        "the twentieth",
+        "the first option",
+        "seventy-five percent",
+        "75%",
+        "1,5",
+    ):
+        found = parcels.numbers_in(text)
+        assert found, text
+        assert found - payload, text
+    assert parcels.numbers_in("half the draws") == {"0.5"}
+    assert parcels.numbers_in("three quarters") == {"0.75"}
+
+
 def test_a_summary_number_that_appears_only_in_the_svg_is_dropped(
     client: TestClient, run: tuple[str, str], spy_model: Callable[[Any], Spy]
 ) -> None:
