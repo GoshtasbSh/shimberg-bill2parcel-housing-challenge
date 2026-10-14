@@ -277,12 +277,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     _set_engine_dirs(s)
     if not s.sample and not s.layers_dir.exists():
         copy_layers(REPO / "layers", s.layers_dir)
-    from b2p_api import projects
+    from b2p_api import jobs, projects
 
     @contextlib.asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         with workspace_lock(s.workspace):
-            yield
+            runner = jobs.JobRunner(s)
+            runner.start()
+            app.state.runner = runner
+            try:
+                yield
+            finally:
+                runner.stop()
 
     app = FastAPI(title="Bill2Parcel API", version=b2p.__version__, lifespan=lifespan)
     app.state.settings = s
@@ -302,6 +308,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok", "label": s.label, "engine_version": b2p.__version__}
 
     app.include_router(projects.router, prefix="/api")
+    app.include_router(jobs.router, prefix="/api")
     return app
 
 

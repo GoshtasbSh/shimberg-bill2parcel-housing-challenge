@@ -1,0 +1,521 @@
+"""Tests for the job runner: one worker, FIFO order, steps, positions and restarts.
+
+Session 08 made it. Fake jobs wait on events so each test controls when work ends, and
+the engine timing lines are logged by hand on the engine logger names.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Annotated
+
+import pytest
+from b2p_api.app import Refusal, Settings, create_app
+from b2p_api.jobs import LOGGERS, Job, JobContext, JobRunner, get_runner, log_capture
+from fastapi import Depends
+from fastapi.testclient import TestClient
+
+Work = Callable[[JobContext], dict[str, str]]
+
+
+@pytest.fixture
+def runner(settings: Settings) -> Iterator[JobRunner]:
+    """Yield a started runner on the temp workspace, stopped after the test."""
+    r = JobRunner(settings)
+    r.start()
+    yield r
+    r.stop()
+
+
+def wait_state(r: JobRunner, job_id: str, *states: str, timeout: float = 5.0) -> Job:
+    """Poll a job until it is in one of states."""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        job = r.get(job_id)
+        if job.state in states:
+            return job
+        time.sleep(0.005)
+    raise AssertionError(f"job {job_id} stayed {r.get(job_id).state}")
+
+
+def blocked(event: threading.Event, result: dict[str, str] | None = None) -> Work:
+    """Return work that waits on event, then answers result."""
+
+    def work(_: JobContext) -> dict[str, str]:
+        assert event.wait(5)
+        return result or {}
+
+    return work
+
+
+def done_work(_: JobContext) -> dict[str, str]:
+    return {}
+
+
+def test_a_submitted_job_runs_and_ends_done_with_its_steps(runner: JobRunner) -> None:
+    def work(ctx: JobContext) -> dict[str, str]:
+        with ctx.step("read bill"):
+            pass
+        with ctx.step("split clauses", count=3):
+            pass
+        return {"run_id": "r1"}
+
+    job = runner.submit("compile", "p-abc123", work)
+    final = wait_state(runner, job.id, "done", "failed")
+    assert final.state == "done"
+    assert [s.name for s in final.steps] == ["read bill", "split clauses"]
+    assert all(s.state == "done" for s in final.steps)
+    assert final.result == {"run_id": "r1"}
+    assert final.started_at is not None and final.finished_at is not None
+
+
+def test_each_step_records_a_count_and_elapsed_seconds(runner: JobRunner) -> None:
+    def work(ctx: JobContext) -> dict[str, str]:
+        with ctx.step("score parcels", count=42, detail="Alachua"):
+            time.sleep(0.02)
+        return {}
+
+    final = wait_state(runner, runner.submit("run", None, work).id, "done")
+    step = final.steps[0]
+    assert step.count == 42 and step.detail == "Alachua"
+    assert step.elapsed_s >= 0.02
+
+
+def test_the_second_job_submitted_while_one_runs_is_queued_at_position_2(
+    runner: JobRunner,
+) -> None:
+    gate = threading.Event()
+    first = runner.submit("run", None, blocked(gate))
+    wait_state(runner, first.id, "running")
+    second = runner.submit("run", None, done_work)
+    assert second.state == "queued" and second.position == 2
+    assert runner.get(second.id).position == 2
+    assert runner.get(first.id).position is None
+    gate.set()
+    wait_state(runner, second.id, "done")
+
+
+def test_queued_jobs_run_in_the_order_they_were_submitted(runner: JobRunner) -> None:
+    gate = threading.Event()
+    order: list[int] = []
+    first = runner.submit("run", None, blocked(gate))
+
+    def record(n: int) -> Work:
+        def work(_: JobContext) -> dict[str, str]:
+            order.append(n)
+            return {}
+
+        return work
+
+    ids = [runner.submit("run", None, record(n)).id for n in range(10)]
+    gate.set()
+    wait_state(runner, first.id, "done")
+    for job_id in ids:
+        wait_state(runner, job_id, "done")
+    assert order == list(range(10))
+
+
+def test_two_jobs_never_run_at_the_same_time(runner: JobRunner) -> None:
+    lock = threading.Lock()
+    active = {"now": 0, "max": 0}
+    gates = [threading.Event() for _ in range(4)]
+
+    def make(gate: threading.Event) -> Work:
+        def work(_: JobContext) -> dict[str, str]:
+            with lock:
+                active["now"] += 1
+                active["max"] = max(active["max"], active["now"])
+            gate.wait(0.05)
+            with lock:
+                active["now"] -= 1
+            return {}
+
+        return work
+
+    ids = [runner.submit("run", None, make(g)).id for g in gates]
+    for job_id in ids:
+        wait_state(runner, job_id, "done")
+    assert active["max"] == 1
+
+
+def test_a_job_that_raises_a_refusal_ends_failed_with_that_code_and_reason(
+    runner: JobRunner,
+) -> None:
+    def work(ctx: JobContext) -> dict[str, str]:
+        with ctx.step("check rules"):
+            ctx.fail("rules_pending", "2 rules are still pending review.", ["r1", "r2"])
+
+    final = wait_state(runner, runner.submit("run", None, work).id, "failed")
+    assert final.error is not None
+    assert final.error.code == "rules_pending"
+    assert final.error.reason == "2 rules are still pending review."
+    assert final.error.items == ["r1", "r2"]
+    assert final.steps[0].state == "failed"
+
+
+def test_a_job_that_crashes_ends_failed_with_code_internal_and_no_exception_text(
+    runner: JobRunner, settings: Settings
+) -> None:
+    def work(_: JobContext) -> dict[str, str]:
+        raise RuntimeError("secret-detail-xyz")
+
+    final = wait_state(runner, runner.submit("run", None, work).id, "failed")
+    assert final.error is not None and final.error.code == "internal"
+    assert "secret-detail-xyz" not in final.model_dump_json()
+    saved = (settings.workspace / "jobs" / f"{final.id}.json").read_text()
+    assert "secret-detail-xyz" not in saved
+
+
+def test_job_records_are_saved_atomically_under_workspace_jobs(
+    runner: JobRunner, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import b2p_api.store as store
+
+    replaced: list[tuple[str, str]] = []
+    real_replace = store.os.replace
+
+    def spy(src: str, dst: str) -> None:
+        replaced.append((str(src), str(dst)))
+        real_replace(src, dst)
+
+    monkeypatch.setattr(store.os, "replace", spy)
+    job = runner.submit("refresh", None, done_work)
+    wait_state(runner, job.id, "done")
+    path = settings.workspace / "jobs" / f"{job.id}.json"
+    assert any(dst == str(path) for _, dst in replaced)
+    assert all(Path(src).parent == path.parent for src, _ in replaced)
+    assert Job.model_validate_json(path.read_bytes()).state == "done"
+    assert not [p for p in path.parent.iterdir() if p.name.startswith(".tmp-")]
+
+
+def test_a_job_left_running_by_a_stopped_server_shows_failed_on_restart(
+    settings: Settings,
+) -> None:
+    first = JobRunner(settings)
+    first.start()
+    gate = threading.Event()
+    running = first.submit("run", "p-abc123", blocked(gate))
+    wait_state(first, running.id, "running")
+    queued = first.submit("run", "p-abc123", done_work)
+    path = settings.workspace / "jobs" / f"{running.id}.json"
+    saved_running = path.read_bytes()
+    gate.set()
+    first.stop()
+    # A killed server leaves the record as it was while the job ran.
+    path.write_bytes(saved_running)
+    restarted = JobRunner(settings)
+    restarted.start()
+    try:
+        job = restarted.get(running.id)
+        assert job.state == "failed" and job.error is not None
+        assert job.error.reason == "The server stopped while this job was running."
+        assert job.finished_at is not None
+        assert restarted.get(queued.id).state in ("failed", "done")
+        assert all(j.state in ("failed", "done") for j in restarted.list())
+        on_disk = Job.model_validate_json(path.read_bytes())
+        assert on_disk.state == "failed"
+    finally:
+        restarted.stop()
+
+
+def test_get_job_for_an_unknown_id_gives_404_with_code_no_job(
+    client: TestClient,
+) -> None:
+    for job_id in ("0" * 32, "not-a-job", "..%2F..%2Fproject"):
+        response = client.get(f"/api/jobs/{job_id}")
+        assert response.status_code == 404
+        assert response.json()["code"] in ("no_job", "not_found")
+    assert client.get(f"/api/jobs/{'0' * 32}").json()["code"] == "no_job"
+
+
+def test_a_job_id_with_dot_dot_is_refused_before_any_path_is_joined(
+    runner: JobRunner,
+) -> None:
+    for job_id in ("../jobs/x", "..", "a" * 31 + "/"):
+        with pytest.raises(Refusal) as info:
+            runner.get(job_id)
+        assert info.value.error.code == "no_job"
+
+
+def test_engine_timing_log_lines_become_job_steps(runner: JobRunner) -> None:
+    for name in LOGGERS:
+        logging.getLogger(name).setLevel(logging.NOTSET)
+    assert logging.getLogger().level == logging.WARNING
+
+    def work(ctx: JobContext) -> dict[str, str]:
+        with log_capture(ctx, LOGGERS):
+            logging.getLogger("b2p.runs").info(
+                "%s: %.3f s", "draws and simulation", 1.5
+            )
+            logging.getLogger("b2p.pipeline").info("%s: %.3f s", "read parcels", 0.25)
+            logging.getLogger("b2p.runs").info("not a timing line")
+        return {}
+
+    final = wait_state(runner, runner.submit("run", None, work).id, "done")
+    assert [(s.name, s.elapsed_s, s.state) for s in final.steps] == [
+        ("draws and simulation", 1.5, "done"),
+        ("read parcels", 0.25, "done"),
+    ]
+
+
+def test_log_capture_restores_the_logger_levels_after_the_job(
+    runner: JobRunner,
+) -> None:
+    runs, pipeline = (logging.getLogger(n) for n in LOGGERS)
+    runs.setLevel(logging.ERROR)
+    pipeline.setLevel(logging.NOTSET)
+    handlers_before = (list(runs.handlers), list(pipeline.handlers))
+    seen: list[int] = []
+
+    def work(ctx: JobContext) -> dict[str, str]:
+        with log_capture(ctx, LOGGERS):
+            seen.extend([runs.level, pipeline.level])
+        return {}
+
+    wait_state(runner, runner.submit("run", None, work).id, "done")
+    try:
+        assert seen == [logging.INFO, logging.INFO]
+        assert runs.level == logging.ERROR and pipeline.level == logging.NOTSET
+        assert (list(runs.handlers), list(pipeline.handlers)) == handlers_before
+    finally:
+        runs.setLevel(logging.NOTSET)
+
+
+def test_log_lines_from_another_thread_during_a_job_are_not_captured(
+    runner: JobRunner,
+) -> None:
+    def other() -> None:
+        logging.getLogger("b2p.runs").info("%s: %.3f s", "request thread", 9.0)
+
+    def work(ctx: JobContext) -> dict[str, str]:
+        with log_capture(ctx, LOGGERS):
+            t = threading.Thread(target=other)
+            t.start()
+            t.join()
+            logging.getLogger("b2p.runs").info("%s: %.3f s", "worker", 1.0)
+        return {}
+
+    final = wait_state(runner, runner.submit("run", None, work).id, "done")
+    assert [s.name for s in final.steps] == ["worker"]
+
+
+def test_a_queued_job_position_falls_from_3_to_2_to_1_as_jobs_ahead_finish(
+    runner: JobRunner,
+) -> None:
+    gates = [threading.Event() for _ in range(3)]
+    ids = [runner.submit("run", None, blocked(g)).id for g in gates]
+    last = runner.submit("run", None, done_work).id
+    wait_state(runner, ids[0], "running")
+    assert runner.get(last).position == 4
+    seen = []
+    for n, gate in enumerate(gates):
+        gate.set()
+        wait_state(runner, ids[n], "done")
+        if n + 1 < len(ids):
+            wait_state(runner, ids[n + 1], "running")
+            seen.append(runner.get(last).position)
+    assert seen == [3, 2]
+    final = wait_state(runner, last, "done")
+    assert final.position is None
+
+
+def test_a_job_queued_behind_nothing_shows_position_1_until_it_starts(
+    settings: Settings,
+) -> None:
+    r = JobRunner(settings)
+    job = r.submit("run", None, done_work)
+    assert job.position == 1
+    r.start()
+    try:
+        assert wait_state(r, job.id, "done").position is None
+    finally:
+        r.stop()
+
+
+def test_saved_job_records_never_hold_a_position(
+    runner: JobRunner, settings: Settings
+) -> None:
+    gate = threading.Event()
+    first = runner.submit("run", None, blocked(gate))
+    wait_state(runner, first.id, "running")
+    second = runner.submit("run", None, done_work)
+    assert runner.get(second.id).position == 2
+    for path in (settings.workspace / "jobs").glob("*.json"):
+        assert json.loads(path.read_text())["position"] is None
+    gate.set()
+    wait_state(runner, second.id, "done")
+
+
+def test_job_context_update_changes_the_running_step_count(
+    runner: JobRunner, settings: Settings
+) -> None:
+    halfway = threading.Event()
+    gate = threading.Event()
+
+    def work(ctx: JobContext) -> dict[str, str]:
+        with ctx.step("score parcels", count=0):
+            ctx.update(count=500, detail="half")
+            halfway.set()
+            assert gate.wait(5)
+        return {}
+
+    job = runner.submit("run", None, work)
+    assert halfway.wait(5)
+    step = runner.get(job.id).steps[0]
+    assert (step.count, step.detail, step.state) == (500, "half", "running")
+    saved = Job.model_validate_json(
+        (settings.workspace / "jobs" / f"{job.id}.json").read_bytes()
+    )
+    assert saved.steps[0].count == 500
+    gate.set()
+    assert wait_state(runner, job.id, "done").steps[0].count == 500
+
+
+def test_submitting_a_job_does_not_block_the_request(settings: Settings) -> None:
+    gate = threading.Event()
+    app = create_app(settings)
+
+    @app.post("/api/test-submit")
+    def submit(r: Annotated[JobRunner, Depends(get_runner)]) -> Job:
+        return r.submit("run", None, blocked(gate))
+
+    with TestClient(
+        app, base_url="http://127.0.0.1", headers={"X-B2P-Client": "app"}
+    ) as client:
+        start = time.perf_counter()
+        response = client.post("/api/test-submit")
+        took = time.perf_counter() - start
+        assert response.status_code == 200 and took < 1.0
+        job_id = response.json()["id"]
+        assert client.get(f"/api/jobs/{job_id}").json()["state"] in (
+            "queued",
+            "running",
+        )
+        listed = client.get("/api/jobs").json()
+        assert [j["id"] for j in listed] == [job_id]
+        gate.set()
+
+
+def test_two_hundred_jobs_submitted_at_once_get_positions_1_to_200(
+    settings: Settings,
+) -> None:
+    r = JobRunner(settings)
+    threads = [
+        threading.Thread(target=r.submit, args=("run", None, done_work))
+        for _ in range(200)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    positions = sorted(j.position or 0 for j in r.list())
+    assert positions == list(range(1, 201))
+    r.start()
+    r.stop()
+
+
+def test_listing_jobs_filters_by_project(runner: JobRunner) -> None:
+    a = runner.submit("compile", "p-aaaaaa", done_work)
+    b = runner.submit("compile", "p-bbbbbb", done_work)
+    wait_state(runner, b.id, "done")
+    assert [j.id for j in runner.list("p-aaaaaa")] == [a.id]
+    assert [j.id for j in runner.list()] == [a.id, b.id]
+
+
+def test_a_corrupt_job_record_on_restart_is_set_aside_and_the_server_starts(
+    settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    jobs = settings.workspace / "jobs"
+    jobs.mkdir(parents=True)
+    bad_id = "f" * 32
+    (jobs / f"{bad_id}.json").write_text("{not json")
+    r = JobRunner(settings)
+    with caplog.at_level(logging.WARNING):
+        r.start()
+    try:
+        assert "job record unreadable" in caplog.text
+        assert (jobs / f"{bad_id}.unreadable").is_file()
+        assert r.list() == []
+        with pytest.raises(Refusal):
+            r.get(bad_id)
+        job = r.submit("run", None, done_work)
+        assert wait_state(r, job.id, "done").state == "done"
+    finally:
+        r.stop()
+
+
+def test_a_runner_started_again_after_a_stop_that_timed_out_still_runs_jobs(
+    settings: Settings,
+) -> None:
+    r = JobRunner(settings)
+    r.start()
+    gate = threading.Event()
+    first = r.submit("run", None, blocked(gate))
+    wait_state(r, first.id, "running")
+    second = r.submit("run", None, done_work)
+    r.stop(timeout_s=0.01)
+    assert r.get(second.id).state == "failed"
+    gate.set()
+    wait_state(r, first.id, "done")
+    assert r._thread is not None
+    r._thread.join(5)
+    r.start()
+    try:
+        third = r.submit("run", None, done_work)
+        assert wait_state(r, third.id, "done").state == "done"
+    finally:
+        r.stop()
+
+
+def test_a_slow_save_from_another_thread_never_overwrites_a_newer_record(
+    runner: JobRunner, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import b2p_api.jobs as jobs
+
+    real_write = jobs.write_json
+    in_slow_write = threading.Event()
+
+    def slow_write(path: Path, job: Job) -> None:
+        if job.steps and job.steps[-1].count == 1:
+            in_slow_write.set()
+            time.sleep(0.2)
+        real_write(path, job)
+
+    monkeypatch.setattr(jobs, "write_json", slow_write)
+    seen: list[int | None] = []
+
+    def work(ctx: JobContext) -> dict[str, str]:
+        with ctx.step("score parcels", count=0):
+            other = threading.Thread(target=ctx.update, kwargs={"count": 1})
+            other.start()
+            assert in_slow_write.wait(5)
+            ctx.update(count=2)
+            other.join()
+            path = settings.workspace / "jobs" / f"{ctx.job_id}.json"
+            seen.append(Job.model_validate_json(path.read_bytes()).steps[0].count)
+        return {}
+
+    wait_state(runner, runner.submit("run", None, work).id, "done")
+    assert seen == [2]
+
+
+def test_starting_a_runner_whose_old_worker_still_runs_is_refused(
+    settings: Settings,
+) -> None:
+    r = JobRunner(settings)
+    r.start()
+    gate = threading.Event()
+    first = r.submit("run", None, blocked(gate))
+    wait_state(r, first.id, "running")
+    r.stop(timeout_s=0.01)
+    try:
+        with pytest.raises(RuntimeError, match="still finishing"):
+            r.start()
+    finally:
+        gate.set()
+        wait_state(r, first.id, "done")
