@@ -7,6 +7,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 from b2p.compiler import assemble
@@ -93,7 +94,7 @@ def failing_ask(request: ChatRequest) -> dict[str, object]:
 def run(
     tmp_path: Path,
     ask: Ask,
-    inputs: list[str | Path] | None = None,
+    inputs: list[Any] | None = None,
     **options: object,
 ) -> CompileLog:
     options.setdefault("statute_cache", tmp_path / "cache")
@@ -180,6 +181,35 @@ def test_an_ingest_error_leaves_no_draft(tmp_path: Path) -> None:
     empty.write_text("   \n", encoding="utf-8")
     log = run(tmp_path, quoting_ask(), [empty])
     assert log.error is not None and log.error.startswith("empty:")
+    assert not (tmp_path / "draft.yaml").exists()
+
+
+def test_an_input_given_as_a_reader_compiles_to_the_same_draft_as_its_path(
+    tmp_path: Path,
+) -> None:
+    from b2p.compiler.ingest import ingest
+
+    by_path, by_reader = tmp_path / "path", tmp_path / "reader"
+    by_path.mkdir()
+    by_reader.mkdir()
+    first = run(by_path, quoting_ask(), [CONTRADICTION])
+    second = run(by_reader, quoting_ask(), [lambda: ingest(CONTRADICTION)])
+    assert (first.status, second.status) == ("ok", "ok")
+    assert first.input_sha256 == second.input_sha256
+    draft = (by_path / "draft.yaml").read_bytes()
+    assert (by_reader / "draft.yaml").read_bytes() == draft
+
+
+def test_an_ingest_error_raised_by_a_reader_is_logged_like_one_from_a_path(
+    tmp_path: Path,
+) -> None:
+    from b2p.compiler.ingest import IngestError
+
+    def reader() -> Any:
+        raise IngestError("unreadable", "reading the bill took over 1 s")
+
+    log = run(tmp_path, quoting_ask(), [reader])
+    assert log.error == "unreadable: reading the bill took over 1 s"
     assert not (tmp_path / "draft.yaml").exists()
 
 

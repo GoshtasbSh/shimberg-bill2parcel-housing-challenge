@@ -8,6 +8,8 @@ import asyncio
 import hashlib
 import http.client
 import io
+import shutil
+import subprocess
 import urllib.request
 import urllib.response
 from collections.abc import Callable
@@ -509,3 +511,90 @@ def test_a_bill_for_a_missing_project_is_refused_with_no_project(
     response = upload(client, "p-000000", "adu.txt", ADU)
     assert response.status_code == 404
     assert response.json()["code"] == "no_project"
+
+
+def no_fork(*args: object, **kwargs: object) -> None:
+    raise AssertionError("a child process was started with fork")
+
+
+def refuse_in_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make reading a bill in this process fail, and fork too, so a bill can only be
+    read by a child process started with posix_spawn."""
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the bill was read in the server process")
+
+    monkeypatch.setattr(projects.ingest, "ingest_bytes", refuse)
+    monkeypatch.setattr(subprocess, "_fork_exec", no_fork)
+
+
+def test_a_text_bill_over_1_mib_is_read_in_a_child_process_with_the_same_metadata(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = ADU + b"\n" + b"Filler line of plain words.\n" * 40_000
+    assert len(data) > projects.INLINE_INGEST_MAX
+    expected = projects.ingest.ingest_bytes(data, "x")
+    refuse_in_process(monkeypatch)
+    pid = new_project(client)
+    response = upload(client, pid, "big.txt", data)
+    assert response.status_code == 201, response.text
+    info = response.json()
+    assert info["metadata"] == expected.metadata.model_dump(mode="json")
+    assert info["warnings"] == expected.warnings
+
+
+def test_a_pdf_bill_of_any_size_is_read_in_a_child_process(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    expected = projects.ingest.ingest_bytes(PDF, "x")
+    refuse_in_process(monkeypatch)
+    pid = new_project(client)
+    response = upload(client, pid, "sb962.pdf", PDF, "application/pdf")
+    assert response.status_code == 201, response.text
+    assert response.json()["metadata"] == expected.metadata.model_dump(mode="json")
+
+
+def test_a_broken_pdf_read_in_a_child_process_keeps_its_code_and_reason(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    broken = (BILLS / "broken.pdf").read_bytes()
+    stored = f"bill-{hashlib.sha256(broken).hexdigest()[:16]}.pdf"
+    try:
+        projects.ingest.ingest_bytes(broken, stored)
+    except projects.IngestError as exc:
+        expected = projects._ingest_refusal(exc)
+    refuse_in_process(monkeypatch)
+    pid = new_project(client)
+    response = upload(client, pid, "broken.pdf", broken)
+    assert response.status_code == expected.status
+    assert response.json() == expected.error.model_dump()
+
+
+def test_a_bill_that_takes_longer_than_the_read_limit_is_refused_as_unreadable(
+    client: TestClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(projects, "INLINE_INGEST_MAX", 0)
+    monkeypatch.setattr(projects, "TEXT_INGEST_TIMEOUT_S", 0.001)
+    pid = new_project(client)
+    response = upload(client, pid, "adu.txt", ADU)
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "unreadable"
+    assert "took over" in body["reason"]
+    assert body["reason"].endswith("Paste text instead.")
+    assert client.get(f"/api/projects/{pid}").json()["bill"] is None
+
+
+@pytest.mark.skipif(
+    not (shutil.which("pdftoppm") and shutil.which("tesseract")),
+    reason="OCR tools are not installed",
+)
+def test_a_scanned_pdf_is_read_by_ocr_in_a_child_process_never_by_fork(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scanned = (BILLS / "scanned-page.pdf").read_bytes()
+    refuse_in_process(monkeypatch)
+    pid = new_project(client)
+    response = upload(client, pid, "scanned.pdf", scanned)
+    assert response.status_code == 201, response.text
+    assert response.json()["kind"] == "pdf"

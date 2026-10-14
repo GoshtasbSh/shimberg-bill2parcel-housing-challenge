@@ -505,3 +505,27 @@ def test_an_invalid_model_base_url_is_refused_with_its_reason_and_no_key(
     assert info.value.error.code == "model_config"
     assert "NaviGator" in info.value.error.reason
     assert SENTINEL not in info.value.error.model_dump_json()
+
+
+def test_a_compile_that_reads_its_bill_in_a_child_process_writes_the_same_draft(
+    client: TestClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+
+    inline = new_project(client)
+    assert compile_and_wait(client, inline)["state"] == "done"
+    expected = (drafts(settings, inline) / f"{inline}.yaml").read_text("utf-8")
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the bill was read in the server process")
+
+    def no_fork(*args: object, **kwargs: object) -> None:
+        raise AssertionError("a child process was started with fork")
+
+    monkeypatch.setattr(projects, "INLINE_INGEST_MAX", 0)
+    monkeypatch.setattr(ingest, "ingest_bytes", refuse)
+    monkeypatch.setattr(subprocess, "_fork_exec", no_fork)
+    child = new_project(client)
+    assert compile_and_wait(client, child)["state"] == "done"
+    got = (drafts(settings, child) / f"{child}.yaml").read_text("utf-8")
+    assert got.replace(child, inline) == expected

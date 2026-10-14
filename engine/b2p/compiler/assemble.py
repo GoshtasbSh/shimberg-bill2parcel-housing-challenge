@@ -15,7 +15,7 @@ import time
 import unicodedata
 import urllib.request
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Literal
 
@@ -55,6 +55,9 @@ _NOTED_FLAGS = (
 MAX_CONTEXT_CHARS = 20_000
 _QUOTE_REASONS = frozenset({"empty_quote", "quote_not_found", "clause_not_found"})
 Handlers = Sequence[urllib.request.BaseHandler]
+# An input is a path or URL, or a reader that returns the bill (the API reads a large
+# bill in a child process); a reader's IngestError is logged like one from a path.
+Input = str | Path | Callable[[], BillText]
 Step = Literal["split", "resolve_statute", "extract", "attach_quotes", "score", "flag"]
 
 
@@ -341,7 +344,7 @@ def _with_context(clause: Clause, texts: dict[str, str]) -> Clause:
 
 
 def _prepare(
-    inputs: Sequence[str | Path],
+    inputs: Sequence[Input],
     log: CompileLog,
     subsection: str | None,
     cache: Path | None,
@@ -352,7 +355,7 @@ def _prepare(
     bills: list[BillText] = []
     per_bill: list[list[Clause]] = []
     for source in inputs:
-        bill = ingest(source, handlers=handlers)
+        bill = source() if callable(source) else ingest(source, handlers=handlers)
         log.input_sha256.append(bill.sha256)
         bills.append(bill)
         per_bill.append(split(bill, subsection=subsection))
@@ -407,7 +410,7 @@ def _verify_steps(verdicts: list[Verdict], start: float) -> list[StepLog]:
 
 
 def compile_bill(
-    inputs: Sequence[str | Path],
+    inputs: Sequence[Input],
     ask: Ask,
     *,
     provider: str,
@@ -480,7 +483,7 @@ def _write_log(log: Path | None, result: CompileLog, start: float) -> None:
 
 
 def dump_requests(
-    inputs: Sequence[str | Path],
+    inputs: Sequence[Input],
     out_dir: Path,
     *,
     subsection: str | None = None,

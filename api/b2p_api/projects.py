@@ -12,8 +12,11 @@ import contextlib
 import datetime as dt
 import functools
 import hashlib
+import json
 import os
 import re
+import subprocess
+import sys
 import threading
 import unicodedata
 import urllib.error
@@ -23,10 +26,16 @@ from pathlib import Path
 from typing import Annotated, NoReturn
 
 from b2p.cli import PASTE_CODES
-from b2p.compiler import ingest
+from b2p.compiler import ingest, pdf
 from b2p.compiler.assemble import CompileLog, compile_bill
 from b2p.compiler.evaluation import EVAL_INPUTS
-from b2p.compiler.ingest import HTML_START, IngestError, check_url, fetch_url
+from b2p.compiler.ingest import (
+    HTML_START,
+    BillText,
+    IngestError,
+    check_url,
+    fetch_url,
+)
 from b2p.compiler.provider import (
     Ask,
     ChatRequest,
@@ -72,6 +81,35 @@ CODE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 # they never occur inside a multibyte character, so a byte check is exact.
 _CONTROL_BYTES = bytes(b for b in range(32) if b not in (9, 10, 12, 13))
 _REFUSED_STATUS = {"too_large": 413, "url_not_allowed": 400, "fetch_failed": 502}
+# A text bill up to this size is read in this process (milliseconds). A larger one and
+# every PDF are read by a child process: re holds the GIL for a whole search, so a long
+# read on a thread would stall the event loop and every other request.
+INLINE_INGEST_MAX = 1024 * 1024
+# Wall-clock limits on the child: a 50 MB text bill reads in about 20 s; a PDF keeps
+# the engine's own PDF and OCR budgets with a minute to spare.
+TEXT_INGEST_TIMEOUT_S = 120.0
+PDF_INGEST_TIMEOUT_S = float(pdf.PDF_BUDGET_S + pdf.OCR_BUDGET_S + 60)
+# The child reads the bill bytes on stdin and writes one JSON line (the BillText fields
+# but the text, or an IngestError, or only the type of any other exception), then the
+# text as UTF-8 when asked for it.
+_INGEST_CHILD = """\
+import json, sys
+try:
+    from b2p.compiler.ingest import IngestError, ingest_bytes
+    data = sys.stdin.buffer.read()
+    try:
+        bill = ingest_bytes(data, sys.argv[1])
+    except IngestError as exc:
+        head, text = {"code": exc.code, "message": exc.message}, ""
+    else:
+        head = {"bill": bill.model_dump(mode="json", exclude={"text"})}
+        text = bill.text if sys.argv[2] == "1" else ""
+except BaseException as exc:
+    head, text = {"crash": type(exc).__name__}, ""
+out = sys.stdout.buffer
+out.write(json.dumps(head).encode() + b"\\n" + text.encode("utf-8", "surrogatepass"))
+out.flush()
+"""
 
 router = APIRouter(
     responses={
@@ -238,6 +276,50 @@ def _clear_draft(folder: Path, project: Project) -> None:
     project.draft = None
 
 
+def read_bill(data: bytes, source: str, *, with_text: bool = True) -> BillText:
+    """ingest_bytes(data, source), in a child process for a PDF or a large text.
+
+    The child is started with posix_spawn (close_fds=False, an absolute interpreter,
+    no cwd), never fork: fork in a process whose pyarrow or DuckDB threads run can
+    crash the child on macOS. Without with_text the returned text is empty.
+    """
+    is_pdf = data.startswith(b"%PDF-")
+    if not is_pdf and len(data) <= INLINE_INGEST_MAX:
+        return ingest.ingest_bytes(data, source)
+    timeout = PDF_INGEST_TIMEOUT_S if is_pdf else TEXT_INGEST_TIMEOUT_S
+    command = [sys.executable, "-I", "-c", _INGEST_CHILD, source, str(int(with_text))]
+    env = {k: v for k, v in os.environ.items() if not k.startswith("B2P_LLM_")}
+    try:
+        # A fixed argv (this Python, inline code, the source label), no shell.
+        done = subprocess.run(  # noqa: S603
+            command,
+            input=data,
+            capture_output=True,
+            timeout=timeout,
+            env=env,
+            close_fds=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise IngestError(
+            "unreadable", f"reading the bill took over {timeout:g} s"
+        ) from None
+    head_line, _, text = done.stdout.partition(b"\n")
+    try:
+        head = json.loads(head_line)
+    except ValueError:
+        head = {"crash": f"exit status {done.returncode}"}
+    if "code" in head:
+        raise IngestError(str(head["code"]), str(head["message"]))
+    if "bill" not in head:
+        raise RuntimeError(f"the bill reader failed ({head.get('crash')})")
+    return BillText(text=text.decode("utf-8", "surrogatepass"), **head["bill"])
+
+
+def read_bill_file(path: Path) -> BillText:
+    """The engine's ingest(path), with the bytes read by read_bill."""
+    return read_bill(ingest.read_file(path), str(path))
+
+
 def store_bill(
     s: Settings,
     project_id: str,
@@ -262,7 +344,7 @@ def store_bill(
     digest = hashlib.sha256(data).hexdigest()
     stored = f"bill-{digest[:16]}.{ext}"
     try:
-        text = ingest.ingest_bytes(data, url or stored)
+        text = read_bill(data, url or stored, with_text=False)
     except IngestError as exc:
         raise _ingest_refusal(exc) from None
     info = BillInfo(
@@ -462,7 +544,7 @@ def _compile_work(
         counted, calls = _counting(ask, ctx)
         with ctx.step("extract"):
             log = compile_bill(
-                [folder / "bill" / bill.stored_name],
+                [functools.partial(read_bill_file, folder / "bill" / bill.stored_name)],
                 counted,
                 provider=provider,
                 model=model,
