@@ -348,3 +348,19 @@ def test_an_approved_parameter_rule_with_null_value_still_blocks_runnable(
     )
     rf = load_rules(write_yaml(tmp_path, data))
     assert any("no value" in p for p in runnable_problems(rf))
+
+
+def test_value_problems_is_public_and_matches_the_old_private_name(
+    tmp_path: Path,
+) -> None:
+    from b2p import rules
+
+    data = fixture_data()
+    data["rules"][0].update(
+        {"field": "mm_max_units", "value": 2.5, "unit": "units per lot"}
+    )
+    rule = load_rules(write_yaml(tmp_path, data)).rules[0]
+    assert rules._value_problems is rules.value_problems
+    assert rules.value_problems(rule) == [
+        f"rule {rule.id} value 2.5 is not a int for mm_max_units"
+    ]

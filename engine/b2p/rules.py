@@ -339,7 +339,7 @@ def _fits(value: Scalar, value_type: ValueType) -> bool:
     return value_type == "text" and isinstance(value, str)
 
 
-def _value_problems(rule: Rule) -> list[str]:
+def value_problems(rule: Rule) -> list[str]:
     """Return why a known field's value or unit does not match the registry."""
     spec = REGISTRY.get(rule.field)
     if spec is None or rule.status == "rejected":
@@ -361,13 +361,17 @@ def _value_problems(rule: Rule) -> list[str]:
     return problems
 
 
+# The old private name stays for existing callers (Session 08 made it public).
+_value_problems = value_problems
+
+
 def runnable_problems(rf: RulesFile) -> list[str]:
     """Return one line per reason the rules file cannot run yet."""
     problems = [
         f"rule {r.id} is pending review" for r in rf.rules if r.status == "pending"
     ]
     for rule in rf.rules:
-        problems.extend(_value_problems(rule))
+        problems.extend(value_problems(rule))
     if rf.scenario_type == "hypothetical_mandate" and not rf.translation_table:
         problems.append("hypothetical_mandate needs a non-empty translation_table")
     return problems

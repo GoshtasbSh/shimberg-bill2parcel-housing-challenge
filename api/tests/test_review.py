@@ -1,0 +1,454 @@
+"""Tests for the review routes: the draft view, rule patches, bulk approve and commits.
+
+Session 08 made them. Each test starts from a project whose synthetic ADU bill was
+compiled offline by the fake provider; a few save a changed draft through save_draft to
+reach states the routes cannot make on their own.
+"""
+
+import dataclasses
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+from b2p.compiler.assemble import _QUOTE_REASONS
+from b2p.rules import RulesFile, load_rules
+from b2p_api import review, store
+from b2p_api.app import RECORDINGS, Settings
+from fastapi.testclient import TestClient
+
+BILLS = Path(__file__).resolve().parents[2] / "engine/tests/fixtures/compiler/bills"
+ADU = (BILLS / "synthetic-adu.txt").read_bytes()
+WHO = "Reviewer One"
+
+
+@pytest.fixture
+def settings(settings: Settings) -> Settings:
+    """The conftest settings, pointed at the engine's committed recordings."""
+    return dataclasses.replace(settings, recordings_dir=RECORDINGS)
+
+
+@pytest.fixture
+def pid(client: TestClient) -> str:
+    """A project whose synthetic ADU bill is compiled into a draft."""
+    project_id = str(
+        client.post("/api/projects", json={"title": "Review"}).json()["id"]
+    )
+    files = {"file": ("adu.txt", ADU, "text/plain")}
+    assert client.post(f"/api/projects/{project_id}/bill", files=files).status_code
+    job = client.post(f"/api/projects/{project_id}/compile", json={}).json()
+    end = time.monotonic() + 30
+    while client.get(f"/api/jobs/{job['id']}").json()["state"] not in (
+        "done",
+        "failed",
+    ):
+        assert time.monotonic() < end
+        time.sleep(0.02)
+    assert client.get(f"/api/projects/{project_id}").json()["draft"] is not None
+    return project_id
+
+
+def draft(client: TestClient, pid: str) -> dict[str, Any]:
+    response = client.get(f"/api/projects/{pid}/draft")
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def rule_of(view: dict[str, Any], rule_id: str) -> dict[str, Any]:
+    found: dict[str, Any] = next(
+        r for r in view["rules_file"]["rules"] if r["id"] == rule_id
+    )
+    return found
+
+
+def patch(client: TestClient, pid: str, rule_id: str, **body: Any) -> Any:
+    body.setdefault("base_hash", draft(client, pid)["hash"])
+    body.setdefault("reviewer", WHO)
+    return client.patch(f"/api/projects/{pid}/draft/rules/{rule_id}", json=body)
+
+
+def change_draft(settings: Settings, pid: str, **rules: dict[str, Any]) -> None:
+    """Save the draft with fields of named rules (file fields under _file) changed."""
+    with store.project_lock(pid):
+        project = store.read_project(settings, pid)
+        data = review.load_draft(settings, project).model_dump(mode="json")
+        data.update(rules.pop("_file", {}))
+        for rule in data["rules"]:
+            rule.update(rules.get(rule["id"], {}))
+        review.save_draft(settings, project, RulesFile.model_validate(data))
+
+
+def review_all(client: TestClient, pid: str) -> None:
+    for rule in draft(client, pid)["rules_file"]["rules"]:
+        assert patch(client, pid, rule["id"], action="approve").status_code == 200
+
+
+def commit(client: TestClient, pid: str, version: str, **body: Any) -> Any:
+    body.setdefault("base_hash", draft(client, pid)["hash"])
+    body = {"version": version, "note": "first review", "reviewer": WHO, **body}
+    return client.post(f"/api/projects/{pid}/rules/commit", json=body)
+
+
+def test_the_draft_view_lists_rules_with_counts_and_runnable_false(
+    client: TestClient, pid: str
+) -> None:
+    view = draft(client, pid)
+    assert [r["id"] for r in view["rules_file"]["rules"]] == [
+        "r001",
+        "r002",
+        "r003",
+        "r004",
+        "r005",
+        "r006",
+    ]
+    assert view["counts"] == {"pending": 6, "approved": 0, "edited": 0, "rejected": 0}
+    assert view["runnable"] is False
+    assert "rule r001 is pending review" in view["problems"]
+    project = client.get(f"/api/projects/{pid}").json()
+    assert view["hash"] == project["draft"]["hash"]
+
+
+def test_approving_a_rule_sets_status_reviewer_and_time(
+    client: TestClient, pid: str
+) -> None:
+    response = patch(client, pid, "r002", action="approve")
+    assert response.status_code == 200, response.text
+    rule = rule_of(response.json(), "r002")
+    assert rule["status"] == "approved"
+    assert rule["reviewer"] == WHO
+    assert rule["reviewed_at"] is not None
+    assert response.json()["counts"]["approved"] == 1
+    assert rule_of(draft(client, pid), "r002")["status"] == "approved"
+
+
+def test_editing_a_rule_with_the_right_type_sets_status_edited(
+    client: TestClient, pid: str
+) -> None:
+    response = patch(client, pid, "r002", action="edit", value=750.5)
+    assert response.status_code == 200, response.text
+    rule = rule_of(response.json(), "r002")
+    assert (rule["status"], rule["value"], rule["unit"]) == ("edited", 750.5, "sqft")
+    assert rule["reviewer"] == WHO and rule["reviewed_at"] is not None
+
+
+def test_editing_an_int_field_with_a_float_is_refused_with_wrong_type(
+    client: TestClient, pid: str
+) -> None:
+    before = draft(client, pid)
+    response = patch(client, pid, "r004", action="edit", value=2.5)
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "wrong_type"
+    assert body["items"] == ["rule r004 value 2.5 is not a int for mm_max_units"]
+    assert draft(client, pid)["hash"] == before["hash"]
+
+
+def test_editing_a_number_field_with_the_string_3_is_refused_with_wrong_type(
+    client: TestClient, pid: str
+) -> None:
+    response = patch(client, pid, "r002", action="edit", value="3")
+    assert response.status_code == 422
+    assert response.json()["code"] == "wrong_type"
+    assert rule_of(draft(client, pid), "r002")["value"] == 600
+
+
+def test_editing_with_the_wrong_unit_is_refused_with_the_registry_unit_in_the_reason(
+    client: TestClient, pid: str
+) -> None:
+    response = patch(client, pid, "r002", action="edit", value=700, unit="sqm")
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "wrong_type"
+    assert "'sqft'" in body["reason"]
+    assert any("unit 'sqm'" in line for line in body["items"])
+
+
+def test_a_rule_on_an_unknown_field_is_reported_as_not_consumed_by_engine(
+    client: TestClient, pid: str
+) -> None:
+    assert draft(client, pid)["not_consumed"] == ["land_use"]
+    response = patch(client, pid, "r001", action="edit", value="any building")
+    assert response.status_code == 200, response.text
+    assert response.json()["not_consumed"] == ["land_use"]
+    assert rule_of(response.json(), "r001")["status"] == "edited"
+
+
+def test_rejecting_a_rule_requires_a_reason_and_stores_it_in_the_note(
+    client: TestClient, pid: str
+) -> None:
+    missing = patch(client, pid, "r003", action="reject")
+    assert missing.status_code == 422
+    assert missing.json()["code"] == "bad_request"
+    too_long = patch(client, pid, "r003", action="reject", reason="x" * 10_000)
+    assert too_long.status_code == 422
+    response = patch(client, pid, "r003", action="reject", reason="not in the bill")
+    assert response.status_code == 200, response.text
+    rule = rule_of(response.json(), "r003")
+    assert rule["status"] == "rejected"
+    assert rule["note"] == "reviewer rejected: not in the bill"
+    assert rule["reviewer"] == WHO and rule["reviewed_at"] is not None
+
+
+def test_a_reviewer_reject_reason_is_added_to_the_existing_note_not_written_over_it(
+    client: TestClient, pid: str
+) -> None:
+    response = patch(client, pid, "r002", action="reject", reason="wrong size")
+    assert response.status_code == 200, response.text
+    assert rule_of(response.json(), "r002")["note"] == (
+        "REVIEW FIRST: threshold; reviewer rejected: wrong size"
+    )
+
+
+def test_a_rule_rejected_for_a_missing_quote_cannot_be_approved(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    change_draft(
+        settings,
+        pid,
+        r006={
+            "status": "rejected",
+            "note": "rejected: value_not_in_quote, quote_not_found",
+        },
+    )
+    for body in ({"action": "approve"}, {"action": "edit", "value": 1}):
+        response = patch(client, pid, "r006", **body)
+        assert response.status_code == 409
+        assert response.json()["code"] == "quote_missing"
+    assert rule_of(draft(client, pid), "r006")["status"] == "rejected"
+
+
+def test_a_rule_rejected_for_another_reason_can_still_be_approved(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    change_draft(
+        settings,
+        pid,
+        r006={
+            "status": "rejected",
+            "note": "rejected: value_not_in_quote; reviewer rejected: quote_not_found",
+        },
+    )
+    response = patch(client, pid, "r006", action="approve")
+    assert response.status_code == 200, response.text
+    assert rule_of(response.json(), "r006")["status"] == "approved"
+
+
+def test_the_api_quote_reason_codes_equal_the_engine_set() -> None:
+    assert review.QUOTE_REASONS == _QUOTE_REASONS
+
+
+def test_reading_a_rules_version_that_is_not_semver_or_not_committed_is_refused_without_touching_the_disk(  # noqa: E501
+    client: TestClient, pid: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_disk(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the disk was read")
+
+    monkeypatch.setattr(review, "read_yaml", no_disk)
+    for version, status, code in (
+        ("1.0", 400, "bad_request"),
+        ("1.0.0-rc1", 400, "bad_request"),
+        ("9.9.9", 404, "no_version"),
+    ):
+        response = client.get(f"/api/projects/{pid}/rules/{version}")
+        assert (response.status_code, response.json()["code"]) == (status, code)
+    response = client.get(f"/api/projects/{pid}/rules/../x")
+    assert response.status_code == 404
+    response = client.get(f"/api/projects/{pid}/rules/..%2Fx")
+    assert response.status_code in (400, 404)
+
+
+def test_bulk_approve_takes_only_pending_rules_above_0_9_with_a_quote(
+    client: TestClient, pid: str
+) -> None:
+    assert patch(client, pid, "r003", action="reject", reason="dup").status_code == 200
+    body = {"base_hash": draft(client, pid)["hash"], "reviewer": WHO}
+    response = client.post(
+        f"/api/projects/{pid}/draft/approve-high-confidence", json=body
+    )
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["approved"] == ["r002", "r004", "r005"]
+    assert [line.split(":")[0] for line in result["skipped"]] == [
+        "rule r001",
+        "rule r006",
+    ]
+    assert rule_of(result["draft"], "r003")["status"] == "rejected"
+    assert rule_of(result["draft"], "r002")["reviewer"] == WHO
+    assert result["draft"]["counts"]["approved"] == 3
+
+
+def test_bulk_approve_skips_a_high_confidence_rule_with_a_value_problem_and_says_why(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    change_draft(settings, pid, r002={"unit": "sqm"})
+    body = {"base_hash": draft(client, pid)["hash"], "reviewer": WHO}
+    result = client.post(
+        f"/api/projects/{pid}/draft/approve-high-confidence", json=body
+    ).json()
+    assert "r002" not in result["approved"]
+    assert (
+        "rule r002: value problem: rule r002 unit 'sqm' is not 'sqft' for "
+        "adu_min_size_sqft"
+    ) in result["skipped"]
+
+
+def test_commit_is_refused_with_the_pending_count_and_the_list_of_pending_rules(
+    client: TestClient, pid: str
+) -> None:
+    assert patch(client, pid, "r001", action="approve").status_code == 200
+    response = commit(client, pid, "1.0.0")
+    assert response.status_code == 409
+    body = response.json()
+    assert body["code"] == "rules_pending"
+    assert body["reason"] == "5 rules are still pending review."
+    assert body["items"] == [f"rule r00{n} is pending review" for n in range(2, 7)]
+    assert not (store.project_dir(client.app.state.settings, pid) / "rules").exists()  # type: ignore[attr-defined]
+
+
+def test_commit_after_all_rules_are_reviewed_writes_an_immutable_version_file(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    review_all(client, pid)
+    response = commit(client, pid, "1.0.0")
+    assert response.status_code == 201, response.text
+    version = response.json()
+    assert version["file"] == f"rules/{pid}-1.0.0.yaml"
+    assert version["version"] == "1.0.0" and version["reviewer"] == WHO
+    path = store.project_dir(settings, pid) / version["file"]
+    assert path.is_file()
+    assert client.get(f"/api/projects/{pid}/rules").json() == [version]
+    assert client.get(f"/api/projects/{pid}/rules/1.0.0").json()["version"] == "1.0.0"
+    assert review.committed_path(settings, store.read_project(settings, pid)) == path
+
+
+def test_the_committed_file_has_the_new_version_and_a_changelog_entry_and_loads_with_load_rules(  # noqa: E501
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    from b2p.rules import rules_hash
+
+    review_all(client, pid)
+    version = commit(client, pid, "1.2.0", note="all six reviewed").json()
+    rf = load_rules(store.project_dir(settings, pid) / version["file"])
+    assert rf.version == "1.2.0"
+    assert rf.changelog[-1].version == "1.2.0"
+    assert rf.changelog[-1].note == "all six reviewed"
+    assert len(rf.changelog) == 2
+    assert rules_hash(rf) == version["hash"]
+
+
+def test_committing_an_existing_or_lower_version_is_refused_and_the_file_is_untouched(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    review_all(client, pid)
+    first = commit(client, pid, "1.1.0").json()
+    path = store.project_dir(settings, pid) / first["file"]
+    before = (path.read_bytes(), path.stat().st_mtime_ns)
+    assert patch(client, pid, "r002", action="edit", value=650).status_code == 200
+    for version, code in (
+        ("1.1.0", "version_exists"),
+        ("1.0.9", "version_not_higher"),
+        ("0.2.0", "version_not_higher"),
+    ):
+        response = commit(client, pid, version)
+        assert (response.status_code, response.json()["code"]) == (409, code)
+    for bad in ("01.1.0", "1.2.0-rc1", "1.2"):
+        assert commit(client, pid, bad).status_code == 422
+    assert (path.read_bytes(), path.stat().st_mtime_ns) == before
+    assert [v["version"] for v in client.get(f"/api/projects/{pid}/rules").json()] == [
+        "1.1.0"
+    ]
+    assert commit(client, pid, "1.2.0").status_code == 201
+
+
+def test_two_concurrent_commits_of_the_same_version_let_exactly_one_win(
+    client: TestClient, pid: str
+) -> None:
+    review_all(client, pid)
+    base = draft(client, pid)["hash"]
+    codes: list[int] = []
+
+    def go() -> None:
+        codes.append(commit(client, pid, "2.0.0", base_hash=base).status_code)
+
+    threads = [threading.Thread(target=go) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(codes) == [201, 409, 409, 409]
+
+
+def test_a_patch_based_on_an_old_draft_hash_is_refused_and_the_newer_edit_is_kept(
+    client: TestClient, pid: str
+) -> None:
+    old = draft(client, pid)["hash"]
+    first = patch(client, pid, "r002", action="edit", value=800, base_hash=old)
+    assert first.status_code == 200, first.text
+    second = patch(client, pid, "r003", action="approve", base_hash=old)
+    assert second.status_code == 409
+    assert second.json() == {
+        "code": "draft_changed",
+        "reason": review.DRAFT_CHANGED,
+        "items": [],
+    }
+    view = draft(client, pid)
+    assert rule_of(view, "r002")["value"] == 800
+    assert rule_of(view, "r003")["status"] == "pending"
+    assert view["hash"] == first.json()["hash"]
+
+
+def test_a_hypothetical_mandate_without_a_translation_table_cannot_be_committed(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    review_all(client, pid)
+    change_draft(settings, pid, _file={"scenario_type": "hypothetical_mandate"})
+    response = commit(client, pid, "1.0.0")
+    assert response.status_code == 409
+    body = response.json()
+    assert body["code"] == "rules_pending"
+    assert body["reason"] == "The rules cannot run yet; see the list."
+    assert body["items"] == ["hypothetical_mandate needs a non-empty translation_table"]
+
+
+def test_patching_an_unknown_rule_id_gives_404_with_code_no_rule(
+    client: TestClient, pid: str
+) -> None:
+    response = patch(client, pid, "r999", action="approve")
+    assert (response.status_code, response.json()["code"]) == (404, "no_rule")
+    slashed = patch(client, pid, "r001%2Fx", action="approve")
+    assert slashed.status_code == 404
+
+
+def test_an_edit_value_of_nan_or_infinity_is_refused(
+    client: TestClient, pid: str
+) -> None:
+    base = draft(client, pid)["hash"]
+    for raw in ("NaN", "1e400"):
+        content = (
+            f'{{"action":"edit","value":{raw},"base_hash":"{base}","reviewer":"{WHO}"}}'
+        )
+        response = client.patch(
+            f"/api/projects/{pid}/draft/rules/r002",
+            content=content,
+            headers={"Content-Type": "application/json"},
+        )
+        assert response.status_code == 422, raw
+    assert draft(client, pid)["hash"] == base
+
+
+def test_a_date_field_edited_with_a_non_iso_string_is_refused_with_wrong_type(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    change_draft(settings, pid, r003={"field": "effective_date", "value": "2026-07-01"})
+    response = patch(client, pid, "r003", action="edit", value="July 1, 2026")
+    assert (response.status_code, response.json()["code"]) == (422, "wrong_type")
+
+
+def test_the_draft_of_a_project_never_compiled_is_refused_with_no_draft(
+    client: TestClient,
+) -> None:
+    project_id = client.post("/api/projects", json={"title": "Empty"}).json()["id"]
+    response = client.get(f"/api/projects/{project_id}/draft")
+    assert (response.status_code, response.json()["code"]) == (404, "no_draft")

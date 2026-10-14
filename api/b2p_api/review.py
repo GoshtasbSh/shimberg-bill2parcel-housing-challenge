@@ -1,0 +1,481 @@
+"""This file holds the review routes: the draft view, one-rule patches, bulk approve,
+and the commit that turns a reviewed draft into a numbered rules version.
+
+Session 08 made it. Every change is a read-modify-write under the project lock that
+checks the caller's draft hash first, the draft is rewritten atomically, and a
+committed version file is created once and never written over.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime as dt
+import os
+import re
+import tempfile
+import unicodedata
+from collections import Counter
+from pathlib import Path
+from typing import Annotated, Literal
+
+from b2p.compiler.assemble import serialize_draft
+from b2p.fields import field_spec
+from b2p.rules import (
+    MAX_YAML_BYTES,
+    ChangelogEntry,
+    Rule,
+    RulesFile,
+    YamlError,
+    read_yaml,
+    rules_hash,
+    runnable_problems,
+    unconsumed_fields,
+    value_problems,
+)
+from fastapi import APIRouter, Depends
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+
+from b2p_api import store
+from b2p_api.app import ApiError, Refusal, Settings, settings_of
+from b2p_api.store import DraftInfo, Project, RulesVersion
+
+# A copy of b2p.compiler.assemble._QUOTE_REASONS (a test keeps them equal), so the API
+# does not import a private engine name at run time.
+QUOTE_REASONS = frozenset({"empty_quote", "quote_not_found", "clause_not_found"})
+STATUSES = ("pending", "approved", "edited", "rejected")
+BULK_MIN_CONFIDENCE = 0.9
+SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")  # the engine's Semver pattern
+# New versions take no leading zeros and at most 9 digits a part, so a version string
+# names one number and one file.
+STRICT_SEMVER = r"^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$"
+RULE_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+DRAFT_CHANGED = "Someone changed the draft since you loaded it; reload and try again."
+
+router = APIRouter(
+    responses={
+        400: {"model": ApiError},
+        404: {"model": ApiError},
+        409: {"model": ApiError},
+        413: {"model": ApiError},
+        422: {"model": ApiError},
+    }
+)
+SettingsDep = Annotated[Settings, Depends(settings_of)]
+
+
+def _plain(value: str, most: int) -> str:
+    """Strip a one-line text field; refuse blank, too long or control characters."""
+    text = value.strip()
+    if not 1 <= len(text) <= most:
+        raise ValueError(f"must be 1 to {most} characters")
+    if any(unicodedata.category(c) in ("Cc", "Cs") for c in text):
+        raise ValueError("may not hold control characters")
+    return text
+
+
+class RulePatch(BaseModel):
+    """The body of PATCH /draft/rules/{rule_id}."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    action: Literal["approve", "edit", "reject"]
+    base_hash: str = Field(max_length=128)
+    value: bool | int | float | Annotated[str, Field(max_length=500)] | None = None
+    unit: str | None = Field(default=None, max_length=60)
+    reason: str | None = None
+    reviewer: str
+
+    @field_validator("reviewer")
+    @classmethod
+    def _reviewer(cls, value: str) -> str:
+        return _plain(value, 80)
+
+    @field_validator("reason", "unit")
+    @classmethod
+    def _text(cls, value: str | None) -> str | None:
+        return None if value is None else _plain(value, 500)
+
+    @model_validator(mode="after")
+    def _reject_has_reason(self) -> RulePatch:
+        if self.action == "reject" and self.reason is None:
+            raise ValueError("a reject needs a reason of 1 to 500 characters")
+        return self
+
+
+class BulkApprove(BaseModel):
+    """The body of POST /draft/approve-high-confidence."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    base_hash: str = Field(max_length=128)
+    reviewer: str
+
+    @field_validator("reviewer")
+    @classmethod
+    def _reviewer(cls, value: str) -> str:
+        return _plain(value, 80)
+
+
+class CommitRequest(BaseModel):
+    """The body of POST /rules/commit."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: str = Field(pattern=STRICT_SEMVER)
+    note: str
+    reviewer: str
+    base_hash: str = Field(max_length=128)
+
+    @field_validator("note")
+    @classmethod
+    def _note(cls, value: str) -> str:
+        return _plain(value, 500)
+
+    @field_validator("reviewer")
+    @classmethod
+    def _reviewer(cls, value: str) -> str:
+        return _plain(value, 80)
+
+
+class DraftView(BaseModel):
+    """The draft with its hash, whether it can run, why not, and counts by status."""
+
+    rules_file: RulesFile
+    hash: str
+    runnable: bool
+    problems: list[str]
+    not_consumed: list[str]
+    counts: dict[str, int]
+
+
+class BulkApproveResult(BaseModel):
+    """Which rules a bulk approve took, which it left and why, and the new draft."""
+
+    approved: list[str]
+    skipped: list[str]
+    draft: DraftView
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
+def _draft_info(project: Project) -> DraftInfo:
+    if project.draft is None:
+        raise Refusal(
+            404, "no_draft", "This project has no draft yet; compile the bill first."
+        )
+    return project.draft
+
+
+def _draft_path(s: Settings, project: Project) -> Path:
+    file = _draft_info(project).file
+    name = Path(file).name
+    if file != f"drafts/{name}" or not name.endswith(".yaml"):
+        raise Refusal(409, "draft_unreadable", "The draft record is not valid.")
+    return store.project_dir(s, project.id) / "drafts" / name
+
+
+def load_draft(s: Settings, project: Project) -> RulesFile:
+    """Read and validate the project's draft; 404 no_draft when there is none."""
+    path = _draft_path(s, project)
+    try:
+        return RulesFile.model_validate(read_yaml(path))
+    except (OSError, YamlError, ValidationError):
+        raise Refusal(
+            409,
+            "draft_unreadable",
+            "The draft file cannot be read; compile the bill again.",
+        ) from None
+
+
+def save_draft(s: Settings, project: Project, rf: RulesFile) -> DraftInfo:
+    """Validate rf again from its dumped dict, write it atomically, record its hash.
+
+    The caller holds the project lock. The draft is refused when its YAML would be
+    over the engine's 1 MB read limit, so a saved draft always loads again.
+    """
+    path = _draft_path(s, project)
+    checked = RulesFile.model_validate(rf.model_dump(mode="json"))
+    text = serialize_draft(checked)
+    if len(text.encode("utf-8")) > MAX_YAML_BYTES:
+        raise Refusal(413, "draft_too_large", "The draft would be larger than 1 MB.")
+    store.write_text(path, text)
+    info = _draft_info(project).model_copy(update={"hash": rules_hash(checked)})
+    project.draft = info
+    store.save_project(s, project)
+    return info
+
+
+def _semver(version: str) -> tuple[int, int, int]:
+    major, minor, patch = (int(part) for part in version.split("."))
+    return major, minor, patch
+
+
+def committed_path(s: Settings, project: Project, version: str | None = None) -> Path:
+    """Return a committed version's file (the highest version when None); 404 else.
+
+    The path comes from the saved record, never from request text.
+    """
+    if version is None:
+        record = max(
+            project.rules_versions, key=lambda v: _semver(v.version), default=None
+        )
+    else:
+        record = next((v for v in project.rules_versions if v.version == version), None)
+    if record is None:
+        shown = f"version {version}" if version else "committed version"
+        raise Refusal(404, "no_version", f"This project has no {shown}.")
+    name = Path(record.file).name
+    if record.file != f"rules/{name}" or not name.endswith(".yaml"):
+        raise Refusal(409, "rules_unreadable", "The rules version record is not valid.")
+    return store.project_dir(s, project.id) / "rules" / name
+
+
+def view(rf: RulesFile) -> DraftView:
+    """Build the DraftView of a rules file."""
+    problems = runnable_problems(rf)
+    counts: Counter[str] = Counter(rule.status for rule in rf.rules)
+    return DraftView(
+        rules_file=rf,
+        hash=rules_hash(rf),
+        runnable=not problems,
+        problems=problems,
+        not_consumed=unconsumed_fields(rf),
+        counts={status: counts[status] for status in STATUSES},
+    )
+
+
+def _checked(s: Settings, project_id: str, base_hash: str) -> tuple[Project, RulesFile]:
+    """Read the project and draft (the lock is held) and refuse an old base hash."""
+    project = store.read_project(s, project_id)
+    rf = load_draft(s, project)
+    if rules_hash(rf) != base_hash:
+        raise Refusal(409, "draft_changed", DRAFT_CHANGED)
+    return project, rf
+
+
+def _replace(rf: RulesFile, rules: list[Rule]) -> RulesFile:
+    data = rf.model_dump()
+    data["rules"] = [rule.model_dump() for rule in rules]
+    return RulesFile.model_validate(data)
+
+
+def quote_missing(rule: Rule) -> bool:
+    """True for a rule the compiler rejected because its quote was not found."""
+    note = rule.note or ""
+    if rule.status != "rejected" or not note.startswith("rejected:"):
+        return False
+    codes = note[len("rejected:") :].split(";", 1)[0].split(",")
+    return any(code.strip() in QUOTE_REASONS for code in codes)
+
+
+def _rule_name(rule_id: str) -> str:
+    return rule_id if RULE_ID_RE.match(rule_id) else "with that id"
+
+
+def _patched(rule: Rule, body: RulePatch) -> Rule:
+    """Return the rule after one review action; refuse a value that does not fit."""
+    if body.action != "reject" and quote_missing(rule):
+        raise Refusal(
+            409,
+            "quote_missing",
+            f"Rule {rule.id} was rejected because its quote was not found in the "
+            "bill, so it cannot be approved or edited.",
+        )
+    data = rule.model_dump()
+    data.update(reviewer=body.reviewer, reviewed_at=_now())
+    if body.action == "approve":
+        data["status"] = "approved"
+    elif body.action == "reject":
+        added = f"reviewer rejected: {body.reason}"
+        data.update(
+            status="rejected", note=f"{rule.note}; {added}" if rule.note else added
+        )
+    else:
+        data["status"] = "edited"
+        if "value" in body.model_fields_set:
+            data["value"] = body.value
+        if body.unit is not None:
+            data["unit"] = body.unit
+    try:
+        new = Rule.model_validate(data)
+    except ValidationError as exc:
+        lines = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()]
+        raise Refusal(
+            422, "bad_request", "The edited rule is not valid.", lines
+        ) from None
+    problems = value_problems(new) if body.action == "edit" else []
+    if problems:
+        spec = field_spec(new.field)  # value_problems reports known fields only
+        takes = (
+            f", which takes a {spec.value_type} in unit {spec.unit!r}" if spec else ""
+        )
+        raise Refusal(
+            422,
+            "wrong_type",
+            f"Rule {new.id} does not fit field {new.field}{takes}.",
+            problems,
+        )
+    return new
+
+
+@router.get("/projects/{project_id}/draft")
+def get_draft(project_id: str, s: SettingsDep) -> DraftView:
+    """Return the draft with its hash, problems and counts by status."""
+    return view(load_draft(s, store.read_project(s, project_id)))
+
+
+@router.patch("/projects/{project_id}/draft/rules/{rule_id}")
+def patch_rule(
+    project_id: str, rule_id: str, body: RulePatch, s: SettingsDep
+) -> DraftView:
+    """Approve, edit or reject one rule of the draft the caller loaded."""
+    store.project_dir(s, project_id)
+    with store.project_lock(project_id):
+        project, rf = _checked(s, project_id, body.base_hash)
+        index = next((i for i, r in enumerate(rf.rules) if r.id == rule_id), None)
+        if index is None:
+            raise Refusal(
+                404, "no_rule", f"The draft has no rule {_rule_name(rule_id)}."
+            )
+        rules = list(rf.rules)
+        rules[index] = _patched(rules[index], body)
+        new = _replace(rf, rules)
+        save_draft(s, project, new)
+    return view(new)
+
+
+@router.post("/projects/{project_id}/draft/approve-high-confidence")
+def approve_high_confidence(
+    project_id: str, body: BulkApprove, s: SettingsDep
+) -> BulkApproveResult:
+    """Approve pending rules above 0.9 confidence with a quote and no value problem."""
+    store.project_dir(s, project_id)
+    approved: list[str] = []
+    skipped: list[str] = []
+    with store.project_lock(project_id):
+        project, rf = _checked(s, project_id, body.base_hash)
+        rules = list(rf.rules)
+        now = _now()
+        for i, rule in enumerate(rules):
+            if rule.status != "pending":
+                continue
+            problems = value_problems(rule)
+            if rule.confidence <= BULK_MIN_CONFIDENCE:
+                why = f"confidence {rule.confidence} is not above {BULK_MIN_CONFIDENCE}"
+            elif not (rule.evidence_quote or "").strip():
+                why = "no evidence quote"
+            elif problems:
+                why = "value problem: " + "; ".join(problems)
+            else:
+                data = rule.model_dump()
+                data.update(status="approved", reviewer=body.reviewer, reviewed_at=now)
+                rules[i] = Rule.model_validate(data)
+                approved.append(rule.id)
+                continue
+            skipped.append(f"rule {rule.id}: {why}")
+        new = _replace(rf, rules) if approved else rf
+        if approved:
+            save_draft(s, project, new)
+    return BulkApproveResult(approved=approved, skipped=skipped, draft=view(new))
+
+
+def _create_once(path: Path, text: str) -> None:
+    """Write text to a temp file and hard-link it to path; FileExistsError if taken.
+
+    The link is atomic and never replaces an existing file, so a committed version
+    is written once, whole, and never overwritten.
+    """
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".tmp-{path.name}.")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(text.encode("utf-8"))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp, 0o444)
+        os.link(tmp, path)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp)
+
+
+@router.post("/projects/{project_id}/rules/commit", status_code=201)
+def commit_rules(project_id: str, body: CommitRequest, s: SettingsDep) -> RulesVersion:
+    """Commit the reviewed draft as rules/<rules_id>-<version>.yaml."""
+    folder = store.project_dir(s, project_id)
+    exists = f"Version {body.version} is already committed; pick a higher version."
+    with store.project_lock(project_id):
+        project, rf = _checked(s, project_id, body.base_hash)
+        problems = runnable_problems(rf)
+        if problems:
+            pending = sum(1 for rule in rf.rules if rule.status == "pending")
+            reason = (
+                f"{pending} rules are still pending review."
+                if pending
+                else "The rules cannot run yet; see the list."
+            )
+            raise Refusal(409, "rules_pending", reason, problems)
+        versions = [v.version for v in project.rules_versions]
+        if body.version in versions:
+            raise Refusal(409, "version_exists", exists)
+        last = max(versions, key=_semver, default=None)
+        if last is not None and _semver(body.version) <= _semver(last):
+            raise Refusal(
+                409,
+                "version_not_higher",
+                f"Version {body.version} is not higher than the last one, {last}.",
+            )
+        rules_id = _draft_info(project).rules_id
+        if not store.ID_RE.match(rules_id):
+            raise Refusal(409, "draft_unreadable", "The draft record is not valid.")
+        data = rf.model_dump(mode="json")
+        today = _now().date()
+        entry = ChangelogEntry(version=body.version, date=today, note=body.note)
+        data["version"] = body.version
+        data["changelog"].append(entry.model_dump(mode="json"))
+        committed = RulesFile.model_validate(data)
+        name = f"{rules_id}-{body.version}.yaml"
+        (folder / "rules").mkdir(exist_ok=True)
+        try:
+            _create_once(folder / "rules" / name, serialize_draft(committed))
+        except FileExistsError:
+            raise Refusal(409, "version_exists", exists) from None
+        record = RulesVersion(
+            version=body.version,
+            hash=rules_hash(committed),
+            file=f"rules/{name}",
+            note=body.note,
+            committed_at=_now(),
+            reviewer=body.reviewer,
+        )
+        project.rules_versions.append(record)
+        store.save_project(s, project)
+    return record
+
+
+@router.get("/projects/{project_id}/rules")
+def list_rules(project_id: str, s: SettingsDep) -> list[RulesVersion]:
+    """List the committed versions, oldest first."""
+    return store.read_project(s, project_id).rules_versions
+
+
+@router.get("/projects/{project_id}/rules/{version}")
+def get_rules(project_id: str, version: str, s: SettingsDep) -> RulesFile:
+    """Return one committed version; the version must be a committed semver."""
+    if not SEMVER_RE.match(version):
+        raise Refusal(400, "bad_request", "A version looks like 1.0.0.")
+    path = committed_path(s, store.read_project(s, project_id), version)
+    try:
+        return RulesFile.model_validate(read_yaml(path))
+    except (OSError, YamlError, ValidationError):
+        raise Refusal(
+            409, "rules_unreadable", f"The file of version {version} cannot be read."
+        ) from None
