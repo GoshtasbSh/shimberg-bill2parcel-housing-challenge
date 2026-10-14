@@ -266,23 +266,48 @@ B2P_DATA_DIR="$KEY/data" B2P_LAYERS_DIR="$KEY/layers" uv run --quiet python \
 	|| fail "the synthetic store for the key check could not be built"
 free_port() { uv run --quiet python -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
 STUB_PORT=$(free_port)
+# The stub answers every call with an error and appends one line per call to STUB_HITS
+# ("bearer" when the call carried the sentinel key, else "other"); the file is outside
+# the grepped folders and never holds the key itself.
+STUB_HITS="$WORK/stub-hits"
+: >"$STUB_HITS"
 uv run --quiet python -c '
 import http.server, sys
+port, hits, key = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 class Refuse(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
-        self.send_response(500); self.end_headers(); self.wfile.write(b"{}")
+        size = int(self.headers.get("Content-Length") or 0)
+        self.rfile.read(size)
+        seen = "bearer" if self.headers.get("Authorization") == "Bearer " + key else "other"
+        with open(hits, "a") as f:
+            f.write(seen + "\n")
+        self.send_response(500); self.send_header("Content-Length", "2"); self.end_headers()
+        self.wfile.write(b"{}")
     do_GET = do_POST
     def log_message(self, *args):
         pass
-http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), Refuse).serve_forever()' "$STUB_PORT" &
+http.server.HTTPServer(("127.0.0.1", port), Refuse).serve_forever()' "$STUB_PORT" "$STUB_HITS" "$SENTINEL" &
 STUB_PID=$!
 KEY_PORT=$(free_port)
 B2P_API_LOG="$KEY/server.log"
+# The provider allows only https to the NaviGator host, so the key server gets that URL
+# and a test-only urllib handler (the PROVIDER_HANDLERS seam the pytest key tests use)
+# that sends each https call to the plain http stub on 127.0.0.1. No call leaves the host.
 env -u B2P_LLM_BASE_URL -u B2P_LLM_API_KEY -u B2P_LLM_MODEL \
 	B2P_WORKSPACE="$KEY/ws" B2P_DATA_DIR="$KEY/data" B2P_LAYERS_DIR="$KEY/layers" \
 	B2P_API_ENV_FILE=/nonexistent B2P_LLM_MODEL=stub B2P_LLM_API_KEY="$SENTINEL" \
-	B2P_LLM_BASE_URL="http://127.0.0.1:$STUB_PORT/v1" \
-	uv run --quiet python -m b2p_api.app serve --port "$KEY_PORT" >"$B2P_API_LOG" 2>&1 &
+	B2P_LLM_BASE_URL="https://api.ai.it.ufl.edu/v1" \
+	uv run --quiet python -c '
+import http.client, sys, urllib.request
+from b2p_api import app, projects
+stub_port, port = int(sys.argv[1]), sys.argv[2]
+class Loopback(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        def connect(host, **options):
+            return http.client.HTTPConnection("127.0.0.1", stub_port, timeout=options.get("timeout"))
+        return self.do_open(connect, req)
+projects.PROVIDER_HANDLERS = (Loopback(),)
+sys.exit(app.main(["serve", "--port", port]))' "$STUB_PORT" "$KEY_PORT" >"$B2P_API_LOG" 2>&1 &
 KEY_PID=$!
 API="http://127.0.0.1:$KEY_PORT"
 for _ in $(seq 1 120); do
@@ -294,14 +319,22 @@ expect 200
 json_post key-project POST /api/projects '{"title":"Walkthrough key check"}'
 expect 201
 KP=$(py 'd["id"]' "$BODY")
-json_post key-paste POST "/api/projects/$KP/bill/text" '{"text":"A short bill text for the key check."}'
+# A bill the parser splits into clauses, so the compile gets as far as the model call
+# (with all three B2P_LLM_* set, NaviGator is used even for a fixture bill).
+call key-upload POST "/api/projects/$KP/bill" -F "file=@$BILL;type=text/plain"
 expect 201
 json_post key-compile POST "/api/projects/$KP/compile" '{}'
+# The compile must reach the stub and fail there; a refusal before any call (409) would
+# leave the key unsent and the grep below proving nothing.
 case "$STATUS" in
 202) wait_job "$(py 'd["id"]' "$BODY")" any ;;
-409) echo "   compile refused: $(py 'd["code"] + ": " + d["reason"]' "$BODY")" ;;
+409) fail "the key-check compile was refused before any model call: $(py 'd["code"] + ": " + d["reason"]' "$BODY")" ;;
 *) fail "unexpected compile answer $STATUS" ;;
 esac
+[ "$(py 'd["state"]' "$BODY")" = failed ] || fail "the key-check compile did not fail against the error stub"
+BEARER=$(grep -c '^bearer$' "$STUB_HITS")
+echo "   the stub got $(wc -l <"$STUB_HITS" | tr -d ' ') call(s), $BEARER carrying the sentinel key; the job failed"
+[ "$BEARER" -ge 1 ] || fail "the stub never got a call carrying the sentinel key, so the grep would prove nothing"
 call key-jobs GET "/api/jobs?project_id=$KP"
 expect 200
 kill "$KEY_PID" 2>/dev/null
