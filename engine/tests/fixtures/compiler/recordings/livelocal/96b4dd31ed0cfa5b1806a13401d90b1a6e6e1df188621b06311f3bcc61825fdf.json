@@ -1,0 +1,25 @@
+{
+  "request_sha256": "96b4dd31ed0cfa5b1806a13401d90b1a6e6e1df188621b06311f3bcc61825fdf",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(f)1.",
+  "clause_sha256": "5602e80e1030c2985b99e5a042509a81f244aa629f9035497a63aa2fc50fa479",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "parking_min_per_unit",
+        "value": 0.15,
+        "unit": "ratio",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "reduce parking requirements by 15 percent",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

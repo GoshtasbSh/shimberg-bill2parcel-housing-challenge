@@ -12,13 +12,12 @@ from pathlib import Path
 import pytest
 from b2p.compiler.provider import (
     AnswerError,
+    Ask,
     ChatRequest,
-    ProviderConfig,
     ProviderError,
     check_base_url,
     fake_provider,
     load_config,
-    openai_provider,
     parse_content,
     read_env_file,
     recording_provider,
@@ -52,11 +51,11 @@ def serve(started: list[HTTPServer], status: int, content: str) -> dict[str, obj
     return seen
 
 
-def test_a_loopback_call_ignores_an_http_proxy_so_the_proxy_never_sees_the_key(
+def test_an_http_proxy_setting_never_sees_the_https_navigator_call_or_the_key(
     servers: list[HTTPServer],
     monkeypatch: pytest.MonkeyPatch,
     chat_request: ChatRequest,
-    make_config: Callable[..., ProviderConfig],
+    navigator: Callable[..., Ask],
 ) -> None:
     proxy = serve(servers, 200, '{"rules": []}')
     target = serve(servers, 200, '{"rules": []}')
@@ -65,7 +64,7 @@ def test_a_loopback_call_ignores_an_http_proxy_so_the_proxy_never_sees_the_key(
         monkeypatch.setenv(name, proxy_url)
     for name in ("no_proxy", "NO_PROXY"):
         monkeypatch.delenv(name, raising=False)
-    openai_provider(make_config(str(target["base"])))(chat_request)
+    navigator(str(target["base"]))(chat_request)
     assert (proxy["hits"], target["hits"]) == (0, 1)
 
 
@@ -92,14 +91,14 @@ def drip_server() -> tuple[socket.socket, threading.Event]:
 
 
 def test_a_slow_drip_response_raises_provider_error_once_the_total_time_runs_out(
-    chat_request: ChatRequest, make_config: Callable[..., ProviderConfig]
+    chat_request: ChatRequest, navigator: Callable[..., Ask]
 ) -> None:
     listener, stop = drip_server()
     base = f"http://127.0.0.1:{listener.getsockname()[1]}/v1"
     started = time.monotonic()
     try:
         with pytest.raises(ProviderError) as info:
-            openai_provider(make_config(base), timeout_s=1)(chat_request)
+            navigator(base, timeout_s=1)(chat_request)
     finally:
         stop.set()
         listener.close()
@@ -110,11 +109,11 @@ def test_a_slow_drip_response_raises_provider_error_once_the_total_time_runs_out
 def test_an_http_error_leaves_no_exception_context_that_could_hold_the_key(
     servers: list[HTTPServer],
     chat_request: ChatRequest,
-    make_config: Callable[..., ProviderConfig],
+    navigator: Callable[..., Ask],
 ) -> None:
     seen = serve(servers, 401, "{}")
     with pytest.raises(ProviderError) as info:
-        openai_provider(make_config(str(seen["base"])))(chat_request)
+        navigator(str(seen["base"]))(chat_request)
     assert info.value.__context__ is None
     assert info.value.__cause__ is None
 
@@ -140,12 +139,12 @@ def test_an_inline_comment_after_an_unquoted_env_value_is_not_part_of_the_value(
 
 def test_a_base_url_holding_credentials_is_refused() -> None:
     with pytest.raises(ProviderError) as info:
-        check_base_url("https://user:pw@api.example.edu/v1")
+        check_base_url("https://user:pw@api.ai.it.ufl.edu/v1")
     assert "pw" not in str(info.value)
 
 
 @pytest.mark.parametrize(
-    "url", ["https://api.example.edu/v1?x=1", "https://api.example.edu/v1#part"]
+    "url", ["https://api.ai.it.ufl.edu/v1?x=1", "https://api.ai.it.ufl.edu/v1#part"]
 )
 def test_a_base_url_holding_a_query_or_fragment_is_refused(url: str) -> None:
     with pytest.raises(ProviderError):
@@ -210,21 +209,6 @@ def test_a_bad_answer_is_recorded_and_replays_as_the_same_answer_error(
     assert str(info.value) == "answer is not JSON"
 
 
-def test_an_uppercase_http_loopback_url_still_ignores_the_http_proxy(
-    servers: list[HTTPServer],
-    monkeypatch: pytest.MonkeyPatch,
-    chat_request: ChatRequest,
-    make_config: Callable[..., ProviderConfig],
-) -> None:
-    proxy = serve(servers, 200, '{"rules": []}')
-    target = serve(servers, 200, '{"rules": []}')
-    monkeypatch.setenv("http_proxy", str(proxy["base"]).removesuffix("/v1"))
-    monkeypatch.delenv("no_proxy", raising=False)
-    upper = str(target["base"]).replace("http://", "HTTP://")
-    openai_provider(make_config(upper))(chat_request)
-    assert (proxy["hits"], target["hits"]) == (0, 1)
-
-
 @pytest.mark.parametrize(
     "url", [" http://127.0.0.1:8000/v1", "https://a b.example.edu/v1", "https://x\t/"]
 )
@@ -236,11 +220,11 @@ def test_a_base_url_holding_whitespace_is_refused(url: str) -> None:
 def test_a_failed_call_traceback_with_locals_never_shows_the_key(
     sentinel: str,
     chat_request: ChatRequest,
-    make_config: Callable[..., ProviderConfig],
+    navigator: Callable[..., Ask],
     dead_port: int,
     engine_locals_text: Callable[[BaseException], str],
 ) -> None:
-    ask = openai_provider(make_config(f"http://127.0.0.1:{dead_port}/v1"), timeout_s=2)
+    ask = navigator(f"http://127.0.0.1:{dead_port}/v1", timeout_s=2)
     with pytest.raises(ProviderError) as info:
         ask(chat_request)
     assert sentinel not in engine_locals_text(info.value)
@@ -251,7 +235,7 @@ def test_an_empty_process_variable_does_not_hide_the_env_file_value(
 ) -> None:
     env_file = tmp_path / ".env"
     env_file.write_text(
-        "B2P_LLM_BASE_URL=https://api.example.edu/v1\n"
+        "B2P_LLM_BASE_URL=https://api.ai.it.ufl.edu/v1\n"
         f"B2P_LLM_API_KEY={sentinel}\nB2P_LLM_MODEL=m\n"
     )
     loaded = load_config({"B2P_LLM_API_KEY": ""}, env_file)

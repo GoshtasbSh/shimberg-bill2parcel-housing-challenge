@@ -95,10 +95,10 @@ def test_a_model_name_holding_the_api_key_is_refused_without_printing_it(
     dead_port: int,
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("B2P_LLM_BASE_URL", f"http://127.0.0.1:{dead_port}/v1")
+    monkeypatch.setenv("B2P_LLM_BASE_URL", "https://api.ai.it.ufl.edu/v1")
     monkeypatch.setenv("B2P_LLM_API_KEY", sentinel)
     monkeypatch.setenv("B2P_LLM_MODEL", sentinel)
-    argv = ["compile", str(CONTRADICTION), "--provider", "openai"]
+    argv = ["compile", str(CONTRADICTION), "--provider", "navigator"]
     code = main(argv + ["--out", str(tmp_path / "d.yaml")])
     out = capsys.readouterr()
     assert code == 1 and "B2P_LLM_MODEL" in out.err
@@ -114,7 +114,7 @@ def test_a_provider_config_error_still_writes_a_failed_log(
     for name in ENV:
         monkeypatch.delenv(name, raising=False)
     log = tmp_path / "log.json"
-    argv = ["compile", str(CONTRADICTION), "--provider", "openai", "--log", str(log)]
+    argv = ["compile", str(CONTRADICTION), "--provider", "navigator", "--log", str(log)]
     main(argv + ["--out", str(tmp_path / "d.yaml")])
     data = json.loads(log.read_text(encoding="utf-8"))
     assert data["status"] == "failed" and "B2P_LLM_BASE_URL" in data["error"]

@@ -151,7 +151,7 @@ def test_the_log_names_the_provider_model_prompt_version_and_elapsed_seconds(
     assert (log.provider, log.model, log.prompt_version) == (
         "fake",
         "test-model",
-        "extract-v1",
+        "extract-v2",
     )
     assert log.elapsed_s >= 0
 

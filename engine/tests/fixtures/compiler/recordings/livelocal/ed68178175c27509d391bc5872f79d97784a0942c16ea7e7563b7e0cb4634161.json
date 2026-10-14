@@ -1,0 +1,25 @@
+{
+  "request_sha256": "ed68178175c27509d391bc5872f79d97784a0942c16ea7e7563b7e0cb4634161",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(o)6.",
+  "clause_sha256": "774593a3945fb9a49303698a22142fb3cd1ccf2380ae34e3c9a15ef7ec5f32e8",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "exemption",
+        "field": "exempt_critical_state_concern",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "Any area of critical state concern, as designated in ss. 380.055, 380.0551, 380.0552, 380.0553, and 380.0555.",
+        "confidence": 1.0,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

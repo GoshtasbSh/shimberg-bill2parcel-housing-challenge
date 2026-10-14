@@ -1,0 +1,76 @@
+{
+  "request_sha256": "1e827af96cd23c60b82e5e8f181b9d5623e29a2434718b638de2a5ea89072c67",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(d)3.",
+  "clause_sha256": "e1275b81100325febcd6d6ed90db6d6cf2dd19a2446eb2575c645b2fb1212937",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "height_max_stories",
+        "value": 3,
+        "unit": "stories",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "or three stories, whichever is higher",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "principle",
+        "field": "height_max_stories",
+        "value": null,
+        "unit": "stories",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [],
+          "zoning_classes": []
+        },
+        "lookup_table": "max-height",
+        "evidence_quote": "the highest currently allowed height for a commercial or residential building",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "transit_distance_m",
+        "value": 0.75,
+        "unit": "miles",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "within three-fourths of a mile",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "date",
+        "field": "effective_date",
+        "value": "2000-01-01",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "before January 1, 2000",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "date",
+        "field": "sunset_date",
+        "value": "2023-07-01",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "or allowed on July 1, 2023",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

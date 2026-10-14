@@ -1,6 +1,7 @@
 # These tests check the committed fake provider recordings against the fixtures.
 # Session 07 made them; every clause of every fixture must replay a labeled recording,
-# and the hand-planted hallucination must be rejected by the verifier.
+# and the hand-planted hallucination must be rejected by the verifier. Since the
+# NaviGator-only change (2026-10-13) every model recording is a UF NaviGator answer.
 import json
 from pathlib import Path
 
@@ -26,7 +27,9 @@ SYNTHETIC = [
 ]
 # The exact inputs of the WP6 Live Local command.
 LIVELOCAL = [STATUTES / "166.04151-2026.html", STATUTES / "125.01055-2026.html"]
-SUBAGENT_LABEL = "Claude subagent"
+NAVIGATOR_LABEL = (
+    "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2"
+)
 PLANTED_LABEL = "hand-planted test recording"
 
 
@@ -59,7 +62,7 @@ def test_every_clause_of_the_exact_wp6_command_inputs_has_a_recording() -> None:
     assert missing_recordings(clauses, RECORDINGS / "livelocal") == []
 
 
-def test_every_recording_is_labeled_as_a_subagent_or_hand_planted_answer() -> None:
+def test_every_recording_is_labeled_as_a_navigator_or_hand_planted_answer() -> None:
     labels = {
         path.name: json.loads(path.read_text(encoding="utf-8"))["produced_by"]
         for path in RECORDINGS.glob("*/*.json")
@@ -68,7 +71,7 @@ def test_every_recording_is_labeled_as_a_subagent_or_hand_planted_answer() -> No
     wrong = [
         name
         for name, label in labels.items()
-        if not label.startswith((SUBAGENT_LABEL, PLANTED_LABEL))
+        if label != NAVIGATOR_LABEL and not label.startswith(PLANTED_LABEL)
     ]
     assert wrong == []
 
@@ -95,3 +98,25 @@ def test_no_recording_names_its_hash_key_so_a_secret_scanner_does_not_flag_it() 
         if "key" in json.loads(path.read_text(encoding="utf-8"))
     }
     assert names == set()
+
+
+def test_only_the_hallucination_folder_holds_hand_planted_recordings() -> None:
+    planted = {
+        path.parent.name
+        for path in RECORDINGS.glob("*/*.json")
+        if json.loads(path.read_text(encoding="utf-8"))["produced_by"].startswith(
+            PLANTED_LABEL
+        )
+    }
+    assert planted == {"synthetic-hallucination"}
+
+
+def test_every_navigator_recording_names_the_json_schema_mode_it_was_answered_in() -> (
+    None
+):
+    modes = {
+        json.loads(path.read_text(encoding="utf-8")).get("json_mode")
+        for path in RECORDINGS.glob("*/*.json")
+        if path.parent.name != "synthetic-hallucination"
+    }
+    assert modes == {"json_schema"}

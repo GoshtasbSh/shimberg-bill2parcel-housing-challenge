@@ -29,7 +29,7 @@ This file tells every Claude Code session how to work in this repo. Session 00 m
 
 ## Private repo rule
 - Never commit or force-add `docs/plans/`, `docs/graph/`, `docs/design/`, `docs/DESIGN_RULES.md`, `graphify-out/`, `.superpowers/`, env files, keys, or data files. `.githooks/pre-commit` and `make guard` enforce this; never bypass them with `--no-verify`.
-- The model endpoint is set only through `B2P_LLM_BASE_URL`, `B2P_LLM_API_KEY` and `B2P_LLM_MODEL` in a local `.env`.
+- The model endpoint is set only through `B2P_LLM_BASE_URL`, `B2P_LLM_API_KEY` and `B2P_LLM_MODEL` in a local `.env`. Every language model call goes to UF NaviGator (`https://api.ai.it.ufl.edu/v1`, user decision 2026-10-13); the provider refuses any other host, and no Anthropic or other model endpoint is used.
 
 ## graphify
 

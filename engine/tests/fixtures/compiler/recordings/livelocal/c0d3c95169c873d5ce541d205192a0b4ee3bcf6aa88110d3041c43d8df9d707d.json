@@ -1,0 +1,93 @@
+{
+  "request_sha256": "c0d3c95169c873d5ce541d205192a0b4ee3bcf6aa88110d3041c43d8df9d707d",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(d)2.",
+  "clause_sha256": "a9a269b66e9ecc3befcf5fcf46550ea6d6d13dc618773640634e223e32d74579",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "height_max_stories",
+        "value": 10,
+        "unit": "stories",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [],
+          "zoning_classes": [
+            "single-family residential"
+          ]
+        },
+        "lookup_table": null,
+        "evidence_quote": "not to exceed 10 stories",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "principle",
+        "field": "height_max_stories",
+        "value": null,
+        "unit": "stories",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [],
+          "zoning_classes": [
+            "single-family residential"
+          ]
+        },
+        "lookup_table": "max-height",
+        "evidence_quote": "the highest currently allowed",
+        "confidence": 0.8,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "height_max_stories",
+        "value": 3,
+        "unit": "stories",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [],
+          "zoning_classes": [
+            "single-family residential"
+          ]
+        },
+        "lookup_table": null,
+        "evidence_quote": "or three stories",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "height_multiplier",
+        "value": 1.5,
+        "unit": "ratio",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [],
+          "zoning_classes": [
+            "single-family residential"
+          ]
+        },
+        "lookup_table": null,
+        "evidence_quote": "150 percent of the tallest building",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "date",
+        "field": "sunset_date",
+        "value": "2023-07-01",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "or allowed on July 1, 2023",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

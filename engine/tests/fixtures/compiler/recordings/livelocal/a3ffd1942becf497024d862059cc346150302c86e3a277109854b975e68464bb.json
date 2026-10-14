@@ -1,0 +1,25 @@
+{
+  "request_sha256": "a3ffd1942becf497024d862059cc346150302c86e3a277109854b975e68464bb",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(f)1.b.",
+  "clause_sha256": "56e8e33b80254d78ed2856fb0b8165169b44e8972c0bd1bffc55c951d515badf",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "transit_distance_m",
+        "value": 804.7,
+        "unit": "m",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "within one-half mile",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

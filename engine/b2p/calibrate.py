@@ -193,8 +193,10 @@ def _compiler_accuracy(path: Path, fixtures: Path) -> tuple[dict[str, Any] | Non
             f"{path.name} is stale: prompt {prompt} is not the current prompt "
             f"{PROMPT_VERSION}; {REGENERATE}"
         )
+    named = "" if f"prompt {prompt}" in str(provider) else f", prompt {prompt}"
     return body, (
-        f"{provider}, prompt {prompt}, no real endpoint; read from {path.name}, whose "
+        f"{provider}{named}, replayed offline (no live endpoint call); read from "
+        f"{path.name}, whose "
         "gold, recordings and sources hashes match this checkout. It scores the "
         "compiler on its gold fixtures and does not depend on the run."
     )

@@ -915,8 +915,8 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   or "no parcel joins in the store; run b2p data build-store"; and `label`);
   `compiler_accuracy`, the committed compiler gold evaluation
   `evidence/compiler-accuracy.json` copied as is, with `compiler_accuracy_note` naming
-  the provider (fake provider replaying Claude subagent (claude-opus-5-5) recordings),
-  the prompt version and that the hashes match (see "Compiler accuracy" below);
+  the provider (fake provider replaying UF NaviGator llama-3.3-70b-instruct recordings,
+  prompt extract-v2), the prompt version and that the hashes match (see "Compiler accuracy" below);
   `limitations` (id, text, affects, from the library); `studies` (id, title, tag, url).
 - Label: "statewide" when the run holds all 67 counties, "Alachua sample" when it
   holds Alachua alone, else "sample (N counties)". The backtest and proxy accuracy
@@ -940,10 +940,13 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   6 ms). A missing or unreadable file, missing fixtures, or a gold, recordings,
   sources or prompt version that differ from the checkout leave `compiler_accuracy`
   null and the note says why and to run `make compiler-eval`, so a stale file never
-  shows numbers. Values (2026-10-11): synthetic, 19 proposed, 13 gold, 11 matched,
-  precision 0.5789, recall 0.8462, citation accuracy 1.0, 1 rejected hallucination;
-  Live Local, 102 proposed, 119 gold, 32 matched, precision 0.3137, recall 0.2689,
-  citation accuracy 1.0 (the Session 07 report table). No real endpoint was used.
+  shows numbers. Values (2026-10-13, recordings made by UF NaviGator
+  llama-3.3-70b-instruct with prompt extract-v2, the only model endpoint the compiler
+  allows): synthetic, 12 proposed, 13 gold, 11 matched, precision 0.9167, recall
+  0.8462, citation accuracy 1.0, 2 rejected hallucinations; Live Local, 82 proposed,
+  119 gold, 14 matched, precision 0.1707, recall 0.1176, citation accuracy 1.0 (the
+  Session 07 report, section NAVIGATOR-ONLY). The evaluation replays the recordings
+  offline; no endpoint is called when it runs.
 - `reproduce` ignores `calibration.json`: it compares only the output hashes the
   manifest lists (state, counties, funnel and the deterministic files).
 - No value is new here: the backtest window is the two keys of section 18, the priors

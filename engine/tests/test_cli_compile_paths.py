@@ -85,10 +85,10 @@ def test_record_with_the_fake_provider_is_refused_as_bad_args(
     assert code == 1 and "ERROR bad_args:" in err
 
 
-def test_recordings_with_the_openai_provider_is_refused_as_bad_args(
+def test_recordings_with_the_navigator_provider_is_refused_as_bad_args(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    argv = ["compile", str(bill_copy(tmp_path)), "--provider", "openai"]
+    argv = ["compile", str(bill_copy(tmp_path)), "--provider", "navigator"]
     argv += ["--recordings", str(tmp_path)]
     code, err = run(argv, capsys)
     assert code == 1 and "ERROR bad_args:" in err

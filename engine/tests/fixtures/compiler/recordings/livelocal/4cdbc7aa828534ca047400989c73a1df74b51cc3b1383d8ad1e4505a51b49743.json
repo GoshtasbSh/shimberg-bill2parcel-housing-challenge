@@ -1,0 +1,25 @@
+{
+  "request_sha256": "4cdbc7aa828534ca047400989c73a1df74b51cc3b1383d8ad1e4505a51b49743",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(c)",
+  "clause_sha256": "10ce880a9b9dd39bfc6f7f43501fd5222dc683e8a7454a94ad7e07b52c693e92",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "principle",
+        "field": "floor_area_ratio",
+        "value": 1.5,
+        "unit": "ratio",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": "floor-area-ratio",
+        "evidence_quote": "150 percent of the highest currently allowed",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

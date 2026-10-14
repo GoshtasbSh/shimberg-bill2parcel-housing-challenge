@@ -14,8 +14,10 @@ from b2p.compiler.provider import (
 
 def request() -> ChatRequest:
     return ChatRequest(
-        key=recording_key("extract-v1", "Section 1(2)", "Text."),
-        prompt_version="extract-v1",
+        key=recording_key(
+            "extract-v2", "Section 1(2)", "Text.", "system text", "user text", "null"
+        ),
+        prompt_version="extract-v2",
         system="system text",
         user="user text",
         clause_id="Section 1(2)",

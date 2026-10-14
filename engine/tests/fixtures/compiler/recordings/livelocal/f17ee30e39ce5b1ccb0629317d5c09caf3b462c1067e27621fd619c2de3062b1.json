@@ -1,0 +1,55 @@
+{
+  "request_sha256": "f17ee30e39ce5b1ccb0629317d5c09caf3b462c1067e27621fd619c2de3062b1",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(g)",
+  "clause_sha256": "5fca8e3c9b8bfd3a7a039797d95b067be8fb2c19680f9efe92b8504b277e0b9b",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "scope",
+        "field": "multifamily_development",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [
+            "multifamily",
+            "mixed-use residential"
+          ],
+          "zoning_classes": []
+        },
+        "lookup_table": null,
+        "evidence_quote": "proposed multifamily developments in an unincorporated area zoned for commercial or industrial use",
+        "confidence": 0.8,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "commercial_industrial_land_area_pct",
+        "value": 20,
+        "unit": "percent",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "less than 20 percent of the land area within such district is designated for commercial or industrial use",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "mixed_use_residential_required",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "such development only if the development is mixed-use residential",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

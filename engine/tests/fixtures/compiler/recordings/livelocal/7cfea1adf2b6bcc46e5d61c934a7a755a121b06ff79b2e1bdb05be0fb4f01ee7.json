@@ -1,0 +1,30 @@
+{
+  "request_sha256": "7cfea1adf2b6bcc46e5d61c934a7a755a121b06ff79b2e1bdb05be0fb4f01ee7",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(f)2.",
+  "clause_sha256": "d5d2204c0ced9e3700c6783ffc020807a0cac76c980d512883a62c39b8814d92",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "parking_min_per_unit",
+        "value": 0,
+        "unit": "spaces per unit",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [
+            "mixed-use residential"
+          ],
+          "zoning_classes": []
+        },
+        "lookup_table": null,
+        "evidence_quote": "eliminate parking requirements",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

@@ -1,16 +1,55 @@
 # This file holds the pytest fixtures the provider tests share: a sentinel key, the
 # provider environment, one chat request, a config maker, local stub servers and
 # a dead port. Session 07 made it so four provider test files stop repeating them.
+# The NaviGator-only change (2026-10-13) added the loopback route: the provider only
+# accepts https://api.ai.it.ufl.edu, so tests reach their local stub through a handler.
+import functools
+import http.client
 import socket
 import traceback
+import urllib.parse
+import urllib.request
+from collections import Counter
 from collections.abc import Callable, Iterator
 from http.server import HTTPServer
+from typing import Any
 
 import pytest
-from b2p.compiler.provider import ChatRequest, ProviderConfig, recording_key
+from b2p import cli
+from b2p.compiler.provider import (
+    Ask,
+    ChatRequest,
+    ProviderConfig,
+    navigator_provider,
+    recording_key,
+)
 from pydantic import SecretStr
 
 SENTINEL = "sk-test-SENTINEL-0000"
+NAVIGATOR_URL = "https://api.ai.it.ufl.edu/v1"
+
+
+class Loopback(urllib.request.HTTPSHandler):
+    """Send the provider's NaviGator https call to a plain http stub on this machine;
+    the url the provider checks stays https://api.ai.it.ufl.edu (tests only)."""
+
+    def __init__(self, port: int) -> None:
+        super().__init__()
+        self.port = port
+
+    def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        def connect(host: str, **options: Any) -> http.client.HTTPConnection:
+            return http.client.HTTPConnection(
+                "127.0.0.1", self.port, timeout=options.get("timeout")
+            )
+
+        return self.do_open(connect, req)  # type: ignore[arg-type]
+
+
+def port_of(stub_url: str) -> int:
+    port = urllib.parse.urlsplit(stub_url).port
+    assert port is not None
+    return port
 
 
 @pytest.fixture
@@ -22,7 +61,7 @@ def sentinel() -> str:
 @pytest.fixture
 def provider_env() -> dict[str, str]:
     return {
-        "B2P_LLM_BASE_URL": "https://llm.example.edu/v1",
+        "B2P_LLM_BASE_URL": NAVIGATOR_URL,
         "B2P_LLM_API_KEY": SENTINEL,
         "B2P_LLM_MODEL": "test-model",
     }
@@ -31,8 +70,10 @@ def provider_env() -> dict[str, str]:
 @pytest.fixture
 def chat_request() -> ChatRequest:
     return ChatRequest(
-        key=recording_key("extract-v1", "Section 1(2)", "Text."),
-        prompt_version="extract-v1",
+        key=recording_key(
+            "extract-v2", "Section 1(2)", "Text.", "system text", "user text", "null"
+        ),
+        prompt_version="extract-v2",
         system="system text",
         user="user text",
         clause_id="Section 1(2)",
@@ -48,6 +89,42 @@ def make_config() -> Callable[..., ProviderConfig]:
         )
 
     return make
+
+
+@pytest.fixture
+def navigator(make_config: Callable[..., ProviderConfig]) -> Callable[..., Ask]:
+    """Build the NaviGator ask routed to the stub at stub_url (any loopback url)."""
+
+    def make(
+        stub_url: str,
+        key: str = SENTINEL,
+        *,
+        timeout_s: float = 60.0,
+        modes: Counter[str] | None = None,
+    ) -> Ask:
+        return navigator_provider(
+            make_config(NAVIGATOR_URL, key),
+            timeout_s=timeout_s,
+            handlers=[Loopback(port_of(stub_url))],
+            modes=modes,
+        )
+
+    return make
+
+
+@pytest.fixture
+def route_cli(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], None]:
+    """Make b2p compile --provider navigator reach the stub at stub_url; the env
+    base url is the NaviGator url, as the provider requires."""
+
+    def route(stub_url: str) -> None:
+        monkeypatch.setenv("B2P_LLM_BASE_URL", NAVIGATOR_URL)
+        routed = functools.partial(
+            navigator_provider, handlers=[Loopback(port_of(stub_url))]
+        )
+        monkeypatch.setattr(cli, "navigator_provider", routed)
+
+    return route
 
 
 @pytest.fixture

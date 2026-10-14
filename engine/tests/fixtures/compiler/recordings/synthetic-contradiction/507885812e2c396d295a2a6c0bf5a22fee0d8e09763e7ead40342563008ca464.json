@@ -1,0 +1,25 @@
+{
+  "request_sha256": "507885812e2c396d295a2a6c0bf5a22fee0d8e09763e7ead40342563008ca464",
+  "prompt_version": "extract-v2",
+  "clause_id": "Section 1, 163.9906(4)",
+  "clause_sha256": "3a20231fbe55a72f0bf41c192f7c3abd8f8735596006329d1faf1743ad47bf29",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "adu_min_size_sqft",
+        "value": 750,
+        "unit": "sqft",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "750 square feet",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

@@ -1,9 +1,10 @@
 # Draft Live Local rules file compiled from subsection (7) of ss. 166.04151 and 125.01055, F.S. 2026.
-# Session 07 made it with b2p compile and the fake provider; every rule is pending until the user reviews it.
-# Read rules/livelocal-review.md for the review sheet and the open questions.
+# Session 07 made it with b2p compile; the NaviGator-only change (2026-10-13) recompiled it with UF NaviGator
+# llama-3.3-70b-instruct (prompt extract-v2). Every rule is pending until the user reviews it (verifier rejections
+# stay as rejected). Read rules/livelocal-review.md for the review sheet and the open questions.
 id: livelocal
 title: Live Local Act, ss. 125.01055(7) and 166.04151(7), F.S. 2026
-version: 0.1.1
+version: 0.2.0
 changelog:
 - version: 0.1.0
   date: '2026-10-04'
@@ -21,6 +22,17 @@ changelog:
     words and dates read whole; 8 false value_not_in_quote flags removed, their confidence
     restored and their 5 threshold fields added to scope.thresholds. Every rule stays
     pending; source block and lookup table names keep the Session 07 hand edits.'
+- version: 0.2.0
+  date: '2026-10-13'
+  note: '0.2.0, 2026-10-13: recompiled with UF NaviGator llama-3.3-70b-instruct, prompt
+    extract-v2 (json_schema response format, 76 of 76 clauses), by the project decision
+    that every language model call goes to UF NaviGator; the Claude subagent recordings
+    behind 0.1.x were deleted. Rule ids are new. Every rule is pending review or rejected
+    by the verifier. Hand edits as in Session 07: this header, the source block
+    (bill_number, status enacted, sunset_date left empty until the reviewer confirms
+    paragraph (p)) and lookup table names with the livelocal- prefix (max-density to
+    livelocal-max-density, max-height to livelocal-max-height, floor-area-ratio to
+    livelocal-max-far).'
 source:
   kind: bill
   bill_number: SB 102 (2023) as amended through HB 1389 (2026)
@@ -34,39 +46,21 @@ scope:
   jurisdictions:
   - '12'
   thresholds:
-    religious_property_min_acres: 3
-    religious_worship_min_years: 10
+    min_lot_size_acres: 3
     affordability_share: 0.4
-    affordability_term_years: 30
-    mixed_use_residential_sqft_min: 65
-    assemblage_max_separation_ft: 15
-    min_contiguous_single_family_homes: 25
-    min_adjacent_sides_single_family: 2
-    military_installation_distance_miles: 0.25
-    parking_reduction_transit_stop_distance_mi: 0.25
-    parking_reduction_transit_hub_distance_mi: 0.5
-    parking_reduction_available_parking_distance_ft: 600
-    commercial_industrial_land_share_max: 20
-    adjacent_single_family_min_homes: 25
-    transit_stop_distance_miles: 0.25
-    transit_hub_distance_miles: 0.5
-    available_parking_distance_ft: 600
-    district_commercial_industrial_land_share_max: 20
+    max_separation_feet: 15
+    height_max_stories: 3
+    commercial_industrial_land_area_pct: 20
 scenario_type: bill
 baseline: local_zoning
 translation_table: null
 rules:
 - id: r001
   kind: scope
-  field: multifamily_mixed_use_allowed_zoning
-  value: commercial, industrial, or mixed use
+  field: zoning_classes
+  value: commercial
   unit: none
-  narrowing:
-    use_codes: []
-    zoning_classes:
-    - commercial
-    - industrial
-    - mixed use
+  narrowing: null
   citation:
     clause: 166.04151(7)(a)1.
     line_start: 94
@@ -81,16 +75,16 @@ rules:
   note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
 - id: r002
   kind: scope
-  field: multifamily_mixed_use_allowed_public_property
-  value: county, municipality, or school district
+  field: zoning_classes
+  value: industrial
   unit: none
   narrowing: null
   citation:
     clause: 166.04151(7)(a)1.
     line_start: 94
     line_end: 94
-  evidence_quote: on property owned by a county, municipality, or school district
-  confidence: 0.765
+  evidence_quote: any area zoned for commercial, industrial, or mixed use
+  confidence: 0.81
   status: pending
   reviewer: null
   reviewed_at: null
@@ -98,8 +92,26 @@ rules:
   basis: source
   note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
 - id: r003
+  kind: scope
+  field: zoning_classes
+  value: mixed_use
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(a)1.
+    line_start: 94
+    line_end: 94
+  evidence_quote: any area zoned for commercial, industrial, or mixed use
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
+- id: r004
   kind: parameter
-  field: religious_property_min_acres
+  field: min_lot_size_acres
   value: 3
   unit: acres
   narrowing: null
@@ -107,34 +119,14 @@ rules:
     clause: 166.04151(7)(a)1.
     line_start: 94
     line_end: 94
-  evidence_quote: more than 3 acres in size
+  evidence_quote: on property that is more than 3 acres in size
   confidence: 0.81
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: Applies
-    to property owned by a religious institution.'
-- id: r004
-  kind: parameter
-  field: religious_worship_min_years
-  value: 10
-  unit: years
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(a)1.
-    line_start: 94
-    line_end: 94
-  evidence_quote: for at least 10 years
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: House
-    of public worship must have been on the property this long.'
+  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine'
 - id: r005
   kind: parameter
   field: affordability_share
@@ -145,8 +137,9 @@ rules:
     clause: 166.04151(7)(a)1.
     line_start: 94
     line_end: 94
-  evidence_quote: at least 40 percent of the residential units
-  confidence: 0.95
+  evidence_quote: at least 40 percent of the residential units in a proposed multifamily
+    development are rental units
+  confidence: 0.9
   status: pending
   reviewer: null
   reviewed_at: null
@@ -155,44 +148,7 @@ rules:
   note: 'REVIEW FIRST: threshold'
 - id: r006
   kind: parameter
-  field: affordability_term_years
-  value: 30
-  unit: years
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(a)1.
-    line_start: 94
-    line_end: 94
-  evidence_quote: for a period of at least 30 years
-  confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'REVIEW FIRST: threshold'
-- id: r007
-  kind: parameter
-  field: mixed_use_residential_sqft_min
-  value: 65
-  unit: percent
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(a)1.
-    line_start: 94
-    line_end: 94
-  evidence_quote: at least 65 percent of the total square footage must be used for
-    residential purposes
-  confidence: 0.81
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine'
-- id: r008
-  kind: parameter
-  field: assemblage_max_separation_ft
+  field: max_separation_feet
   value: 15
   unit: feet
   narrowing: null
@@ -201,178 +157,149 @@ rules:
     line_start: 95
     line_end: 95
   evidence_quote: separated by no more than 15 feet of land
-  confidence: 0.765
+  confidence: 0.81
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: Separating
-    land must be limited to public pedestrian access.'
+  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine'
+- id: r007
+  kind: parameter
+  field: height_max_stories
+  value: 3
+  unit: stories
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(d)1.
+    line_start: 98
+    line_end: 98
+  evidence_quote: or three stories, whichever is higher
+  confidence: 0.9
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'REVIEW FIRST: threshold'
+- id: r008
+  kind: parameter
+  field: transit_distance_m
+  value: 1609.34
+  unit: m
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(d)1.
+    line_start: 98
+    line_end: 98
+  evidence_quote: within 1 mile
+  confidence: 0.5
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'REVIEW FIRST: threshold; flags: value_not_in_quote, short_quote'
 - id: r009
   kind: parameter
-  field: min_contiguous_single_family_homes
-  value: 25
-  unit: homes
+  field: transit_distance_m
+  value: 1219.2
+  unit: m
   narrowing: null
   citation:
-    clause: 166.04151(7)(d)2.
-    line_start: 99
-    line_end: 99
-  evidence_quote: at least 25 contiguous single-family homes
-  confidence: 0.765
+    clause: 166.04151(7)(d)3.
+    line_start: 100
+    line_end: 100
+  evidence_quote: within three-fourths of a mile
+  confidence: 0.5
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine'
+  note: 'REVIEW FIRST: threshold; flags: value_not_in_quote'
 - id: r010
   kind: parameter
-  field: min_adjacent_sides_single_family
-  value: 2
-  unit: sides
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(d)2.
-    line_start: 99
-    line_end: 99
-  evidence_quote: adjacent to, on two or more sides, a parcel zoned for single-family
-    residential use
-  confidence: 0.72
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine'
-- id: r011
-  kind: parameter
-  field: military_installation_distance_miles
-  value: 0.25
-  unit: miles
+  field: distance_to_military_installation_m
+  value: 402
+  unit: m
   narrowing: null
   citation:
     clause: 166.04151(7)(e)1.
     line_start: 101
     line_end: 101
   evidence_quote: within one-quarter mile of a military installation
-  confidence: 0.72
+  confidence: 0.5
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine'
-- id: r012
+  note: 'REVIEW FIRST: threshold; flags: value_not_in_quote, not_consumed_by_engine'
+- id: r011
   kind: parameter
-  field: parking_reduction_transit_stop_distance_mi
-  value: 0.25
-  unit: miles
+  field: transit_distance_m
+  value: 402
+  unit: m
   narrowing: null
   citation:
     clause: 166.04151(7)(f)1.a.
     line_start: 105
     line_end: 105
   evidence_quote: within one-quarter mile of a transit stop
-  confidence: 0.72
+  confidence: 0.5
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: Transit
-    stop must also be accessible from the development; transit stop defined by local
-    code.'
-- id: r013
+  note: 'REVIEW FIRST: threshold; flags: value_not_in_quote'
+- id: r012
   kind: parameter
-  field: parking_reduction_transit_hub_distance_mi
-  value: 0.5
-  unit: miles
+  field: transit_distance_m
+  value: 804.7
+  unit: m
   narrowing: null
   citation:
     clause: 166.04151(7)(f)1.b.
     line_start: 106
     line_end: 106
-  evidence_quote: within one-half mile of a major transportation hub
-  confidence: 0.72
+  evidence_quote: within one-half mile
+  confidence: 0.5
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: Hub must
-    be accessible by safe, pedestrian-friendly means.'
-- id: r014
-  kind: parameter
-  field: parking_reduction_available_parking_distance_ft
-  value: 600
-  unit: feet
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(f)1.c.
-    line_start: 107
-    line_end: 107
-  evidence_quote: within 600 feet of the proposed development
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: Distance
-    test for the parking reduction stated in the parent context.'
-- id: r015
-  kind: parameter
-  field: commercial_industrial_land_share_max
-  value: 20
-  unit: percent
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(g)
-    line_start: 110
-    line_end: 110
-  evidence_quote: less than 20 percent of the land area within its jurisdiction for
-    commercial or industrial use
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: Municipal
-    land-area test that triggers the mixed-use requirement.'
-- id: r016
+  note: 'REVIEW FIRST: threshold; flags: value_not_in_quote, short_quote'
+- id: r013
   kind: scope
-  field: tod_mixed_use_residential_required
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(h)
-    line_start: 111
-    line_end: 111
-  evidence_quote: must be mixed-use residential
-  confidence: 0.675
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine; model note: Applies
-    to developments located within a transit-oriented development or area recognized
-    by the municipality.'
-- id: r017
-  kind: scope
-  field: multifamily_mixed_use_allowed_zoning
-  value: commercial, industrial, or mixed use
+  field: zoning_classes
+  value: commercial or industrial
   unit: none
   narrowing:
     use_codes: []
     zoning_classes:
     - commercial
     - industrial
-    - mixed use
+  citation:
+    clause: 166.04151(7)(g)
+    line_start: 110
+    line_end: 110
+  evidence_quote: areas zoned for commercial or industrial use
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
+- id: r014
+  kind: scope
+  field: zoning_classes
+  value: commercial
+  unit: none
+  narrowing: null
   citation:
     clause: 125.01055(7)(a)1.
     line_start: 94
@@ -385,27 +312,45 @@ rules:
   lookup_table: null
   basis: source
   note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
-- id: r018
+- id: r015
   kind: scope
-  field: multifamily_mixed_use_allowed_public_property
-  value: county, municipality, or school district
+  field: zoning_classes
+  value: industrial
   unit: none
   narrowing: null
   citation:
     clause: 125.01055(7)(a)1.
     line_start: 94
     line_end: 94
-  evidence_quote: on property owned by a county, municipality, or school district
-  confidence: 0.765
+  evidence_quote: any area zoned for commercial, industrial, or mixed use
+  confidence: 0.81
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
   note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
-- id: r019
+- id: r016
+  kind: scope
+  field: zoning_classes
+  value: mixed_use
+  unit: none
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(a)1.
+    line_start: 94
+    line_end: 94
+  evidence_quote: any area zoned for commercial, industrial, or mixed use
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
+- id: r017
   kind: parameter
-  field: religious_property_min_acres
+  field: min_lot_size_acres
   value: 3
   unit: acres
   narrowing: null
@@ -413,35 +358,15 @@ rules:
     clause: 125.01055(7)(a)1.
     line_start: 94
     line_end: 94
-  evidence_quote: more than 3 acres in size
+  evidence_quote: on property that is more than 3 acres in size
   confidence: 0.81
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: Applies
-    to property owned by a religious institution.'
-- id: r020
-  kind: parameter
-  field: religious_worship_min_years
-  value: 10
-  unit: years
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(a)1.
-    line_start: 94
-    line_end: 94
-  evidence_quote: for at least 10 years
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: House
-    of public worship must have been on the property this long.'
-- id: r021
+  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine'
+- id: r018
   kind: parameter
   field: affordability_share
   value: 0.4
@@ -451,15 +376,715 @@ rules:
     clause: 125.01055(7)(a)1.
     line_start: 94
     line_end: 94
-  evidence_quote: at least 40 percent of the residential units
-  confidence: 0.95
+  evidence_quote: at least 40 percent of the residential units in a proposed multifamily
+    development are rental units
+  confidence: 0.9
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
   note: 'REVIEW FIRST: threshold'
+- id: r019
+  kind: parameter
+  field: max_separation_feet
+  value: 15
+  unit: feet
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(a)2.
+    line_start: 95
+    line_end: 95
+  evidence_quote: separated by no more than 15 feet of land
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine'
+- id: r020
+  kind: parameter
+  field: height_max_stories
+  value: 3
+  unit: stories
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(d)1.
+    line_start: 98
+    line_end: 98
+  evidence_quote: or three stories, whichever is higher
+  confidence: 0.9
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'REVIEW FIRST: threshold'
+- id: r021
+  kind: parameter
+  field: transit_distance_m
+  value: 1609.34
+  unit: m
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(d)1.
+    line_start: 98
+    line_end: 98
+  evidence_quote: within 1 mile
+  confidence: 0.5
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'REVIEW FIRST: threshold; flags: value_not_in_quote, short_quote; model note:
+    Assuming 1 mile equals 1609.34 meters'
 - id: r022
+  kind: scope
+  field: jurisdiction_level
+  value: county
+  unit: none
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(e)1.
+    line_start: 101
+    line_end: 101
+  evidence_quote: Each county shall maintain on its website a policy containing procedures
+    and expectations for administrative approval pursuant to this subsection.
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
+- id: r023
+  kind: parameter
+  field: distance_to_military_installation_m
+  value: 402.34
+  unit: m
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(e)1.
+    line_start: 101
+    line_end: 101
+  evidence_quote: within one-quarter mile of a military installation
+  confidence: 0.5
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'REVIEW FIRST: threshold; flags: value_not_in_quote, not_consumed_by_engine;
+    model note: Conversion from miles to meters'
+- id: r024
+  kind: parameter
+  field: transit_distance_m
+  value: 402
+  unit: m
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(f)1.a.
+    line_start: 105
+    line_end: 105
+  evidence_quote: within one-quarter mile of a transit stop
+  confidence: 0.5
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'REVIEW FIRST: threshold; flags: value_not_in_quote'
+- id: r025
+  kind: parameter
+  field: transit_distance_m
+  value: 804.7
+  unit: m
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(f)1.b.
+    line_start: 106
+    line_end: 106
+  evidence_quote: within one-half mile
+  confidence: 0.5
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'REVIEW FIRST: threshold; flags: value_not_in_quote, short_quote'
+- id: r026
+  kind: scope
+  field: multifamily_development
+  value: true
+  unit: none
+  narrowing:
+    use_codes:
+    - multifamily
+    - mixed-use residential
+    zoning_classes: []
+  citation:
+    clause: 125.01055(7)(g)
+    line_start: 110
+    line_end: 110
+  evidence_quote: proposed multifamily developments in an unincorporated area zoned
+    for commercial or industrial use
+  confidence: 0.72
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
+- id: r027
+  kind: parameter
+  field: commercial_industrial_land_area_pct
+  value: 20
+  unit: percent
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(g)
+    line_start: 110
+    line_end: 110
+  evidence_quote: less than 20 percent of the land area within such district is designated
+    for commercial or industrial use
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine'
+- id: r028
+  kind: parameter
+  field: affordability_term_years
+  value: 30
+  unit: years
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(a)1.
+    line_start: 94
+    line_end: 94
+  evidence_quote: for a period of at least 30 years, are affordable
+  confidence: 0.9
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: null
+- id: r029
+  kind: parameter
+  field: min_residential_sqft_percent
+  value: 65
+  unit: percent
+  narrowing:
+    use_codes:
+    - mixed-use residential
+    zoning_classes: []
+  citation:
+    clause: 166.04151(7)(a)1.
+    line_start: 94
+    line_end: 94
+  evidence_quote: at least 65 percent of the total square footage must be used for
+    residential purposes
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'flags: not_consumed_by_engine'
+- id: r030
+  kind: exemption
+  field: exempt_zoning_change
+  value: true
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(a)1.
+    line_start: 94
+    line_end: 94
+  evidence_quote: a municipality may not require a proposed multifamily development
+    to obtain a zoning or land use change
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'flags: not_consumed_by_engine'
+- id: r031
+  kind: date
+  field: sunset_date
+  value: '2030-07-01'
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(a)2.
+    line_start: 95
+    line_end: 95
+  evidence_quote: This subparagraph expires July 1, 2030
+  confidence: 0.9
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: null
+- id: r032
+  kind: principle
+  field: floor_area_ratio
+  value: 1.5
+  unit: ratio
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(c)
+    line_start: 97
+    line_end: 97
+  evidence_quote: 150 percent of the highest currently allowed
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: livelocal-max-far
+  basis: source
+  note: 'flags: not_consumed_by_engine'
+- id: r033
+  kind: date
+  field: effective_date
+  value: '2023-07-01'
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(d)1.
+    line_start: 98
+    line_end: 98
+  evidence_quote: or allowed on July 1, 2023
+  confidence: 0.9
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: null
+- id: r034
+  kind: parameter
+  field: height_max_stories
+  value: 10
+  unit: stories
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(d)2.
+    line_start: 99
+    line_end: 99
+  evidence_quote: not to exceed 10 stories
+  confidence: 0.9
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: null
+- id: r035
+  kind: parameter
+  field: height_max_stories
+  value: 3
+  unit: stories
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(d)2.
+    line_start: 99
+    line_end: 99
+  evidence_quote: or three stories
+  confidence: 0.9
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'flags: short_quote'
+- id: r036
+  kind: principle
+  field: height_max_stories
+  value: null
+  unit: stories
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(d)2.
+    line_start: 99
+    line_end: 99
+  evidence_quote: the highest currently allowed
+  confidence: 0.8
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: livelocal-max-height
+  basis: source
+  note: 'model note: Ambiguous principle, may refer to local code'
+- id: r037
+  kind: date
+  field: effective_date
+  value: '2023-07-01'
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(d)2.
+    line_start: 99
+    line_end: 99
+  evidence_quote: or allowed on July 1, 2023
+  confidence: 0.9
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: null
+- id: r038
+  kind: parameter
+  field: story_height_max_ft
+  value: 10
+  unit: feet
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(d)2.
+    line_start: 99
+    line_end: 99
+  evidence_quote: A story may not exceed 10 feet in height measured from finished
+    floor to finished floor
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'flags: not_consumed_by_engine'
+- id: r039
+  kind: parameter
+  field: top_plate_height_max_ft
+  value: 10
+  unit: feet
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(d)2.
+    line_start: 99
+    line_end: 99
+  evidence_quote: The highest story may not exceed 10 feet from finished floor to
+    the top plate
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'flags: not_consumed_by_engine'
+- id: r040
+  kind: parameter
+  field: height_max_stories
+  value: 3
+  unit: stories
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(d)3.
+    line_start: 100
+    line_end: 100
+  evidence_quote: or three stories, whichever is higher
+  confidence: 0.9
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: null
+- id: r041
+  kind: date
+  field: effective_date
+  value: '2000-01-01'
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(d)3.
+    line_start: 100
+    line_end: 100
+  evidence_quote: before January 1, 2000
+  confidence: 0.9
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: null
+- id: r042
+  kind: date
+  field: sunset_date
+  value: '2023-07-01'
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(d)3.
+    line_start: 100
+    line_end: 100
+  evidence_quote: or allowed on July 1, 2023
+  confidence: 0.9
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: null
+- id: r043
+  kind: exemption
+  field: exempt_military_installation
+  value: true
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(e)1.
+    line_start: 101
+    line_end: 101
+  evidence_quote: A proposed development located within one-quarter mile of a military
+    installation identified in s. 163.3175(2) may not be administratively approved.
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'flags: not_consumed_by_engine'
+- id: r044
+  kind: exemption
+  field: exempt_historic
+  value: false
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(e)3.
+    line_start: 103
+    line_end: 103
+  evidence_quote: on a parcel with a contributing structure or building within a historic
+    district which was listed in the National Register of Historic Places
+  confidence: 0.8
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: null
+- id: r045
+  kind: parameter
+  field: parking_min_per_unit
+  value: 0
+  unit: spaces per unit
+  narrowing:
+    use_codes:
+    - mixed-use residential
+    zoning_classes: []
+  citation:
+    clause: 166.04151(7)(f)2.
+    line_start: 108
+    line_end: 108
+  evidence_quote: eliminate parking requirements
+  confidence: 0.5
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'flags: value_not_in_quote, short_quote'
+- id: r046
+  kind: parameter
+  field: mixed_use_required
+  value: true
+  unit: none
+  narrowing:
+    use_codes:
+    - multifamily
+    zoning_classes: []
+  citation:
+    clause: 166.04151(7)(g)
+    line_start: 110
+    line_end: 110
+  evidence_quote: the proposed multifamily development is mixed-use residential
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'flags: not_consumed_by_engine'
+- id: r047
+  kind: parameter
+  field: fee_max_usd
+  value: 250000
+  unit: USD
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(m)
+    line_start: 117
+    line_end: 117
+  evidence_quote: may not exceed $250,000
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'flags: not_consumed_by_engine'
+- id: r048
+  kind: exemption
+  field: exempt_airport_zone
+  value: true
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(o)1.
+    line_start: 124
+    line_end: 124
+  evidence_quote: Airport-impacted areas as provided in s. 333.03
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'flags: not_consumed_by_engine'
+- id: r049
+  kind: exemption
+  field: exempt_working_waterfront
+  value: true
+  unit: none
+  narrowing:
+    use_codes:
+    - recreational
+    - commercial working waterfront
+    zoning_classes:
+    - industrial
+  citation:
+    clause: 166.04151(7)(o)2.
+    line_start: 125
+    line_end: 125
+  evidence_quote: Property defined as recreational and commercial working waterfront
+    in s. 342.201(2)(b) in any area zoned as industrial.
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'flags: not_consumed_by_engine'
+- id: r050
+  kind: exemption
+  field: exempt_wekiva_study_area
+  value: true
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(o)3.
+    line_start: 126
+    line_end: 126
+  evidence_quote: The Wekiva Study Area, as described in s. 369.316.
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'flags: not_consumed_by_engine'
+- id: r051
+  kind: exemption
+  field: exempt_everglades_protection_area
+  value: true
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(o)4.
+    line_start: 127
+    line_end: 127
+  evidence_quote: The Everglades Protection Area, as defined in s. 373.4592(2).
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'flags: not_consumed_by_engine'
+- id: r052
+  kind: exemption
+  field: exempt_open_space
+  value: true
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(o)5.
+    line_start: 128
+    line_end: 128
+  evidence_quote: open space districts, open space recreation districts, open use
+    estate districts, open use rural districts, and park and open space districts
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'flags: not_consumed_by_engine'
+- id: r053
+  kind: exemption
+  field: exempt_critical_state_concern
+  value: true
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(o)6.
+    line_start: 129
+    line_end: 129
+  evidence_quote: Any area of critical state concern, as designated in ss. 380.055,
+    380.0551, 380.0552, 380.0553, and 380.0555.
+  confidence: 1.0
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: null
+- id: r054
+  kind: exemption
+  field: exempt_conservation_easement
+  value: true
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(o)7.
+    line_start: 130
+    line_end: 130
+  evidence_quote: Any portion of a property encumbered by a recorded conservation
+    easement, as defined in s. 704.06(1).
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'flags: not_consumed_by_engine'
+- id: r055
+  kind: date
+  field: sunset_date
+  value: '2033-10-01'
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(p)
+    line_start: 131
+    line_end: 131
+  evidence_quote: This subsection expires October 1, 2033.
+  confidence: 1.0
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: null
+- id: r056
   kind: parameter
   field: affordability_term_years
   value: 30
@@ -469,20 +1094,23 @@ rules:
     clause: 125.01055(7)(a)1.
     line_start: 94
     line_end: 94
-  evidence_quote: for a period of at least 30 years
+  evidence_quote: for a period of at least 30 years, are affordable
   confidence: 0.9
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold'
-- id: r023
+  note: null
+- id: r057
   kind: parameter
-  field: mixed_use_residential_sqft_min
+  field: min_residential_sqft_percent
   value: 65
   unit: percent
-  narrowing: null
+  narrowing:
+    use_codes:
+    - mixed-use residential
+    zoning_classes: []
   citation:
     clause: 125.01055(7)(a)1.
     line_start: 94
@@ -495,908 +1123,10 @@ rules:
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine'
-- id: r024
-  kind: parameter
-  field: assemblage_max_separation_ft
-  value: 15
-  unit: feet
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(a)2.
-    line_start: 95
-    line_end: 95
-  evidence_quote: separated by no more than 15 feet of land
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: Separating
-    land must be limited to public pedestrian access.'
-- id: r025
-  kind: parameter
-  field: adjacent_single_family_min_homes
-  value: 25
-  unit: homes
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(d)2.
-    line_start: 99
-    line_end: 99
-  evidence_quote: at least 25 contiguous single-family homes
-  confidence: 0.72
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: Applies
-    only when the development is adjacent on two or more sides to such a parcel.'
-- id: r026
-  kind: parameter
-  field: military_installation_distance_miles
-  value: 0.25
-  unit: miles
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(e)1.
-    line_start: 101
-    line_end: 101
-  evidence_quote: within one-quarter mile of a military installation
-  confidence: 0.72
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine'
-- id: r027
-  kind: parameter
-  field: transit_stop_distance_miles
-  value: 0.25
-  unit: miles
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(f)1.a.
-    line_start: 105
-    line_end: 105
-  evidence_quote: within one-quarter mile of a transit stop
-  confidence: 0.72
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: Transit
-    stop must also be accessible from the development; qualifies for a parking reduction.'
-- id: r028
-  kind: parameter
-  field: transit_hub_distance_miles
-  value: 0.5
-  unit: miles
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(f)1.b.
-    line_start: 106
-    line_end: 106
-  evidence_quote: within one-half mile of a major transportation hub
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: Distance
-    test for qualifying for the parking reduction stated in the parent context.'
-- id: r029
-  kind: parameter
-  field: available_parking_distance_ft
-  value: 600
-  unit: feet
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(f)1.c.
-    line_start: 107
-    line_end: 107
-  evidence_quote: within 600 feet of the proposed development
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: Distance
-    test for qualifying for the parking reduction stated in the parent context.'
-- id: r030
-  kind: parameter
-  field: district_commercial_industrial_land_share_max
-  value: 20
-  unit: percent
-  narrowing:
-    use_codes: []
-    zoning_classes:
-    - commercial
-    - industrial
-  citation:
-    clause: 125.01055(7)(g)
-    line_start: 110
-    line_end: 110
-  evidence_quote: less than 20 percent of the land area within such district is designated
-    for commercial or industrial use
-  confidence: 0.63
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine; model note: Applies
-    only within a multicounty independent special district created to provide municipal
-    services and not authorized to levy ad valorem taxes.'
-- id: r031
-  kind: scope
-  field: tod_mixed_use_residential_required
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(h)
-    line_start: 111
-    line_end: 111
-  evidence_quote: must be mixed-use residential
-  confidence: 0.63
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine; model note: Applies
-    only when the development is within a transit-oriented development or area recognized
-    by the county.'
-- id: r032
-  kind: parameter
-  field: approval_by_right
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(a)1.
-    line_start: 94
-    line_end: 94
-  evidence_quote: a municipality may not require a proposed multifamily development
-    to obtain a zoning or land use change
-  confidence: 0.85
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: null
-- id: r033
-  kind: parameter
-  field: mixed_use_nonresidential_sqft_max_required
-  value: 10
-  unit: percent
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(a)1.
-    line_start: 94
-    line_end: 94
-  evidence_quote: more than 10 percent of the total square footage
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: The municipality may not require
-    more than this share be nonresidential.'
-- id: r034
-  kind: date
-  field: sunset_date
-  value: '2030-07-01'
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(a)2.
-    line_start: 95
-    line_end: 95
-  evidence_quote: This subparagraph expires July 1, 2030.
-  confidence: 0.95
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: null
-- id: r035
-  kind: principle
-  field: max_density_du_per_acre
-  value: null
-  unit: du per acre
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(b)
-    line_start: 96
-    line_end: 96
-  evidence_quote: may not restrict the density of a proposed development authorized
-    under this subsection below the highest currently allowed
-  confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: livelocal-max-density
-  basis: source
-  note: 'model note: Highest currently allowed or allowed on July 1, 2023, whichever
-    is least restrictive.'
-- id: r036
-  kind: principle
-  field: max_floor_area_ratio
-  value: 150
-  unit: percent
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(c)
-    line_start: 97
-    line_end: 97
-  evidence_quote: below 150 percent of the highest currently allowed, or allowed on
-    July 1, 2023, floor area ratio
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: livelocal-max-far
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: FAR floor is 150 percent of the
-    highest currently allowed or July 1, 2023 FAR, whichever is least restrictive;
-    FAR includes floor lot ratio and lot coverage.'
-- id: r037
-  kind: principle
-  field: height_max_stories
-  value: null
-  unit: stories
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(d)1.
-    line_start: 98
-    line_end: 98
-  evidence_quote: may not restrict the height of a proposed development authorized
-    under this subsection below the highest currently allowed
-  confidence: 0.85
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: livelocal-max-height
-  basis: source
-  note: 'model note: Highest height within 1 mile, currently or on July 1, 2023, or
-    three stories, whichever is higher.'
-- id: r038
-  kind: parameter
-  field: height_max_stories
-  value: 3
-  unit: stories
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(d)1.
-    line_start: 98
-    line_end: 98
-  evidence_quote: three stories, whichever is higher
-  confidence: 0.8
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'model note: Height floor; the higher of this and the local highest allowed
-    height applies.'
-- id: r039
-  kind: parameter
-  field: height_lookup_radius_miles
-  value: 1
-  unit: miles
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(d)1.
-    line_start: 98
-    line_end: 98
-  evidence_quote: within 1 mile of the proposed development
-  confidence: 0.72
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Radius for finding the highest
-    allowed commercial or residential height.'
-- id: r040
-  kind: principle
-  field: adjacent_building_height_pct
-  value: 150
-  unit: percent
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(d)2.
-    line_start: 99
-    line_end: 99
-  evidence_quote: 150 percent of the tallest building on any property adjacent to
-    the proposed development
-  confidence: 0.63
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: adjacent-building-height
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Municipality may restrict height
-    to the highest of the listed alternatives.'
-- id: r041
-  kind: principle
-  field: height_max_stories
-  value: null
-  unit: stories
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(d)2.
-    line_start: 99
-    line_end: 99
-  evidence_quote: the highest currently allowed, or allowed on July 1, 2023, height
-    for the property provided in the municipality’s land development regulations
-  confidence: 0.7
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: livelocal-max-height
-  basis: source
-  note: null
-- id: r042
-  kind: parameter
-  field: height_restriction_min_stories
-  value: 3
-  unit: stories
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(d)2.
-    line_start: 99
-    line_end: 99
-  evidence_quote: three stories, whichever is higher
-  confidence: 0.675
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Floor of the optional municipal
-    height restriction.'
-- id: r043
-  kind: parameter
-  field: height_max_stories
-  value: 10
-  unit: stories
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(d)2.
-    line_start: 99
-    line_end: 99
-  evidence_quote: not to exceed 10 stories
-  confidence: 0.8
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'model note: Cap on the optional municipal height restriction.'
-- id: r044
-  kind: parameter
-  field: story_max_height_ft
-  value: 10
-  unit: feet
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(d)2.
-    line_start: 99
-    line_end: 99
-  evidence_quote: A story may not exceed 10 feet in height measured from finished
-    floor to finished floor
-  confidence: 0.72
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
   note: 'flags: not_consumed_by_engine'
-- id: r045
-  kind: parameter
-  field: top_story_max_height_ft
-  value: 10
-  unit: feet
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(d)2.
-    line_start: 99
-    line_end: 99
-  evidence_quote: The highest story may not exceed 10 feet from finished floor to
-    the top plate
-  confidence: 0.72
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine'
-- id: r046
-  kind: principle
-  field: height_max_stories
-  value: null
-  unit: stories
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(d)3.
-    line_start: 100
-    line_end: 100
-  evidence_quote: the highest currently allowed, or allowed on July 1, 2023, height
-    for a commercial or residential building located in its jurisdiction
-  confidence: 0.7
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: livelocal-max-height
-  basis: source
-  note: 'model note: Optional municipal height restriction for parcels with National
-    Register historic structures.'
-- id: r047
-  kind: parameter
-  field: historic_height_floor_stories
-  value: 3
-  unit: stories
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(d)3.
-    line_start: 100
-    line_end: 100
-  evidence_quote: or three stories, whichever is higher
-  confidence: 0.675
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Restricted height may not be lower
-    than three stories.'
-- id: r048
-  kind: parameter
-  field: historic_height_lookup_radius_mi
-  value: 0.75
-  unit: miles
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(d)3.
-    line_start: 100
-    line_end: 100
-  evidence_quote: within three-fourths of a mile of the proposed development
-  confidence: 0.63
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine'
-- id: r049
-  kind: date
-  field: historic_height_reference_date
-  value: '2023-07-01'
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(d)3.
-    line_start: 100
-    line_end: 100
-  evidence_quote: allowed on July 1, 2023
-  confidence: 0.63
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Alternative reference date for
-    the highest allowed height, not an effective date.'
-- id: r050
-  kind: parameter
-  field: approval_by_right
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(e)1.
-    line_start: 101
-    line_end: 101
-  evidence_quote: must be administratively approved without further action by the
-    governing body of the municipality or any quasi-judicial or administrative board
-    or reviewing body
-  confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'model note: Applies if the development meets multifamily land development
-    regulations and is otherwise consistent with the comprehensive plan.'
-- id: r051
-  kind: exemption
-  field: exempt_military_installation_proximity
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(e)1.
-    line_start: 101
-    line_end: 101
-  evidence_quote: A proposed development located within one-quarter mile of a military
-    installation identified in s. 163.3175(2) may not be administratively approved
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Excludes only administrative approval,
-    not the development itself.'
-- id: r052
-  kind: parameter
-  field: demolition_administrative_approval
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(e)2.
-    line_start: 102
-    line_end: 102
-  evidence_quote: The municipality must administratively approve the demolition of
-    an existing structure associated with a proposed development under this subsection
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Conditional on the demolition
-    complying with all state and local regulations.'
-- id: r053
-  kind: parameter
-  field: historic_architectural_design_compliance_allowed
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(e)3.
-    line_start: 103
-    line_end: 103
-  evidence_quote: the municipality may administratively require the proposed development
-    to comply with local regulations relating to architectural design, such as facade
-    replication
-  confidence: 0.675
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Applies only to parcels with listed
-    historic structures and may not affect height, floor area ratio, or density.'
-- id: r054
-  kind: parameter
-  field: parking_reduction_pct
-  value: 15
-  unit: percent
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(f)1.
-    line_start: 104
-    line_end: 104
-  evidence_quote: reduce parking requirements for a proposed development authorized
-    under this subsection by 15 percent
-  confidence: 0.72
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Applies upon applicant request
-    only if the development meets conditions listed in sub-clauses.'
-- id: r055
-  kind: parameter
-  field: parking_requirements_eliminated
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(f)2.
-    line_start: 108
-    line_end: 108
-  evidence_quote: must eliminate parking requirements
-  confidence: 0.675
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Only for mixed-use residential
-    development in an area the municipality recognizes as transit-oriented.'
-- id: r056
-  kind: parameter
-  field: mixed_use_required
-  value: true
-  unit: none
-  narrowing:
-    use_codes: []
-    zoning_classes:
-    - commercial
-    - industrial
-  citation:
-    clause: 166.04151(7)(g)
-    line_start: 110
-    line_end: 110
-  evidence_quote: only if the proposed multifamily development is mixed-use residential
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Applies only where the municipality
-    designates less than 20 percent of land for commercial or industrial use.'
-- id: r057
-  kind: parameter
-  field: local_height_density_far_bonus_allowed
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(j)1.
-    line_start: 113
-    line_end: 113
-  evidence_quote: Nothing in this subsection precludes a municipality from granting
-    a bonus, variance, conditional use, or other special exception to height, density,
-    or floor area ratio
-  confidence: 0.585
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Discretionary local bonus in addition
-    to the subsection''s requirements.'
 - id: r058
-  kind: parameter
-  field: bonus_eligible
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(j)2.
-    line_start: 114
-    line_end: 114
-  evidence_quote: Nothing in this subsection precludes a proposed development authorized
-    under this subsection from receiving a bonus for density, height, or floor area
-    ratio
-  confidence: 0.72
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Development must satisfy the local
-    bonus conditions except those conflicting with this subsection.'
-- id: r059
-  kind: parameter
-  field: bonus_approval_by_right
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(j)2.
-    line_start: 114
-    line_end: 114
-  evidence_quote: the bonus must be administratively approved by the municipality
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine'
-- id: r060
-  kind: parameter
-  field: adjacent_parcel_inclusion_allowed
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(k)
-    line_start: 115
-    line_end: 115
-  evidence_quote: a municipality may allow an adjacent parcel of land to be included
-    within a proposed multifamily development
-  confidence: 0.675
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Inclusion is at the municipality''s
-    discretion.'
-- id: r061
-  kind: parameter
-  field: attorney_fee_award_cap_usd
-  value: 250000
-  unit: USD
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(m)
-    line_start: 117
-    line_end: 117
-  evidence_quote: may not exceed $250,000
-  confidence: 0.72
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine'
-- id: r062
   kind: exemption
-  field: exempt_airport_zone
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(o)1.
-    line_start: 124
-    line_end: 124
-  evidence_quote: Airport-impacted areas as provided in s. 333.03.
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine'
-- id: r063
-  kind: exemption
-  field: exempt_working_waterfront
-  value: true
-  unit: none
-  narrowing:
-    use_codes:
-    - recreational and commercial working waterfront
-    zoning_classes:
-    - industrial
-  citation:
-    clause: 166.04151(7)(o)2.
-    line_start: 125
-    line_end: 125
-  evidence_quote: Property defined as recreational and commercial working waterfront
-    in s. 342.201(2)(b) in any area zoned as industrial
-  confidence: 0.81
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine'
-- id: r064
-  kind: exemption
-  field: exempt_wekiva_study_area
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(o)3.
-    line_start: 126
-    line_end: 126
-  evidence_quote: The Wekiva Study Area
-  confidence: 0.81
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine'
-- id: r065
-  kind: exemption
-  field: exempt_everglades_protection_area
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(o)4.
-    line_start: 127
-    line_end: 127
-  evidence_quote: The Everglades Protection Area
-  confidence: 0.81
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine'
-- id: r066
-  kind: exemption
-  field: exempt_open_space_areas
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(o)5.
-    line_start: 128
-    line_end: 128
-  evidence_quote: Areas subject to land development regulations, as defined in s.
-    163.3164, which are in existence before July 1, 2026, and are intended to retain
-    the open character of land
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Applies only to such regulations
-    in existence before July 1, 2026.'
-- id: r067
-  kind: exemption
-  field: exempt_critical_state_concern
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(o)6.
-    line_start: 129
-    line_end: 129
-  evidence_quote: Any area of critical state concern
-  confidence: 0.95
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: null
-- id: r068
-  kind: exemption
-  field: exempt_conservation_easement
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(o)7.
-    line_start: 130
-    line_end: 130
-  evidence_quote: Any portion of a property encumbered by a recorded conservation
-    easement
-  confidence: 0.855
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine'
-- id: r069
-  kind: date
-  field: sunset_date
-  value: '2033-10-01'
-  unit: none
-  narrowing: null
-  citation:
-    clause: 166.04151(7)(p)
-    line_start: 131
-    line_end: 131
-  evidence_quote: This subsection expires October 1, 2033.
-  confidence: 0.95
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: null
-- id: r070
-  kind: parameter
-  field: approval_by_right
+  field: exempt_zoning_change
   value: true
   unit: none
   narrowing: null
@@ -1406,33 +1136,14 @@ rules:
     line_end: 94
   evidence_quote: a county may not require a proposed multifamily development to obtain
     a zoning or land use change
-  confidence: 0.85
+  confidence: 0.81
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: null
-- id: r071
-  kind: parameter
-  field: mixed_use_nonresidential_sqft_max_required
-  value: 10
-  unit: percent
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(a)1.
-    line_start: 94
-    line_end: 94
-  evidence_quote: more than 10 percent of the total square footage
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: The county may not require more
-    than this share be nonresidential.'
-- id: r072
+  note: 'flags: not_consumed_by_engine'
+- id: r059
   kind: date
   field: sunset_date
   value: '2030-07-01'
@@ -1442,197 +1153,155 @@ rules:
     clause: 125.01055(7)(a)2.
     line_start: 95
     line_end: 95
-  evidence_quote: This subparagraph expires July 1, 2030.
-  confidence: 0.95
+  evidence_quote: This subparagraph expires July 1, 2030
+  confidence: 0.9
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
   note: null
-- id: r073
-  kind: principle
-  field: max_density_du_per_acre
-  value: null
-  unit: du per acre
+- id: r060
+  kind: date
+  field: effective_date
+  value: '2023-07-01'
+  unit: none
   narrowing: null
   citation:
     clause: 125.01055(7)(b)
     line_start: 96
     line_end: 96
-  evidence_quote: A county may not restrict the density of a proposed development
-    authorized under this subsection below the highest currently allowed, or allowed
-    on July 1, 2023, density on any unincorporated land in the county where residential
-    development is allowed
-  confidence: 0.9
+  evidence_quote: July 1, 2023
+  confidence: 1.0
   status: pending
   reviewer: null
   reviewed_at: null
-  lookup_table: livelocal-max-density
+  lookup_table: null
   basis: source
-  note: 'model note: Baseline is whichever of the current or July 1, 2023 highest
-    density is least restrictive.'
-- id: r074
-  kind: principle
-  field: max_floor_area_ratio
-  value: 150
-  unit: percent
+  note: 'flags: short_quote'
+- id: r061
+  kind: parameter
+  field: floor_area_ratio_max
+  value: 1.5
+  unit: ratio
   narrowing: null
   citation:
     clause: 125.01055(7)(c)
     line_start: 97
     line_end: 97
-  evidence_quote: below 150 percent of the highest currently allowed, or allowed on
-    July 1, 2023, floor area ratio
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: livelocal-max-far
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: FAR floor is 150 percent of the
-    highest currently allowed or July 1, 2023 FAR, whichever is least restrictive;
-    FAR includes floor lot ratio and lot coverage.'
-- id: r075
-  kind: principle
-  field: height_max_stories
-  value: null
-  unit: stories
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(d)1.
-    line_start: 98
-    line_end: 98
-  evidence_quote: below the highest currently allowed, or allowed on July 1, 2023,
-    height for a commercial or residential building located in its jurisdiction within
-    1 mile of the proposed development
-  confidence: 0.85
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: livelocal-max-height
-  basis: source
-  note: 'model note: Height floor is the greater of this lookup or three stories;
-    July 1, 2023 is an alternative reference date.'
-- id: r076
-  kind: parameter
-  field: height_max_stories
-  value: 3
-  unit: stories
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(d)1.
-    line_start: 98
-    line_end: 98
-  evidence_quote: three stories, whichever is higher
-  confidence: 0.85
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'model note: Minimum height floor the county may not restrict below.'
-- id: r077
-  kind: principle
-  field: height_restriction_pct_of_tallest_adjacent
-  value: 150
-  unit: percent
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(d)2.
-    line_start: 99
-    line_end: 99
-  evidence_quote: 150 percent of the tallest building on any property adjacent to
-    the proposed development
-  confidence: 0.675
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: tallest-adjacent-building
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: One of several alternatives; whichever
-    is higher applies.'
-- id: r078
-  kind: principle
-  field: height_max_stories
-  value: null
-  unit: stories
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(d)2.
-    line_start: 99
-    line_end: 99
-  evidence_quote: the highest currently allowed, or allowed on July 1, 2023, height
-    for the property
-  confidence: 0.7
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: livelocal-max-height
-  basis: source
-  note: 'model note: Alternative height floor based on current or July 1, 2023 land
-    development regulations.'
-- id: r079
-  kind: parameter
-  field: height_restriction_min_stories
-  value: 3
-  unit: stories
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(d)2.
-    line_start: 99
-    line_end: 99
-  evidence_quote: three stories
-  confidence: 0.675
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine, short_quote; model note: Alternative height
-    floor; whichever is higher applies.'
-- id: r080
-  kind: parameter
-  field: height_restriction_cap_stories
-  value: 10
-  unit: stories
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(d)2.
-    line_start: 99
-    line_end: 99
-  evidence_quote: not to exceed 10 stories
-  confidence: 0.72
+  evidence_quote: 150 percent of the highest currently allowed
+  confidence: 0.81
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
   note: 'flags: not_consumed_by_engine'
-- id: r081
+- id: r062
+  kind: parameter
+  field: height_max_stories
+  value: 10
+  unit: stories
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - single-family residential
+  citation:
+    clause: 125.01055(7)(d)2.
+    line_start: 99
+    line_end: 99
+  evidence_quote: not to exceed 10 stories
+  confidence: 0.9
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: null
+- id: r063
   kind: principle
   field: height_max_stories
   value: null
   unit: stories
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - single-family residential
   citation:
-    clause: 125.01055(7)(d)3.
-    line_start: 100
-    line_end: 100
-  evidence_quote: the highest currently allowed, or allowed on July 1, 2023, height
-    for a commercial or residential building located in its jurisdiction within three-fourths
-    of a mile of the proposed development
-  confidence: 0.7
+    clause: 125.01055(7)(d)2.
+    line_start: 99
+    line_end: 99
+  evidence_quote: the highest currently allowed
+  confidence: 0.8
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: livelocal-max-height
   basis: source
-  note: 'model note: Optional county restriction for parcels with listed historic
-    structures.'
-- id: r082
+  note: null
+- id: r064
   kind: parameter
-  field: height_restriction_min_stories
+  field: height_max_stories
+  value: 3
+  unit: stories
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - single-family residential
+  citation:
+    clause: 125.01055(7)(d)2.
+    line_start: 99
+    line_end: 99
+  evidence_quote: or three stories
+  confidence: 0.9
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'flags: short_quote'
+- id: r065
+  kind: parameter
+  field: height_multiplier
+  value: 1.5
+  unit: ratio
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - single-family residential
+  citation:
+    clause: 125.01055(7)(d)2.
+    line_start: 99
+    line_end: 99
+  evidence_quote: 150 percent of the tallest building
+  confidence: 0.81
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'flags: not_consumed_by_engine'
+- id: r066
+  kind: date
+  field: sunset_date
+  value: '2023-07-01'
+  unit: none
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(d)2.
+    line_start: 99
+    line_end: 99
+  evidence_quote: or allowed on July 1, 2023
+  confidence: 0.9
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: null
+- id: r067
+  kind: parameter
+  field: height_max_stories
   value: 3
   unit: stories
   narrowing: null
@@ -1640,58 +1309,53 @@ rules:
     clause: 125.01055(7)(d)3.
     line_start: 100
     line_end: 100
-  evidence_quote: three stories, whichever is higher
-  confidence: 0.675
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Floor of the optional county height
-    restriction on historic parcels.'
-- id: r083
-  kind: parameter
-  field: height_lookup_radius_miles
-  value: 0.75
-  unit: miles
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(d)3.
-    line_start: 100
-    line_end: 100
-  evidence_quote: within three-fourths of a mile of the proposed development
-  confidence: 0.54
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Radius used to find the comparable
-    building height.'
-- id: r084
-  kind: parameter
-  field: approval_by_right
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(e)1.
-    line_start: 101
-    line_end: 101
-  evidence_quote: must be administratively approved without further action by the
-    board of county commissioners or any quasi-judicial or administrative board or
-    reviewing body
+  evidence_quote: or three stories, whichever is higher
   confidence: 0.9
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'model note: Applies if the development meets multifamily land development
-    regulations and is otherwise consistent with the comprehensive plan.'
-- id: r085
+  note: null
+- id: r068
+  kind: date
+  field: effective_date
+  value: '2000-01-01'
+  unit: none
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(d)3.
+    line_start: 100
+    line_end: 100
+  evidence_quote: before January 1, 2000
+  confidence: 0.9
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: null
+- id: r069
+  kind: date
+  field: sunset_date
+  value: '2023-07-01'
+  unit: none
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(d)3.
+    line_start: 100
+    line_end: 100
+  evidence_quote: or allowed on July 1, 2023
+  confidence: 0.9
+  status: pending
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: null
+- id: r070
   kind: exemption
-  field: exempt_military_installation_proximity
+  field: exempt_military_installation_buffer
   value: true
   unit: none
   narrowing: null
@@ -1700,181 +1364,77 @@ rules:
     line_start: 101
     line_end: 101
   evidence_quote: A proposed development located within one-quarter mile of a military
-    installation identified in s. 163.3175(2) may not be administratively approved
-  confidence: 0.765
+    installation identified in s. 163.3175(2) may not be administratively approved.
+  confidence: 0.81
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine; model note: Excludes only administrative approval,
-    not the development itself.'
-- id: r086
-  kind: parameter
-  field: demolition_administrative_approval
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(e)2.
-    line_start: 102
-    line_end: 102
-  evidence_quote: The county must administratively approve the demolition of an existing
-    structure
-  confidence: 0.765
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Applies only if the proposed demolition
-    otherwise complies with all state and local regulations.'
-- id: r087
-  kind: parameter
-  field: historic_architectural_design_compliance_allowed
-  value: true
+  note: 'flags: not_consumed_by_engine'
+- id: r071
+  kind: exemption
+  field: exempt_historic
+  value: false
   unit: none
   narrowing: null
   citation:
     clause: 125.01055(7)(e)3.
     line_start: 103
     line_end: 103
-  evidence_quote: the county may administratively require the proposed development
-    to comply with local regulations relating to architectural design, such as facade
-    replication
-  confidence: 0.675
+  evidence_quote: on a parcel with a contributing structure or building within a historic
+    district which was listed in the National Register of Historic Places before January
+    1, 2000, or is on a parcel with a structure or building individually listed in
+    the National Register of Historic Places
+  confidence: 0.8
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine; model note: Applies only to parcels with listed
-    historic structures and may not affect height, floor area ratio, or density.'
-- id: r088
+  note: null
+- id: r072
   kind: parameter
-  field: parking_reduction_pct
-  value: 15
-  unit: percent
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(f)1.
-    line_start: 104
-    line_end: 104
-  evidence_quote: reduce parking requirements by 15 percent
-  confidence: 0.675
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Applies upon applicant request
-    and only if the development meets conditions listed in subsequent clauses.'
-- id: r089
-  kind: parameter
-  field: parking_requirements_eliminated
-  value: true
-  unit: none
-  narrowing: null
+  field: parking_min_per_unit
+  value: 0
+  unit: spaces per unit
+  narrowing:
+    use_codes:
+    - mixed-use residential
+    zoning_classes: []
   citation:
     clause: 125.01055(7)(f)2.
     line_start: 108
     line_end: 108
-  evidence_quote: A county must eliminate parking requirements for a proposed mixed-use
-    residential development authorized under this subsection within an area recognized
-    by the county as a transit-oriented development or area
-  confidence: 0.765
+  evidence_quote: eliminate parking requirements
+  confidence: 0.5
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine; model note: Limited to mixed-use residential
-    developments within a county-recognized transit-oriented development or area.'
-- id: r090
+  note: 'flags: value_not_in_quote, short_quote'
+- id: r073
   kind: parameter
-  field: mixed_use_required
+  field: mixed_use_residential_required
   value: true
   unit: none
-  narrowing:
-    use_codes: []
-    zoning_classes:
-    - commercial
-    - industrial
+  narrowing: null
   citation:
     clause: 125.01055(7)(g)
     line_start: 110
     line_end: 110
   evidence_quote: such development only if the development is mixed-use residential
-  confidence: 0.63
+  confidence: 0.81
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine; model note: Applies only to unincorporated
-    commercial or industrial land within the described special district.'
-- id: r091
+  note: 'flags: not_consumed_by_engine'
+- id: r074
   kind: parameter
-  field: local_height_density_far_bonus_allowed
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(j)1.
-    line_start: 113
-    line_end: 113
-  evidence_quote: Nothing in this subsection precludes a county from granting a bonus,
-    variance, conditional use, or other special exception for height, density, or
-    floor area ratio
-  confidence: 0.585
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Discretionary local bonus in addition
-    to the subsection''s requirements.'
-- id: r092
-  kind: parameter
-  field: bonus_administrative_approval
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(j)2.
-    line_start: 114
-    line_end: 114
-  evidence_quote: the bonus must be administratively approved by the county
-  confidence: 0.72
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Applies to density, height, or
-    floor area ratio bonuses under local ordinance.'
-- id: r093
-  kind: parameter
-  field: adjacent_parcel_inclusion_allowed
-  value: true
-  unit: none
-  narrowing: null
-  citation:
-    clause: 125.01055(7)(k)
-    line_start: 115
-    line_end: 115
-  evidence_quote: a county may allow an adjacent parcel of land to be included
-  confidence: 0.72
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: null
-  basis: source
-  note: 'flags: not_consumed_by_engine; model note: Permissive; the county may allow
-    but is not required to.'
-- id: r094
-  kind: parameter
-  field: attorney_fee_award_max_usd
+  field: fee_max_usd
   value: 250000
   unit: USD
   narrowing: null
@@ -1883,15 +1443,14 @@ rules:
     line_start: 117
     line_end: 117
   evidence_quote: may not exceed $250,000
-  confidence: 0.72
+  confidence: 0.81
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine; model note: Cap on attorney fees and costs
-    awarded in civil actions under this subsection.'
-- id: r095
+  note: 'flags: not_consumed_by_engine'
+- id: r075
   kind: exemption
   field: exempt_airport_zone
   value: true
@@ -1901,22 +1460,23 @@ rules:
     clause: 125.01055(7)(o)1.
     line_start: 124
     line_end: 124
-  evidence_quote: Airport-impacted areas
+  evidence_quote: Airport-impacted areas as provided in s. 333.03
   confidence: 0.81
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine, short_quote'
-- id: r096
+  note: 'flags: not_consumed_by_engine'
+- id: r076
   kind: exemption
-  field: exempt_working_waterfront_industrial
+  field: exempt_working_waterfront
   value: true
   unit: none
   narrowing:
     use_codes:
-    - recreational and commercial working waterfront
+    - recreational
+    - commercial working waterfront
     zoning_classes:
     - industrial
   citation:
@@ -1925,14 +1485,14 @@ rules:
     line_end: 125
   evidence_quote: Property defined as recreational and commercial working waterfront
     in s. 342.201(2)(b) in any area zoned as industrial.
-  confidence: 0.765
+  confidence: 0.81
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
   note: 'flags: not_consumed_by_engine'
-- id: r097
+- id: r077
   kind: exemption
   field: exempt_wekiva_study_area
   value: true
@@ -1942,7 +1502,7 @@ rules:
     clause: 125.01055(7)(o)3.
     line_start: 126
     line_end: 126
-  evidence_quote: The Wekiva Study Area
+  evidence_quote: The Wekiva Study Area, as described in s. 369.316.
   confidence: 0.81
   status: pending
   reviewer: null
@@ -1950,7 +1510,7 @@ rules:
   lookup_table: null
   basis: source
   note: 'flags: not_consumed_by_engine'
-- id: r098
+- id: r078
   kind: exemption
   field: exempt_everglades_protection_area
   value: true
@@ -1960,7 +1520,7 @@ rules:
     clause: 125.01055(7)(o)4.
     line_start: 127
     line_end: 127
-  evidence_quote: The Everglades Protection Area
+  evidence_quote: The Everglades Protection Area, as defined in s. 373.4592(2)
   confidence: 0.81
   status: pending
   reviewer: null
@@ -1968,33 +1528,26 @@ rules:
   lookup_table: null
   basis: source
   note: 'flags: not_consumed_by_engine'
-- id: r099
+- id: r079
   kind: exemption
-  field: exempt_open_space_districts
+  field: exempt_open_space
   value: true
   unit: none
-  narrowing:
-    use_codes: []
-    zoning_classes:
-    - open space districts
-    - open space recreation districts
-    - open use estate districts
-    - open use rural districts
-    - park and open space districts
+  narrowing: null
   citation:
     clause: 125.01055(7)(o)5.
     line_start: 128
     line_end: 128
-  evidence_quote: intended to retain the open character of land
-  confidence: 0.765
+  evidence_quote: open space districts, open space recreation districts, open use
+    estate districts, open use rural districts, and park and open space districts
+  confidence: 0.81
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine; model note: Applies to such regulations in
-    existence before July 1, 2026.'
-- id: r100
+  note: 'flags: not_consumed_by_engine'
+- id: r080
   kind: exemption
   field: exempt_critical_state_concern
   value: true
@@ -2004,15 +1557,16 @@ rules:
     clause: 125.01055(7)(o)6.
     line_start: 129
     line_end: 129
-  evidence_quote: Any area of critical state concern
-  confidence: 0.95
+  evidence_quote: Any area of critical state concern, as designated in ss. 380.055,
+    380.0551, 380.0552, 380.0553, and 380.0555.
+  confidence: 0.9
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
   note: null
-- id: r101
+- id: r081
   kind: exemption
   field: exempt_conservation_easement
   value: true
@@ -2023,15 +1577,15 @@ rules:
     line_start: 130
     line_end: 130
   evidence_quote: Any portion of a property encumbered by a recorded conservation
-    easement
-  confidence: 0.855
+    easement, as defined in s. 704.06(1)
+  confidence: 0.81
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
   note: 'flags: not_consumed_by_engine'
-- id: r102
+- id: r082
   kind: date
   field: sunset_date
   value: '2033-10-01'
@@ -2042,10 +1596,497 @@ rules:
     line_start: 131
     line_end: 131
   evidence_quote: This subsection expires October 1, 2033.
-  confidence: 0.95
+  confidence: 1.0
   status: pending
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
   note: null
+- id: r083
+  kind: parameter
+  field: max_nonresidential_sqft_percent
+  value: 10
+  unit: percent
+  narrowing:
+    use_codes:
+    - mixed-use residential
+    zoning_classes: []
+  citation:
+    clause: 166.04151(7)(a)1.
+    line_start: 94
+    line_end: 94
+  evidence_quote: the municipality may not require that more than 10 percent of the
+    total square footage of such mixed-use residential projects be used for nonresidential
+    purposes
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: quote_not_found'
+- id: r084
+  kind: principle
+  field: max_density_du_per_acre
+  value: null
+  unit: du per acre
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(b)
+    line_start: 96
+    line_end: 96
+  evidence_quote: the highest currently allowed density
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: livelocal-max-density
+  basis: source
+  note: 'rejected: quote_not_found'
+- id: r085
+  kind: principle
+  field: height_max_stories
+  value: null
+  unit: stories
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(d)1.
+    line_start: 98
+    line_end: 98
+  evidence_quote: the highest currently allowed height
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: livelocal-max-height
+  basis: source
+  note: 'rejected: quote_not_found'
+- id: r086
+  kind: parameter
+  field: height_max_stories
+  value: 150
+  unit: percent of adjacent
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(d)2.
+    line_start: 99
+    line_end: 99
+  evidence_quote: 150 percent of the tallest building on any property adjacent to
+    the proposed development
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: wrong_unit'
+- id: r087
+  kind: principle
+  field: height_max_stories
+  value: null
+  unit: stories
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(d)3.
+    line_start: 100
+    line_end: 100
+  evidence_quote: the highest currently allowed height for a commercial or residential
+    building located in its jurisdiction
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: livelocal-max-height
+  basis: source
+  note: 'rejected: quote_not_found'
+- id: r088
+  kind: scope
+  field: municipal_land_use
+  value: null
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(e)1.
+    line_start: 101
+    line_end: 101
+  evidence_quote: the municipality’s land development regulations for multifamily
+    developments in areas zoned for such use
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: wrong_type'
+- id: r089
+  kind: scope
+  field: local_regulations
+  value: null
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(e)3.
+    line_start: 103
+    line_end: 103
+  evidence_quote: comply with local regulations relating to architectural design
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: wrong_type'
+- id: r090
+  kind: parameter
+  field: height_max_stories
+  value: null
+  unit: stories
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(e)3.
+    line_start: 103
+    line_end: 103
+  evidence_quote: provided it does not affect height
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: wrong_type'
+- id: r091
+  kind: parameter
+  field: max_density_du_per_acre
+  value: null
+  unit: du per acre
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(e)3.
+    line_start: 103
+    line_end: 103
+  evidence_quote: provided it does not affect ... density
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: quote_not_found, wrong_type'
+- id: r092
+  kind: parameter
+  field: parking_min_per_unit
+  value: 0.15
+  unit: ratio
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(f)1.
+    line_start: 104
+    line_end: 104
+  evidence_quote: by 15 percent
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: wrong_unit'
+- id: r093
+  kind: parameter
+  field: transit_distance_m
+  value: 600
+  unit: feet
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(f)1.c.
+    line_start: 107
+    line_end: 107
+  evidence_quote: within 600 feet
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: wrong_unit'
+- id: r094
+  kind: parameter
+  field: parking_min_per_unit
+  value: 0.15
+  unit: ratio
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(f)1.c.
+    line_start: 107
+    line_end: 107
+  evidence_quote: by 15 percent
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: quote_not_found, wrong_unit'
+- id: r095
+  kind: parameter
+  field: income_cap_ami_pct
+  value: 20
+  unit: percent of land area
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(g)
+    line_start: 110
+    line_end: 110
+  evidence_quote: less than 20 percent of the land area
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: wrong_unit'
+- id: r096
+  kind: parameter
+  field: max_nonresidential_sqft_percent
+  value: 10
+  unit: percent
+  narrowing:
+    use_codes:
+    - mixed-use residential
+    zoning_classes: []
+  citation:
+    clause: 125.01055(7)(a)1.
+    line_start: 94
+    line_end: 94
+  evidence_quote: the county may not require that more than 10 percent of the total
+    square footage of such mixed-use residential projects be used for nonresidential
+    purposes
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: quote_not_found'
+- id: r097
+  kind: principle
+  field: max_density_du_per_acre
+  value: null
+  unit: du per acre
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(b)
+    line_start: 96
+    line_end: 96
+  evidence_quote: the highest currently allowed density
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: livelocal-max-density
+  basis: source
+  note: 'rejected: quote_not_found'
+- id: r098
+  kind: principle
+  field: floor_area_ratio_max
+  value: null
+  unit: ratio
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(c)
+    line_start: 97
+    line_end: 97
+  evidence_quote: the highest currently allowed floor area ratio
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: livelocal-max-far
+  basis: source
+  note: 'rejected: quote_not_found'
+- id: r099
+  kind: exemption
+  field: exempt_bonus_variances
+  value: true
+  unit: none
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(c)
+    line_start: 97
+    line_end: 97
+  evidence_quote: does not include the floor area ratio of any building that has received
+    any bonus, variance, or other special exception
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: quote_not_found'
+- id: r100
+  kind: principle
+  field: height_max_stories
+  value: null
+  unit: stories
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(d)1.
+    line_start: 98
+    line_end: 98
+  evidence_quote: the highest currently allowed height
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: livelocal-max-height
+  basis: source
+  note: 'rejected: quote_not_found'
+- id: r101
+  kind: principle
+  field: height_max_stories
+  value: null
+  unit: stories
+  narrowing:
+    use_codes: []
+    zoning_classes: []
+  citation:
+    clause: 125.01055(7)(d)3.
+    line_start: 100
+    line_end: 100
+  evidence_quote: the highest currently allowed height for a commercial or residential
+    building
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: livelocal-max-height
+  basis: source
+  note: 'rejected: quote_not_found'
+- id: r102
+  kind: parameter
+  field: transit_distance_m
+  value: 0.75
+  unit: miles
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(d)3.
+    line_start: 100
+    line_end: 100
+  evidence_quote: within three-fourths of a mile
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: wrong_unit'
+- id: r103
+  kind: scope
+  field: local_regulations
+  value: null
+  unit: none
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(e)3.
+    line_start: 103
+    line_end: 103
+  evidence_quote: comply with local regulations relating to architectural design
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: wrong_type'
+- id: r104
+  kind: parameter
+  field: height_max_stories
+  value: null
+  unit: stories
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(e)3.
+    line_start: 103
+    line_end: 103
+  evidence_quote: provided it does not affect height, floor area ratio, or density
+    of the proposed development
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: wrong_type'
+- id: r105
+  kind: parameter
+  field: max_density_du_per_acre
+  value: null
+  unit: du per acre
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(e)3.
+    line_start: 103
+    line_end: 103
+  evidence_quote: provided it does not affect height, floor area ratio, or density
+    of the proposed development
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: wrong_type'
+- id: r106
+  kind: parameter
+  field: parking_min_per_unit
+  value: 0.15
+  unit: ratio
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(f)1.
+    line_start: 104
+    line_end: 104
+  evidence_quote: reduce parking requirements by 15 percent
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: wrong_unit'
+- id: r107
+  kind: parameter
+  field: transit_distance_m
+  value: 600
+  unit: feet
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(f)1.c.
+    line_start: 107
+    line_end: 107
+  evidence_quote: within 600 feet
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: wrong_unit'
+- id: r108
+  kind: parameter
+  field: parking_min_per_unit
+  value: 0.15
+  unit: ratio
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(f)1.c.
+    line_start: 107
+    line_end: 107
+  evidence_quote: reduce parking requirements by 15 percent
+  confidence: 0.0
+  status: rejected
+  reviewer: null
+  reviewed_at: null
+  lookup_table: null
+  basis: source
+  note: 'rejected: quote_not_found, wrong_unit'

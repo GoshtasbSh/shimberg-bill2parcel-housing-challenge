@@ -1,0 +1,37 @@
+{
+  "request_sha256": "9c89d93c0ef3d54af38169d22959046b7dd5ad935ba3bd8a9f484aa39dbc4acc",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(b)",
+  "clause_sha256": "1b90b9cb74f14a494fa3ac58ca00cb7405c3b2d610d75656dea6e95f31998e8c",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "principle",
+        "field": "max_density_du_per_acre",
+        "value": null,
+        "unit": "du per acre",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": "max-density",
+        "evidence_quote": "the highest currently allowed density",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "date",
+        "field": "effective_date",
+        "value": "2023-07-01",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "July 1, 2023",
+        "confidence": 1.0,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

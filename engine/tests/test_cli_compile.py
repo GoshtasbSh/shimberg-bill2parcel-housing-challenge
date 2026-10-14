@@ -2,6 +2,7 @@
 # Session 07 made them; each test checks one behavior of the compile command line.
 import json
 import threading
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -68,7 +69,7 @@ def fake_args(tmp_path: Path, *extra: str, source: Path = CONTRADICTION) -> list
 
 
 @pytest.fixture
-def openai_env(
+def navigator_env(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, sentinel: str
 ) -> pytest.MonkeyPatch:
     monkeypatch.chdir(tmp_path)  # no .env file is read from the repo
@@ -142,7 +143,7 @@ def test_b2p_compile_on_a_disallowed_url_exits_one_with_url_not_allowed(
     assert code == 1 and "ERROR url_not_allowed:" in err
 
 
-def test_b2p_compile_with_openai_and_missing_env_exits_one_naming_the_variable(
+def test_b2p_compile_with_navigator_and_missing_env_exits_one_naming_the_variable(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
@@ -150,20 +151,21 @@ def test_b2p_compile_with_openai_and_missing_env_exits_one_naming_the_variable(
     monkeypatch.chdir(tmp_path)
     for name in ENV:
         monkeypatch.delenv(name, raising=False)
-    code, _, err = run(compile_args(tmp_path, "--provider", "openai"), capsys)
+    code, _, err = run(compile_args(tmp_path, "--provider", "navigator"), capsys)
     assert code == 1 and "B2P_LLM_BASE_URL" in err
 
 
 def test_b2p_compile_against_an_unreachable_endpoint_exits_one_and_leaves_no_draft(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
-    openai_env: pytest.MonkeyPatch,
+    navigator_env: pytest.MonkeyPatch,
+    route_cli: Callable[[str], None],
     dead_port: int,
 ) -> None:
-    openai_env.setenv("B2P_LLM_BASE_URL", f"http://127.0.0.1:{dead_port}/v1")
-    code, _, err = run(compile_args(tmp_path, "--provider", "openai"), capsys)
+    route_cli(f"http://127.0.0.1:{dead_port}/v1")
+    code, _, err = run(compile_args(tmp_path, "--provider", "navigator"), capsys)
     assert code == 1
-    assert "could not reach provider at 127.0.0.1" in err
+    assert "could not reach provider at api.ai.it.ufl.edu" in err
     assert not (tmp_path / "draft.yaml").exists()
     assert list(tmp_path.glob(".b2p-*.tmp")) == []
 
@@ -171,16 +173,17 @@ def test_b2p_compile_against_an_unreachable_endpoint_exits_one_and_leaves_no_dra
 def test_the_api_key_sentinel_never_appears_in_stdout_stderr_the_log_or_the_draft(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
-    openai_env: pytest.MonkeyPatch,
+    navigator_env: pytest.MonkeyPatch,
+    route_cli: Callable[[str], None],
     servers: list[HTTPServer],
     dead_port: int,
     sentinel: str,
 ) -> None:
     texts = []
     for url in (quoting_server(servers), f"http://127.0.0.1:{dead_port}/v1"):
-        openai_env.setenv("B2P_LLM_BASE_URL", url)
+        route_cli(url)
         log = tmp_path / "log.json"
-        argv = compile_args(tmp_path, "--provider", "openai", "--log", str(log))
+        argv = compile_args(tmp_path, "--provider", "navigator", "--log", str(log))
         argv.append("--force")  # the second run replaces the first run's files
         _, out, err = run(argv, capsys)
         texts += [out, err, log.read_text(encoding="utf-8")]
@@ -255,18 +258,21 @@ def test_a_failed_dump_leaves_no_partial_request_folder(
 def test_b2p_compile_with_record_writes_one_recording_per_clause_without_the_key(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
-    openai_env: pytest.MonkeyPatch,
+    navigator_env: pytest.MonkeyPatch,
+    route_cli: Callable[[str], None],
     servers: list[HTTPServer],
     sentinel: str,
 ) -> None:
-    openai_env.setenv("B2P_LLM_BASE_URL", quoting_server(servers))
+    route_cli(quoting_server(servers))
     folder = tmp_path / "recorded"
-    argv = compile_args(tmp_path, "--provider", "openai", "--record", str(folder))
+    argv = compile_args(tmp_path, "--provider", "navigator", "--record", str(folder))
     code, _, _ = run(argv, capsys)
     files = list(folder.glob("*.json"))
     assert code == 0 and len(files) == 5
     data = json.loads(files[0].read_text(encoding="utf-8"))
-    assert data["produced_by"] == "test-model via 127.0.0.1"
+    assert data["produced_by"] == (
+        "UF NaviGator test-model (api.ai.it.ufl.edu), prompt extract-v2"
+    )
     assert all(sentinel not in f.read_text(encoding="utf-8") for f in files)
 
 

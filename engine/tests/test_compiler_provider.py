@@ -1,5 +1,6 @@
 # These tests check the model provider stage of the bill compiler.
-# Session 07 made them; the chat calls go to a local stub server, never a real endpoint.
+# Session 07 made them; the chat calls go to a local stub server, never a real endpoint
+# (the NaviGator-only change routes the NaviGator https url to the stub in tests).
 # A sentinel key stands in for a real key so a leak is easy to find.
 import json
 import threading
@@ -11,12 +12,11 @@ from typing import Any
 import pytest
 from b2p.compiler.provider import (
     AnswerError,
+    Ask,
     ChatRequest,
-    ProviderConfig,
     ProviderError,
     check_base_url,
     load_config,
-    openai_provider,
     read_env_file,
     recording_provider,
 )
@@ -68,7 +68,7 @@ def test_config_reads_the_three_environment_variables(
     sentinel: str, provider_env: dict[str, str]
 ) -> None:
     cfg = load_config(provider_env)
-    assert (cfg.base_url, cfg.model) == ("https://llm.example.edu/v1", "test-model")
+    assert (cfg.base_url, cfg.model) == ("https://api.ai.it.ufl.edu/v1", "test-model")
     assert cfg.api_key.get_secret_value() == sentinel
 
 
@@ -82,7 +82,7 @@ def test_a_missing_variable_is_named_in_the_error_without_any_value(
         load_config(env)
     assert "B2P_LLM_MODEL" in str(info.value)
     assert sentinel not in leak_text(info.value)
-    assert "llm.example.edu" not in str(info.value)
+    assert "api.ai.it.ufl.edu" not in str(info.value)
 
 
 def test_the_env_file_is_read_when_the_process_environment_lacks_the_variables(
@@ -122,19 +122,20 @@ def test_an_http_base_url_to_a_remote_host_is_refused() -> None:
         check_base_url("http://llm.example.edu/v1")
 
 
-def test_an_http_base_url_to_localhost_is_allowed() -> None:
-    check_base_url("http://127.0.0.1:8000/v1")
-    check_base_url("http://localhost:8000/v1")
+def test_an_http_base_url_to_localhost_is_refused() -> None:
+    for url in ("http://127.0.0.1:8000/v1", "http://localhost:8000/v1"):
+        with pytest.raises(ProviderError):
+            check_base_url(url)
 
 
 def test_a_chat_call_posts_model_messages_and_temperature_zero_to_the_chat_endpoint(
     stub: Callable[[Reply], tuple[str, dict[str, Any]]],
     sentinel: str,
     chat_request: ChatRequest,
-    make_config: Callable[..., ProviderConfig],
+    navigator: Callable[..., Ask],
 ) -> None:
     base, seen = stub(json_reply('{"rules": []}'))
-    openai_provider(make_config(base))(chat_request)
+    navigator(base)(chat_request)
     assert seen["path"] == "/v1/chat/completions"
     assert seen["auth"] == f"Bearer {sentinel}"
     assert seen["body"] == {
@@ -150,50 +151,48 @@ def test_a_chat_call_posts_model_messages_and_temperature_zero_to_the_chat_endpo
 def test_the_answer_content_is_parsed_as_json(
     stub: Callable[[Reply], tuple[str, dict[str, Any]]],
     chat_request: ChatRequest,
-    make_config: Callable[..., ProviderConfig],
+    navigator: Callable[..., Ask],
 ) -> None:
     base, _ = stub(json_reply('{"rules": [{"field": "x"}]}'))
-    assert openai_provider(make_config(base))(chat_request) == {
-        "rules": [{"field": "x"}]
-    }
+    assert navigator(base)(chat_request) == {"rules": [{"field": "x"}]}
 
 
 def test_content_wrapped_in_a_json_code_fence_is_still_parsed(
     stub: Callable[[Reply], tuple[str, dict[str, Any]]],
     chat_request: ChatRequest,
-    make_config: Callable[..., ProviderConfig],
+    navigator: Callable[..., Ask],
 ) -> None:
     base, _ = stub(json_reply('```json\n{"rules": []}\n```'))
-    assert openai_provider(make_config(base))(chat_request) == {"rules": []}
+    assert navigator(base)(chat_request) == {"rules": []}
 
 
 def test_content_that_is_not_a_json_object_raises_answer_error(
     stub: Callable[[Reply], tuple[str, dict[str, Any]]],
     chat_request: ChatRequest,
-    make_config: Callable[..., ProviderConfig],
+    navigator: Callable[..., Ask],
 ) -> None:
     base, _ = stub(json_reply("I could not find a rule."))
     with pytest.raises(AnswerError):
-        openai_provider(make_config(base))(chat_request)
+        navigator(base)(chat_request)
 
 
 def test_an_unreachable_endpoint_raises_provider_error_with_a_clear_message(
     chat_request: ChatRequest,
-    make_config: Callable[..., ProviderConfig],
+    navigator: Callable[..., Ask],
     dead_port: int,
 ) -> None:
-    ask = openai_provider(make_config(f"http://127.0.0.1:{dead_port}/v1"), timeout_s=2)
+    ask = navigator(f"http://127.0.0.1:{dead_port}/v1", timeout_s=2)
     with pytest.raises(ProviderError) as info:
         ask(chat_request)
     assert "could not reach" in str(info.value)
-    assert "127.0.0.1" in str(info.value)
+    assert "api.ai.it.ufl.edu" in str(info.value)
 
 
 def test_a_401_response_raises_provider_error_without_the_key_even_when_echoed(
     stub: Callable[[Reply], tuple[str, dict[str, Any]]],
     sentinel: str,
     chat_request: ChatRequest,
-    make_config: Callable[..., ProviderConfig],
+    navigator: Callable[..., Ask],
     leak_text: Callable[[BaseException], str],
 ) -> None:
     def echo(handler: BaseHTTPRequestHandler, seen: dict[str, Any]) -> None:
@@ -206,7 +205,7 @@ def test_a_401_response_raises_provider_error_without_the_key_even_when_echoed(
 
     base, _ = stub(echo)
     with pytest.raises(ProviderError) as info:
-        openai_provider(make_config(base))(chat_request)
+        navigator(base)(chat_request)
     assert "401" in str(info.value)
     assert sentinel not in leak_text(info.value)
 
@@ -214,7 +213,7 @@ def test_a_401_response_raises_provider_error_without_the_key_even_when_echoed(
 def test_a_timeout_raises_provider_error(
     stub: Callable[[Reply], tuple[str, dict[str, Any]]],
     chat_request: ChatRequest,
-    make_config: Callable[..., ProviderConfig],
+    navigator: Callable[..., Ask],
 ) -> None:
     gate = threading.Event()
 
@@ -224,7 +223,7 @@ def test_a_timeout_raises_provider_error(
     base, _ = stub(stall)
     try:
         with pytest.raises(ProviderError) as info:
-            openai_provider(make_config(base), timeout_s=0.3)(chat_request)
+            navigator(base, timeout_s=0.3)(chat_request)
     finally:
         gate.set()
     assert "timed out" in str(info.value)
@@ -233,11 +232,11 @@ def test_a_timeout_raises_provider_error(
 def test_the_key_never_appears_in_the_exception_text_repr_or_traceback_string(
     sentinel: str,
     chat_request: ChatRequest,
-    make_config: Callable[..., ProviderConfig],
+    navigator: Callable[..., Ask],
     dead_port: int,
     leak_text: Callable[[BaseException], str],
 ) -> None:
-    ask = openai_provider(make_config(f"http://127.0.0.1:{dead_port}/v1"), timeout_s=2)
+    ask = navigator(f"http://127.0.0.1:{dead_port}/v1", timeout_s=2)
     with pytest.raises(ProviderError) as info:
         ask(chat_request)
     assert sentinel not in leak_text(info.value)

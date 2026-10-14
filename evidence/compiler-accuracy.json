@@ -3,7 +3,7 @@
   "endpoint": null,
   "hashes": {
     "gold": "9402f32a939555a7fcb927db9dc34769e9b4564e1001281d2b7d850f3aa31131",
-    "recordings": "cf5f26ba67cd835cda6c6dda43aeaa0543622a2d0e508324dae38ca00a7db3dc",
+    "recordings": "e0941504acc085b324d77d9fd3c084b58188bd419acd9cee2c31b64651841e12",
     "sources": "6a4b70b441421702f4ba275356a0915d3308441f6bcebde6aee34beb568d01f0"
   },
   "inputs": [
@@ -26,14 +26,6 @@
           "recall": 0.0
         },
         {
-          "field": "adu_max_per_parcel",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
           "field": "adu_min_size_sqft",
           "gold": 1,
           "matched": 1,
@@ -48,26 +40,10 @@
           "precision": 1.0,
           "proposed": 1,
           "recall": 1.0
-        },
-        {
-          "field": "applies_to_parcel",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "jurisdiction_level",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
         }
       ],
-      "precision": 0.3333,
-      "proposed": 6,
+      "precision": 0.6667,
+      "proposed": 3,
       "recall": 0.6667,
       "rejected_hallucinations": 0,
       "status": "ok",
@@ -84,14 +60,6 @@
       "matched": 2,
       "per_field": [
         {
-          "field": "applies_to_zoning",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
           "field": "mm_max_stories",
           "gold": 1,
           "matched": 1,
@@ -106,18 +74,10 @@
           "precision": 1.0,
           "proposed": 1,
           "recall": 1.0
-        },
-        {
-          "field": "mm_min_units",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
         }
       ],
-      "precision": 0.5,
-      "proposed": 4,
+      "precision": 1.0,
+      "proposed": 2,
       "recall": 1.0,
       "rejected_hallucinations": 0,
       "status": "ok",
@@ -156,18 +116,10 @@
           "precision": 1.0,
           "proposed": 1,
           "recall": 1.0
-        },
-        {
-          "field": "zoning_scope",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
         }
       ],
-      "precision": 0.75,
-      "proposed": 4,
+      "precision": 1.0,
+      "proposed": 3,
       "recall": 1.0,
       "rejected_hallucinations": 0,
       "status": "ok",
@@ -224,20 +176,12 @@
           "precision": 1.0,
           "proposed": 1,
           "recall": 1.0
-        },
-        {
-          "field": "fee_reduction_pct",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
         }
       ],
-      "precision": 0.5,
-      "proposed": 2,
+      "precision": 1.0,
+      "proposed": 1,
       "recall": 0.5,
-      "rejected_hallucinations": 0,
+      "rejected_hallucinations": 1,
       "status": "ok",
       "subsection": null
     },
@@ -293,24 +237,8 @@
         "statutes/125.01055-2026.html"
       ],
       "labeler": "independent Claude subagent (gold labeler), 2026-10-04, before any model output",
-      "matched": 32,
+      "matched": 14,
       "per_field": [
-        {
-          "field": "adjacent_building_height_pct",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "adjacent_parcel_inclusion_allowed",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
-        },
         {
           "field": "adjacent_sf_min_contiguous_homes",
           "gold": 2,
@@ -318,14 +246,6 @@
           "precision": null,
           "proposed": 0,
           "recall": 0.0
-        },
-        {
-          "field": "adjacent_single_family_min_homes",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
         },
         {
           "field": "affordability_definition_ref",
@@ -370,18 +290,18 @@
         {
           "field": "approval_by_right",
           "gold": 2,
-          "matched": 2,
-          "precision": 0.5,
-          "proposed": 4,
-          "recall": 1.0
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "assemblage_max_separation_ft",
           "gold": 2,
-          "matched": 2,
-          "precision": 1.0,
-          "proposed": 2,
-          "recall": 1.0
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "assemblage_rule_expiration_date",
@@ -392,55 +312,15 @@
           "recall": 0.0
         },
         {
-          "field": "attorney_fee_award_cap_usd",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "attorney_fee_award_max_usd",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "available_parking_distance_ft",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "bonus_administrative_approval",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
           "field": "bonus_approval_by_right",
           "gold": 2,
-          "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
-          "recall": 0.5
-        },
-        {
-          "field": "bonus_eligible",
-          "gold": 0,
           "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
-          "field": "commercial_industrial_land_share_max",
+          "field": "commercial_industrial_land_area_pct",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
@@ -456,14 +336,6 @@
           "recall": 0.0
         },
         {
-          "field": "demolition_administrative_approval",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
-        },
-        {
           "field": "demolition_approval_by_right",
           "gold": 2,
           "matched": 0,
@@ -472,11 +344,19 @@
           "recall": 0.0
         },
         {
-          "field": "district_commercial_industrial_land_share_max",
+          "field": "distance_to_military_installation_m",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
-          "proposed": 1,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "effective_date",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 5,
           "recall": null
         },
         {
@@ -576,7 +456,7 @@
           "recall": 1.0
         },
         {
-          "field": "exempt_military_installation_proximity",
+          "field": "exempt_historic",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
@@ -584,7 +464,7 @@
           "recall": null
         },
         {
-          "field": "exempt_open_space_areas",
+          "field": "exempt_military_installation",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
@@ -592,12 +472,28 @@
           "recall": null
         },
         {
+          "field": "exempt_military_installation_buffer",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "exempt_open_space",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
           "field": "exempt_open_space_districts",
           "gold": 2,
-          "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
-          "recall": 0.5
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "exempt_wekiva_study_area",
@@ -612,16 +508,24 @@
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
-          "proposed": 1,
+          "proposed": 2,
           "recall": null
         },
         {
           "field": "exempt_working_waterfront_industrial",
           "gold": 2,
-          "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
-          "recall": 0.5
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "exempt_zoning_change",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
         },
         {
           "field": "far_floor_multiplier",
@@ -664,6 +568,30 @@
           "recall": 0.0
         },
         {
+          "field": "fee_max_usd",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "floor_area_ratio",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "floor_area_ratio_max",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
           "field": "height_adjacent_sf_cap_stories",
           "gold": 2,
           "matched": 0,
@@ -688,20 +616,12 @@
           "recall": 0.0
         },
         {
-          "field": "height_lookup_radius_miles",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
-        },
-        {
           "field": "height_max_stories",
           "gold": 2,
-          "matched": 2,
-          "precision": 0.2222,
-          "proposed": 9,
-          "recall": 1.0
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 10,
+          "recall": 0.0
         },
         {
           "field": "height_min_stories",
@@ -712,35 +632,11 @@
           "recall": 0.0
         },
         {
-          "field": "height_restriction_cap_stories",
+          "field": "height_multiplier",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
           "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "height_restriction_min_stories",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 3,
-          "recall": null
-        },
-        {
-          "field": "height_restriction_pct_of_tallest_adjacent",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "historic_architectural_design_compliance_allowed",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
           "recall": null
         },
         {
@@ -760,28 +656,12 @@
           "recall": 0.0
         },
         {
-          "field": "historic_height_floor_stories",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
           "field": "historic_height_lookup_radius_mi",
           "gold": 2,
-          "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
-          "recall": 0.5
-        },
-        {
-          "field": "historic_height_reference_date",
-          "gold": 0,
           "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "industrial_use_by_right_zoning_counts",
@@ -792,6 +672,14 @@
           "recall": 0.0
         },
         {
+          "field": "jurisdiction_level",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
           "field": "livelocal_baseline_reference_date",
           "gold": 2,
           "matched": 0,
@@ -800,23 +688,15 @@
           "recall": 0.0
         },
         {
-          "field": "local_height_density_far_bonus_allowed",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
-        },
-        {
           "field": "max_density_du_per_acre",
           "gold": 2,
-          "matched": 2,
-          "precision": 1.0,
-          "proposed": 2,
-          "recall": 1.0
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
-          "field": "max_floor_area_ratio",
+          "field": "max_separation_feet",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
@@ -824,7 +704,7 @@
           "recall": null
         },
         {
-          "field": "military_installation_distance_miles",
+          "field": "min_lot_size_acres",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
@@ -832,19 +712,11 @@
           "recall": null
         },
         {
-          "field": "min_adjacent_sides_single_family",
+          "field": "min_residential_sqft_percent",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "min_contiguous_single_family_homes",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
+          "proposed": 2,
           "recall": null
         },
         {
@@ -864,14 +736,6 @@
           "recall": 0.0
         },
         {
-          "field": "mixed_use_nonresidential_sqft_max_required",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
-        },
-        {
           "field": "mixed_use_only_below_commercial_industrial_land_share",
           "gold": 2,
           "matched": 0,
@@ -884,31 +748,23 @@
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
-          "proposed": 2,
+          "proposed": 1,
           "recall": null
         },
         {
-          "field": "mixed_use_residential_sqft_min",
+          "field": "mixed_use_residential_required",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
-          "proposed": 2,
+          "proposed": 1,
           "recall": null
         },
         {
-          "field": "multifamily_mixed_use_allowed_public_property",
+          "field": "multifamily_development",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
-          "proposed": 2,
-          "recall": null
-        },
-        {
-          "field": "multifamily_mixed_use_allowed_zoning",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
+          "proposed": 1,
           "recall": null
         },
         {
@@ -928,20 +784,20 @@
           "recall": 0.0
         },
         {
-          "field": "parking_reduction_available_parking_distance_ft",
-          "gold": 2,
-          "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
-          "recall": 0.5
-        },
-        {
-          "field": "parking_reduction_pct",
+          "field": "parking_min_per_unit",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
           "proposed": 2,
           "recall": null
+        },
+        {
+          "field": "parking_reduction_available_parking_distance_ft",
+          "gold": 2,
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "parking_reduction_share",
@@ -954,34 +810,18 @@
         {
           "field": "parking_reduction_transit_hub_distance_mi",
           "gold": 2,
-          "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
-          "recall": 0.5
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "parking_reduction_transit_stop_distance_mi",
           "gold": 2,
-          "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
-          "recall": 0.5
-        },
-        {
-          "field": "parking_requirements_eliminated",
-          "gold": 0,
           "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
-        },
-        {
-          "field": "religious_property_min_acres",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "religious_site_min_acres",
@@ -994,10 +834,10 @@
         {
           "field": "religious_worship_min_years",
           "gold": 2,
-          "matched": 2,
-          "precision": 1.0,
-          "proposed": 2,
-          "recall": 1.0
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "residential_recreational_not_commercial_use",
@@ -1024,28 +864,28 @@
           "recall": 0.0
         },
         {
+          "field": "story_height_max_ft",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
           "field": "story_max_height_ft",
           "gold": 1,
-          "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
-          "recall": 1.0
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "sunset_date",
           "gold": 2,
           "matched": 2,
-          "precision": 0.5,
-          "proposed": 4,
+          "precision": 0.2857,
+          "proposed": 7,
           "recall": 1.0
-        },
-        {
-          "field": "tod_mixed_use_residential_required",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
         },
         {
           "field": "tod_requires_mixed_use",
@@ -1056,7 +896,7 @@
           "recall": 0.0
         },
         {
-          "field": "top_story_max_height_ft",
+          "field": "top_plate_height_max_ft",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
@@ -1064,19 +904,11 @@
           "recall": null
         },
         {
-          "field": "transit_hub_distance_miles",
+          "field": "transit_distance_m",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "transit_stop_distance_miles",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
+          "proposed": 7,
           "recall": null
         },
         {
@@ -1086,20 +918,28 @@
           "precision": null,
           "proposed": 0,
           "recall": 0.0
+        },
+        {
+          "field": "zoning_classes",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 7,
+          "recall": null
         }
       ],
-      "precision": 0.3137,
-      "proposed": 102,
-      "recall": 0.2689,
-      "rejected_hallucinations": 0,
+      "precision": 0.1707,
+      "proposed": 82,
+      "recall": 0.1176,
+      "rejected_hallucinations": 13,
       "status": "ok",
       "subsection": "7"
     }
   ],
-  "prompt_version": "extract-v1",
-  "provider": "fake provider replaying Claude subagent (claude-opus-5-5) recordings",
+  "prompt_version": "extract-v2",
+  "provider": "fake provider replaying UF NaviGator llama-3.3-70b-instruct recordings, prompt extract-v2",
   "recording_producers": {
-    "Claude subagent (claude-opus-5-5) following extraction prompt extract-v1 verbatim; recording, not a NaviGator answer": 104,
+    "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2": 104,
     "hand-planted test recording (hallucination bill, clause with no rule)": 3,
     "hand-planted test recording (hallucination)": 1
   },
@@ -1108,24 +948,8 @@
       "citation_accuracy": 1.0,
       "gold": 132,
       "inputs": 8,
-      "matched": 43,
+      "matched": 25,
       "per_field": [
-        {
-          "field": "adjacent_building_height_pct",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "adjacent_parcel_inclusion_allowed",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
-        },
         {
           "field": "adjacent_sf_min_contiguous_homes",
           "gold": 2,
@@ -1135,28 +959,12 @@
           "recall": 0.0
         },
         {
-          "field": "adjacent_single_family_min_homes",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
           "field": "adu_allowed_by_right",
           "gold": 1,
           "matched": 0,
           "precision": 0.0,
           "proposed": 1,
           "recall": 0.0
-        },
-        {
-          "field": "adu_max_per_parcel",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
         },
         {
           "field": "adu_min_size_sqft",
@@ -1215,36 +1023,20 @@
           "recall": 0.0
         },
         {
-          "field": "applies_to_parcel",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "applies_to_zoning",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
           "field": "approval_by_right",
           "gold": 2,
-          "matched": 2,
-          "precision": 0.5,
-          "proposed": 4,
-          "recall": 1.0
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "assemblage_max_separation_ft",
           "gold": 2,
-          "matched": 2,
-          "precision": 1.0,
-          "proposed": 2,
-          "recall": 1.0
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "assemblage_rule_expiration_date",
@@ -1255,55 +1047,15 @@
           "recall": 0.0
         },
         {
-          "field": "attorney_fee_award_cap_usd",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "attorney_fee_award_max_usd",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "available_parking_distance_ft",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "bonus_administrative_approval",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
           "field": "bonus_approval_by_right",
           "gold": 2,
-          "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
-          "recall": 0.5
-        },
-        {
-          "field": "bonus_eligible",
-          "gold": 0,
           "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
-          "field": "commercial_industrial_land_share_max",
+          "field": "commercial_industrial_land_area_pct",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
@@ -1319,14 +1071,6 @@
           "recall": 0.0
         },
         {
-          "field": "demolition_administrative_approval",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
-        },
-        {
           "field": "demolition_approval_by_right",
           "gold": 2,
           "matched": 0,
@@ -1335,11 +1079,19 @@
           "recall": 0.0
         },
         {
-          "field": "district_commercial_industrial_land_share_max",
+          "field": "distance_to_military_installation_m",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
-          "proposed": 1,
+          "proposed": 2,
+          "recall": null
+        },
+        {
+          "field": "effective_date",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 5,
           "recall": null
         },
         {
@@ -1439,7 +1191,7 @@
           "recall": 1.0
         },
         {
-          "field": "exempt_military_installation_proximity",
+          "field": "exempt_historic",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
@@ -1447,7 +1199,7 @@
           "recall": null
         },
         {
-          "field": "exempt_open_space_areas",
+          "field": "exempt_military_installation",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
@@ -1455,12 +1207,28 @@
           "recall": null
         },
         {
+          "field": "exempt_military_installation_buffer",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "exempt_open_space",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
           "field": "exempt_open_space_districts",
           "gold": 2,
-          "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
-          "recall": 0.5
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "exempt_wekiva_study_area",
@@ -1475,16 +1243,24 @@
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
-          "proposed": 1,
+          "proposed": 2,
           "recall": null
         },
         {
           "field": "exempt_working_waterfront_industrial",
           "gold": 2,
-          "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
-          "recall": 0.5
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
+        },
+        {
+          "field": "exempt_zoning_change",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
         },
         {
           "field": "far_floor_multiplier",
@@ -1527,6 +1303,14 @@
           "recall": 0.0
         },
         {
+          "field": "fee_max_usd",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 2,
+          "recall": null
+        },
+        {
           "field": "fee_multiplier",
           "gold": 1,
           "matched": 0,
@@ -1543,7 +1327,15 @@
           "recall": 1.0
         },
         {
-          "field": "fee_reduction_pct",
+          "field": "floor_area_ratio",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
+          "field": "floor_area_ratio_max",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
@@ -1575,20 +1367,12 @@
           "recall": 0.0
         },
         {
-          "field": "height_lookup_radius_miles",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
-        },
-        {
           "field": "height_max_stories",
           "gold": 2,
-          "matched": 2,
-          "precision": 0.2222,
-          "proposed": 9,
-          "recall": 1.0
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 10,
+          "recall": 0.0
         },
         {
           "field": "height_min_stories",
@@ -1599,35 +1383,11 @@
           "recall": 0.0
         },
         {
-          "field": "height_restriction_cap_stories",
+          "field": "height_multiplier",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
           "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "height_restriction_min_stories",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 3,
-          "recall": null
-        },
-        {
-          "field": "height_restriction_pct_of_tallest_adjacent",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "historic_architectural_design_compliance_allowed",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
           "recall": null
         },
         {
@@ -1647,28 +1407,12 @@
           "recall": 0.0
         },
         {
-          "field": "historic_height_floor_stories",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
           "field": "historic_height_lookup_radius_mi",
           "gold": 2,
-          "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
-          "recall": 0.5
-        },
-        {
-          "field": "historic_height_reference_date",
-          "gold": 0,
           "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "industrial_use_by_right_zoning_counts",
@@ -1695,23 +1439,15 @@
           "recall": 0.0
         },
         {
-          "field": "local_height_density_far_bonus_allowed",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
-        },
-        {
           "field": "max_density_du_per_acre",
           "gold": 2,
-          "matched": 2,
-          "precision": 1.0,
-          "proposed": 2,
-          "recall": 1.0
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
-          "field": "max_floor_area_ratio",
+          "field": "max_separation_feet",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
@@ -1719,7 +1455,7 @@
           "recall": null
         },
         {
-          "field": "military_installation_distance_miles",
+          "field": "min_lot_size_acres",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
@@ -1727,19 +1463,11 @@
           "recall": null
         },
         {
-          "field": "min_adjacent_sides_single_family",
+          "field": "min_residential_sqft_percent",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "min_contiguous_single_family_homes",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
+          "proposed": 2,
           "recall": null
         },
         {
@@ -1759,14 +1487,6 @@
           "recall": 0.0
         },
         {
-          "field": "mixed_use_nonresidential_sqft_max_required",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
-        },
-        {
           "field": "mixed_use_only_below_commercial_industrial_land_share",
           "gold": 2,
           "matched": 0,
@@ -1779,15 +1499,15 @@
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
-          "proposed": 2,
+          "proposed": 1,
           "recall": null
         },
         {
-          "field": "mixed_use_residential_sqft_min",
+          "field": "mixed_use_residential_required",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
-          "proposed": 2,
+          "proposed": 1,
           "recall": null
         },
         {
@@ -1807,27 +1527,11 @@
           "recall": 1.0
         },
         {
-          "field": "mm_min_units",
+          "field": "multifamily_development",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
           "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "multifamily_mixed_use_allowed_public_property",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
-        },
-        {
-          "field": "multifamily_mixed_use_allowed_zoning",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
           "recall": null
         },
         {
@@ -1850,25 +1554,17 @@
           "field": "parking_min_per_unit",
           "gold": 1,
           "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
+          "precision": 0.3333,
+          "proposed": 3,
           "recall": 1.0
         },
         {
           "field": "parking_reduction_available_parking_distance_ft",
           "gold": 2,
-          "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
-          "recall": 0.5
-        },
-        {
-          "field": "parking_reduction_pct",
-          "gold": 0,
           "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "parking_reduction_share",
@@ -1881,34 +1577,18 @@
         {
           "field": "parking_reduction_transit_hub_distance_mi",
           "gold": 2,
-          "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
-          "recall": 0.5
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "parking_reduction_transit_stop_distance_mi",
           "gold": 2,
-          "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
-          "recall": 0.5
-        },
-        {
-          "field": "parking_requirements_eliminated",
-          "gold": 0,
           "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
-        },
-        {
-          "field": "religious_property_min_acres",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "religious_site_min_acres",
@@ -1921,10 +1601,10 @@
         {
           "field": "religious_worship_min_years",
           "gold": 2,
-          "matched": 2,
-          "precision": 1.0,
-          "proposed": 2,
-          "recall": 1.0
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "residential_recreational_not_commercial_use",
@@ -1951,28 +1631,28 @@
           "recall": 0.0
         },
         {
+          "field": "story_height_max_ft",
+          "gold": 0,
+          "matched": 0,
+          "precision": 0.0,
+          "proposed": 1,
+          "recall": null
+        },
+        {
           "field": "story_max_height_ft",
           "gold": 1,
-          "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
-          "recall": 1.0
+          "matched": 0,
+          "precision": null,
+          "proposed": 0,
+          "recall": 0.0
         },
         {
           "field": "sunset_date",
           "gold": 2,
           "matched": 2,
-          "precision": 0.5,
-          "proposed": 4,
+          "precision": 0.2857,
+          "proposed": 7,
           "recall": 1.0
-        },
-        {
-          "field": "tod_mixed_use_residential_required",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 2,
-          "recall": null
         },
         {
           "field": "tod_requires_mixed_use",
@@ -1983,7 +1663,7 @@
           "recall": 0.0
         },
         {
-          "field": "top_story_max_height_ft",
+          "field": "top_plate_height_max_ft",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
@@ -1994,17 +1674,9 @@
           "field": "transit_distance_m",
           "gold": 1,
           "matched": 1,
-          "precision": 1.0,
-          "proposed": 1,
+          "precision": 0.125,
+          "proposed": 8,
           "recall": 1.0
-        },
-        {
-          "field": "transit_hub_distance_miles",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
         },
         {
           "field": "transit_max_stories",
@@ -2023,14 +1695,6 @@
           "recall": 1.0
         },
         {
-          "field": "transit_stop_distance_miles",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
           "field": "zoning_change_not_required",
           "gold": 2,
           "matched": 0,
@@ -2039,18 +1703,18 @@
           "recall": 0.0
         },
         {
-          "field": "zoning_scope",
+          "field": "zoning_classes",
           "gold": 0,
           "matched": 0,
           "precision": 0.0,
-          "proposed": 1,
+          "proposed": 7,
           "recall": null
         }
       ],
-      "precision": 0.3554,
-      "proposed": 121,
-      "recall": 0.3258,
-      "rejected_hallucinations": 1
+      "precision": 0.266,
+      "proposed": 94,
+      "recall": 0.1894,
+      "rejected_hallucinations": 15
     },
     "synthetic": {
       "citation_accuracy": 1.0,
@@ -2067,14 +1731,6 @@
           "recall": 0.0
         },
         {
-          "field": "adu_max_per_parcel",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
           "field": "adu_min_size_sqft",
           "gold": 3,
           "matched": 3,
@@ -2089,22 +1745,6 @@
           "precision": 1.0,
           "proposed": 1,
           "recall": 1.0
-        },
-        {
-          "field": "applies_to_parcel",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "applies_to_zoning",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
         },
         {
           "field": "fee_multiplier",
@@ -2123,22 +1763,6 @@
           "recall": 1.0
         },
         {
-          "field": "fee_reduction_pct",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
-          "field": "jurisdiction_level",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
-        },
-        {
           "field": "mm_max_stories",
           "gold": 1,
           "matched": 1,
@@ -2153,14 +1777,6 @@
           "precision": 1.0,
           "proposed": 1,
           "recall": 1.0
-        },
-        {
-          "field": "mm_min_units",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
         },
         {
           "field": "parking_min_per_unit",
@@ -2193,20 +1809,12 @@
           "precision": 1.0,
           "proposed": 1,
           "recall": 1.0
-        },
-        {
-          "field": "zoning_scope",
-          "gold": 0,
-          "matched": 0,
-          "precision": 0.0,
-          "proposed": 1,
-          "recall": null
         }
       ],
-      "precision": 0.5789,
-      "proposed": 19,
+      "precision": 0.9167,
+      "proposed": 12,
       "recall": 0.8462,
-      "rejected_hallucinations": 1
+      "rejected_hallucinations": 2
     }
   }
 }

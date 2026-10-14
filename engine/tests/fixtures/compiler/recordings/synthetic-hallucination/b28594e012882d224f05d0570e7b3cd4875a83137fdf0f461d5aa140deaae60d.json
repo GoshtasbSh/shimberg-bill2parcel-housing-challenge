@@ -1,0 +1,11 @@
+{
+  "request_sha256": "b28594e012882d224f05d0570e7b3cd4875a83137fdf0f461d5aa140deaae60d",
+  "prompt_version": "extract-v2",
+  "clause_id": "Section 1, 163.9907(2)",
+  "clause_sha256": "4bfac05a269fc54fb8f09ba4c2dba5124cfd8795e801f21ecf20c86c063e301e",
+  "produced_by": "hand-planted test recording (hallucination bill, clause with no rule)",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": []
+  }
+}
