@@ -4,7 +4,8 @@ It compiles every gold fixture with the fake provider replaying the committed
 recordings, scores each draft against its gold labels and writes one canonical JSON file
 (evidence/compiler-accuracy.json) with the hashes of the gold, recordings and sources it
 used, so calibrate can tell a stale file from a current one without compiling. The
-Session 07 recheck made it (Session 07 Task 6.5).
+Session 07 recheck made it (Session 07 Task 6.5); since the NaviGator-only change
+(2026-10-13) the recordings are UF NaviGator answers (plus 4 hand-planted ones).
 """
 
 import hashlib
@@ -28,7 +29,10 @@ from b2p.rules import RulesFile, read_yaml
 
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "compiler"
 ARTIFACT = Path(__file__).resolve().parents[3] / "evidence" / "compiler-accuracy.json"
-PROVIDER = "fake provider replaying Claude subagent (claude-opus-5-5) recordings"
+PROVIDER = (
+    "fake provider replaying UF NaviGator llama-3.3-70b-instruct recordings, "
+    f"prompt {PROMPT_VERSION}"
+)
 # Each gold set: its id (gold/<id>.gold.yaml, recordings/<id>/), the compile inputs
 # relative to the fixtures folder, the subsection compiled (the WP5 and WP6 runs) and
 # the source fixtures its gold file names. The last are listed here, and checked

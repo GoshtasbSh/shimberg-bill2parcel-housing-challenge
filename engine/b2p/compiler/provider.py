@@ -1,11 +1,13 @@
 """This module asks a language model about one clause and returns its JSON answer.
 
-It talks to any OpenAI-compatible chat endpoint, replays recorded answers for tests
-and writes new recordings; the api key never reaches a message, repr or file.
-Session 07 made it, the provider stage of the bill compiler.
+It talks only to UF NaviGator (https://api.ai.it.ufl.edu/v1, OpenAI-compatible chat),
+replays recorded answers for tests and writes new recordings; the api key never
+reaches a message, repr or file. Session 07 made it, the provider stage of the bill
+compiler; the NaviGator-only change (2026-10-13) made NaviGator the only endpoint.
 """
 
 import datetime as dt
+import functools
 import hashlib
 import http.client
 import json
@@ -17,13 +19,24 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 from pydantic import BaseModel, SecretStr
 
 ENV_NAMES = ("B2P_LLM_BASE_URL", "B2P_LLM_API_KEY", "B2P_LLM_MODEL")
-LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
+# Project decision (user, 2026-10-13): every language model call goes to UF NaviGator.
+NAVIGATOR_HOST = "api.ai.it.ufl.edu"
+NAVIGATOR_ONLY = (
+    f"only UF NaviGator (https://{NAVIGATOR_HOST}/v1) is allowed by project decision"
+)
+# The fallback when NaviGator refuses a json_schema response_format for a model.
+JSON_OBJECT: dict[str, Any] = {"type": "json_object"}
+FALLBACK_MODE = "json_object (json_schema refused)"
+# A design limit: an error body read only to see whether it names response_format.
+MAX_ERROR_BYTES = 64 * 1024
 # A design limit: one clause answer is a few kilobytes.
 MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 _INLINE_COMMENT = re.compile(r"\s+#.*$")
@@ -46,7 +59,8 @@ class ProviderConfig(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    """One clause question; key names its recording."""
+    """One clause question; key names its recording. response_format is sent as is,
+    or left out when None."""
 
     key: str
     prompt_version: str
@@ -54,6 +68,7 @@ class ChatRequest(BaseModel):
     user: str
     clause_id: str
     clause_sha256: str
+    response_format: dict[str, Any] | None = None
 
 
 Ask = Callable[[ChatRequest], dict[str, object]]
@@ -106,21 +121,27 @@ def _host(url: str) -> str:
 
 
 def check_base_url(url: str) -> None:
-    """Allow https to any host, or http only to this machine; no whitespace."""
+    """Allow only https to the NaviGator host on the default port; no whitespace."""
     if not url.isprintable() or any(char.isspace() for char in url):
         raise ProviderError("provider base url holds whitespace or control characters")
     parts = urllib.parse.urlsplit(url)
     try:
-        _ = parts.port
+        port = parts.port
     except ValueError:
         raise ProviderError(f"provider base url has a bad port: {_host(url)}") from None
     if "@" in parts.netloc or parts.query or parts.fragment:
         raise ProviderError(f"provider base url for {_host(url)} has extra parts")
-    if parts.scheme == "https" and parts.hostname:
+    if (
+        parts.scheme == "https"
+        and parts.hostname == NAVIGATOR_HOST
+        and port
+        in (
+            None,
+            443,
+        )
+    ):
         return
-    if parts.scheme == "http" and parts.hostname in LOCAL_HOSTS:
-        return
-    raise ProviderError(f"base url refused for {_host(url)}: https, or local http")
+    raise ProviderError(f"base url refused for {_host(url)}: {NAVIGATOR_ONLY}")
 
 
 def _content(body: bytes, host: str) -> str:
@@ -151,12 +172,28 @@ def parse_content(content: str) -> dict[str, object]:
     return answer
 
 
+class _SchemaRefused(ProviderError):
+    """NaviGator refused a json_schema response_format by name (a 4xx)."""
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Refuse every redirect, so the key never travels to another url."""
 
     def redirect_request(self, req: urllib.request.Request, *_: object) -> None:
         host = _host(req.full_url)
         raise ProviderError(f"provider at {host} redirected; redirects are refused")
+
+
+def _names_response_format(error: urllib.error.HTTPError) -> bool:
+    """True when a 4xx error body names response_format; the body is read bounded
+    and never kept, so no message or traceback can show it."""
+    if not 400 <= error.code < 500:
+        return False
+    try:
+        head = error.read(MAX_ERROR_BYTES)
+    except (OSError, http.client.HTTPException, ValueError):
+        return False
+    return isinstance(head, bytes) and b"response_format" in head.lower()
 
 
 def _failure(error: Exception, host: str, timeout_s: float) -> str:
@@ -201,23 +238,32 @@ def _holds_key(answer: object, key: SecretStr) -> bool:
     return False
 
 
-def openai_provider(
+def _mode(response_format: dict[str, Any] | None) -> str:
+    return "none" if response_format is None else str(response_format.get("type"))
+
+
+def navigator_provider(
     config: ProviderConfig,
     *,
     timeout_s: float = 60.0,
     handlers: Sequence[urllib.request.BaseHandler] = (),
+    modes: Counter[str] | None = None,
 ) -> Ask:
-    """Return an ask that posts one chat completion per clause. timeout_s bounds each
-    socket read and the body read; loopback http never uses a proxy."""
+    """Return an ask that posts one chat completion per clause to UF NaviGator, with
+    the request's response_format (a json_schema). If NaviGator answers a json_schema
+    with a 4xx naming response_format, the call is retried once as a json_object and
+    every later call asks for a json_object directly; modes counts each mode used,
+    so the compile log says which one. timeout_s bounds each socket read and the
+    body read."""
     check_base_url(config.base_url)
     url = config.base_url.rstrip("/") + "/chat/completions"
     host = _host(url)
-    plain = urllib.parse.urlsplit(url).scheme == "http"  # the scheme check_base_url saw
-    no_proxy = [urllib.request.ProxyHandler({})] if plain else []
-    opener = urllib.request.build_opener(*no_proxy, _NoRedirect(), *handlers)
+    opener = urllib.request.build_opener(_NoRedirect(), *handlers)
+    schema_refused = False
 
-    def ask(request: ChatRequest) -> dict[str, object]:
-        body = {
+    def post(request: ChatRequest, response_format: dict[str, Any] | None) -> bytes:
+        """One call; raises _SchemaRefused when a json_schema is refused by name."""
+        body: dict[str, Any] = {
             "model": config.model,
             "messages": [
                 {"role": "system", "content": request.system},
@@ -225,6 +271,8 @@ def openai_provider(
             ],
             "temperature": 0,
         }
+        if response_format is not None:
+            body["response_format"] = response_format
         req = urllib.request.Request(  # noqa: S310 (scheme checked by check_base_url)
             url,
             data=json.dumps(body).encode("utf-8"),
@@ -236,14 +284,37 @@ def openai_provider(
             "Authorization", "Bearer " + config.api_key.get_secret_value()
         )
         deadline = time.monotonic() + timeout_s
-        failure = None
+        failure, refused = None, False
         try:
             with opener.open(req, timeout=timeout_s) as resp:
-                raw = _read_body(resp, host, deadline)
+                return _read_body(resp, host, deadline)
         except (OSError, http.client.HTTPException, ValueError) as error:
+            refused = (
+                _mode(response_format) == "json_schema"
+                and isinstance(error, urllib.error.HTTPError)
+                and _names_response_format(error)
+            )
             failure = _failure(error, host, timeout_s)
-        if failure is not None:  # raised here so no exception context holds headers
-            raise ProviderError(failure)
+        if refused:  # raised here so no exception context holds headers
+            raise _SchemaRefused(failure)
+        raise ProviderError(failure)
+
+    def ask(request: ChatRequest) -> dict[str, object]:
+        nonlocal schema_refused
+        response_format = request.response_format
+        mode = _mode(response_format)
+        if mode == "json_schema" and schema_refused:
+            response_format, mode = JSON_OBJECT, FALLBACK_MODE
+        try:
+            raw: bytes | None = post(request, response_format)
+        except _SchemaRefused:
+            raw = None
+        if raw is None:  # retried here so no exception context joins a second error
+            schema_refused = True
+            response_format, mode = JSON_OBJECT, FALLBACK_MODE
+            raw = post(request, response_format)
+        if modes is not None:
+            modes[mode] += 1
         if config.api_key.get_secret_value().encode("utf-8") in raw:
             raise AnswerError("answer echoes the credential")
         answer = parse_content(_content(raw, host))
@@ -254,10 +325,43 @@ def openai_provider(
     return ask
 
 
-def recording_key(prompt_version: str, clause_id: str, clause_text: str) -> str:
-    """Name a recording by the prompt version, clause id and clause text."""
-    joined = "\n".join((prompt_version, clause_id, clause_text))
-    return hashlib.sha256(joined.encode("utf-8")).hexdigest()
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+# The system prompt and the response format are the same for every clause of a run,
+# so their hashes are kept (a str caches its own hash, so a lookup is cheap).
+_fixed_sha = functools.lru_cache(maxsize=16)(_sha)
+
+
+def canonical_json(response_format: dict[str, Any] | None) -> str:
+    """The response_format as the recording key hashes it: sorted keys, no spaces."""
+    return json.dumps(response_format, sort_keys=True, separators=(",", ":"))
+
+
+def recording_key(
+    prompt_version: str,
+    clause_id: str,
+    clause_text: str,
+    system: str,
+    user: str,
+    response_format_json: str,
+) -> str:
+    """Name a recording by everything the model saw: the prompt version, clause id
+    and text, and the sha256 of the system prompt, the user message and the
+    response_format (its canonical_json), so a changed prompt text or answer schema
+    can never replay an old answer."""
+    joined = "\n".join(
+        (
+            prompt_version,
+            clause_id,
+            clause_text,
+            _fixed_sha(system),
+            _sha(user),
+            _fixed_sha(response_format_json),
+        )
+    )
+    return _sha(joined)
 
 
 # Recording field -> request attribute. The hash is stored as request_sha256, not
@@ -285,12 +389,16 @@ def _write_json_atomic(path: Path, data: object) -> None:
         raise
 
 
-def recording_provider(ask: Ask, out_dir: Path, *, produced_by: str) -> Ask:
+def recording_provider(
+    ask: Ask, out_dir: Path, *, produced_by: str, modes: Counter[str] | None = None
+) -> Ask:
     """Wrap an ask so every answer is also saved as a recording named by its key;
-    the folder is made at the first answer, so a run with none leaves no folder."""
+    the folder is made at the first answer, so a run with none leaves no folder.
+    With the modes the wrapped ask counts, each recording names its json mode."""
 
     def record(request: ChatRequest) -> dict[str, object]:
         _check_key(request)
+        before = Counter(modes or {})
         answer, error = None, None
         try:
             answer = ask(request)
@@ -299,6 +407,9 @@ def recording_provider(ask: Ask, out_dir: Path, *, produced_by: str) -> Ask:
         data = {name: getattr(request, attr) for name, attr in _MATCHED_KEYS.items()}
         data |= {"produced_by": produced_by, "answer": answer}
         data["recorded_on"] = dt.date.today().isoformat()
+        used = [m for m, n in (modes or {}).items() if n > before[m]]
+        if used:
+            data["json_mode"] = used[0]
         if error is not None:
             data["answer_error"] = error
         out_dir.mkdir(parents=True, exist_ok=True)

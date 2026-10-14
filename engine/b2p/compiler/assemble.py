@@ -253,6 +253,9 @@ class CompileLog(BaseModel):
     warnings: list[str] = []
     steps: list[StepLog] = []
     rejected: list[dict[str, str]] = []
+    # How many answers came in each response format mode (json_schema, or the
+    # json_object fallback when NaviGator refused the schema); empty for replays.
+    json_modes: dict[str, int] = {}
     elapsed_s: float = 0.0
 
 
@@ -416,10 +419,13 @@ def compile_bill(
     subsection: str | None = None,
     statute_cache: Path | None = None,
     handlers: Handlers = (),
+    json_modes: Counter[str] | None = None,
 ) -> CompileLog:
-    """Compile inputs into one draft at out; the log is written even on failure."""
+    """Compile inputs into one draft at out; the log is written even on failure.
+    json_modes is the counter the provider fills; the log copies it when written."""
     start = time.monotonic()
     result = CompileLog(provider=provider, model=model)
+    modes: Counter[str] = Counter() if json_modes is None else json_modes
     try:
         bills, clauses, struck = _prepare(
             inputs, result, subsection, statute_cache, handlers
@@ -441,6 +447,7 @@ def compile_bill(
         text = serialize_draft(draft)
         RulesFile.model_validate(yaml.load(text, Loader=_LOADER))  # noqa: S506 (safe)
         result.status = "ok"
+        result.json_modes = dict(modes)
         _write_log(log, result, start)  # the log first: a log failure leaves no draft
         _write(out, text)
         return result
@@ -453,6 +460,7 @@ def compile_bill(
     result.status = "failed"
     # No draft is written, so no rejected proposal is in one.
     result.rejected = [dict(r, in_draft="no") for r in result.rejected]
+    result.json_modes = dict(modes)
     with contextlib.suppress(JobError):  # an unwritable log; the result says why
         _write_log(log, result, start)
     return result

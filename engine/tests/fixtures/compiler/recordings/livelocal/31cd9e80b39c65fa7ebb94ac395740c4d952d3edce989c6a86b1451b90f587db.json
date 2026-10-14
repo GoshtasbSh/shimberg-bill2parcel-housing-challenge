@@ -1,0 +1,49 @@
+{
+  "request_sha256": "31cd9e80b39c65fa7ebb94ac395740c4d952d3edce989c6a86b1451b90f587db",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(e)1.",
+  "clause_sha256": "e3c77dd02d22fea5a3131ecf603061ff96db79d490055f16e3927ce19f435bed",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "scope",
+        "field": "jurisdiction_level",
+        "value": "county",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "Each county shall maintain on its website a policy containing procedures and expectations for administrative approval pursuant to this subsection.",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "exemption",
+        "field": "exempt_military_installation_buffer",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "A proposed development located within one-quarter mile of a military installation identified in s. 163.3175(2) may not be administratively approved.",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "distance_to_military_installation_m",
+        "value": 402.34,
+        "unit": "m",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "within one-quarter mile of a military installation",
+        "confidence": 0.8,
+        "note": "Conversion from miles to meters"
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

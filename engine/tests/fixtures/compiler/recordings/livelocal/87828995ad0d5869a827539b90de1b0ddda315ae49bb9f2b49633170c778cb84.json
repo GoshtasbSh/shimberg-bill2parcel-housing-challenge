@@ -1,0 +1,60 @@
+{
+  "request_sha256": "87828995ad0d5869a827539b90de1b0ddda315ae49bb9f2b49633170c778cb84",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(g)",
+  "clause_sha256": "e58b4bfeca50a9412bd9abf2047a76aa9e41062beebaf4ddfce550d9ab8fb3f6",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "income_cap_ami_pct",
+        "value": 20,
+        "unit": "percent of land area",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "less than 20 percent of the land area",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "scope",
+        "field": "zoning_classes",
+        "value": "commercial or industrial",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [],
+          "zoning_classes": [
+            "commercial",
+            "industrial"
+          ]
+        },
+        "lookup_table": null,
+        "evidence_quote": "areas zoned for commercial or industrial use",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "mixed_use_required",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [
+            "multifamily"
+          ],
+          "zoning_classes": []
+        },
+        "lookup_table": null,
+        "evidence_quote": "the proposed multifamily development is mixed-use residential",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

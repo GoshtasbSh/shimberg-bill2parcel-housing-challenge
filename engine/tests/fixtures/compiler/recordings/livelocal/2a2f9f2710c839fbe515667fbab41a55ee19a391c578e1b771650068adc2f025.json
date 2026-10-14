@@ -1,0 +1,12 @@
+{
+  "request_sha256": "2a2f9f2710c839fbe515667fbab41a55ee19a391c578e1b771650068adc2f025",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(n)4.",
+  "clause_sha256": "0e27ac731bcb2abf09d0e6ddf00e74f55d19d91fda0553c80d6040b3c9343d20",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": []
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

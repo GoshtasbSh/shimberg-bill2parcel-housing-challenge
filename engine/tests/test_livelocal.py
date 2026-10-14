@@ -1,6 +1,7 @@
 # These tests check the Live Local draft rules file and its max-density lookup table.
 # Session 07 made them; the draft is compiled from subsection (7) of ss. 166.04151 and
-# 125.01055 (2026 text) and stays pending until the user reviews it by hand.
+# 125.01055 (2026 text) and stays pending until the user reviews it by hand. Since the
+# NaviGator-only recompile (2026-10-13) the draft also keeps the verifier's rejections.
 import re
 from pathlib import Path
 from typing import Any
@@ -43,11 +44,18 @@ def test_the_live_local_file_validates_as_a_rules_file() -> None:
     assert draft().id == "livelocal"
 
 
-def test_every_rule_quote_is_a_whitespace_normalized_substring_of_its_clause() -> None:
+def kept() -> list[Any]:
+    """The rules the verifier did not reject."""
+    return [r for r in draft().rules if r.status != "rejected"]
+
+
+def test_every_kept_rule_quote_is_a_whitespace_normalized_substring_of_its_clause() -> (
+    None
+):
     texts = clause_texts()
     missing = [
         r.id
-        for r in draft().rules
+        for r in kept()
         if not quote_in_clause(r.evidence_quote or "", texts.get(r.citation.clause, ""))
     ]
     assert missing == []
@@ -85,12 +93,21 @@ def test_no_rule_cites_section_196_1978() -> None:
     assert [r.id for r in draft().rules if "196.1978" in r.citation.clause] == []
 
 
-def test_every_draft_rule_is_pending() -> None:
-    assert {r.status for r in draft().rules} == {"pending"}
+def test_every_draft_rule_is_pending_or_rejected_by_the_verifier() -> None:
+    assert {r.status for r in draft().rules} <= {"pending", "rejected"}
+
+
+def test_every_rejected_rule_says_why_in_its_note() -> None:
+    rejected = [r for r in draft().rules if r.status == "rejected"]
+    assert [r.id for r in rejected if not (r.note or "").startswith("rejected: ")] == []
+
+
+def test_no_draft_rule_names_a_reviewer() -> None:
+    assert [r.id for r in draft().rules if r.reviewer is not None] == []
 
 
 def test_principle_rules_with_a_lookup_keep_registry_field_and_carry_a_table() -> None:
-    principles = [r for r in draft().rules if r.kind == "principle" and r.value is None]
+    principles = [r for r in kept() if r.kind == "principle" and r.value is None]
     assert principles
     bad = [r.id for r in principles if r.field not in REGISTRY or not r.lookup_table]
     assert bad == []

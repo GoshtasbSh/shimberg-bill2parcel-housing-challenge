@@ -1,0 +1,61 @@
+{
+  "request_sha256": "c111f2438787bce59334cd54d6f788e85a1a6985a36371b52359de49f1d3ceec",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(e)3.",
+  "clause_sha256": "57cf4964837dda98f42075d375d18ee82d3f636911ef06f7e075d077622dd463",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "exemption",
+        "field": "exempt_historic",
+        "value": false,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "on a parcel with a contributing structure or building within a historic district which was listed in the National Register of Historic Places before January 1, 2000, or is on a parcel with a structure or building individually listed in the National Register of Historic Places",
+        "confidence": 0.8,
+        "note": null
+      },
+      {
+        "kind": "scope",
+        "field": "local_regulations",
+        "value": null,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "comply with local regulations relating to architectural design",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "height_max_stories",
+        "value": null,
+        "unit": "stories",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "provided it does not affect height, floor area ratio, or density of the proposed development",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "max_density_du_per_acre",
+        "value": null,
+        "unit": "du per acre",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "provided it does not affect height, floor area ratio, or density of the proposed development",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

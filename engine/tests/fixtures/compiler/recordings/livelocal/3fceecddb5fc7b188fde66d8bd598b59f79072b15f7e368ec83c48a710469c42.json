@@ -1,0 +1,25 @@
+{
+  "request_sha256": "3fceecddb5fc7b188fde66d8bd598b59f79072b15f7e368ec83c48a710469c42",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(f)1.",
+  "clause_sha256": "80e928942c9265ba821f42e710eaf520bd921a62d5b7c150403b33d84733d7c6",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "parking_min_per_unit",
+        "value": 0.15,
+        "unit": "ratio",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "by 15 percent",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

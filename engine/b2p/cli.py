@@ -7,7 +7,8 @@ data proxy-accuracy. Session 07 added compile (a bill to a draft rules file) and
 compile-eval (a draft scored against gold labels). Session 04 added run deterministic.
 Session 05 added run simulate and reproduce. Session 06 added the evidence schema and
 calibrate (calibration.json next to a run). The Session 07 recheck added
-compiler-accuracy (the committed compiler gold evaluation that calibrate reads).
+compiler-accuracy (the committed compiler gold evaluation that calibrate reads). The
+NaviGator-only change (2026-10-13) renamed the compile provider openai to navigator.
 """
 
 import argparse
@@ -17,6 +18,7 @@ import os
 import re
 import sys
 import urllib.parse
+from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -31,13 +33,14 @@ from b2p.compiler.assemble import (
     write_atomic,
 )
 from b2p.compiler.evaluation import ARTIFACT, write_evaluation
+from b2p.compiler.extract import PROMPT_VERSION
 from b2p.compiler.ingest import MAX_BYTES, IngestError
 from b2p.compiler.provider import (
     Ask,
     ProviderError,
     fake_provider,
     load_config,
-    openai_provider,
+    navigator_provider,
     recording_provider,
 )
 from b2p.compiler.verify import (
@@ -210,24 +213,27 @@ def _summary(log: CompileLog) -> list[str]:
         for r in log.rejected
     ]
     lines.append(f"model: {log.model}; prompt: {log.prompt_version}")
+    if log.json_modes:
+        modes = ", ".join(f"{mode} {n}" for mode, n in log.json_modes.items())
+        lines.append(f"json mode: {modes}")
     lines.append(f"elapsed: {log.elapsed_s:.2f} s; status: {log.status}")
     return lines
 
 
-def _ask(args: argparse.Namespace) -> tuple[Ask, str]:
-    """Build the ask function and the model name the log records."""
+def _ask(args: argparse.Namespace, modes: Counter[str]) -> tuple[Ask, str]:
+    """Build the ask function and the model name the log records; the NaviGator ask
+    counts the json mode of each answer in modes."""
     if args.provider == "fake":
         return fake_provider(args.recordings), "fake provider replaying recordings"
     config = load_config(env_file=Path(".env"))
     key = config.api_key.get_secret_value()
     if key in config.model or key in config.base_url:
         raise ProviderError("B2P_LLM_MODEL or B2P_LLM_BASE_URL holds the API key")
-    ask = openai_provider(config)
+    ask = navigator_provider(config, modes=modes)
     if args.record is not None:
         host = urllib.parse.urlsplit(config.base_url).hostname
-        ask = recording_provider(
-            ask, args.record, produced_by=f"{config.model} via {host}"
-        )
+        label = f"UF NaviGator {config.model} ({host}), prompt {PROMPT_VERSION}"
+        ask = recording_provider(ask, args.record, produced_by=label, modes=modes)
     return ask, config.model
 
 
@@ -244,8 +250,8 @@ def _target_problem(
 ) -> tuple[str, str] | None:
     """Refuse mismatched provider flags and outputs that would overwrite other work;
     an existing file is replaced only with --force."""
-    if args.record is not None and args.provider != "openai":
-        return "bad_args", "--record needs --provider openai"
+    if args.record is not None and args.provider != "navigator":
+        return "bad_args", "--record needs --provider navigator"
     if args.recordings is not None and args.provider != "fake":
         return "bad_args", "--recordings needs --provider fake"
     if args.recordings is None and args.provider == "fake" and not args.dump_requests:
@@ -274,10 +280,10 @@ def _clash(
     return None
 
 
-def _ask_or_log(args: argparse.Namespace) -> tuple[Ask, str]:
+def _ask_or_log(args: argparse.Namespace, modes: Counter[str]) -> tuple[Ask, str]:
     """Build the ask; a config error still leaves a failed log at --log."""
     try:
-        return _ask(args)
+        return _ask(args, modes)
     except ProviderError as exc:
         if args.log is not None:
             log = CompileLog(provider=args.provider, model="unknown")
@@ -319,7 +325,8 @@ def _compile(args: argparse.Namespace, subsection: str | None) -> int:
         )
         print(f"wrote {count} request files to {args.dump_requests}")
         return 0
-    ask, model = _ask_or_log(args)
+    modes: Counter[str] = Counter()
+    ask, model = _ask_or_log(args, modes)
     log = compile_bill(
         args.inputs,
         ask,
@@ -331,6 +338,7 @@ def _compile(args: argparse.Namespace, subsection: str | None) -> int:
         log=args.log,
         subsection=subsection,
         statute_cache=args.statute_cache,
+        json_modes=modes,
     )
     print("\n".join(_summary(log) + _cache_note(log, args)))
     if log.status == "failed":
@@ -349,10 +357,11 @@ def _compile_parser(sub: SubParsers) -> None:
     compile_.add_argument("inputs", nargs="+")
     compile_.add_argument(
         "--provider",
-        choices=("fake", "openai"),
+        choices=("fake", "navigator"),
         required=True,
-        help="openai reads B2P_LLM_* from the environment or from .env in the "
-        "current folder",
+        help="navigator calls UF NaviGator (https://api.ai.it.ufl.edu/v1, the only "
+        "model endpoint allowed) with B2P_LLM_* from the environment or from .env in "
+        "the current folder; fake replays --recordings",
     )
     for flag in ("--recordings", "--record", "--out", "--log", "--statute-cache"):
         compile_.add_argument(flag, type=Path)

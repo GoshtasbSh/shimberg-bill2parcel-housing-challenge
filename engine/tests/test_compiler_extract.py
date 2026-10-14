@@ -1,22 +1,34 @@
 # These tests check the extraction prompt and request building of the bill compiler.
 # Session 07 made them; each test checks one behavior of b2p.compiler.extract.
-# The pinned hash forces a version bump whenever the prompt text changes.
+# The pinned hashes force a version bump whenever the prompt text or the response
+# format changes (extract-v2 keeps the extract-v1 text and adds the response format).
 import hashlib
+import json
 
 from b2p.compiler.extract import (
     PROMPT_VERSION,
+    RESPONSE_FORMAT,
     SYSTEM_PROMPT,
     build_request,
     build_system_prompt,
     extract_all,
     parse_answer,
 )
-from b2p.compiler.provider import AnswerError, ChatRequest, recording_key
+from b2p.compiler.provider import (
+    AnswerError,
+    ChatRequest,
+    canonical_json,
+    recording_key,
+)
 from b2p.compiler.split import Clause
 from b2p.fields import REGISTRY
 
 PINNED = {
     "extract-v1": "8c92952b199b9dac2bbf80fa935f7b156893c0c265fd241e99603e367a4b35e9",
+    "extract-v2": "8c92952b199b9dac2bbf80fa935f7b156893c0c265fd241e99603e367a4b35e9",
+}
+PINNED_FORMAT = {
+    "extract-v2": "dc5f97915f9560bc4cfa04b894223d498bdcaba4f5cc6a8a33b846262f1b7bf2",
 }
 
 
@@ -95,9 +107,16 @@ def test_the_user_message_holds_the_clause_id_parent_context_and_clause_text() -
     assert req.system == SYSTEM_PROMPT
 
 
-def test_the_request_key_equals_recording_key_of_version_clause_id_and_text() -> None:
+def test_the_request_key_equals_recording_key_of_everything_the_model_saw() -> None:
     req = build_request(clause())
-    assert req.key == recording_key(PROMPT_VERSION, clause().id, clause().text)
+    assert req.key == recording_key(
+        PROMPT_VERSION,
+        clause().id,
+        clause().text,
+        SYSTEM_PROMPT,
+        req.user,
+        canonical_json(RESPONSE_FORMAT),
+    )
     assert req.prompt_version == PROMPT_VERSION
     assert req.clause_sha256 == hashlib.sha256(clause().text.encode()).hexdigest()
 
@@ -105,6 +124,14 @@ def test_the_request_key_equals_recording_key_of_version_clause_id_and_text() ->
 def test_changing_the_prompt_text_without_changing_the_version_fails_this_pin() -> None:
     digest = hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest()
     assert PINNED[PROMPT_VERSION] == digest
+
+
+def test_changing_the_response_format_without_changing_the_version_fails_this_pin() -> (
+    None
+):
+    text = json.dumps(RESPONSE_FORMAT, sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    assert PINNED_FORMAT[PROMPT_VERSION] == digest
 
 
 def rule(**changes: object) -> dict[str, object]:

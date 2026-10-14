@@ -1,0 +1,37 @@
+{
+  "request_sha256": "d0bd2bfc7b89442d13db58ea1336e69df9b1515f2981425ec14af480688faf3a",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(f)1.c.",
+  "clause_sha256": "144821256dbb9af35565e3e2540b261a441337c8b16adc790f0a1a6fa06fe865",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "transit_distance_m",
+        "value": 600,
+        "unit": "feet",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "within 600 feet",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "parking_min_per_unit",
+        "value": 0.15,
+        "unit": "ratio",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "by 15 percent",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

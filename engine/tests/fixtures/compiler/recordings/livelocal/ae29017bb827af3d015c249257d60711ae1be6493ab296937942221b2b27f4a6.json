@@ -1,0 +1,37 @@
+{
+  "request_sha256": "ae29017bb827af3d015c249257d60711ae1be6493ab296937942221b2b27f4a6",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(f)1.c.",
+  "clause_sha256": "7282996a9264db6a5e935b76214a6a7e10257f253dba4027d15060803285f0f2",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "transit_distance_m",
+        "value": 600,
+        "unit": "feet",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "within 600 feet",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "parking_min_per_unit",
+        "value": 0.15,
+        "unit": "ratio",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "reduce parking requirements by 15 percent",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

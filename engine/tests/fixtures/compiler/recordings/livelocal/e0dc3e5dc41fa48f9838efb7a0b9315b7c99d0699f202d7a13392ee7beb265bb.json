@@ -1,0 +1,131 @@
+{
+  "request_sha256": "e0dc3e5dc41fa48f9838efb7a0b9315b7c99d0699f202d7a13392ee7beb265bb",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(a)1.",
+  "clause_sha256": "3bfd3120d4ca90a8984efaf3d73a1e4d86e4004500feb76c51a302ca4ac0707f",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "scope",
+        "field": "zoning_classes",
+        "value": "commercial",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "any area zoned for commercial, industrial, or mixed use",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "scope",
+        "field": "zoning_classes",
+        "value": "industrial",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "any area zoned for commercial, industrial, or mixed use",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "scope",
+        "field": "zoning_classes",
+        "value": "mixed_use",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "any area zoned for commercial, industrial, or mixed use",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "min_lot_size_acres",
+        "value": 3,
+        "unit": "acres",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "on property that is more than 3 acres in size",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "affordability_share",
+        "value": 0.4,
+        "unit": "ratio",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "at least 40 percent of the residential units in a proposed multifamily development are rental units",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "affordability_term_years",
+        "value": 30,
+        "unit": "years",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "for a period of at least 30 years, are affordable",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "min_residential_sqft_percent",
+        "value": 65,
+        "unit": "percent",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [
+            "mixed-use residential"
+          ],
+          "zoning_classes": []
+        },
+        "lookup_table": null,
+        "evidence_quote": "at least 65 percent of the total square footage must be used for residential purposes",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "max_nonresidential_sqft_percent",
+        "value": 10,
+        "unit": "percent",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [
+            "mixed-use residential"
+          ],
+          "zoning_classes": []
+        },
+        "lookup_table": null,
+        "evidence_quote": "the municipality may not require that more than 10 percent of the total square footage of such mixed-use residential projects be used for nonresidential purposes",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "exemption",
+        "field": "exempt_zoning_change",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "a municipality may not require a proposed multifamily development to obtain a zoning or land use change",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

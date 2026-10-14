@@ -1,0 +1,49 @@
+{
+  "request_sha256": "5c2a90b669cfdef1626726a57c91e4b1448f74122c9675716eb05a3b2926041a",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(d)1.",
+  "clause_sha256": "de0c002c1a1128380a81f51f4b6a0c1366435dcb5201925359df2a800e595a5b",
+  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "principle",
+        "field": "height_max_stories",
+        "value": null,
+        "unit": "stories",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": "max-height",
+        "evidence_quote": "the highest currently allowed height",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "height_max_stories",
+        "value": 3,
+        "unit": "stories",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "or three stories, whichever is higher",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "transit_distance_m",
+        "value": 1609.34,
+        "unit": "m",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "within 1 mile",
+        "confidence": 0.8,
+        "note": "Assuming 1 mile equals 1609.34 meters"
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema"
+}

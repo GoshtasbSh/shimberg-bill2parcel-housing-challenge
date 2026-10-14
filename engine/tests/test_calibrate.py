@@ -130,7 +130,8 @@ def test_the_calibration_compiler_accuracy_equals_the_evaluation_output(
     assert result["compiler_accuracy"] == json.loads(ARTIFACT.read_bytes())
     note = result["compiler_accuracy_note"]
     assert note.startswith("fake provider replaying")
-    assert "extract-v1" in note
+    assert "extract-v2" in note
+    assert "UF NaviGator llama-3.3-70b-instruct" in note
     assert "hashes match" in note
 
 

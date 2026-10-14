@@ -23,10 +23,10 @@ make test    # runs the engine, api, app and end-to-end tests
 
 ## Disclosure of AI and external services
 
-- Model endpoint: the language model is reached through an OpenAI-compatible endpoint set by three environment variables, `B2P_LLM_BASE_URL`, `B2P_LLM_API_KEY` and `B2P_LLM_MODEL`. The UF NaviGator endpoint is used first and an Anthropic endpoint second. Real values live in `.env`, which is never committed; `.env.example` lists the names only.
+- Model endpoint: every language model call goes to UF NaviGator (`https://api.ai.it.ufl.edu/v1`, OpenAI-compatible chat), by project decision (2026-10-13); the compiler refuses any other base URL, and no Anthropic or other model endpoint is used. The model is `llama-3.3-70b-instruct`, which the UF NaviGator models page (https://docs.ai.it.ufl.edu/docs/navigator_models/) lists as a LOCAL model deployed on HiPerGator, UF's supercomputer. Three environment variables set the call, `B2P_LLM_BASE_URL`, `B2P_LLM_API_KEY` and `B2P_LLM_MODEL`; real values live in `.env`, which is never committed; `.env.example` lists the names only.
 - Role of the model: it only proposes rules together with verbatim quotes from the bill, and a human approves each rule. The model never computes a number or a result.
-- Tests: tests use a fake provider with recorded answers, so they need no key and make no network calls to a model.
-- External services: GitHub Actions, Dependabot, CodeQL once the repository is public, the UF NaviGator or Anthropic endpoint, and public data sources that scripts will fetch in later sessions.
+- Tests: tests use a fake provider replaying recorded UF NaviGator answers (plus 4 hand-planted test answers), so they need no key and make no network calls to a model.
+- External services: GitHub Actions, Dependabot, CodeQL once the repository is public, the UF NaviGator endpoint (the only model endpoint), and public data sources that scripts will fetch in later sessions.
 - Fonts: Albert Sans and JetBrains Mono are bundled with the app through the @fontsource packages, so no Google Fonts call or other font request is made at runtime.
 - AI coding assistants: Claude Code was used to write code in this repository, under human review.
 

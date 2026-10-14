@@ -1,24 +1,32 @@
 """This module holds the extraction prompt and turns one clause into a model request.
 
 It also parses the model answer into rule proposals tied to the clause asked about.
-Session 07 made it, the extract stage of the bill compiler.
+Session 07 made it, the extract stage of the bill compiler; the NaviGator-only change
+(2026-10-13) added the answer schema sent as the response_format.
 """
 
 import hashlib
 import json
 import math
 import re
-from typing import Literal, cast, get_args
+from typing import Any, Literal, cast, get_args
 
 from pydantic import BaseModel
 
-from b2p.compiler.provider import AnswerError, Ask, ChatRequest, recording_key
+from b2p.compiler.provider import (
+    AnswerError,
+    Ask,
+    ChatRequest,
+    canonical_json,
+    recording_key,
+)
 from b2p.compiler.split import Clause
 from b2p.fields import REGISTRY
 from b2p.rules import Narrowing
 
-# Bump this whenever the prompt text changes; recordings are keyed by it.
-PROMPT_VERSION = "extract-v1"
+# Bump this whenever the prompt text or the response format changes; recordings are
+# keyed by it. extract-v2: same prompt text as extract-v1, sent with RESPONSE_FORMAT.
+PROMPT_VERSION = "extract-v2"
 
 Kind = Literal["parameter", "exemption", "principle", "scope", "date"]
 
@@ -116,6 +124,66 @@ def build_system_prompt() -> str:
 SYSTEM_PROMPT = build_system_prompt()
 
 
+def _nullable(schema: dict[str, Any]) -> dict[str, Any]:
+    return {"anyOf": [schema, {"type": "null"}]}
+
+
+_NAMES: dict[str, Any] = {"type": "array", "items": {"type": "string"}}
+# The answer shape parse_answer reads, in the prompt's key order, so a server that
+# decodes against the schema writes the keys in the order the prompt shows. The
+# field is free text (a field outside the registry is kept and flagged
+# not_consumed_by_engine); the parser ignores extra keys, so none are asked for.
+_RULE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "kind": {"type": "string", "enum": list(get_args(Kind))},
+        "field": {"type": "string"},
+        "value": {"type": ["boolean", "number", "string", "null"]},
+        "unit": {"type": "string"},
+        "threshold": {"type": "boolean"},
+        "narrowing": _nullable(
+            {
+                "type": "object",
+                "properties": {"use_codes": _NAMES, "zoning_classes": _NAMES},
+                "required": ["use_codes", "zoning_classes"],
+                "additionalProperties": False,
+            }
+        ),
+        "lookup_table": _nullable({"type": "string"}),
+        "evidence_quote": {"type": "string"},
+        "confidence": {"type": "number"},
+        "note": _nullable({"type": "string"}),
+    },
+    "required": [
+        "kind",
+        "field",
+        "value",
+        "unit",
+        "threshold",
+        "narrowing",
+        "lookup_table",
+        "evidence_quote",
+        "confidence",
+        "note",
+    ],
+    "additionalProperties": False,
+}
+RESPONSE_FORMAT: dict[str, Any] = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "bill2parcel_rules",
+        "schema": {
+            "type": "object",
+            "properties": {"rules": {"type": "array", "items": _RULE_SCHEMA}},
+            "required": ["rules"],
+            "additionalProperties": False,
+        },
+    },
+}
+# Computed once: the recording key hashes this text for every clause.
+RESPONSE_FORMAT_JSON = canonical_json(RESPONSE_FORMAT)
+
+
 class Proposal(BaseModel):
     """One rule the model proposes for one clause; verify.py decides its fate."""
 
@@ -139,13 +207,22 @@ def build_request(clause: Clause) -> ChatRequest:
         f"Parent context: {clause.parent_context or '(none)'}\n"
         f"Clause text:\n{clause.text}"
     )
+    key = recording_key(
+        PROMPT_VERSION,
+        clause.id,
+        clause.text,
+        SYSTEM_PROMPT,
+        user,
+        RESPONSE_FORMAT_JSON,
+    )
     return ChatRequest(
-        key=recording_key(PROMPT_VERSION, clause.id, clause.text),
+        key=key,
         prompt_version=PROMPT_VERSION,
         system=SYSTEM_PROMPT,
         user=user,
         clause_id=clause.id,
         clause_sha256=hashlib.sha256(clause.text.encode("utf-8")).hexdigest(),
+        response_format=RESPONSE_FORMAT,
     )
 
 
