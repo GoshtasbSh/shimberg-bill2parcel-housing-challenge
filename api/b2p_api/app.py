@@ -437,7 +437,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     _set_engine_dirs(s)
     if not s.sample and not s.layers_dir.exists():
         copy_layers(REPO / "layers", s.layers_dir)
-    from b2p_api import jobs, projects, review
+    from b2p_api import jobs, layers, projects, review
 
     projects.fixture_index(s.recordings_dir.parent)  # built once, at startup
 
@@ -476,6 +476,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(projects.router, prefix="/api")
     app.include_router(jobs.router, prefix="/api")
     app.include_router(review.router, prefix="/api")
+    app.include_router(layers.router, prefix="/api")
     return app
 
 
