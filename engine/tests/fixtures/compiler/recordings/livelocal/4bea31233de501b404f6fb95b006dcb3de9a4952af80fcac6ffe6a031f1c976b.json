@@ -3,20 +3,20 @@
   "prompt_version": "extract-v2",
   "clause_id": "166.04151(7)(o)4.",
   "clause_sha256": "94784b8b6fee72c707275afccb532e288b1575f5df0e8de415375876643a814d",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
     "rules": [
       {
         "kind": "exemption",
-        "field": "exempt_everglades_protection_area",
+        "field": "exempt_critical_state_concern",
         "value": true,
         "unit": "none",
         "threshold": false,
         "narrowing": null,
         "lookup_table": null,
-        "evidence_quote": "The Everglades Protection Area, as defined in s. 373.4592(2).",
+        "evidence_quote": "The Everglades Protection Area",
         "confidence": 0.9,
-        "note": null
+        "note": "Exemption based on the parent context stating 'This subsection does not apply to'."
       }
     ]
   },

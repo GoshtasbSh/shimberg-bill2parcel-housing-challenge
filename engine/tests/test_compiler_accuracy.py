@@ -23,26 +23,26 @@ def test_the_evaluation_holds_the_navigator_numbers_table() -> None:
     got = json.loads(evaluation_bytes(FIXTURES))
     rows = {r["id"]: r for r in got["inputs"]}
     ll = rows["livelocal"]
-    assert (ll["proposed"], ll["gold"], ll["matched"]) == (82, 119, 14)
+    assert (ll["proposed"], ll["gold"], ll["matched"]) == (91, 119, 16)
     assert (ll["precision"], ll["recall"], ll["citation_accuracy"]) == (
-        0.1707,
-        0.1176,
+        0.1758,
+        0.1345,
         1.0,
     )
     adu = rows["synthetic-adu"]
-    assert (adu["proposed"], adu["gold"], adu["matched"]) == (3, 3, 2)
+    assert (adu["proposed"], adu["gold"], adu["matched"]) == (6, 3, 3)
     assert rows["synthetic-hallucination"]["rejected_hallucinations"] == 1
     assert rows["synthetic-hallucination"]["status"] == "no_rules"
     syn = got["totals"]["synthetic"]
-    assert (syn["proposed"], syn["gold"], syn["matched"]) == (12, 13, 11)
-    assert (syn["precision"], syn["recall"]) == (0.9167, 0.8462)
-    assert syn["rejected_hallucinations"] == 2
+    assert (syn["proposed"], syn["gold"], syn["matched"]) == (18, 13, 13)
+    assert (syn["precision"], syn["recall"]) == (0.7222, 1.0)
+    assert syn["rejected_hallucinations"] == 1
 
 
 def test_the_evaluation_names_the_provider_prompt_and_recording_producers() -> None:
     got = json.loads(ARTIFACT.read_bytes())
     assert got["provider"].startswith("fake provider replaying")
-    assert "UF NaviGator llama-3.3-70b-instruct" in got["provider"]
+    assert "UF NaviGator gemma-4-31b-it" in got["provider"]
     assert got["prompt_version"] == "extract-v2"
     assert got["endpoint"] is None
     assert sum(got["recording_producers"].values()) == 108

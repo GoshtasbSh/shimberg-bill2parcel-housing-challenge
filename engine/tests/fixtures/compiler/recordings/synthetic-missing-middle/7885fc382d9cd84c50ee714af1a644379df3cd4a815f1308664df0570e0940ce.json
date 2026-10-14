@@ -3,7 +3,7 @@
   "prompt_version": "extract-v2",
   "clause_id": "Section 1, 163.9902(2)(b)",
   "clause_sha256": "30b7303541ca6bf8c1a4590ff1789393462b8bb08b8b6d2b097448f8969092c2",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
     "rules": []
   },

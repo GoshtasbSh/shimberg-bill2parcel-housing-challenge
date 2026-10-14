@@ -3,7 +3,7 @@
   "prompt_version": "extract-v2",
   "clause_id": "166.04151(7)(b)",
   "clause_sha256": "e5cdd8016fc260bb10a959992e8c210b13ec1723446aa6ff0dfa80533d19ab36",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
     "rules": [
       {
@@ -14,9 +14,9 @@
         "threshold": false,
         "narrowing": null,
         "lookup_table": "max-density",
-        "evidence_quote": "the highest currently allowed density",
+        "evidence_quote": "highest currently allowed, or allowed on July 1, 2023, density on any land in the municipality where residential development is allowed",
         "confidence": 0.9,
-        "note": null
+        "note": "The rule refers to the least restrictive density between the current and July 1, 2023 values."
       }
     ]
   },

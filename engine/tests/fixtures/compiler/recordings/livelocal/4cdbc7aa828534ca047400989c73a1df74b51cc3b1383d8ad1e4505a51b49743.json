@@ -3,20 +3,20 @@
   "prompt_version": "extract-v2",
   "clause_id": "166.04151(7)(c)",
   "clause_sha256": "10ce880a9b9dd39bfc6f7f43501fd5222dc683e8a7454a94ad7e07b52c693e92",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
     "rules": [
       {
-        "kind": "principle",
+        "kind": "parameter",
         "field": "floor_area_ratio",
         "value": 1.5,
         "unit": "ratio",
         "threshold": false,
         "narrowing": null,
-        "lookup_table": "floor-area-ratio",
+        "lookup_table": "max-far",
         "evidence_quote": "150 percent of the highest currently allowed",
         "confidence": 0.9,
-        "note": null
+        "note": "The rule prohibits restricting the FAR below this multiplier of the highest currently allowed FAR."
       }
     ]
   },

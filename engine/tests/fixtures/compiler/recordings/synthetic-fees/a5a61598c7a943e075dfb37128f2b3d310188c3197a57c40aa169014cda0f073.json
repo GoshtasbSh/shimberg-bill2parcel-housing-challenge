@@ -3,7 +3,7 @@
   "prompt_version": "extract-v2",
   "clause_id": "Section 1, 163.9905(3)",
   "clause_sha256": "3f36e0aeeae7c031384dd48967a39792be83299dac26403da7fcdaebfa23ef51",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
     "rules": [
       {
@@ -15,7 +15,7 @@
         "narrowing": null,
         "lookup_table": null,
         "evidence_quote": "$50,000 per unit",
-        "confidence": 0.9,
+        "confidence": 1,
         "note": null
       }
     ]

@@ -3,19 +3,19 @@
   "prompt_version": "extract-v2",
   "clause_id": "125.01055(7)(m)",
   "clause_sha256": "7027886fc423ce10c318a4b330bf339f3e3337715633dc65332e42c6b8d00618",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
     "rules": [
       {
         "kind": "parameter",
-        "field": "fee_max_usd",
+        "field": "attorney_fees_max_usd",
         "value": 250000,
         "unit": "USD",
         "threshold": false,
         "narrowing": null,
         "lookup_table": null,
         "evidence_quote": "may not exceed $250,000",
-        "confidence": 0.9,
+        "confidence": 1,
         "note": null
       }
     ]

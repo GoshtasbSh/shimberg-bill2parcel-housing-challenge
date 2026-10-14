@@ -3,7 +3,7 @@
   "prompt_version": "extract-v2",
   "clause_id": "125.01055(7)(o)1.",
   "clause_sha256": "947f335a996c6b34f8d6389a1497ed70d9940dcd09db7aee664c587ae6fbed38",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
     "rules": [
       {
@@ -14,8 +14,8 @@
         "threshold": false,
         "narrowing": null,
         "lookup_table": null,
-        "evidence_quote": "Airport-impacted areas as provided in s. 333.03",
-        "confidence": 0.9,
+        "evidence_quote": "Airport-impacted areas",
+        "confidence": 1,
         "note": null
       }
     ]
