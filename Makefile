@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: setup test guard-tests lint guard sbom public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval report up node-version
+.PHONY: setup test guard-tests lint guard sbom public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval api api-sample types report up node-version
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -46,6 +46,9 @@ lint: guard
 	uv run ruff check .
 	uv run ruff format --check .
 	uv run mypy engine api
+	@$(MAKE) --no-print-directory types
+	@git diff --exit-code --stat app/src/api/types.ts \
+		|| { echo "types.ts is stale; run make types and commit it." >&2; exit 1; }
 	pnpm -C app typecheck
 
 guard:
@@ -108,6 +111,29 @@ reproduce-sample:
 # commit the file after any change to the gold, the recordings or the compiler.
 compiler-eval:
 	uv run b2p compiler-accuracy
+# Session 08: the API on 127.0.0.1:8000. Without B2P_WORKSPACE, make api first seeds the
+# synthetic sample workspace (workspace/sample, labeled "synthetic sample (illustrative)")
+# when workspace/sample/projects is absent; with B2P_WORKSPACE set it serves that
+# workspace as is, with data from B2P_DATA_DIR or data/. api-sample refuses
+# B2P_WORKSPACE and B2P_DATA_DIR, so it never writes into a real workspace or data
+# folder. types regenerates app/src/api/types.ts from the API schema with every API
+# variable unset and no .env, so the schema never depends on this machine; lint fails
+# when the committed types.ts differs from it.
+api:
+	@if [ -z "$${B2P_WORKSPACE:-}" ] && [ ! -d workspace/sample/projects ]; then \
+		$(MAKE) --no-print-directory api-sample || exit 1; fi
+	uv run python -m b2p_api.app serve --port 8000
+api-sample:
+	@if [ -n "$${B2P_WORKSPACE:-}" ] || [ -n "$${B2P_DATA_DIR:-}" ]; then \
+		echo "api-sample: builds only workspace/sample with its own data; unset B2P_WORKSPACE and B2P_DATA_DIR." >&2; \
+		exit 1; fi
+	env -u B2P_WORKSPACE -u B2P_DATA_DIR uv run python -m b2p_api.app seed-sample
+types:
+	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
+	env -u B2P_WORKSPACE -u B2P_DATA_DIR -u B2P_LAYERS_DIR -u B2P_ASSUMPTIONS \
+		-u B2P_API_ORIGINS -u B2P_API_COUNTIES B2P_API_ENV_FILE=/nonexistent \
+		uv run python -m b2p_api.app openapi > "$$tmp/openapi.json" && \
+	pnpm -C app types "$$tmp/openapi.json"
 report:
 	@echo "make report is available from Session 12"
 up:

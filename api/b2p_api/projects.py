@@ -42,7 +42,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from b2p_api import store
 from b2p_api.app import ApiError, Refusal, Settings, register_secret, settings_of
-from b2p_api.jobs import Job, JobContext, JobStep, RunnerDep
+from b2p_api.jobs import Job, JobContext, JobRunner, JobStep, RunnerDep
 from b2p_api.store import BillInfo, DraftInfo, Project, ProjectSettings
 
 TITLE_MAX = 120
@@ -62,6 +62,7 @@ NO_MODEL = (
 UNSUPPORTED = "Only PDF or plain text bills can be uploaded."
 TOO_LARGE_FILE = "The file is larger than 50 MB."
 TOO_LARGE_TEXT = "The text is larger than 50 MB."
+NO_BILL = "This project has no bill yet; add one first."
 BILL_CHANGED = "The bill was replaced while this compile ran; compile again."
 LAST_LOG = "last-compile.log.json"
 PROGRESS_EVERY = 5
@@ -372,9 +373,19 @@ def provider_for(s: Settings, bill_sha256: str) -> tuple[Ask, str, str, str | No
         register_secret(config.api_key.get_secret_value())
         ask = navigator_provider(config, handlers=PROVIDER_HANDLERS)
         return ask, "navigator", config.model, None
+    fake = fixture_provider(s, bill_sha256)
+    if fake is None:
+        raise Refusal(409, "no_model", NO_MODEL)
+    return fake
+
+
+def fixture_provider(
+    s: Settings, bill_sha256: str
+) -> tuple[Ask, str, str, str | None] | None:
+    """Return the fake provider tuple for a fixture bill, or None for any other bill."""
     found = fixture_index(s.recordings_dir.parent).get(bill_sha256)
     if found is None:
-        raise Refusal(409, "no_model", NO_MODEL)
+        return None
     gold_id, subsection = found
     return fake_provider(s.recordings_dir / gold_id), "fake", FAKE_MODEL, subsection
 
@@ -515,10 +526,23 @@ def compile_project(
     """Queue a compile of the project's bill; refused first with no_bill or no_model."""
     project = store.read_project(s, project_id)
     if project.bill is None or not STORED_RE.match(project.bill.stored_name):
-        raise Refusal(409, "no_bill", "This project has no bill yet; add one first.")
+        raise Refusal(409, "no_bill", NO_BILL)
     ask, provider, model, subsection = provider_for(s, project.bill.sha256)
     if provider == "navigator":
         subsection = body.subsection if body else None
+    return submit_compile(s, runner, project, (ask, provider, model, subsection))
+
+
+def submit_compile(
+    s: Settings,
+    runner: JobRunner,
+    project: Project,
+    chosen: tuple[Ask, str, str, str | None],
+) -> Job:
+    """Queue the compile job of a project with a bill and a provider tuple."""
+    if project.bill is None:
+        raise Refusal(409, "no_bill", NO_BILL)
+    ask, provider, model, subsection = chosen
     work = functools.partial(
         _compile_work,
         s=s,
@@ -529,7 +553,7 @@ def compile_project(
         model=model,
         subsection=subsection,
     )
-    return runner.submit("compile", project_id, work)
+    return runner.submit("compile", project.id, work)
 
 
 @router.get("/projects/{project_id}/compile/log")

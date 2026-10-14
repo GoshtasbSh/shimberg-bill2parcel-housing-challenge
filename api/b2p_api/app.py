@@ -16,11 +16,14 @@ import logging
 import os
 import re
 import shutil
+import socket
+import subprocess
 import sys
+import time
 from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import b2p
 from b2p.compiler.provider import ProviderError, load_config, read_env_file
@@ -35,11 +38,23 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+if TYPE_CHECKING:
+    from b2p_api.jobs import Job, JobRunner
+
 REPO = Path(__file__).resolve().parents[2]
 SAMPLE_ROOT = REPO / "workspace" / "sample"
 RECORDINGS = REPO / "engine" / "tests" / "fixtures" / "compiler" / "recordings"
 SUMMARY_RECORDINGS = REPO / "api" / "tests" / "fixtures" / "summaries"
 SAMPLE_LABEL = "synthetic sample (illustrative)"
+SAMPLE_TITLE = "Benchmarks (synthetic sample, illustrative)"
+SAMPLE_BILL = (
+    REPO / "engine" / "tests" / "fixtures" / "compiler" / "bills" / "synthetic-adu.txt"
+)
+SYNTH_STORE = REPO / "engine" / "tests" / "synth_store.py"
+SEED_REVIEWER = "seed-sample"
+SEED_REJECT = "seed: left out of the sample"
+SEED_MARKER = Path("state") / "seeded.json"
+SEED_DRAWS, SEED_SEED = 16, 3
 REAL_LABEL = "Alachua sample"
 DEFAULT_ORIGINS = ("http://localhost:5173",)
 TRUSTED_HOSTS = ("127.0.0.1", "localhost")
@@ -169,6 +184,126 @@ def copy_layers(src: Path, dst: Path) -> None:
     shutil.rmtree(tmp, ignore_errors=True)
     shutil.copytree(src, tmp, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     os.replace(tmp, dst)
+
+
+def _check_sample(s: Settings, sample_root: Path) -> None:
+    """Refuse settings that would make seed_sample write outside the sample folder."""
+    root = sample_root.resolve()
+    if not s.sample:
+        raise ValueError("seed-sample runs only in sample mode; unset B2P_WORKSPACE.")
+    if s.workspace.resolve() != root:
+        raise ValueError(
+            f"seed-sample writes only into the sample folder {root}, not {s.workspace}."
+        )
+    for folder, path, var in (
+        ("data", s.data_dir, "B2P_DATA_DIR"),
+        ("layers", s.layers_dir, "B2P_LAYERS_DIR"),
+    ):
+        if path.resolve() != root / folder:
+            raise ValueError(
+                f"seed-sample builds only the sample {folder} folder {root / folder}, "
+                f"not {path}; unset {var}."
+            )
+
+
+def _build_store(s: Settings) -> None:
+    """Build the synthetic store and illustrative assumptions in a subprocess."""
+    s.assumptions.parent.mkdir(parents=True, exist_ok=True)
+    command = [sys.executable, str(SYNTH_STORE), str(s.data_dir), str(s.assumptions)]
+    try:
+        # A fixed argv (this Python, a repo script, settings paths), no shell.
+        subprocess.run(command, cwd=REPO, check=True, capture_output=True, text=True)  # noqa: S603
+    except subprocess.CalledProcessError as exc:
+        tail = (exc.stderr or "").strip().splitlines()[-5:]
+        raise ValueError(
+            "The synthetic store could not be built: " + " | ".join(tail)
+        ) from None
+
+
+def _wait(runner: JobRunner, job: Job) -> Job:
+    """Wait for a job to end; refuse with its reason when it failed."""
+    while job.state not in ("done", "failed"):
+        time.sleep(0.02)
+        job = runner.get(job.id)
+    if job.error is not None:
+        raise ValueError(f"The seed {job.kind} job failed: {job.error.reason}")
+    return job
+
+
+def seed_sample(
+    s: Settings, force: bool = False, *, sample_root: Path = SAMPLE_ROOT
+) -> None:
+    """Build the synthetic sample workspace: store, layers, one project and one run.
+
+    Refuses settings that point anywhere but sample_root, takes the workspace lock
+    and runs its own job worker. A finished seed leaves state/seeded.json, and a
+    second call does nothing unless force, which rebuilds the sample from scratch.
+    """
+    _check_sample(s, sample_root)
+    from b2p.runnames import DEFAULT_SCENARIOS
+
+    from b2p_api import jobs, projects, review, runs, store
+
+    s = replace(s, label=SAMPLE_LABEL)  # checked above: this is the sample data
+    marker = s.workspace / SEED_MARKER
+    with workspace_lock(s.workspace):
+        if marker.exists() and not force:
+            return
+        has_projects = (s.workspace / "projects").is_dir() and any(
+            (s.workspace / "projects").iterdir()
+        )
+        if has_projects and not force:
+            raise ValueError(
+                "The sample folder holds projects from an unfinished seed; run "
+                "seed-sample --force to rebuild it."
+            )
+        for name in ("projects", "jobs", "state", "data", "layers"):
+            shutil.rmtree(s.workspace / name, ignore_errors=True)
+        _set_engine_dirs(s)
+        copy_layers(REPO / "layers", s.layers_dir)  # the store build reads them
+        _build_store(s)
+        runner = jobs.JobRunner(s)
+        runner.start()
+        try:
+            project = store.create_project(s, SAMPLE_TITLE)
+            bill = projects.store_bill(
+                s, project.id, SAMPLE_BILL.read_bytes(), original=SAMPLE_BILL.name
+            )
+            fake = projects.fixture_provider(s, bill.sha256)
+            if fake is None:
+                raise ValueError("The sample bill has no fixture recordings.")
+            project = store.read_project(s, project.id)
+            _wait(runner, projects.submit_compile(s, runner, project, fake))
+            draft = review.get_draft(project.id, s)
+            body = review.BulkApprove(base_hash=draft.hash, reviewer=SEED_REVIEWER)
+            draft = review.approve_high_confidence(project.id, body, s).draft
+            for rule in draft.rules_file.rules:
+                if rule.status == "pending":
+                    patch = review.RulePatch(
+                        action="reject",
+                        base_hash=draft.hash,
+                        reason=SEED_REJECT,
+                        reviewer=SEED_REVIEWER,
+                    )
+                    draft = review.patch_rule(project.id, rule.id, patch, s)
+            commit = review.CommitRequest(
+                version="1.0.0",
+                note="seed: the synthetic sample's reviewed rules",
+                reviewer=SEED_REVIEWER,
+                base_hash=draft.hash,
+            )
+            review.commit_rules(project.id, commit, s)
+            request = runs.RunRequest(
+                benchmarks=list(DEFAULT_SCENARIOS), draws=SEED_DRAWS, seed=SEED_SEED
+            )
+            job = _wait(runner, runs.create_run(project.id, request, s, runner))
+        finally:
+            runner.stop()
+        result = job.result or {}
+        marker.parent.mkdir(exist_ok=True)
+        store.write_json(
+            marker, {"project_id": project.id, "run_id": result.get("run_id", "")}
+        )
 
 
 def error_response(status: int, error: ApiError) -> JSONResponse:
@@ -482,18 +617,57 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
+def port_free(port: int) -> bool:
+    """Tell whether 127.0.0.1:port can be bound the way uvicorn binds it."""
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError:
+            return False
+    return True
+
+
+def _serve_problem(s: Settings, port: int) -> str | None:
+    """Return why serve cannot start (port in use, workspace held), else None."""
+    if not port_free(port):
+        return f"port {port} is in use; stop the other server or pick another --port."
+    try:
+        with workspace_lock(s.workspace):
+            return None
+    except RuntimeError as exc:
+        return str(exc)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run `serve` (uvicorn on 127.0.0.1, one worker, no reload) or `openapi`."""
+    """Run `serve` (uvicorn on 127.0.0.1, one worker, no reload), `seed-sample` or
+    `openapi`; a refusal prints one plain line and returns non-zero."""
     parser = argparse.ArgumentParser(prog="b2p-api")
     sub = parser.add_subparsers(dest="command", required=True)
     serve = sub.add_parser("serve", help="serve the API on 127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
+    seed = sub.add_parser("seed-sample", help="build the synthetic sample workspace")
+    seed.add_argument("--force", action="store_true", help="rebuild it from scratch")
     sub.add_parser("openapi", help="print the OpenAPI schema as JSON")
     args = parser.parse_args(argv)
     try:
-        app = create_app(load_settings())
-    except ValueError as exc:
+        settings = load_settings()
+        if args.command == "seed-sample":
+            _check_sample(settings, SAMPLE_ROOT)
+            print(f"b2p-api: seeding the synthetic sample in {settings.workspace}")
+            seed_sample(settings, args.force)
+            print("b2p-api: the synthetic sample is ready")
+            return 0
+        if args.command == "serve" and (problem := _serve_problem(settings, args.port)):
+            print(f"b2p-api: {problem}", file=sys.stderr)
+            return 1
+        app = create_app(settings)
+    except (ValueError, RuntimeError) as exc:
         print(f"b2p-api: {exc}", file=sys.stderr)
+        return 2
+    except Refusal as refusal:
+        lines = [refusal.error.reason, *refusal.error.items]
+        print(f"b2p-api: {' | '.join(lines)}", file=sys.stderr)
         return 2
     if args.command == "openapi":
         json.dump(app.openapi(), sys.stdout, indent=2, sort_keys=True)
@@ -506,4 +680,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    # Run main from the imported b2p_api.app, not from this __main__ copy: the routers
+    # raise b2p_api.app.Refusal, and handlers keyed on a __main__ class never match it.
+    from b2p_api.app import main as package_main
+
+    raise SystemExit(package_main())
