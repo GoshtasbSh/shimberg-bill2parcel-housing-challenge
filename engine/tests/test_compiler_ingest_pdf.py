@@ -209,3 +209,17 @@ def test_either_compiler_module_imports_first_in_a_fresh_interpreter(
         [sys.executable, "-c", code], capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_ocr_tools_are_started_with_posix_spawn_not_fork(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """fork in a process whose DuckDB or pyarrow threads run can crash the child on
+    macOS; posix_spawn runs no fork handlers, so the tools start the same way."""
+    import subprocess
+
+    def no_fork(*args: object, **kwargs: object) -> None:
+        raise AssertionError("an OCR tool was started with fork")
+
+    monkeypatch.setattr(subprocess, "_fork_exec", no_fork)
+    assert pdf._run(["/bin/echo", "page"], 5.0) == b"page\n"

@@ -165,7 +165,12 @@ def _extract(reader: PdfReader, name: str) -> str:
 
 
 def _run(args: list[str], timeout: float) -> bytes:
-    """Run one OCR tool with list args and a timeout, mapping failures to unreadable."""
+    """Run one OCR tool with list args and a timeout, mapping failures to unreadable.
+
+    close_fds=False with an absolute path and no cwd makes subprocess use posix_spawn:
+    fork in a process whose pyarrow or DuckDB threads run can crash the child on
+    macOS. Python opens its own descriptors non-inheritable, so none leak.
+    """
     try:
         done = subprocess.run(  # noqa: S603 - absolute tool path, list args, no shell
             args,
@@ -173,6 +178,7 @@ def _run(args: list[str], timeout: float) -> bytes:
             timeout=timeout,
             check=True,
             capture_output=True,
+            close_fds=False,
         )
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError) as exc:
         raise IngestError("unreadable", "OCR could not read this PDF") from exc

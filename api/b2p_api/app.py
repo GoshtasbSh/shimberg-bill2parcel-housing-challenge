@@ -209,12 +209,19 @@ def _check_sample(s: Settings, sample_root: Path) -> None:
 
 
 def _build_store(s: Settings) -> None:
-    """Build the synthetic store and illustrative assumptions in a subprocess."""
+    """Build the synthetic store and illustrative assumptions in a subprocess.
+
+    close_fds=False with an absolute interpreter and no cwd makes subprocess use
+    posix_spawn: fork after pyarrow or DuckDB threads started can crash the child on
+    macOS. Python opens its own descriptors non-inheritable, so none leak.
+    """
     s.assumptions.parent.mkdir(parents=True, exist_ok=True)
     command = [sys.executable, str(SYNTH_STORE), str(s.data_dir), str(s.assumptions)]
     try:
         # A fixed argv (this Python, a repo script, settings paths), no shell.
-        subprocess.run(command, cwd=REPO, check=True, capture_output=True, text=True)  # noqa: S603
+        subprocess.run(  # noqa: S603
+            command, check=True, capture_output=True, text=True, close_fds=False
+        )
     except subprocess.CalledProcessError as exc:
         tail = (exc.stderr or "").strip().splitlines()[-5:]
         raise ValueError(

@@ -143,6 +143,8 @@ def test_the_openapi_command_prints_the_schema_without_starting_the_server(
         "B2P_LAYERS_DIR": str(settings.layers_dir),
         "B2P_API_ENV_FILE": str(settings.env_file),
     }
+    # close_fds=False and no cwd make subprocess use posix_spawn: fork from this test
+    # process, whose DuckDB and pyarrow threads may run, can crash the child on macOS.
     done = subprocess.run(
         [sys.executable, "-m", "b2p_api.app", "openapi"],
         env=env,
@@ -150,6 +152,7 @@ def test_the_openapi_command_prints_the_schema_without_starting_the_server(
         text=True,
         check=True,
         timeout=120,
+        close_fds=False,
     )
     assert R + "/calibration" in json.loads(done.stdout)["paths"]
     assert not (settings.workspace / ".api.lock").exists()

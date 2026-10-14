@@ -8,6 +8,7 @@ temp folders and stop before any work.
 import dataclasses
 import os
 import socket
+import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -90,6 +91,7 @@ class Seeded:
         self.repo_runs_before = entries(REPO / "workspace" / "runs")
         self.synth_imported_during = False
         self.engine_tests_on_path_during = False
+        self.forks: list[object] = []
 
 
 @pytest.fixture(scope="module")
@@ -103,6 +105,12 @@ def seeded(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seeded]:
     saved_modules = {n: sys.modules.pop(n) for n in SYNTH_MODULES if n in sys.modules}
     with pytest.MonkeyPatch.context() as mp:
         isolate(mp, s)
+
+        def no_fork(*args: object, **kwargs: object) -> None:
+            out.forks.append(args[0] if args else None)
+            raise AssertionError("seed_sample started a child process with fork")
+
+        mp.setattr(subprocess, "_fork_exec", no_fork)
         sys.path[:] = [
             p for p in sys.path if Path(p or ".").resolve() != Path(ENGINE_TESTS)
         ]
@@ -154,6 +162,13 @@ def test_seed_sample_builds_the_store_in_a_subprocess_without_engine_tests_on_sy
     assert not seeded.synth_imported_during
     assert (seeded.root / "data" / "b2p.duckdb").is_file()
     assert (seeded.root / "data" / "test-inputs" / "illustrative.yaml").is_file()
+
+
+def test_seed_sample_starts_its_child_processes_with_posix_spawn_never_fork(
+    seeded: Seeded,
+) -> None:
+    assert seeded.forks == []
+    assert (seeded.root / "data" / "b2p.duckdb").is_file()
 
 
 def test_seed_sample_copies_layers_into_the_workspace_and_leaves_the_repo_layers_alone(
