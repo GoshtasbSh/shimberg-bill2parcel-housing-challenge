@@ -4,7 +4,12 @@
 name = "b2p-api"
 version = "0.0.0"
 requires-python = ">=3.12,<3.13"
-dependencies = ["b2p"]
+dependencies = [
+    "b2p",
+    "fastapi==0.141.1",
+    "uvicorn==0.54.0",
+    "python-multipart==0.0.32",
+]
 
 [build-system]
 requires = ["hatchling"]
