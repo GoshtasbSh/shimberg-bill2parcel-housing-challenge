@@ -3,9 +3,21 @@
   "prompt_version": "extract-v2",
   "clause_id": "Section 1, 163.9901(2)(a)",
   "clause_sha256": "d2653a474546357293e06567db9438f474b59982f1ed911e8ae8300d49b95338",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
     "rules": [
+      {
+        "kind": "parameter",
+        "field": "adu_allowed_by_right",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "detached and semi-detached ADUs of at least 600 square feet are allowed",
+        "confidence": 1,
+        "note": null
+      },
       {
         "kind": "parameter",
         "field": "adu_min_size_sqft",
@@ -15,7 +27,7 @@
         "narrowing": null,
         "lookup_table": null,
         "evidence_quote": "at least 600 square feet",
-        "confidence": 0.9,
+        "confidence": 1,
         "note": null
       },
       {
@@ -27,7 +39,7 @@
         "narrowing": null,
         "lookup_table": null,
         "evidence_quote": "no additional parking is required",
-        "confidence": 0.9,
+        "confidence": 1,
         "note": null
       }
     ]

@@ -963,9 +963,10 @@ The project lead can do all of this for you from your answer sheet (section 14).
 Added 2026-10-13. The compiler read subsection (7) of ss. 166.04151 (cities) and 125.01055
 (counties), Florida Statutes 2026 (the Live Local Act, SB 102 of 2023 as amended through
 HB 1389 of 2026), and drafted rules in `rules/livelocal.yaml` (since 2026-10-13 compiled
-with UF NaviGator llama-3.3-70b-instruct: 108 rules, 82 pending and 26 rejected by the
-verifier; rule ids below are ids of that draft, 0.2.0). Every rule is still pending or
-rejected: nothing runs until the project lead approves, edits or rejects each one in
+with UF NaviGator gemma-4-31b-it, chosen after a Live Local model comparison: 95 rules,
+91 pending and 4 rejected by the verifier; rule ids below are ids of that draft, 0.3.0;
+ids of the earlier drafts 0.1.x and 0.2.0 are labeled by version). Every rule is still
+pending or rejected: nothing runs until the project lead approves, edits or rejects each one in
 `rules/livelocal-review.md`. The questions below are the ones that need housing-policy or
 land-use judgment, not software judgment. Quotes are copied word for word from
 https://www.flsenate.gov/Laws/Statutes/2026/166.04151 (the county section uses the same
@@ -987,9 +988,8 @@ County jurisdiction (dwelling units per acre, each copied from an opened code or
 page on 2026-10-04): Alachua County unincorporated 24, City of Alachua 20, Archer 12,
 Gainesville 150, Hawthorne 20, High Springs 12, LaCrosse 2, Micanopy 12, Newberry 20,
 Waldo 4. These are current values only; the July 1, 2023 values were not checked. In the
-0.2.0 draft the two density principle rules that point at this table (r084, r097) were
-rejected by the verifier because the model's quote is not word for word; the project
-lead decides in review question 3 whether to edit their quotes.
+0.3.0 draft the two density principle rules r033 (cities) and r066 (counties) point at
+this table and are pending (in the 0.2.0 llama draft, r084 and r097 were rejected).
 
 Questions:
 1. Unincorporated Alachua County: the row uses 24 (High Density Residential, Policy
@@ -1023,12 +1023,12 @@ under this subsection below the highest currently allowed, or allowed on July 1,
 height for a commercial or residential building located in its jurisdiction within 1 mile
 of the proposed development or three stories, whichever is higher."
 
-The draft stores the "three stories" as a height cap (rules r007 and r020, field
-`height_max_stories` 3; the (d)2. and (d)3. three-story rules r035, r064, r040 and r067
-do the same). Read as a cap, it would lower heights: on a test run of the earlier draft
-(0.1.1, the same field and value) on the Alachua sample, mixed-use classes dropped from 6
+The draft stores the "three stories" as a height cap (0.3.0 rules r036 and r069, field
+`height_max_stories` 3; the (d)2. and (d)3. three-story rules r038, r071, r043 and r076
+do the same; 0.1.x ids r038 and r076). Read as a cap, it would lower heights: on a test
+run of the earlier draft (0.1.1, the same field and value) on the Alachua sample, mixed-use classes dropped from 6
 to 3 stories (5,950 parcels) and industrial from 5 to 3 (1,663); the run was not repeated
-on the 0.2.0 draft. Our reading is that it is a floor (the lowest height a local
+on the 0.3.0 draft. Our reading is that it is a floor (the lowest height a local
 government may impose).
 
 Questions:
@@ -1080,16 +1080,18 @@ school district; and on property that is more than 3 acres in size and owned by 
 religious institution".
 
 Questions:
-11. "More than 3 acres": the draft stores 3 as a minimum (rules r004 and r017,
-    `min_lot_size_acres` 3); the statute says strictly more than 3 acres. Confirm a parcel
-    of exactly 3 acres is not eligible.
+11. "More than 3 acres": the statute says strictly more than 3 acres. Confirm a parcel
+    of exactly 3 acres is not eligible. (The 0.1.x and 0.2.0 drafts stored 3 as a minimum,
+    0.2.0 rules r004 and r017; the 0.3.0 draft has no rule for this test yet, review
+    question 9.)
 12. Planned unit developments: when zoning only says "PUD", how should the model decide
     which part is "permitted for commercial, industrial, or mixed use"?
 
 ### 17.7 Dates
 
-Statute: paragraph (p) "This subsection expires October 1, 2033." (rules r055 and r082).
-Subparagraph (a)2. ends "This subparagraph expires July 1, 2030." (rules r031 and r059).
+Statute: paragraph (p) "This subsection expires October 1, 2033." (0.3.0 rules r060 and
+r091). Subparagraph (a)2. ends "This subparagraph expires July 1, 2030." (0.3.0 rules
+r032 and r065).
 
 Question 13: over the five-year horizon (2026 to 2031), should the model stop applying
 subparagraph (a)2. after July 1, 2030 and treat the rest of subsection (7) as in force for

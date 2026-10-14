@@ -3,9 +3,22 @@
   "prompt_version": "extract-v2",
   "clause_id": "125.01055(7)(h)",
   "clause_sha256": "ee2c6d208dda2d36d4443cba903038ee9eec8b266cfbbeb51c0fe4cb2b1f75cc",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
-    "rules": []
+    "rules": [
+      {
+        "kind": "scope",
+        "field": "transit_oriented_development",
+        "value": "mixed-use residential",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "located within a transit-oriented development or area, as recognized by the county, must be mixed-use residential",
+        "confidence": 1.0,
+        "note": null
+      }
+    ]
   },
   "recorded_on": "2026-10-13",
   "json_mode": "json_schema"

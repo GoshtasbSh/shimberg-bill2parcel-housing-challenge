@@ -30,7 +30,7 @@ from b2p.rules import RulesFile, read_yaml
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "compiler"
 ARTIFACT = Path(__file__).resolve().parents[3] / "evidence" / "compiler-accuracy.json"
 PROVIDER = (
-    "fake provider replaying UF NaviGator llama-3.3-70b-instruct recordings, "
+    "fake provider replaying UF NaviGator gemma-4-31b-it recordings, "
     f"prompt {PROMPT_VERSION}"
 )
 # Each gold set: its id (gold/<id>.gold.yaml, recordings/<id>/), the compile inputs

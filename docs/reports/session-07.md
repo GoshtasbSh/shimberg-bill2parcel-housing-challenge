@@ -17,7 +17,7 @@ Bill -> draft rules file. Model proposes, verifier checks, human approves. Nothi
 - `engine/b2p/rules.py`: ruling R3, one change: approved principle rule with null value + `lookup_table` does not block runnable.
 - `engine/b2p/compiler/__init__.py`; dependency `pypdf>=6.19`.
 - Fixtures `engine/tests/fixtures/compiler/`: statutes 166.04151 and 125.01055 (2026 flsenate HTML + text), bills HB 1389 (2026) enrolled PDF, SB 1730 (2025) enrolled PDF + HTML, SB 962 (2026) filed PDF, 7 synthetic bills (5 benchmarks, contradiction, hallucination), synthetic struck HTML, scanned, broken, empty; gold for 7 synthetic + Live Local (119 rules, independent labeler before any model output) + spot-check list; 108 recordings (104 Claude subagent recordings plus 4 hand-planted; corrected in the 2026-10-11 recheck, was "123"); `SOURCES.md` (URL, date, sha256, hand counts).
-- Rules: `rules/livelocal.yaml` (draft 0.x; 0.1.x had 102 rules all pending: 63 parameter, 16 exemption, 12 principle, 6 scope, 5 date; 0.2.0 of 2026-10-13, compiled with UF NaviGator, has 108 rules, 82 pending and 26 rejected by the verifier: 53 parameter, 21 exemption, 12 scope, 12 date, 10 principle; source "SB 102 (2023) as amended through HB 1389 (2026)", enacted, state ["12"]), `rules/livelocal-review.md` (review sheet, 9 questions; questions 8 and 9 added in the 2026-10-11 re-check), `rules/livelocal-max-density.yaml` (10 verified Alachua rows, coverage "10 of 478").
+- Rules: `rules/livelocal.yaml` (draft 0.x; 0.1.x had 102 rules all pending: 63 parameter, 16 exemption, 12 principle, 6 scope, 5 date; 0.2.0 of 2026-10-13 (UF NaviGator llama-3.3-70b-instruct, history) had 108 rules, 82 pending and 26 rejected; 0.3.0 of 2026-10-13 (UF NaviGator gemma-4-31b-it, committed) has 95 rules, 91 pending and 4 rejected by the verifier: 42 parameter, 20 scope, 19 exemption, 9 principle, 5 date; source "SB 102 (2023) as amended through HB 1389 (2026)", enacted, state ["12"]), `rules/livelocal-review.md` (review sheet, 9 questions; questions 8 and 9 added in the 2026-10-11 re-check), `rules/livelocal-max-density.yaml` (10 verified Alachua rows, coverage "10 of 478").
 - Tests: 25 `engine/tests/test_compiler_*.py` + `test_livelocal.py` (5,387 lines).
 - Local only (gitignored): decisions file, implementation plan with lead rulings R2 to R7.
 
@@ -25,7 +25,7 @@ Live Local chain verified on flsenate.gov and the 2026 chapter report: SB 102 ch
 
 ## NOT DONE
 
-- Task 6.3: user review of `rules/livelocal.yaml`. Since 2026-10-13: 108 rules (82 pending, 26 rejected by the verifier), `b2p validate` -> `OK rules livelocal 0.2.0 hash 7d82bf4f78c6` (UF NaviGator recompile; earlier 0.1.1 hash 4078d579f821 and 0.1.0 hash fd60e08ddc12 came from the Claude subagent recordings), `runnable: no`. By design (decision 7): no agent approves legal rules. 9 questions in `rules/livelocal-review.md`. After the user answers, a builder applies exactly the answers, version 1.0.0, runnable tests.
+- Task 6.3: user review of `rules/livelocal.yaml`. Since 2026-10-13: 95 rules (91 pending, 4 rejected by the verifier), `b2p validate` -> `OK rules livelocal 0.3.0 hash 5eac4d0c571f` (UF NaviGator gemma-4-31b-it recompile; 0.2.0 hash 7d82bf4f78c6 was the llama-3.3-70b-instruct draft; earlier 0.1.1 hash 4078d579f821 and 0.1.0 hash fd60e08ddc12 came from the Claude subagent recordings), `runnable: no`. By design (decision 7): no agent approves legal rules. 9 questions in `rules/livelocal-review.md`. After the user answers, a builder applies exactly the answers, version 1.0.0, runnable tests.
 - Gold spot-check by user (`gold/livelocal-spotcheck.md`, 10 items) not done; gold labeled "agent-labeled", not yet "user spot-checked".
 - Real provider never exercised in the 2026-10-05 session: no `.env` filled. Stub-server tests only. The NUMBERS table below = fake provider replaying Claude subagent recordings, not NaviGator (history; superseded on 2026-10-13 by NAVIGATOR-ONLY).
 - 0.9 precision target on synthetic bills missed (0.579 summed). Causes below. Not tuned by editing recordings or gold.
@@ -70,7 +70,7 @@ History (superseded 2026-10-13, see NAVIGATOR-ONLY for the current numbers): com
 
 - Synthetic summed (6 bills with gold): 19 proposed, 13 gold, 11 matched, P 0.579, R 0.846. Target 0.9 missed.
 - Why low (lead read of adu and fees drafts): (1) extra scope rules the gold did not label (`applies_to_parcel`, `jurisdiction_level`); (2) clause depth: `adu_allowed_by_right` cited at `(2)` not `(2)(a)`, matching is by field + clause; (3) unit form: "by 50%" -> `fee_reduction_pct 50 percent` vs registry `fee_multiplier 0.5 ratio`; Live Local: many new field names differ from gold names (77 rules `not_consumed_by_engine`). No hallucination survived: citation accuracy 1.000 everywhere, planted quote rejected.
-- Live Local draft flags of the committed draft (0.2.0, UF NaviGator, 2026-10-13 compile log): review_first 42, value_not_in_quote 11, short_quote 13, not_consumed_by_engine 50, 26 rejected (quote_not_found 13, wrong_unit 9, wrong_type 7, a rule can carry two codes); value conflicts zoning_classes, sunset_date (2023-07-01, 2030-07-01, 2033-10-01), effective_date; threshold conflicts height_max_stories, transit_distance_m, distance_to_military_installation_m. Earlier Claude-recording draft (0.1.1, history): review_first 31, value_not_in_quote 0 (was 8 before the 2026-10-11 verifier fix C1), short_quote 2, not_consumed_by_engine 77.
+- Live Local draft flags of the committed draft (0.3.0, UF NaviGator gemma-4-31b-it, 2026-10-13 compile log): review_first 28, value_not_in_quote 8, short_quote 17, not_consumed_by_engine 38, 4 rejected (wrong_unit 4, wrong_type 1), 0 quotes not found; value conflicts approval_by_right, sunset_date (2030-07-01, 2033-10-01), height_max_stories, transit_oriented_development, land_use; threshold conflict transit_distance_m. The 0.2.0 llama draft (history): review_first 42, value_not_in_quote 11, short_quote 13, not_consumed_by_engine 50, 26 rejected (quote_not_found 13, wrong_unit 9, wrong_type 7, a rule can carry two codes); value conflicts zoning_classes, sunset_date (2023-07-01, 2030-07-01, 2033-10-01), effective_date; threshold conflicts height_max_stories, transit_distance_m, distance_to_military_installation_m. Earlier Claude-recording draft (0.1.1, history): review_first 31, value_not_in_quote 0 (was 8 before the 2026-10-11 verifier fix C1), short_quote 2, not_consumed_by_engine 77.
 - `make test` (Node v22.22.3, HEAD c839ee8): rc 0, 81.6 s wall. pytest 858 passed; vitest 128 passed (7 files); Playwright 32 passed, 22 skipped.
 - `make lint`: rc 0, 8.0 s. ruff "All checks passed!", 85 files formatted, mypy "Success: no issues found in 18 source files", tsc clean.
 - Coverage `b2p.compiler`: 1,567 stmts, 21 miss, 99% (assemble 98, extract 97, ingest 99, pdf 100, provider 98, split 99, verify 99).
@@ -148,7 +148,7 @@ Questions for user (all in `rules/livelocal-review.md`):
 1. Alachua County 24 or 48 du/ac (Policy 1.7.5.2 Village Center).
 2. 166.04151(7)(d)2. 10-foot story: only in area of critical state concern, or every story.
 3. Missing lookup tables: approve principle rules as placeholders or reject.
-4. Sunset 2033-10-01 from (p); r031 and r059 (2030-07-01 subparagraph sunset; r034 and r072 in the 0.1.x draft) edit or reject.
+4. Sunset 2033-10-01 from (p); r032 and r065 (2030-07-01 subparagraph sunset; 0.3.0 ids; r031 and r059 in 0.2.0, r034 and r072 in 0.1.x) edit or reject.
 5. Tick 10 gold spot-check items.
 6. One field name per city/county twin pair (600 ft parking distance, 20 percent land share).
 7. Rename `mixed_use_residential_sqft_min` -> `mixed_use_min_residential_share` 0.65 ratio; shares as ratios.
@@ -202,10 +202,10 @@ What changed:
 - Rename: `openai_provider` -> `navigator_provider`; CLI `--provider fake|navigator` (clean rename, no alias; `--provider openai` exits 2), `--record` needs `--provider navigator`; recordings say `produced_by` "UF NaviGator <model> (api.ai.it.ufl.edu), prompt extract-v2".
 - Request: `response_format` json_schema `bill2parcel_rules` built in `extract.py` from the answer shape `parse_answer` reads (one object, key `rules`, rule objects with the 10 prompt keys all required in the prompt's order, kind enum of the five kinds, `field` free text so a new field is kept and flagged `not_consumed_by_engine`; extra keys not asked for, since the parser ignores them). Temperature 0. Fence-tolerant parser kept as fallback. If NaviGator answers a json_schema request with a 4xx whose body names response_format, the call is retried once with `{"type": "json_object"}` and later calls ask for json_object directly; each mode used is counted in the compile log (`json_modes`) and printed (`json mode: ...`), and each recording names its `json_mode`. No max_tokens: no answer was cut (0 of 104 recordings has `answer_error`). Timeouts, size caps and the key checks are unchanged.
 - Recording key: sha256 of prompt version, clause id, clause text and the sha256 of the system prompt, the user message and the canonical response_format JSON (closes low note S07R-INT-2; the user message hash is included too because it holds the parent context the model saw). `PROMPT_VERSION = "extract-v2"`: prompt text unchanged (pinned hash equals extract-v1's), response format pinned by a second hash test. Request building for the 76 Live Local clauses: 0.32 ms before, 1.96 ms with the first version, 0.47 ms after caching the two fixed hashes and precomputing the canonical JSON (best of 50); the remaining 0.15 ms is the user message hash.
-- Recordings: the 104 Claude subagent recordings were deleted; the 4 hand-planted hallucination recordings stay (label "hand-planted test recording (hallucination ...)", re-keyed to extract-v2, answers unchanged). 104 new recordings from UF NaviGator llama-3.3-70b-instruct, recorded_on 2026-10-13, all in json_schema mode, 0 contain the key.
+- Recordings: the 104 Claude subagent recordings were deleted; the 4 hand-planted hallucination recordings stay (label "hand-planted test recording (hallucination ...)", re-keyed to extract-v2, answers unchanged). 104 new recordings from UF NaviGator llama-3.3-70b-instruct, recorded_on 2026-10-13, all in json_schema mode, 0 contain the key; replaced the same day by gemma-4-31b-it recordings (see Model choice below).
 - Gold labels: the answer keys in `gold/` were written by Claude subagents before any model output; they are reference labels for grading, not product LLM use, so they stay (using NaviGator to label its own answer key would grade NaviGator by itself).
 
-Compile wall times (2026-10-13, `--provider navigator --record`, json mode json_schema on every clause):
+History (llama-3.3-70b-instruct, draft 0.2.0, replaced the same day): compile wall times (2026-10-13, `--provider navigator --record`, json mode json_schema on every clause):
 
 | Input | clauses | json mode | wall time |
 |---|---|---|---|
@@ -217,7 +217,7 @@ Compile wall times (2026-10-13, `--provider navigator --record`, json mode json_
 | synthetic-contradiction | 5 | json_schema 5 | 9.8 s |
 | Live Local (166.04151(7) + 125.01055(7)) | 76 | json_schema 76 | 370.1 s |
 
-Compiler accuracy, fake provider replaying UF NaviGator llama-3.3-70b-instruct recordings, prompt extract-v2 (`make compiler-eval`, `evidence/compiler-accuracy.json`, 1.0 s):
+History (llama-3.3-70b-instruct): compiler accuracy, fake provider replaying UF NaviGator llama-3.3-70b-instruct recordings, prompt extract-v2:
 
 | Input | proposed | gold | matched | precision | recall | citation accuracy | rejected hallucinations |
 |---|---|---|---|---|---|---|---|
@@ -232,9 +232,46 @@ Compiler accuracy, fake provider replaying UF NaviGator llama-3.3-70b-instruct r
 
 - Synthetic summed (7 inputs, 6 with gold rules): 12 proposed, 13 gold, 11 matched, P 0.917, R 0.846 (same as the first trial without response_format); 0.9 precision target met on this small synthetic sample. All inputs: 94 proposed, 132 gold, 25 matched, P 0.266, R 0.189, citation accuracy 1.0, 15 rejected hallucinations.
 - Live Local: P 0.171, R 0.118 (Claude recordings, history: P 0.314, R 0.269). 108 proposals, 26 rejected by the verifier (quote_not_found 13, wrong_unit 9, wrong_type 7; a rule can carry two codes), 82 pending. Why low (read of the draft, not tuned): the model often shortens or paraphrases quotes ("the highest currently allowed density", not a passage of the clause), so both density principle rules, the four (d)1. and (d)3. height principle rules and the county FAR principle were rejected (`quote_not_found`); it converts miles to meters (`transit_distance_m` 1609.34 for "within 1 mile", flagged `value_not_in_quote`); field names differ from the gold more often. Every one of these is visible on the review sheet; nothing was approved.
-- Committed draft `rules/livelocal.yaml` 0.2.0 = this compile plus the documented hand edits (header, source block bill_number "SB 102 (2023) as amended through HB 1389 (2026)", status enacted, sunset_date null; changelog keeps 0.1.0 and 0.1.1 and adds 0.2.0; lookup names `livelocal-max-density` (both density principle rules), `livelocal-max-height`, `livelocal-max-far`). `b2p validate` -> `OK rules livelocal 0.2.0 hash 7d82bf4f78c6`, `runnable: no`. No rule approved or edited, reviewer null on every rule; the 26 verifier rejections stay with `note: rejected: <codes>` (the Live Local tests now check quotes and principle fields on the kept rules and that every rejection names its codes).
-- `rules/livelocal-review.md` regenerated from the draft and the compile log (all tables, warnings, counts); the 9 questions kept with every rule id re-mapped to the 0.2.0 ids (question 6: the old 600-foot and 20 percent pairs no longer apply as asked, said so in the question, and the new twin name pairs listed). `docs/defaults-review.md` section 17 ids updated.
-- Gate (main + this change): `uv run ruff check .` All checks passed; `uv run ruff format --check .` 239 files already formatted; `uv run mypy engine api` Success: no issues found in 43 source files; `make test` rc 0, 413 s wall: pytest 2395 passed, vitest 128 passed (7 files), Playwright 32 passed 22 skipped.
+- Draft `rules/livelocal.yaml` 0.2.0 (history, replaced by 0.3.0) = this compile plus the documented hand edits (header, source block bill_number "SB 102 (2023) as amended through HB 1389 (2026)", status enacted, sunset_date null; changelog keeps 0.1.0 and 0.1.1 and adds 0.2.0; lookup names `livelocal-max-density` (both density principle rules), `livelocal-max-height`, `livelocal-max-far`). `b2p validate` -> `OK rules livelocal 0.2.0 hash 7d82bf4f78c6`, `runnable: no`. No rule approved or edited, reviewer null on every rule; the 26 verifier rejections stay with `note: rejected: <codes>` (the Live Local tests now check quotes and principle fields on the kept rules and that every rejection names its codes).
+- `rules/livelocal-review.md` regenerated from the draft and the compile log (all tables, warnings, counts); the 9 questions kept with every rule id re-mapped to the 0.2.0 ids (history; now 0.3.0 ids, below) (question 6: the old 600-foot and 20 percent pairs no longer apply as asked, said so in the question, and the new twin name pairs listed). `docs/defaults-review.md` section 17 ids updated.
+- Gate of the llama change (commit 184f8f5): `uv run ruff check .` All checks passed; `uv run ruff format --check .` 239 files already formatted; `uv run mypy engine api` Success: no issues found in 43 source files; `make test` rc 0, 413 s wall: pytest 2395 passed, vitest 128 passed (7 files), Playwright 32 passed 22 skipped.
+
+### Model choice: gemma-4-31b-it (2026-10-13)
+
+Lead comparison, one run per model, 2026-10-13, all prompt extract-v2 with the json_schema response format, on Live Local subsection (7) of both sections (76 clauses) and the six synthetic bills with gold (13 gold rules):
+
+| Model | Live Local P | Live Local R | Live Local rejected | Live Local wall time | synthetic P | synthetic R |
+|---|---|---|---|---|---|---|
+| gemma-4-31b-it | 0.176 | 0.135 | 4 (0 quote_not_found, 4 wrong_unit, 1 wrong_type) | 244 s | 0.722 (18/13/13) | 1.000 |
+| llama-3.3-70b-instruct | 0.171 | 0.118 | 26 (13 quote_not_found) | 370 s | 0.917 | 0.846 |
+| gpt-oss-120b | 0.112 | 0.135 | not reported | not reported | not run | not run |
+| mistral-small-3.1 | 0.154 | 0.151 | 35 rejected hallucinations | not reported | not run | not run |
+| nemotron-3-super-120b-a12b | timed out (60 s per call) halfway | | | | | |
+
+Choice: gemma-4-31b-it (`.env` B2P_LLM_MODEL=gemma-4-31b-it). Quote fidelity and recall matter most because a human reviews every rule: gemma had no quote_not_found rejection on Live Local, Live Local recall 0.135 (tied with gpt-oss-120b, whose precision was 0.112; below mistral-small-3.1 at 0.151, which had 35 rejected hallucinations), synthetic recall 1.000, and it ran faster (244 s against 370 s). Its lower synthetic precision (extra rules) costs the reviewer a reject, not a missed rule. The llama recordings and draft above are kept as history.
+
+Recordings: the 104 llama recordings were replaced by 104 gemma-4-31b-it recordings recorded live by the lead on 2026-10-13 (produced_by "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2", recorded_on 2026-10-13, json_mode json_schema on all 104, 0 answer_error). Before copying, every file was checked: its name and request_sha256 equal the current `recording_key` of its clause, prompt extract-v2, all required fields present, 0 contain the key. The 4 hand-planted hallucination recordings stay.
+
+Gemma compile wall times (lead's live run, json mode json_schema on every clause): synthetic-adu 5.3 s, missing-middle 2.4 s, transit 3.2 s, parking 1.9 s, fees 6.5 s, contradiction 4.9 s; Live Local 243.1 s (76 clauses).
+
+Compiler accuracy, fake provider replaying UF NaviGator gemma-4-31b-it recordings, prompt extract-v2 (`make compiler-eval`, `evidence/compiler-accuracy.json`):
+
+| Input | proposed | gold | matched | precision | recall | citation accuracy | rejected hallucinations |
+|---|---|---|---|---|---|---|---|
+| synthetic-adu | 6 | 3 | 3 | 0.500 | 1.000 | 1.000 | 0 |
+| synthetic-missing-middle | 4 | 2 | 2 | 0.500 | 1.000 | 1.000 | 0 |
+| synthetic-transit | 3 | 3 | 3 | 1.000 | 1.000 | 1.000 | 0 |
+| synthetic-parking | 1 | 1 | 1 | 1.000 | 1.000 | 1.000 | 0 |
+| synthetic-fees | 2 | 2 | 2 | 1.000 | 1.000 | 1.000 | 0 |
+| synthetic-contradiction | 2 | 2 | 2 | 1.000 | 1.000 | 1.000 | 0 |
+| synthetic-hallucination (hand-planted) | 0 | 0 | 0 | n/a | n/a | n/a | 1 |
+| Live Local (76 clauses) | 91 | 119 | 16 | 0.176 | 0.134 | 1.000 | 0 |
+
+- Synthetic summed: 18 proposed, 13 gold, 13 matched, P 0.722, R 1.000, 1 rejected hallucination (the planted one). All inputs: 109 proposed, 132 gold, 29 matched, P 0.266, R 0.220, citation accuracy 1.0, 1 rejected hallucination.
+- Live Local: P 0.1758, R 0.1345 (the lead's comparison rounds R to 0.135). 95 proposals, 0 quotes not found, 4 rejected (r092 wrong_type and wrong_unit, r093, r094, r095 wrong_unit), 91 pending. Still low against the gold mostly because field names differ from the gold labels (38 `not_consumed_by_engine`) and the model converts miles to meters (8 `value_not_in_quote`). Nothing was approved.
+- Committed draft `rules/livelocal.yaml` 0.3.0 = this compile plus the documented hand edits (header, source block bill_number "SB 102 (2023) as amended through HB 1389 (2026)", status enacted, sunset_date null; changelog keeps 0.1.0, 0.1.1 and 0.2.0 and adds 0.3.0 "recompiled with UF NaviGator gemma-4-31b-it, chosen over llama-3.3-70b-instruct after a Live Local model comparison"; every lookup name gets the livelocal- prefix, so the density principle rules r033 and r066 name `livelocal-max-density`). The model also gave the city (d)2. height principle r037 `livelocal-max-density` (review question 3). `b2p validate` -> `OK rules livelocal 0.3.0 hash 5eac4d0c571f`, `runnable: no`. Reviewer null on every rule; the 4 verifier rejections stay with their codes.
+- `rules/livelocal-review.md` regenerated (all tables, warnings, counts) with the 9 questions re-mapped to 0.3.0 ids: Q2 r040; Q3 r033, r066 (density), r034, r067 (FAR), r035, r042, r068, r075, r070 (height), r073, r092, and r037 (height rule naming the density table); Q4 r060, r091 ((p)), r032, r065 ((a)2.), r057 (2026 date stored as effective_date); Q6 r008/r095 (600 feet), r010/r025 (20 percent), r004/r078, r013/r027, r009 and r021 to r023, and `exempt_critical_state_concern` reused for (o)3. to (o)6. (r054 to r056, r058, r086 to r089); Q7 r030, r063 (the share-unit part no longer applies: every share is already a ratio); Q8 r036, r069, r038, r071, r043, r076 (3 stories), r039, r072 (10 stories); Q9 no longer applies (no rule stores "more than 3 acres"; the question asks whether to add one). `docs/defaults-review.md` section 17 ids updated and old ids labeled by version.
+- Gate (gemma change): `uv run ruff check .` All checks passed; `uv run ruff format --check .` 239 files already formatted; `uv run mypy engine api` Success: no issues found in 43 source files; `make test` rc 0, 328 s wall: pytest 2395 passed, vitest 128 passed (7 files), Playwright 32 passed 22 skipped.
 
 ## QUESTIONS FOR HOUSING-POLICY EXPERTS
 
@@ -254,10 +291,10 @@ Added 2026-10-13. Full text with statute quotes, current values and effects: `do
 12. Planned unit developments: how to decide which part is "permitted for commercial, industrial, or mixed use" when zoning only says PUD?
 13. Dates: stop applying (a)2. after its July 1, 2030 expiry and treat the rest of subsection (7) (expires October 1, 2033) as in force for the whole 2026 to 2031 horizon?
 
-Questions only for the project lead (software and data naming, not policy) stay in `rules/livelocal-review.md`: field names for city/county twin rules (Q6), residential share field and ratio units (Q7), placeholder lookup tables and the rejected principle rules (Q3), and the 10 gold spot-check ticks (Q5). Since 2026-10-13 every rule id there is an id of the 0.2.0 NaviGator draft.
+Questions only for the project lead (software and data naming, not policy) stay in `rules/livelocal-review.md`: field names for city/county twin rules (Q6), residential share field and ratio units (Q7), placeholder lookup tables and the rejected principle rules (Q3), and the 10 gold spot-check ticks (Q5). Every rule id there is an id of the 0.3.0 NaviGator gemma-4-31b-it draft (ids of 0.1.x and 0.2.0 are labeled by version where cited).
 
 ## NEXT
 
 Session 08 (API and jobs). Main = this branch merged. Entry: `cd ~/code/bill2parcel && git pull && make setup && make test` (Node 22: make picks an nvm-installed Node 22 itself since Session 03; `nvm use 22` is no longer needed). Offline: `uv run b2p compile engine/tests/fixtures/compiler/bills/synthetic-adu.txt --provider fake --recordings engine/tests/fixtures/compiler/recordings/synthetic-adu --out /tmp/adu.yaml --log /tmp/adu.json`. Session 08 wraps `b2p.compiler.assemble.compile_bill` in a job; the compile log already has the Compile-screen steps, counts, model and elapsed time; errors are `IngestError` / `ProviderError` / `JobError` codes. `rules/livelocal.yaml` is runnable only after the user review (Task 6.3); a builder applies the answers from `rules/livelocal-review.md`, bumps to 1.0.0, adds the runnable tests. Engine work for real Live Local output (K3): read `lookup_table` principle rules (density from `rules/livelocal-max-density.yaml`), add `height_min_stories` and affordability consumption. `make calibrate` now fills `compiler_accuracy` from `evidence/compiler-accuracy.json` (`make compiler-eval` rebuilds it).
 
-BLOCKED: rules/livelocal.yaml (0.2.0, UF NaviGator) waits for user review (9 questions in rules/livelocal-review.md); compiler done, re-checked 2026-10-11, NaviGator only since 2026-10-13, Session 08 can start.
+BLOCKED: rules/livelocal.yaml (0.3.0, UF NaviGator gemma-4-31b-it) waits for user review (9 questions in rules/livelocal-review.md); compiler done, re-checked 2026-10-11, NaviGator only since 2026-10-13, Session 08 can start.

@@ -3,20 +3,20 @@
   "prompt_version": "extract-v2",
   "clause_id": "125.01055(7)(o)5.",
   "clause_sha256": "c031ddd56a339bf226bf0bdd360ef50f1ae7f660d9489cea4a1d783378d907ec",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
     "rules": [
       {
         "kind": "exemption",
-        "field": "exempt_open_space",
+        "field": "exempt_critical_state_concern",
         "value": true,
         "unit": "none",
         "threshold": false,
         "narrowing": null,
         "lookup_table": null,
-        "evidence_quote": "open space districts, open space recreation districts, open use estate districts, open use rural districts, and park and open space districts",
-        "confidence": 0.9,
-        "note": null
+        "evidence_quote": "Areas subject to land development regulations, as defined in s. 163.3164, which are in existence before July 1, 2026, and are intended to retain the open character of land",
+        "confidence": 0.7,
+        "note": "The clause defines areas where the subsection does not apply based on land development regulations intended to retain open character."
       }
     ]
   },

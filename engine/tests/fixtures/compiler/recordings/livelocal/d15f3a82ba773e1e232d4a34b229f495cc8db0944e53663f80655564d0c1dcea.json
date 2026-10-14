@@ -3,20 +3,20 @@
   "prompt_version": "extract-v2",
   "clause_id": "125.01055(7)(o)3.",
   "clause_sha256": "f8664cdab0797ebafe72e723aca8197fd0c1f3ee5c476a12c1585de7dc42176e",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
     "rules": [
       {
         "kind": "exemption",
-        "field": "exempt_wekiva_study_area",
+        "field": "exempt_critical_state_concern",
         "value": true,
         "unit": "none",
         "threshold": false,
         "narrowing": null,
         "lookup_table": null,
-        "evidence_quote": "The Wekiva Study Area, as described in s. 369.316.",
+        "evidence_quote": "The Wekiva Study Area",
         "confidence": 0.9,
-        "note": null
+        "note": "The parent context indicates this is an exception to the subsection."
       }
     ]
   },
