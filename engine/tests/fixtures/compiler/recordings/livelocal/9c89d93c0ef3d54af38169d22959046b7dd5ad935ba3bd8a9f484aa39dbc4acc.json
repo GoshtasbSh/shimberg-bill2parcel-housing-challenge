@@ -3,7 +3,7 @@
   "prompt_version": "extract-v2",
   "clause_id": "125.01055(7)(b)",
   "clause_sha256": "1b90b9cb74f14a494fa3ac58ca00cb7405c3b2d610d75656dea6e95f31998e8c",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
     "rules": [
       {
@@ -12,23 +12,14 @@
         "value": null,
         "unit": "du per acre",
         "threshold": false,
-        "narrowing": null,
+        "narrowing": {
+          "use_codes": [],
+          "zoning_classes": []
+        },
         "lookup_table": "max-density",
-        "evidence_quote": "the highest currently allowed density",
+        "evidence_quote": "highest currently allowed, or allowed on July 1, 2023, density on any unincorporated land in the county where residential development is allowed",
         "confidence": 0.9,
-        "note": null
-      },
-      {
-        "kind": "date",
-        "field": "effective_date",
-        "value": "2023-07-01",
-        "unit": "none",
-        "threshold": false,
-        "narrowing": null,
-        "lookup_table": null,
-        "evidence_quote": "July 1, 2023",
-        "confidence": 1.0,
-        "note": null
+        "note": "The rule applies to the least restrictive density between the current and July 1, 2023 levels."
       }
     ]
   },

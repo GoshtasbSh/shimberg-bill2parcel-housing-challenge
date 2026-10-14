@@ -3,7 +3,7 @@
   "prompt_version": "extract-v2",
   "clause_id": "166.04151(7)(p)",
   "clause_sha256": "ecd7b0caff72d6a5275e3c50273633a377d6530f049b0ad9691d0e29601806e2",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
     "rules": [
       {
@@ -14,8 +14,8 @@
         "threshold": false,
         "narrowing": null,
         "lookup_table": null,
-        "evidence_quote": "This subsection expires October 1, 2033.",
-        "confidence": 1.0,
+        "evidence_quote": "expires October 1, 2033",
+        "confidence": 1,
         "note": null
       }
     ]

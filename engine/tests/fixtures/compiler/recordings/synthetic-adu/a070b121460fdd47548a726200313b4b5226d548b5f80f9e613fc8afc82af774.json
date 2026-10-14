@@ -3,22 +3,9 @@
   "prompt_version": "extract-v2",
   "clause_id": "Section 2",
   "clause_sha256": "b1640307c7bbd23f263aa57e2b6c01e3f836aa96629f65408fd040348ef7b421",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
-    "rules": [
-      {
-        "kind": "date",
-        "field": "effective_date",
-        "value": "unknown",
-        "unit": "none",
-        "threshold": false,
-        "narrowing": null,
-        "lookup_table": null,
-        "evidence_quote": "This act shall take effect upon becoming a law",
-        "confidence": 0.4,
-        "note": "Date of becoming a law not specified"
-      }
-    ]
+    "rules": []
   },
   "recorded_on": "2026-10-13",
   "json_mode": "json_schema"

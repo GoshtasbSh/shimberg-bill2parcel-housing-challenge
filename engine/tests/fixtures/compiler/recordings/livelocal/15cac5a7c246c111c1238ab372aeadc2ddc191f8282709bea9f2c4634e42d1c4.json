@@ -3,20 +3,20 @@
   "prompt_version": "extract-v2",
   "clause_id": "166.04151(7)(d)3.",
   "clause_sha256": "b8cde32f8cc8c47825d5e6d69fe8b0fb9c069654fb72152074f7c0897eda90fa",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
     "rules": [
       {
-        "kind": "parameter",
-        "field": "height_max_stories",
-        "value": 3,
-        "unit": "stories",
+        "kind": "exemption",
+        "field": "exempt_historic",
+        "value": true,
+        "unit": "none",
         "threshold": false,
         "narrowing": null,
         "lookup_table": null,
-        "evidence_quote": "or three stories, whichever is higher",
+        "evidence_quote": "on a parcel with a contributing structure or building within a historic district which was listed in the National Register of Historic Places before January 1, 2000, or is on a parcel with a structure or building individually listed in the National Register of Historic Places",
         "confidence": 0.9,
-        "note": null
+        "note": "The clause describes conditions under which the municipality may restrict height, effectively treating these as historic exemptions/restrictions."
       },
       {
         "kind": "principle",
@@ -25,46 +25,22 @@
         "unit": "stories",
         "threshold": false,
         "narrowing": null,
-        "lookup_table": "max-height",
-        "evidence_quote": "the highest currently allowed height for a commercial or residential building located in its jurisdiction",
-        "confidence": 0.9,
-        "note": null
+        "lookup_table": "highest-allowed-height",
+        "evidence_quote": "highest currently allowed, or allowed on July 1, 2023, height for a commercial or residential building located in its jurisdiction within three-fourths of a mile of the proposed development",
+        "confidence": 0.8,
+        "note": "Reference to the highest allowed height in the jurisdiction within a specific radius."
       },
       {
         "kind": "parameter",
-        "field": "transit_distance_m",
-        "value": 1219.2,
-        "unit": "m",
-        "threshold": true,
-        "narrowing": null,
-        "lookup_table": null,
-        "evidence_quote": "within three-fourths of a mile",
-        "confidence": 0.9,
-        "note": null
-      },
-      {
-        "kind": "date",
-        "field": "effective_date",
-        "value": "2000-01-01",
-        "unit": "none",
+        "field": "height_max_stories",
+        "value": 3,
+        "unit": "stories",
         "threshold": false,
         "narrowing": null,
         "lookup_table": null,
-        "evidence_quote": "before January 1, 2000",
-        "confidence": 0.9,
-        "note": null
-      },
-      {
-        "kind": "date",
-        "field": "sunset_date",
-        "value": "2023-07-01",
-        "unit": "none",
-        "threshold": false,
-        "narrowing": null,
-        "lookup_table": null,
-        "evidence_quote": "or allowed on July 1, 2023",
-        "confidence": 0.9,
-        "note": null
+        "evidence_quote": "three stories",
+        "confidence": 1.0,
+        "note": "Alternative height limit if higher than the local jurisdiction's allowed height."
       }
     ]
   },

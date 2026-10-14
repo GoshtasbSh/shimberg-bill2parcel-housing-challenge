@@ -3,9 +3,22 @@
   "prompt_version": "extract-v2",
   "clause_id": "125.01055(7)(k)",
   "clause_sha256": "11770060bee7ddb4bc6627202b0c53547908a7176e4aa623893e9d906bd1451b",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
-    "rules": []
+    "rules": [
+      {
+        "kind": "scope",
+        "field": "jurisdiction_level",
+        "value": "county",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "a county may allow",
+        "confidence": 1.0,
+        "note": null
+      }
+    ]
   },
   "recorded_on": "2026-10-13",
   "json_mode": "json_schema"

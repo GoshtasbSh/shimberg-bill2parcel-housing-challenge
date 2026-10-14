@@ -3,44 +3,20 @@
   "prompt_version": "extract-v2",
   "clause_id": "125.01055(7)(c)",
   "clause_sha256": "036aaf45908d4f286eaafc7c2edfd5aae2d9150b612e39bf3669b0557a43981a",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
     "rules": [
       {
         "kind": "parameter",
-        "field": "floor_area_ratio_max",
+        "field": "floor_area_ratio",
         "value": 1.5,
         "unit": "ratio",
         "threshold": false,
         "narrowing": null,
-        "lookup_table": null,
+        "lookup_table": "max-far",
         "evidence_quote": "150 percent of the highest currently allowed",
         "confidence": 0.9,
-        "note": null
-      },
-      {
-        "kind": "principle",
-        "field": "floor_area_ratio_max",
-        "value": null,
-        "unit": "ratio",
-        "threshold": false,
-        "narrowing": null,
-        "lookup_table": "floor-area-ratio",
-        "evidence_quote": "the highest currently allowed floor area ratio",
-        "confidence": 0.9,
-        "note": null
-      },
-      {
-        "kind": "exemption",
-        "field": "exempt_bonus_variances",
-        "value": true,
-        "unit": "none",
-        "threshold": false,
-        "narrowing": null,
-        "lookup_table": null,
-        "evidence_quote": "does not include the floor area ratio of any building that has received any bonus, variance, or other special exception",
-        "confidence": 0.8,
-        "note": "The exemption applies to bonus, variance, or special exception for floor area ratio."
+        "note": "The rule prevents restriction below 150% of the highest currently allowed FAR."
       }
     ]
   },

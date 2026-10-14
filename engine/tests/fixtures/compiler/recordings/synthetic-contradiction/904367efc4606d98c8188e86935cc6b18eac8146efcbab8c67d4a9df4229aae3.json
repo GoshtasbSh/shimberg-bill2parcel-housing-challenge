@@ -3,7 +3,7 @@
   "prompt_version": "extract-v2",
   "clause_id": "Section 1, 163.9906(2)",
   "clause_sha256": "322ea463d1ffd06e417248804187a13e978929c450dc11a4598d2873e409c8ff",
-  "produced_by": "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
   "answer": {
     "rules": [
       {
@@ -14,8 +14,8 @@
         "threshold": false,
         "narrowing": null,
         "lookup_table": null,
-        "evidence_quote": "at least 600 square feet",
-        "confidence": 0.9,
+        "evidence_quote": "minimum floor area of at least 600 square feet",
+        "confidence": 1,
         "note": null
       }
     ]

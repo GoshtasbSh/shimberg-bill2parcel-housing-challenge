@@ -202,7 +202,7 @@ def test_compile_then_evaluate_on_synthetic_adu_gives_the_recorded_total_precisi
         for line in capsys.readouterr().out.splitlines()
         if line.startswith("TOTAL")
     )
-    assert total.split() == ["TOTAL", "3", "3", "2", "0.667", "0.667"]
+    assert total.split() == ["TOTAL", "6", "3", "3", "0.500", "1.000"]
 
 
 def test_compile_eval_refuses_a_no_rules_log_from_another_bill(

@@ -27,9 +27,7 @@ SYNTHETIC = [
 ]
 # The exact inputs of the WP6 Live Local command.
 LIVELOCAL = [STATUTES / "166.04151-2026.html", STATUTES / "125.01055-2026.html"]
-NAVIGATOR_LABEL = (
-    "UF NaviGator llama-3.3-70b-instruct (api.ai.it.ufl.edu), prompt extract-v2"
-)
+NAVIGATOR_LABEL = "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2"
 PLANTED_LABEL = "hand-planted test recording"
 
 

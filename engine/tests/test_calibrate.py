@@ -131,7 +131,7 @@ def test_the_calibration_compiler_accuracy_equals_the_evaluation_output(
     note = result["compiler_accuracy_note"]
     assert note.startswith("fake provider replaying")
     assert "extract-v2" in note
-    assert "UF NaviGator llama-3.3-70b-instruct" in note
+    assert "UF NaviGator gemma-4-31b-it" in note
     assert "hashes match" in note
 
 
