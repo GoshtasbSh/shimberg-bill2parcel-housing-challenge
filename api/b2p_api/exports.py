@@ -1,0 +1,225 @@
+"""This file holds the export placeholder, the evidence routes and the calibrate job.
+
+Session 08 made it. Exports answer 501 until Session 12 and never serve a file; the
+evidence library, its priors and the compiler accuracy are read from the evidence files
+and cached until a file changes; calibrate runs the engine's calibrate on the job worker
+and the calibration route serves the run's calibration.json under the API's label.
+"""
+
+from __future__ import annotations
+
+import functools
+import json
+import os
+import threading
+from pathlib import Path
+from typing import Annotated, Any, Literal, NoReturn
+
+import duckdb
+from b2p.assumptions import load_assumptions
+from b2p.calibrate import OUT, CalibrateError, _compiler_accuracy, calibrate, run_label
+from b2p.compiler.evaluation import ARTIFACT, FIXTURES
+from b2p.evidence import EVIDENCE, EvidenceLibrary, load_evidence, priors_payload
+from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel
+
+from b2p_api import store
+from b2p_api.app import SAMPLE_LABEL, ApiError, Refusal, Settings, settings_of
+from b2p_api.jobs import Job, JobContext, RunnerDep
+from b2p_api.runs import _read_small, _sentence, read_manifest, run_dir
+
+COMPILER_ACCURACY = ARTIFACT  # module constants, so tests can point them elsewhere
+COMPILER_FIXTURES = FIXTURES
+NOT_AVAILABLE = "Exports are not available until Session 12."
+NOT_CALIBRATED = "This run has not been calibrated yet."
+CALIBRATION_MAX = 16 * 1024 * 1024
+LABELED_PARTS = ("backtest", "proxy_accuracy")
+
+router = APIRouter(
+    responses={
+        400: {"model": ApiError},
+        404: {"model": ApiError},
+        409: {"model": ApiError},
+        422: {"model": ApiError},
+    }
+)
+SettingsDep = Annotated[Settings, Depends(settings_of)]
+ExportKind = Literal["docx", "pdf", "csv", "zip"]
+
+
+class EvidenceView(BaseModel):
+    """The evidence library and one prior per take-up key of the assumption set."""
+
+    library: EvidenceLibrary
+    priors: list[dict[str, object]]
+
+
+_LOCK = threading.Lock()
+_CACHE: dict[str, tuple[object, bytes]] = {}
+
+
+def _stamp(path: Path) -> tuple[int, int, int]:
+    st = os.stat(path)
+    return st.st_mtime_ns, st.st_size, st.st_ino
+
+
+def _json(body: bytes) -> Response:
+    return Response(body, media_type="application/json")
+
+
+@router.get(
+    "/projects/{project_id}/runs/{run_id}/exports/{kind}",
+    response_model=None,
+    responses={501: {"model": ApiError}},
+)
+def export_run(
+    project_id: str, run_id: str, kind: ExportKind, s: SettingsDep
+) -> NoReturn:
+    """Answer 501 for every export kind until Session 12; no file is ever served."""
+    run_dir(s, store.read_project(s, project_id), run_id)
+    raise Refusal(501, "not_available", NOT_AVAILABLE)
+
+
+def _evidence_bytes(evidence: Path, assumptions: Path) -> bytes:
+    try:
+        lib = load_evidence(evidence)
+    except (OSError, ValueError) as exc:
+        reason = _sentence(f"cannot read the evidence library: {exc}")
+        raise Refusal(409, "evidence_unreadable", reason) from None
+    try:
+        aset = load_assumptions(assumptions)
+    except (OSError, ValueError) as exc:
+        reason = _sentence(f"cannot read the assumption set: {exc}")
+        raise Refusal(409, "assumptions_unreadable", reason) from None
+    try:
+        priors = priors_payload(lib, aset)
+    except ValueError as exc:
+        raise Refusal(409, "evidence_unreadable", _sentence(str(exc))) from None
+    return EvidenceView(library=lib, priors=priors).model_dump_json().encode()
+
+
+@router.get("/evidence", response_model=EvidenceView)
+def get_evidence(s: SettingsDep) -> Response:
+    """Return the evidence library and its priors, read again when a file changes."""
+    evidence = EVIDENCE
+    try:
+        key: object = (str(evidence), _stamp(evidence))
+    except OSError:
+        raise Refusal(
+            409, "evidence_unreadable", "The evidence library file is missing."
+        ) from None
+    try:
+        key = (key, str(s.assumptions), _stamp(s.assumptions))
+    except OSError:
+        raise Refusal(
+            409, "no_assumptions", "The assumption set file is missing."
+        ) from None
+    with _LOCK:
+        hit = _CACHE.get("evidence")
+    if hit is not None and hit[0] == key:
+        return _json(hit[1])
+    body = _evidence_bytes(evidence, s.assumptions)
+    with _LOCK:
+        _CACHE["evidence"] = (key, body)
+    return _json(body)
+
+
+@router.get("/evidence/compiler-accuracy", response_model=dict[str, Any])
+def compiler_accuracy() -> Response:
+    """Return the committed compiler evaluation; refuse a missing or stale file.
+
+    A file whose gold, recordings, sources or prompt version differ from this
+    checkout is refused with the engine's reason, so stale numbers are never shown.
+    """
+    path = COMPILER_ACCURACY
+    if path.is_symlink() or not path.is_file():
+        raise Refusal(
+            404, "no_compiler_accuracy", "There is no compiler evaluation file."
+        )
+    try:
+        key: object = (str(path), _stamp(path))
+    except OSError:
+        raise Refusal(
+            404, "no_compiler_accuracy", "There is no compiler evaluation file."
+        ) from None
+    with _LOCK:
+        hit = _CACHE.get("compiler")
+    if hit is not None and hit[0] == key:
+        return _json(hit[1])
+    body, note = _compiler_accuracy(path, COMPILER_FIXTURES)
+    if body is None:
+        raise Refusal(409, "compiler_accuracy_stale", _sentence(note))
+    data = json.dumps(body, ensure_ascii=False).encode()
+    with _LOCK:
+        _CACHE["compiler"] = (key, data)
+    return _json(data)
+
+
+def shown_label(s: Settings, engine_label: str) -> str:
+    """Return the label a calibration is shown under: the synthetic sample label on
+    synthetic data (the engine only knows county numbers), else the engine's."""
+    return SAMPLE_LABEL if s.label == SAMPLE_LABEL else engine_label
+
+
+def _calibrate_work(
+    ctx: JobContext, s: Settings, project_id: str, run_id: str
+) -> dict[str, str]:
+    folder = run_dir(s, store.read_project(s, project_id), run_id)
+    with ctx.step("calibrate"):
+        try:
+            calibrate(
+                folder,
+                s.data_dir,
+                EVIDENCE,
+                compiler_eval=COMPILER_ACCURACY,
+                fixtures=COMPILER_FIXTURES,
+            )
+        except CalibrateError as exc:
+            ctx.fail("calibrate_refused", _sentence(str(exc)))
+        except (OSError, duckdb.Error) as exc:
+            ctx.fail("calibrate_failed", _sentence(str(exc)))
+    label = shown_label(s, run_label(read_manifest(folder).counties))
+    return {"run_id": run_id, "file": OUT, "label": label}
+
+
+@router.post("/projects/{project_id}/runs/{run_id}/calibrate", status_code=202)
+def calibrate_run(
+    project_id: str, run_id: str, s: SettingsDep, runner: RunnerDep
+) -> Job:
+    """Queue the engine's calibrate for a run; its refusal ends the job failed."""
+    run_dir(s, store.read_project(s, project_id), run_id)
+    work = functools.partial(_calibrate_work, s=s, project_id=project_id, run_id=run_id)
+    return runner.submit("calibrate", project_id, work)
+
+
+@router.get(
+    "/projects/{project_id}/runs/{run_id}/calibration",
+    response_model=dict[str, Any],
+)
+def get_calibration(project_id: str, run_id: str, s: SettingsDep) -> Response:
+    """Return the run's calibration.json; a link or a damaged file is refused."""
+    folder = run_dir(s, store.read_project(s, project_id), run_id)
+    try:
+        body = json.loads(_read_small(folder / OUT, CALIBRATION_MAX))
+    except FileNotFoundError:
+        raise Refusal(404, "not_calibrated", NOT_CALIBRATED) from None
+    except (OSError, ValueError):
+        raise Refusal(
+            409,
+            "calibration_unreadable",
+            "The run's calibration file is a link, too large or damaged; calibrate "
+            "the run again.",
+        ) from None
+    if not isinstance(body, dict):
+        raise Refusal(
+            409, "calibration_unreadable", "The run's calibration file is damaged."
+        )
+    if s.label == SAMPLE_LABEL:
+        engine_label = body.get("label")
+        body["label"] = SAMPLE_LABEL
+        for part in LABELED_PARTS:
+            value = body.get(part)
+            if isinstance(value, dict) and value.get("label") == engine_label:
+                value["label"] = SAMPLE_LABEL
+    return JSONResponse(body)
