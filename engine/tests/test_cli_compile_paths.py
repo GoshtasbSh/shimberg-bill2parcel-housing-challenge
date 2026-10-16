@@ -1,6 +1,7 @@
 # These tests check that b2p compile refuses output paths and flags that would lose
 # work: a draft over its log or its input, a folder as a file, and mismatched flags.
 # Session 07 made them after the WP4 checks; each test checks one behavior.
+import os
 import shutil
 from pathlib import Path
 
@@ -140,6 +141,7 @@ def test_dumping_two_inputs_that_share_a_clause_id_prints_duplicate_clause(
     assert code == 1 and "ERROR duplicate_clause:" in err
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root writes into a mode 555 folder")
 def test_a_dump_into_a_read_only_folder_prints_unwritable(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

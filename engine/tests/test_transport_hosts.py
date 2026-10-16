@@ -1,7 +1,8 @@
 # These tests check that no spelling of an inside host gets a request: check_url
 # refuses an inside IP literal before any connect, and the socket guard refuses every
 # connection that reached a loopback address before a byte is sent, however the host
-# was written.
+# was written. A name the resolver cannot find counts as a refusal too, since nothing
+# was sent (some resolvers do not map the trailing-dot local name).
 # Session 03 made them after a review found check_url's own host checks repeated it.
 import socket
 import threading
@@ -47,6 +48,13 @@ def _listen() -> tuple[socket.socket, bytearray, threading.Event]:
     return listener, seen, stop
 
 
+def _refused(error: BaseException) -> bool:
+    """True for the guard's refusal, or for a lookup that found no address at all."""
+    if isinstance(error, ValueError):
+        return "not a public address" in str(error)
+    return isinstance(getattr(error, "reason", error), socket.gaierror)
+
+
 @pytest.mark.parametrize("host", LOOPBACK_SPELLINGS)
 @pytest.mark.parametrize("scheme", ["http", "https"])
 def test_no_spelling_of_a_loopback_host_gets_a_byte_when_local_is_off(
@@ -56,12 +64,13 @@ def test_no_spelling_of_a_loopback_host_gets_a_byte_when_local_is_off(
     url = f"{scheme}://{host}:{listener.getsockname()[1]}/secret"
     guard = transport.Guard(url, None, 1 << 20, False)
     try:
-        with pytest.raises(ValueError, match="not a public address"):
+        with pytest.raises((ValueError, OSError)) as info:
             transport.open_url(url, {}, False, 5.0, guard)
     finally:
         guard.close()
         stop.set()
         listener.close()
+    assert _refused(info.value)
     assert bytes(seen) == b""
 
 
