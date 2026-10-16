@@ -3,6 +3,8 @@
 # a dead port. Session 07 made it so four provider test files stop repeating them.
 # The NaviGator-only change (2026-10-13) added the loopback route: the provider only
 # accepts https://api.ai.it.ufl.edu, so tests reach their local stub through a handler.
+# The autouse no_shell_proxy fixture clears proxy variables, so a machine behind a
+# proxy runs the stub calls the same way CI does.
 import functools
 import http.client
 import socket
@@ -50,6 +52,24 @@ def port_of(stub_url: str) -> int:
     port = urllib.parse.urlsplit(stub_url).port
     assert port is not None
     return port
+
+
+PROXY_VARS = (
+    "https_proxy",
+    "HTTPS_PROXY",
+    "http_proxy",
+    "HTTP_PROXY",
+    "all_proxy",
+    "ALL_PROXY",
+)
+
+
+@pytest.fixture(autouse=True)
+def no_shell_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Drop proxy settings inherited from the shell; urllib would otherwise tunnel a
+    stub call through a CONNECT request. A test that wants a proxy sets its own."""
+    for name in PROXY_VARS:
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture
