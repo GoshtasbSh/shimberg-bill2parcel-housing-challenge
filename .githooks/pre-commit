@@ -19,6 +19,11 @@ bad=$(printf '%s\n' "$files" | while IFS= read -r f; do
   if [ "$f" = ".env.example" ] || [ "${f%/.env.example}" != "$f" ]; then
     t="${f%.env.example}example-env-template"
   fi
+  # V01: clause ledgers (clause ids and counts, no data) may be committed, top level of rules/ only.
+  case "$f" in
+    (rules/*/*) ;;
+    (rules/*-clause-ledger.csv) continue ;;
+  esac
   if printf '%s\n' "$t" | grep -q -i -E \
     -e '^docs/plans/' -e '^docs/graph/' -e '^docs/design/' -e '^docs/DESIGN_RULES\.md$' \
     -e '^graphify-out/' -e '^\.superpowers/' \

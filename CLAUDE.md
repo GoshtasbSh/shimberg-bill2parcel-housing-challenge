@@ -1,40 +1,45 @@
 # Bill2Parcel working rules
 
-This file tells every Claude Code session how to work in this repo. Session 00 made it from the master plan section 1. Read it before touching anything.
+This file tells every Claude Code session how to work in this repo. Session V01 rewrote it on 2026-10-30 at the team lead's request (RUNBOOK-v2 §4 item 3): the old master plan, sessions S00 to S14 and their file budgets are retired. Read it before touching anything.
+
+## The plan (in this order)
+1. The team lead's own words in the current session.
+2. `panel/run-2026-10-16/06-DESIGN.md`: WHAT Bill2Parcel does (approved 2026-10-18).
+3. `panel/run-2026-10-16/11-ARCHITECTURE.md`: HOW it is built (ARCH-1 to ARCH-27, adopted 2026-10-18).
+4. `panel/run-2026-10-16/RUNBOOK-v2.md`: the build plan, sessions V01 to V35. Paste its common header plus one session prompt per session. Amended by `panel/run-2026-10-16/14-amendment-A1/AMENDMENT-A1.md` (approved 2026-10-18) and `panel/run-2026-10-16/15-amendment-A2/AMENDMENT-A2.md` (approved 2026-10-29); A2 wins over A1, and both win over the design files where they differ.
+5. `panel/run-2026-10-29-v3/RUNBOOK-v3.md`: the v3 overlay (waves, venues, design-build sessions F0 to F7, the "v3:" lines; approved 2026-10-29). It never changes model logic.
+6. `docs/reports/v2/STATUS.md`: session states and the team lead's Decisions table. Sessions append rows; only the team lead writes Decisions and sets MERGED.
+
+Paths in 1 to 5 are relative to `Shimberg_Competition/`, the folder above this repo. The files under `plans/` and `docs/plans/` (old master plan, old RUNBOOK, S00 to S14) and `RESEARCH_BRIEF.md` are history only. Where they, the prototypes or graph nodes disagree with 06-DESIGN.md, 06-DESIGN.md wins. Prototypes and the design pack set visual style only.
 
 ## Core rules
 - The engine computes every number. The language model only extracts rules and writes labeled summaries.
-- The kit at `docs/design/KIT.md` is the only source of colors, type, radii and shadows. Light theme first, dark must still look right. One primary button per screen.
-- No unverified figures (design rule 5). Never show a number that is not engine output or labeled "illustrative", and never write a figure in docs that was not verified from an opened source.
+- Every value cites an official source (agency, statute, ordinance or dataset; URL; access date; page or table), or is labeled `estimate` with the reason, or NOT FOUND. Never invent a value. Fixture numbers are never real.
+- Real data is Alachua only (CO_NO 11, FIPS 12001) in `data/`. No statewide or large download without the team lead's written approval; ask before any single download over 100 MB.
 
-## Graph protocol and token use
-- For context, query the graph with `/graphify query` against `docs/graph/graph.json` instead of opening files.
-- Never open research notes or data files with the Read tool. Use `head`, or a DuckDB query with `LIMIT`.
-- Read only the files the session names.
+## Performance first (replaces the old file and line budgets)
+- Best performance (speed, correctness, robustness) comes first, above simplicity, file counts and line counts. There are no file or line budgets.
+- Every engine change names a before/after benchmark: `make bench` once V02 builds it (5 warm runs, median per stage, committed `bench/baseline.json`), the existing stage timers before that. A confirmed regression is reverted, never kept with an excuse.
+- Prefer few files, plain functions and the standard library when they cost nothing in speed or correctness.
+- The API reaches the engine only through `b2p.public`; no module imports another module's `_private` names. `make lint` enforces both.
 
 ## Sessions
-- Each session starts by reading the previous report in `docs/reports/` and ends with `docs/reports/session-NN.md`, written from `docs/reports/TEMPLATE.md` with pasted command output.
-- The session gate (master plan section 5) must pass before the report says `READY FOR SESSION NN+1`.
-- Roles: the lead orchestrates and never writes product code. Builders write the failing test first, then the code, and commit with a message naming the work package. Checkers never review their own work; a fail goes to a new builder.
+- A session reads STATUS.md, its own session prompt, and the FOR THE TEAM LEAD and NEXT sections of the reports of the sessions it depends on.
+- It ends with `docs/reports/v2/session-Vnn.md` (or `session-Fn.md`) in plain English with the sections the RUNBOOK-v2 header lists. The last line is exactly one of `READY: unblocks <ids>`, `CARRYOVER: <WP> -> <session id>` or `BLOCKED: <reason>`.
+- Builders write the failing test first, then the code. Checkers never review their own work.
+- Commit, merge or push only with the team lead's OK.
+- No em dashes anywhere. Every file starts with two or three plain sentences saying what it does and which session made it.
 
-## Simplicity rules and file budgets
-- Fewest files that work. Whole project: engine under 25 Python files, API under 10, app under 60 TypeScript files including screens and tests. Each session states a file budget and the checker counts.
-- At most 12 root-level config and workflow files.
-- One file per engine stage, one file per screen, one file per layer fetcher. No abstraction until two callers need it.
-- Plain functions over classes except pydantic models. Standard library first. Keep files under about 300 lines.
-- Flat folders: nothing deeper than three levels inside `engine`, `api` or `app/src`.
-- Every file starts with two or three plain sentences saying what it does and which session made it.
-- Tests read like sentences, one behavior per test.
-- No em dashes anywhere.
+## Language model (Amendment A1-2, 2026-10-18)
+- UF NaviGator (`https://api.ai.it.ufl.edu/v1`, model `gemma-4-31b-it`) is the default. Users may choose another provider only as A1-2 defines it: an allowlisted host in `llm_hosts.yaml`, a local loopback model in local mode, or none.
+- The local endpoint is set through `B2P_LLM_BASE_URL`, `B2P_LLM_API_KEY` and `B2P_LLM_MODEL` in a local `.env`. A user's own key is held in browser memory only and is never stored or logged.
+- Never open, read or quote `.env` or any key, token or password. Before any change to the provider call or to how keys are recorded, stop and ask the team lead to message the S08 lead.
 
 ## Private repo rule
 - Never commit or force-add `docs/plans/`, `docs/graph/`, `docs/design/`, `docs/DESIGN_RULES.md`, `graphify-out/`, `.superpowers/`, env files, keys, or data files. `.githooks/pre-commit` and `make guard` enforce this; never bypass them with `--no-verify`.
-- The model endpoint is set only through `B2P_LLM_BASE_URL`, `B2P_LLM_API_KEY` and `B2P_LLM_MODEL` in a local `.env`. Every language model call goes to UF NaviGator (`https://api.ai.it.ufl.edu/v1`, user decision 2026-10-13); the provider refuses any other host, and no Anthropic or other model endpoint is used.
+- UI sessions restore the design pack fresh from the private-docs branch at the start of every session (RUNBOOK-v3 §2).
 
 ## graphify
-
-The knowledge graph is a private local mirror at `docs/graph/` (never committed).
-
-Rules:
-- Before answering architecture or codebase questions, read `docs/graph/GRAPH_REPORT.md` for god nodes and community structure, or run `/graphify query` against `docs/graph/graph.json`.
-- After modifying code files in this session, run `graphify update .` to keep the graph current (AST-only, no API cost). The tracked `.githooks/post-commit` does this when graphify is installed and exits 0 otherwise.
+The knowledge graph is a private local mirror at `docs/graph/` (never committed). Its plan, spec and research nodes predate the v2 review; use it to locate code, never for decisions.
+- Before a wide read, run `graphify query "<question>" --graph docs/graph/graph.json --budget 1500`. Then read narrowly: a line range, `head`, or a DuckDB query with `LIMIT`. Never open research notes or whole data files.
+- After changing code, run `graphify update .` (CLI, AST only, no LLM). Do not use the `/graphify --update` skill form. The tracked `.githooks/post-commit` runs the update when graphify is installed and exits 0 otherwise.

@@ -45,7 +45,8 @@ guard-tests:
 lint: guard
 	uv run ruff check .
 	uv run ruff format --check .
-	uv run mypy engine api
+	uv run mypy engine api tools
+	uv run python -I tools/import_lint.py
 	@$(MAKE) --no-print-directory types
 	@git diff --exit-code --stat app/src/api/types.ts \
 		|| { echo "types.ts is stale; run make types and commit it." >&2; exit 1; }

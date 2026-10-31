@@ -17,10 +17,11 @@ import urllib.request
 from collections import Counter
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel
+from pydantic.json_schema import SkipJsonSchema
 
 from b2p.compiler.extract import PROMPT_VERSION, build_request, extract_all
 from b2p.compiler.ingest import (
@@ -29,6 +30,12 @@ from b2p.compiler.ingest import (
     BillText,
     IngestError,
     ingest,
+)
+from b2p.compiler.ledger import (
+    build_ledger,
+    ledger_csv,
+    ledger_md,
+    logged_clauses,
 )
 from b2p.compiler.provider import Ask, ProviderError
 from b2p.compiler.split import Clause, fetch_statute, split
@@ -260,6 +267,11 @@ class CompileLog(BaseModel):
     # json_object fallback when NaviGator refused the schema); empty for replays.
     json_modes: dict[str, int] = {}
     elapsed_s: float = 0.0
+    # Every clause the split gave, with the draft rule ids citing it: LoggedClause
+    # dicts for the clause ledger (AMENDMENT-A2 A2-1, read with ledger.log_clauses).
+    # Plain dicts left out of the OpenAPI schema, so the app types stay as they are;
+    # an old log without it reads as an empty list.
+    clauses: SkipJsonSchema[list[dict[str, Any]]] = []
 
 
 class JobError(Exception):
@@ -423,9 +435,12 @@ def compile_bill(
     statute_cache: Path | None = None,
     handlers: Handlers = (),
     json_modes: Counter[str] | None = None,
+    ledger: tuple[Path, Path] | None = None,
 ) -> CompileLog:
     """Compile inputs into one draft at out; the log is written even on failure.
-    json_modes is the counter the provider fills; the log copies it when written."""
+    json_modes is the counter the provider fills; the log copies it when written.
+    ledger names the clause ledger CSV and Markdown, written after the log and
+    before the draft, so a draft never stands without its ledger."""
     start = time.monotonic()
     result = CompileLog(provider=provider, model=model)
     modes: Counter[str] = Counter() if json_modes is None else json_modes
@@ -447,11 +462,17 @@ def compile_bill(
         draft = assemble_draft(
             verdicts, clauses, bills, rules_id=rules_id, title=title, model=model
         )
+        logged = logged_clauses(clauses, draft, result.rejected)
+        result.clauses = [c.model_dump() for c in logged]
         text = serialize_draft(draft)
         RulesFile.model_validate(yaml.load(text, Loader=_LOADER))  # noqa: S506 (safe)
         result.status = "ok"
         result.json_modes = dict(modes)
         _write_log(log, result, start)  # the log first: a log failure leaves no draft
+        if ledger is not None:
+            built = build_ledger(result, draft, rules_name=str(out))
+            _write(ledger[0], ledger_csv(built))
+            _write(ledger[1], ledger_md(built))
         _write(out, text)
         return result
     except (IngestError, JobError) as exc:

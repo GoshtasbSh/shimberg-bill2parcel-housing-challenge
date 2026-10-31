@@ -1,0 +1,284 @@
+"""This module is the one door from the API into the engine (ARCH-1).
+
+The API imports engine names only from here. Names load lazily (PEP 562): importing it
+loads no engine module, and asking for a name loads only the module that defines it,
+keeping API startup cheap. Session V01 made it.
+"""
+
+import sys
+from typing import TYPE_CHECKING, Any
+
+from b2p import __version__ as __version__
+
+# Once ARCH-6 lands (V05a), atomic_write and transport.open_url are re-exported here.
+
+# Each engine module and the public names the API takes from it.
+_NAMES: dict[str, tuple[str, ...]] = {
+    "b2p.assumptions": (
+        "AssumptionSet",
+        "assumptions_hash",
+        "keys_citing",
+        "load_assumptions",
+    ),
+    "b2p.calibrate": (
+        "OUT",
+        "CalibrateError",
+        "calibrate",
+        "read_compiler_accuracy",
+        "run_label",
+    ),
+    "b2p.cli": ("PASTE_CODES",),
+    "b2p.compiler.assemble": ("CompileLog", "compile_bill", "serialize_draft"),
+    "b2p.compiler.evaluation": ("ARTIFACT", "EVAL_INPUTS", "FIXTURES"),
+    "b2p.compiler.ingest": (
+        "HTML_START",
+        "BillMetadata",
+        "BillText",
+        "IngestError",
+        "check_url",
+        "fetch_url",
+        "ingest_bytes",
+    ),
+    "b2p.compiler.provider": (
+        "AnswerError",
+        "Ask",
+        "ChatRequest",
+        "ProviderError",
+        "fake_provider",
+        "load_config",
+        "navigator_provider",
+        "read_env_file",
+    ),
+    "b2p.download": ("ManualStepsNeeded",),
+    "b2p.draws": ("DrawFrame", "draw_frame", "draws_max"),
+    "b2p.evidence": ("EVIDENCE", "EvidenceLibrary", "load_evidence", "priors_payload"),
+    "b2p.fields": ("field_spec",),
+    "b2p.manifests": (
+        "CountyResult",
+        "FunnelStage",
+        "LayerForm",
+        "LayerManifest",
+        "ParcelResult",
+        "RunManifest",
+        "Snapshot",
+        "StateResult",
+        "footer_line",
+        "is_active",
+        "license_problem",
+        "load_layer",
+    ),
+    "b2p.pipeline": ("RUN_OPTIONS",),
+    "b2p.rules": (
+        "MAX_YAML_BYTES",
+        "ChangelogEntry",
+        "Rule",
+        "RulesFile",
+        "YamlError",
+        "load_rules",
+        "read_yaml",
+        "rules_hash",
+        "runnable_problems",
+        "unconsumed_fields",
+        "value_problems",
+    ),
+    "b2p.runnames": ("DEFAULT_SCENARIOS", "Metric"),
+    "b2p.runs": ("DETERMINISTIC", "RESULT_FILES", "check_inputs", "run_simulation"),
+    "b2p.simulate": ("p_profit",),
+    "b2p.store": ("COUNTY_FIPS", "STORE", "build_store"),
+}
+# Whole modules the API uses as a namespace (tests patch attributes on them), and
+# names exported under another name: name -> (module, attribute or None for module).
+_OTHER: dict[str, tuple[str, str | None]] = {
+    "download": ("b2p.download", None),
+    "registry": ("b2p.registry", None),
+    "ingest": ("b2p.compiler.ingest", None),
+    "pdf": ("b2p.compiler.pdf", None),
+    "connect_store": ("b2p.store", "connect"),
+}
+# Every exported name: (module, attribute or None for the module itself).
+LAZY: dict[str, tuple[str, str | None]] = {
+    **{name: (module, name) for module, names in _NAMES.items() for name in names},
+    **_OTHER,
+}
+
+if TYPE_CHECKING:
+    from b2p import download as download
+    from b2p import registry as registry
+    from b2p.assumptions import (
+        AssumptionSet,
+        assumptions_hash,
+        keys_citing,
+        load_assumptions,
+    )
+    from b2p.calibrate import (
+        OUT,
+        CalibrateError,
+        calibrate,
+        read_compiler_accuracy,
+        run_label,
+    )
+    from b2p.cli import PASTE_CODES
+    from b2p.compiler import ingest as ingest
+    from b2p.compiler import pdf as pdf
+    from b2p.compiler.assemble import CompileLog, compile_bill, serialize_draft
+    from b2p.compiler.evaluation import ARTIFACT, EVAL_INPUTS, FIXTURES
+    from b2p.compiler.ingest import (
+        HTML_START,
+        BillMetadata,
+        BillText,
+        IngestError,
+        check_url,
+        fetch_url,
+        ingest_bytes,
+    )
+    from b2p.compiler.provider import (
+        AnswerError,
+        Ask,
+        ChatRequest,
+        ProviderError,
+        fake_provider,
+        load_config,
+        navigator_provider,
+        read_env_file,
+    )
+    from b2p.download import ManualStepsNeeded
+    from b2p.draws import DrawFrame, draw_frame, draws_max
+    from b2p.evidence import EVIDENCE, EvidenceLibrary, load_evidence, priors_payload
+    from b2p.fields import field_spec
+    from b2p.manifests import (
+        CountyResult,
+        FunnelStage,
+        LayerForm,
+        LayerManifest,
+        ParcelResult,
+        RunManifest,
+        Snapshot,
+        StateResult,
+        footer_line,
+        is_active,
+        license_problem,
+        load_layer,
+    )
+    from b2p.pipeline import RUN_OPTIONS
+    from b2p.rules import (
+        MAX_YAML_BYTES,
+        ChangelogEntry,
+        Rule,
+        RulesFile,
+        YamlError,
+        load_rules,
+        read_yaml,
+        rules_hash,
+        runnable_problems,
+        unconsumed_fields,
+        value_problems,
+    )
+    from b2p.runnames import DEFAULT_SCENARIOS, Metric
+    from b2p.runs import DETERMINISTIC, RESULT_FILES, check_inputs, run_simulation
+    from b2p.simulate import p_profit
+    from b2p.store import COUNTY_FIPS, STORE, build_store
+    from b2p.store import connect as connect_store
+else:
+
+    def __getattr__(name: str) -> Any:
+        """Import the module behind name on first use, then keep the name here."""
+        try:
+            module, attr = LAZY[name]
+        except KeyError:
+            raise AttributeError(
+                f"module {__name__!r} has no attribute {name!r}"
+            ) from None
+        __import__(module)  # the C import path, so -X importtime still shows it
+        target = sys.modules[module]
+        value = target if attr is None else getattr(target, attr)
+        globals()[name] = value
+        return value
+
+
+def __dir__() -> list[str]:
+    """List the exported names, loaded or not."""
+    return sorted(__all__)
+
+
+__all__ = [
+    "ARTIFACT",
+    "COUNTY_FIPS",
+    "DEFAULT_SCENARIOS",
+    "DETERMINISTIC",
+    "EVAL_INPUTS",
+    "EVIDENCE",
+    "FIXTURES",
+    "HTML_START",
+    "MAX_YAML_BYTES",
+    "OUT",
+    "PASTE_CODES",
+    "RESULT_FILES",
+    "RUN_OPTIONS",
+    "STORE",
+    "AnswerError",
+    "Ask",
+    "AssumptionSet",
+    "BillMetadata",
+    "BillText",
+    "CalibrateError",
+    "ChangelogEntry",
+    "ChatRequest",
+    "CompileLog",
+    "CountyResult",
+    "DrawFrame",
+    "EvidenceLibrary",
+    "FunnelStage",
+    "IngestError",
+    "LayerForm",
+    "LayerManifest",
+    "ManualStepsNeeded",
+    "Metric",
+    "ParcelResult",
+    "ProviderError",
+    "Rule",
+    "RulesFile",
+    "RunManifest",
+    "Snapshot",
+    "StateResult",
+    "YamlError",
+    "__version__",
+    "assumptions_hash",
+    "build_store",
+    "calibrate",
+    "check_inputs",
+    "check_url",
+    "compile_bill",
+    "connect_store",
+    "download",
+    "draw_frame",
+    "draws_max",
+    "fake_provider",
+    "fetch_url",
+    "field_spec",
+    "footer_line",
+    "ingest",
+    "ingest_bytes",
+    "is_active",
+    "keys_citing",
+    "license_problem",
+    "load_assumptions",
+    "load_config",
+    "load_evidence",
+    "load_layer",
+    "load_rules",
+    "navigator_provider",
+    "p_profit",
+    "pdf",
+    "priors_payload",
+    "read_compiler_accuracy",
+    "read_env_file",
+    "read_yaml",
+    "registry",
+    "rules_hash",
+    "run_label",
+    "run_simulation",
+    "runnable_problems",
+    "serialize_draft",
+    "unconsumed_fields",
+    "value_problems",
+]

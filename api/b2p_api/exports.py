@@ -16,10 +16,20 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, NoReturn
 
 import duckdb
-from b2p.assumptions import load_assumptions
-from b2p.calibrate import OUT, CalibrateError, _compiler_accuracy, calibrate, run_label
-from b2p.compiler.evaluation import ARTIFACT, FIXTURES
-from b2p.evidence import EVIDENCE, EvidenceLibrary, load_evidence, priors_payload
+from b2p.public import (
+    ARTIFACT,
+    EVIDENCE,
+    FIXTURES,
+    OUT,
+    CalibrateError,
+    EvidenceLibrary,
+    calibrate,
+    load_assumptions,
+    load_evidence,
+    priors_payload,
+    read_compiler_accuracy,
+    run_label,
+)
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
@@ -27,8 +37,8 @@ from pydantic import BaseModel
 from b2p_api import store
 from b2p_api.app import SAMPLE_LABEL, ApiError, Refusal, Settings, settings_of
 from b2p_api.jobs import Job, JobContext, RunnerDep
-from b2p_api.parcels import _read_small
-from b2p_api.runs import _sentence, read_manifest, run_dir
+from b2p_api.parcels import read_small
+from b2p_api.runs import read_manifest, run_dir, sentence
 
 COMPILER_ACCURACY = ARTIFACT  # module constants, so tests can point them elsewhere
 COMPILER_FIXTURES = FIXTURES
@@ -86,17 +96,17 @@ def _evidence_bytes(evidence: Path, assumptions: Path) -> bytes:
     try:
         lib = load_evidence(evidence)
     except (OSError, ValueError) as exc:
-        reason = _sentence(f"cannot read the evidence library: {exc}")
+        reason = sentence(f"cannot read the evidence library: {exc}")
         raise Refusal(409, "evidence_unreadable", reason) from None
     try:
         aset = load_assumptions(assumptions)
     except (OSError, ValueError) as exc:
-        reason = _sentence(f"cannot read the assumption set: {exc}")
+        reason = sentence(f"cannot read the assumption set: {exc}")
         raise Refusal(409, "assumptions_unreadable", reason) from None
     try:
         priors = priors_payload(lib, aset)
     except ValueError as exc:
-        raise Refusal(409, "evidence_unreadable", _sentence(str(exc))) from None
+        raise Refusal(409, "evidence_unreadable", sentence(str(exc))) from None
     return EvidenceView(library=lib, priors=priors).model_dump_json().encode()
 
 
@@ -148,9 +158,9 @@ def compiler_accuracy() -> Response:
         hit = _CACHE.get("compiler")
     if hit is not None and hit[0] == key:
         return _json(hit[1])
-    body, note = _compiler_accuracy(path, COMPILER_FIXTURES)
+    body, note = read_compiler_accuracy(path, COMPILER_FIXTURES)
     if body is None:
-        raise Refusal(409, "compiler_accuracy_stale", _sentence(note))
+        raise Refusal(409, "compiler_accuracy_stale", sentence(note))
     data = json.dumps(body, ensure_ascii=False).encode()
     with _LOCK:
         _CACHE["compiler"] = (key, data)
@@ -177,9 +187,9 @@ def _calibrate_work(
                 fixtures=COMPILER_FIXTURES,
             )
         except CalibrateError as exc:
-            ctx.fail("calibrate_refused", _sentence(str(exc)))
+            ctx.fail("calibrate_refused", sentence(str(exc)))
         except (OSError, duckdb.Error) as exc:
-            ctx.fail("calibrate_failed", _sentence(str(exc)))
+            ctx.fail("calibrate_failed", sentence(str(exc)))
     label = shown_label(s, run_label(read_manifest(folder).counties))
     return {"run_id": run_id, "file": OUT, "label": label}
 
@@ -202,7 +212,7 @@ def get_calibration(project_id: str, run_id: str, s: SettingsDep) -> Response:
     """Return the run's calibration.json; a link or a damaged file is refused."""
     folder = run_dir(s, store.read_project(s, project_id), run_id)
     try:
-        body = json.loads(_read_small(folder / OUT, CALIBRATION_MAX))
+        body = json.loads(read_small(folder / OUT, CALIBRATION_MAX))
     except FileNotFoundError:
         raise Refusal(404, "not_calibrated", NOT_CALIBRATED) from None
     except (OSError, ValueError):

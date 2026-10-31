@@ -50,14 +50,14 @@ from b2p.manifests import (
 from b2p.pipeline import (
     ASSUMPTIONS,
     BASELINE,
-    _counties,
-    _git_commit,
-    _load_scenarios,
-    _rules_path,
-    _shown,
-    _table_hash,
+    checked_counties,
+    git_commit,
+    load_scenarios,
     read_parcels,
+    rules_path,
     run_deterministic,
+    shown_path,
+    table_hash,
 )
 from b2p.registry import layers_dir
 from b2p.rules import content_hash, rules_hash
@@ -145,7 +145,7 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _resolve(shown: str, data: Path) -> Path:
+def resolve_input(shown: str, data: Path) -> Path:
     """Return the file a manifest input path names: under the data root when it
     starts with DATA_PREFIX, else absolute or relative to the repo root."""
     if shown.startswith(DATA_PREFIX):
@@ -222,7 +222,7 @@ def _layer_inputs() -> tuple[list[InputHash], list[LayerSnapshotRef]]:
             continue
         inputs.append(
             InputHash(
-                path=_shown(path),
+                path=shown_path(path),
                 role="layer_snapshot",
                 key=layer.id,
                 sha256=layer.snapshot.sha256,
@@ -267,7 +267,7 @@ def _file_inputs(
             )
         )
     out.append(
-        InputHash(path=_shown(BASELINE), role="baseline", sha256=_sha256(BASELINE))
+        InputHash(path=shown_path(BASELINE), role="baseline", sha256=_sha256(BASELINE))
     )
     return out
 
@@ -345,7 +345,7 @@ def run_simulation(
     _check_out(out)
     if metric not in METRICS:
         raise ValueError(f"metric must be one of {', '.join(METRICS)}: {metric!r}")
-    numbers = _counties(counties)
+    numbers = checked_counties(counties)
     assumptions_path = (ASSUMPTIONS if assumptions is None else assumptions).resolve()
     s = load_assumptions(assumptions_path)
     yaml_draws, yaml_seed = simulation_settings(s)
@@ -353,8 +353,8 @@ def run_simulation(
     n_draws = check_draws(s, _whole(yaml_draws if draws is None else draws, "draws", 1))
     n_seed = _whole(yaml_seed if seed is None else seed, "seed", 0)
     size = _whole(yaml_chunk if chunk is None else chunk, "counties per chunk", 1)
-    rule_paths = [_rules_path(name).resolve() for name in scenarios]
-    loaded = _load_scenarios([str(p) for p in rule_paths])
+    rule_paths = [rules_path(name).resolve() for name in scenarios]
+    loaded = load_scenarios([str(p) for p in rule_paths])
     ids = [rf.id for rf in loaded]
     root = (data or data_dir()).resolve()
     hsettings = HistogramSettings.from_assumptions(s)
@@ -413,7 +413,7 @@ def run_simulation(
             for sc in ids:
                 funnel_parts[sc].append(read_funnel(det, sc))
             mark = tick(f"chunk {_chunk_key(part)}: deterministic and histograms", mark)
-        if h is None:  # unreachable: _counties never returns an empty list
+        if h is None:  # unreachable: checked_counties never returns an empty list
             raise ValueError("no county to run")
         fips = [COUNTY_FIPS[n] for n in numbers]
         ceilings = read_ceilings(root, fips)
@@ -457,7 +457,7 @@ def run_simulation(
         manifest = RunManifest(
             run_id=run_id,
             engine_version=__version__,
-            git_commit=_git_commit(),
+            git_commit=git_commit(),
             rules=InputRef(id=first.id, version=first.version, hash=rules_hash(first)),
             assumptions=InputRef(id=s.id, version=s.version, hash=assumptions_hash(s)),
             layer_snapshots=snapshots,
@@ -498,11 +498,11 @@ def _current(m: RunManifest, data: Path) -> dict[tuple[str, str | None], InputHa
     for item in m.inputs:
         by_role.setdefault(item.role, []).append(item)
     for item in by_role.get("rules", []) + by_role.get("baseline", []):
-        path = _resolve(item.path, data)
+        path = resolve_input(item.path, data)
         if path.is_file():
             now.append(item.model_copy(update={"sha256": _sha256(path)}))
     for item in by_role.get("assumptions", []):
-        path = _resolve(item.path, data)
+        path = resolve_input(item.path, data)
         if not path.is_file():
             continue
         now.append(item.model_copy(update={"sha256": _sha256(path)}))
@@ -517,7 +517,7 @@ def _current(m: RunManifest, data: Path) -> dict[tuple[str, str | None], InputHa
             )
     for item in by_role.get("parcels", []):
         chunk = _chunk_numbers(item.key)
-        digest = _table_hash(read_parcels(data, chunk))
+        digest = table_hash(read_parcels(data, chunk))
         now.append(_parcels_input(chunk, digest).model_copy(update={"path": item.path}))
     if "ceilings" in by_role:
         fips = [COUNTY_FIPS[n] for n in m.counties]
@@ -560,7 +560,7 @@ def _confine(m: RunManifest, data: Path) -> None:
         allowed = roots + (
             [layers_dir().resolve()] if item.role == "layer_snapshot" else []
         )
-        path = _resolve(item.path, data).resolve()
+        path = resolve_input(item.path, data).resolve()
         if not any(path.is_relative_to(root) for root in allowed):
             key = f" (key {item.key})" if item.key else ""
             outside.append(f"  {item.role}: {item.path}{key}")
@@ -593,7 +593,7 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
     named = [i for i in m.inputs if i.role == "assumptions"]
     if len(named) != 1:
         raise ReproduceError(f"{path} must name exactly one assumption set file")
-    assumptions = _resolve(named[0].path, root)
+    assumptions = resolve_input(named[0].path, root)
     try:
         check_draws(load_assumptions(assumptions), m.draws)
     except (OSError, ValueError) as exc:
@@ -604,7 +604,7 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
             f"run {m.run_id} cannot be reproduced; inputs changed since the run:\n"
             + "\n".join(f"  {line}" for line in changed)
         )
-    rules = [_resolve(i.path, root) for i in m.inputs if i.role == "rules"]
+    rules = [resolve_input(i.path, root) for i in m.inputs if i.role == "rules"]
     scratch = Path(tempfile.mkdtemp(prefix="b2p-reproduce-"))
     try:
         again = run_simulation(

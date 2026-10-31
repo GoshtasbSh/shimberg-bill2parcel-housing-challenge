@@ -25,26 +25,28 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, NoReturn
 
-from b2p.cli import PASTE_CODES
-from b2p.compiler import ingest, pdf
-from b2p.compiler.assemble import CompileLog, compile_bill
-from b2p.compiler.evaluation import EVAL_INPUTS
-from b2p.compiler.ingest import (
+from b2p.public import (
+    EVAL_INPUTS,
     HTML_START,
-    BillText,
-    IngestError,
-    check_url,
-    fetch_url,
-)
-from b2p.compiler.provider import (
+    PASTE_CODES,
     Ask,
+    BillText,
     ChatRequest,
+    CompileLog,
+    IngestError,
     ProviderError,
+    RulesFile,
+    check_url,
+    compile_bill,
     fake_provider,
+    fetch_url,
+    ingest,
     load_config,
     navigator_provider,
+    pdf,
+    read_yaml,
+    rules_hash,
 )
-from b2p.rules import RulesFile, read_yaml, rules_hash
 from fastapi import APIRouter, Depends, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -95,7 +97,7 @@ PDF_INGEST_TIMEOUT_S = float(pdf.PDF_BUDGET_S + pdf.OCR_BUDGET_S + 60)
 _INGEST_CHILD = """\
 import json, sys
 try:
-    from b2p.compiler.ingest import IngestError, ingest_bytes
+    from b2p.public import IngestError, ingest_bytes
     data = sys.stdin.buffer.read()
     try:
         bill = ingest_bytes(data, sys.argv[1])

@@ -169,6 +169,8 @@ def _row(result: EvalResult) -> dict[str, Any]:
         "recall": result.recall,
         "citation_accuracy": result.citation_accuracy,
         "rejected_hallucinations": result.rejected_hallucinations,
+        "gold_without_proposal": len(result.gold_without_proposal),
+        "gold_without_proposal_rules": result.gold_without_proposal,
         "per_field": [f.model_dump() for f in result.per_field],
     }
 
@@ -177,7 +179,13 @@ def _total(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """Sum counts over rows and recompute the ratios from the sums. The cited count
     of a row is citation_accuracy times matched, exact since ratios keep 4 decimals
     and no row matches more than a few hundred rules."""
-    keys = ("proposed", "gold", "matched", "rejected_hallucinations")
+    keys = (
+        "proposed",
+        "gold",
+        "matched",
+        "rejected_hallucinations",
+        "gold_without_proposal",
+    )
     sums = {k: sum(r[k] for r in rows) for k in keys}
     cited = sum(round((r["citation_accuracy"] or 0) * r["matched"]) for r in rows)
     fields: dict[str, Counter[str]] = {}

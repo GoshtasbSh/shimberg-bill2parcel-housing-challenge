@@ -113,3 +113,5 @@ Still open from before: livelocal review answers, gold spot-check, S04 defaults 
 Sessions 10 to 12 use API + `app/src/api/types.ts`. Entry: `cd "Shimberg_Competition/bill2parcel" && git pull && make setup && make api` (serves 127.0.0.1:8000 with `workspace/sample`; app origin http://localhost:5173 allowed). App calls send `X-B2P-Client: app` on writes. Regenerate types with `make types` after any API change (lint fails when stale). Walkthrough: `api/tests/walkthrough.sh`. Worktree `worktrees/s08-api` removable after merge. Session 09 already merged 2026-10-04, so next unrun = Session 10.
 
 READY FOR SESSION 09
+
+(Superseded 2026-10-30: the old Session 09 did not run next, since it had already merged on 2026-10-04. The old S00 to S14 plan is retired; the plan is now panel/run-2026-10-16/RUNBOOK-v2.md, next session V01.)

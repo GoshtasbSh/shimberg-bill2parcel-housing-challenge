@@ -222,7 +222,7 @@ class _Clock:
         self._start = now
 
 
-def _counties(counties: Sequence[int]) -> list[int]:
+def checked_counties(counties: Sequence[int]) -> list[int]:
     numbers = sorted({int(c) for c in counties})
     if not numbers or not all(11 <= n <= 77 for n in numbers):
         raise ValueError(f"DOR county numbers run from 11 to 77: {list(counties)}")
@@ -234,7 +234,7 @@ def read_parcels(data: Path | None, counties: Sequence[int]) -> pa.Table:
 
     Raise ValueError when a county has no parcels, FileNotFoundError without a store.
     """
-    numbers = _counties(counties)
+    numbers = checked_counties(counties)
     con = connect(data)
     try:
         # Column names are constants here and county numbers are validated integers.
@@ -252,7 +252,7 @@ def read_parcels(data: Path | None, counties: Sequence[int]) -> pa.Table:
     return table
 
 
-def _rules_path(name: str) -> Path:
+def rules_path(name: str) -> Path:
     path = (
         Path(name) if name.endswith((".yaml", ".yml")) else RULES_DIR / f"{name}.yaml"
     )
@@ -261,12 +261,12 @@ def _rules_path(name: str) -> Path:
     return path
 
 
-def _load_scenarios(names: Sequence[str]) -> list[RulesFile]:
+def load_scenarios(names: Sequence[str]) -> list[RulesFile]:
     if not names:
         raise ValueError("no scenario to run")
     loaded: list[RulesFile] = []
     for name in names:
-        rf = load_rules(_rules_path(name))
+        rf = load_rules(rules_path(name))
         problems = runnable_problems(rf)
         if problems:
             raise ValueError(f"scenario {rf.id} is not runnable: {'; '.join(problems)}")
@@ -593,7 +593,7 @@ def _column_bytes(column: pa.ChunkedArray) -> list[Any]:
     return parts
 
 
-def _table_hash(table: pa.Table) -> str:
+def table_hash(table: pa.Table) -> str:
     """SHA-256 of the table's column names, types and values, never of its buffers."""
     digest = hashlib.sha256()
     for name, column in zip(table.column_names, table.columns, strict=True):
@@ -612,7 +612,7 @@ def _git_dir(repo: Path) -> Path | None:
     return dot if dot.is_dir() else None
 
 
-def _git_commit(repo: Path = REPO) -> str | None:
+def git_commit(repo: Path = REPO) -> str | None:
     """Return the checked-out commit, read from the .git files; None when unknown.
 
     No git process: forking after pyarrow and DuckDB started threads can crash the
@@ -665,7 +665,7 @@ def _settings_json(settings: FilledSettings) -> dict[str, Any]:
     }
 
 
-def _shown(path: Path) -> str:
+def shown_path(path: Path) -> str:
     try:
         return str(path.resolve().relative_to(REPO))
     except ValueError:
@@ -689,8 +689,8 @@ def run_deterministic(
     started = dt.datetime.now(dt.UTC)
     clock = _Clock()
     total = time.perf_counter()
-    numbers = _counties(counties)
-    loaded = _load_scenarios(scenarios)
+    numbers = checked_counties(counties)
+    loaded = load_scenarios(scenarios)
     assumptions_path = ASSUMPTIONS if assumptions is None else assumptions
     assumption_set = load_assumptions(assumptions_path)
     params = pro_forma_params(assumption_set)
@@ -783,7 +783,7 @@ def run_deterministic(
             today_job = pool.submit(today_side)
             jobs = [pool.submit(one_scenario, rf, today_job) for rf in loaded]
             # The main thread would only wait here: hash the parcels meanwhile.
-            parcels_hash = _table_hash(parcels)
+            parcels_hash = table_hash(parcels)
             today, today_columns, own_today = today_job.result()
             today_table = _today_table(keys, today, today_columns)
             outputs["today"] = _write_today(scratch, today_table)
@@ -800,7 +800,7 @@ def run_deterministic(
             "run_id": run_id,
             "kind": "deterministic",
             "engine_version": __version__,
-            "git_commit": _git_commit(),
+            "git_commit": git_commit(),
             "started_utc": started.isoformat(),
             "counties": numbers,
             "county_fips": [COUNTY_FIPS[n] for n in numbers],
@@ -808,13 +808,13 @@ def run_deterministic(
                 "id": assumption_set.id,
                 "version": assumption_set.version,
                 "hash": inputs["assumptions"],
-                "path": _shown(assumptions_path),
+                "path": shown_path(assumptions_path),
             },
             "baseline": {
                 "id": baseline.id,
                 "version": baseline.version,
                 "hash": inputs["baseline"],
-                "path": _shown(BASELINE),
+                "path": shown_path(BASELINE),
             },
             "scenarios": scenario_info,
             "parcels": {

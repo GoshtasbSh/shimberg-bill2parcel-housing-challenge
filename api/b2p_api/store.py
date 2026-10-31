@@ -19,7 +19,7 @@ import unicodedata
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from b2p.compiler.ingest import BillMetadata
+from b2p.public import BillMetadata
 from pydantic import BaseModel, ConfigDict
 
 from b2p_api.app import Refusal, Settings
@@ -244,16 +244,16 @@ store_generation = 0
 
 def store_cursor(s: Settings) -> duckdb.DuckDBPyConnection:
     """Return a cursor of the cached read-only store, reopened when the file changes."""
-    from b2p import store as engine_store
+    from b2p.public import STORE, connect_store
 
     key = s.data_dir.resolve()
-    mtime = (key / engine_store.STORE).stat().st_mtime_ns
+    mtime = (key / STORE).stat().st_mtime_ns
     with _STORE_GUARD:
         cached = _STORES.get(key)
         if cached is None or cached[1] != mtime:
             if cached is not None:
                 cached[0].close()
-            _STORES[key] = (engine_store.connect(key), mtime)
+            _STORES[key] = (connect_store(key), mtime)
         return _STORES[key][0].cursor()
 
 

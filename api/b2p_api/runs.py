@@ -19,22 +19,28 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import duckdb
-from b2p.assumptions import assumptions_hash, load_assumptions
-from b2p.draws import draws_max
-from b2p.manifests import (
+from b2p.public import (
+    DEFAULT_SCENARIOS,
+    RESULT_FILES,
+    STORE,
     CountyResult,
     FunnelStage,
     LayerManifest,
+    Metric,
     RunManifest,
     StateResult,
+    assumptions_hash,
+    check_inputs,
+    draws_max,
     footer_line,
     is_active,
+    load_assumptions,
     load_layer,
+    load_rules,
+    rules_hash,
+    run_simulation,
+    runnable_problems,
 )
-from b2p.rules import load_rules, rules_hash, runnable_problems
-from b2p.runnames import DEFAULT_SCENARIOS, Metric
-from b2p.runs import RESULT_FILES, check_inputs, run_simulation
-from b2p.store import STORE
 from fastapi import APIRouter, Depends
 from pydantic import (
     BaseModel,
@@ -167,7 +173,7 @@ _FUNNELS = TypeAdapter(dict[str, list[FunnelStage]])
 _CACHE: dict[tuple[str, str], tuple[tuple[int, int], object]] = {}
 
 
-def _cached[T](kind: str, path: Path, load: Callable[[Path], T]) -> T:
+def cached[T](kind: str, path: Path, load: Callable[[Path], T]) -> T:
     st = path.stat()
     stamp = (st.st_mtime_ns, st.st_size)
     key = (kind, str(path))
@@ -181,7 +187,7 @@ def _cached[T](kind: str, path: Path, load: Callable[[Path], T]) -> T:
     return value
 
 
-def _sentence(text: str) -> str:
+def sentence(text: str) -> str:
     text = " ".join(str(text).splitlines()[0].split()) if str(text).strip() else ""
     text = text[:1].upper() + text[1:]
     return text if text.endswith(".") else text + "."
@@ -200,7 +206,7 @@ def _read_facts(path: Path) -> AssumptionFacts:
     try:
         aset = load_assumptions(path)
     except (OSError, ValueError) as exc:
-        return AssumptionFacts(None, None, _sentence(str(exc)))
+        return AssumptionFacts(None, None, sentence(str(exc)))
     try:
         most: int | None = draws_max(aset)
     except ValueError:
@@ -211,7 +217,7 @@ def _read_facts(path: Path) -> AssumptionFacts:
 def assumption_facts(s: Settings) -> AssumptionFacts:
     """Read the settings' assumption set once per change of the file."""
     try:
-        return _cached("assumptions", s.assumptions, _read_facts)
+        return cached("assumptions", s.assumptions, _read_facts)
     except OSError:
         return AssumptionFacts(None, None, "The assumption set file is missing.")
 
@@ -228,7 +234,7 @@ def current_snapshots(s: Settings) -> dict[str, tuple[str, str]]:
     out: dict[str, tuple[str, str]] = {}
     for path in sorted(s.layers_dir.glob("*/manifest.yaml")):
         try:
-            m = _cached("layer", path, _layer)
+            m = cached("layer", path, _layer)
         except OSError:
             continue
         if m is not None and m.snapshot is not None and is_active(m):
@@ -280,7 +286,7 @@ def run_dir(s: Settings, project: Project, run_id: str) -> Path:
 def read_manifest(folder: Path) -> RunManifest:
     """Read a run's frozen manifest.json; 409 run_unreadable when it is damaged."""
     try:
-        return _cached(
+        return cached(
             "manifest",
             folder / "manifest.json",
             lambda p: RunManifest.model_validate_json(p.read_bytes()),
@@ -293,7 +299,7 @@ def read_manifest(folder: Path) -> RunManifest:
 
 def _results[T](folder: Path, name: str, adapter: TypeAdapter[T]) -> T:
     try:
-        return _cached(
+        return cached(
             name, folder / name, lambda p: adapter.validate_json(p.read_bytes())
         )
     except (OSError, ValueError):
@@ -428,7 +434,7 @@ def _run_work(
                 assumptions=s.assumptions,
             )
         except (OSError, ValueError) as exc:
-            ctx.fail("run_failed", _sentence(str(exc)))
+            ctx.fail("run_failed", sentence(str(exc)))
     return {
         "run_id": folder.name,
         "rules_version": record.version,
@@ -496,7 +502,7 @@ def list_runs(project_id: str, s: SettingsDep) -> list[RunSummary]:
     return sorted(out, key=lambda r: (r.started_at, r.run_id), reverse=True)
 
 
-def _project_run(
+def project_run(
     s: Settings, project_id: str, run_id: str
 ) -> tuple[Project, Path, RunManifest]:
     project = store.read_project(s, project_id)
@@ -507,7 +513,7 @@ def _project_run(
 @router.get("/projects/{project_id}/runs/{run_id}")
 def get_run(project_id: str, run_id: str, s: SettingsDep) -> RunDetail:
     """Return one run's manifest, status, staleness and state results."""
-    _, folder, m = _project_run(s, project_id, run_id)
+    _, folder, m = project_run(s, project_id, run_id)
     project = store.read_project(s, project_id)
     reasons = stale_reasons(m, current_snapshots(s), assumption_facts(s))
     return RunDetail(
@@ -525,7 +531,7 @@ def get_counties(
     project_id: str, run_id: str, scenario: str, s: SettingsDep
 ) -> list[CountyResult]:
     """Return the county results of one of the run's scenarios."""
-    _, folder, m = _project_run(s, project_id, run_id)
+    _, folder, m = project_run(s, project_id, run_id)
     name = scenario_of(m, scenario)
     return [
         r for r in _results(folder, "counties.json", _COUNTIES) if r.scenario == name
@@ -537,18 +543,18 @@ def get_funnel(
     project_id: str, run_id: str, scenario: str, s: SettingsDep
 ) -> list[FunnelStage]:
     """Return the eligibility funnel of one of the run's scenarios."""
-    _, folder, m = _project_run(s, project_id, run_id)
+    _, folder, m = project_run(s, project_id, run_id)
     return _results(folder, "funnel.json", _FUNNELS).get(scenario_of(m, scenario), [])
 
 
 @router.get("/projects/{project_id}/runs/{run_id}/check")
 def check_run(project_id: str, run_id: str, s: SettingsDep) -> InputCheck:
     """Hash every input of the run again (slow) and list what changed."""
-    _, _, m = _project_run(s, project_id, run_id)
+    _, _, m = project_run(s, project_id, run_id)
     try:
         reasons = check_inputs(m, s.data_dir)
     except (OSError, ValueError) as exc:
-        reasons = [f"the inputs cannot be checked: {_sentence(str(exc))}"]
+        reasons = [f"the inputs cannot be checked: {sentence(str(exc))}"]
     return InputCheck(stale=bool(reasons), reasons=reasons)
 
 
@@ -626,7 +632,7 @@ def _county_delta(
 @router.get("/projects/{project_id}/runs/{run_id}/diff")
 def diff_runs(project_id: str, run_id: str, against: str, s: SettingsDep) -> RunDiff:
     """Compare this run with another run of the same project (this minus against)."""
-    project, folder, m = _project_run(s, project_id, run_id)
+    project, folder, m = project_run(s, project_id, run_id)
     other_folder = run_dir(s, project, against)
     o = read_manifest(other_folder)
     both = [sc for sc in m.scenarios if sc in o.scenarios]

@@ -22,12 +22,12 @@ from b2p.pipeline import (
     DEFAULT_SCENARIOS,
     TODAY_COLUMNS,
     RunSettings,
-    _git_commit,
     _keys,
     _rules_column,
-    _table_hash,
+    git_commit,
     read_parcels,
     run_deterministic,
+    table_hash,
 )
 from b2p.proforma import default_settings
 from b2p.rules import load_rules
@@ -384,7 +384,7 @@ def test_run_json_names_the_checked_out_commit(run: Path) -> None:
     # (where .git is a file pointing at the shared repository). An absolute
     # executable, close_fds=False and no cwd let CPython use posix_spawn
     # instead of fork: a forked child can crash on macOS once pyarrow and
-    # DuckDB have started threads (see b2p.pipeline._git_commit).
+    # DuckDB have started threads (see b2p.pipeline.git_commit).
     git = shutil.which("git")
     assert git is not None, "git is not on PATH"
     head = subprocess.run(  # noqa: S603 - fixed git argv, no user input
@@ -407,16 +407,16 @@ def test_git_commit_is_read_from_loose_packed_and_detached_heads(
     (git / "refs" / "heads").mkdir(parents=True)
     (git / "HEAD").write_text("ref: refs/heads/main\n")
     (git / "refs" / "heads" / "main").write_text(sha_a + "\n")
-    assert _git_commit(tmp_path / "loose") == sha_a
+    assert git_commit(tmp_path / "loose") == sha_a
     packed = tmp_path / "packed" / ".git"
     packed.mkdir(parents=True)
     (packed / "HEAD").write_text("ref: refs/heads/main\n")
     (packed / "packed-refs").write_text(f"# pack-refs\n{sha_b} refs/heads/main\n")
-    assert _git_commit(tmp_path / "packed") == sha_b
+    assert git_commit(tmp_path / "packed") == sha_b
     detached = tmp_path / "detached" / ".git"
     detached.mkdir(parents=True)
     (detached / "HEAD").write_text(sha_b + "\n")
-    assert _git_commit(tmp_path / "detached") == sha_b
+    assert git_commit(tmp_path / "detached") == sha_b
 
 
 def test_git_commit_follows_a_worktree_to_the_shared_refs(tmp_path: Path) -> None:
@@ -431,17 +431,17 @@ def test_git_commit_follows_a_worktree_to_the_shared_refs(tmp_path: Path) -> Non
     tree = tmp_path / "wt"
     tree.mkdir()
     (tree / ".git").write_text(f"gitdir: {wt}\n")
-    assert _git_commit(tree) == sha
+    assert git_commit(tree) == sha
 
 
 def test_git_commit_is_none_outside_a_repository_or_with_an_unknown_ref(
     tmp_path: Path,
 ) -> None:
-    assert _git_commit(tmp_path) is None
+    assert git_commit(tmp_path) is None
     git = tmp_path / ".git"
     git.mkdir()
     (git / "HEAD").write_text("ref: refs/heads/gone\n")
-    assert _git_commit(tmp_path) is None
+    assert git_commit(tmp_path) is None
 
 
 def _with_garbage_under_nulls(fill: int) -> pa.Table:
@@ -458,9 +458,9 @@ def _with_garbage_under_nulls(fill: int) -> pa.Table:
 def test_parcels_hash_ignores_bytes_under_nulls_padding_and_slicing() -> None:
     first, second = _with_garbage_under_nulls(1), _with_garbage_under_nulls(200)
     assert first.equals(second)
-    assert _table_hash(first) == _table_hash(second)
+    assert table_hash(first) == table_hash(second)
     chunked = pa.concat_tables([first.slice(0, 1), first.slice(1)])
-    assert _table_hash(chunked) == _table_hash(first)
+    assert table_hash(chunked) == table_hash(first)
 
 
 def test_parcels_hash_changes_when_a_value_or_a_null_changes() -> None:
@@ -468,5 +468,5 @@ def test_parcels_hash_changes_when_a_value_or_a_null_changes() -> None:
     changed_value = base.set_column(0, "num", pa.array([1, None, 4], pa.int64()))
     changed_null = base.set_column(1, "s", pa.array(["a", "b", None]))
     renamed = base.rename_columns(["num", "t"])
-    hashes = {_table_hash(t) for t in (base, changed_value, changed_null, renamed)}
+    hashes = {table_hash(t) for t in (base, changed_value, changed_null, renamed)}
     assert len(hashes) == 4

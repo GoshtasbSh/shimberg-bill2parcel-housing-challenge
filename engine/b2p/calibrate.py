@@ -24,7 +24,7 @@ from b2p.download import REPO, data_dir
 from b2p.evidence import EVIDENCE, load_evidence, priors_payload
 from b2p.manifests import CountyResult, Level, RunManifest
 from b2p.parcels_view import proxy_accuracy
-from b2p.runs import _resolve, canonical_bytes
+from b2p.runs import canonical_bytes, resolve_input
 from b2p.store import COUNTY_FIPS, connect
 
 OUT = "calibration.json"
@@ -91,7 +91,7 @@ def _assumptions(m: RunManifest, root: Path) -> AssumptionSet:
     named = [i for i in m.inputs if i.role == "assumptions"]
     if len(named) != 1:
         raise CalibrateError(f"run {m.run_id} must name exactly one assumption set")
-    path = _resolve(named[0].path, root).resolve()
+    path = resolve_input(named[0].path, root).resolve()
     if not any(path.is_relative_to(r) for r in (REPO.resolve(), root.resolve())):
         raise CalibrateError(
             f"run {m.run_id}: assumption set {named[0].path} lies outside the repo "
@@ -161,7 +161,9 @@ def _proxy(m: RunManifest, root: Path, label: str) -> dict[str, Any]:
     return {"counties": rows, "label": label}
 
 
-def _compiler_accuracy(path: Path, fixtures: Path) -> tuple[dict[str, Any] | None, str]:
+def read_compiler_accuracy(
+    path: Path, fixtures: Path
+) -> tuple[dict[str, Any] | None, str]:
     """Return the committed compiler evaluation and its note, or None and the reason
     when the file is missing, unreadable or stale (its gold, recordings, sources or
     prompt version differ from this checkout), so a stale file never shows numbers."""
@@ -247,7 +249,7 @@ def calibrate(
         raise CalibrateError(str(exc)) from exc
     except ValueError as exc:
         raise CalibrateError(f"run {m.run_id}: {exc}") from exc
-    compiler, compiler_note = _compiler_accuracy(compiler_eval, fixtures)
+    compiler, compiler_note = read_compiler_accuracy(compiler_eval, fixtures)
     content = {
         "run_id": m.run_id,
         "label": label,

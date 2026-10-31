@@ -20,7 +20,7 @@ from b2p.compiler.extract import Proposal
 from b2p.compiler.ingest import BillText, ingest
 from b2p.compiler.split import Clause, split
 from b2p.fields import REGISTRY
-from b2p.rules import Rule, RulesFile, Scalar, YamlError, _fits, read_yaml
+from b2p.rules import Rule, RulesFile, Scalar, YamlError, read_yaml, value_fits
 
 # A flag that caps the score at this value, because a person must look closer.
 DOUBT_CAP = 0.5
@@ -224,7 +224,7 @@ def _type_reasons(p: Proposal) -> list[str]:
     elif isinstance(value, float) and not math.isfinite(value):
         type_ok = False  # NaN or infinity would fail the rules file schema later
     elif isinstance(value, bool | int | float | str):
-        type_ok = spec is None or _fits(value, spec.value_type)
+        type_ok = spec is None or value_fits(value, spec.value_type)
     else:
         type_ok = False
     reasons = [] if type_ok else ["wrong_type"]
@@ -341,6 +341,9 @@ class EvalResult(BaseModel):
     recall: float | None
     citation_accuracy: float | None
     rejected_hallucinations: int
+    # Gold rules ("<field> at <clause>") in clauses with no proposal at all: no draft
+    # rule of any status and no log rejection cites the clause (AMENDMENT-A2 A2-1).
+    gold_without_proposal: list[str] = []
 
 
 def load_gold(path: Path) -> GoldSet:
@@ -483,7 +486,16 @@ def evaluate(
         recall=_ratio(hits, len(gold.rules)),
         citation_accuracy=_ratio(cited, hits),
         rejected_hallucinations=_hallucinations(rules, rejected or []),
+        gold_without_proposal=_unproposed(gold, rules, rejected or []),
     )
+
+
+def _unproposed(
+    gold: GoldSet, rules: list[Rule], rejected: list[dict[str, str]]
+) -> list[str]:
+    """Gold rules whose clause got no proposal, in gold order."""
+    seen = {r.citation.clause for r in rules} | {e.get("clause") for e in rejected}
+    return [f"{g.field} at {g.clause}" for g in gold.rules if g.clause not in seen]
 
 
 def _cell(value: float | None) -> str:
@@ -509,4 +521,7 @@ def format_eval_table(result: EvalResult) -> str:
     ]
     lines.append(f"citation accuracy: {_cell(result.citation_accuracy)}")
     lines.append(f"rejected hallucinations: {result.rejected_hallucinations}")
+    missed = result.gold_without_proposal
+    lines.append(f"gold rules in clauses with no proposal: {len(missed)}")
+    lines += [f"  {item}" for item in missed]
     return "\n".join(lines)

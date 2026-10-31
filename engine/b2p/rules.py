@@ -322,7 +322,7 @@ def unconsumed_fields(rf: RulesFile) -> list[str]:
     return sorted({rule.field for rule in rf.rules if not is_known_field(rule.field)})
 
 
-def _fits(value: Scalar, value_type: ValueType) -> bool:
+def value_fits(value: Scalar, value_type: ValueType) -> bool:
     """Return True when the value has the Python type the registry asks for."""
     if value_type == "bool":
         return isinstance(value, bool)
@@ -349,7 +349,7 @@ def value_problems(rule: Rule) -> list[str]:
         # A principle rule takes its value from a lookup table (Session 07 ruling).
         if not (rule.kind == "principle" and rule.lookup_table):
             problems.append(f"rule {rule.id} has no value for {rule.field}")
-    elif not _fits(rule.value, spec.value_type):
+    elif not value_fits(rule.value, spec.value_type):
         problems.append(
             f"rule {rule.id} value {rule.value!r} is not a {spec.value_type}"
             f" for {rule.field}"

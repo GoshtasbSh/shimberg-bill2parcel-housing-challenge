@@ -114,3 +114,6 @@ test-results/
 
 # Session 00 (WP5): local Claude Code settings, untracked to keep config-file budget
 .claude/
+
+# V01: clause ledgers hold clause ids and counts only; .githooks/pre-commit allows the same top-level files.
+!rules/*-clause-ledger.csv

@@ -1,0 +1,2 @@
+# Session V01 made this file. STATUS.md is append-only, so parallel worktrees merge it by keeping both sides' rows.
+docs/reports/v2/STATUS.md merge=union

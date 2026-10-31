@@ -10,6 +10,8 @@
     {
       "citation_accuracy": 1.0,
       "gold": 3,
+      "gold_without_proposal": 0,
+      "gold_without_proposal_rules": [],
       "id": "synthetic-adu",
       "inputs": [
         "bills/synthetic-adu.txt"
@@ -68,6 +70,8 @@
     {
       "citation_accuracy": 1.0,
       "gold": 2,
+      "gold_without_proposal": 0,
+      "gold_without_proposal_rules": [],
       "id": "synthetic-missing-middle",
       "inputs": [
         "bills/synthetic-missing-middle.txt"
@@ -110,6 +114,8 @@
     {
       "citation_accuracy": 1.0,
       "gold": 3,
+      "gold_without_proposal": 0,
+      "gold_without_proposal_rules": [],
       "id": "synthetic-transit",
       "inputs": [
         "bills/synthetic-transit.txt"
@@ -152,6 +158,8 @@
     {
       "citation_accuracy": 1.0,
       "gold": 1,
+      "gold_without_proposal": 0,
+      "gold_without_proposal_rules": [],
       "id": "synthetic-parking",
       "inputs": [
         "bills/synthetic-parking.txt"
@@ -178,6 +186,8 @@
     {
       "citation_accuracy": 1.0,
       "gold": 2,
+      "gold_without_proposal": 0,
+      "gold_without_proposal_rules": [],
       "id": "synthetic-fees",
       "inputs": [
         "bills/synthetic-fees.txt"
@@ -212,6 +222,8 @@
     {
       "citation_accuracy": 1.0,
       "gold": 2,
+      "gold_without_proposal": 0,
+      "gold_without_proposal_rules": [],
       "id": "synthetic-contradiction",
       "inputs": [
         "bills/synthetic-contradiction.txt"
@@ -238,6 +250,8 @@
     {
       "citation_accuracy": null,
       "gold": 0,
+      "gold_without_proposal": 0,
+      "gold_without_proposal_rules": [],
       "id": "synthetic-hallucination",
       "inputs": [
         "bills/synthetic-hallucination.txt"
@@ -255,6 +269,26 @@
     {
       "citation_accuracy": 1.0,
       "gold": 119,
+      "gold_without_proposal": 17,
+      "gold_without_proposal_rules": [
+        "commercial_use_by_right_zoning_counts at 166.04151(7)(n)1.",
+        "farms_not_commercial_use at 166.04151(7)(n)1.",
+        "residential_recreational_not_commercial_use at 166.04151(7)(n)1.",
+        "industrial_use_by_right_zoning_counts at 166.04151(7)(n)2.",
+        "farms_not_industrial_use at 166.04151(7)(n)2.",
+        "residential_recreational_not_industrial_use at 166.04151(7)(n)2.",
+        "farms_not_mixed_use at 166.04151(7)(n)3.",
+        "residential_recreational_not_mixed_use at 166.04151(7)(n)3.",
+        "bonus_approval_by_right at 125.01055(7)(j)2.",
+        "commercial_use_by_right_zoning_counts at 125.01055(7)(n)1.",
+        "farms_not_commercial_use at 125.01055(7)(n)1.",
+        "residential_recreational_not_commercial_use at 125.01055(7)(n)1.",
+        "industrial_use_by_right_zoning_counts at 125.01055(7)(n)2.",
+        "farms_not_industrial_use at 125.01055(7)(n)2.",
+        "residential_recreational_not_industrial_use at 125.01055(7)(n)2.",
+        "farms_not_mixed_use at 125.01055(7)(n)3.",
+        "residential_recreational_not_mixed_use at 125.01055(7)(n)3."
+      ],
       "id": "livelocal",
       "inputs": [
         "statutes/166.04151-2026.html",
@@ -971,6 +1005,7 @@
     "all": {
       "citation_accuracy": 1.0,
       "gold": 132,
+      "gold_without_proposal": 17,
       "inputs": 8,
       "matched": 29,
       "per_field": [
@@ -1751,6 +1786,7 @@
     "synthetic": {
       "citation_accuracy": 1.0,
       "gold": 13,
+      "gold_without_proposal": 0,
       "inputs": 7,
       "matched": 13,
       "per_field": [

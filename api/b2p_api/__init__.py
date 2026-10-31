@@ -3,4 +3,4 @@
 Session 00 made it; the version comes from the engine to prove the workspace link.
 """
 
-from b2p import __version__ as __version__
+from b2p.public import __version__ as __version__

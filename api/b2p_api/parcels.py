@@ -31,24 +31,26 @@ from typing import Annotated, Any, Literal, cast
 import duckdb
 import numpy as np
 import shapely  # type: ignore[import-untyped]
-from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
-from b2p.compiler.provider import (
+from b2p.public import (
+    COUNTY_FIPS,
+    DETERMINISTIC,
+    RUN_OPTIONS,
+    STORE,
     AnswerError,
     Ask,
+    AssumptionSet,
     ChatRequest,
+    DrawFrame,
+    ParcelResult,
     ProviderError,
+    RunManifest,
+    assumptions_hash,
+    draw_frame,
+    load_assumptions,
     load_config,
     navigator_provider,
+    p_profit,
 )
-from b2p.draws import DrawFrame, draw_frame
-from b2p.manifests import (
-    ParcelResult,
-    RunManifest,
-)
-from b2p.pipeline import RUN_OPTIONS
-from b2p.runs import DETERMINISTIC
-from b2p.simulate import p_profit
-from b2p.store import COUNTY_FIPS, STORE
 from fastapi import APIRouter, Depends, Query
 from pydantic import (
     BaseModel,
@@ -57,7 +59,7 @@ from pydantic import (
 
 from b2p_api import store
 from b2p_api.app import ApiError, Refusal, Settings, register_secret, settings_of
-from b2p_api.runs import _cached, _project_run, scenario_of
+from b2p_api.runs import cached, project_run, scenario_of
 
 router = APIRouter(
     responses={
@@ -254,7 +256,7 @@ def find_parcels(
     limit: Annotated[int, Query(ge=1, le=LIMIT_MAX)] = 20,
 ) -> list[ParcelHit]:
     """Search the run's counties by parcel id or address (2 to 100 characters)."""
-    _, _, m = _project_run(s, project_id, run_id)
+    _, _, m = project_run(s, project_id, run_id)
     text = q.strip()
     if not Q_MIN <= len(text) <= Q_MAX:
         raise Refusal(400, "bad_request", BAD_QUERY)
@@ -431,7 +433,7 @@ def options_path(folder: Path, scenario: str, county: int) -> Path | None:
     reading each deterministic run.json (never from the manifest output keys)."""
     for run_json in sorted((folder / DETERMINISTIC).glob("*/run.json")):
         try:
-            counties = _cached("det", run_json, _det_counties)
+            counties = cached("det", run_json, _det_counties)
         except (OSError, ValueError, KeyError, TypeError):
             continue
         if county in counties:
@@ -512,7 +514,7 @@ def run_frame(s: Settings, m: RunManifest) -> DrawFrame | None:
     """The run's own draws (its assumption set, draws and seed), or None when the
     settings' assumption set is no longer the one the run used."""
     try:
-        aset, digest = _cached("aset", s.assumptions, _assumption_set)
+        aset, digest = cached("aset", s.assumptions, _assumption_set)
     except (OSError, ValueError):
         return None
     if digest != m.assumptions.hash:
@@ -805,7 +807,7 @@ def recording_name(co_no: int, parcel_id: str, scenario: str) -> str:
     return hashlib.sha256(key).hexdigest() + ".json"
 
 
-def _read_small(path: Path, limit: int) -> bytes:
+def read_small(path: Path, limit: int) -> bytes:
     """Read a regular file of at most limit bytes without following a symlink."""
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
     with os.fdopen(fd, "rb") as handle:
@@ -832,7 +834,7 @@ def replay_summaries(folder: Path) -> Ask:
         if not path.exists():
             raise NoRecording("no summary recording")
         try:
-            record = json.loads(_read_small(path, RECORDING_MAX))
+            record = json.loads(read_small(path, RECORDING_MAX))
         except (OSError, ValueError):
             raise ProviderError("the summary recording cannot be read") from None
         stored = (
@@ -964,7 +966,7 @@ def cached_summary(
     folder = store.project_dir(s, project_id) / "summaries"
     path = folder / (hashlib.sha256(key.encode()).hexdigest() + ".json")
     try:
-        return Summary.model_validate_json(_read_small(path, RECORDING_MAX))
+        return Summary.model_validate_json(read_small(path, RECORDING_MAX))
     except (OSError, ValueError):
         pass
     if ask is None:
@@ -1005,7 +1007,7 @@ def inspect_parcel(
     summary: bool = True,
 ) -> ParcelPayload:
     """One parcel of the run: per option results, a sketch and a checked summary."""
-    project, folder, m = _project_run(s, project_id, run_id)
+    project, folder, m = project_run(s, project_id, run_id)
     name = scenario_of(m, scenario)
     path = options_path(folder, name, co_no) if co_no in m.counties else None
     if path is None:

@@ -35,6 +35,13 @@ from b2p.compiler.assemble import (
 from b2p.compiler.evaluation import ARTIFACT, write_evaluation
 from b2p.compiler.extract import PROMPT_VERSION
 from b2p.compiler.ingest import MAX_BYTES, IngestError
+from b2p.compiler.ledger import (
+    Ledger,
+    build_ledger,
+    ledger_csv,
+    ledger_md,
+    ledger_paths,
+)
 from b2p.compiler.provider import (
     Ask,
     ProviderError,
@@ -311,7 +318,8 @@ def _compile(args: argparse.Namespace, subsection: str | None) -> int:
     if not SLUG.fullmatch(rules_id):
         return _fail("bad_id", f"{rules_id!r} is not a lowercase slug")
     out = args.out or Path(f"{rules_id}-draft.yaml")
-    targets = [args.dump_requests] if args.dump_requests else [out, args.log]
+    ledger = list(ledger_paths(out))
+    targets = [args.dump_requests] if args.dump_requests else [out, args.log, *ledger]
     if problem := _target_problem([t for t in targets if t is not None], args):
         return _fail(*problem)
     if args.dump_requests:
@@ -339,12 +347,84 @@ def _compile(args: argparse.Namespace, subsection: str | None) -> int:
         subsection=subsection,
         statute_cache=args.statute_cache,
         json_modes=modes,
+        ledger=(ledger[0], ledger[1]),
     )
     print("\n".join(_summary(log) + _cache_note(log, args)))
     if log.status == "failed":
         code, _, message = (log.error or "internal: unknown").partition(": ")
         return _fail(code, message, subsection)
     print(f"draft: {out}")
+    print(f"clause ledger: {ledger[0]}, {ledger[1]}")
+    return 0
+
+
+def _write_ledger(ledger: Ledger, csv_path: Path, md_path: Path) -> None:
+    """Write the clause ledger CSV and Markdown and name them; OSError is unwritable."""
+    for path, text in ((csv_path, ledger_csv(ledger)), (md_path, ledger_md(ledger))):
+        try:
+            write_atomic(path, text)
+        except OSError as exc:
+            raise JobError(f"unwritable: {path.name} ({type(exc).__name__})") from None
+    print(f"clause ledger: {csv_path}, {md_path}")
+
+
+def _ledger_parser(sub: "SubParsers") -> None:
+    led = sub.add_parser(
+        "clause-ledger",
+        help="write the clause ledger of a rules file from its compile log",
+    )
+    led.add_argument("rules", type=Path, help="rules file whose statuses are counted")
+    led.add_argument("--log", type=Path, required=True, help="compile log (JSON)")
+    led.add_argument(
+        "--out-prefix",
+        type=Path,
+        help="write <prefix>.csv and <prefix>.md; default <rules stem>-clause-ledger "
+        "next to the rules file",
+    )
+    led.add_argument(
+        "--review", type=Path, help="review sheet for the fallback clause total"
+    )
+    led.add_argument("--force", action="store_true", help="replace existing outputs")
+
+
+def _clause_ledger(args: argparse.Namespace) -> int:
+    """Run b2p clause-ledger: read only the rules file and the log, write two files."""
+    for path in (args.rules, args.log):
+        if not _is_file(path):
+            return _fail("not_found", f"{path.name} not found")
+    try:
+        log = _read_log(args.log)
+    except (OSError, TooLargeError, UnicodeDecodeError, ValidationError) as exc:
+        return _fail("log", f"{args.log.name} is not a compile log ({_why(exc)})")
+    try:
+        _check_size(args.rules)
+        rf = RulesFile.model_validate(read_yaml(args.rules))
+    except (YamlError, ValidationError, OSError, TooLargeError) as exc:
+        return _fail("rules", f"{args.rules.name}: {_why(exc)}")
+    if args.out_prefix is not None:
+        base = args.out_prefix
+        csv_path = base.with_name(base.name + ".csv")
+        md_path = base.with_name(base.name + ".md")
+    else:
+        csv_path, md_path = ledger_paths(args.rules)
+    review = args.review
+    if review is None:
+        guess = args.rules.with_name(f"{args.rules.stem}-review.md")
+        review = guess if _is_file(guess) else None
+    for target in (csv_path, md_path):
+        if not target.parent.is_dir():
+            return _fail("unwritable", f"folder for {target.name} does not exist")
+        if target.resolve() in {args.rules.resolve(), args.log.resolve()}:
+            return _fail("unwritable", f"{target.name} is an input")
+        if target.exists() and not args.force:
+            return _fail("unwritable", f"{target.name} already exists (use --force)")
+    ledger = build_ledger(log, rf, rules_name=args.rules.as_posix(), review=review)
+    if ledger.fallback:
+        print(f"fallback: {ledger.fallback}", file=sys.stderr)
+    try:
+        _write_ledger(ledger, csv_path, md_path)
+    except JobError as exc:
+        return _fail(*str(exc).split(": ", 1))
     return 0
 
 
@@ -867,6 +947,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     _compile_parser(sub)
     _eval_parser(sub)
+    _ledger_parser(sub)
     acc = sub.add_parser(
         "compiler-accuracy", help="score every gold fixture; write the evaluation"
     )
@@ -886,6 +967,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_compile(args)
     if args.command == "compile-eval":
         return _compile_eval(args)
+    if args.command == "clause-ledger":
+        return _clause_ledger(args)
     if args.command == "compiler-accuracy":
         return _compiler_accuracy(args.out)
     if args.command == "run":

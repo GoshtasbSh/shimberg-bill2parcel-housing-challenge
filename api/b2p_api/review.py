@@ -18,17 +18,17 @@ from collections import Counter
 from pathlib import Path
 from typing import Annotated, Literal
 
-from b2p.compiler.assemble import serialize_draft
-from b2p.fields import field_spec
-from b2p.rules import (
+from b2p.public import (
     MAX_YAML_BYTES,
     ChangelogEntry,
     Rule,
     RulesFile,
     YamlError,
+    field_spec,
     read_yaml,
     rules_hash,
     runnable_problems,
+    serialize_draft,
     unconsumed_fields,
     value_problems,
 )

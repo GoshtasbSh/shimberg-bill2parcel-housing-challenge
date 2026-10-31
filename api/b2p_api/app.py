@@ -25,8 +25,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-import b2p
-from b2p.compiler.provider import ProviderError, load_config, read_env_file
+from b2p.public import ProviderError, load_config, read_env_file
+from b2p.public import __version__ as ENGINE_VERSION
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -254,7 +254,7 @@ def seed_sample(
     second call does nothing unless force, which rebuilds the sample from scratch.
     """
     _check_sample(s, sample_root)
-    from b2p.runnames import DEFAULT_SCENARIOS
+    from b2p.public import DEFAULT_SCENARIOS
 
     from b2p_api import jobs, projects, review, runs, store
 
@@ -603,7 +603,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             finally:
                 runner.stop()
 
-    app = FastAPI(title="Bill2Parcel API", version=b2p.__version__, lifespan=lifespan)
+    app = FastAPI(title="Bill2Parcel API", version=ENGINE_VERSION, lifespan=lifespan)
     app.state.settings = s
     # add_middleware puts each new one outside the last, so the host check runs first
     # and the body limit last, inside CORS, so a 413 still carries the CORS headers.
@@ -620,7 +620,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
-        return {"status": "ok", "label": s.label, "engine_version": b2p.__version__}
+        return {"status": "ok", "label": s.label, "engine_version": ENGINE_VERSION}
 
     app.include_router(projects.router, prefix="/api")
     app.include_router(jobs.router, prefix="/api")

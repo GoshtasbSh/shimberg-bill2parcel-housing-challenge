@@ -1,0 +1,26 @@
+# Bill2Parcel v2 STATUS
+
+Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A state change is a new row; the latest row for an id wins. States: IN-PROGRESS, READY, CARRYOVER, BLOCKED, MERGED. A session writes `merged: pending`; only the team lead fills in the merged commit and sets MERGED. Only the team lead writes the Decisions table; sessions read it and never edit it. `.gitattributes` sets `docs/reports/v2/STATUS.md merge=union` so parallel worktrees append without conflicts.
+
+## Sessions
+
+| id | state | report path | merged | date |
+|---|---|---|---|---|
+| V01 | IN-PROGRESS | docs/reports/v2/session-V01.md | pending | 2026-10-30 |
+| V01 | READY | docs/reports/v2/session-V01.md | pending | 2026-10-30 |
+
+## Decisions
+
+| §4 item | answer | date |
+|---|---|---|
+| §4 item 2 | APPROVED: fast-forward main to s08-api, then cherry-pick 4e05e6b, then 3c2183f. Still ask the team lead's OK at each git step. (from team lead message) | 2026-10-30 |
+| §4 item 3 | Drop the old bill2parcel/CLAUDE.md file and line budgets, keep performance first; rewrite bill2parcel/CLAUDE.md to point at the v2 plan + v3 overlay. (from team lead message) | 2026-10-30 |
+| A1-a | Amendment A1 approved, 2026-10-18. (from team lead message) | 2026-10-30 |
+| A2-a | Amendment A2 approved, 2026-10-29. (from team lead message) | 2026-10-30 |
+| A2-i | Confirm the integrator placements. (from team lead message) | 2026-10-30 |
+| v3-a | v3 overlay approved (panel/run-2026-10-29-v3/RUNBOOK-v3.md, committee 17/17 APPROVE, private-docs 3a9af34). (from team lead message) | 2026-10-30 |
+| v3-b | Yes (F0b draws the missing public phone frames); workbench on phone = option (i), reflow only. (from team lead message) | 2026-10-30 |
+| v3-c | W8 (provider choice, user key never stored). (from team lead message) | 2026-10-30 |
+| v3-d | Confirm D1-D6. (from team lead message) | 2026-10-30 |
+| v3-e | Approve the pixel-gate values as `estimate`; the team lead reviews each mask when asked. (from team lead message) | 2026-10-30 |
+| v3-h | V16 runs on Codex. (from team lead message) | 2026-10-30 |
