@@ -8,6 +8,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 |---|---|---|---|---|
 | V01 | IN-PROGRESS | docs/reports/v2/session-V01.md | pending | 2026-10-30 |
 | V01 | READY | docs/reports/v2/session-V01.md | pending | 2026-10-30 |
+| V01 | MERGED | docs/reports/v2/session-V01.md | 10c8806 (report 95b3a41) | 2026-10-30 |
 
 ## Decisions
 
@@ -24,3 +25,4 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | v3-d | Confirm D1-D6. (from team lead message) | 2026-10-30 |
 | v3-e | Approve the pixel-gate values as `estimate`; the team lead reviews each mask when asked. (from team lead message) | 2026-10-30 |
 | v3-h | V16 runs on Codex. (from team lead message) | 2026-10-30 |
+| v3-F0 | done, private-docs 6a27429, INDEX.md sha256 916d3757da1aec33484a93f86823f68afb9b3ab1e3a639d3c8eee5f8bcb2f7c4 (team lead) | 2026-10-30 |
