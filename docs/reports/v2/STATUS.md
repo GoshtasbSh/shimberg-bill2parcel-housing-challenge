@@ -26,3 +26,5 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | v3-e | Approve the pixel-gate values as `estimate`; the team lead reviews each mask when asked. (from team lead message) | 2026-10-30 |
 | v3-h | V16 runs on Codex. (from team lead message) | 2026-10-30 |
 | v3-F0 | done, private-docs 6a27429, INDEX.md sha256 916d3757da1aec33484a93f86823f68afb9b3ab1e3a639d3c8eee5f8bcb2f7c4 (team lead) | 2026-10-30 |
+| §4 item 4 (TL2) | Approved: refactors are judged against the baseline; model additions against a budget written before the change. (team lead, recommended answer) | 2026-10-30 |
+| §4 item 5 (bench machine) | This Mac: the team lead's 16 GB Apple M2 laptop (A1-g), the one fixed bench machine for every baseline.json. (team lead, recommended answer) | 2026-10-30 |
