@@ -35,7 +35,7 @@ File list
 - Changed: CLAUDE.md; .gitignore; .githooks/pre-commit; Makefile (mypy covers tools; lint runs import_lint); api/b2p_api/{__init__,app,exports,layers,parcels,projects,review,runs,store}.py; engine/b2p/{calibrate,cli,pipeline,rules,runs}.py; engine/b2p/compiler/{assemble,evaluation,verify}.py; engine/tests/test_pipeline.py; evidence/compiler-accuracy.json; docs/reports/session-08.md.
 
 ## NOT DONE
-- CI rerun on main: needs the push, which waits for your OK. It is the first thing to check after the push.
+- Nothing left open in V01 itself; the LOW lint gaps are CARRYOVER -> V05a.
 - Import-lint gaps that no current code uses (LOW 1-3 below): CARRYOVER -> V05a (it next edits public.py).
 
 ## BUGS
@@ -68,7 +68,7 @@ Machine: this Mac (Apple Silicon, the team lead's laptop). It is not yet the fix
 - WP1 (checker Codebase Onboarding Engineer): PASS. Linear first-parent graph, no new merge commit, `git rev-list s08-api ^main` empty, `git rev-list main ^s08-api` = 2, patch ids equal, merge-tree clean, make test lint exit 0, types.ts staleness check ran with empty diff.
 - WP2 (checker Codebase Archaeologist): PASS. Renames pure; API imports only via b2p.public; facade lazy (only b2p and b2p.public load); all 79 lazy names are the same objects as the source; 158-thread first-access race x5 gave 0 errors; 10 hostile plants all refused, public import allowed; make test lint exit 0.
 - WP3 (checker Reality Checker): PASS. Replay with sockets patched to raise: 0 network calls; committed ledger byte-identical to a fresh replay; independent count 76/95/91/4 with 0 row mismatches; planted no-rule clause, approved consumed and unconsumed fields, reviewer rejection and id-mismatch fallback all give the right status; livelocal.yaml sha unchanged; old logs read cleanly.
-- Gate: make test lint green on merged main: PASS (my final run: exit 0, 4:49 wall). Lint red on the planted `from b2p.runs import _resolve`: PASS (my run: exit 1, two file:line messages; clean exit 0). WP3 every-clause test green: PASS (`test_every_clause_in_the_log_appears_exactly_once`). CI rerun on main green: PENDING the push.
+- Gate: make test lint green on merged main: PASS (my final run: exit 0, 4:49 wall). Lint red on the planted `from b2p.runs import _resolve`: PASS (my run: exit 1, two file:line messages; clean exit 0). WP3 every-clause test green: PASS (`test_every_clause_in_the_log_appears_exactly_once`). CI rerun on main green: PASS (push of 10c8806 to origin/main 2026-10-30 with your OK; GitHub Actions ci run 41152265956: reproduce, secrets, test all success; sbom run 41152265964 success; codeql skipped by its own path filter).
 - Final tails (my run): `2715 passed, 1 warning in 255.36s`; `Tests  128 passed (128)`; `32 passed (9.5s)`; `All checks passed!`; `269 files already formatted`; `Success: no issues found in 55 source files`; import_lint silent; `git diff --stat app/src/api/types.ts` empty; `exit=0`.
 - `graphify update .` run (CLI, AST only).
 - Skills: caveman and find-skills invoked at START; builders followed superpowers:test-driven-development; I followed superpowers:verification-before-completion by re-running the gate myself. RUNBOOK-v3 §7 also lists git-advanced-workflows and codebase-design; both are installed but were not loaded (WP1 was three plain git commands, and the facade design was set by ARCH-1). No new skill was installed.
@@ -87,7 +87,7 @@ LOW notes (no review round)
 
 ## FOR THE TEAM LEAD
 1. Ledger CSV: decided 2026-10-30, narrow exception (done, see DONE).
-2. Commit OK given 2026-10-30. Still needed: your OK for the push of main to origin. After the push, check the CI run on main; that closes the last gate item.
+2. Commit OK and push OK given 2026-10-30: main pushed (c158a5f..10c8806), CI green. This small report update (CI result) is uncommitted and waits for your OK.
 3. Dependabot: there are 17 Dependabot branches, not 6; decided 2026-10-30 that all 17 stay for TL-1. None was touched.
 4. After you merge, add the STATUS.md row for V01 with the merged commit and state MERGED.
 5. TEAM NOTE: L0a can now use rules/livelocal-clause-ledger.md as an input (21 clauses with no rule proposed need a human check; 17 gold rules sit in them).
