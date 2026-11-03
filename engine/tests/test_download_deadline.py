@@ -101,7 +101,9 @@ class SlowTrailer(Raw):
 
 class EndlessTrailer(Raw):
     head = CHUNKED
-    piece = b"X-T: " + b"y" * 4000 + b"\r\n"
+    # 20 kB per trailer reaches the 1 MiB wire budget in about 53 trailers, before the
+    # 100-trailer cap that CPython 3.12.15+ http.client enforces on its own.
+    piece = b"X-T: " + b"y" * 20000 + b"\r\n"
     pause = 0.0
 
 
