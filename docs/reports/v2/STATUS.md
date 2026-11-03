@@ -12,6 +12,9 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V02 | IN-PROGRESS | docs/reports/v2/session-V02.md | pending | 2026-11-02 |
 | V02 | READY | docs/reports/v2/session-V02.md | pending | 2026-11-02 |
 | V02 | MERGED | docs/reports/v2/session-V02.md | de64292 | 2026-11-02 |
+| V16 | IN-PROGRESS | docs/reports/v2/session-V16.md | pending | 2026-11-02 |
+| V16 | READY | docs/reports/v2/session-V16.md | pending | 2026-11-02 |
+| V16 | MERGED | docs/reports/v2/session-V16.md | 0c0297d (WP1 cdd127b, WP2 e59910c) | 2026-11-02 |
 
 ## Decisions
 
@@ -41,3 +44,4 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | F1 B6 | fixture-grep checks every value of 4 or more characters, decimals and percentages included; exact county names exempt only when they appear in the shipped map data file. (team lead) | 2026-11-02 |
 | F1 notes 5 and 8 | Long labels wrap instead of ellipsis (WCAG 1.4.12). Missing glyphs U+2192, U+2197, U+2318, U+25B8 drawn with existing icons; no new font source. (team lead) | 2026-11-02 |
 | context/ owner | F2 owns context/ (F1 is past its run cap). (team lead) | 2026-11-02 |
+| V16 independent checks | WP1 and WP2 checked by the team lead's Claude Code lead session (Codex built both); WP2 bug fixed before commit: carry and loan closing taxes outside the margin multiplier k (D-1.17). (team lead) | 2026-11-02 |
