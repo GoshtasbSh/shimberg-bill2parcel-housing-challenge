@@ -11,6 +11,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V01 | MERGED | docs/reports/v2/session-V01.md | 10c8806 (report 95b3a41) | 2026-10-30 |
 | V02 | IN-PROGRESS | docs/reports/v2/session-V02.md | pending | 2026-11-02 |
 | V02 | READY | docs/reports/v2/session-V02.md | pending | 2026-11-02 |
+| V02 | MERGED | docs/reports/v2/session-V02.md | de64292 | 2026-11-02 |
 
 ## Decisions
 
@@ -30,3 +31,13 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | v3-F0 | done, private-docs 6a27429, INDEX.md sha256 916d3757da1aec33484a93f86823f68afb9b3ab1e3a639d3c8eee5f8bcb2f7c4 (team lead) | 2026-10-30 |
 | §4 item 4 (TL2) | Approved: refactors are judged against the baseline; model additions against a budget written before the change. (team lead, recommended answer) | 2026-10-30 |
 | §4 item 5 (bench machine) | This Mac: the team lead's 16 GB Apple M2 laptop (A1-g), the one fixed bench machine for every baseline.json. (team lead, recommended answer) | 2026-10-30 |
+| v3-F0b | done, private-docs 4a1840c, pixel-gated: M9, M10, M12, M13, M15, M16, D11, M17, D2d, reflow-only: M11, M14 (team lead) | 2026-11-02 |
+| v3-F0b copy | D2d card title "Try other assumptions"; D7 and M12 clone URL github.com/GoshtasbSh/shimberg-bill2parcel-housing-challenge (cd on its own line); D11, M17 and D2d strings approved; D2 pixel row retired in favour of D2d in the V30 merge; V30 builds D11, M17 and D2d; figma_state scoped-bill approved; M11 and M14 reflow-only, V31 checks the ARCH-19 "fewer than k" notice stays visible at 390 and 320 px. (team lead) | 2026-11-02 |
+| V02 load guard | V02b adds a load guard first: the bench refuses to judge above a load cap. Until then no revert on a red bench unless the load average was 4 or below. (team lead) | 2026-11-02 |
+| V02 spread rule | Switch the D-1.35 gate to the baseline spread only (not the larger of baseline and candidate); V02b implements it and re-runs a red result once to confirm. (team lead) | 2026-11-02 |
+| V02 bisect | NOT FOUND accepted (old 2-4x slowdown is machine noise). (team lead) | 2026-11-02 |
+| F1 font | Inter ships as the wght-only file (opsz 14, matching Figma); overrides the opsz rule for F1 to F7. (team lead) | 2026-11-02 |
+| F1 focus ring | 3 px gap as drawn in the Spec frame; masks SPEC-RING-light and SPEC-RING-dark approved. (team lead) | 2026-11-02 |
+| F1 B6 | fixture-grep checks every value of 4 or more characters, decimals and percentages included; exact county names exempt only when they appear in the shipped map data file. (team lead) | 2026-11-02 |
+| F1 notes 5 and 8 | Long labels wrap instead of ellipsis (WCAG 1.4.12). Missing glyphs U+2192, U+2197, U+2318, U+25B8 drawn with existing icons; no new font source. (team lead) | 2026-11-02 |
+| context/ owner | F2 owns context/ (F1 is past its run cap). (team lead) | 2026-11-02 |
