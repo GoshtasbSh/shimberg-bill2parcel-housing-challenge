@@ -25,10 +25,10 @@ b2p-api = { workspace = true }
 members = ["engine", "api"]
 
 [tool.pytest.ini_options]
-testpaths = ["engine/tests", "api/tests"]
+testpaths = ["engine/tests", "api/tests", "oracle/tests"]
 addopts = "--import-mode=importlib"
 # Lets engine tests import the shared synthetic fixture helper module synth.py.
-pythonpath = ["engine/tests"]
+pythonpath = ["engine/tests", "."]
 # Every tmp_path folder is removed when the run ends, so no synthetic file stays in TMPDIR.
 tmp_path_retention_policy = "none"
 

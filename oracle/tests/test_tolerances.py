@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-TOLERANCES = Path(__file__).with_name("tolerances.yaml")
+TOLERANCES = Path(__file__).resolve().parents[1] / "tolerances.yaml"
 EXPECTED_OUTPUTS = {
     "fit_county_class_units",
     "state_county_sum_units",
