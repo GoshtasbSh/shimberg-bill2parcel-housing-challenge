@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "kind": "synthetic; all inputs estimate, chosen for exact arithmetic",
+    "sources": [
+      "model-five-steps",
+      "D-1.1",
+      "D-1.2",
+      "D-1.13",
+      "D-1.14",
+      "D-1.41",
+      "A2-M7"
+    ],
+    "derivation": "P=1/2; five-year event=31/32. Redevelopment=6*31/32; ADU=(31/32)*(1/2)^5. Bill delta=(6-1)*31/32. Demand=1000/10*(1-.2)/2/(1-.2)=50/year. Settle beta*g extrema +/-1 plus alpha +/-1 and shock +/-2 -> [-4,4]. Expected numbers are hand-derived, not copied from oracle outputs."
+  },
+  "inputs": {
+    "method": "max_g",
+    "beta": 0,
+    "adu_probability": 0.5,
+    "options": [
+      {
+        "g": 0,
+        "units": 1,
+        "alpha": 0
+      },
+      {
+        "g": 0.5,
+        "units": 6,
+        "alpha": 0
+      }
+    ],
+    "today_options": [
+      {
+        "g": 0,
+        "units": 1,
+        "alpha": 0
+      }
+    ],
+    "margin": {
+      "residual_land_value": 150,
+      "acquisition": 50,
+      "total_cost": 200
+    },
+    "vacancy": {
+      "occupied": 80,
+      "vacant": {
+        "002": 5,
+        "003": 5,
+        "004": 5,
+        "005": 5
+      }
+    },
+    "demand": {
+      "delta_persons": 1000,
+      "step_length": 10,
+      "gq_share": 0.2,
+      "pph": 2,
+      "vacancy": 0.2,
+      "observed_five_year_totals": {
+        "2019": 300,
+        "2020": 99999
+      },
+      "origin_year": 2020,
+      "proposed_units": 400
+    },
+    "settle": {
+      "g_corners": [
+        -0.5,
+        0.5
+      ],
+      "alpha_bounds": [
+        -1,
+        1
+      ],
+      "shock_bounds": [
+        -2,
+        2
+      ],
+      "beta_bounds": [
+        0,
+        2
+      ],
+      "corner_picks": [
+        1,
+        1
+      ],
+      "county_units": 2
+    },
+    "fit_atoms": [
+      {
+        "g": 0,
+        "units": 1,
+        "parcels": 2
+      },
+      {
+        "g": 0,
+        "units": 1,
+        "parcels": 100,
+        "is_adu": true
+      },
+      {
+        "g": 0,
+        "units": 1,
+        "parcels": 100,
+        "existing": false
+      }
+    ],
+    "fit_alpha": 0,
+    "county_draws": {
+      "a": [
+        1
+      ],
+      "b": [
+        2
+      ]
+    }
+  },
+  "expected": {
+    "margin_g": 0.5,
+    "annual_hazard": 0.5,
+    "max_g_option_index": 1,
+    "max_g_option_class": "5+",
+    "max_g_option_units": 6,
+    "max_g_option_probability": [
+      0,
+      0.5
+    ],
+    "five_year_redevelopment_units": 5.8125,
+    "five_year_adu_units": 0.0302734375,
+    "bill_minus_today_units": 4.84375,
+    "vacancy_rate": 0.2,
+    "annual_demand_ceiling": 50,
+    "five_year_demand_ceiling": 250,
+    "demand_ceiling_with_observed_floor": 300,
+    "demand_capped_units": 300,
+    "settle_g_min": -0.5,
+    "settle_g_max": 0.5,
+    "settle_z_min": -4,
+    "settle_z_max": 4,
+    "settle_z_threshold": 37,
+    "settle_same_option": true,
+    "settle_mask": 0,
+    "settled_five_year_units": 5.8125,
+    "fit_county_class_units": 1,
+    "state_county_sum_units": [
+      3
+    ]
+  }
+}

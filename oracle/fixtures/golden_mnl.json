@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "kind": "synthetic; all inputs estimate, chosen for exact arithmetic",
+    "sources": [
+      "A1-5a-row-3",
+      "A2-M7",
+      "A2-M10",
+      "D-1.41"
+    ],
+    "citation": "Train (2009) eq. 3.6 p.36; Waddell (2003) section 5.4 p.39; VERIFIED 2026-10-18 per A1-5a row 3. Original sources not opened.",
+    "derivation": "Utilities [0, ln(2)] plus outside utility 0 give building probabilities [1/4,1/2], outside 1/4. Annual weighted units=9/4. Survival sum=341/256. Five-year units=3069/1024; retention=1/1024; ADU=31/32768. Expected values hand-derived without oracle evaluation."
+  },
+  "inputs": {
+    "method": "mnl",
+    "beta": 0,
+    "adu_probability": 0.5,
+    "options": [
+      {
+        "g": 0,
+        "units": 1,
+        "alpha": 0
+      },
+      {
+        "g": 0,
+        "units": 4,
+        "alpha": 0.6931471805599453
+      }
+    ]
+  },
+  "expected": {
+    "mnl_option_probabilities": [
+      0.25,
+      0.5
+    ],
+    "mnl_no_development_probability": 0.25,
+    "mnl_redevelopment_probability": 0.75,
+    "mnl_five_year_redevelopment_units": 2.9970703125,
+    "mnl_five_year_house_retention_probability": 0.0009765625,
+    "mnl_five_year_adu_units": 0.000946044921875
+  }
+}
