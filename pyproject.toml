@@ -25,15 +25,18 @@ b2p-api = { workspace = true }
 members = ["engine", "api"]
 
 [tool.pytest.ini_options]
-testpaths = ["engine/tests", "api/tests"]
+testpaths = ["engine/tests", "api/tests", "bench/tests"]
 addopts = "--import-mode=importlib"
-# Lets engine tests import the shared synthetic fixture helper module synth.py.
-pythonpath = ["engine/tests"]
+# Lets engine tests import the shared synthetic fixture helper module synth.py, and the
+# bench tests import the bench package at the repo root (V02).
+pythonpath = ["engine/tests", "."]
 # Every tmp_path folder is removed when the run ends, so no synthetic file stays in TMPDIR.
 tmp_path_retention_policy = "none"
 
 [tool.ruff]
 target-version = "py312"
+# The ARCH-2 design scripts are kept verbatim as bench cases (V02), so lint skips them.
+extend-exclude = ["bench/cases/arch"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "SIM"]
@@ -47,4 +50,4 @@ python_version = "3.12"
 explicit_package_bases = true
 mypy_path = ["engine", "api"]
 # Both packages keep a tests/test_smoke.py, which mypy would see as one duplicate module.
-exclude = ["/tests/"]
+exclude = ["/tests/", "bench/cases/arch/"]

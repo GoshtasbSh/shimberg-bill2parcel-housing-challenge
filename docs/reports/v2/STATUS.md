@@ -9,6 +9,8 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V01 | IN-PROGRESS | docs/reports/v2/session-V01.md | pending | 2026-10-30 |
 | V01 | READY | docs/reports/v2/session-V01.md | pending | 2026-10-30 |
 | V01 | MERGED | docs/reports/v2/session-V01.md | 10c8806 (report 95b3a41) | 2026-10-30 |
+| V02 | IN-PROGRESS | docs/reports/v2/session-V02.md | pending | 2026-11-02 |
+| V02 | READY | docs/reports/v2/session-V02.md | pending | 2026-11-02 |
 
 ## Decisions
 

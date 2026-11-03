@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: setup test guard-tests lint guard sbom public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval api api-sample types report up node-version
+.PHONY: setup test guard-tests lint guard sbom public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval api api-sample types report up node-version bench bench-baseline
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -45,7 +45,7 @@ guard-tests:
 lint: guard
 	uv run ruff check .
 	uv run ruff format --check .
-	uv run mypy engine api tools
+	uv run mypy engine api tools bench
 	uv run python -I tools/import_lint.py
 	@$(MAKE) --no-print-directory types
 	@git diff --exit-code --stat app/src/api/types.ts \
@@ -135,6 +135,17 @@ types:
 		-u B2P_API_ORIGINS -u B2P_API_COUNTIES B2P_API_ENV_FILE=/nonexistent \
 		uv run python -m b2p_api.app openapi > "$$tmp/openapi.json" && \
 	pnpm -C app types "$$tmp/openapi.json"
+# Session V02 (ARCH-2, D-1.35): make bench takes the bench lock in worktrees/.bench.lock,
+# runs every case (1 cold run discarded, then 5 warm), writes bench/results/<utc>.json and,
+# when bench/baseline.json exists, fails on a confirmed per-stage regression. Real Alachua
+# cases need B2P_DATA_DIR (else data/) with b2p.duckdb and are skipped without it.
+# make bench-baseline SESSION=Vnn writes bench/baseline.json on the fixed bench machine.
+# bench/README.md explains the protocol, the gate and the exit codes.
+bench:
+	uv run python -m bench run $(if $(SESSION),--session "$(SESSION)",)
+bench-baseline:
+	@if [ -z "$(SESSION)" ]; then echo "bench-baseline: set SESSION=Vnn" >&2; exit 64; fi
+	uv run python -m bench baseline --session "$(SESSION)"
 report:
 	@echo "make report is available from Session 12"
 up:
