@@ -1,0 +1,188 @@
+# WP1 preregistration: authored before any oracle output exists.
+# Numeric tolerances are estimates, not empirical validation results.
+# Sources identify allowed design requirements, not measured numerical accuracy.
+# Apply componentwise, per parcel/county/draw as applicable; never hide errors in sums.
+schema_version: 1
+comparison: "abs(a - b) <= atol + rtol * abs(b)"
+reference: "b = independent oracle"
+outputs:
+  margin_g:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [model-five-steps, D-1.1]
+    reason: "Dimensionless surplus divided by total cost; allow floating division roundoff."
+  annual_hazard:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [D-1.1]
+    reason: "Annual sigmoid probability; allow equivalent stable exponential evaluations, including near-zero hazards."
+  max_g_option_index:
+    atol: 0
+    rtol: 0
+    basis: exact
+    sources: [D-1.1]
+    reason: "Exact option index, including fixed-order ties; a small margin gap never permits the wrong option."
+  max_g_option_class:
+    atol: 0
+    rtol: 0
+    basis: exact
+    sources: [D-1.1, D-1.13]
+    reason: "Exact selected BPS class; single-family and 5-6-unit classification must not drift."
+  max_g_option_units:
+    atol: 0
+    rtol: 0
+    basis: exact
+    sources: [D-1.1, D-1.13]
+    reason: "Exact discrete unit count carried by selected redevelopment option."
+  max_g_option_probability:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [D-1.1]
+    reason: "Selected option carries annual hazard; all other options carry zero. Compare every option component."
+  five_year_redevelopment_units:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [D-1.1]
+    reason: "Units times five-year at-most-once probability; allow power/expm1 roundoff. Model horizon assumptions remain estimate."
+  five_year_adu_units:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [D-1.41]
+    reason: "ADU five-year probability times five-year house retention; allow product roundoff. ADUs excluded from redevelopment option set."
+  bill_minus_today_units:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [model-five-steps, D-1.1]
+    reason: "Difference on common draws; absolute allowance handles cancellation near zero."
+  vacancy_rate:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [D-1.14]
+    reason: "ACS vacancy identity and declared sensitivity variants; allow ratio roundoff per component."
+  annual_demand_ceiling:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [D-1.14]
+    reason: "BEBR step-length identity in annual units; allow division roundoff, with L supplied rather than hard-coded."
+  five_year_demand_ceiling:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [D-1.1, D-1.14]
+    reason: "Five-year ceiling used against five-year totals; allow horizon scaling roundoff."
+  demand_ceiling_with_observed_floor:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [D-1.14]
+    reason: "Ceiling after observed-permit floor in matching horizon; backtest floor uses only years at or before t-1."
+  demand_capped_units:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [D-1.1, D-1.14]
+    reason: "Total after five-year demand ceiling; compare per county and draw before state aggregation."
+  settle_g_min:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [D-1.2]
+    reason: "Minimum surplus over permitted box corners; allow corner arithmetic roundoff."
+  settle_g_max:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [D-1.2]
+    reason: "Maximum surplus over permitted box corners; allow corner arithmetic roundoff."
+  settle_z_min:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [D-1.2]
+    reason: "Lower logit bound including alpha, shocks and all four beta/g extrema; allow product and sum roundoff."
+  settle_z_max:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [D-1.2]
+    reason: "Upper logit bound including alpha, shocks and all four beta/g extrema; allow product and sum roundoff."
+  settle_z_threshold:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [D-1.2]
+    reason: "County threshold max(37, ln(5 * U_c / 1e-13)); allow logarithm roundoff. Constants come from D-1.2."
+  settle_same_option:
+    atol: 0
+    rtol: 0
+    basis: exact
+    sources: [D-1.2]
+    reason: "Exact corner option-invariance flag; any option switch prevents settlement."
+  settle_mask:
+    atol: 0
+    rtol: 0
+    basis: exact
+    sources: [D-1.2]
+    reason: "Exact settlement decision; strict threshold inequalities and mixed-sign or option-switch cases must agree."
+  settled_five_year_units:
+    atol: 5.0e-13
+    rtol: 5.0e-13
+    basis: estimate
+    sources: [D-1.2]
+    reason: "Conservative estimate budget: half absolute plus half relative is at most 1e-12 * max(1, abs(b)), the D-1.2 total bound."
+  mnl_option_probabilities:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [A1-5a-row-3, A2-M7, A2-M10]
+    reason: "MNL redevelopment option probabilities with no-development alternative; compare each component, allowing stable softmax roundoff."
+  mnl_no_development_probability:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [A1-5a-row-3, A2-M10]
+    reason: "MNL no-development alternative probability; compare separately so missing outside option cannot hide in an aggregate."
+  mnl_redevelopment_probability:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [A1-5a-row-3, A2-M10]
+    reason: "Sum of MNL redevelopment probabilities, excluding ADUs and no-development alternative; allow summation roundoff."
+  mnl_five_year_redevelopment_units:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [D-1.1, A2-M10]
+    reason: "Option-weighted five-year redevelopment expectation under at-most-once development; allow probability and sum roundoff."
+  mnl_five_year_house_retention_probability:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [D-1.41, A2-M10]
+    reason: "Five-year retention using aggregate MNL redevelopment hazard; compare separately to protect ADU competition."
+  mnl_five_year_adu_units:
+    atol: 1.0e-12
+    rtol: 1.0e-12
+    basis: estimate
+    sources: [D-1.41, A2-M10]
+    reason: "Restated ADU rule with MNL redevelopment hazard; compare five-year ADUs on retained houses, without adding ADU to MNL alternatives."
+  fit_county_class_units:
+    atol: 0
+    rtol: 1.0e-9
+    basis: design
+    sources: [D-1.1, D-1.41]
+    reason: "Unshrunk annual expected permitted units on existing parcels, per county/BPS class/parameter draw, versus fit-year observed BPS units. D-1.1 specifies 1e-9 relative; zero observed units require exact zero. Exclude ADUs and new-plat units. This is a calibration criterion, separate from closed-form oracle agreement."
+  state_county_sum_units:
+    atol: 0
+    rtol: 0
+    basis: exact
+    sources: [A2-M7]
+    reason: "Per draw, state units equal the sum of reported county units exactly, using the same declared county order and aggregation convention. Apply to each reported unit measure and method, including MNL; no floating tolerance may hide a missing county or inconsistent aggregation."
