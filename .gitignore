@@ -117,6 +117,8 @@ test-results/
 
 # V01: clause ledgers hold clause ids and counts only; .githooks/pre-commit allows the same top-level files.
 !rules/*-clause-ledger.csv
+# Team lead (2026-11-06): V11a-prep cited research tables; .githooks/pre-commit allows the same folder only.
+!docs/reports/v2/V11a-prep/*.csv
 # Session V02: bench result records stay local; only bench/baseline.json is committed.
 bench/results/
 

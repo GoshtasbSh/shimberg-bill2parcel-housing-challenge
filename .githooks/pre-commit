@@ -24,6 +24,11 @@ bad=$(printf '%s\n' "$files" | while IFS= read -r f; do
     (rules/*/*) ;;
     (rules/*-clause-ledger.csv) continue ;;
   esac
+  # Team lead (2026-11-06): V11a-prep cited research tables (sources, sections, URLs; no data), that folder only.
+  case "$f" in
+    (docs/reports/v2/V11a-prep/*/*) ;;
+    (docs/reports/v2/V11a-prep/*.csv) continue ;;
+  esac
   if printf '%s\n' "$t" | grep -q -i -E \
     -e '^docs/plans/' -e '^docs/graph/' -e '^docs/design/' -e '^docs/DESIGN_RULES\.md$' \
     -e '^graphify-out/' -e '^\.superpowers/' \
