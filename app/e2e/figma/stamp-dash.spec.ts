@@ -1,10 +1,12 @@
 // Dashed-stamp check (proxy, illustrative, not-backtested, both themes): renders each gallery specimen and measures its top row and left
 // column against the page-04 PNG: dash count, period and first dash centre per side, and every Figma gap pixel must be opaque fill.
 // Session F1 made it (dashed-stamp fix run); it reads the truth from the PNGs, so a fixed "3 2" dasharray or an inset fill goes red.
+// F1 resume 4 adds the stamp icon offset check (Figma 9.25, 8.25; Chromium snaps the inline SVG box to whole pixels).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PNG } from "pngjs";
 import { expect, test } from "@playwright/test";
+import { captureSpecimen } from "./lib/capture.ts";
 import { PACK, packPresent, THEMES } from "./lib/pack.ts";
 import { markHtml } from "./lib/render.ts";
 
@@ -95,5 +97,27 @@ for (const kind of ["not-backtested", "proxy", "illustrative"]) for (const theme
       if (gp[3] !== 255 || Math.max(...[0, 1, 2].map((i) => Math.abs(gp[i] - fill[i]))) > 24) bad.push(`x=${x} rgba ${gp.join(",")}`);
     }
     expect(bad.slice(0, 5), `${bad.length} gap pixels not opaque fill`).toEqual([]);
+  });
+}
+
+// F1 resume 4: the stamp icon sits at the Figma offset (9.25, 8.25) inside the stamp. Chromium snaps an inline SVG box to whole pixels, so
+// an icon laid out at 9.25 paints at 9 (ink centroid 15.50 against Figma's 15.88 on passed dark). The check compares the ink centroid of
+// the icon window (difference from the stamp fill) on the capture and on the page-04 PNG; it is red at 0.25 px or more off.
+const KINDS = ["not-passed", "passed", "not-backtested", "estimate", "proxy", "illustrative"];
+const centroid = (im: Img): [number, number] => {
+  const bg = rgb(im, 5, 15);
+  let s = 0, sx = 0, sy = 0;
+  for (let y = 6; y < 25; y++) for (let x = 7; x < 26; x++) { const c = rgb(im, x, y); const d = Math.abs(c[0] - bg[0]) + Math.abs(c[1] - bg[1]) + Math.abs(c[2] - bg[2]); s += d; sx += d * x; sy += d * y; }
+  return [sx / s, sy / s];
+};
+for (const kind of KINDS) for (const theme of THEMES) {
+  test(`stamp ${kind} ${theme}: icon at the Figma offset 9.25, 8.25 (ink centroid within 0.12 px)`, async ({ browser }) => {
+    const png = join(PACK, `components/stamp--kind-${kind}-${theme}.png`);
+    test.skip(!packPresent() || !existsSync(png), "design pack absent (private); stamp icon check skipped");
+    const name = `stamp--kind-${kind}`;
+    const { actual } = await captureSpecimen(browser, { name, png: "", route: "/gallery", selector: `[data-spec="${name}"][data-spec-theme="{theme}"]` }, theme);
+    const t = PNG.sync.read(readFileSync(png)), a = PNG.sync.read(actual);
+    const [fx, fy] = centroid({ w: t.width, h: t.height, d: t.data }), [bx, by] = centroid({ w: a.width, h: a.height, d: a.data });
+    expect(Math.max(Math.abs(bx - fx), Math.abs(by - fy)), `icon centroid ${bx.toFixed(3)},${by.toFixed(3)} vs Figma ${fx.toFixed(3)},${fy.toFixed(3)}`).toBeLessThan(0.12);
   });
 }

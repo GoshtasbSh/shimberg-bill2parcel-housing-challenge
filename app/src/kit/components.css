@@ -10,8 +10,11 @@
    half is the 1.25 px edge) and the rounded clip-path anti-aliases the outer edge once, as Figma does: an AA fill under an AA stroke would
    stack to alpha 192 on the half bottom row, Figma has 128. Chromium applies a path clip per shape, so opacity:.999 makes the edge one
    layer that is clipped once (isolation alone does not). stampDash.ts sets the dasharray from the stamp size; "3 2" is the no-script fallback. */
-.stamp{--edge:var(--stamp-line);--fill:var(--stamp-bg);position:relative;isolation:isolate;display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:6.25px 11.25px 6.25px 9.25px;border:0;border-radius:6px;background:none;color:var(--stamp-text);font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500;vertical-align:middle}
+.stamp{--edge:var(--stamp-line);--fill:var(--stamp-bg);--ctl-r:6px;position:relative;isolation:isolate;display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:6.25px 11.25px 6.25px 9.25px;border:0;border-radius:6px;background:none;color:var(--stamp-text);font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500;vertical-align:middle}
 .stamp>svg{flex:none}
+/* The 14 px icon sits at the Figma offset 9.25, 8.25. Chromium snaps an inline SVG box to whole pixels (it painted at 9, 8: ink centroid
+   0.27 to 0.37 px off, F1 resume 4), and a transform is not snapped, so the quarter pixel the snap drops is added back here. */
+.stamp>svg:not(.edge){transform:translate(.25px,.25px)}
 .stamp .edge,.seal .edge{position:absolute;inset:0;z-index:-1;width:100%;height:100%;overflow:visible;pointer-events:none}
 .stamp .edge rect{x:.625px;y:.625px;width:calc(100% - 1.25px);height:calc(100% - 1.25px);rx:5.375px;fill:var(--fill);stroke:var(--edge);stroke-width:1.25px}
 .stamp.dashed .edge{clip-path:inset(0 round 6px);opacity:.999}
@@ -28,7 +31,7 @@
 .tierchip.t-1 i{background:var(--tier-1)}.tierchip.t-2 i{background:var(--tier-2)}.tierchip.t-3 i{background:var(--tier-3)}.tierchip.t-excluded i{background:var(--tier-excluded)}
 
 /* Source marker: an 18 px numbered circle. */
-.srcmark{display:inline-flex;align-items:center;justify-content:center;flex:none;width:18px;height:18px;border:1px solid var(--accent-text);border-radius:50%;background:var(--accent-soft);color:var(--accent-text);font-size:10px;line-height:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.srcmark{display:inline-flex;align-items:center;justify-content:center;flex:none;width:18px;height:18px;border:1px solid var(--accent-text);border-radius:50%;background:var(--accent-soft);color:var(--accent-text);font-size:10px;line-height:16px;font-weight:700}
 
 /* Seal (run check): the 1.5 px Figma ink edge is an SVG rect (Chromium floors CSS border widths; the PNG blends the inner edge pixel 50%),
    dotted 40 px disc, overline + status + detail (F1 resume, B2). */
@@ -96,3 +99,6 @@ span[data-figma-key]:not(:has(*)){display:inline-block}
 /* Phone top bar selectors (TopBar.tsx): two equal columns; a long value wraps inside its pill instead of widening the page (1.4.10, 1.4.12). */
 .tb-phone-sel .pill{min-width:0;height:auto;min-height:44px;white-space:normal;overflow:visible;text-align:left;padding-top:6px;padding-bottom:6px}
 .tb-phone-crumbs nav{flex-wrap:wrap}
+[data-spec="button"] .btn.secondary{border-color:var(--accent-text)}
+[data-figma-state="focus-all"] :is(.btn,.stamp)[data-focus-specimen]::after{display:none!important}
+[data-figma-state="focus-all"] :is(.btn,.stamp)[data-focus-specimen]{outline:2px solid var(--mark-core)!important;outline-offset:3px!important;box-shadow:0 0 0 3px var(--focus-gap,var(--bg-canvas)),0 0 0 7px white!important}

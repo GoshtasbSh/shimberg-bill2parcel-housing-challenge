@@ -154,9 +154,13 @@ describe("theme toggle and focus", () => {
     );
     const rules = allStyleRules();
     const ring = rules.filter((r) => /(^|;)\s*outline/.test(r.style.cssText) || r.style.getPropertyValue("outline") !== "");
-    // the single outline rule is the global focus-visible ring, so no control can override it
-    expect(ring.map((r) => r.selectorText)).toEqual([":focus-visible"]);
+    // the global focus-visible ring is the only visible outline; buttons and stamps trade it for the same ring as ::after (ruling 3a,
+    // 2026-11-06), so no other control can override it
+    expect(ring.map((r) => r.selectorText)).toEqual([":focus-visible", ":is(.btn,.stamp):focus-visible"]);
     expect(ring[0].style.outline).toBe("2px solid var(--mark-core)");
+    expect(ring[1].style.outline).toMatch(/^none/);
+    const after = rules.find((r) => r.selectorText === ":is(.btn,.stamp):focus-visible::after");
+    expect(after?.style.border).toBe("2px solid var(--mark-core)");
     expect(ring[0].style.cssText).not.toMatch(/outline-(width|style)/);
     for (const el of screen.getAllByRole("button")) {
       el.focus();

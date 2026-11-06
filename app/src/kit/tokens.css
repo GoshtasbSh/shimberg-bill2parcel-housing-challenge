@@ -55,6 +55,13 @@ button{cursor:pointer}
 /* ARCH-21 FA4 two-tone ring: 2px --mark-core core + 2px #FFFFFF halo just outside it, 3px clear of the control as the Spec frame 62:2876 / 74:8257 draws it
    (ring box = control + 5px). The 3px gap keeps the surface colour (--focus-gap, default the canvas). Spec draws --accent here: masked, TEAM NOTE v3-e. */
 :focus-visible{outline:2px solid var(--mark-core);outline-offset:3px;box-shadow:0 0 0 3px var(--focus-gap,var(--bg-canvas)),0 0 0 7px #FFFFFF}
+/* Ruling 3a (team lead 2026-11-06): buttons and stamps draw the same ring as a ::after box 5px outside the control with radius control + 3,
+   as the Spec ring frames do (13 for the radius-10 Button, 9 for the radius-6 Stamp; an outline's corners would be control + 5). --ctl-bw is
+   the control's border width (the ::after box starts at the padding box, so the 1px Button border is added back). The inset
+   3px shadow keeps the gap on the surface colour; position:relative on .btn only anchors the ring (no offset, no layout change). Other
+   controls and replaced elements keep the outline above. */
+:is(.btn,.stamp):focus-visible{outline:none;box-shadow:none}
+:is(.btn,.stamp):focus-visible::after{content:"";position:absolute;inset:calc(-5px - var(--ctl-bw,0px));border:2px solid var(--mark-core);border-radius:calc(var(--ctl-r) + 3px);box-shadow:0 0 0 2px #FFFFFF,inset 0 0 0 3px var(--focus-gap,var(--bg-canvas));pointer-events:none}
 .mono{font-family:var(--font-mono);font-size:13px}
 .muted{color:var(--text-secondary)}.faint{color:var(--text-tertiary)}
 .num{font-variant-numeric:tabular-nums;text-align:right}
@@ -64,7 +71,7 @@ button{cursor:pointer}
 
 /* buttons: one primary per screen. Figma page-04 Button (WP2): Size L = 44 px, Body/Small strong; Size M = 36 px, Label/Default;
    radius 10 (Figma REST cornerRadius, F1 resume 3), 1 px border inside the box; Kind Primary / Secondary (control-line border) / Ghost (tertiary is the old name for Ghost). */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 17px;border-radius:10px;border:1px solid transparent;font-weight:500;font-size:var(--type-body-small-strong-size);line-height:var(--type-body-small-strong-line);white-space:nowrap;text-decoration:none;transition:background .15s,color .15s}
+.btn{--ctl-r:10px;--ctl-bw:1px;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 17px;border-radius:10px;border:1px solid transparent;font-weight:500;font-size:var(--type-body-small-strong-size);line-height:var(--type-body-small-strong-line);white-space:nowrap;text-decoration:none;transition:background .15s,color .15s}
 .btn.m{height:36px;padding:0 13px;font-size:var(--type-label-default-size);line-height:var(--type-label-default-line)}
 /* House phone rule (every control at least 44 px tall at 480 px or less) wins over the Figma 36 px Size M on phones: TEAM NOTE v3-e. */
 @media (max-width:480px){.btn.m{height:44px}}

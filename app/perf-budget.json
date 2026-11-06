@@ -30,7 +30,8 @@
   "firstRouteJsFiles": [
    "assets/index-BlnLu1bq.js"
   ],
-  "cssGzipBytes": 20133,
+  "cssGzipBytes": 20254,
+  "cssGzipBytesNote": "F1 resume 4 (2026-11-06): 20,133 -> 20,254 B gz (+121): the ruling 3a ::after focus ring for buttons and stamps (tokens.css) and the stamp icon quarter-pixel offset (components.css); measured by src/perf-budget.test.ts on the bench Mac. LCP not re-measured (no script change; +121 B CSS).",
   "fonts": {
    "preloaded": [
     "assets/inter-latin-wght-normal-Dx4kXJAl.woff2"

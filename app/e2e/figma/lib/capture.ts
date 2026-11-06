@@ -1,0 +1,86 @@
+// Specimen capture for the component gate: renders one /gallery specimen pinned at a whole-pixel fixed position, screenshots it on a
+// transparent background and reads its text runs (ruling 2 of 2026-11-06: text is gated by geometry). Session F1 made it (resume 4), out
+// of components.spec.ts, so the icon guard plants (icon-guard.spec.ts) capture exactly as the gate does, with one planted change.
+import type { Browser } from "@playwright/test";
+import type { Rect, TextRun } from "./checks.ts";
+import { markHtml } from "./render.ts";
+
+export type Comp = { name: string; png: string; selector: string; route: string };
+export type Probe = { x: number; y: number; w: number; h: number; transform: string; paint: string[] };
+export type Capture = { actual: Buffer; pre: Probe; at: Probe; runs: TextRun[]; clip: { x: number; y: number; width: number; height: number } };
+
+/** Browser side: the specimen's box, its own transform, and the computed paint (colours, opacity) of it and every descendant. */
+function probe(node: Element): Probe {
+  const r = node.getBoundingClientRect();
+  const paint = [node, ...node.querySelectorAll("*")].map((n) => {
+    const st = getComputedStyle(n);
+    return [st.color, st.backgroundColor, st.borderTopColor, st.borderRightColor, st.borderBottomColor, st.borderLeftColor, st.fill, st.stroke, st.outlineColor, st.opacity].join(" ");
+  });
+  return { x: r.x, y: r.y, w: r.width, h: r.height, transform: getComputedStyle(node).transform, paint };
+}
+
+/** Browser side: every text run of the specimen, one per rendered line, relative to the specimen origin. A run is the outermost element
+ *  holding a non-empty text node (inline children such as the Brand's accent "2" belong to it); its text is innerText (text-transform). */
+function textRuns(node: Element): Array<{ text: string; line: number; box: [number, number, number, number]; size: number; weight: number }> {
+  const o = node.getBoundingClientRect();
+  const holders = [node, ...node.querySelectorAll("*")].filter((el) => !(el instanceof SVGElement) && [...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? "").trim()));
+  const set = new Set(holders);
+  const tops = holders.filter((el) => { for (let p = el.parentElement; p && node.contains(p); p = p.parentElement) if (set.has(p)) return false; return true; });
+  return tops.flatMap((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const lines: Array<[number, number, number, number]> = [];
+    for (const r of [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0).sort((a, b) => a.top - b.top || a.left - b.left)) {
+      const same = lines.find((l) => Math.abs(l[1] + l[3] / 2 - (r.top + r.height / 2)) < r.height / 2);
+      if (same) { const x1 = Math.max(same[0] + same[2], r.right); same[0] = Math.min(same[0], r.left); same[2] = x1 - same[0]; same[1] = Math.min(same[1], r.top); }
+      else lines.push([r.left, r.top, r.width, r.height]);
+    }
+    const cs = getComputedStyle(el);
+    const text = (el as HTMLElement).innerText.replace(/\s+/g, " ").trim();
+    return lines.map((l, line) => ({ text, line, box: [l[0] - o.x, l[1] - o.y, l[2], l[3]] as [number, number, number, number], size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight) }));
+  });
+}
+
+/** Renders and captures one specimen; `plant` (icon-guard.spec.ts) changes the specimen in the page before the capture. */
+export async function captureSpecimen(browser: Browser, c: Comp, theme: "light" | "dark", plant?: (node: Element) => void): Promise<Capture> {
+  const ctx = await browser.newContext({ deviceScaleFactor: 1, reducedMotion: "reduce", colorScheme: theme });
+  await ctx.addInitScript(markHtml, { "data-figma-gate": "", "data-theme": theme });
+  const page = await ctx.newPage();
+  try {
+    await page.goto(c.route);
+    await page.evaluate(() => document.fonts.ready);
+    const el = page.locator(c.selector.replaceAll("{theme}", theme)).first();
+    // The page-04 PNGs are transparent outside the component: clear every ancestor background so the screenshot is too (WP2).
+    await el.evaluate((node) => {
+      for (let n = node.parentElement; n; n = n.parentElement) n.style.setProperty("background", "transparent", "important");
+    });
+    await el.scrollIntoViewIfNeeded();
+    if (plant) await el.evaluate(plant);
+    // Lift the specimen to a whole-pixel fixed position, as stamp-dash.spec.ts does: a transform snap of a specimen laid out at a fractional
+    // x or y (dark column x.625, every row y.03125) still paints its SVG off the pixel grid. The node stays in the DOM inside its
+    // [data-theme-scope] block, so tokens resolve as before; its box is pinned to the measured size, and the rest of the page is hidden so
+    // nothing shows through its transparent pixels. Size and computed colours are checked unchanged against the in-flow render.
+    const pre = await el.evaluate(probe);
+    const saved = await el.evaluate((node: HTMLElement, sz) => {
+      const keys = ["position", "left", "top", "width", "height", "min-height", "max-width", "margin", "box-sizing", "z-index", "visibility"];
+      const prior = { body: document.body.style.visibility, node: keys.map((k) => [k, node.style.getPropertyValue(k), node.style.getPropertyPriority(k)]) };
+      document.body.style.visibility = "hidden";
+      Object.assign(node.style, { position: "fixed", left: "0px", top: "0px", width: `${sz.w}px`, height: `${sz.h}px`, minHeight: "0", maxWidth: "none", margin: "0", boxSizing: "border-box", zIndex: "9999", visibility: "visible" });
+      return prior;
+    }, { w: pre.w, h: pre.h });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const at = await el.evaluate(probe);
+    const b = await el.boundingBox();
+    if (!b) throw new Error(`component ${c.name}: specimen not rendered`);
+    const clip = { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) };
+    const actual = await page.screenshot({ clip, animations: "disabled", caret: "hide", omitBackground: true });
+    const runs = (await el.evaluate(textRuns)).map((r) => ({ ...r, box: r.box as Rect }));
+    await el.evaluate((node: HTMLElement, prior) => {
+      document.body.style.visibility = prior.body;
+      for (const [k, v, pr] of prior.node) node.style.setProperty(k, v, pr);
+    }, saved);
+    return { actual, pre, at, runs, clip };
+  } finally {
+    await ctx.close();
+  }
+}

@@ -3,16 +3,21 @@
 // Session F1 made it (WP3). Each test writes report/results/<slug>-<theme>.json and PNGs; run.ts prints the table and the HTML report.
 // The F1 resume run made geometry cover every data-figma-key element (B5), fixed both-axis exemptions, failed mask keys missing from
 // keys/, applied the D1 opsz rule, compared strings with the D5 glyph icons normalised, and resolved figma-only states (D7 scoped-bill).
+// F1 resume 4 (team lead ruling 2, 2026-11-06): a frame with a text_widths record in allowances.json gates its text by geometry (each run
+// within its recorded delta, Figma size and weight; keyed boxes within their recorded x and width deltas) and masks the text boxes and
+// the edge strips that follow the text width from the pixel diff (reported apart from the masks.json cap).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { FIGMA_FONTS, type FigmaFamily } from "./fonts.ts";
-import { colourMatches, diffImages, geometryCheck, gradientMisses, maskArea, maskGateErrors, maskKeyErrors, normaliseGlyphs, opszMisses, PASS, parseColours, regionsFromMeta, shadowMisses, type MaskEntry, type Rect, type Rgba } from "./lib/checks.ts";
-import { loadEffects, loadFrameRows, loadKeys, loadMasks, loadMeta, loadNodes, loadRoutes, loadScope, loadStrings, packPresent, pngPath, REPORT, THEMES, tokenNames, type RouteSpec, type Theme } from "./lib/pack.ts";
+import { colourMatches, diffImages, geometryCheck, gradientMisses, maskArea, maskGateErrors, maskKeyErrors, normaliseGlyphs, opszMisses, PASS, parseColours, regionsFromMeta, shadowMisses, textMaskRects, textRunMisses, validateTextWidths, type MaskEntry, type Rect, type Rgba, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
+import { FIGMA_DIR, loadEffects, loadFrameRows, loadKeys, loadMasks, loadMeta, loadNodes, loadRoutes, loadScope, loadStrings, packPresent, pngPath, REPORT, THEMES, tokenNames, type RouteSpec, type Theme } from "./lib/pack.ts";
 import { resolveRoute } from "./lib/scope.ts";
 import { cdpFor, collectDom, loadFonts, openFrame, platformFonts, resolveTokens, runActions } from "./lib/render.ts";
 
 const RESULTS = join(REPORT, "results");
+const allow = JSON.parse(readFileSync(join(FIGMA_DIR, "allowances.json"), "utf8")) as { text_widths: TextWidthEntry[] };
+const textWidthErrors = validateTextWidths(allow);
 const present = packPresent();
 const scope = present ? loadScope() : null;
 const frames = scope ? scope.entries.filter((e) => e.state === "check") : [];
@@ -29,6 +34,7 @@ type Result = {
   coverage: { matched: number; required: number }; geometryMisses: string[]; unmatched: string[]; unknownKeys: string[];
   typeMisses: string[]; colourMisses: string[]; fontErrors: string[]; maskErrors: string[]; sizeError: string | null;
   masks: Array<{ id: string; rect: Rect; area_pct: number }>; frameSize: [number, number];
+  textWidth: string | null; textMisses: string[]; textMaskPct: number; texts: TextRun[];
 };
 
 function px(v: string): number | null {
@@ -79,7 +85,9 @@ for (const entry of frames) {
       const res: Result = {
         slug: entry.slug, theme, pass: false, diffPct: null, worstRegion: null, coverage: { matched: 0, required: 0 }, geometryMisses: [], unmatched: [],
         unknownKeys: [], typeMisses: [], colourMisses: [], fontErrors: [], maskErrors: [], sizeError: null, masks: [], frameSize: [route.screenshot.width, route.screenshot.height],
+        textWidth: null, textMisses: [], textMaskPct: 0, texts: [],
       };
+      const tw = allow.text_widths.find((e) => e.target === `frame:${entry.slug}` && e.theme === theme);
       try {
         if (!override) await runActions(page, route);
         await page.locator(`[data-figma-key="${route.ready_key}"]`).first().waitFor({ timeout: 15_000 }).catch(() => undefined);
@@ -113,8 +121,20 @@ for (const entry of frames) {
         res.maskErrors = maskGateErrors(frameMasks, fw, fh, rectsOf);
         const pixelMasks = frameMasks.flatMap(rectsOf);
 
+        // Ruling 2: the text runs of the keyed TEXT nodes; with a record, the text boxes and edge strips are masked from checks 1 and 2.
+        const dom = await collectDom(page, entry.slug);
+        const domByKey = new Map(dom.items.map((it) => [it.key, it]));
+        res.texts = texts.flatMap((t): TextRun[] => {
+          const el = domByKey.get(t.key);
+          return el?.textBox ? [{ text: el.text.replace(/\s+/g, " ").trim(), line: 0, box: el.textBox, size: px(el.style["font-size"]) ?? 0, weight: Number(el.style["font-weight"]) }] : [];
+        });
+        const textMasks = tw ? textMaskRects(tw, res.texts) : [];
+        res.textWidth = tw?.id ?? null;
+        res.textMisses = [...textWidthErrors, ...(tw ? textRunMisses(tw, res.texts) : [])];
+        res.textMaskPct = maskArea(textMasks, fw, fh);
+
         // Checks 1 and 2.
-        const diff = diffImages(expected, actual, pixelMasks, regionsFromMeta(loadMeta(entry.slug, theme)));
+        const diff = diffImages(expected, actual, [...pixelMasks, ...textMasks], regionsFromMeta(loadMeta(entry.slug, theme)));
         res.sizeError = diff.sizeError;
         if (!diff.sizeError) {
           res.diffPct = diff.pct;
@@ -125,12 +145,11 @@ for (const entry of frames) {
         if (diff.diffPng) writeFileSync(join(RESULTS, `${entry.slug}-${theme}.diff.png`), diff.diffPng);
 
         // Check 3: coverage of the required nodes, and geometry +-1 px on EVERY data-figma-key element (B5); TEXT uses the Range box.
-        const dom = await collectDom(page, entry.slug);
         const byKey = new Map<string, typeof dom.items>();
         for (const it of dom.items) byKey.set(it.key, [...(byKey.get(it.key) ?? []), it]);
         res.unknownKeys = [...byKey.keys()].filter((k) => !keys[k]);
         res.maskErrors.push(...maskKeyErrors(frameMasks, keys));
-        const geo = geometryCheck(nodes, dom.items, [0, 0, fw, fh], exempt);
+        const geo = geometryCheck(nodes, dom.items, [0, 0, fw, fh], exempt, new Map((tw?.geometry ?? []).map((g) => [g.key, { dx: g.dx, dw: g.dw }])));
         res.coverage = { matched: geo.matched, required: geo.required };
         res.unmatched = geo.unmatched;
         res.geometryMisses = geo.misses;
@@ -178,7 +197,7 @@ for (const entry of frames) {
         }
       } finally {
         res.pass = !res.sizeError && res.diffPct !== null && res.diffPct <= PASS.framePct && (res.worstRegion?.pct ?? 0) <= PASS.regionPct
-          && res.unmatched.length + res.geometryMisses.length + res.unknownKeys.length + res.typeMisses.length + res.colourMisses.length + res.fontErrors.length + res.maskErrors.length === 0;
+          && res.unmatched.length + res.geometryMisses.length + res.unknownKeys.length + res.typeMisses.length + res.colourMisses.length + res.fontErrors.length + res.maskErrors.length + res.textMisses.length === 0;
         writeFileSync(join(RESULTS, `${entry.slug}-${theme}.json`), JSON.stringify(res, null, 1));
         await ctx.close();
       }
@@ -190,6 +209,7 @@ for (const entry of frames) {
       expect.soft(res.unknownKeys, "check 3: data-figma-key not in keys/").toEqual([]);
       expect.soft(res.unmatched, "check 3: coverage").toEqual([]);
       expect.soft(res.geometryMisses, "check 3: geometry +-1 px").toEqual([]);
+      expect.soft(res.textMisses, "check 3: text runs within the recorded delta (ruling 2)").toEqual([]);
       expect.soft(res.typeMisses, "check 4: type").toEqual([]);
       expect.soft(res.colourMisses, "check 5: colour").toEqual([]);
     });

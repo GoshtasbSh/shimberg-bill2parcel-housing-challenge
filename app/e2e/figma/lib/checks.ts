@@ -25,7 +25,15 @@ export type MaskEntry = {
   area_pct: number | null;
   large_area: boolean;
   exempt?: string[];
+  /** Component masks (frame "component:<name>", ruling 3 of 2026-11-06): the measured value the mask hides, and exact pixel rects. */
+  measured?: string;
+  rects?: Rect[];
 };
+
+/** The pixel rects of a rect-based mask entry (rect, or the exact rects of a component mask). */
+export function maskRects(m: MaskEntry): Rect[] {
+  return [...(m.rect ? [m.rect] : []), ...(m.rects ?? [])];
+}
 export type FigmaNode = { key: string; type: string; visible: boolean; box: number[]; hasVisibleFill: boolean; hasVisibleStroke: boolean; isIconRoot: boolean; textLines?: number | null };
 
 /** Proposed v3-e mask cap (`estimate`): masks may cover at most this share of a frame unless every mask there is large_area. */
@@ -35,7 +43,8 @@ export const PASS = { threshold: 0.1, framePct: 0.5, regionPct: 1.5, geometryPx:
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Schema check of the whole masks.json: every entry names frame, theme, rect or keys, kind, reason, approved_by, approved_date, area_pct, large_area. */
+/** Schema check of the whole masks.json: every entry names frame, theme, rect or keys, kind, reason, approved_by, approved_date, area_pct,
+ *  large_area; a component mask (frame "component:<name>") also needs a rect and a measured value (ruling 3, 2026-11-06). */
 export function validateMasksFile(file: unknown): string[] {
   const errors: string[] = [];
   const masks = (file as { masks?: unknown }).masks;
@@ -46,13 +55,18 @@ export function validateMasksFile(file: unknown): string[] {
     if (m.theme !== "light" && m.theme !== "dark") errors.push(`${at}: theme must be light or dark`);
     const rectOk = Array.isArray(m.rect) && m.rect.length === 4 && m.rect.every((n) => typeof n === "number");
     const keysOk = typeof m.key === "string" || (Array.isArray(m.keys) && m.keys.length > 0 && m.keys.every((k) => typeof k === "string"));
-    if (!rectOk && !keysOk) errors.push(`${at}: needs rect or keys`);
+    if (!rectOk && !keysOk && !(Array.isArray(m.rects) && m.rects.length)) errors.push(`${at}: needs rect or keys`);
     if (typeof m.kind !== "string" || !m.kind) errors.push(`${at}: kind missing`);
     for (const f of ["reason", "approved_by", "approved_date", "area_pct", "large_area"]) if (!(f in m)) errors.push(`${at}: ${f} missing`);
     if ("reason" in m && (typeof m.reason !== "string" || !m.reason.trim())) errors.push(`${at}: reason empty`);
     if ("approved_by" in m && (typeof m.approved_by !== "string" || !m.approved_by.trim())) errors.push(`${at}: approved_by empty`);
     if ("large_area" in m && typeof m.large_area !== "boolean") errors.push(`${at}: large_area must be true or false`);
     if ("approved_date" in m && m.approved_by !== "PENDING" && !(typeof m.approved_date === "string" && DATE.test(m.approved_date))) errors.push(`${at}: approved_date must be YYYY-MM-DD`);
+    if (typeof m.frame === "string" && m.frame.startsWith("component:")) {
+      const rectsOk = Array.isArray(m.rects) && m.rects.length > 0 && m.rects.every((r) => Array.isArray(r) && r.length === 4 && r.every((n: unknown) => typeof n === "number"));
+      if (!rectOk && !rectsOk) errors.push(`${at}: component masks need a rect or rects (the exact region)`);
+      if (typeof m.measured !== "string" || !m.measured.trim()) errors.push(`${at}: measured value missing`);
+    }
   });
   return errors;
 }
@@ -84,6 +98,26 @@ export function maskGateErrors(entries: MaskEntry[], w: number, h: number, rects
   return errors;
 }
 
+/** The render with every masked rect copied from the truth (the same masking diffImages applies), as a PNG buffer. */
+export function applyMasks(expected: Buffer, actual: Buffer, masks: Rect[]): Buffer {
+  const e = PNG.sync.read(expected);
+  const a = PNG.sync.read(actual);
+  if (e.width !== a.width || e.height !== a.height) return actual;
+  copyRects(e, a, masks);
+  return PNG.sync.write(a);
+}
+
+function copyRects(e: PNG, a: PNG, masks: Rect[]): void {
+  const { width: w, height: h } = e;
+  for (const [x, y, rw, rh] of masks) {
+    for (let yy = Math.max(0, Math.floor(y)); yy < Math.min(h, Math.ceil(y + rh)); yy++)
+      for (let xx = Math.max(0, Math.floor(x)); xx < Math.min(w, Math.ceil(x + rw)); xx++) {
+        const i = (yy * w + xx) * 4;
+        for (let c = 0; c < 4; c++) a.data[i + c] = e.data[i + c];
+      }
+  }
+}
+
 export type DiffResult = { sizeError: string | null; pct: number; regions: Array<{ name: string; pct: number }>; diffPng: Buffer | null };
 
 /** pixelmatch (threshold 0.1, anti-aliasing ignored) of the render against the Figma PNG; masked rects are copied from the truth first. */
@@ -94,13 +128,7 @@ export function diffImages(expected: Buffer, actual: Buffer, masks: Rect[], regi
     return { sizeError: `render is ${a.width}x${a.height}, Figma PNG is ${e.width}x${e.height}`, pct: 100, regions: [], diffPng: null };
   }
   const { width: w, height: h } = e;
-  for (const [x, y, rw, rh] of masks) {
-    for (let yy = Math.max(0, Math.floor(y)); yy < Math.min(h, Math.ceil(y + rh)); yy++)
-      for (let xx = Math.max(0, Math.floor(x)); xx < Math.min(w, Math.ceil(x + rw)); xx++) {
-        const i = (yy * w + xx) * 4;
-        for (let c = 0; c < 4; c++) a.data[i + c] = e.data[i + c];
-      }
-  }
+  copyRects(e, a, masks);
   const out = new PNG({ width: w, height: h });
   const n = pixelmatch(e.data, a.data, out.data, w, h, { threshold: PASS.threshold, includeAA: false });
   const diffAt = (x: number, y: number) => {
@@ -234,7 +262,7 @@ export type GeometryResult = { required: number; matched: number; unmatched: str
  * Check 3: coverage of the required nodes (exactly one element each), and +-1 px geometry for EVERY element that carries a
  * data-figma-key with a node box (B5), required or not. TEXT uses the Range box for x and width and the element box for y and height.
  */
-export function geometryCheck(nodes: FigmaNode[], dom: DomBox[], area: Rect, exempt: Map<string, Set<string>>): GeometryResult {
+export function geometryCheck(nodes: FigmaNode[], dom: DomBox[], area: Rect, exempt: Map<string, Set<string>>, textDeltas: Map<string, { dx: number; dw: number }> = new Map()): GeometryResult {
   const byKey = new Map<string, DomBox[]>();
   for (const it of dom) byKey.set(it.key, [...(byKey.get(it.key) ?? []), it]);
   const nodeOf = new Map(nodes.map((n) => [n.key, n]));
@@ -255,7 +283,15 @@ export function geometryCheck(nodes: FigmaNode[], dom: DomBox[], area: Rect, exe
     // TEXT: x and width from the Range (the ink run), y and height from the keyed element, because a Range box is the font's
     // content area (about 1.2 em) while Figma's text box is lines x line-height (WP2; the element must be a line box, not inline).
     const got: Rect = n.type === "TEXT" && el.textBox ? [el.textBox[0], el.box[1], el.textBox[2], el.box[3]] : el.box;
-    if (!withinBox(n.box, got, PASS.geometryPx, skipAxes(exempt.get(key)))) r.misses.push(`${key}: want ${n.box.map((v) => v.toFixed(1)).join(",")} got ${got.map((v) => v.toFixed(1)).join(",")}`);
+    // Ruling 2: a key with a recorded text delta (x, width) must lie between Figma and Figma + delta, within TEXT_TOL_PX, on those axes.
+    const td = textDeltas.get(key);
+    const skip = skipAxes(exempt.get(key));
+    if (td) {
+      const band = (want: number, d: number, v: number) => v >= want + Math.min(0, d) - TEXT_TOL_PX && v <= want + Math.max(0, d) + TEXT_TOL_PX;
+      if (!band(n.box[0], td.dx, got[0]) || !band(n.box[2], td.dw, got[2])) r.misses.push(`${key}: x,width ${got[0].toFixed(2)},${got[2].toFixed(2)} outside the recorded text delta ${td.dx},${td.dw} of Figma ${n.box[0]},${n.box[2]}`);
+      skip.add(0); skip.add(2);
+    }
+    if (!withinBox(n.box, got, PASS.geometryPx, skip)) r.misses.push(`${key}: want ${n.box.map((v) => v.toFixed(1)).join(",")} got ${got.map((v) => v.toFixed(1)).join(",")}`);
     if (n.type === "TEXT" && n.textLines && el.lines !== n.textLines) r.misses.push(`${key}: ${el.lines} lines, Figma ${n.textLines}`);
   }
   return r;
@@ -271,12 +307,16 @@ export function maskKeyErrors(masks: MaskEntry[], keys: Record<string, unknown>)
 /** An allowances.json entry: a higher diff cap for the matching component names, under the anti-aliasing guard (aaOnlyMisses). */
 export type AaAllowance = {
   id: string; match: string; kind: "anti-aliasing"; cap_pct: number; max_ink_diff: number; ink_ratio: [number, number]; max_centroid_px: number;
+  /** Measured real-icon ink ratio (build / Figma, `estimate`) per "icon-<name>/<theme>" where it lies outside ink_ratio: the band is
+   *  applied to ratio / baseline (Figma rasterises coverage in 1/16 steps, so small strokes carry more ink than Chromium's analytic AA). */
+  ink_baseline?: Record<string, number>;
   reason: string; approved_by: string; approved_date: string | null;
 };
 /** Highest cap an allowance may set: the team lead's approved 2% (2026-11-06). */
 export const ALLOWANCE_CAP_PCT = 2;
 
-/** Schema check of allowances.json: a name prefix pattern ("icon-*"), the guard numbers within the approved limits, reason and approval. */
+/** Schema check of the anti-aliasing entries of allowances.json: match exactly "icon-*", the guard numbers within the approved limits
+ * (ink_ratio 0.97..1.03, ruling 1 of 2026-11-06), reason and approval. Text-width entries are checked by validateTextWidths. */
 export function validateAllowancesFile(file: unknown): string[] {
   const list = (file as { allowances?: unknown }).allowances;
   if (!Array.isArray(list)) return ["allowances.json: no allowances array"];
@@ -284,13 +324,15 @@ export function validateAllowancesFile(file: unknown): string[] {
   list.forEach((a: Record<string, unknown>, i) => {
     const at = `allowances[${i}]${typeof a.id === "string" ? ` (${a.id})` : ""}`;
     if (typeof a.id !== "string" || !a.id) errors.push(`${at}: id missing`);
-    if (typeof a.match !== "string" || !/^[a-z0-9-]+-\*$/.test(a.match)) errors.push(`${at}: match must be a name prefix like icon-*`);
+    if (a.match !== "icon-*") errors.push(`${at}: match must be exactly icon-* (ruling 1, 2026-11-06)`);
     if (a.kind !== "anti-aliasing") errors.push(`${at}: kind must be anti-aliasing`);
     if (typeof a.cap_pct !== "number" || !(a.cap_pct > PASS.framePct && a.cap_pct <= ALLOWANCE_CAP_PCT)) errors.push(`${at}: cap_pct must be over ${PASS.framePct} and at most ${ALLOWANCE_CAP_PCT}`);
     if (typeof a.max_ink_diff !== "number" || !(a.max_ink_diff >= 0 && a.max_ink_diff <= 8)) errors.push(`${at}: max_ink_diff must be 0 to 8`);
     const r = a.ink_ratio as number[];
-    if (!Array.isArray(r) || r.length !== 2 || !(r[0] >= 0.95 && r[1] <= 1.05 && r[0] <= 1 && r[1] >= 1)) errors.push(`${at}: ink_ratio must lie within 0.95..1.05`);
+    if (!Array.isArray(r) || r.length !== 2 || !(r[0] >= 0.97 && r[1] <= 1.03 && r[0] <= 1 && r[1] >= 1)) errors.push(`${at}: ink_ratio must lie within 0.97..1.03`);
     if (typeof a.max_centroid_px !== "number" || !(a.max_centroid_px >= 0 && a.max_centroid_px < 0.5)) errors.push(`${at}: max_centroid_px must be under 0.5`);
+    if (a.ink_baseline !== undefined && !(typeof a.ink_baseline === "object" && a.ink_baseline && Object.entries(a.ink_baseline).every(([k, v]) => /^icon-[a-z0-9-]+\/(light|dark)$/.test(k) && typeof v === "number" && v >= 0.85 && v <= 1.15)))
+      errors.push(`${at}: ink_baseline must map icon-<name>/<theme> to a measured ratio within 0.85..1.15`);
     if (typeof a.reason !== "string" || !a.reason.trim()) errors.push(`${at}: reason empty`);
     if (typeof a.approved_by !== "string" || !a.approved_by.trim()) errors.push(`${at}: approved_by empty`);
     else if (a.approved_by === "PENDING") errors.push(`${at}: approved_by PENDING (needs the team lead's OK)`);
@@ -304,14 +346,49 @@ export function allowanceFor(name: string, list: AaAllowance[]): AaAllowance | u
   return list.find((a) => validateAllowancesFile({ allowances: [a] }).length === 0 && name.startsWith(a.match.slice(0, -1)));
 }
 
+/** Lost or added ink (ruling 1): a pixel with alpha 160+ in one image and 32 or less in the other is never anti-aliasing. */
+export const INK_ON = 160;
+export const INK_OFF = 32;
+/** Shape-level lost or added ink: an 8-connected shape of pixels over INK_OFF whose peak reaches SHAPE_PEAK in one image, with no pixel
+ *  over INK_OFF under it in the other (a removed dot the size of the Figma info dot, 2 x 2 px at alpha 144, stays under INK_ON). */
+export const SHAPE_PEAK = 96;
+
+/** Shapes of one image (alpha over INK_OFF, peak SHAPE_PEAK+) with no ink over INK_OFF in the other: count and first pixel. */
+function orphanShapes(a: Buffer, b: Buffer, w: number, h: number): { n: number; first: string } {
+  const seen = new Uint8Array(w * h);
+  let n = 0, first = "";
+  for (let s = 0; s < w * h; s++) {
+    if (seen[s] || a[s * 4 + 3] <= INK_OFF) continue;
+    const stack = [s];
+    seen[s] = 1;
+    let peak = 0, covered = false;
+    while (stack.length) {
+      const p = stack.pop()!;
+      peak = Math.max(peak, a[p * 4 + 3]);
+      if (b[p * 4 + 3] > INK_OFF) covered = true;
+      const x = p % w, y = (p - x) / w;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy, q = yy * w + xx;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h || seen[q] || a[q * 4 + 3] <= INK_OFF) continue;
+        seen[q] = 1;
+        stack.push(q);
+      }
+    }
+    if (peak >= SHAPE_PEAK && !covered && !n++) first = `${s % w},${Math.floor(s / w)}`;
+  }
+  return { n, first };
+}
+
 /**
  * The anti-aliasing guard: what must hold for a diff to be stroke-edge rasterising only. On straight-alpha renders over a transparent
  * background: (1) every pixelmatch-differing pixel is an edge pixel (partly covered in either image, or with ink and background in its
  * 3 x 3 block); (2) every pixel inked (alpha 96+) in both images has the same ink within max_ink_diff per channel, and there is such a
- * pixel; (3) the ink total (sum of alpha) is within ink_ratio of Figma's; (4) the alpha-weighted centroid moves at most max_centroid_px.
- * A wrong fill token fails 2, a missing path 3, a shifted icon 4. Returns the misses; empty means anti-aliasing only.
+ * pixel; (3) the ink total (sum of alpha) is within ink_ratio of Figma's; (4) the alpha-weighted centroid moves at most max_centroid_px;
+ * (5) no pixel is inked (alpha INK_ON+) in one image and empty (alpha INK_OFF or less) in the other (lost or added ink, ruling 1), and no
+ * ink shape (peak SHAPE_PEAK+) of one image lies on empty pixels of the other.
+ * A wrong fill token fails 2, a missing path 3 and 5, a shifted icon 4 and 5, a removed dot 5. Returns the misses; empty means anti-aliasing only.
  */
-export function aaOnlyMisses(expected: Buffer, actual: Buffer, a: AaAllowance): string[] {
+export function aaOnlyMisses(expected: Buffer, actual: Buffer, a: AaAllowance, key = ""): string[] {
   const e = PNG.sync.read(expected);
   const g = PNG.sync.read(actual);
   if (e.width !== g.width || e.height !== g.height) return [`size ${g.width}x${g.height} vs ${e.width}x${e.height}`];
@@ -325,22 +402,31 @@ export function aaOnlyMisses(expected: Buffer, actual: Buffer, a: AaAllowance): 
     return lo && hi;
   };
   const misses: string[] = [];
-  let inkE = 0, inkG = 0, xE = 0, yE = 0, xG = 0, yG = 0, both = 0, worst = 0, interior = 0;
+  let inkE = 0, inkG = 0, xE = 0, yE = 0, xG = 0, yG = 0, both = 0, worst = 0, interior = 0, lost = 0, added = 0;
+  let firstLost = "", firstAdded = "";
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = (y * w + x) * 4;
     const ae = e.data[i + 3], ag = g.data[i + 3];
     inkE += ae; inkG += ag; xE += ae * x; yE += ae * y; xG += ag * x; yG += ag * y;
+    if (ae >= INK_ON && ag <= INK_OFF && !lost++) firstLost = `${x},${y}`;
+    if (ag >= INK_ON && ae <= INK_OFF && !added++) firstAdded = `${x},${y}`;
     if (ae >= 96 && ag >= 96) { both++; for (let c = 0; c < 3; c++) worst = Math.max(worst, Math.abs(e.data[i + c] - g.data[i + c])); }
     if (out.data[i] === 255 && out.data[i + 1] === 0 && out.data[i + 2] === 0) {
       const edge = (ae > 0 && ae < 255) || (ag > 0 && ag < 255) || boundary(e.data, x, y) || boundary(g.data, x, y);
       if (!edge) interior++;
     }
   }
+  const lostShapes = orphanShapes(e.data, g.data, w, h), addedShapes = orphanShapes(g.data, e.data, w, h);
+  if (lostShapes.n) misses.push(`lost ink shape: ${lostShapes.n} Figma shape(s) (first at ${lostShapes.first}) with no build ink over ${INK_OFF}`);
+  if (addedShapes.n) misses.push(`added ink shape: ${addedShapes.n} build shape(s) (first at ${addedShapes.first}) with no Figma ink over ${INK_OFF}`);
+  if (lost) misses.push(`lost ink at ${lost} pixels (first ${firstLost}): Figma alpha ${INK_ON}+ where the build has ${INK_OFF} or less`);
+  if (added) misses.push(`added ink at ${added} pixels (first ${firstAdded}): build alpha ${INK_ON}+ where Figma has ${INK_OFF} or less`);
   if (interior) misses.push(`${interior} differing pixels off the ink edges`);
   if (!both) misses.push("ink colour: no pixel inked in both images");
   else if (worst > a.max_ink_diff) misses.push(`ink colour differs by ${worst}/255 (allowed ${a.max_ink_diff})`);
-  const ratio = inkE ? inkG / inkE : 0;
-  if (!(ratio >= a.ink_ratio[0] && ratio <= a.ink_ratio[1])) misses.push(`ink total ${ratio.toFixed(3)} of Figma (allowed ${a.ink_ratio.join("..")})`);
+  const base = a.ink_baseline?.[key] ?? 1;
+  const ratio = inkE ? inkG / inkE / base : 0;
+  if (!(ratio >= a.ink_ratio[0] && ratio <= a.ink_ratio[1])) misses.push(`ink total ${ratio.toFixed(3)} of Figma${base !== 1 ? ` over the recorded baseline ${base}` : ""} (allowed ${a.ink_ratio.join("..")})`);
   if (inkE && inkG) {
     const dx = xG / inkG - xE / inkE, dy = yG / inkG - yE / inkE;
     if (Math.max(Math.abs(dx), Math.abs(dy)) > a.max_centroid_px) misses.push(`ink centroid moved ${dx.toFixed(2)},${dy.toFixed(2)} px (allowed ${a.max_centroid_px})`);
@@ -350,13 +436,136 @@ export function aaOnlyMisses(expected: Buffer, actual: Buffer, a: AaAllowance): 
 
 export type Verdict = DiffResult & { pass: boolean; allowance: string | null; guard: string[] };
 
-/** Component gate verdict: pass at the 0.5% cap; over it, only a matching approved allowance up to its cap with a clean guard passes. */
-export function componentVerdict(name: string, expected: Buffer, actual: Buffer, allowances: AaAllowance[]): Verdict {
-  const d = diffImages(expected, actual, [], []);
+/**
+ * Component gate verdict. Masked rects (masks.json component entries, text boxes of ruling 2) are copied from the truth first. A name the
+ * icon allowance matches runs the guard on EVERY case (ruling 1: a removed dot can stay under 0.5%) and passes only with a clean guard,
+ * at or under the 0.5% cap or up to the allowance cap; any other name passes at the 0.5% cap.
+ */
+export function componentVerdict(name: string, expected: Buffer, actual: Buffer, allowances: AaAllowance[], masks: Rect[] = [], theme = ""): Verdict {
+  const d = diffImages(expected, actual, masks, []);
   if (d.sizeError) return { ...d, pass: false, allowance: null, guard: [] };
-  if (d.pct <= PASS.framePct) return { ...d, pass: true, allowance: null, guard: [] };
   const a = allowanceFor(name, allowances);
-  if (!a) return { ...d, pass: false, allowance: null, guard: [] };
-  const guard = d.pct > a.cap_pct ? [`diff ${d.pct.toFixed(2)}% is over the ${a.cap_pct}% allowance cap`] : aaOnlyMisses(expected, actual, a);
+  if (!a) return { ...d, pass: d.pct <= PASS.framePct, allowance: null, guard: [] };
+  const guard = [...(d.pct > a.cap_pct ? [`diff ${d.pct.toFixed(2)}% is over the ${a.cap_pct}% allowance cap`] : []), ...aaOnlyMisses(expected, masks.length ? applyMasks(expected, actual, masks) : actual, a, `${name}/${theme}`)];
   return { ...d, pass: guard.length === 0, allowance: a.id, guard };
 }
+
+/** Ruling 2 (team lead 2026-11-06): measured run tolerance around the recorded delta (`estimate`), and the most a record may set. */
+export const TEXT_TOL_PX = 0.25;
+export const TEXT_TOL_MAX = 0.5;
+
+/** A text run of the build: its text, line index, box (relative to the specimen or frame), computed font size and weight. */
+export type TextRun = { text: string; line: number; box: Rect; size: number; weight: number };
+/** A recorded run: the Figma box (method box: REST text box; method ink: the line's ink span on the Figma PNG), the build width
+ *  measured with the wght-only Inter (decision D1) and their delta, the Figma size and weight. Always labelled estimate. */
+export type TextWidthRun = { text: string; line: number; figma: Rect; build_w: number; delta_w: number; size: number; weight: number; method: "box" | "ink"; label: "estimate" };
+/** A text-width record for one component ("component:<name>") or frame ("frame:<slug>") and theme: runs, edge strips (the columns whose
+ *  position follows the text width, masked with the text boxes), frame geometry deltas per key, and the approval. */
+export type TextWidthEntry = {
+  id: string; kind: "text-width"; target: string; theme: "light" | "dark"; tol_px: number; label: "estimate";
+  runs: TextWidthRun[]; strips: Array<{ rect: Rect; delta: number; why: string }>; geometry?: Array<{ key: string; dx: number; dw: number }>;
+  measured: string; reason: string; approved_by: string; approved_date: string | null;
+};
+
+const isRect = (r: unknown): r is Rect => Array.isArray(r) && r.length === 4 && r.every((n) => typeof n === "number" && Number.isFinite(n));
+
+/** Schema check of the text_widths list of allowances.json. */
+export function validateTextWidths(file: unknown): string[] {
+  const list = (file as { text_widths?: unknown }).text_widths;
+  if (!Array.isArray(list)) return ["allowances.json: no text_widths array"];
+  const errors: string[] = [];
+  list.forEach((e: Record<string, unknown>, i) => {
+    const at = `text_widths[${i}]${typeof e.id === "string" ? ` (${e.id})` : ""}`;
+    if (typeof e.id !== "string" || !e.id) errors.push(`${at}: id missing`);
+    if (e.kind !== "text-width") errors.push(`${at}: kind must be text-width`);
+    if (typeof e.target !== "string" || !/^(component|frame):[a-z0-9-]+$/.test(e.target)) errors.push(`${at}: target must be component:<name> or frame:<slug>`);
+    if (e.theme !== "light" && e.theme !== "dark") errors.push(`${at}: theme must be light or dark`);
+    if (typeof e.tol_px !== "number" || !(e.tol_px >= 0 && e.tol_px <= TEXT_TOL_MAX)) errors.push(`${at}: tol_px must be 0 to ${TEXT_TOL_MAX}`);
+    if (e.label !== "estimate") errors.push(`${at}: label must be estimate`);
+    if (!Array.isArray(e.runs)) errors.push(`${at}: runs missing`);
+    else (e.runs as Array<Record<string, unknown>>).forEach((r, j) => {
+      if (typeof r.text !== "string" || !r.text || typeof r.line !== "number" || !isRect(r.figma) || typeof r.build_w !== "number" || typeof r.delta_w !== "number" || typeof r.size !== "number" || typeof r.weight !== "number" || (r.method !== "box" && r.method !== "ink")) errors.push(`${at}: runs[${j}] needs text, line, figma box, build_w, delta_w, size, weight, method`);
+      if (r.label !== "estimate") errors.push(`${at}: runs[${j}] label must be estimate`);
+    });
+    if (!Array.isArray(e.strips) || !(e.strips as Array<Record<string, unknown>>).every((s) => isRect(s.rect) && typeof s.delta === "number" && typeof s.why === "string" && s.why)) errors.push(`${at}: strips must be {rect, delta, why}`);
+    if (e.geometry !== undefined && !(Array.isArray(e.geometry) && (e.geometry as Array<Record<string, unknown>>).every((g) => typeof g.key === "string" && typeof g.dx === "number" && typeof g.dw === "number"))) errors.push(`${at}: geometry must be {key, dx, dw}`);
+    for (const f of ["measured", "reason"]) if (typeof e[f] !== "string" || !(e[f] as string).trim()) errors.push(`${at}: ${f} empty`);
+    if (typeof e.approved_by !== "string" || !e.approved_by.trim()) errors.push(`${at}: approved_by empty`);
+    else if (e.approved_by === "PENDING") errors.push(`${at}: approved_by PENDING (needs the team lead's OK)`);
+    if (!(typeof e.approved_date === "string" && DATE.test(e.approved_date))) errors.push(`${at}: approved_date must be YYYY-MM-DD`);
+  });
+  return errors;
+}
+
+const runId = (t: string, line: number) => `${normaliseGlyphs(t).replace(/\s+/g, " ").trim()}#${line}`;
+const byPosition = <T extends { box?: Rect; figma?: Rect }>(a: T, b: T) => { const ra = (a.box ?? a.figma)!, rb = (b.box ?? b.figma)!; return ra[1] - rb[1] || ra[0] - rb[0]; };
+
+/** Pairs the build runs with the recorded runs by text and line, in reading order (identical labels of a sheet pair top-left first). */
+function pairRuns(entry: TextWidthEntry, dom: TextRun[]): { pairs: Array<[TextWidthRun, TextRun]>; extra: TextRun[]; missing: TextWidthRun[] } {
+  const want = new Map<string, TextWidthRun[]>();
+  for (const r of [...entry.runs].sort(byPosition)) want.set(runId(r.text, r.line), [...(want.get(runId(r.text, r.line)) ?? []), r]);
+  const pairs: Array<[TextWidthRun, TextRun]> = [];
+  const extra: TextRun[] = [];
+  for (const d of [...dom].sort(byPosition)) {
+    const q = want.get(runId(d.text, d.line));
+    const r = q?.shift();
+    if (r) pairs.push([r, d]); else extra.push(d);
+  }
+  return { pairs, extra, missing: [...want.values()].flat() };
+}
+
+/** Ruling 2 check: every build run is recorded and every recorded run is built; size and weight equal Figma's; the width lies between
+ *  the Figma width and Figma + recorded delta, widened by tol_px. */
+export function textRunMisses(entry: TextWidthEntry, dom: TextRun[]): string[] {
+  const out: string[] = [];
+  const { pairs, extra, missing } = pairRuns(entry, dom);
+  for (const d of extra) out.push(`text "${d.text.slice(0, 40)}" line ${d.line}: not recorded in ${entry.id}`);
+  for (const r of missing) out.push(`text "${r.text.slice(0, 40)}" line ${r.line}: recorded in ${entry.id} but missing from the build`);
+  for (const [r, d] of pairs) {
+    const at = `text "${r.text.slice(0, 40)}" line ${r.line}`;
+    if (d.size !== r.size) out.push(`${at}: size ${d.size} != Figma ${r.size}`);
+    if (d.weight !== r.weight) out.push(`${at}: weight ${d.weight} != Figma ${r.weight}`);
+    const fw = r.figma[2];
+    const w = d.box[2];
+    if (!(w >= fw + Math.min(0, r.delta_w) - entry.tol_px && w <= fw + Math.max(0, r.delta_w) + entry.tol_px))
+      out.push(`${at}: width ${w.toFixed(2)} outside Figma ${fw} with the recorded delta ${r.delta_w} (+-${entry.tol_px})`);
+  }
+  return out;
+}
+
+/** Ruling 2 masks: per run the union of the Figma and build boxes on whole pixels with a 1 px side margin, then the recorded strips. */
+export function textMaskRects(entry: TextWidthEntry, dom: TextRun[]): Rect[] {
+  const { pairs } = pairRuns(entry, dom);
+  const rects: Rect[] = pairs.map(([r, d]) => {
+    const x0 = Math.floor(Math.min(r.figma[0], d.box[0])) - 1, x1 = Math.ceil(Math.max(r.figma[0] + r.figma[2], d.box[0] + d.box[2])) + 1;
+    const y0 = Math.floor(Math.min(r.figma[1], d.box[1])), y1 = Math.ceil(Math.max(r.figma[1] + r.figma[3], d.box[1] + d.box[3]));
+    return [x0, y0, x1 - x0, y1 - y0];
+  });
+  return [...rects, ...entry.strips.map((s) => s.rect)];
+}
+
+/** Ink extent [left, right] of a band of an opaque or transparent image: per column the strongest difference from the band's most common
+ *  colour, the end columns read as partial coverage (left = x + 1 - c, right = x + c). Null when the band holds no ink. */
+export function inkSpan(png: Buffer, rect: Rect): [number, number] | null {
+  const p = PNG.sync.read(png);
+  const [rx, ry, rw, rh] = rect;
+  const x0 = Math.max(0, Math.floor(rx)), x1 = Math.min(p.width, Math.ceil(rx + rw)), y0 = Math.max(0, Math.floor(ry)), y1 = Math.min(p.height, Math.ceil(ry + rh));
+  const px = (x: number, y: number) => { const i = (y * p.width + x) * 4; const a = p.data[i + 3] / 255; return [p.data[i] * a, p.data[i + 1] * a, p.data[i + 2] * a, p.data[i + 3]]; };
+  const count = new Map<string, number>();
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = px(x, y).map(Math.round).join(","); count.set(k, (count.get(k) ?? 0) + 1); }
+  const bg = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0].split(",").map(Number);
+  if (!bg) return null;
+  const col: number[] = [];
+  let peak = 0;
+  for (let x = x0; x < x1; x++) {
+    let m = 0;
+    for (let y = y0; y < y1; y++) { const c = px(x, y); m = Math.max(m, Math.abs(c[0] - bg[0]) + Math.abs(c[1] - bg[1]) + Math.abs(c[2] - bg[2]) + Math.abs(c[3] - bg[3])); }
+    col.push(m);
+    peak = Math.max(peak, m);
+  }
+  if (peak < 24) return null;
+  const cov = col.map((m) => Math.min(1, m / peak));
+  const first = cov.findIndex((c) => c > 0.05), last = cov.length - 1 - [...cov].reverse().findIndex((c) => c > 0.05);
+  return [x0 + first + 1 - cov[first], x0 + last + cov[last]];
+}
+

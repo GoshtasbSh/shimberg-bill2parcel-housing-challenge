@@ -177,6 +177,18 @@ describe("hand-written tokens.css", () => {
     expect(body).toContain("outline-offset:3px");
     expect(body).toMatch(/box-shadow:0 0 0 3px var\(--focus-gap,var\(--bg-canvas\)\),0 0 0 7px \x23FFFFFF/);
   });
+  it("buttons and stamps draw the FA4 ring as ::after at control radius + 3 (Spec ring frames 13 and 9), ruling 3a of 2026-11-06", () => {
+    const flat = block(4).replace(/\s+/g, " ");
+    expect(flat).toMatch(/\.btn\{[^}]*--ctl-r:10px/);
+    expect(flat).toMatch(/:is\(\.btn,\.stamp\):focus-visible\{outline:none;box-shadow:none\}/);
+    const after = /:is\(\.btn,\.stamp\):focus-visible::after\{([^}]*)\}/.exec(flat)?.[1] ?? "";
+    expect(after).toContain('content:""');
+    expect(after).toContain("position:absolute;inset:calc(-5px - var(--ctl-bw,0px))");
+    expect(flat).toMatch(/\.btn\{[^}]*--ctl-bw:1px/);
+    expect(after).toContain("border:2px solid var(--mark-core)");
+    expect(after).toContain("border-radius:calc(var(--ctl-r) + 3px)");
+    expect(after).toMatch(/box-shadow:0 0 0 2px \x23FFFFFF,inset 0 0 0 3px var\(--focus-gap,var\(--bg-canvas\)\)/);
+  });
 });
 
 describe("alias block (old names -> Figma names)", () => {

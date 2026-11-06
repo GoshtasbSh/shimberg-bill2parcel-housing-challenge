@@ -128,3 +128,52 @@ for (const e of built) {
     expect(hidden).toEqual([]);
   });
 }
+
+// F1 resume 4, ruling 3a (team lead 2026-11-06): buttons and stamps draw the ARCH-21 FA4 ring as a ::after box 5 px outside the control
+// (3 px gap kept) with radius control + 3, as the Spec ring frames do (13 for the radius-10 buttons, 9 for the radius-6 stamp): 2 px
+// --mark-core inner stroke plus a 2 px white halo outside it. Keyboard focus shows it in both themes and moves no layout box.
+for (const theme of ["light", "dark"] as const) {
+  test(`FA4 focus ring: ::after at control radius + 3, keyboard focus, no layout shift (${theme})`, async ({ browser }) => {
+    test.skip(!routes.get("spec-focus-states"), "spec-focus-states route not in the pack");
+    // The Spec specimens render under ?figma-state=focus-all; the attribute that draws all five rings at once is removed, so only real
+    // keyboard focus draws a ring.
+    const { ctx, page } = await openFrame(browser, { ...(routes.get("spec-focus-states") as RouteSpec), actions: [] }, { theme, gate: false, state: "focus-all" });
+    await page.locator("[data-focus-specimen]").first().waitFor();
+    await page.evaluate(() => document.documentElement.removeAttribute("data-figma-state"));
+    const boxes = () => page.evaluate(() => [...document.querySelectorAll("[data-focus-specimen]")].map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(","); }));
+    const before = await boxes();
+    const seen: Array<Record<string, string>> = [];
+    for (let i = 0; i < 40 && seen.length < 4; i++) {
+      await page.keyboard.press("Tab");
+      const ring = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el || !el.matches(".btn, .stamp")) return null;
+        const a = getComputedStyle(el, "::after"), s = getComputedStyle(el);
+        const core = getComputedStyle(document.documentElement).getPropertyValue("--mark-core").trim();
+        // The painted ring box: the containing block is the padding box, so add the control's border to the computed offsets.
+        const r = el.getBoundingClientRect();
+        const bw = (side: string) => parseFloat(s.getPropertyValue(`border-${side}-width`));
+        const ringBox = [r.left + bw("left") + parseFloat(a.left), r.top + bw("top") + parseFloat(a.top), r.right - bw("right") - parseFloat(a.right), r.bottom - bw("bottom") - parseFloat(a.bottom)];
+        const outer = [r.left - 5, r.top - 5, r.right + 5, r.bottom + 5];
+        return { cls: el.className, ctl: s.borderTopLeftRadius, radius: a.borderTopLeftRadius, content: a.content, position: a.position, ring: ringBox.map((v, i) => +(v - outer[i]).toFixed(3)).join(","),
+          border: `${a.borderTopWidth} ${a.borderTopStyle} ${a.borderTopColor}`, shadow: a.boxShadow, outline: s.outlineStyle, visible: String(el.matches(":focus-visible")), core };
+      });
+      if (ring && !seen.some((r) => r.cls === ring.cls)) seen.push(ring);
+    }
+    const after = await boxes();
+    await ctx.close();
+    expect(seen.length, "Tab reaches the three buttons and the stamp").toBe(4);
+    for (const r of seen) {
+      expect(r.visible, r.cls).toBe("true");
+      expect(r.content, r.cls).toBe('""');
+      expect(r.position, r.cls).toBe("absolute");
+      expect(r.ring, `${r.cls}: painted ring box = control border box + 5 px (3 px gap, 2 px stroke)`).toBe("0,0,0,0");
+      expect(parseFloat(r.radius), `${r.cls}: ring radius = control radius + 3 (Spec ring frame)`).toBe(parseFloat(r.ctl) + 3);
+      expect(parseFloat(r.radius), r.cls).toBe(r.cls.includes("stamp") ? 9 : 13);
+      expect(r.border, `${r.cls}: 2 px --mark-core inner stroke`).toBe("2px solid rgb(24, 39, 45)");
+      expect(r.shadow, `${r.cls}: 2 px white halo outside, the 3 px gap keeps the surface`).toMatch(/^rgb\(255, 255, 255\) 0px 0px 0px 2px, rgb\(\d+, \d+, \d+\) 0px 0px 0px 3px inset$/);
+      expect(r.outline, `${r.cls}: no second ring`).toBe("none");
+    }
+    expect(after, "focus moves no layout box").toEqual(before);
+  });
+}

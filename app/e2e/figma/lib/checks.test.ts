@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
+import { inkSpan, maskRects, textMaskRects, textRunMisses, validateTextWidths, type TextRun, type TextWidthEntry } from "./checks";
 import { aaOnlyMisses, allowanceFor, colourMatches, componentVerdict, diffImages, validateAllowancesFile, type AaAllowance, geometryCheck, maskKeyErrors, normaliseGlyphs, opszMisses, skipAxes, gradientMisses, maskArea, maskGateErrors, parseColours, parseShadows, regionsFromMeta, requiredNodes, shadowMisses, validateMasksFile, withinBox, type EffectStyle, type FigmaNode, type MaskEntry, type Rect } from "./checks";
 
 function png(w: number, h: number, fill: [number, number, number], paint?: { x: number; y: number; w: number; h: number; c: [number, number, number] }): Buffer {
@@ -212,7 +213,7 @@ describe("icon anti-aliasing allowance (F1 resume 3, team lead 2026-11-06)", () 
   it("the committed allowances.json passes the schema check and holds the approved icon entry", () => {
     expect(validateAllowancesFile(file)).toEqual([]);
     const a = allowanceFor("icon-menu", file.allowances)!;
-    expect(a).toMatchObject({ match: "icon-*", cap_pct: 2, max_ink_diff: 8, ink_ratio: [0.95, 1.05], approved_by: "team lead", approved_date: "2026-11-06" });
+    expect(a).toMatchObject({ match: "icon-*", cap_pct: 2, max_ink_diff: 8, ink_ratio: [0.97, 1.03], approved_by: "team lead", approved_date: "2026-11-06" });
     expect(a.reason).toBe("Chromium stroke AA 192/255 vs Figma analytic 223/224 (F1 resume 2 checker)");
     expect(allowanceFor("brand", file.allowances)).toBeUndefined();
     expect(allowanceFor("stamp--kind-proxy", file.allowances)).toBeUndefined();
@@ -264,3 +265,198 @@ describe("icon anti-aliasing allowance (F1 resume 3, team lead 2026-11-06)", () 
     expect(v.guard.join()).toMatch(/over the 0.6% allowance cap/);
   });
 });
+
+/** Copy of a PNG with one pixel set to rgba (a planted dot or a removed one). */
+function setPx(buf: Buffer, pts: Array<[number, number]>, rgba: [number, number, number, number]): Buffer {
+  const p = PNG.sync.read(buf);
+  for (const [x, y] of pts) { const i = (y * p.width + x) * 4; for (let c = 0; c < 4; c++) p.data[i + c] = rgba[c]; }
+  return PNG.sync.write(p);
+}
+
+// Team lead ruling 1 (2026-11-06): the guard runs on EVERY icon-* case, lost or added ink fails, ink_ratio 0.97..1.03, match exactly icon-*.
+describe("icon guard on every icon case (ruling 1, team lead 2026-11-06)", () => {
+  const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8")) as { allowances: AaAllowance[] };
+  const figma = bars([5, 11, 17], 223, 224, 144, 144);
+  const chromium = bars([5, 11, 17], 192, 255, 119, 167);
+  const ink: [number, number, number, number] = [30, 40, 50, 255];
+  it("schema: match must be exactly icon-*, ink_ratio within 0.97..1.03", () => {
+    const a = file.allowances[0];
+    for (const m of ["button-*", "icon*", "ico-*", "icon-menu-*", "*"]) expect(validateAllowancesFile({ allowances: [{ ...a, match: m }] }).join(), m).toMatch(/match/);
+    expect(validateAllowancesFile({ allowances: [{ ...a, ink_ratio: [0.95, 1.05] }] }).join()).toMatch(/ink_ratio/);
+    expect(validateAllowancesFile({ allowances: [{ ...a, ink_ratio: [0.97, 1.03] }] })).toEqual([]);
+  });
+  it("plant: a removed dot under the 0.5% cap still fails (the guard runs on every icon case)", () => {
+    const dotted = setPx(figma, [[12, 22]], ink);
+    const v = componentVerdict("icon-info", dotted, setPx(chromium, [[12, 22]], ink), file.allowances);
+    expect(v).toMatchObject({ pass: true, allowance: "icon-aa" });
+    const removed = componentVerdict("icon-info", dotted, figma, file.allowances);
+    expect(removed.pct).toBeLessThanOrEqual(0.5);
+    expect(removed.pass).toBe(false);
+    expect(removed.guard.join()).toMatch(/lost ink/);
+  });
+  it("plant: added ink (alpha 160+ where Figma has 32 or less) fails", () => {
+    const v = componentVerdict("icon-menu", figma, setPx(chromium, [[12, 22]], ink), file.allowances);
+    expect(v.pass).toBe(false);
+    expect(v.guard.join()).toMatch(/added ink/);
+  });
+  it("lost or added ink counts only alpha 160+ against 32 or less: the stroke AA rows (223/224 vs 192/255) pass", () => {
+    expect(aaOnlyMisses(figma, chromium, file.allowances[0])).toEqual([]);
+    expect(aaOnlyMisses(figma, setPx(chromium, [[12, 22]], [30, 40, 50, 33]), file.allowances[0]).join()).not.toMatch(/ink at/);
+  });
+  it("plant: a thinner stroke (1.5 px against 1.75) fails the tightened ink total", () => {
+    const thin = bars([5, 11, 17], 192, 192, 119, 119);
+    expect(aaOnlyMisses(figma, thin, file.allowances[0]).join()).toMatch(/ink total/);
+    expect(componentVerdict("icon-sliders", figma, thin, file.allowances).pass).toBe(false);
+  });
+  it("plant: a half-pixel shift fails", () => {
+    const half = bars([5, 11, 17], 96, 255, 60, 167);
+    const h2 = PNG.sync.read(half);
+    for (const y of [7, 13, 19]) for (let x = 3; x <= 20; x++) { const i = (y * 24 + x) * 4; h2.data[i] = 30; h2.data[i + 1] = 40; h2.data[i + 2] = 50; h2.data[i + 3] = 128; }
+    expect(componentVerdict("icon-chart", figma, PNG.sync.write(h2), file.allowances).pass).toBe(false);
+  });
+  it("a non-icon component never gets the guard or the allowance", () => {
+    expect(componentVerdict("brand", figma, figma, file.allowances)).toMatchObject({ pass: true, allowance: null, guard: [] });
+  });
+});
+
+// Team lead ruling 2 (2026-11-06): text is gated by geometry (each run's width within its recorded wght-only vs Figma delta, label
+// estimate) and by its Figma size and weight; the pixel gate masks the text boxes and their edge strips and stays at the 0.5% cap.
+describe("text-width tolerance (ruling 2, team lead 2026-11-06)", () => {
+  const entry: TextWidthEntry = {
+    id: "TW-button-light", kind: "text-width", target: "component:button", theme: "light", tol_px: 0.25, label: "estimate",
+    runs: [
+      { text: "Button", line: 0, figma: [18, 12, 45, 20], build_w: 43.84, delta_w: -1.16, size: 14, weight: 500, method: "box", label: "estimate" },
+      { text: "Button", line: 0, figma: [18, 72, 45, 20], build_w: 43.84, delta_w: -1.16, size: 14, weight: 500, method: "box", label: "estimate" },
+    ],
+    strips: [{ rect: [70, 0, 6, 44], delta: -1.16, why: "right edge of the auto-width button" }],
+    measured: "Button label 43.84 px against Figma 45 (-1.16)", reason: "wght-only Inter advance widths (decision D1)", approved_by: "team lead", approved_date: "2026-11-06",
+  };
+  const dom = (w: number, over: Partial<TextRun> = {}): TextRun[] => [
+    { text: "Button", line: 0, box: [18, 12, 43.84, 20], size: 14, weight: 500 },
+    { text: "Button", line: 0, box: [18, 72, w, 20], size: 14, weight: 500, ...over },
+  ];
+  it("the committed allowances.json text-width entries pass the schema check", () => {
+    const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8"));
+    expect(validateTextWidths(file)).toEqual([]);
+    expect(file.text_widths.length).toBeGreaterThan(0);
+  });
+  it("schema: label estimate, measured, reason, team lead approval and a tolerance of at most 0.5 px are required", () => {
+    expect(validateTextWidths({ text_widths: [entry] })).toEqual([]);
+    for (const [k, v, re] of [["label", "exact", /label/], ["measured", "", /measured/], ["reason", "", /reason/], ["approved_by", "PENDING", /PENDING/], ["approved_date", null, /approved_date/], ["tol_px", 1, /tol_px/]] as const)
+      expect(validateTextWidths({ text_widths: [{ ...entry, [k]: v }] }).join(), k).toMatch(re);
+    expect(validateTextWidths({ text_widths: [{ ...entry, runs: [{ ...entry.runs[0], label: "exact" }] }] }).join()).toMatch(/estimate/);
+  });
+  it("a run inside its recorded delta passes, at Figma width or at the measured width", () => {
+    expect(textRunMisses(entry, dom(43.84))).toEqual([]);
+    expect(textRunMisses(entry, dom(45))).toEqual([]);
+    expect(textRunMisses(entry, dom(44.4))).toEqual([]);
+  });
+  it("plant: a run outside its recorded delta fails (narrower or wider)", () => {
+    expect(textRunMisses(entry, dom(43.2)).join()).toMatch(/width 43.20/);
+    expect(textRunMisses(entry, dom(45.6)).join()).toMatch(/width 45.60/);
+  });
+  it("plant: a wrong weight or a wrong size fails even inside the width band", () => {
+    expect(textRunMisses(entry, dom(44, { weight: 600 })).join()).toMatch(/weight 600/);
+    expect(textRunMisses(entry, dom(44, { size: 15 })).join()).toMatch(/size 15/);
+  });
+  it("an unrecorded run or a missing run fails", () => {
+    expect(textRunMisses(entry, [...dom(44), { text: "Other", line: 0, box: [0, 0, 10, 10], size: 14, weight: 500 }]).join()).toMatch(/not recorded/);
+    expect(textRunMisses(entry, dom(44).slice(0, 1)).join()).toMatch(/missing/);
+  });
+  it("masks are the union of the Figma and build text boxes (whole pixels, 1 px side margin) plus the recorded edge strips", () => {
+    expect(textMaskRects(entry, dom(43.84))).toEqual([[17, 12, 47, 20], [17, 72, 47, 20], [70, 0, 6, 44]]);
+  });
+  it("inkSpan finds the ink extent of a line band with sub-pixel ends", () => {
+    const p = new PNG({ width: 20, height: 4 });
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 20; x++) {
+      const i = (y * 20 + x) * 4;
+      const a = x >= 5 && x <= 12 ? 255 : x === 4 ? 128 : x === 13 ? 64 : 0;
+      p.data[i] = Math.round(255 - a); p.data[i + 1] = Math.round(255 - a); p.data[i + 2] = Math.round(255 - a); p.data[i + 3] = 255;
+    }
+    const [x0, x1] = inkSpan(PNG.sync.write(p), [0, 0, 20, 4])!;
+    expect(x0).toBeCloseTo(4.5, 1);
+    expect(x1).toBeCloseTo(13.25, 1);
+  });
+});
+
+describe("frame geometry with recorded text deltas (ruling 2, spec-focus-states)", () => {
+  const node = (key: string, box: number[], type = "FRAME"): FigmaNode => ({ key, type, visible: true, box, hasVisibleFill: true, hasVisibleStroke: false, isIconRoot: false });
+  const nodes = [node("f/b", [37, 77, 241, 44]), node("f/b/l", [55, 89, 205, 20], "TEXT")];
+  const deltas = new Map([["f/b", { dx: 0, dw: -1.6 }], ["f/b/l", { dx: 0, dw: -1.6 }]]);
+  it("a width within the recorded delta passes; without the record it is a miss", () => {
+    const dom = [{ key: "f/b", box: [37, 77, 239.4, 44] as Rect }, { key: "f/b/l", box: [55, 89, 203.4, 20] as Rect, textBox: [55, 89, 203.4, 20] as Rect }];
+    expect(geometryCheck(nodes, dom, [0, 0, 900, 246], new Map(), deltas).misses).toEqual([]);
+    expect(geometryCheck(nodes, dom, [0, 0, 900, 246], new Map()).misses).toHaveLength(2);
+    const far = [{ key: "f/b", box: [37, 77, 236.5, 44] as Rect }, { key: "f/b/l", box: [55, 89, 200.4, 20] as Rect, textBox: [55, 89, 200.4, 20] as Rect }];
+    expect(geometryCheck(nodes, far, [0, 0, 900, 246], new Map(), deltas).misses).toHaveLength(2);
+  });
+  it("plant: a run outside its recorded delta fails (tolerance 0.25 px around the band)", () => {
+    const tight = new Map([["f/b/l", { dx: 0, dw: -1.6 }]]);
+    const out = [{ key: "f/b/l", box: [55, 89, 202.9, 20] as Rect, textBox: [55, 89, 202.9, 20] as Rect }];
+    expect(geometryCheck([nodes[1]], out, [0, 0, 900, 246], new Map(), tight).misses.join()).toMatch(/f\/b\/l/);
+  });
+});
+
+describe("component masks in masks.json (ruling 3, team lead 2026-11-06)", () => {
+  const cm: MaskEntry = { id: "C-1", frame: "component:stamp--kind-passed", theme: "dark", rect: [0, 30, 77, 1], kind: "pixel", reason: "Figma export half-row", measured: "row 30: 41 px differ", approved_by: "team lead", approved_date: "2026-11-06", area_pct: null, large_area: false };
+  it("a component mask needs a rect and a measured value; a frame mask does not need measured", () => {
+    expect(validateMasksFile({ masks: [cm] })).toEqual([]);
+    expect(validateMasksFile({ masks: [{ ...cm, measured: "" }] }).join()).toMatch(/measured/);
+    const { measured: _m, ...noMeasured } = cm;
+    expect(validateMasksFile({ masks: [noMeasured] }).join()).toMatch(/measured/);
+    const { rect: _r, ...noRect } = cm;
+    expect(validateMasksFile({ masks: [{ ...noRect, keys: ["k"] }] }).join()).toMatch(/component masks need a rect/);
+    expect(validateMasksFile({ masks: [ok] })).toEqual([]);
+    expect(validateMasksFile({ masks: [{ ...noRect, rects: [[6, 4, 1, 1], [4, 9, 1, 1]] }] })).toEqual([]);
+    expect(validateMasksFile({ masks: [{ ...noRect, rects: [] }] }).join()).toMatch(/component masks need a rect/);
+    expect(maskRects({ ...noRect, rects: [[6, 4, 1, 1], [4, 9, 1, 1]] } as MaskEntry)).toEqual([[6, 4, 1, 1], [4, 9, 1, 1]]);
+    expect(maskRects(cm)).toEqual([[0, 30, 77, 1]]);
+  });
+  it("componentVerdict copies masked rects from the truth before the diff", () => {
+    const a = png(10, 10, [255, 255, 255]);
+    const b = png(10, 10, [255, 255, 255], { x: 0, y: 9, w: 10, h: 1, c: [0, 0, 0] });
+    expect(componentVerdict("stamp--kind-passed", a, b, []).pass).toBe(false);
+    expect(componentVerdict("stamp--kind-passed", a, b, [], [[0, 9, 10, 1]])).toMatchObject({ pass: true, pct: 0 });
+  });
+});
+
+describe("per-icon ink baseline (ruling 1 band 0.97..1.03 around the measured real-icon ratio)", () => {
+  const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8")) as { allowances: AaAllowance[] };
+  const figma = bars([5, 11, 17], 223, 224, 144, 144);
+  const light = bars([5, 11, 17], 200, 200, 120, 120);
+  it("a raw ink total outside 0.97..1.03 fails without a baseline and passes with the recorded one; a plant 14% lighter still fails", () => {
+    const a = { ...file.allowances[0], ink_baseline: {} };
+    expect(aaOnlyMisses(figma, light, a, "icon-menu/light").join()).toMatch(/ink total/);
+    const based = { ...a, ink_baseline: { "icon-menu/light": 0.89 } };
+    expect(aaOnlyMisses(figma, light, based, "icon-menu/light")).toEqual([]);
+    expect(aaOnlyMisses(figma, light, based, "icon-menu/dark").join()).toMatch(/ink total/);
+    const thin = bars([5, 11, 17], 172, 172, 103, 103);
+    expect(aaOnlyMisses(figma, thin, based, "icon-menu/light").join()).toMatch(/ink total/);
+    expect(componentVerdict("icon-menu", figma, light, [based], [], "light").pass).toBe(true);
+  });
+  it("schema: baselines are keyed icon-<name>/<theme> and lie within 0.85..1.15", () => {
+    const a = file.allowances[0];
+    expect(validateAllowancesFile({ allowances: [{ ...a, ink_baseline: { "icon-x/light": 0.9 } }] })).toEqual([]);
+    expect(validateAllowancesFile({ allowances: [{ ...a, ink_baseline: { "brand/light": 0.9 } }] }).join()).toMatch(/ink_baseline/);
+    expect(validateAllowancesFile({ allowances: [{ ...a, ink_baseline: { "icon-x/light": 0.8 } }] }).join()).toMatch(/ink_baseline/);
+  });
+});
+
+describe("lost or added ink shapes (ruling 1: the Figma info dot is 2 x 2 px at alpha 144, under the per-pixel 160)", () => {
+  const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8")) as { allowances: AaAllowance[] };
+  const figma = bars([5, 11, 17], 223, 224, 144, 144);
+  const chromium = bars([5, 11, 17], 192, 255, 119, 167);
+  const dot = (b: Buffer, a: number) => setPx(b, [[11, 21], [12, 21], [11, 22], [12, 22]], [30, 40, 50, a]);
+  it("plant: a removed faint dot (alpha 144, no build ink over 32 there) fails", () => {
+    const v = componentVerdict("icon-info", dot(figma, 144), chromium, file.allowances, [], "light");
+    expect(v.pass).toBe(false);
+    expect(v.guard.join()).toMatch(/lost ink shape/);
+  });
+  it("plant: an added faint shape fails", () => {
+    expect(componentVerdict("icon-info", figma, dot(chromium, 144), file.allowances, [], "light").guard.join()).toMatch(/added ink shape/);
+  });
+  it("the same dot drawn in both at other coverage (144 against 119/167) passes", () => {
+    expect(componentVerdict("icon-info", dot(figma, 144), dot(chromium, 120), file.allowances, [], "light").guard.join()).not.toMatch(/ink shape/);
+  });
+});
+

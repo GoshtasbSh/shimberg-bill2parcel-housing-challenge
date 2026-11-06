@@ -182,4 +182,7 @@ describe("fractional Figma strokes and radii (B1, B2, B3)", () => {
   it("R2: the trace-chain end step border binds accent/text, as the Figma node does", () => {
     expect(rule(".trace-step.end")).toMatch(/border-color:var\(--accent-text\)/);
   });
+  it("source marker digits use Inter's default figures: the Figma text style has no tnum feature (F1 resume 4, +1.47 px advance)", () => {
+    expect(rule(".srcmark")).not.toMatch(/tabular-nums|font-feature-settings/);
+  });
 });

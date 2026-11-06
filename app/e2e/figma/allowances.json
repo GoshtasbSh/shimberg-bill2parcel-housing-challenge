@@ -1,5 +1,5 @@
 {
- "_about": "FIGMA PIXEL GATE allowances for the component gate (components.spec.ts reads this file through lib/checks.ts componentVerdict). An allowance raises the 0.5% diff cap for the component names it matches, only up to cap_pct, and only when the anti-aliasing guard holds: every differing pixel lies on an ink edge, the ink colour of every pixel inked in both images is within max_ink_diff per channel, the ink total is within ink_ratio of Figma, and the ink centroid moves at most max_centroid_px. Every entry needs a reason and the team lead's approved_by and approved_date; a PENDING entry is a schema error. Session F1 made it (resume 3, 2026-11-06).",
+ "_about": "FIGMA PIXEL GATE allowances for the component gate (components.spec.ts reads this file through lib/checks.ts componentVerdict). An allowance raises the 0.5% diff cap for the component names it matches, only up to cap_pct, and only when the anti-aliasing guard holds: every differing pixel lies on an ink edge, the ink colour of every pixel inked in both images is within max_ink_diff per channel, the ink total is within ink_ratio of Figma, and the ink centroid moves at most max_centroid_px. Every entry needs a reason and the team lead's approved_by and approved_date; a PENDING entry is a schema error. Ruling 1 of the team lead (2026-11-06): the guard runs on every icon-* case, lost or added ink fails (a pixel at alpha 160+ against 32 or less, or an ink shape with peak 96+ over empty pixels, which catches the 2 x 2 px alpha 144 info dot), ink_ratio 0.97..1.03, match exactly icon-*. text_widths holds the ruling 2 text-width records (per component or frame and theme: runs with the Figma box, the wght-only build width and delta, label estimate; edge strips). Session F1 made it (resume 3, 2026-11-06; resume 4 rulings 1 and 2).",
  "allowances": [
   {
    "id": "icon-aa",
@@ -7,9 +7,3638 @@
    "kind": "anti-aliasing",
    "cap_pct": 2,
    "max_ink_diff": 8,
-   "ink_ratio": [0.95, 1.05],
+   "ink_ratio": [
+    0.97,
+    1.03
+   ],
    "max_centroid_px": 0.25,
+   "ink_baseline": {
+    "icon-check-circle/light": 1.0341,
+    "icon-chevron-down/dark": 0.8878,
+    "icon-chevron-right/dark": 0.8734,
+    "icon-clock/light": 1.0315,
+    "icon-database/light": 1.0343,
+    "icon-info/light": 1.0368,
+    "icon-layers/dark": 0.9682,
+    "icon-layers/light": 0.9435,
+    "icon-moon/dark": 0.968,
+    "icon-moon/light": 0.9562,
+    "icon-trace/light": 1.0472
+   },
+   "ink_baseline_note": "Measured 2026-11-06 on the bench Mac (estimate): build / Figma sum of alpha of the real renders of the 11 icons whose raw ratio lies outside 0.97..1.03 at 0.00 to 1.02% pixel diff; Figma rasterises coverage in 1/16 steps (chevron-right dark edge 32/80/128/160 against Chromium 14/65/92/134), so the band of ruling 1 is applied around each measured ratio. Every other icon uses 1.",
    "reason": "Chromium stroke AA 192/255 vs Figma analytic 223/224 (F1 resume 2 checker)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  }
+ ],
+ "text_widths": [
+  {
+   "id": "TW-stamp-light",
+   "kind": "text-width",
+   "target": "component:stamp",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Baseline: backtest not passed (6 origins)",
+     "line": 0,
+     "figma": [
+      45.25,
+      22.25,
+      254,
+      18
+     ],
+     "build_w": 253,
+     "delta_w": -1,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Baseline: backtest not passed (6 origins)",
+     "line": 0,
+     "figma": [
+      45.25,
+      64.75,
+      254,
+      18
+     ],
+     "build_w": 253,
+     "delta_w": -1,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Baseline: backtest not passed (6 origins)",
+     "line": 0,
+     "figma": [
+      45.25,
+      107.25,
+      254,
+      18
+     ],
+     "build_w": 253,
+     "delta_w": -1,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Baseline: backtest not passed (6 origins)",
+     "line": 0,
+     "figma": [
+      45.25,
+      149.75,
+      254,
+      18
+     ],
+     "build_w": 253,
+     "delta_w": -1,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Baseline: backtest not passed (6 origins)",
+     "line": 0,
+     "figma": [
+      45.25,
+      192.25,
+      254,
+      18
+     ],
+     "build_w": 253,
+     "delta_w": -1,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Baseline: backtest not passed (6 origins)",
+     "line": 0,
+     "figma": [
+      45.25,
+      234.75,
+      254,
+      18
+     ],
+     "build_w": 253,
+     "delta_w": -1,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      302,
+      15,
+      16,
+      33
+     ],
+     "delta": -1,
+     "why": "right edge of COMPONENT \"Kind=Not passed\" (Figma x 310.5, radius 6) moves with the text delta"
+    },
+    {
+     "rect": [
+      302,
+      57,
+      16,
+      33
+     ],
+     "delta": -1,
+     "why": "right edge of COMPONENT \"Kind=Passed\" (Figma x 310.5, radius 6) moves with the text delta"
+    },
+    {
+     "rect": [
+      302,
+      100,
+      16,
+      33
+     ],
+     "delta": -1,
+     "why": "right edge of COMPONENT \"Kind=Not backtested\" (Figma x 310.5, radius 6) moves with the text delta"
+    },
+    {
+     "rect": [
+      302,
+      142,
+      16,
+      33
+     ],
+     "delta": -1,
+     "why": "right edge of COMPONENT \"Kind=Estimate\" (Figma x 310.5, radius 6) moves with the text delta"
+    },
+    {
+     "rect": [
+      302,
+      185,
+      16,
+      33
+     ],
+     "delta": -1,
+     "why": "right edge of COMPONENT \"Kind=Proxy\" (Figma x 310.5, radius 6) moves with the text delta"
+    },
+    {
+     "rect": [
+      302,
+      227,
+      16,
+      33
+     ],
+     "delta": -1,
+     "why": "right edge of COMPONENT \"Kind=Illustrative\" (Figma x 310.5, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Baseline: backtest not p\" 253 vs Figma 254 (-1, box); \"Baseline: backtest not p\" 253 vs Figma 254 (-1, box); \"Baseline: backtest not p\" 253 vs Figma 254 (-1, box); \"Baseline: backtest not p\" 253 vs Figma 254 (-1, box); \"Baseline: backtest not p\" 253 vs Figma 254 (-1, box); \"Baseline: backtest not p\" 253 vs Figma 254 (-1, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-stamp--kind-not-passed-light",
+   "kind": "text-width",
+   "target": "component:stamp--kind-not-passed",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Baseline: backtest not passed (6 origins)",
+     "line": 0,
+     "figma": [
+      29.25,
+      6.25,
+      254,
+      18
+     ],
+     "build_w": 253,
+     "delta_w": -1,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      286,
+      0,
+      9,
+      31
+     ],
+     "delta": -1,
+     "why": "right edge of COMPONENT \"Kind=Not passed\" (Figma x 294.5, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Baseline: backtest not p\" 253 vs Figma 254 (-1, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-stamp--kind-not-passed-dark",
+   "kind": "text-width",
+   "target": "component:stamp--kind-not-passed",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Baseline: backtest not passed (6 origins)",
+     "line": 0,
+     "figma": [
+      29.25,
+      6.25,
+      254,
+      18
+     ],
+     "build_w": 253,
+     "delta_w": -1,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      286,
+      0,
+      9,
+      31
+     ],
+     "delta": -1,
+     "why": "right edge of INSTANCE \"Stamp\" (Figma x 294.5, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Baseline: backtest not p\" 253 vs Figma 254 (-1, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-stamp--kind-passed-light",
+   "kind": "text-width",
+   "target": "component:stamp--kind-passed",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Baseline: backtest not passed (6 origins)",
+     "line": 0,
+     "figma": [
+      29.25,
+      6.25,
+      254,
+      18
+     ],
+     "build_w": 253,
+     "delta_w": -1,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      286,
+      0,
+      9,
+      31
+     ],
+     "delta": -1,
+     "why": "right edge of COMPONENT \"Kind=Passed\" (Figma x 294.5, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Baseline: backtest not p\" 253 vs Figma 254 (-1, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-stamp--kind-passed-dark",
+   "kind": "text-width",
+   "target": "component:stamp--kind-passed",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "found",
+     "line": 0,
+     "figma": [
+      29.25,
+      6.25,
+      36,
+      18
+     ],
+     "build_w": 36.13,
+     "delta_w": 0.13,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      69,
+      0,
+      8,
+      31
+     ],
+     "delta": 0.13,
+     "why": "right edge of INSTANCE \"Stamp\" (Figma x 76.5, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"found\" 36.13 vs Figma 36 (+0.13, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-stamp--kind-not-backtested-light",
+   "kind": "text-width",
+   "target": "component:stamp--kind-not-backtested",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Baseline: backtest not passed (6 origins)",
+     "line": 0,
+     "figma": [
+      29.25,
+      6.25,
+      254,
+      18
+     ],
+     "build_w": 253,
+     "delta_w": -1,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      286,
+      0,
+      9,
+      31
+     ],
+     "delta": -1,
+     "why": "right edge of COMPONENT \"Kind=Not backtested\" (Figma x 294.5, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Baseline: backtest not p\" 253 vs Figma 254 (-1, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-stamp--kind-not-backtested-dark",
+   "kind": "text-width",
+   "target": "component:stamp--kind-not-backtested",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Builder response from studies, not backtested",
+     "line": 0,
+     "figma": [
+      29.25,
+      6.25,
+      287,
+      18
+     ],
+     "build_w": 286.13,
+     "delta_w": -0.87,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      319,
+      0,
+      9,
+      31
+     ],
+     "delta": -0.87,
+     "why": "right edge of INSTANCE \"Stamp\" (Figma x 327.5, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Builder response from st\" 286.13 vs Figma 287 (-0.87, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-stamp--kind-estimate-light",
+   "kind": "text-width",
+   "target": "component:stamp--kind-estimate",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Baseline: backtest not passed (6 origins)",
+     "line": 0,
+     "figma": [
+      29.25,
+      6.25,
+      254,
+      18
+     ],
+     "build_w": 253,
+     "delta_w": -1,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      286,
+      0,
+      9,
+      31
+     ],
+     "delta": -1,
+     "why": "right edge of COMPONENT \"Kind=Estimate\" (Figma x 294.5, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Baseline: backtest not p\" 253 vs Figma 254 (-1, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-stamp--kind-estimate-dark",
+   "kind": "text-width",
+   "target": "component:stamp--kind-estimate",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "District numbers pending",
+     "line": 0,
+     "figma": [
+      29.25,
+      6.25,
+      158,
+      18
+     ],
+     "build_w": 156.91,
+     "delta_w": -1.09,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      190,
+      0,
+      9,
+      31
+     ],
+     "delta": -1.09,
+     "why": "right edge of INSTANCE \"Stamp\" (Figma x 198.5, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"District numbers pending\" 156.91 vs Figma 158 (-1.09, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-stamp--kind-proxy-light",
+   "kind": "text-width",
+   "target": "component:stamp--kind-proxy",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Baseline: backtest not passed (6 origins)",
+     "line": 0,
+     "figma": [
+      29.25,
+      6.25,
+      254,
+      18
+     ],
+     "build_w": 253,
+     "delta_w": -1,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      286,
+      0,
+      9,
+      31
+     ],
+     "delta": -1,
+     "why": "right edge of COMPONENT \"Kind=Proxy\" (Figma x 294.5, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Baseline: backtest not p\" 253 vs Figma 254 (-1, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-stamp--kind-proxy-dark",
+   "kind": "text-width",
+   "target": "component:stamp--kind-proxy",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "PROXY",
+     "line": 0,
+     "figma": [
+      29.25,
+      6.25,
+      44,
+      18
+     ],
+     "build_w": 44.38,
+     "delta_w": 0.38,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      77,
+      0,
+      8,
+      31
+     ],
+     "delta": 0.38,
+     "why": "right edge of INSTANCE \"Stamp\" (Figma x 84.5, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"PROXY\" 44.38 vs Figma 44 (+0.38, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-stamp--kind-illustrative-light",
+   "kind": "text-width",
+   "target": "component:stamp--kind-illustrative",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Baseline: backtest not passed (6 origins)",
+     "line": 0,
+     "figma": [
+      29.25,
+      6.25,
+      254,
+      18
+     ],
+     "build_w": 253,
+     "delta_w": -1,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      286,
+      0,
+      9,
+      31
+     ],
+     "delta": -1,
+     "why": "right edge of COMPONENT \"Kind=Illustrative\" (Figma x 294.5, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Baseline: backtest not p\" 253 vs Figma 254 (-1, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-stamp--kind-illustrative-dark",
+   "kind": "text-width",
+   "target": "component:stamp--kind-illustrative",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Illustrative numbers for design review",
+     "line": 0,
+     "figma": [
+      29.25,
+      6.25,
+      234,
+      18
+     ],
+     "build_w": 233.39,
+     "delta_w": -0.61,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      266,
+      0,
+      9,
+      31
+     ],
+     "delta": -0.61,
+     "why": "right edge of INSTANCE \"Stamp\" (Figma x 274.5, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Illustrative numbers for\" 233.39 vs Figma 234 (-0.61, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-button-light",
+   "kind": "text-width",
+   "target": "component:button",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Button",
+     "line": 0,
+     "figma": [
+      127,
+      25,
+      42,
+      18
+     ],
+     "build_w": 40.72,
+     "delta_w": -1.28,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Button",
+     "line": 0,
+     "figma": [
+      313,
+      25,
+      42,
+      18
+     ],
+     "build_w": 40.72,
+     "delta_w": -1.28,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Button",
+     "line": 0,
+     "figma": [
+      34,
+      28,
+      45,
+      20
+     ],
+     "build_w": 43.84,
+     "delta_w": -1.16,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Button",
+     "line": 0,
+     "figma": [
+      218,
+      28,
+      45,
+      20
+     ],
+     "build_w": 43.84,
+     "delta_w": -1.16,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Button",
+     "line": 0,
+     "figma": [
+      127,
+      85,
+      42,
+      18
+     ],
+     "build_w": 40.72,
+     "delta_w": -1.28,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Button",
+     "line": 0,
+     "figma": [
+      34,
+      88,
+      45,
+      20
+     ],
+     "build_w": 43.84,
+     "delta_w": -1.16,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      84,
+      15,
+      24,
+      46
+     ],
+     "delta": -1.16,
+     "why": "right edge of COMPONENT \"Kind=Primary, Size=L\" (Figma x 97, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      100,
+      15,
+      24,
+      38
+     ],
+     "delta": -1.16,
+     "why": "left edge of COMPONENT \"Kind=Primary, Size=M\" (Figma x 113, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      169,
+      15,
+      25,
+      38
+     ],
+     "delta": -2.44,
+     "why": "right edge of COMPONENT \"Kind=Primary, Size=M\" (Figma x 183, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      185,
+      15,
+      25,
+      46
+     ],
+     "delta": -2.44,
+     "why": "left edge of COMPONENT \"Kind=Secondary, Size=L\" (Figma x 199, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      267,
+      15,
+      26,
+      46
+     ],
+     "delta": -3.6,
+     "why": "right edge of COMPONENT \"Kind=Secondary, Size=L\" (Figma x 282, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      283,
+      15,
+      26,
+      38
+     ],
+     "delta": -3.6,
+     "why": "left edge of COMPONENT \"Kind=Secondary, Size=M\" (Figma x 298, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      354,
+      15,
+      27,
+      38
+     ],
+     "delta": -4.88,
+     "why": "right edge of COMPONENT \"Kind=Secondary, Size=M\" (Figma x 370, radius 10) moves with the text delta"
+    }
+   ],
+   "measured": "\"Button\" 40.72 vs Figma 42 (-1.28, box); \"Button\" 40.72 vs Figma 42 (-1.28, box); \"Button\" 43.84 vs Figma 45 (-1.16, box); \"Button\" 43.84 vs Figma 45 (-1.16, box); \"Button\" 40.72 vs Figma 42 (-1.28, box); \"Button\" 43.84 vs Figma 45 (-1.16, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-button--kind-primary-size-l-light",
+   "kind": "text-width",
+   "target": "component:button--kind-primary-size-l",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Button",
+     "line": 0,
+     "figma": [
+      18,
+      12,
+      45,
+      20
+     ],
+     "build_w": 43.84,
+     "delta_w": -1.16,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      68,
+      0,
+      13,
+      44
+     ],
+     "delta": -1.16,
+     "why": "right edge of COMPONENT \"Kind=Primary, Size=L\" (Figma x 81, radius 10) moves with the text delta"
+    }
+   ],
+   "measured": "\"Button\" 43.84 vs Figma 45 (-1.16, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-button--kind-primary-size-l-dark",
+   "kind": "text-width",
+   "target": "component:button--kind-primary-size-l",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Read the Housing Impact Note",
+     "line": 0,
+     "figma": [
+      18,
+      12,
+      205,
+      20
+     ],
+     "build_w": 203.38,
+     "delta_w": -1.62,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      228,
+      0,
+      13,
+      44
+     ],
+     "delta": -1.62,
+     "why": "right edge of INSTANCE \"Button\" (Figma x 241, radius 10) moves with the text delta"
+    }
+   ],
+   "measured": "\"Read the Housing Impact \" 203.38 vs Figma 205 (-1.62, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-button--kind-primary-size-m-light",
+   "kind": "text-width",
+   "target": "component:button--kind-primary-size-m",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Button",
+     "line": 0,
+     "figma": [
+      14,
+      9,
+      42,
+      18
+     ],
+     "build_w": 40.72,
+     "delta_w": -1.28,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      57,
+      0,
+      13,
+      36
+     ],
+     "delta": -1.28,
+     "why": "right edge of COMPONENT \"Kind=Primary, Size=M\" (Figma x 70, radius 10) moves with the text delta"
+    }
+   ],
+   "measured": "\"Button\" 40.72 vs Figma 42 (-1.28, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-button--kind-primary-size-m-dark",
+   "kind": "text-width",
+   "target": "component:button--kind-primary-size-m",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Commit rules v1.3.0",
+     "line": 0,
+     "figma": [
+      14,
+      9,
+      123,
+      18
+     ],
+     "build_w": 122.2,
+     "delta_w": -0.8,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      139,
+      0,
+      12,
+      36
+     ],
+     "delta": -0.8,
+     "why": "right edge of INSTANCE \"Button\" (Figma x 151, radius 10) moves with the text delta"
+    }
+   ],
+   "measured": "\"Commit rules v1.3.0\" 122.2 vs Figma 123 (-0.8, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-button--kind-secondary-size-l-light",
+   "kind": "text-width",
+   "target": "component:button--kind-secondary-size-l",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Button",
+     "line": 0,
+     "figma": [
+      19,
+      12,
+      45,
+      20
+     ],
+     "build_w": 43.84,
+     "delta_w": -1.16,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      70,
+      0,
+      13,
+      44
+     ],
+     "delta": -1.16,
+     "why": "right edge of COMPONENT \"Kind=Secondary, Size=L\" (Figma x 83, radius 10) moves with the text delta"
+    }
+   ],
+   "measured": "\"Button\" 43.84 vs Figma 45 (-1.16, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-button--kind-secondary-size-l-dark",
+   "kind": "text-width",
+   "target": "component:button--kind-secondary-size-l",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Compare scenarios",
+     "line": 0,
+     "figma": [
+      19,
+      12,
+      130,
+      20
+     ],
+     "build_w": 130.27,
+     "delta_w": 0.27,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      157,
+      0,
+      11,
+      44
+     ],
+     "delta": 0.27,
+     "why": "right edge of INSTANCE \"Button\" (Figma x 168, radius 10) moves with the text delta"
+    }
+   ],
+   "measured": "\"Compare scenarios\" 130.27 vs Figma 130 (+0.27, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-button--kind-secondary-size-m-light",
+   "kind": "text-width",
+   "target": "component:button--kind-secondary-size-m",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Button",
+     "line": 0,
+     "figma": [
+      15,
+      9,
+      42,
+      18
+     ],
+     "build_w": 40.72,
+     "delta_w": -1.28,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      59,
+      0,
+      13,
+      36
+     ],
+     "delta": -1.28,
+     "why": "right edge of COMPONENT \"Kind=Secondary, Size=M\" (Figma x 72, radius 10) moves with the text delta"
+    }
+   ],
+   "measured": "\"Button\" 40.72 vs Figma 42 (-1.28, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-button--kind-secondary-size-m-dark",
+   "kind": "text-width",
+   "target": "component:button--kind-secondary-size-m",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Download county CSV",
+     "line": 0,
+     "figma": [
+      15,
+      9,
+      139,
+      18
+     ],
+     "build_w": 139.53,
+     "delta_w": 0.53,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      158,
+      0,
+      11,
+      36
+     ],
+     "delta": 0.53,
+     "why": "right edge of INSTANCE \"Button\" (Figma x 169, radius 10) moves with the text delta"
+    }
+   ],
+   "measured": "\"Download county CSV\" 139.53 vs Figma 139 (+0.53, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-button--kind-ghost-size-l-light",
+   "kind": "text-width",
+   "target": "component:button--kind-ghost-size-l",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Button",
+     "line": 0,
+     "figma": [
+      18,
+      12,
+      45,
+      20
+     ],
+     "build_w": 43.84,
+     "delta_w": -1.16,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [],
+   "measured": "\"Button\" 43.84 vs Figma 45 (-1.16, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-button--kind-ghost-size-l-dark",
+   "kind": "text-width",
+   "target": "component:button--kind-ghost-size-l",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Save as draft",
+     "line": 0,
+     "figma": [
+      18,
+      12,
+      88,
+      20
+     ],
+     "build_w": 87.27,
+     "delta_w": -0.73,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [],
+   "measured": "\"Save as draft\" 87.27 vs Figma 88 (-0.73, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-button--kind-ghost-size-m-light",
+   "kind": "text-width",
+   "target": "component:button--kind-ghost-size-m",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Button",
+     "line": 0,
+     "figma": [
+      14,
+      9,
+      42,
+      18
+     ],
+     "build_w": 40.72,
+     "delta_w": -1.28,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [],
+   "measured": "\"Button\" 40.72 vs Figma 42 (-1.28, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-button--kind-ghost-size-m-dark",
+   "kind": "text-width",
+   "target": "component:button--kind-ghost-size-m",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Open lookup table",
+     "line": 0,
+     "figma": [
+      14,
+      9,
+      114,
+      18
+     ],
+     "build_w": 113.31,
+     "delta_w": -0.69,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [],
+   "measured": "\"Open lookup table\" 113.31 vs Figma 114 (-0.69, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-tier-chip-light",
+   "kind": "text-width",
+   "target": "component:tier-chip",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Tier 1 · local rules",
+     "line": 0,
+     "figma": [
+      41,
+      21,
+      108,
+      18
+     ],
+     "build_w": 107.8,
+     "delta_w": -0.2,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Tier 2 · partly local",
+     "line": 0,
+     "figma": [
+      41,
+      59,
+      116,
+      18
+     ],
+     "build_w": 115.72,
+     "delta_w": -0.28,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Tier 3 · state proxy",
+     "line": 0,
+     "figma": [
+      41,
+      97,
+      117,
+      18
+     ],
+     "build_w": 116.3,
+     "delta_w": -0.7,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Excluded",
+     "line": 0,
+     "figma": [
+      41,
+      135,
+      57,
+      18
+     ],
+     "build_w": 57.13,
+     "delta_w": 0.13,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      152,
+      15,
+      15,
+      30
+     ],
+     "delta": -0.2,
+     "why": "right edge of COMPONENT \"Tier=1\" (Figma x 160, radius 6) moves with the text delta"
+    },
+    {
+     "rect": [
+      160,
+      53,
+      15,
+      30
+     ],
+     "delta": -0.28,
+     "why": "right edge of COMPONENT \"Tier=2\" (Figma x 168, radius 6) moves with the text delta"
+    },
+    {
+     "rect": [
+      161,
+      91,
+      15,
+      30
+     ],
+     "delta": -0.7,
+     "why": "right edge of COMPONENT \"Tier=3\" (Figma x 169, radius 6) moves with the text delta"
+    },
+    {
+     "rect": [
+      102,
+      129,
+      15,
+      30
+     ],
+     "delta": 0.13,
+     "why": "right edge of COMPONENT \"Tier=Excluded\" (Figma x 109, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Tier 1 · local rules\" 107.8 vs Figma 108 (-0.2, box); \"Tier 2 · partly local\" 115.72 vs Figma 116 (-0.28, box); \"Tier 3 · state proxy\" 116.3 vs Figma 117 (-0.7, box); \"Excluded\" 57.13 vs Figma 57 (+0.13, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-tier-chip--tier-1-light",
+   "kind": "text-width",
+   "target": "component:tier-chip--tier-1",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Tier 1 · local rules",
+     "line": 0,
+     "figma": [
+      25,
+      5,
+      108,
+      18
+     ],
+     "build_w": 107.8,
+     "delta_w": -0.2,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      136,
+      0,
+      8,
+      28
+     ],
+     "delta": -0.2,
+     "why": "right edge of COMPONENT \"Tier=1\" (Figma x 144, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Tier 1 · local rules\" 107.8 vs Figma 108 (-0.2, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-tier-chip--tier-1-dark",
+   "kind": "text-width",
+   "target": "component:tier-chip--tier-1",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Tier 1 · local rules",
+     "line": 0,
+     "figma": [
+      25,
+      5,
+      108,
+      18
+     ],
+     "build_w": 107.8,
+     "delta_w": -0.2,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      136,
+      0,
+      8,
+      28
+     ],
+     "delta": -0.2,
+     "why": "right edge of INSTANCE \"Tier chip\" (Figma x 144, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Tier 1 · local rules\" 107.8 vs Figma 108 (-0.2, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-tier-chip--tier-2-light",
+   "kind": "text-width",
+   "target": "component:tier-chip--tier-2",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Tier 2 · partly local",
+     "line": 0,
+     "figma": [
+      25,
+      5,
+      116,
+      18
+     ],
+     "build_w": 115.72,
+     "delta_w": -0.28,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      144,
+      0,
+      8,
+      28
+     ],
+     "delta": -0.28,
+     "why": "right edge of COMPONENT \"Tier=2\" (Figma x 152, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Tier 2 · partly local\" 115.72 vs Figma 116 (-0.28, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-tier-chip--tier-2-dark",
+   "kind": "text-width",
+   "target": "component:tier-chip--tier-2",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Tier 2 · partly local",
+     "line": 0,
+     "figma": [
+      25,
+      5,
+      116,
+      18
+     ],
+     "build_w": 115.72,
+     "delta_w": -0.28,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      144,
+      0,
+      8,
+      28
+     ],
+     "delta": -0.28,
+     "why": "right edge of INSTANCE \"Tier chip\" (Figma x 152, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Tier 2 · partly local\" 115.72 vs Figma 116 (-0.28, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-tier-chip--tier-3-light",
+   "kind": "text-width",
+   "target": "component:tier-chip--tier-3",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Tier 3 · state proxy",
+     "line": 0,
+     "figma": [
+      25,
+      5,
+      117,
+      18
+     ],
+     "build_w": 116.3,
+     "delta_w": -0.7,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      145,
+      0,
+      8,
+      28
+     ],
+     "delta": -0.7,
+     "why": "right edge of COMPONENT \"Tier=3\" (Figma x 153, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Tier 3 · state proxy\" 116.3 vs Figma 117 (-0.7, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-tier-chip--tier-3-dark",
+   "kind": "text-width",
+   "target": "component:tier-chip--tier-3",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Tier 3 · state proxy",
+     "line": 0,
+     "figma": [
+      25,
+      5,
+      117,
+      18
+     ],
+     "build_w": 116.3,
+     "delta_w": -0.7,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      145,
+      0,
+      8,
+      28
+     ],
+     "delta": -0.7,
+     "why": "right edge of INSTANCE \"Tier chip\" (Figma x 153, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Tier 3 · state proxy\" 116.3 vs Figma 117 (-0.7, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-tier-chip--tier-excluded-light",
+   "kind": "text-width",
+   "target": "component:tier-chip--tier-excluded",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Excluded",
+     "line": 0,
+     "figma": [
+      25,
+      5,
+      57,
+      18
+     ],
+     "build_w": 57.13,
+     "delta_w": 0.13,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      86,
+      0,
+      7,
+      28
+     ],
+     "delta": 0.13,
+     "why": "right edge of COMPONENT \"Tier=Excluded\" (Figma x 93, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Excluded\" 57.13 vs Figma 57 (+0.13, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-tier-chip--tier-excluded-dark",
+   "kind": "text-width",
+   "target": "component:tier-chip--tier-excluded",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Excluded",
+     "line": 0,
+     "figma": [
+      25,
+      5,
+      57,
+      18
+     ],
+     "build_w": 57.13,
+     "delta_w": 0.13,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      86,
+      0,
+      7,
+      28
+     ],
+     "delta": 0.13,
+     "why": "right edge of INSTANCE \"Tier chip\" (Figma x 93, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"Excluded\" 57.13 vs Figma 57 (+0.13, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-source-marker-light",
+   "kind": "text-width",
+   "target": "component:source-marker",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "1",
+     "line": 0,
+     "figma": [
+      6.5,
+      1,
+      5,
+      16
+     ],
+     "build_w": 4.33,
+     "delta_w": -0.67,
+     "size": 10,
+     "weight": 700,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [],
+   "measured": "\"1\" 4.33 vs Figma 5 (-0.67, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-source-marker-dark",
+   "kind": "text-width",
+   "target": "component:source-marker",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "1",
+     "line": 0,
+     "figma": [
+      6.5,
+      1,
+      5,
+      16
+     ],
+     "build_w": 4.33,
+     "delta_w": -0.67,
+     "size": 10,
+     "weight": 700,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [],
+   "measured": "\"1\" 4.33 vs Figma 5 (-0.67, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-brand-light",
+   "kind": "text-width",
+   "target": "component:brand",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Bill2Parcel",
+     "line": 0,
+     "figma": [
+      42,
+      0,
+      91,
+      24
+     ],
+     "build_w": 91.02,
+     "delta_w": 0.02,
+     "size": 18,
+     "weight": 600,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [],
+   "measured": "\"Bill2Parcel\" 91.02 vs Figma 91 (+0.02, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-brand-dark",
+   "kind": "text-width",
+   "target": "component:brand",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Bill2Parcel",
+     "line": 0,
+     "figma": [
+      42,
+      0,
+      91,
+      24
+     ],
+     "build_w": 91.02,
+     "delta_w": 0.02,
+     "size": 18,
+     "weight": 600,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [],
+   "measured": "\"Bill2Parcel\" 91.02 vs Figma 91 (+0.02, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-futures-strip-20-dots-light",
+   "kind": "text-width",
+   "target": "component:futures-strip-20-dots",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "8 in 10 futures",
+     "line": 0,
+     "figma": [
+      254,
+      -2.86,
+      81,
+      16
+     ],
+     "build_w": 80.2,
+     "delta_w": -0.8,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "0",
+     "line": 0,
+     "figma": [
+      0,
+      86.14,
+      8,
+      16
+     ],
+     "build_w": 7.58,
+     "delta_w": -0.42,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "T",
+     "line": 0,
+     "figma": [
+      49,
+      86.14,
+      9,
+      18
+     ],
+     "build_w": 8.5,
+     "delta_w": -0.5,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [],
+   "measured": "\"8 in 10 futures\" 80.2 vs Figma 81 (-0.8, box); \"0\" 7.58 vs Figma 8 (-0.42, box); \"T\" 8.5 vs Figma 9 (-0.5, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-futures-strip-20-dots-dark",
+   "kind": "text-width",
+   "target": "component:futures-strip-20-dots",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "8 in 10 futures",
+     "line": 0,
+     "figma": [
+      254,
+      -2.86,
+      81,
+      16
+     ],
+     "build_w": 80.2,
+     "delta_w": -0.8,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "0",
+     "line": 0,
+     "figma": [
+      0,
+      86.14,
+      8,
+      16
+     ],
+     "build_w": 7.58,
+     "delta_w": -0.42,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "T",
+     "line": 0,
+     "figma": [
+      49,
+      86.14,
+      9,
+      18
+     ],
+     "build_w": 8.5,
+     "delta_w": -0.5,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [],
+   "measured": "\"8 in 10 futures\" 80.2 vs Figma 81 (-0.8, box); \"0\" 7.58 vs Figma 8 (-0.42, box); \"T\" 8.5 vs Figma 9 (-0.5, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-clause-quote-light",
+   "kind": "text-width",
+   "target": "component:clause-quote",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "§ 166.04151(7)(a)",
+     "line": 0,
+     "figma": [
+      29,
+      22,
+      123,
+      16
+     ],
+     "build_w": 122.41,
+     "delta_w": -0.59,
+     "size": 12,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "HB 1389 (2026), sample text, lines 112 to 114",
+     "line": 0,
+     "figma": [
+      168,
+      22,
+      254,
+      16
+     ],
+     "build_w": 250.16,
+     "delta_w": -3.84,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "“A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use if at least 40 percent of the residential units are affordable for a period of at least 30 years.”",
+     "line": 0,
+     "figma": [
+      38.87,
+      53,
+      449.5,
+      28
+     ],
+     "build_w": 451.67,
+     "delta_w": 2.17,
+     "size": 18,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate"
+    },
+    {
+     "text": "“A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use if at least 40 percent of the residential units are affordable for a period of at least 30 years.”",
+     "line": 1,
+     "figma": [
+      39.38,
+      81,
+      457.37,
+      28
+     ],
+     "build_w": 459.23,
+     "delta_w": 1.86,
+     "size": 18,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate"
+    },
+    {
+     "text": "“A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use if at least 40 percent of the residential units are affordable for a period of at least 30 years.”",
+     "line": 2,
+     "figma": [
+      38.94,
+      109,
+      411.94,
+      28
+     ],
+     "build_w": 413.23,
+     "delta_w": 1.29,
+     "size": 18,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate"
+    },
+    {
+     "text": "“A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use if at least 40 percent of the residential units are affordable for a period of at least 30 years.”",
+     "line": 3,
+     "figma": [
+      39.38,
+      137,
+      423.12,
+      28
+     ],
+     "build_w": 421.59,
+     "delta_w": -1.53,
+     "size": 18,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate"
+    },
+    {
+     "text": "“A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use if at least 40 percent of the residential units are affordable for a period of at least 30 years.”",
+     "line": 4,
+     "figma": [
+      39.38,
+      165,
+      230.99,
+      28
+     ],
+     "build_w": 232.18,
+     "delta_w": 1.18,
+     "size": 18,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate"
+    },
+    {
+     "text": "Verbatim quote found in bill text · approved by a person · Illustrative",
+     "line": 0,
+     "figma": [
+      41,
+      205,
+      383,
+      16
+     ],
+     "build_w": 382.53,
+     "delta_w": -0.47,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      152,
+      18,
+      15,
+      24
+     ],
+     "delta": -0.59,
+     "why": "right edge of FRAME \"Frame\" (Figma x 160, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"§ 166.04151(7)(a)\" 122.41 vs Figma 123 (-0.59, box); \"HB 1389 (2026), sample t\" 250.16 vs Figma 254 (-3.84, box); \"“A municipality must aut\" 451.67 vs Figma 449.5 (+2.17, ink); \"“A municipality must aut\" line 1 459.23 vs Figma 457.37 (+1.86, ink); \"“A municipality must aut\" line 2 413.23 vs Figma 411.94 (+1.29, ink); \"“A municipality must aut\" line 3 421.59 vs Figma 423.12 (-1.53, ink); \"“A municipality must aut\" line 4 232.18 vs Figma 230.99 (+1.18, ink); \"Verbatim quote found in \" 382.53 vs Figma 383 (-0.47, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-clause-quote-dark",
+   "kind": "text-width",
+   "target": "component:clause-quote",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "§ 166.04151(7)(e)",
+     "line": 0,
+     "figma": [
+      29,
+      22,
+      123,
+      16
+     ],
+     "build_w": 122.41,
+     "delta_w": -0.59,
+     "size": 12,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "HB 1389, lines 125 to 126",
+     "line": 0,
+     "figma": [
+      168,
+      22,
+      143,
+      16
+     ],
+     "build_w": 140.16,
+     "delta_w": -2.84,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "“(e) A municipality must reduce parking requirements by at least 15 percent if the development is located within one-half mile of a major transit stop.”",
+     "line": 0,
+     "figma": [
+      38.88,
+      53,
+      262.25,
+      28
+     ],
+     "build_w": 263.94,
+     "delta_w": 1.7,
+     "size": 18,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate"
+    },
+    {
+     "text": "“(e) A municipality must reduce parking requirements by at least 15 percent if the development is located within one-half mile of a major transit stop.”",
+     "line": 1,
+     "figma": [
+      39.37,
+      81,
+      270.57,
+      28
+     ],
+     "build_w": 271.02,
+     "delta_w": 0.45,
+     "size": 18,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate"
+    },
+    {
+     "text": "“(e) A municipality must reduce parking requirements by at least 15 percent if the development is located within one-half mile of a major transit stop.”",
+     "line": 2,
+     "figma": [
+      39.12,
+      109,
+      269.88,
+      28
+     ],
+     "build_w": 267.9,
+     "delta_w": -1.98,
+     "size": 18,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate"
+    },
+    {
+     "text": "“(e) A municipality must reduce parking requirements by at least 15 percent if the development is located within one-half mile of a major transit stop.”",
+     "line": 3,
+     "figma": [
+      39.37,
+      137,
+      269.37,
+      28
+     ],
+     "build_w": 269.58,
+     "delta_w": 0.2,
+     "size": 18,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate"
+    },
+    {
+     "text": "“(e) A municipality must reduce parking requirements by at least 15 percent if the development is located within one-half mile of a major transit stop.”",
+     "line": 4,
+     "figma": [
+      39.37,
+      165,
+      157.13,
+      28
+     ],
+     "build_w": 157.17,
+     "delta_w": 0.04,
+     "size": 18,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate"
+    },
+    {
+     "text": "Verbatim quote found in bill text · approved by a person · Illustrative",
+     "line": 0,
+     "figma": [
+      41.62,
+      205,
+      270.25,
+      16
+     ],
+     "build_w": 270.07,
+     "delta_w": -0.18,
+     "size": 12,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate"
+    },
+    {
+     "text": "Verbatim quote found in bill text · approved by a person · Illustrative",
+     "line": 1,
+     "figma": [
+      41.88,
+      221,
+      106.12,
+      16
+     ],
+     "build_w": 106.2,
+     "delta_w": 0.08,
+     "size": 12,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      152,
+      18,
+      15,
+      24
+     ],
+     "delta": -0.59,
+     "why": "right edge of FRAME \"Frame\" (Figma x 160, radius 6) moves with the text delta"
+    }
+   ],
+   "measured": "\"§ 166.04151(7)(e)\" 122.41 vs Figma 123 (-0.59, box); \"HB 1389, lines 125 to 12\" 140.16 vs Figma 143 (-2.84, box); \"“(e) A municipality must\" 263.94 vs Figma 262.25 (+1.7, ink); \"“(e) A municipality must\" line 1 271.02 vs Figma 270.57 (+0.45, ink); \"“(e) A municipality must\" line 2 267.9 vs Figma 269.88 (-1.98, ink); \"“(e) A municipality must\" line 3 269.58 vs Figma 269.37 (+0.2, ink); \"“(e) A municipality must\" line 4 157.17 vs Figma 157.13 (+0.04, ink); \"Verbatim quote found in \" 270.07 vs Figma 270.25 (-0.18, ink); \"Verbatim quote found in \" line 1 106.2 vs Figma 106.12 (+0.08, ink)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-trace-chain-light",
+   "kind": "text-width",
+   "target": "component:trace-chain",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "CLAUSE",
+     "line": 0,
+     "figma": [
+      35,
+      9,
+      48,
+      16
+     ],
+     "build_w": 47.98,
+     "delta_w": -0.02,
+     "size": 11,
+     "weight": 600,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "RULE",
+     "line": 0,
+     "figma": [
+      224,
+      9,
+      31,
+      16
+     ],
+     "build_w": 30.8,
+     "delta_w": -0.2,
+     "size": 11,
+     "weight": 600,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "ENGINE",
+     "line": 0,
+     "figma": [
+      464,
+      9,
+      45,
+      16
+     ],
+     "build_w": 45.27,
+     "delta_w": 0.27,
+     "size": 11,
+     "weight": 600,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "FIGURE",
+     "line": 0,
+     "figma": [
+      688,
+      9,
+      43,
+      16
+     ],
+     "build_w": 43.66,
+     "delta_w": 0.66,
+     "size": 11,
+     "weight": 600,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "§ 166.04151(7)(a)",
+     "line": 0,
+     "figma": [
+      35,
+      25,
+      109,
+      18
+     ],
+     "build_w": 105,
+     "delta_w": -4,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "R-07 · multifamily allowed",
+     "line": 0,
+     "figma": [
+      224,
+      25,
+      160,
+      18
+     ],
+     "build_w": 160.42,
+     "delta_w": 0.42,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Feasibility, then hazard",
+     "line": 0,
+     "figma": [
+      464,
+      25,
+      144,
+      18
+     ],
+     "build_w": 143.22,
+     "delta_w": -0.78,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Change in homes",
+     "line": 0,
+     "figma": [
+      688,
+      25,
+      108,
+      18
+     ],
+     "build_w": 108.13,
+     "delta_w": 0.13,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      142,
+      0,
+      26,
+      52
+     ],
+     "delta": -4,
+     "why": "right edge of FRAME \"Frame\" (Figma x 157, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      151,
+      24,
+      8,
+      4
+     ],
+     "delta": -4,
+     "why": "left edge of RECTANGLE \"Rectangle\" (Figma x 157, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      169,
+      24,
+      8,
+      4
+     ],
+     "delta": -4,
+     "why": "right edge of RECTANGLE \"Rectangle\" (Figma x 175, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      174,
+      21,
+      9,
+      10
+     ],
+     "delta": -4,
+     "why": "left edge of VECTOR \"Vector\" (Figma x 180.25, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      177,
+      21,
+      9,
+      10
+     ],
+     "delta": -4,
+     "why": "right edge of VECTOR \"Vector\" (Figma x 183.75, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      196,
+      18,
+      9,
+      16
+     ],
+     "delta": -4,
+     "why": "left edge of VECTOR \"Vector\" (Figma x 202.67, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      207,
+      18,
+      9,
+      16
+     ],
+     "delta": -4,
+     "why": "right edge of VECTOR \"Vector\" (Figma x 213.33, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      199,
+      18,
+      9,
+      13
+     ],
+     "delta": -4,
+     "why": "left edge of VECTOR \"Vector\" (Figma x 205.33, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      207,
+      18,
+      9,
+      13
+     ],
+     "delta": -4,
+     "why": "right edge of VECTOR \"Vector\" (Figma x 213.33, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      174,
+      0,
+      26,
+      52
+     ],
+     "delta": -4,
+     "why": "left edge of FRAME \"Frame\" (Figma x 189, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      382,
+      0,
+      26,
+      52
+     ],
+     "delta": -3.58,
+     "why": "right edge of FRAME \"Frame\" (Figma x 397, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      391,
+      24,
+      8,
+      4
+     ],
+     "delta": -3.58,
+     "why": "left edge of RECTANGLE \"Rectangle\" (Figma x 397, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      409,
+      24,
+      8,
+      4
+     ],
+     "delta": -3.58,
+     "why": "right edge of RECTANGLE \"Rectangle\" (Figma x 415, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      414,
+      21,
+      9,
+      10
+     ],
+     "delta": -3.58,
+     "why": "left edge of VECTOR \"Vector\" (Figma x 420.25, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      418,
+      21,
+      8,
+      10
+     ],
+     "delta": -3.58,
+     "why": "right edge of VECTOR \"Vector\" (Figma x 423.75, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      437,
+      19,
+      8,
+      14
+     ],
+     "delta": -3.58,
+     "why": "left edge of VECTOR \"Vector\" (Figma x 442.67, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      447,
+      19,
+      9,
+      14
+     ],
+     "delta": -3.58,
+     "why": "right edge of VECTOR \"Vector\" (Figma x 453.33, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      440,
+      23,
+      8,
+      6
+     ],
+     "delta": -3.58,
+     "why": "left edge of VECTOR \"Vector\" (Figma x 446, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      444,
+      23,
+      8,
+      6
+     ],
+     "delta": -3.58,
+     "why": "right edge of VECTOR \"Vector\" (Figma x 450, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      435,
+      18,
+      9,
+      16
+     ],
+     "delta": -3.58,
+     "why": "left edge of VECTOR \"Vector\" (Figma x 441.33, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      449,
+      18,
+      8,
+      16
+     ],
+     "delta": -3.58,
+     "why": "right edge of VECTOR \"Vector\" (Figma x 454.67, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      414,
+      0,
+      26,
+      52
+     ],
+     "delta": -3.58,
+     "why": "left edge of FRAME \"Frame\" (Figma x 429, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      605,
+      0,
+      27,
+      52
+     ],
+     "delta": -4.36,
+     "why": "right edge of FRAME \"Frame\" (Figma x 621, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      614,
+      24,
+      9,
+      4
+     ],
+     "delta": -4.36,
+     "why": "left edge of RECTANGLE \"Rectangle\" (Figma x 621, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      632,
+      24,
+      9,
+      4
+     ],
+     "delta": -4.36,
+     "why": "right edge of RECTANGLE \"Rectangle\" (Figma x 639, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      637,
+      21,
+      10,
+      10
+     ],
+     "delta": -4.36,
+     "why": "left edge of VECTOR \"Vector\" (Figma x 644.25, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      641,
+      21,
+      9,
+      10
+     ],
+     "delta": -4.36,
+     "why": "right edge of VECTOR \"Vector\" (Figma x 647.75, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      659,
+      19,
+      9,
+      14
+     ],
+     "delta": -4.36,
+     "why": "left edge of VECTOR \"Vector\" (Figma x 666, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      671,
+      19,
+      9,
+      14
+     ],
+     "delta": -4.36,
+     "why": "right edge of VECTOR \"Vector\" (Figma x 678, radius 0) moves with the text delta"
+    },
+    {
+     "rect": [
+      637,
+      0,
+      27,
+      52
+     ],
+     "delta": -4.36,
+     "why": "left edge of FRAME \"Frame\" (Figma x 653, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      793,
+      0,
+      16,
+      52
+     ],
+     "delta": -4.23,
+     "why": "right edge of FRAME \"Frame\" (Figma x 809, radius 10) moves with the text delta"
+    }
+   ],
+   "measured": "\"CLAUSE\" 47.98 vs Figma 48 (-0.02, box); \"RULE\" 30.8 vs Figma 31 (-0.2, box); \"ENGINE\" 45.27 vs Figma 45 (+0.27, box); \"FIGURE\" 43.66 vs Figma 43 (+0.66, box); \"§ 166.04151(7)(a)\" 105 vs Figma 109 (-4, box); \"R-07 · multifamily allow\" 160.42 vs Figma 160 (+0.42, box); \"Feasibility, then hazard\" 143.22 vs Figma 144 (-0.78, box); \"Change in homes\" 108.13 vs Figma 108 (+0.13, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-seal-run-check-light",
+   "kind": "text-width",
+   "target": "component:seal-run-check",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "BILL2PARCEL CHECK · RUN 0418 · 29 OCT 2026",
+     "line": 0,
+     "figma": [
+      69.5,
+      13.5,
+      283,
+      16
+     ],
+     "build_w": 282.92,
+     "delta_w": -0.08,
+     "size": 11,
+     "weight": 600,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Baseline: backtest not passed (6 origins)",
+     "line": 0,
+     "figma": [
+      69.5,
+      31.5,
+      312,
+      24
+     ],
+     "build_w": 311.39,
+     "delta_w": -0.61,
+     "size": 16,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "0 of 67 counties passed · pass rule written before we looked",
+     "line": 0,
+     "figma": [
+      69.5,
+      57.5,
+      342,
+      16
+     ],
+     "build_w": 342.7,
+     "delta_w": 0.7,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      420,
+      0,
+      11,
+      87
+     ],
+     "delta": 0.7,
+     "why": "right edge of COMPONENT \"Seal (run check)\" (Figma x 431, radius 10) moves with the text delta"
+    }
+   ],
+   "measured": "\"BILL2PARCEL CHECK · RUN \" 282.92 vs Figma 283 (-0.08, box); \"Baseline: backtest not p\" 311.39 vs Figma 312 (-0.61, box); \"0 of 67 counties passed \" 342.7 vs Figma 342 (+0.7, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-seal-run-check-dark",
+   "kind": "text-width",
+   "target": "component:seal-run-check",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "BILL2PARCEL CHECK · RUN 0418 · 29 OCT 2026",
+     "line": 0,
+     "figma": [
+      69.5,
+      13.5,
+      283,
+      16
+     ],
+     "build_w": 282.92,
+     "delta_w": -0.08,
+     "size": 11,
+     "weight": 600,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Baseline: backtest not passed (6 origins)",
+     "line": 0,
+     "figma": [
+      69.5,
+      31.5,
+      312,
+      24
+     ],
+     "build_w": 311.39,
+     "delta_w": -0.61,
+     "size": 16,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "0 of 67 counties passed · pass rule written before we looked",
+     "line": 0,
+     "figma": [
+      69.5,
+      57.5,
+      342,
+      16
+     ],
+     "build_w": 342.7,
+     "delta_w": 0.7,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      420,
+      0,
+      11,
+      87
+     ],
+     "delta": 0.7,
+     "why": "right edge of INSTANCE \"Seal (run check)\" (Figma x 431, radius 10) moves with the text delta"
+    }
+   ],
+   "measured": "\"BILL2PARCEL CHECK · RUN \" 282.92 vs Figma 283 (-0.08, box); \"Baseline: backtest not p\" 311.39 vs Figma 312 (-0.61, box); \"0 of 67 counties passed \" 342.7 vs Figma 342 (+0.7, box)",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): text gated by geometry within the measured delta; text boxes and the edge strips whose position follows the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-spec-focus-states-light",
+   "kind": "text-width",
+   "target": "frame:spec-focus-states",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Focus states: 2 px accent ring, 2 px offset, never hidden under sticky bars or sheets",
+     "line": 0,
+     "figma": [
+      32,
+      32,
+      722,
+      24
+     ],
+     "build_w": 722.42,
+     "delta_w": 0.42,
+     "size": 18,
+     "weight": 600,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Read the Housing Impact Note",
+     "line": 0,
+     "figma": [
+      55,
+      89,
+      205,
+      20
+     ],
+     "build_w": 203.38,
+     "delta_w": -1.62,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Compare scenarios",
+     "line": 0,
+     "figma": [
+      335,
+      89,
+      130,
+      20
+     ],
+     "build_w": 130.27,
+     "delta_w": 0.27,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Why this number",
+     "line": 0,
+     "figma": [
+      540,
+      89,
+      114,
+      20
+     ],
+     "build_w": 113.61,
+     "delta_w": -0.39,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Baseline: backtest not passed",
+     "line": 0,
+     "figma": [
+      66.25,
+      153.25,
+      187,
+      18
+     ],
+     "build_w": 185.89,
+     "delta_w": -1.11,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Florida results",
+     "line": 0,
+     "figma": [
+      311.5,
+      152.25,
+      95,
+      20
+     ],
+     "build_w": 94.88,
+     "delta_w": -0.12,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Badges open their gloss on Enter; Escape closes; focus returns to the badge.",
+     "line": 0,
+     "figma": [
+      32,
+      198.5,
+      437,
+      16
+     ],
+     "build_w": 437.13,
+     "delta_w": 0.13,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      265,
+      76,
+      24,
+      46
+     ],
+     "delta": -1.62,
+     "why": "right edge of INSTANCE \"Button\" (Figma x 278, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      265,
+      69,
+      34,
+      60
+     ],
+     "delta": -1.62,
+     "why": "right edge of FRAME \"Frame\" (Figma x 283, radius 13, ring stroke 2 + FA4 halo 2) moves with the text delta"
+    },
+    {
+     "rect": [
+      303,
+      76,
+      24,
+      46
+     ],
+     "delta": -1.62,
+     "why": "left edge of INSTANCE \"Button\" (Figma x 316, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      471,
+      76,
+      24,
+      46
+     ],
+     "delta": -1.35,
+     "why": "right edge of INSTANCE \"Button\" (Figma x 484, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      293,
+      69,
+      34,
+      60
+     ],
+     "delta": -1.62,
+     "why": "left edge of FRAME \"Frame\" (Figma x 311, radius 13, ring stroke 2 + FA4 halo 2) moves with the text delta"
+    },
+    {
+     "rect": [
+      471,
+      69,
+      34,
+      60
+     ],
+     "delta": -1.35,
+     "why": "right edge of FRAME \"Frame\" (Figma x 489, radius 13, ring stroke 2 + FA4 halo 2) moves with the text delta"
+    },
+    {
+     "rect": [
+      499,
+      69,
+      34,
+      60
+     ],
+     "delta": -1.35,
+     "why": "left edge of FRAME \"Frame\" (Figma x 517, radius 13, ring stroke 2 + FA4 halo 2) moves with the text delta"
+    },
+    {
+     "rect": [
+      659,
+      69,
+      34,
+      60
+     ],
+     "delta": -1.74,
+     "why": "right edge of FRAME \"Frame\" (Figma x 677, radius 13, ring stroke 2 + FA4 halo 2) moves with the text delta"
+    },
+    {
+     "rect": [
+      256,
+      146,
+      16,
+      33
+     ],
+     "delta": -1.11,
+     "why": "right edge of INSTANCE \"Stamp\" (Figma x 264.5, radius 6) moves with the text delta"
+    },
+    {
+     "rect": [
+      256,
+      139,
+      26,
+      47
+     ],
+     "delta": -1.11,
+     "why": "right edge of FRAME \"Frame\" (Figma x 269.5, radius 9, ring stroke 2 + FA4 halo 2) moves with the text delta"
+    },
+    {
+     "rect": [
+      285,
+      139,
+      24,
+      47
+     ],
+     "delta": -1.11,
+     "why": "left edge of FRAME \"Frame\" (Figma x 297.5, radius 8, ring stroke 2 + FA4 halo 2) moves with the text delta"
+    },
+    {
+     "rect": [
+      408,
+      139,
+      24,
+      47
+     ],
+     "delta": -1.23,
+     "why": "right edge of FRAME \"Frame\" (Figma x 420.5, radius 8, ring stroke 2 + FA4 halo 2) moves with the text delta"
+    }
+   ],
+   "geometry": [
+    {
+     "key": "spec-focus-states/Frame[0]",
+     "dx": 0,
+     "dw": -1.7
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[0]",
+     "dx": 0,
+     "dw": -1.6
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[0]/Button[0]",
+     "dx": 0,
+     "dw": -1.6
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[0]/Button[0]/Label[0]",
+     "dx": 0,
+     "dw": -1.6
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[1]",
+     "dx": -1.6,
+     "dw": 0.3
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[1]/Button[0]",
+     "dx": -1.6,
+     "dw": 0.3
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[1]/Button[0]/Label[0]",
+     "dx": -1.6,
+     "dw": 0.3
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[2]",
+     "dx": -1.4,
+     "dw": -0.4
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[2]/Button[0]",
+     "dx": -1.4,
+     "dw": -0.4
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[2]/Button[0]/Label[0]",
+     "dx": -1.4,
+     "dw": -0.4
+    },
+    {
+     "key": "spec-focus-states/Frame[1]",
+     "dx": 0,
+     "dw": -1.2
+    },
+    {
+     "key": "spec-focus-states/Frame[1]/Frame[0]",
+     "dx": 0,
+     "dw": -1.1
+    },
+    {
+     "key": "spec-focus-states/Frame[1]/Frame[0]/Stamp[0]",
+     "dx": 0,
+     "dw": -1.1
+    },
+    {
+     "key": "spec-focus-states/Frame[1]/Frame[0]/Stamp[0]/Label[0]",
+     "dx": 0,
+     "dw": -1.1
+    },
+    {
+     "key": "spec-focus-states/Frame[1]/Frame[1]",
+     "dx": -1.1,
+     "dw": -0.1
+    },
+    {
+     "key": "spec-focus-states/Frame[1]/Frame[1]/Florida results[0]",
+     "dx": -1.1,
+     "dw": -0.1
+    }
+   ],
+   "measured": "\"Focus states: 2 px accen\" 722.42 vs Figma 722 (+0.42); \"Read the Housing Impact \" 203.38 vs Figma 205 (-1.62); \"Compare scenarios\" 130.27 vs Figma 130 (+0.27); \"Why this number\" 113.61 vs Figma 114 (-0.39); \"Baseline: backtest not p\" 185.89 vs Figma 187 (-1.11); \"Florida results\" 94.88 vs Figma 95 (-0.12); \"Badges open their gloss \" 437.13 vs Figma 437 (+0.13); keyed boxes: Frame[0] dx 0 dw -1.7; Frame[0]/Frame[0] dx 0 dw -1.6; Frame[0]/Frame[0]/Button[0] dx 0 dw -1.6; Frame[0]/Frame[0]/Button[0]/Label[0] dx 0 dw -1.6; Frame[0]/Frame[1] dx -1.6 dw 0.3; Frame[0]/Frame[1]/Button[0] dx -1.6 dw 0.3; Frame[0]/Frame[1]/Button[0]/Label[0] dx -1.6 dw 0.3; Frame[0]/Frame[2] dx -1.4 dw -0.4; Frame[0]/Frame[2]/Button[0] dx -1.4 dw -0.4; Frame[0]/Frame[2]/Button[0]/Label[0] dx -1.4 dw -0.4; Frame[1] dx 0 dw -1.2; Frame[1]/Frame[0] dx 0 dw -1.1; Frame[1]/Frame[0]/Stamp[0] dx 0 dw -1.1; Frame[1]/Frame[0]/Stamp[0]/Label[0] dx 0 dw -1.1; Frame[1]/Frame[1] dx -1.1 dw -0.1; Frame[1]/Frame[1]/Florida results[0] dx -1.1 dw -0.1",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): the 16 geometry misses are the label widths and the boxes that follow them; text boxes and the edge strips that follow the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "TW-spec-focus-states-dark",
+   "kind": "text-width",
+   "target": "frame:spec-focus-states",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Focus states: 2 px accent ring, 2 px offset, never hidden under sticky bars or sheets",
+     "line": 0,
+     "figma": [
+      32,
+      32,
+      722,
+      24
+     ],
+     "build_w": 722.42,
+     "delta_w": 0.42,
+     "size": 18,
+     "weight": 600,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Read the Housing Impact Note",
+     "line": 0,
+     "figma": [
+      55,
+      89,
+      205,
+      20
+     ],
+     "build_w": 203.38,
+     "delta_w": -1.62,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Compare scenarios",
+     "line": 0,
+     "figma": [
+      335,
+      89,
+      130,
+      20
+     ],
+     "build_w": 130.27,
+     "delta_w": 0.27,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Why this number",
+     "line": 0,
+     "figma": [
+      540,
+      89,
+      114,
+      20
+     ],
+     "build_w": 113.61,
+     "delta_w": -0.39,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Baseline: backtest not passed",
+     "line": 0,
+     "figma": [
+      66.25,
+      153.25,
+      187,
+      18
+     ],
+     "build_w": 185.89,
+     "delta_w": -1.11,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Florida results",
+     "line": 0,
+     "figma": [
+      311.5,
+      152.25,
+      95,
+      20
+     ],
+     "build_w": 94.88,
+     "delta_w": -0.12,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate"
+    },
+    {
+     "text": "Badges open their gloss on Enter; Escape closes; focus returns to the badge.",
+     "line": 0,
+     "figma": [
+      32,
+      198.5,
+      437,
+      16
+     ],
+     "build_w": 437.13,
+     "delta_w": 0.13,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate"
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      265,
+      76,
+      24,
+      46
+     ],
+     "delta": -1.62,
+     "why": "right edge of INSTANCE \"Button\" (Figma x 278, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      265,
+      69,
+      34,
+      60
+     ],
+     "delta": -1.62,
+     "why": "right edge of FRAME \"Frame\" (Figma x 283, radius 13, ring stroke 2 + FA4 halo 2) moves with the text delta"
+    },
+    {
+     "rect": [
+      303,
+      76,
+      24,
+      46
+     ],
+     "delta": -1.62,
+     "why": "left edge of INSTANCE \"Button\" (Figma x 316, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      471,
+      76,
+      24,
+      46
+     ],
+     "delta": -1.35,
+     "why": "right edge of INSTANCE \"Button\" (Figma x 484, radius 10) moves with the text delta"
+    },
+    {
+     "rect": [
+      293,
+      69,
+      34,
+      60
+     ],
+     "delta": -1.62,
+     "why": "left edge of FRAME \"Frame\" (Figma x 311, radius 13, ring stroke 2 + FA4 halo 2) moves with the text delta"
+    },
+    {
+     "rect": [
+      471,
+      69,
+      34,
+      60
+     ],
+     "delta": -1.35,
+     "why": "right edge of FRAME \"Frame\" (Figma x 489, radius 13, ring stroke 2 + FA4 halo 2) moves with the text delta"
+    },
+    {
+     "rect": [
+      499,
+      69,
+      34,
+      60
+     ],
+     "delta": -1.35,
+     "why": "left edge of FRAME \"Frame\" (Figma x 517, radius 13, ring stroke 2 + FA4 halo 2) moves with the text delta"
+    },
+    {
+     "rect": [
+      659,
+      69,
+      34,
+      60
+     ],
+     "delta": -1.74,
+     "why": "right edge of FRAME \"Frame\" (Figma x 677, radius 13, ring stroke 2 + FA4 halo 2) moves with the text delta"
+    },
+    {
+     "rect": [
+      256,
+      146,
+      16,
+      33
+     ],
+     "delta": -1.11,
+     "why": "right edge of INSTANCE \"Stamp\" (Figma x 264.5, radius 6) moves with the text delta"
+    },
+    {
+     "rect": [
+      256,
+      139,
+      26,
+      47
+     ],
+     "delta": -1.11,
+     "why": "right edge of FRAME \"Frame\" (Figma x 269.5, radius 9, ring stroke 2 + FA4 halo 2) moves with the text delta"
+    },
+    {
+     "rect": [
+      285,
+      139,
+      24,
+      47
+     ],
+     "delta": -1.11,
+     "why": "left edge of FRAME \"Frame\" (Figma x 297.5, radius 8, ring stroke 2 + FA4 halo 2) moves with the text delta"
+    },
+    {
+     "rect": [
+      408,
+      139,
+      24,
+      47
+     ],
+     "delta": -1.23,
+     "why": "right edge of FRAME \"Frame\" (Figma x 420.5, radius 8, ring stroke 2 + FA4 halo 2) moves with the text delta"
+    }
+   ],
+   "geometry": [
+    {
+     "key": "spec-focus-states/Frame[0]",
+     "dx": 0,
+     "dw": -1.7
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[0]",
+     "dx": 0,
+     "dw": -1.6
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[0]/Button[0]",
+     "dx": 0,
+     "dw": -1.6
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[0]/Button[0]/Label[0]",
+     "dx": 0,
+     "dw": -1.6
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[1]",
+     "dx": -1.6,
+     "dw": 0.3
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[1]/Button[0]",
+     "dx": -1.6,
+     "dw": 0.3
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[1]/Button[0]/Label[0]",
+     "dx": -1.6,
+     "dw": 0.3
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[2]",
+     "dx": -1.4,
+     "dw": -0.4
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[2]/Button[0]",
+     "dx": -1.4,
+     "dw": -0.4
+    },
+    {
+     "key": "spec-focus-states/Frame[0]/Frame[2]/Button[0]/Label[0]",
+     "dx": -1.4,
+     "dw": -0.4
+    },
+    {
+     "key": "spec-focus-states/Frame[1]",
+     "dx": 0,
+     "dw": -1.2
+    },
+    {
+     "key": "spec-focus-states/Frame[1]/Frame[0]",
+     "dx": 0,
+     "dw": -1.1
+    },
+    {
+     "key": "spec-focus-states/Frame[1]/Frame[0]/Stamp[0]",
+     "dx": 0,
+     "dw": -1.1
+    },
+    {
+     "key": "spec-focus-states/Frame[1]/Frame[0]/Stamp[0]/Label[0]",
+     "dx": 0,
+     "dw": -1.1
+    },
+    {
+     "key": "spec-focus-states/Frame[1]/Frame[1]",
+     "dx": -1.1,
+     "dw": -0.1
+    },
+    {
+     "key": "spec-focus-states/Frame[1]/Frame[1]/Florida results[0]",
+     "dx": -1.1,
+     "dw": -0.1
+    }
+   ],
+   "measured": "\"Focus states: 2 px accen\" 722.42 vs Figma 722 (+0.42); \"Read the Housing Impact \" 203.38 vs Figma 205 (-1.62); \"Compare scenarios\" 130.27 vs Figma 130 (+0.27); \"Why this number\" 113.61 vs Figma 114 (-0.39); \"Baseline: backtest not p\" 185.89 vs Figma 187 (-1.11); \"Florida results\" 94.88 vs Figma 95 (-0.12); \"Badges open their gloss \" 437.13 vs Figma 437 (+0.13); keyed boxes: Frame[0] dx 0 dw -1.7; Frame[0]/Frame[0] dx 0 dw -1.6; Frame[0]/Frame[0]/Button[0] dx 0 dw -1.6; Frame[0]/Frame[0]/Button[0]/Label[0] dx 0 dw -1.6; Frame[0]/Frame[1] dx -1.6 dw 0.3; Frame[0]/Frame[1]/Button[0] dx -1.6 dw 0.3; Frame[0]/Frame[1]/Button[0]/Label[0] dx -1.6 dw 0.3; Frame[0]/Frame[2] dx -1.4 dw -0.4; Frame[0]/Frame[2]/Button[0] dx -1.4 dw -0.4; Frame[0]/Frame[2]/Button[0]/Label[0] dx -1.4 dw -0.4; Frame[1] dx 0 dw -1.2; Frame[1]/Frame[0] dx 0 dw -1.1; Frame[1]/Frame[0]/Stamp[0] dx 0 dw -1.1; Frame[1]/Frame[0]/Stamp[0]/Label[0] dx 0 dw -1.1; Frame[1]/Frame[1] dx -1.1 dw -0.1; Frame[1]/Frame[1]/Florida results[0] dx -1.1 dw -0.1",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): the 16 geometry misses are the label widths and the boxes that follow them; text boxes and the edge strips that follow the text width are masked from the pixel diff",
    "approved_by": "team lead",
    "approved_date": "2026-11-06"
   }
