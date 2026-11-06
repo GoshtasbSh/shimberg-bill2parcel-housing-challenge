@@ -1,7 +1,7 @@
 // Evidence pieces from Figma page 04: the Clause quote (section chip, source, verbatim quote, review line) and the Trace chain
 // (clause -> rule -> engine -> figure). Session F1 made it (WP2), visual only; the text always comes from the page that uses them.
 import { fk, type FigmaKeyed } from "./figmaKey";
-import { FIGMA_ICONS } from "./icons";
+import { FIGMA_ICONS } from "./figma-icons";
 
 type ClauseProps = FigmaKeyed & { section: string; source: string; quote: string; review: string };
 

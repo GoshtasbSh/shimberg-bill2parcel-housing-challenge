@@ -1,4 +1,4 @@
-// Tests for the generated icon components in app/src/kit/icons/: each keeps the exported Figma SVG's viewBox and every path d/points exactly, and no hex colour is left.
+// Tests for the generated icon components in app/src/kit/figma-icons/: each keeps the exported Figma SVG's viewBox and every path d/points exactly, and no hex colour is left.
 // The source comparison needs docs/design/figma-v2/icons and skips with a notice when the pack is absent; the no-hex and currentColor checks always run.
 // Session F1 made it (WP1).
 import { execFileSync } from "node:child_process";
@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 
 const APP = process.cwd();
 const SRC = join(APP, "..", "docs/design/figma-v2/icons");
-const OUT = join(APP, "src/kit/icons");
+const OUT = join(APP, "src/kit/figma-icons");
 const HAS_PACK = existsSync(join(SRC, "INDEX.json"));
 const HEX = /#[0-9a-fA-F]{3,8}\b/;
 

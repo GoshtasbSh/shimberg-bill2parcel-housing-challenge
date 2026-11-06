@@ -3,7 +3,7 @@
 // The icon is aria-hidden and sized to 1em in currentColor; a glyph is decorative unless the caller gives it a word in labels.
 import { Fragment } from "react";
 import { GLYPH_ICONS, splitGlyphs } from "./glyphIcons";
-import { FIGMA_ICONS } from "./icons";
+import { FIGMA_ICONS } from "./figma-icons";
 
 const ICON_STYLE = { width: "1em", height: "1em", verticalAlign: "-0.125em", display: "inline-block" } as const;
 

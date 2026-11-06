@@ -2,7 +2,7 @@
 // Session F1 made it (WP2), visual only. logic: V30 (which kind a figure gets, and the gloss it opens, are V30's).
 // The F1 resume run (B1) draws the 1.25 px Figma edge as an SVG rect (components.css .stamp .edge), since Chromium floors border widths.
 import { fk, type FigmaKeyed } from "./figmaKey";
-import { IconCheckCircle, IconCircleDashed, IconCircleSlash, IconInfo, IconLayers, IconSparkles } from "./icons";
+import { IconCheckCircle, IconCircleDashed, IconCircleSlash, IconInfo, IconLayers, IconSparkles } from "./figma-icons";
 
 export const STAMP_KINDS = ["not-passed", "passed", "not-backtested", "estimate", "proxy", "illustrative"] as const;
 export type StampKind = (typeof STAMP_KINDS)[number];

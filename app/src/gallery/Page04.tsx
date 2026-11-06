@@ -7,10 +7,10 @@ import { Button } from "../kit/Controls";
 import { RangeBar } from "../kit/DataTable";
 import { ClauseQuote, TraceChain, type TraceStep } from "../kit/Evidence";
 import { FuturesStrip } from "../kit/FuturesStrip";
-import { FIGMA_ICONS } from "../kit/icons";
+import { FIGMA_ICONS } from "../kit/figma-icons";
 import { Brand, Seal, SourceMarker, TierChip, type Tier } from "../kit/Marks";
 import { Stamp, STAMP_KINDS, type StampKind } from "../kit/Stamp";
-import { SPECIMEN as T, SPECIMEN_IS_SYNTHETIC } from "./page04";
+import { SPECIMEN as T, SPECIMEN_IS_SYNTHETIC } from "./page04-text";
 
 type Theme = "light" | "dark";
 type IconName = keyof typeof FIGMA_ICONS;

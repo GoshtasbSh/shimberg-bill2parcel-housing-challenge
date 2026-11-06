@@ -2,7 +2,7 @@
 // Session F1 made it (WP2), visual only: the words always carry the meaning, the colour never does it alone.
 // The F1 resume run (B2) draws the seal's 1.5 px edge as an SVG rect (components.css .seal .edge).
 import { fk, type FigmaKeyed } from "./figmaKey";
-import { IconCircleSlash } from "./icons";
+import { IconCircleSlash } from "./figma-icons";
 
 export type Tier = "1" | "2" | "3" | "excluded";
 

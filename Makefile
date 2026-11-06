@@ -58,6 +58,7 @@ lint: guard
 
 guard:
 	sh .githooks/pre-commit --tracked
+	uv run python -I tools/case_lint.py
 
 # Session F1: the FIGMA PIXEL GATE (RUNBOOK-v3 section 5.0) over every built frame of docs/design/figma-v2/FRAME-MAP.csv in both
 # themes. Skips with a notice when the private design pack is absent; FIGMA_REQUIRED=1 makes that an error. B2P_SESSION=<id> or the

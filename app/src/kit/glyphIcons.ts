@@ -1,5 +1,5 @@
 // The four design-string glyphs no shipped Inter or JetBrains Mono file draws (team lead decision D5, 2026-11-02: no new font), each
-// mapped to the existing generated icon (app/src/kit/icons/) that draws it instead. Session F1 made it (resume run).
+// mapped to the existing generated icon (app/src/kit/figma-icons/) that draws it instead. Session F1 made it (resume run).
 // GlyphText.tsx renders text with these code points replaced by the icon; the pixel harness and the font audit read this map too.
 
 /** Code point -> FIGMA_ICONS name of the generated icon that stands in for the glyph. */

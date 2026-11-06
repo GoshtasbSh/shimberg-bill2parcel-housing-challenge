@@ -8,7 +8,7 @@ import * as fontkit from "fontkit";
 import { describe, expect, it } from "vitest";
 import { FIGMA_FONTS } from "../../e2e/figma/fonts";
 import { GLYPH_ICONS } from "./glyphIcons";
-import { FIGMA_ICONS } from "./icons";
+import { FIGMA_ICONS } from "./figma-icons";
 
 const APP = process.cwd();
 const PACK = join(APP, "..", "docs/design/figma-v2");

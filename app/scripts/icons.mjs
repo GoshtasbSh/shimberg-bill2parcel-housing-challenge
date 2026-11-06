@@ -1,4 +1,4 @@
-// Turns the exported Figma icons (docs/design/figma-v2/icons/*.svg) into React components in app/src/kit/icons/, never redrawing them.
+// Turns the exported Figma icons (docs/design/figma-v2/icons/*.svg) into React components in app/src/kit/figma-icons/, never redrawing them.
 // SVGO runs only plugins that leave geometry alone (no convertPathData, mergePaths, convertShapeToPath, cleanupNumericValues or removeViewBox); a custom plugin swaps every fill and stroke for currentColor (one-colour icon) or var(--token) per part, using the variables bound in icons/INDEX.json, and an UNBOUND paint stops the build.
 // Session F1 made it (WP1). Usage: `pnpm icons` writes the files; `--check` fails if the committed files differ.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -8,7 +8,7 @@ import { optimize } from "svgo";
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(APP, "..", "docs/design/figma-v2/icons");
-const OUT = join(APP, "src/kit/icons");
+const OUT = join(APP, "src/kit/figma-icons");
 
 const prop = (name) => `--${name.toLowerCase().replace(/[/ ]+/g, "-")}`;
 const pascal = (slug) => slug.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join("");
@@ -131,7 +131,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const have = existsSync(OUT) ? readdirSync(OUT).sort() : [];
     const stale = [...files].filter(([f, text]) => !existsSync(join(OUT, f)) || readFileSync(join(OUT, f), "utf8") !== text).map(([f]) => f);
     const extra = have.filter((f) => !files.has(f));
-    if (stale.length || extra.length) fail(`app/src/kit/icons is stale (${[...stale, ...extra].join(", ")}); run \`pnpm icons\`.`);
+    if (stale.length || extra.length) fail(`app/src/kit/figma-icons is stale (${[...stale, ...extra].join(", ")}); run \`pnpm icons\`.`);
     console.log("icons: ok");
   } else {
     rmSync(OUT, { recursive: true, force: true });
