@@ -126,5 +126,6 @@ describe("ARCH-21 token-pair contrast", () => {
   it.skipIf(!HAS_PACK)("contrast-pairs.json equals the output of scripts/contrast-pairs.mjs", () => {
     const fresh = execFileSync("node", ["scripts/contrast-pairs.mjs", "--stdout"], { cwd: APP, encoding: "utf8", maxBuffer: 1 << 26 });
     expect(readFileSync(pairsPath, "utf8")).toBe(fresh);
-  });
+    // Decoding every frame PNG grows with the pack (47 frames after F0b), past the 5 s default under a parallel run.
+  }, 60_000);
 });
