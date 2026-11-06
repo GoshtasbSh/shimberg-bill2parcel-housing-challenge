@@ -5,11 +5,13 @@ Session 01 made it; Session 02 added the layer index, the add-layer form and its
 Session 03 added the calibration consumer step; Session 05 added the input and output
 hashes, counties and chunk size a run manifest needs for b2p reproduce. Session V03
 added the licence classes (classify_licence, ships), the state FIPS registry behind the
-widened CountyFips and the run manifest's lock_sha, and in review round 2 the
-fail-closed restriction rule of classify_licence.
+widened CountyFips and the run manifest's lock_sha, in review round 2 the fail-closed
+restriction rule of classify_licence, and in review round 3 its positive allowlist
+(exact licence identifiers plus a reviewed table of real licence texts).
 """
 
 import datetime as dt
+import hashlib
 import re
 import unicodedata
 from pathlib import Path
@@ -83,11 +85,12 @@ _CC_TOKENS: dict[str, tuple[str, ...]] = {
     "refused": (" nc ", " nd "),
     "share-alike": (" sa ",),
 }
-# Checked in this order; the first class whose pattern matches wins. Refused comes
-# first (NonCommercial, NoDerivatives, commercial-use limits, closed), then share-alike,
-# so a bare "cc by" never classes CC-BY-SA, CC-BY-NC or CC-BY-ND (D-2.4 and ballot
-# fold-in FI-2), and a refused phrase wins over any permissive word in the same text.
-# Each entry starts at a token; the leading space is added when the class compiles.
+# The denylist patterns. Refused comes first (NonCommercial, NoDerivatives,
+# commercial-use limits, closed), then share-alike, so a bare "cc by" never classes
+# CC-BY-SA, CC-BY-NC or CC-BY-ND (D-2.4 and ballot fold-in FI-2). Since review round 3
+# these patterns only refuse or mark share-alike (neither ships); every usable class
+# comes from the positive allowlist below. Each entry starts at a token; the leading
+# space is added when the class compiles.
 _CLASS_SOURCES: tuple[tuple[LicenceClass, tuple[str, ...]], ...] = (
     (
         "refused",
@@ -131,56 +134,12 @@ _CLASS_SOURCES: tuple[tuple[LicenceClass, tuple[str, ...]], ...] = (
             r"open database licen[cs]e\b",
         ),
     ),
-    (
-        "fetch-only",
-        (
-            r"no redistribution\b",
-            r"not for (?:re)?distribution\b",
-            r"do not (?:re)?distribute\b",
-            r"may not (?:be )?(?:re)?distribut",
-            r"(?:re)?distribution (?:is )?(?:not permitted|not allowed|prohibited)\b",
-            r"do not republish\b",
-            r"copyright reserved\b",
-        ),
-    ),
-    (
-        "public-record",
-        (
-            r"public records?\b",
-            r"(?:s|section|chapter|ch|statutes?) 119\b",
-        ),
-    ),
-    (
-        # Reached only when no refused or share-alike pattern matched, so any "cc by"
-        # left here carries no nc, nd or sa token.
-        "attribution",
-        (
-            rf"{_CC} ?by\b",
-            r"creative ?commons attribution\b",
-            r"creative ?commons org licenses by\b",
-        ),
-    ),
-    (
-        "permissive",
-        (
-            r"public domain\b",
-            r"cc 0\b",
-            r"cc zero\b",
-            r"u ?s government work\b",
-            r"united states government work\b",
-            r"mit\b",
-            r"apache\b",
-            r"bsd\b",
-            r"open government\b",
-        ),
-    ),
 )
 _CLASS_PATTERNS: tuple[tuple[LicenceClass, re.Pattern[str]], ...] = tuple(
     (name, re.compile(" (?:" + "|".join(parts) + ")")) for name, parts in _CLASS_SOURCES
 )
-# _classify runs the refused pattern on its own, then the other classes in order.
 _REFUSED = dict(_CLASS_PATTERNS)["refused"]
-_AFTER_REFUSED = tuple(item for item in _CLASS_PATTERNS if item[0] != "refused")
+_SHARE_ALIKE = dict(_CLASS_PATTERNS)["share-alike"]
 SHIPPED_CLASSES: frozenset[LicenceClass] = frozenset({"permissive", "attribution"})
 
 # Review round 2 (BUG-B2): the fail-closed restriction rule. A restriction word is any
@@ -221,17 +180,184 @@ _ALLOWED = re.compile(
 )
 
 
+# Review round 3 (BUG-E): the positive allowlist. Free prose cannot be closed with
+# patterns (three check passes found a new bypass each time), so a text gets a usable
+# class (permissive, attribution, public-record, fetch-only) only when its WHOLE token
+# form equals one of these licence identifiers, or its token form hashes to a reviewed
+# real licence text below. There is no "contains" matching: "MIT; no modifications" is
+# not "MIT". The identifiers are SPDX ids and full names (https://spdx.org/licenses/,
+# accessed 2026-11-06), the Creative Commons deed names and URLs
+# (https://creativecommons.org/licenses/by/4.0/ and /by/3.0/us/, accessed 2026-11-06),
+# and the plain names "Public Domain", "Public Domain Mark 1.0" and "U.S. Government
+# Work". Punctuation, case, spacing and fullwidth forms do not matter (token form).
+_IDENTIFIER_SOURCES: dict[LicenceClass, tuple[str, ...]] = {
+    "permissive": (
+        "CC0-1.0",
+        "CC0 1.0 Universal",
+        "Creative Commons Zero v1.0 Universal",
+        "Public Domain",
+        "Public Domain Mark 1.0",
+        "U.S. Government Work",
+        "MIT",
+        "MIT License",
+        "Apache-2.0",
+        "Apache License 2.0",
+        "BSD-2-Clause",
+        "BSD-3-Clause",
+    ),
+    "attribution": (
+        "CC-BY-4.0",
+        "CC BY 4.0",
+        "Creative Commons Attribution 4.0 International",
+        "https://creativecommons.org/licenses/by/4.0/",
+        "http://creativecommons.org/licenses/by/4.0/",
+        "CC-BY-3.0-US",
+        "CC-BY-3.0 US",
+        "Creative Commons Attribution 3.0 United States",
+        "https://creativecommons.org/licenses/by/3.0/us/",
+        "http://creativecommons.org/licenses/by/3.0/us/",
+    ),
+}
+
+
+class ReviewedLicence(BaseModel):
+    """One reviewed real licence text: its class, the layers that quote it, a note."""
+
+    model_config = _STRICT
+
+    licence_class: LicenceClass
+    layers: tuple[str, ...]
+    note: str
+
+
+_REVIEW_NOTE = "reviewed by V03 checkers 2026-11-06, pending team lead"
+# The reviewed table: sha256 of the token form (see _normalise) of each real
+# layers/<id>/manifest.yaml licence text whose class is usable today. Changing any
+# letter or digit of a reviewed text changes its hash, so the text drops to
+# unclassified until a reviewer adds the new hash here. impact-fees and
+# income-limits-fhfc are refused by the patterns; acsc-boundaries, flood-nfhl and
+# property-insurance wait for team lead rulings and are not listed. A dict lookup on a
+# hash is faster than scanning the old class patterns over a two-kilobyte text.
+_REVIEWED_ROWS: tuple[tuple[str, LicenceClass, tuple[str, ...]], ...] = (
+    (
+        "3276804fbc0db7795e15ace0003f47621d833797df2a1a38f47ee5b742832714",
+        "fetch-only",
+        ("bebr-projections",),
+    ),
+    (
+        "dc59962bcbb09863f53132a0f520937fdd0eae0304fd3bf02af13afabab437f1",
+        "permissive",
+        ("construction-cost-bps",),
+    ),
+    (
+        "c7a0b4bde923dffe93960ee6cefde3d15a5d0af62792a1d3eeacf042c80c26c7",
+        "permissive",
+        ("counties-census", "places-census"),
+    ),
+    (
+        "57f6b4ec6a2baa6f088a6ca65e2c9b39026b1390751ab1e447aa3dc420e211a1",
+        "permissive",
+        ("permits-bps",),
+    ),
+    (
+        "d4c4a104e877e51a34eb14bd09cd6780fe1f7926effa10e8be521c8e5b6bd6f6",
+        "permissive",
+        ("rents-hud",),
+    ),
+    (
+        "4b799d48e2cb1efe2a46ede279e50001da0d3b2585b5e1c8bea1985a4b2a7c4b",
+        "permissive",
+        ("transit-gtfs",),
+    ),
+    (
+        "cae108cdf8d2d1d4bd671e21e044433154a75f55d20868424d2e505be425adb2",
+        "public-record",
+        ("millage-dor",),
+    ),
+    (
+        "e0585804783e6b5b864c0b7c0a623b12ddef2f16fb5fe9781686d98e9fd4aaa4",
+        "public-record",
+        ("nal-dor",),
+    ),
+    (
+        "9a2bff6f3283900996f9967d370c27b004d9f0152802e130d1666529d16cc495",
+        "public-record",
+        ("parcels-fgio",),
+    ),
+    (
+        "ef8d42e1c960a95591efcaac614f8e349056ea0255c87412b0d2d1d377456698",
+        "public-record",
+        ("zoning-proxy",),
+    ),
+    (
+        "6f145304c31851c86e974952406c1e9bad6d1f8175002d1bf36295f630c42c89",
+        "public-record",
+        ("zoning-verified",),
+    ),
+)
+REVIEWED_LICENCES: dict[str, ReviewedLicence] = {
+    sha: ReviewedLicence(licence_class=cls, layers=layers, note=_REVIEW_NOTE)
+    for sha, cls, layers in _REVIEWED_ROWS
+}
+_REVIEWED_CLASS: dict[str, LicenceClass] = {
+    sha: entry.licence_class for sha, entry in REVIEWED_LICENCES.items()
+}
+
+
+def _fold(text: str) -> str:
+    return unicodedata.normalize("NFKC", text).casefold()
+
+
+def _tokens(folded: str) -> str:
+    return " " + " ".join(_TOKEN.findall(folded)) + " "
+
+
 def _normalise(text: str) -> str:
     """Return the token form classify_licence matches against (see _TOKEN)."""
-    folded = unicodedata.normalize("NFKC", text).casefold()
-    return " " + " ".join(_TOKEN.findall(folded)) + " "
+    return _tokens(_fold(text))
+
+
+# Review round 4, BUG-F and BUG-G: the token form keeps only a to z and 0 to 9, so
+# anything else drops out of it. A restriction written in another script (Chinese "no
+# commercial use" after "MIT") or with symbols that have no NFKC decomposition
+# (negative squared letters, Braille, regional indicators, tag characters, emoji) used
+# to vanish and the text kept the class of its ASCII part. The rule fails closed:
+# after NFKC and casefold, a text is foreign when it has any non-ASCII character
+# outside HARMLESS_NON_ASCII, a fixed allowlist of punctuation and spaces seen in real
+# licence texts (no-break space, copyright and registered signs, hyphens and dashes
+# U+2010 to U+2015, curly quotes, bullet, ellipsis). Letters, digits, symbols,
+# combining marks, format characters (zero-width space, byte order mark, tags),
+# private use, surrogates and unassigned code points are all foreign. A foreign text
+# never takes the identifier or reviewed path. Deleting the ASCII bytes first leaves
+# only the few non-ASCII characters to test, so the check stays a short set test, not
+# a scan of the whole text.
+HARMLESS_NON_ASCII = frozenset(
+    "\u00a0\u00a9\u00ae\u2010\u2011\u2012\u2013\u2014\u2015"
+    "\u2018\u2019\u201c\u201d\u2022\u2026"
+)
+_ASCII = bytes(range(128))
+
+
+def _has_foreign(folded: str) -> bool:
+    if folded.isascii():
+        return False
+    rest = folded.encode("utf-8", "surrogatepass").translate(None, _ASCII)
+    return not HARMLESS_NON_ASCII.issuperset(rest.decode("utf-8", "surrogatepass"))
+
+
+# The token form of every identifier, built once at import.
+LICENCE_IDENTIFIERS: dict[str, LicenceClass] = {
+    _normalise(name): cls
+    for cls, names in _IDENTIFIER_SOURCES.items()
+    for name in names
+}
 
 
 def _has_restriction_word(normal: str) -> bool:
     return "commerc" in normal or _RESTRICTION.search(normal) is not None
 
 
-def _classify(normal: str) -> LicenceClass:
+def _classify(normal: str, foreign: bool = False) -> LicenceClass:
     # The refused patterns run first, as before, so an already refused text skips the
     # allow-phrase pass. A restriction word outside every allow phrase is refused next.
     if _REFUSED.search(normal):
@@ -243,20 +369,35 @@ def _classify(normal: str) -> LicenceClass:
     names_cc = _NAMES_CC.search(normal) is not None
     if names_cc and any(tok in normal for tok in _CC_TOKENS["refused"]):
         return "refused"
-    for name, pattern in _AFTER_REFUSED:
-        if pattern.search(normal):
-            return name
-        if names_cc and any(tok in normal for tok in _CC_TOKENS.get(name, ())):
-            return name
+    # A text with characters the token form cannot see is unclassified (BUG-F, BUG-G).
+    if foreign:
+        return "unclassified"
+    # Positive allowlist (round 3): the whole text is an identifier, or its hash is a
+    # reviewed real text. Nothing else gets a usable class.
+    exact = LICENCE_IDENTIFIERS.get(normal)
+    if exact is not None:
+        return exact
+    reviewed = _REVIEWED_CLASS.get(hashlib.sha256(normal.encode()).hexdigest())
+    if reviewed is not None:
+        return reviewed
+    # Share-alike never ships, so a pattern match is safe here.
+    if _SHARE_ALIKE.search(normal) or (
+        names_cc and any(tok in normal for tok in _CC_TOKENS["share-alike"])
+    ):
+        return "share-alike"
     return "unclassified"
 
 
 def classify_licence(text: str) -> LicenceClass:
-    """Return the licence class of a licence text: refused when a restriction word
-    stands outside every allow phrase, else the first class, in the order of
-    _CLASS_PATTERNS, with a pattern in the normalised text (or, in a text naming a
-    Creative Commons licence, one of its _CC_TOKENS), else unclassified."""
-    return _classify(_normalise(text))
+    """Return the licence class of a licence text: refused when a refused pattern
+    matches or a restriction word stands outside every allow phrase; else the class
+    of the whole text when it is an exact LICENCE_IDENTIFIERS form or a reviewed text
+    in REVIEWED_LICENCES; else share-alike when it names a share-alike licence; else
+    unclassified (fail closed). A text with any non-ASCII character outside
+    HARMLESS_NON_ASCII after NFKC and casefold is never usable: refused when a
+    refused rule matches, else unclassified (review round 4, BUG-F and BUG-G)."""
+    folded = _fold(text)
+    return _classify(_tokens(folded), _has_foreign(folded))
 
 
 def ships(licence_class: str) -> bool:
@@ -351,10 +492,14 @@ def license_problem(license: str, free_path: str | None) -> str | None:
     A refused class (NonCommercial, NoDerivatives, a commercial, profit, resale or
     derivative-use limit, closed) is refused even with a free path (D-2.4), and so is
     an unclassified text with any restriction word, even inside an allow phrase; any
-    other unclassified text needs a free_path sentence; every other class is
-    accepted."""
-    normal = _normalise(license)
-    licence_class = _classify(normal)
+    other unclassified text needs a free_path sentence, except a text with any
+    non-ASCII character outside HARMLESS_NON_ASCII, which cannot be checked and is
+    refused even with a free path (review round 4, BUG-F and BUG-G); every other
+    class is accepted."""
+    folded = _fold(license)
+    normal = _tokens(folded)
+    foreign = _has_foreign(folded)
+    licence_class = _classify(normal, foreign)
     if licence_class == "refused" or (
         licence_class == "unclassified" and _has_restriction_word(normal)
     ):
@@ -362,6 +507,13 @@ def license_problem(license: str, free_path: str | None) -> str | None:
             f"refused: license {license!r} is restricted (NonCommercial, "
             "NoDerivatives, a commercial, profit, resale or derivative-use limit, "
             "proprietary or closed access); a free_path does not lift this refusal"
+        )
+    if foreign:
+        return (
+            f"refused: license {license!r} has characters other than plain ASCII "
+            "and common punctuation, so its terms cannot be checked; a free_path "
+            "does not lift this refusal (add the licence text in plain English or as "
+            "a standard identifier)"
         )
     if (free_path or "").strip() or licence_class != "unclassified":
         return None

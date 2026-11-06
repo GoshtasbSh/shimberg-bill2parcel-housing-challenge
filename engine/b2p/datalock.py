@@ -300,13 +300,15 @@ def gen_entries(gen: Path | None) -> dict[str, str]:
 
 
 @contextmanager
-def gen_lock(root: Path) -> Iterator[None]:
-    """Hold the data folder's generation lock; fetch, adopt and gc wait for each
-    other, so gc never sees a generation half made or swapped."""
+def gen_lock(root: Path, shared: bool = False) -> Iterator[None]:
+    """Hold the data folder's generation lock; fetch, adopt and gc take it exclusive
+    and wait for each other, so gc never sees a generation half made or swapped.
+    build_store takes it shared while it pins data/current and swaps in the store,
+    so gc cannot free the generation the new store names (review round 4, F5)."""
     root.mkdir(parents=True, exist_ok=True)
     fd = os.open(root / _GEN_LOCK, os.O_RDWR | os.O_CREAT, 0o644)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        fcntl.flock(fd, fcntl.LOCK_SH if shared else fcntl.LOCK_EX)
         yield
     finally:
         os.close(fd)

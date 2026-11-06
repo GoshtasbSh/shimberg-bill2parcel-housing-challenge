@@ -28,7 +28,7 @@ FAKE_MANIFEST = """\
 id: fake-points
 name: Fake points for tests
 source_url: https://example.org/fake-points
-license: public domain (synthetic test data)
+license: Public Domain
 fetch_command: b2p data fetch fake-points
 join_key: parcel_id
 fields: [parcel_id, value]

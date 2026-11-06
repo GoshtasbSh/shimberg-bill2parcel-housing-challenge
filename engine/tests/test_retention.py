@@ -569,3 +569,137 @@ def test_sweep_leftover_is_removed_and_pins_nothing(world: World) -> None:
     assert rep.problems == [] and rep.deleted_gens == [junk], rep
     assert sweep(world.runs, now=NOW).removed == [left.name]
     assert not left.exists()
+
+
+# -- review round 4: scan races and missed run folders ------------------------------
+
+
+def test_a_run_published_between_list_and_read_fails_gc_closed(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # F1: gc lists the runs folder, then the run renames .tmp-<id> to <id> before gc
+    # reads its draft. The published name was not in the listing, so the generation
+    # would lose its only pin; gc must fail closed instead.
+    run_sha = sha("9")
+    world.gen(run_sha, {"syn-b": "5"})
+    scratch = world.runs / f".tmp-{RUN_ID}"
+    scratch.mkdir()
+    write_draft(scratch, run_sha, started=NOW)
+    real = retention.read_draft
+
+    def racing(folder: Path) -> Draft | None:
+        if folder == scratch and scratch.exists():
+            (scratch / "run.json").write_text(json.dumps({"lock_sha": run_sha}))
+            os.replace(scratch, world.runs / RUN_ID)
+        return real(folder)
+
+    monkeypatch.setattr(retention, "read_draft", racing)
+    rep = world.gc()
+    assert rep.problems, rep
+    assert rep.deleted_gens == [] and rep.deleted_objects == []
+    assert (world.data / "gen" / run_sha).is_dir()
+    monkeypatch.setattr(retention, "read_draft", real)
+    rep = world.gc()  # a later gc sees the published run and keeps the generation
+    assert rep.problems == [] and run_sha in rep.pins
+
+
+def test_gc_never_drops_the_pin_of_a_run_that_keeps_publishing(world: World) -> None:
+    # F1 with a real child process: it loops write a new draft, remove the previous
+    # run, write the final run.json, rename. A run with run_sha is always live or
+    # published, so no gc pass that reports no problem may list run_sha for deletion.
+    run_sha = sha("9")
+    world.gen(run_sha, {"syn-b": "5"})
+    # Filler drafts that sort before the child's folder and pin nothing, so the time
+    # between gc's listing and its read of the child's draft is wide.
+    for i in range(100):
+        f = world.runs / f".tmp-10000000T000000{i:06d}Z-00000000"
+        f.mkdir()
+        write_draft(f, None)
+    stop = world.base / "stop"
+    code = (
+        "import json, os, shutil, sys, time\n"
+        "from pathlib import Path\n"
+        "from b2p.retention import write_draft\n"
+        "runs, sha, stop = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])\n"
+        "name = lambda i: f'20261106T12{i:010d}Z-66666666'\n"
+        "i = 0\n"
+        "print('ready', flush=True)\n"
+        "while not stop.exists():\n"
+        "    s = runs / ('.tmp-' + name(i)); s.mkdir(); write_draft(s, sha)\n"
+        "    if i: shutil.rmtree(runs / name(i - 1))\n"
+        "    time.sleep(0.001)\n"
+        "    (s / 'run.json').write_text(json.dumps({'lock_sha': sha}))\n"
+        "    os.replace(s, runs / name(i))\n"
+        "    time.sleep(0.001)\n"
+        "    i += 1\n"
+    )
+    child = subprocess.Popen(  # noqa: S603 (fixed argument list)
+        [sys.executable, "-c", code, str(world.runs), run_sha, str(stop)],
+        stdout=subprocess.PIPE,
+        text=True,
+        env=dict(os.environ),
+        close_fds=False,  # posix_spawn: no fork of this big test process
+    )
+    assert child.stdout is not None
+    assert child.stdout.readline().strip() == "ready"
+    passes = misses = 0
+    try:
+        deadline = dt.datetime.now(dt.UTC) + dt.timedelta(seconds=4)
+        while dt.datetime.now(dt.UTC) < deadline:
+            rep = world.gc(dry_run=True, now=None)
+            passes += 1
+            if not rep.problems and run_sha in rep.deleted_gens:
+                misses += 1
+    finally:
+        stop.touch()
+        child.wait(timeout=30)
+    assert passes > 5
+    assert misses == 0, f"{misses} of {passes} passes dropped a live run's pin"
+
+
+def test_runs_under_a_worktrees_sample_workspace_are_pin_sources(
+    world: World,
+) -> None:
+    # F2: the API's sample workspace of every checkout holds project runs too.
+    done, live = sha("a"), sha("b")
+    world.gen(done, {"syn-b": "5"})
+    world.gen(live, {"syn-b": "6"})
+    wt = world.worktrees / "V98"
+    git(world.repo, "worktree", "add", "-q", "-b", "v3/V98", str(wt))
+    runs = wt / "workspace" / "sample" / "projects" / "p1" / "runs"
+    runs.mkdir(parents=True)
+    published(runs, done, "manifest.json")
+    scratch = runs / ".tmp-20261106T120000000000Z-77777778"
+    scratch.mkdir()
+    write_draft(scratch, live, started=NOW)
+    for workspaces in ((), None):
+        rep = world.gc(dry_run=True, workspaces=workspaces)
+        assert rep.problems == [], rep.problems
+        assert {done, live} <= set(rep.pins), workspaces
+        assert rep.deleted_gens == []
+
+
+def test_git_children_never_see_git_variables(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # F4: GIT_DIR (and any other GIT_* variable) would point the branch scan at
+    # another repository, so gc would pin that repository's locks instead.
+    other = tmp_path / "other"
+    other.mkdir()
+    git(other, "init", "-q", "-b", "main")
+    (other / "data.lock").write_bytes(lock_bytes("other"))
+    git(other, "add", "data.lock")
+    git(other, "commit", "-q", "-m", "other")
+    body = lock_bytes("branch only")
+    kept = lock_sha(body)
+    world.gen(kept, {"syn-b": "5"})
+    git(world.repo, "checkout", "-q", "-b", "side")
+    (world.repo / "data.lock").write_bytes(body)
+    git(world.repo, "commit", "-q", "-am", "side lock")
+    git(world.repo, "checkout", "-q", "main")
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(other))
+    rep = world.gc(dry_run=True)
+    assert rep.refused is None and rep.problems == [], rep
+    assert kept in rep.pins
+    assert rep.deleted_gens == []

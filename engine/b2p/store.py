@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from b2p.datalock import Pin, layer_dir, pinned
+from b2p.datalock import Pin, gen_lock, layer_dir, pinned
 from b2p.download import data_dir, safe_child
 
 # duckdb, numpy, pyarrow and shapely load in the functions that use them, so the
@@ -240,25 +240,35 @@ def build_store(data: Path | None = None) -> Path:
     once; the joins are swapped in only after the lookup succeeded, and a lookup
     failure is the one raised, as when they ran one after the other. Layers are read
     from the generation data/current names at the start; if a fetch swaps it while
-    the store is built, the build runs again, so a store never mixes generations.
+    the store is built (or gc frees the old generation, so a read fails), the build
+    runs again, so a store never mixes generations. The last check and the store
+    swap hold the generation lock shared, so gc cannot free the generation the new
+    store names before the store pins it; the long source build holds no lock, so
+    fetches are not held up by it (review round 4, F5).
     """
     root = (data or data_dir()).resolve()
     root.mkdir(parents=True, exist_ok=True)
+    final = root / STORE
     while True:
         pin = pinned(root)
-        sources = _build_sources(root, pin)
-        if pinned(root) == pin:
-            break
-    folder = scratch_folder(root, "store-")
-    final = root / STORE
-    try:
-        new = folder / STORE
-        _write_store(new, sources, pin)
-        final.with_name(STORE + ".wal").unlink(missing_ok=True)
-        os.replace(new, final)
-    finally:
-        shutil.rmtree(folder, ignore_errors=True)
-    return final
+        try:
+            sources = _build_sources(root, pin)
+        except Exception:
+            if pinned(root) != pin:
+                continue  # the generation moved on mid-build: build again
+            raise
+        with gen_lock(root, shared=True):
+            if pinned(root) != pin:
+                continue
+            folder = scratch_folder(root, "store-")
+            try:
+                new = folder / STORE
+                _write_store(new, sources, pin)
+                final.with_name(STORE + ".wal").unlink(missing_ok=True)
+                os.replace(new, final)
+            finally:
+                shutil.rmtree(folder, ignore_errors=True)
+            return final
 
 
 def _build_sources(root: Path, pin: Pin) -> dict[str, list[Path]]:

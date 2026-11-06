@@ -36,7 +36,9 @@ def row(**changes: Any) -> LockRow:
         "rows": 3,
         "distinct_ids": 3,
         "sha256": SHA,
-        "licence_text": "public domain (synthetic test data)",
+        # An exact licence identifier: since review round 3 only exact identifiers
+        # and reviewed real texts class as usable, so no synthetic note is appended.
+        "licence_text": "Public Domain",
         "licence_class": "permissive",
         "fetched_at": WHEN,
     }

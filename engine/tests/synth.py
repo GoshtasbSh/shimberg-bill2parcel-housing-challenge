@@ -30,7 +30,9 @@ HEADER = "# Synthetic layer manifest written by engine/tests/synth.py.\n"
 HEADER += "# Session 02 made it for tests; it describes no real data.\n"
 # The licence text a copied real manifest gets when its own text classes as refused or
 # unclassified, which data.lock refuses (fail closed); the fetch tests test the fetch.
-TEST_LICENCE = "public domain (synthetic test copy; the real text is in layers/)"
+# It is an exact licence identifier (review round 3: free prose classes unclassified);
+# the copy is synthetic and the real text stays in layers/.
+TEST_LICENCE = "Public Domain"
 
 
 def layer_path(data: Path, layer_id: str) -> Path:

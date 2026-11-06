@@ -1,9 +1,23 @@
 # These tests check the licence gate (06-DESIGN D-2.4, D-4.9): classify_licence puts a
-# licence text in one class, refused patterns first, share-alike before the bare cc-by
-# match; license_problem refuses NonCommercial and NoDerivatives even with a free path,
-# and only permissive and attribution data ships. Session V03 made them.
+# licence text in one class, refused patterns first, then a positive allowlist (exact
+# licence identifiers and reviewed real licence texts), else share-alike or
+# unclassified; license_problem refuses NonCommercial and NoDerivatives even with a
+# free path, and only permissive and attribution data ships. Session V03 made them.
+import hashlib
+from pathlib import Path
+
 import pytest
-from b2p.manifests import classify_licence, license_problem, ships
+from b2p.manifests import (
+    LICENCE_IDENTIFIERS,
+    REVIEWED_LICENCES,
+    classify_licence,
+    license_problem,
+    ships,
+)
+from b2p.rules import read_yaml
+
+LAYERS = Path(__file__).resolve().parents[2] / "layers"
+USABLE = ("permissive", "attribution", "public-record", "fetch-only")
 
 # BTS NTAD ArcGIS items 3e2023ee and b9c32a2b quote this licence text (D-2.4 test).
 BTS_NC = "Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)"
@@ -67,16 +81,20 @@ def test_permissive_texts(text: str) -> None:
     assert classify_licence(text) == "permissive"
 
 
-def test_public_record_texts() -> None:
-    assert classify_licence("public record (Florida DOR roll)") == "public-record"
-    assert classify_licence("open for copying under s.119.01(1), F.S.") == (
-        "public-record"
-    )
-
-
-def test_no_redistribution_texts_are_fetch_only() -> None:
-    assert classify_licence("Free to use; not for redistribution") == "fetch-only"
-    assert classify_licence("public domain, but do not redistribute") == "fetch-only"
+# V03 round 3 (positive allowlist): public-record and fetch-only come only from the
+# reviewed table, so free prose that merely mentions a public record or a
+# redistribution limit is unclassified (round 2 expected public-record and fetch-only).
+@pytest.mark.parametrize(
+    "text",
+    [
+        "public record (Florida DOR roll)",
+        "open for copying under s.119.01(1), F.S.",
+        "Free to use; not for redistribution",
+        "public domain, but do not redistribute",
+    ],
+)
+def test_free_prose_public_record_and_fetch_only_is_unclassified(text: str) -> None:
+    assert classify_licence(text) == "unclassified"
     assert not ships("fetch-only")
 
 
@@ -124,9 +142,13 @@ def test_unknown_licence_with_a_free_path_is_still_accepted() -> None:
     )
 
 
-def test_share_alike_and_public_record_are_accepted_without_free_path() -> None:
+def test_share_alike_is_accepted_without_free_path() -> None:
     assert license_problem("CC-BY-SA 4.0", None) is None
-    assert license_problem("public record", None) is None
+    # Round 3: a bare "public record" is not a reviewed text, so it needs a free_path.
+    assert "free_path" in (license_problem("public record", None) or "")
+    assert (
+        license_problem("public record", "Anyone can ask the agency for free.") is None
+    )
 
 
 # Review round 1 (V03 WP1): every punctuation form, glued form and URL form of a
@@ -294,18 +316,32 @@ def test_any_restriction_word_is_refused(text: str) -> None:
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("CC BY 4.0, commercial use allowed", "attribution"),
-        ("CC BY 4.0; commercial use is permitted", "attribution"),
-        ("Public domain; use for any purpose, including commercial use", "permissive"),
-        ("CC BY 4.0, derivative works are allowed", "attribution"),
-        ("Public domain; you may create derivative works", "permissive"),
         ("MIT License", "permissive"),
         ("ＭＩＴ License", "permissive"),
         ("ＣＣ－ＢＹ 4.0", "attribution"),
     ],
 )
-def test_allow_phrases_keep_the_class(text: str, expected: str) -> None:
+def test_fullwidth_identifiers_keep_the_class(text: str, expected: str) -> None:
     assert classify_licence(text) == expected
+
+
+# Round 3: an allow phrase no longer gives a class; the text is not an exact
+# identifier, so it is unclassified, and license_problem refuses it (restriction word).
+@pytest.mark.parametrize(
+    "text",
+    [
+        "CC BY 4.0, commercial use allowed",
+        "CC BY 4.0; commercial use is permitted",
+        "Public domain; use for any purpose, including commercial use",
+        "CC BY 4.0, derivative works are allowed",
+        "Public domain; you may create derivative works",
+    ],
+)
+def test_allow_phrases_no_longer_give_a_class(text: str) -> None:
+    assert classify_licence(text) == "unclassified"
+    assert not ships(classify_licence(text))
+    problem = license_problem(text, "Anyone can download it from the portal for free.")
+    assert problem is not None and problem.startswith("refused:")
 
 
 def test_unclassified_text_with_a_restriction_word_ignores_free_path() -> None:
@@ -314,3 +350,371 @@ def test_unclassified_text_with_a_restriction_word_ignores_free_path() -> None:
     assert problem is not None
     assert problem.startswith("refused:")
     assert license_problem("no license stated by publisher", free) is None
+
+
+# Review round 3 (V03 WP1, BUG-E): a restriction written after an allow phrase, or any
+# limit the denylist never named, must never give a usable class. The positive
+# allowlist closes this: only an exact identifier or a reviewed real text is usable.
+BUG_E = [
+    "MIT; commercial use permitted solely for government",
+    "CC BY 4.0. Commercial use permitted, prior written approval required.",
+    "Public domain; may not be sold",
+    "MIT; no modifications",
+    "CC BY 4.0; internal use only",
+    "Public record; commercial use permitted solely for agencies",
+    "No redistribution; commercial use permitted solely for agencies",
+    "MIT; commercial use allowed within Florida",
+    "CC BY 4.0; may create derivative works; must not sell",
+    "commercial use is permitted, NOT",
+    "Public domain. Commercial use allowed so long as a fee is paid.",
+    "Public domain; not for sale",
+    "MIT; adaptations prohibited",
+    "CC BY 4.0; research use only",
+    "public domain; permission required",
+]
+
+
+@pytest.mark.parametrize("text", BUG_E)
+def test_restriction_after_an_allowed_licence_is_not_usable(text: str) -> None:
+    found = classify_licence(text)
+    assert found in ("refused", "unclassified", "share-alike")
+    assert not ships(found)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("CC0-1.0", "permissive"),
+        ("CC0 1.0 Universal", "permissive"),
+        ("Public Domain", "permissive"),
+        ("public domain", "permissive"),
+        ("Public Domain Mark 1.0", "permissive"),
+        ("U.S. Government Work", "permissive"),
+        ("MIT", "permissive"),
+        ("Apache License 2.0", "permissive"),
+        ("BSD-2-Clause", "permissive"),
+        ("BSD-3-Clause", "permissive"),
+        ("CC-BY-4.0", "attribution"),
+        ("CC-BY-3.0-US", "attribution"),
+        ("Creative Commons Attribution 3.0 United States", "attribution"),
+        ("https://creativecommons.org/licenses/by/3.0/us/", "attribution"),
+        ("  CC BY 4.0  ", "attribution"),
+    ],
+)
+def test_exact_identifiers_are_usable(text: str, expected: str) -> None:
+    assert classify_licence(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "MIT License and more",
+        "the MIT License",
+        "Public Domain (with conditions)",
+        "Apache",
+        "BSD",
+        "CC BY",
+        "Open government data",
+        "U.S. Government Work; may not be sold",
+    ],
+)
+def test_near_identifiers_are_unclassified(text: str) -> None:
+    assert classify_licence(text) == "unclassified"
+
+
+def test_identifier_allowlist_holds_only_shipping_classes() -> None:
+    assert set(LICENCE_IDENTIFIERS.values()) == {"permissive", "attribution"}
+
+
+# The reviewed table: sha256 of the normalised text of each real manifest licence text
+# whose class is usable today. Pinned so a new entry needs a test change.
+REVIEWED_LAYERS = {
+    "bebr-projections": "fetch-only",
+    "construction-cost-bps": "permissive",
+    "counties-census": "permissive",
+    "millage-dor": "public-record",
+    "nal-dor": "public-record",
+    "parcels-fgio": "public-record",
+    "permits-bps": "permissive",
+    "places-census": "permissive",
+    "rents-hud": "permissive",
+    "transit-gtfs": "permissive",
+    "zoning-proxy": "public-record",
+    "zoning-verified": "public-record",
+}
+
+
+def _real_text(layer: str) -> str:
+    return str(read_yaml(LAYERS / layer / "manifest.yaml")["license"])
+
+
+def test_reviewed_table_is_exactly_the_reviewed_real_layers() -> None:
+    from b2p.manifests import _normalise
+
+    by_layer = {
+        layer: (entry.licence_class, sha)
+        for sha, entry in REVIEWED_LICENCES.items()
+        for layer in entry.layers
+    }
+    assert {k: v[0] for k, v in by_layer.items()} == REVIEWED_LAYERS
+    for layer, (_, sha) in by_layer.items():
+        normal = _normalise(_real_text(layer))
+        assert hashlib.sha256(normal.encode()).hexdigest() == sha, layer
+    for entry in REVIEWED_LICENCES.values():
+        assert "pending team lead" in entry.note
+
+
+@pytest.mark.parametrize("layer", sorted(REVIEWED_LAYERS))
+def test_one_changed_character_drops_a_reviewed_text(layer: str) -> None:
+    text = _real_text(layer)
+    assert classify_licence(text) == REVIEWED_LAYERS[layer]
+    i = next(i for i, ch in enumerate(text) if ch.isalpha())
+    changed = text[:i] + ("x" if text[i].lower() != "x" else "y") + text[i + 1 :]
+    assert classify_licence(changed) == "unclassified"
+    assert (
+        classify_licence(text + " Commercial use only by agencies.")
+        != (REVIEWED_LAYERS[layer])
+    )
+
+
+@pytest.mark.parametrize(
+    "layer", ["acsc-boundaries", "flood-nfhl", "property-insurance"]
+)
+def test_pending_rulings_are_not_in_the_reviewed_table(layer: str) -> None:
+    assert layer not in REVIEWED_LAYERS
+    assert classify_licence(_real_text(layer)) == "unclassified"
+
+
+# Review round 4, BUG-F: the token form keeps only a to z and 0 to 9, so a restriction
+# written in another script ("商用禁止", "Не для коммерческого") used to vanish and the
+# text kept the class of its ASCII part. A text with any letter or digit outside a to z
+# and 0 to 9 (after NFKC and casefold) now never takes the identifier or reviewed path.
+BUG_F = [
+    "MIT 仅限非商业用途",
+    "MIT (商用禁止)",
+    "MIT 商用禁止",
+    "CC BY 4.0 — 禁止商用",
+    "Public Domain — Не для коммерческого использования",
+    "Public Domain — 改変禁止",
+    "Public Domain ‐ μη εμπορική χρήση",
+    "CC BY 4.0 لا للاستخدام التجاري",
+    "MIT ٣",
+    "Public Domain café",
+]
+
+
+@pytest.mark.parametrize("text", BUG_F)
+def test_foreign_letters_drop_the_usable_class(text: str) -> None:
+    assert classify_licence(text) == "unclassified"
+
+
+@pytest.mark.parametrize("text", BUG_F)
+def test_foreign_letters_are_refused_even_with_a_free_path(text: str) -> None:
+    for free_path in (None, "Anyone can download it from the portal for free."):
+        problem = license_problem(text, free_path)
+        assert problem is not None and problem.startswith("refused:"), text
+
+
+@pytest.mark.parametrize("layer", sorted(REVIEWED_LAYERS))
+def test_a_reviewed_text_plus_a_foreign_restriction_is_not_usable(layer: str) -> None:
+    text = _real_text(layer) + " 商用禁止"
+    assert classify_licence(text) == "unclassified"
+    assert license_problem(text, "free from the portal") is not None
+
+
+def test_foreign_letters_still_meet_the_refused_rules_first() -> None:
+    assert classify_licence("CC BY-NC 4.0 商用禁止") == "refused"
+
+
+def test_the_lock_writer_refuses_foreign_letters(tmp_path: Path) -> None:
+    import datetime as dt
+
+    from b2p.datalock import LockError, LockRow, append_rows
+
+    for cls in ("permissive", "unclassified"):
+        bad = LockRow(
+            source="syn-layer",
+            county_fips="12001",
+            url="https://example.org/synthetic",
+            last_edit_date=dt.date(2026, 10, 1),
+            rows=3,
+            distinct_ids=3,
+            sha256="a" * 64,
+            licence_text="MIT 商用禁止",
+            licence_class=cls,
+            fetched_at=dt.datetime(2026, 11, 5, 12, 0, tzinfo=dt.UTC),
+        )
+        with pytest.raises(LockError, match="unclassified"):
+            append_rows(tmp_path / "data.lock", [bad])
+        assert not (tmp_path / "data.lock").exists()
+
+
+# Review round 4 (V03 run 13), BUG-G: the BUG-F check flagged only letters and
+# digits, but symbols with no NFKC decomposition (squared and negative squared
+# letters, Braille, regional indicators, tag characters, emoji) also drop out of the
+# token form, so a restriction written with them vanished. The rule is now inverted
+# and fails closed: after NFKC and casefold, any non-ASCII character outside a small
+# allowlist of harmless punctuation and spaces makes a text foreign.
+NEG_SQ = {c: chr(0x1F170 + ord(c) - ord("A")) for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}
+
+
+def _neg_squared(word: str) -> str:
+    return "".join(NEG_SQ.get(c, c) for c in word)
+
+
+BUG_G = [
+    "CC BY-\U0001f17d\U0001f172 4.0",
+    "CC BY-\U0001f17d\U0001f173 4.0",
+    "https://creativecommons.org/licenses/by-\U0001f15d\U0001f152/4.0/",
+    "MIT " + _neg_squared("NONCOMMERCIAL"),
+    "Public Domain " + _neg_squared("NOT FOR RESALE"),
+    "MIT ⠎⠁⠇⠑",
+    "MIT \U0001f1f3\U0001f1f4 \U0001f1e8\U0001f1f4",
+    "MIT\U000e004e\U000e0043",
+    "MIT \U0001f6ab\U0001f4b0",
+    "Public Domain — \U0001f6ab\U0001f4b5",
+]
+
+
+def test_bug_g_repro_strings_use_the_intended_characters() -> None:
+    assert BUG_G[3] == (
+        "MIT \U0001f17d\U0001f17e\U0001f17d\U0001f172\U0001f17e\U0001f17c"
+        "\U0001f17c\U0001f174\U0001f181\U0001f172\U0001f178\U0001f170\U0001f17b"
+    )
+
+
+@pytest.mark.parametrize("text", BUG_G)
+def test_symbol_restrictions_are_not_usable(text: str) -> None:
+    found = classify_licence(text)
+    assert found not in USABLE, text
+    assert not ships(found)
+    for free_path in (None, "Anyone can download it from the portal for free."):
+        problem = license_problem(text, free_path)
+        assert problem is not None and problem.startswith("refused:"), text
+
+
+def test_a_reviewed_text_plus_a_symbol_restriction_is_not_usable() -> None:
+    text = _real_text("rents-hud") + " " + _neg_squared("NONCOMMERCIAL USE ONLY")
+    assert classify_licence(_real_text("rents-hud")) == "permissive"
+    assert classify_licence(text) == "unclassified"
+    for free_path in (None, "free from the portal"):
+        problem = license_problem(text, free_path)
+        assert problem is not None and problem.startswith("refused:")
+
+
+@pytest.mark.parametrize("layer", sorted(REVIEWED_LAYERS))
+@pytest.mark.parametrize("tail", ["\U0001f6ab\U0001f4b0", "​", "é"])
+def test_a_reviewed_text_plus_any_odd_character_is_not_usable(
+    layer: str, tail: str
+) -> None:
+    assert classify_licence(_real_text(layer) + " " + tail) == "unclassified"
+
+
+@pytest.mark.parametrize("text", BUG_G)
+def test_the_lock_writer_refuses_symbol_restrictions(text: str, tmp_path: Path) -> None:
+    import datetime as dt
+
+    from b2p.datalock import LockError, LockRow, append_rows
+
+    for cls in ("permissive", "attribution", "unclassified"):
+        bad = LockRow(
+            source="syn-layer",
+            county_fips="12001",
+            url="https://example.org/synthetic",
+            last_edit_date=dt.date(2026, 10, 1),
+            rows=3,
+            distinct_ids=3,
+            sha256="a" * 64,
+            licence_text=text,
+            licence_class=cls,
+            fetched_at=dt.datetime(2026, 11, 5, 12, 0, tzinfo=dt.UTC),
+        )
+        with pytest.raises(LockError):
+            append_rows(tmp_path / "data.lock", [bad])
+        assert not (tmp_path / "data.lock").exists()
+
+
+# BUG-G changed these: a zero-width space, a combining mark and tag characters were
+# ignored before (usable class) and now make the text unclassified.
+@pytest.mark.parametrize(
+    "text",
+    [
+        "MIT​License",
+        "MIT́",
+        "MIT License﻿",
+        "MIT License\U000e0065\U000e006e",
+    ],
+)
+def test_invisible_and_combining_characters_are_now_foreign(text: str) -> None:
+    assert classify_licence(text) == "unclassified"
+    problem = license_problem(text, "Anyone can download it from the portal for free.")
+    assert problem is not None and problem.startswith("refused:")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("ＭＩＴ License", "permissive"),
+        ("MIT — License", "permissive"),
+        ("MIT – License", "permissive"),
+        ("“MIT”", "permissive"),
+        ("‘MIT’", "permissive"),
+        ("Public Domain", "permissive"),
+        ("MIT License…", "permissive"),
+        ("• MIT License", "permissive"),
+        ("© MIT License", "permissive"),
+        ("MIT® License", "permissive"),
+    ],
+)
+def test_allowlisted_punctuation_and_spaces_are_not_foreign(
+    text: str, expected: str
+) -> None:
+    assert classify_licence(text) == expected
+
+
+def test_no_real_manifest_text_has_a_non_allowlisted_character() -> None:
+    import unicodedata
+
+    from b2p.manifests import HARMLESS_NON_ASCII
+
+    for path in LAYERS.glob("*/manifest.yaml"):
+        folded = unicodedata.normalize("NFKC", _real_text(path.parent.name)).casefold()
+        odd = sorted(
+            {c for c in folded if not c.isascii() and c not in HARMLESS_NON_ASCII}
+        )
+        assert odd == [], path.parent.name
+
+
+def test_harmless_allowlist_is_pinned() -> None:
+    from b2p.manifests import HARMLESS_NON_ASCII
+
+    pinned = frozenset(
+        "\u00a0\u00a9\u00ae\u2010\u2011\u2012\u2013\u2014\u2015"
+        "\u2018\u2019\u201c\u201d\u2022\u2026"
+    )
+    assert pinned == HARMLESS_NON_ASCII
+
+
+def test_foreign_check_is_every_non_allowlisted_non_ascii_code_point() -> None:
+    import sys
+    import unicodedata
+
+    from b2p.manifests import HARMLESS_NON_ASCII, _fold, _has_foreign
+
+    assert _has_foreign("plain ascii text, (c) 2026") is False
+    wrong = []
+    for i in range(0x80, sys.maxunicode + 1):
+        ch = chr(i)
+        folded = _fold("mit " + ch + " x")
+        want = any(not c.isascii() and c not in HARMLESS_NON_ASCII for c in folded)
+        if _has_foreign(folded) is not want:
+            wrong.append(hex(i))
+        # NFKC is applied first: only a character whose fold is ASCII or allowlisted
+        # passes.
+        if (i < 0xD800 or i > 0xDFFF) and not want:
+            rest = unicodedata.normalize("NFKC", ch).casefold()
+            assert all(c.isascii() or c in HARMLESS_NON_ASCII for c in rest)
+    assert wrong == []
+    assert _has_foreign("mit \ud800 x") is True  # a lone surrogate is foreign
+    assert _has_foreign("mit é") is True
+    assert _has_foreign("mit — “x” ©") is False

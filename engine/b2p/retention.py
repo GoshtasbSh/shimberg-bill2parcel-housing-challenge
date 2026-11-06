@@ -370,6 +370,10 @@ def job_record_pins() -> set[str]:
     return set()
 
 
+def _git_env() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
 def _git(repo: Path, *args: str, stdin: bytes | None = None) -> bytes:
     exe = shutil.which(GIT)
     if exe is None:
@@ -383,9 +387,11 @@ def _git(repo: Path, *args: str, stdin: bytes | None = None) -> bytes:
             timeout=_GIT_TIMEOUT_S,
             # posix_spawn instead of fork (it needs the absolute path above): on
             # macOS a fork of a process that loaded the engine's native libraries can
-            # crash the child before exec. env: Python's own copy of the environment.
+            # crash the child before exec. env: Python's own copy of the environment
+            # without any GIT_* variable, so GIT_DIR, GIT_WORK_TREE and the like
+            # cannot point the scan at another repository (review round 4, F4).
             close_fds=False,
-            env=dict(os.environ),
+            env=_git_env(),
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise PinError(f"git {args[0]} failed in {repo}: {exc}") from None
@@ -519,9 +525,16 @@ def _run_roots(
     extra: Sequence[Path],
 ) -> list[Path]:
     """Return every runs folder: <workspace>/runs and <workspace>/projects/*/runs of
-    the main checkout, each checkout and each API workspace, plus extra."""
+    the main checkout, each checkout, each checkout's API sample workspace
+    (workspace/sample, review round 4, F2) and each API workspace, plus extra."""
     roots: list[Path] = []
-    spaces = [repo / "workspace", *(c / "workspace" for c in checkouts), *workspaces]
+    spaces = [
+        repo / "workspace",
+        repo / "workspace" / "sample",
+        *(c / "workspace" for c in checkouts),
+        *(c / "workspace" / "sample" for c in checkouts),
+        *workspaces,
+    ]
     for space in spaces:
         roots.append(space / "runs")
         projects = space / "projects"
@@ -561,6 +574,12 @@ def _runs_pins(root: Path, pins: _Pins, now: dt.datetime, ttl: dt.timedelta) -> 
             continue  # being removed by sweep: pins nothing
         if entry.name.startswith(TMP):
             draft = read_draft(path)
+            if draft is None and not os.path.lexists(path):
+                # Listed, then gone before its draft was read: the run published
+                # (renamed to a name this listing lacks) or was swept. Its pin may
+                # now live only under that new name, so fail closed (review round 4,
+                # F1); a later gc lists the published run and retries.
+                raise PinError(f"{path} was renamed or removed while gc read it")
             if draft is None and is_live(None, path, now, ttl):
                 raise PinError(f"{path} has no draft yet; run gc again in a moment")
             if draft is not None and is_live(draft, path, now, ttl):
