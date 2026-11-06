@@ -1,0 +1,85 @@
+/* Figma page-04 components (Stamp, Tier chip, Source marker, Seal, Brand, Futures strip, Clause quote, Trace chain)
+   and the frame-level Card and Dialog, all on the tokens of tokens.gen.css; no raw colour; the Button and Range bar live in tokens.css (.btn, .rb). Session F1 made it (WP2).
+   Sizes and paddings are the Figma node boxes (nodes/<theme>/*.json); text boxes use flow layout with no fixed height. */
+
+/* Stamp: 1.25 px Figma stroke drawn as 1 px + 0.25 px padding (Chromium floors border widths), so the box stays 30.5 px. */
+.stamp{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5.25px 10.25px 5.25px 8.25px;border:1px solid var(--stamp-line);border-radius:4px;background:var(--stamp-bg);color:var(--stamp-text);font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500;vertical-align:middle}
+.stamp>svg{flex:none}
+.stamp.dashed{border-style:dashed}
+.stamp.k-passed{background:var(--status-good-bg);border-color:var(--status-good-text);color:var(--status-good-text)}
+.stamp.k-not-backtested{background:var(--bg-surface)}
+.stamp.k-estimate{background:var(--status-warn-bg);border-color:var(--status-warn-text);color:var(--status-warn-text)}
+.stamp.k-illustrative{background:var(--bg-surface);border-color:var(--status-warn-text);color:var(--status-warn-text)}
+
+/* Tier chip: 28 px, 12 px tier swatch with a control-line stroke. */
+.tierchip{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:28px;padding:4px 10px 4px 6px;border:1px solid var(--line-strong);border-radius:4px;background:var(--bg-surface);color:var(--text-primary);font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500}
+.tierchip i{flex:none;width:12px;height:12px;border:1px solid var(--line-control);border-radius:2px}
+.tierchip.t-1 i{background:var(--tier-1)}.tierchip.t-2 i{background:var(--tier-2)}.tierchip.t-3 i{background:var(--tier-3)}.tierchip.t-excluded i{background:var(--tier-excluded)}
+
+/* Source marker: an 18 px numbered circle. */
+.srcmark{display:inline-flex;align-items:center;justify-content:center;flex:none;width:18px;height:18px;border:1px solid var(--accent-text);border-radius:50%;background:var(--accent-soft);color:var(--accent-text);font-size:10px;line-height:16px;font-weight:700;font-variant-numeric:tabular-nums}
+
+/* Seal (run check): the 1.5 px Figma ink border drawn as 1 px + 0.5 px padding (Chromium floors border widths), dotted 40 px disc, overline + status + detail. */
+.seal{display:flex;align-items:center;gap:14px;max-width:100%;padding:12.5px 18px 12.5px 14px;border:1px solid var(--text-primary);border-radius:8px;background:var(--stamp-bg);color:var(--text-primary)}
+.seal-disc{flex:none;width:40px;height:40px;color:var(--text-primary)}
+.seal-disc circle{fill:var(--bg-surface);stroke:currentColor}
+.seal-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.seal-over{font-size:var(--type-label-overline-size);line-height:var(--type-label-overline-line);font-weight:var(--type-label-overline-weight);letter-spacing:var(--type-label-overline-tracking);text-transform:uppercase;color:var(--text-secondary)}
+.seal-status{font-size:var(--type-body-strong-size);line-height:var(--type-body-strong-line);font-weight:500}
+.seal-detail{font-size:var(--type-label-caption-size);line-height:var(--type-label-caption-line);color:var(--text-secondary)}
+
+/* Brand: three 8 px dots and the H3 word mark with an accent "2". */
+.brand{display:inline-flex;align-items:center;gap:10px;color:var(--text-primary);text-decoration:none}
+.brand-dots{display:inline-flex;gap:4px}
+.brand-dots i{width:8px;height:8px;border-radius:50%;background:var(--text-primary)}
+.brand-dots i:last-child{background:var(--accent-default)}
+.brand-word{font-size:var(--type-heading-h3-size);line-height:var(--type-heading-h3-line);font-weight:600;letter-spacing:var(--type-heading-h3-tracking)}
+.brand-word b{font-weight:inherit;color:var(--accent-text)}
+
+/* Futures strip (20 dots): a 360 x 108 dot plot; marks are SVG so fractional Figma boxes antialias as Figma draws them. */
+.futures{position:relative;width:360px;height:108px;flex:none}
+.futures svg{position:absolute;inset:0}
+.futures .f-axis{fill:var(--line-strong)}
+.futures .f-dot{fill:var(--data-gain-3)}
+.futures .f-dot.below{fill:var(--bg-surface);stroke:var(--text-secondary);stroke-width:1.5}
+.futures .f-ink{fill:var(--text-secondary)}
+.futures span{position:absolute;white-space:nowrap;font-size:var(--type-label-caption-size);line-height:var(--type-label-caption-line);color:var(--text-secondary)}
+.futures .f-zero{color:var(--text-tertiary)}
+.futures .f-t{font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500}
+
+/* Clause quote: section chip (mono, inverse), source caption, accent rule + Body/Lead quote, review line. */
+.clause{display:flex;flex-direction:column;gap:12px;max-width:100%;padding:18px 20px;border:1px solid var(--line-default);border-radius:10px;background:var(--bg-surface);color:var(--text-primary)}
+.clause-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.clause-sec{display:inline-block;padding:3px 8px;border-radius:4px;background:var(--bg-inverse);color:var(--text-inverse);font-family:var(--font-mono);font-size:var(--type-mono-small-size);line-height:var(--type-mono-small-line);font-weight:500}
+.clause-src,.clause-review{font-size:var(--type-label-caption-size);line-height:var(--type-label-caption-line);color:var(--text-secondary)}
+.clause-body{display:flex;gap:14px}
+.clause-rule{flex:none;width:3px;background:var(--accent-default)}
+.clause-quote{margin:0;font-size:var(--type-body-lead-size);line-height:var(--type-body-lead-line);letter-spacing:var(--type-body-lead-tracking)}
+.clause-foot{display:flex;align-items:center;gap:6px}
+.clause-foot svg{flex:none;color:var(--status-good-text)}
+
+/* Trace chain: clause -> rule -> engine -> figure boxes, joined by a 1.5 px control line and a chevron. */
+.trace{display:flex;flex-wrap:wrap;align-items:center;row-gap:8px;max-width:100%;margin:0;padding:0;list-style:none}
+.trace>li{display:flex;align-items:center;min-width:0}
+.trace-step{display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px 8px 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--bg-surface)}
+.trace-step svg{flex:none;color:var(--text-secondary)}
+.trace-step.end{border-color:var(--accent-default);background:var(--accent-soft)}
+.trace-step.end svg{color:var(--accent-text)}
+.trace-lab{display:block;font-size:var(--type-label-overline-size);line-height:var(--type-label-overline-line);font-weight:var(--type-label-overline-weight);letter-spacing:var(--type-label-overline-tracking);text-transform:uppercase;color:var(--text-secondary)}
+.trace-val{display:block;font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500;color:var(--text-primary)}
+.trace-join{display:inline-flex;align-items:center;flex:none;color:var(--line-control)}
+.trace-join i{width:18px;height:1.5px;background:var(--line-control)}
+
+/* Frame-level pieces with no page-04 PNG (gated in the first frame gate that holds them: F2, F3 or F5). */
+.card{--focus-gap:var(--bg-surface);background:var(--bg-surface);border:1px solid var(--line-default);border-radius:12px;box-shadow:var(--elevation-1-card);padding:20px 24px;color:var(--text-primary)}
+.dialog-scrim{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;background:color-mix(in srgb,var(--bg-inverse) 50%,transparent)}
+.dialog{--focus-gap:var(--bg-surface);width:min(480px,100%);max-height:calc(100vh - 32px);overflow:auto;background:var(--bg-surface);border-radius:12px;box-shadow:var(--elevation-3-sheet);padding:24px;color:var(--text-primary)}
+.dialog h2{font-size:var(--type-heading-h2-size);line-height:var(--type-heading-h2-line);letter-spacing:var(--type-heading-h2-tracking);margin-bottom:8px}
+.dialog-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;margin-top:20px}
+
+/* A keyed text leaf is a line box (inline-block), so its height is lines x line-height as Figma measures it (pixel-gate geometry). */
+span[data-figma-key]:not(:has(*)){display:inline-block}
+
+/* Phone top bar selectors (TopBar.tsx): two equal columns; a long value wraps inside its pill instead of widening the page (1.4.10, 1.4.12). */
+.tb-phone-sel .pill{min-width:0;height:auto;min-height:44px;white-space:normal;overflow:visible;text-align:left;padding-top:6px;padding-bottom:6px}
+.tb-phone-crumbs nav{flex-wrap:wrap}

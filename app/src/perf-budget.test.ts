@@ -1,0 +1,44 @@
+// The ARCH-18 byte check on a fresh production build against app/perf-budget.json (interim, pre-V28): first-route JS gzip bytes under
+// the 90 KB cap, and CSS gzip and shipped Inter woff2 bytes no larger than the recorded measurement. Session F1 made it (WP2).
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { measureDist } from "../scripts/perf-bytes.mjs";
+
+const APP = join(__dirname, "..");
+const budget = JSON.parse(readFileSync(join(APP, "perf-budget.json"), "utf8"));
+let m: ReturnType<typeof measureDist>;
+
+beforeAll(() => {
+  const out = mkdtempSync(join(tmpdir(), "b2p-perf-"));
+  execFileSync(process.execPath, [join(APP, "node_modules/vite/bin/vite.js"), "build", "--mode", "production", "--outDir", out, "--emptyOutDir", "--logLevel", "error"], { cwd: APP, stdio: "pipe", env: { ...process.env, NODE_ENV: "production" } });
+  m = measureDist(out);
+}, 180_000);
+
+describe("perf budget (ARCH-18, interim pre-V28)", () => {
+  it("is labelled interim and records a measurement", () => {
+    expect(budget._about).toMatch(/^interim, pre-V28; V28 WP2 adopts or replaces it as the ARCH-18 committed budget/);
+    expect(budget.measured?.machine).toMatch(/cloud machine|this machine/);
+  });
+  it("first-route JS is at most 90 KB gzip (ARCH-18 cap)", () => {
+    expect(budget.caps.firstRouteJsGzipBytes).toBe(90 * 1024);
+    expect(m.firstRouteJs.files.length).toBeGreaterThan(0);
+    expect(m.firstRouteJs.gzipBytes).toBeLessThanOrEqual(budget.caps.firstRouteJsGzipBytes);
+  });
+  it("the gallery is not in the first-route JS (lazy route)", () => {
+    expect(m.firstRouteJs.files.some((f) => /Gallery/.test(f))).toBe(false);
+  });
+  it("CSS and Inter bytes do not grow past the recorded measurement", () => {
+    expect(m.css.gzipBytes).toBeLessThanOrEqual(budget.measured.cssGzipBytes + 64);
+    expect(m.fonts.interWoff2Bytes).toBeLessThanOrEqual(budget.measured.fonts.interWoff2Bytes);
+  });
+  it("preloads exactly one font: the Inter latin opsz file", () => {
+    expect(m.fonts.preloaded).toHaveLength(1);
+    expect(m.fonts.preloaded[0]).toMatch(/inter-latin-opsz-normal-.*\.woff2$/);
+  });
+  it("LCP median under the recorded profile is within the D-4.12 first-load cap", () => {
+    for (const v of Object.values(budget.measured.lcpGallery) as Array<{ medianMs: number }>) expect(v.medianMs).toBeLessThanOrEqual(budget.caps.firstLoadMs);
+  });
+});

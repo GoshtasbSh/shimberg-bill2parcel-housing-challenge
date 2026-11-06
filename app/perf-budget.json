@@ -1,0 +1,67 @@
+{
+ "_about": "interim, pre-V28; V28 WP2 adopts or replaces it as the ARCH-18 committed budget. Session F1 (WP2) made it: first-route bytes, fonts and the /gallery LCP under one fixed profile. `node scripts/perf-measure.mjs` refreshes the measured block; src/perf-budget.test.ts fails a build over a cap or over the recorded bytes.",
+ "caps": {
+  "firstRouteJsGzipBytes": 92160,
+  "firstRouteJsSource": "ARCH-18: first-route JS <= 90 KB gz including the validator (90 x 1024 bytes); the ARCH-18 validator is not in the app yet, so V28 re-checks with it",
+  "firstLoadMs": 2000,
+  "firstLoadSource": "D-4.12: first load <= 2 s, checked as the /gallery LCP median under the profile below"
+ },
+ "rule": "Everything except the two caps is a before/after number against this file (CLAUDE.md performance rule): a build whose CSS gzip bytes or shipped Inter woff2 bytes exceed the measured values fails until a session records the new value here with its reason.",
+ "profile": {
+  "browser": "Playwright 1.63.0 Chromium, deviceScaleFactor 1, cache disabled, cold context per run, 5 runs, median",
+  "cpuSlowdown": 4,
+  "network": {
+   "name": "Fast 4G (Chrome DevTools preset)",
+   "latencyMs": 165,
+   "downloadBytesPerSec": 1012500,
+   "uploadBytesPerSec": 168750,
+   "source": "Chrome DevTools front_end/core/sdk/NetworkManager.ts Fast4GConditions: download 9 Mbps x 0.9, upload 1.5 Mbps x 0.9, latency 60 ms x 2.75. estimate: values recalled from the DevTools source, not re-read this session; verify against the source before V28 adopts this file.",
+   "reference_slow4g": "Lighthouse mobileSlow4G (lighthouse-core/config/constants.js throttling): rtt 150 ms x 3.75 = 562.5 ms request latency, 1.6 Mbps x 0.9 down, 750 Kbps x 0.9 up, CPU 4x; same estimate caveat; not used for the cap check"
+  },
+  "routes": [
+   "/gallery at 1440x900",
+   "/gallery at 390x844 (isMobile, hasTouch)"
+  ]
+ },
+ "measured": {
+  "date": "2026-11-03",
+  "machine": "cloud machine, not the bench machine; re-measure locally before merge",
+  "firstRouteJsGzipBytes": 81204,
+  "firstRouteJsFiles": [
+   "assets/index-D9zVbFPd.js"
+  ],
+  "cssGzipBytes": 19896,
+  "fonts": {
+   "preloaded": [
+    "assets/inter-latin-opsz-normal-BwkfbSeq.woff2"
+   ],
+   "interWoff2Bytes": 340256,
+   "monoWoff2Bytes": 77060,
+   "files": 15
+  },
+  "lcpGallery": {
+   "1440x900": {
+    "medianMs": 1332,
+    "runsMs": [
+     1264,
+     1316,
+     1332,
+     1332,
+     1372
+    ],
+    "element": "p Letting apartments be built by"
+   },
+   "390x844": {
+    "medianMs": 1268,
+    "runsMs": [
+     1236,
+     1248,
+     1268,
+     1268,
+     1308
+    ],
+    "element": "p Every part of the Atlas kit wi"
+   }
+  }
+ }
+}

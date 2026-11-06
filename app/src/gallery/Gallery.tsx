@@ -1,5 +1,6 @@
 // The /gallery page: every kit component, chart, map and shell with illustrative fixtures, in the page theme plus a forced light and dark pair.
-// Session 09; region wrappers carry the g-* test ids that the visual tests compare against the prototype, and the phone chrome appears at 480 px or less.
+// Session 09; Session F1 (WP2) replaced the values that also appear in Figma frames with synthetic ones (dist fixture-grep) and added the page-04 sheet.
+// Region wrappers carry the g-* test ids that the visual tests compare against the prototype, and the phone chrome appears at 480 px or less.
 import { useEffect, useState } from "react";
 import { BuildOutCurve } from "../charts/BuildOutCurve";
 import { DotWhisker } from "../charts/DotWhisker";
@@ -19,6 +20,7 @@ import { PhoneShell } from "../layout/PhoneShell";
 import { FloridaMap } from "../map/FloridaMap";
 import { ScaleBar } from "../map/ScaleBar";
 import * as fx from "./fixtures";
+import { Page04Sheet } from "./Page04";
 
 const CSS = `.g-wrap{display:flex;flex-direction:column;gap:32px;max-width:1152px}
 .g-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
@@ -56,6 +58,11 @@ const CSS = `.g-wrap{display:flex;flex-direction:column;gap:32px;max-width:1152p
 .g-big{font-size:28px;font-weight:700;color:var(--accent-dark);font-variant-numeric:tabular-nums;margin:8px 0}
 .g-demo{padding:16px;border-radius:var(--radius);display:flex;flex-direction:column;gap:12px}
 .g-handle{display:none;width:40px;height:4px;border-radius:2px;background:var(--line-2);margin:0 auto 14px}
+@media (min-width:481px) and (max-width:1100px){
+ .g-atlas{display:flex;flex-direction:column;gap:16px}
+ .g-float{position:static;width:auto;inset:auto}
+ .g-impact .panel{max-height:none}
+}
 @media (max-width:480px){
  .g-wrap{gap:24px}
  .g-map{height:auto;box-shadow:none;background:none}
@@ -98,7 +105,7 @@ function ImpactCard({ phone }: { phone: boolean }): React.JSX.Element {
       <Panel>
         {phone ? <div className="g-handle" /> : null}
         <Headline label="Statewide impact" context="Florida · Live Local 4.0 · 5 years" value={31000} caption="Extra homes authorized over 5 years" p10={14000} p90={58000} comparison="Compared with current rules." />
-        <div className="g-int">{"If this bill passes as written \u00b7 HB 1389 (2026) \u00b7 Enacted"}</div>
+        <div className="g-int">{"If this bill passes as written \u00b7 Synthetic bill SB-0 (synthetic) \u00b7 Enacted"}</div>
         <p className="g-plain">{fx.PLAIN_SENTENCE}<small>Sentence written by the model from the run results. Numbers computed by the engine.</small></p>
         <Button variant="primary" className="g-block">Compare scenarios<Icon name="arrow" /></Button>
         <button type="button" className="link circ" style={{ marginTop: 8 }}><Icon name="chart" />Why this result?</button>
@@ -109,7 +116,7 @@ function ImpactCard({ phone }: { phone: boolean }): React.JSX.Element {
 
 function Atlas({ phone, selected, onSelect }: { phone: boolean; selected: string; onSelect: (fips: string) => void }): React.JSX.Element {
   const [view, setView] = useState("map");
-  const map = <FloridaMap values={fx.COUNTY_VALUES} proxy={fx.PROXY} callouts={fx.CALLOUTS} selected={selected} onSelect={onSelect} />;
+  const map = <FloridaMap values={fx.COUNTY_VALUES} classes={fx.MAP_CLASSES} proxy={fx.PROXY} callouts={fx.CALLOUTS} selected={selected} onSelect={onSelect} />;
   return (
     <div className="g-atlas">
       {phone ? null : <div className="g-map">{map}</div>}
@@ -142,7 +149,7 @@ function Atlas({ phone, selected, onSelect }: { phone: boolean; selected: string
 function Runs(): React.JSX.Element {
   return (
     <div className="g-runs">
-      <h2 data-testid="g-runs-header">Runs <span className="small muted" style={{ fontWeight: 400 }}>{"3 runs \u00b7 this project"}</span><button type="button" className="link">All runs<Icon name="right" size={16} /></button></h2>
+      <h2 data-testid="g-runs-header">Runs <span className="small muted" style={{ fontWeight: 400 }}>{"Three synthetic runs \u00b7 this project"}</span><button type="button" className="link">All runs<Icon name="right" size={16} /></button></h2>
       <div className="g-grid3">
         {fx.RUNS.map((r) => (
           <Panel key={r.id}>
@@ -185,7 +192,7 @@ function Controls({ view, setView }: { view: string; setView: (v: string) => voi
         <SelectorPill icon="cal" label="Horizon" value="5 years" />
       </div>
       <Segmented options={[{ value: "map", label: "Map" }, { value: "list", label: "List" }]} value={view} onChange={setView} />
-      <div className="g-row"><Chip>HB 1389</Chip><Chip mono>rules v1.2.0</Chip><Chip mono>run 0418</Chip>{statuses.map((s) => <StatusPill key={s} status={s} />)}</div>
+      <div className="g-row"><Chip>SB-0 synthetic</Chip><Chip mono>rules v1.2.0</Chip><Chip mono>run S-03</Chip>{statuses.map((s) => <StatusPill key={s} status={s} />)}</div>
       <Callout tone="info" title="Note">Callouts carry a title and a sentence.</Callout>
       <Callout tone="warn" title="Proxy zoning">Some counties use a proxy for local zoning.</Callout>
       <Callout tone="bad" title="Stale data">The data snapshot is older than the rules.</Callout>
@@ -236,6 +243,7 @@ function Content({ phone }: { phone: boolean }): React.JSX.Element {
         </div>
       </Section>
       <Section title="Light and dark side by side" fixture><ThemePair /></Section>
+      <Section title="Figma page 04 components"><Page04Sheet /></Section>
     </div>
   );
 }
@@ -250,7 +258,7 @@ export default function Gallery(): React.JSX.Element {
       <SelectorPill icon="cal" label="Horizon" value="5 years" />
     </>
   );
-  const crumbs = <Breadcrumb items={[{ label: "Projects" }, { label: "HB 1389 Live Local 4.0" }, { label: "rules v1.2.0", mono: true }, { label: "run 0418", mono: true }]} />;
+  const crumbs = <Breadcrumb items={[{ label: "Projects" }, { label: "Synthetic bill SB-0" }, { label: "rules v1.2.0", mono: true }, { label: "run S-03", mono: true }]} />;
   const top = (
     <div data-testid="g-topbar">
       <TopBar fixture selectors={selectors} crumbs={crumbs} onMenu={phone ? () => setSnap("half") : undefined} />
@@ -258,7 +266,7 @@ export default function Gallery(): React.JSX.Element {
   );
   if (phone) {
     const navItems = fx.NAV_ITEMS.map((it) => (it.id === "more" ? { ...it, onClick: () => setSnap("half") } : it));
-    const map = <div className="g-map" style={{ height: "100%", borderRadius: 0, boxShadow: "none" }}><FloridaMap values={fx.COUNTY_VALUES} proxy={fx.PROXY} callouts={fx.CALLOUTS} /></div>;
+    const map = <div className="g-map" style={{ height: "100%", borderRadius: 0, boxShadow: "none" }}><FloridaMap values={fx.COUNTY_VALUES} classes={fx.MAP_CLASSES} proxy={fx.PROXY} callouts={fx.CALLOUTS} /></div>;
     const sheet = (
       <>
         <Sheet snap={snap} onSnap={setSnap}>
@@ -273,7 +281,7 @@ export default function Gallery(): React.JSX.Element {
   }
   const rail = (
     <div data-testid="g-rail" style={{ width: 240, flex: "none" }}>
-      <Rail project="HB 1389 Live Local 4.0" scope="State of Florida · 67 counties" sections={fx.RAIL_SECTIONS} active="overview" manifest={fx.MANIFEST} fixture />
+      <Rail project="Synthetic bill SB-0" scope="State of Florida · 67 counties" sections={fx.RAIL_SECTIONS} active="overview" manifest={fx.MANIFEST} fixture />
     </div>
   );
   return <DesktopShell top={top} rail={rail}><Content phone={false} /></DesktopShell>;

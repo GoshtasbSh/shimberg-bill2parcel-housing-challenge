@@ -1,7 +1,7 @@
 #!/bin/sh
 # Refuses commits that touch private paths, secrets or data files, then runs gitleaks on staged changes (fails closed).
 # Session 00 made it. With --tracked it checks every tracked path and scans tracked content (used by make guard and CI).
-# This is the single place the forbidden-path list lives.
+# This is the single place the forbidden-path list lives. Session F1 added the design fixture and pixel-gate report paths (RUNBOOK-v3 5.0).
 
 if [ "$1" = "--tracked" ]; then
   files=$(git -c core.quotePath=false ls-files)
@@ -32,6 +32,7 @@ bad=$(printf '%s\n' "$files" | while IFS= read -r f; do
   if printf '%s\n' "$t" | grep -q -i -E \
     -e '^docs/plans/' -e '^docs/graph/' -e '^docs/design/' -e '^docs/DESIGN_RULES\.md$' \
     -e '^graphify-out/' -e '^\.superpowers/' \
+    -e '^app/src/fixtures/design-v2/' -e '^app/e2e/figma/report/' \
     -e '(^|/)\.env$' -e '(^|/)\.env\.' -e '\.env$' -e '(^|/)\.envrc$' -e '(^|/)\.netrc$' \
     -e '\.pem$' -e '\.key$' -e '\.(p12|pfx|jks|keystore)$' -e '(^|/)id_(rsa|dsa|ecdsa|ed25519)' \
     -e '(^|/)(credentials|creds|secrets?)(\.[^/]*)?$' -e '\.tfstate(\.[^/]*)?$' \

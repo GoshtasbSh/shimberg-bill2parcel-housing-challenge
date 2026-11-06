@@ -1,0 +1,27 @@
+{
+  "_about": "Known failing ARCH-21 token pairs from the Figma pack, listed so the team lead decides each at v3-e; the rule wins over Figma and no colour was changed. Session F1 made it (WP1); src/kit/contrast.test.ts fails on any failing pair not listed here, and on a listed pair that now passes or whose ratio changed. Pairs come from pixel sampling of the frame PNGs (scripts/contrast-pairs.mjs), so each one also needs a look at the named frames.",
+  "pairs": [
+    {
+      "fg": "--line-control",
+      "surface": "--status-bad-bg",
+      "role": "control-border",
+      "theme": "dark",
+      "ratio": 2.92,
+      "frames": [
+        "w2b"
+      ],
+      "status": "TEAM NOTE v3-e pending"
+    },
+    {
+      "fg": "--line-control",
+      "surface": "--status-bad-bg",
+      "role": "control-border",
+      "theme": "light",
+      "ratio": 2.85,
+      "frames": [
+        "w2b"
+      ],
+      "status": "TEAM NOTE v3-e pending"
+    }
+  ]
+}

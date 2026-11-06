@@ -47,7 +47,7 @@ export function Funnel({ stages }: { stages: Stage[] }): React.JSX.Element {
                     <title>{`${s.label}: ${fmt(s.value)}`}</title>
                   </rect>
                 ) : null}
-                <text className="val" x={inside ? left + 6 : left + w + 6} y={y + 16} style={inside ? { fill: "var(--accent-text)" } : undefined}>
+                <text className="val" x={inside ? left + 6 : left + w + 6} y={y + 16} style={inside ? { fill: "var(--accent-on)" } : undefined}>
                   {good(s) ? fmt(s.value) : "No estimate"}
                 </text>
               </g>

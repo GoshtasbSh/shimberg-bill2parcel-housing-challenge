@@ -1,5 +1,5 @@
 // The phone bottom sheet with a keyboard-operable handle that cycles three snaps, and the bottom nav of 64 px plus the safe area.
-// Session 09; the snap height transition is removed when the user prefers reduced motion.
+// Session 09; Session F1 gave the sheet the Figma Elevation/3 sheet shadow. The snap height transition is removed when the user prefers reduced motion.
 import { useEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./Icons";
 
@@ -43,7 +43,7 @@ export function Sheet({ snap, onSnap, children }: SheetProps): React.JSX.Element
           handle.current?.focus();
         }
       }}
-      style={{ position: "fixed", left: 0, right: 0, bottom: "calc(64px + env(safe-area-inset-bottom))", zIndex: 35, height: HEIGHT[snap], maxHeight: "80vh", background: "var(--surface)", borderRadius: "20px 20px 0 0", boxShadow: "var(--shadow)", display: "flex", flexDirection: "column", transition: reduce ? "none" : "height .25s ease" }}
+      style={{ position: "fixed", left: 0, right: 0, bottom: "calc(64px + env(safe-area-inset-bottom))", zIndex: 35, height: HEIGHT[snap], maxHeight: "80vh", background: "var(--surface)", borderRadius: "20px 20px 0 0", boxShadow: "var(--elevation-3-sheet)", display: "flex", flexDirection: "column", transition: reduce ? "none" : "height .25s ease" }}
     >
       <button
         ref={handle}

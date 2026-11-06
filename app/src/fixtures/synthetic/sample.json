@@ -1,0 +1,11 @@
+{
+ "_about": "Hand-written synthetic fixture for CI on a clean checkout (RUNBOOK-v3 section 5.0 fixture privacy). Session F1 made it; it holds no Figma text and every value is labelled synthetic, so nothing here is a real or design number.",
+ "synthetic": true,
+ "fields": [
+  { "field": "county", "value": "Example County (synthetic)" },
+  { "field": "run_id", "value": "run 9999 (synthetic)" },
+  { "field": "number", "value": "1234 (synthetic)" },
+  { "field": "range", "value": "100 to 200 (synthetic)" },
+  { "field": "cannot_say", "value": "Synthetic limit sentence for tests only (synthetic)." }
+ ]
+}

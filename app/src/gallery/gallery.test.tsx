@@ -70,7 +70,9 @@ describe("Gallery", () => {
     const screens = container.querySelectorAll("[data-gallery-screen]");
     expect(screens.length).toBeGreaterThanOrEqual(3);
     for (const screen of screens) expect(screen.querySelectorAll(".btn.primary")).toHaveLength(1);
-    expect(container.querySelectorAll(".btn.primary")).toHaveLength(screens.length);
+    // F1 WP2: the page-04 component sheet ([data-spec-sheet]) shows every Button kind as a specimen; it is not a screen.
+    const outsideSheet = [...container.querySelectorAll(".btn.primary")].filter((b) => !b.closest("[data-spec-sheet]"));
+    expect(outsideSheet).toHaveLength(screens.length);
   });
 
   it("all illustrative numbers carry the illustrative label", () => {

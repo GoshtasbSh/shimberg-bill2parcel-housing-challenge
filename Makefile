@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: setup test guard-tests lint guard sbom public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval api api-sample types report up node-version bench bench-baseline bench-scale
+.PHONY: setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval api api-sample types report up node-version bench bench-baseline bench-scale
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -54,9 +54,16 @@ lint: guard
 	@git diff --exit-code --stat app/src/api/types.ts \
 		|| { echo "types.ts is stale; run make types and commit it." >&2; exit 1; }
 	pnpm -C app typecheck
+	pnpm -C app lint:hex
 
 guard:
 	sh .githooks/pre-commit --tracked
+
+# Session F1: the FIGMA PIXEL GATE (RUNBOOK-v3 section 5.0) over every built frame of docs/design/figma-v2/FRAME-MAP.csv in both
+# themes. Skips with a notice when the private design pack is absent; FIGMA_REQUIRED=1 makes that an error. B2P_SESSION=<id> or the
+# branch name names the session; FIGMA_ALL=1 checks every frame once every builder has a MERGED row.
+figma-diff:
+	pnpm -C app e2e:figma
 
 sbom:
 	mkdir -p sbom

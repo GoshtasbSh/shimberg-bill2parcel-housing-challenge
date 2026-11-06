@@ -1,0 +1,3 @@
+{
+ "_about": "Owner of each design-fixture field that V09 figure.v1.json lacks: {field key: owner}, owner one of V28, V28b, V29, V30, V33; keys only, never Figma text. Session F1 made it empty because no source names a field owner yet (RUNBOOK-v3 F1 names only the owner set); pnpm fixtures:design stops on a later field with no owner here."
+}

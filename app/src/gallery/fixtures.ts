@@ -1,5 +1,5 @@
 // Illustrative fixture data for the gallery: county values, list rows, rail sections, chart series.
-// Session 09; every number here is made up for design review and is labeled illustrative wherever it is shown.
+// Session 09; F1 made the values that also appear in Figma frames synthetic. Every number here is made up for design review and is labeled illustrative wherever it is shown.
 import { counties } from "../map/flMapData";
 import type { Callout } from "../map/FloridaMap";
 import type { RailSection, Manifest } from "../kit/Rail";
@@ -9,6 +9,9 @@ const NAMED: Record<string, number | null> = {
   "12086": 5900, "12057": 3400, "12095": 3100, "12011": 2900, "12099": 2600, "12031": 2400,
   "12071": 2200, "12103": 1900, "12105": 1700, "12101": 1300, "12001": 420, "12073": 380, "12087": null,
 };
+
+/** Legend classes used by the gallery map (synthetic class edges; F1 replaced 5,000, a Figma frame value). */
+export const MAP_CLASSES = [50, 250, 1000, 4000];
 
 /** Every county gets a small deterministic value unless it is named above. */
 export const COUNTY_VALUES: Record<string, number | null> = Object.fromEntries(
@@ -26,8 +29,8 @@ export const CALLOUTS: Callout[] = [
 ];
 
 export const LEGEND_CLASSES = [
-  { color: "var(--ramp-6)", label: "5,000 or more" },
-  { color: "var(--ramp-5)", label: "1,000 \u2013 5,000" },
+  { color: "var(--ramp-6)", label: "4,000 or more" },
+  { color: "var(--ramp-5)", label: "1,000 \u2013 4,000" },
   { color: "var(--ramp-4)", label: "250 \u2013 1,000" },
   { color: "var(--ramp-3)", label: "50 \u2013 250" },
   { color: "var(--ramp-2)", label: "Fewer than 50" },
@@ -62,7 +65,7 @@ export const RAIL_SECTIONS: RailSection[] = [
   { id: "export", label: "Export", icon: "export" },
 ];
 
-export const MANIFEST: Manifest = { engine: "engine v0.3.1", rules: "rules a3f9c1e", data: "data 2026-09-29", run: "run 0418", seed: "seed 42" };
+export const MANIFEST: Manifest = { engine: "engine v0.3.1", rules: "rules a3f9c1e", data: "data synthetic S-1", run: "run S-03", seed: "seed 42" };
 
 export const NAV_ITEMS: NavItem[] = [
   { id: "map", label: "Map", icon: "map" },
@@ -72,12 +75,13 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 
 export const RUNS = [
-  { id: "run 0418", status: "proposed", value: 31000, range: "14,000–58,000" },
-  { id: "run 0417", status: "published", value: 29200, range: "13,000 to 52,000" },
-  { id: "run 0409", status: "pending", value: 25100, range: "12,000 to 43,000" },
+  { id: "run S-03", status: "proposed", value: 31000, range: "14,000–58,000" },
+  { id: "run S-02", status: "published", value: 29200, range: "13,000 to 52,000" },
+  { id: "run S-01", status: "pending", value: 25100, range: "12,000 to 43,000" },
 ] as const;
 
-export const YEARS = [2026, 2027, 2028, 2029, 2030];
+/** Synthetic year labels (F1: the real-looking 2026 to 2030 matched Figma frame values in the dist fixture-grep). */
+export const YEARS = [2041, 2042, 2043, 2044, 2045];
 export const BUILD_OUT = { years: YEARS, median: [2000, 7000, 14000, 22000, 31000], p10: [800, 3000, 6500, 10000, 14000], p90: [3500, 12000, 24000, 38000, 58000] };
 export const DOTS = [
   { label: "Miami-Dade", median: 5900, p10: 2400, p90: 9800 },

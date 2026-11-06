@@ -1,0 +1,222 @@
+// The FIGMA PIXEL GATE (RUNBOOK-v3 section 5.0): every built frame (section 1 step 2 filter) in both themes, checked for pixels (1),
+// regions (2), geometry with coverage (3), type with the CDP platform font (4) and token colours (5), with masks.json applied.
+// Session F1 made it (WP3). Each test writes report/results/<slug>-<theme>.json and PNGs; run.ts prints the table and the HTML report.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test } from "@playwright/test";
+import { FIGMA_FONTS, type FigmaFamily } from "./fonts.ts";
+import { colourMatches, diffImages, gradientMisses, shadowMisses, maskArea, maskGateErrors, PASS, parseColours, regionsFromMeta, requiredNodes, withinBox, type MaskEntry, type Rect, type Rgba } from "./lib/checks.ts";
+import { loadEffects, loadKeys, loadMasks, loadMeta, loadNodes, loadRoutes, loadScope, loadStrings, packPresent, pngPath, REPORT, THEMES, tokenNames, type RouteSpec, type Theme } from "./lib/pack.ts";
+import { cdpFor, collectDom, loadFonts, openFrame, platformFonts, resolveTokens, runActions } from "./lib/render.ts";
+
+const RESULTS = join(REPORT, "results");
+const present = packPresent();
+const scope = present ? loadScope() : null;
+const frames = scope ? scope.entries.filter((e) => e.state === "check") : [];
+const routes = present ? loadRoutes() : new Map<string, RouteSpec>();
+
+/** TN-2 option (b): the Spec frame renders all five rings through ?figma-state=focus-all instead of five Tab presses. */
+const STATE_OVERRIDE: Record<string, string> = { "spec-focus-states": "focus-all" };
+
+type Result = {
+  slug: string; theme: Theme; pass: boolean; diffPct: number | null; worstRegion: { name: string; pct: number } | null;
+  coverage: { matched: number; required: number }; geometryMisses: string[]; unmatched: string[]; unknownKeys: string[];
+  typeMisses: string[]; colourMisses: string[]; fontErrors: string[]; maskErrors: string[]; sizeError: string | null;
+  masks: Array<{ id: string; rect: Rect; area_pct: number }>; frameSize: [number, number];
+};
+
+function px(v: string): number | null {
+  if (v === "normal") return 0;
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? n : null;
+}
+function features(v: string): Record<string, number> {
+  if (!v || v === "normal") return {};
+  return Object.fromEntries(v.split(",").map((p) => {
+    const m = /"(\w{4})"\s*(\w+)?/.exec(p.trim());
+    return m ? [m[1].toLowerCase(), m[2] === undefined || m[2] === "on" ? 1 : m[2] === "off" ? 0 : Number(m[2])] : ["", 0];
+  }).filter(([k]) => k));
+}
+function exemptions(masks: MaskEntry[]): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const m of masks) for (const k of [...(m.keys ?? []), ...(m.key ? [m.key] : [])]) {
+    const s = out.get(k) ?? new Set<string>();
+    for (const e of m.exempt ?? ["all"]) s.add(e.split(" ")[0]);
+    out.set(k, s);
+  }
+  return out;
+}
+
+test.describe.configure({ mode: "parallel" });
+
+test.beforeAll(() => mkdirSync(RESULTS, { recursive: true }));
+
+test("design pack present or skipped with a notice", () => {
+  test.skip(!present, "figma-diff: docs/design/figma-v2/ absent; pixel gate skipped");
+  expect(scope?.errors ?? []).toEqual([]);
+});
+
+for (const entry of frames) {
+  for (const theme of THEMES) {
+    test(`${entry.slug} ${theme}`, async ({ browser }) => {
+      const r = routes.get(entry.slug);
+      expect(r, `routes.json has no ${entry.slug}`).toBeTruthy();
+      const route = r as RouteSpec;
+      const texts = loadStrings(entry.slug, theme).filter((t) => t.visible !== false);
+      const keys = loadKeys(entry.slug);
+      const nodes = loadNodes(entry.slug, theme);
+      const frameMasks = loadMasks().filter((m) => m.frame === entry.slug && m.theme === theme);
+      const exempt = exemptions(frameMasks);
+      const boxOf = (k: string): number[] | undefined => (theme === "light" ? keys[k]?.light_box : keys[k]?.dark_box);
+      const override = STATE_OVERRIDE[entry.slug];
+      const { ctx, page } = await openFrame(browser, override ? { ...route, actions: [] } : route, { theme, state: override ?? undefined });
+      const res: Result = {
+        slug: entry.slug, theme, pass: false, diffPct: null, worstRegion: null, coverage: { matched: 0, required: 0 }, geometryMisses: [], unmatched: [],
+        unknownKeys: [], typeMisses: [], colourMisses: [], fontErrors: [], maskErrors: [], sizeError: null, masks: [], frameSize: [route.screenshot.width, route.screenshot.height],
+      };
+      try {
+        if (!override) await runActions(page, route);
+        await page.locator(`[data-figma-key="${route.ready_key}"]`).first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+        res.fontErrors = await loadFonts(page, texts);
+
+        // Screenshot per routes.json mode; the render must have the PNG's pixel size.
+        const shot = route.screenshot;
+        let actual: Buffer;
+        if (shot.mode === "clip") {
+          const box = await page.locator(`[data-figma-key="${shot.key ?? entry.slug}"]`).first().boundingBox();
+          actual = await page.screenshot({ clip: { x: box?.x ?? 0, y: box?.y ?? 0, width: shot.width, height: shot.height }, animations: "disabled", caret: "hide" });
+        } else actual = await page.screenshot({ fullPage: shot.mode === "full-page", animations: "disabled", caret: "hide" });
+        const expected = readFileSync(pngPath(entry.slug, theme));
+
+        // Masks: rect, or the keyed boxes. A ring-colour mask (exempt "colour (ring stroke)") covers only the ring band: the 2 px
+        // stroke inside the ring box plus the 2 px FA4 halo outside it, never the control inside.
+        const band = ([x, y, w, h]: number[], o: number, i: number): Rect[] => [
+          [x - o, y - o, w + 2 * o, o + i], [x - o, y + h - i, w + 2 * o, o + i], [x - o, y + i, o + i, h - 2 * i], [x + w - i, y + i, o + i, h - 2 * i],
+        ];
+        const rectsOf = (m: MaskEntry): Rect[] => {
+          if (m.rect) return [m.rect];
+          const ring = (m.exempt ?? []).some((e) => e.startsWith("colour (ring"));
+          return [...(m.keys ?? []), ...(m.key ? [m.key] : [])].flatMap((k): Rect[] => {
+            const b = boxOf(k);
+            if (!b) return [];
+            return ring ? band(b, 2, 2) : [b as Rect];
+          });
+        };
+        const [fw, fh] = res.frameSize;
+        res.masks = frameMasks.flatMap((m) => rectsOf(m).map((rect) => ({ id: m.id ?? m.kind, rect, area_pct: maskArea(rectsOf(m), fw, fh) })));
+        res.maskErrors = maskGateErrors(frameMasks, fw, fh, rectsOf);
+        const pixelMasks = frameMasks.flatMap(rectsOf);
+
+        // Checks 1 and 2.
+        const diff = diffImages(expected, actual, pixelMasks, regionsFromMeta(loadMeta(entry.slug, theme)));
+        res.sizeError = diff.sizeError;
+        if (!diff.sizeError) {
+          res.diffPct = diff.pct;
+          res.worstRegion = diff.regions.reduce<{ name: string; pct: number } | null>((w, x) => (!w || x.pct > w.pct ? x : w), null);
+        }
+        writeFileSync(join(RESULTS, `${entry.slug}-${theme}.actual.png`), actual);
+        writeFileSync(join(RESULTS, `${entry.slug}-${theme}.expected.png`), expected);
+        if (diff.diffPng) writeFileSync(join(RESULTS, `${entry.slug}-${theme}.diff.png`), diff.diffPng);
+
+        // Check 3: geometry with coverage; TEXT nodes use the Range box and the line count.
+        const dom = await collectDom(page, entry.slug);
+        const byKey = new Map<string, typeof dom.items>();
+        for (const it of dom.items) byKey.set(it.key, [...(byKey.get(it.key) ?? []), it]);
+        res.unknownKeys = [...byKey.keys()].filter((k) => !keys[k]);
+        const area: Rect = [0, 0, fw, fh];
+        const required = requiredNodes(nodes, area).filter((n) => !(exempt.get(n.key)?.has("all")));
+        res.coverage.required = required.length;
+        for (const n of required) {
+          const els = byKey.get(n.key) ?? [];
+          if (els.length !== 1) { res.unmatched.push(`${n.key} (${els.length} elements)`); continue; }
+          res.coverage.matched++;
+          const el = els[0];
+          // TEXT: x and width from the Range (the ink run), y and height from the keyed element, because a Range box is the font's
+          // content area (about 1.2 em) while Figma's text box is lines x line-height (WP2; the element must be a line box, not inline).
+          const got: Rect = n.type === "TEXT" && el.textBox ? [el.textBox[0], el.box[1], el.textBox[2], el.box[3]] : el.box;
+          const skip = new Set<number>(exempt.get(n.key)?.has("geometry.x") ? [0] : exempt.get(n.key)?.has("geometry.y") ? [1] : []);
+          if (!withinBox(n.box, got, PASS.geometryPx, skip)) res.geometryMisses.push(`${n.key}: want ${n.box.map((v) => v.toFixed(1)).join(",")} got ${got.map((v) => v.toFixed(1)).join(",")}`);
+          if (n.type === "TEXT" && n.textLines && el.lines !== n.textLines) res.geometryMisses.push(`${n.key}: ${el.lines} lines, Figma ${n.textLines}`);
+        }
+
+        // Check 4: type, including the platform font CDP reports.
+        const cdp = await cdpFor(page);
+        for (const t of texts) {
+          const el = byKey.get(t.key)?.[0];
+          if (!el) continue;
+          const miss = (what: string) => res.typeMisses.push(`${t.key}: ${what}`);
+          if (!exempt.get(t.key)?.has("type.string") && el.text !== t.characters.trim()) miss(`string "${el.text.slice(0, 40)}" != "${t.characters.slice(0, 40)}"`);
+          const font = FIGMA_FONTS[t.style.fontFamily as FigmaFamily];
+          const family = el.style["font-family"].split(",")[0].trim().replace(/^["']|["']$/g, "");
+          if (!font) miss(`Figma family ${t.style.fontFamily} not in fonts.ts`);
+          else if (family !== font.cssFamily) miss(`family ${family} != ${font.cssFamily}`);
+          if (px(el.style["font-size"]) !== t.style.fontSize) miss(`size ${el.style["font-size"]} != ${t.style.fontSize}px`);
+          if (Number(el.style["font-weight"]) !== t.style.fontWeight) miss(`weight ${el.style["font-weight"]} != ${t.style.fontWeight}`);
+          if (Math.abs((px(el.style["line-height"]) ?? -99) - t.style.lineHeightPx) > 0.01 || el.style["line-height"] === "normal") miss(`line-height ${el.style["line-height"]} != ${t.style.lineHeightPx}px`);
+          if (Math.abs((px(el.style["letter-spacing"]) ?? -99) - (t.style.letterSpacing ?? 0)) > 0.01) miss(`letter-spacing ${el.style["letter-spacing"]} != ${t.style.letterSpacing}px`);
+          const want = Object.fromEntries(Object.entries(t.openTypeFeatures ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+          if (JSON.stringify(features(el.style["font-feature-settings"])) !== JSON.stringify(Object.fromEntries(Object.entries(want).sort()))) miss(`features ${el.style["font-feature-settings"]} != ${JSON.stringify(want)}`);
+          if (font?.opsz && (el.style["font-optical-sizing"] !== "auto" || /opsz/.test(el.style["font-variation-settings"]))) miss(`opsz: font-optical-sizing ${el.style["font-optical-sizing"]}, variation ${el.style["font-variation-settings"]}`);
+          if (font) {
+            const faces = await platformFonts(cdp, t.key);
+            const wantName = (font.platformName as Record<number, string>)[t.style.fontWeight];
+            if (faces.length !== 1) miss(`${faces.length} platform fonts (${faces.map((f) => f.familyName).join(", ")}), want exactly one`);
+            else if (faces[0].familyName !== wantName || !faces[0].isCustomFont) miss(`platform font ${faces[0].familyName} custom=${faces[0].isCustomFont}, want ${wantName} custom=true`);
+          }
+        }
+
+        // Check 5: every computed colour on a keyed element is a token of the active theme (or the FA4 white halo).
+        const tokens: Rgba[] = [...(await resolveTokens(page, tokenNames())).flatMap(parseColours), [255, 255, 255, 1]];
+        const effects = loadEffects();
+        for (const it of dom.items) {
+          if (exempt.get(it.key)?.has("colour") || exempt.get(it.key)?.has("all")) continue;
+          for (const c of it.colours) {
+            // WP2: shadows against effects.json (a solid ring against the tokens), gradient stops against the tokens.
+            if (c.prop === "box-shadow") { res.colourMisses.push(...shadowMisses(c.value, effects, tokens).map((m) => `${it.key}: ${m}`)); continue; }
+            if (c.prop === "background-image") { res.colourMisses.push(...gradientMisses(c.value, tokens).map((m) => `${it.key}: ${m}`)); continue; }
+            for (const rgba of parseColours(c.value)) {
+            if (rgba[3] === 0) continue;
+            if (!colourMatches(rgba, tokens)) res.colourMisses.push(`${it.key}: ${c.prop} rgba(${rgba.join(",")}) is no token`);
+            }
+          }
+        }
+      } finally {
+        res.pass = !res.sizeError && res.diffPct !== null && res.diffPct <= PASS.framePct && (res.worstRegion?.pct ?? 0) <= PASS.regionPct
+          && res.unmatched.length + res.geometryMisses.length + res.unknownKeys.length + res.typeMisses.length + res.colourMisses.length + res.fontErrors.length + res.maskErrors.length === 0;
+        writeFileSync(join(RESULTS, `${entry.slug}-${theme}.json`), JSON.stringify(res, null, 1));
+        await ctx.close();
+      }
+      expect(res.sizeError, "screenshot size").toBeNull();
+      expect.soft(res.fontErrors, "fonts").toEqual([]);
+      expect.soft(res.maskErrors, "masks").toEqual([]);
+      expect.soft(res.diffPct ?? 100, "check 1: differing pixels % of frame").toBeLessThanOrEqual(PASS.framePct);
+      expect.soft(res.worstRegion?.pct ?? 0, `check 2: worst region ${res.worstRegion?.name}`).toBeLessThanOrEqual(PASS.regionPct);
+      expect.soft(res.unknownKeys, "check 3: data-figma-key not in keys/").toEqual([]);
+      expect.soft(res.unmatched, "check 3: coverage").toEqual([]);
+      expect.soft(res.geometryMisses, "check 3: geometry +-1 px").toEqual([]);
+      expect.soft(res.typeMisses, "check 4: type").toEqual([]);
+      expect.soft(res.colourMisses, "check 5: colour").toEqual([]);
+    });
+  }
+}
+
+// One case per run: a dark frame with no data-theme and colorScheme dark must equal the data-theme="dark" render.
+test("dark via prefers-color-scheme equals data-theme=dark", async ({ browser }) => {
+  const entry = frames[0];
+  test.skip(!entry, "no built frame in scope");
+  const route = routes.get(entry.slug) as RouteSpec;
+  const override = STATE_OVERRIDE[entry.slug];
+  const shoot = async (theme: Theme | null) => {
+    const { ctx, page } = await openFrame(browser, override ? { ...route, actions: [] } : route, { theme, colorScheme: "dark", state: override ?? undefined });
+    if (!override) await runActions(page, route);
+    await loadFonts(page, loadStrings(entry.slug, "dark"));
+    const png = await page.screenshot({ fullPage: route.screenshot.mode === "full-page", animations: "disabled", caret: "hide" });
+    await ctx.close();
+    return png;
+  };
+  const a = await shoot("dark");
+  const b = await shoot(null);
+  const d = diffImages(a, b, [], []);
+  expect(d.sizeError).toBeNull();
+  expect(d.pct).toBe(0);
+});

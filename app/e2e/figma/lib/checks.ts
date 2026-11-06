@@ -1,0 +1,198 @@
+// Check helpers for the FIGMA PIXEL GATE (RUNBOOK-v3 section 5.0): masks.json schema and gate rules, pixelmatch frame and region diff,
+// meta region parsing, geometry coverage and token colour matching. Pure functions over buffers and plain objects, so vitest covers them.
+// Session F1 made it (WP3); gate.spec.ts runs them on each rendered frame.
+import pixelmatch from "pixelmatch";
+import { PNG } from "pngjs";
+
+export type Rect = [number, number, number, number];
+export type Rgba = [number, number, number, number];
+export type MaskEntry = {
+  id?: string;
+  frame: string;
+  theme: "light" | "dark";
+  rect?: Rect;
+  key?: string;
+  keys?: string[];
+  kind: string;
+  reason: string;
+  approved_by: string;
+  approved_date: string | null;
+  area_pct: number | null;
+  large_area: boolean;
+  exempt?: string[];
+};
+export type FigmaNode = { key: string; type: string; visible: boolean; box: number[]; hasVisibleFill: boolean; hasVisibleStroke: boolean; isIconRoot: boolean; textLines?: number | null };
+
+/** Proposed v3-e mask cap (`estimate`): masks may cover at most this share of a frame unless every mask there is large_area. */
+export const MASK_CAP_PCT = 5;
+/** Pass values (proposed, `estimate`, confirmed at v3-e). */
+export const PASS = { threshold: 0.1, framePct: 0.5, regionPct: 1.5, geometryPx: 1 } as const;
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Schema check of the whole masks.json: every entry names frame, theme, rect or keys, kind, reason, approved_by, approved_date, area_pct, large_area. */
+export function validateMasksFile(file: unknown): string[] {
+  const errors: string[] = [];
+  const masks = (file as { masks?: unknown }).masks;
+  if (!Array.isArray(masks)) return ["masks.json: no masks array"];
+  masks.forEach((m: Record<string, unknown>, i) => {
+    const at = `masks[${i}]${typeof m.id === "string" ? ` (${m.id})` : ""}`;
+    if (typeof m.frame !== "string" || !m.frame) errors.push(`${at}: frame missing`);
+    if (m.theme !== "light" && m.theme !== "dark") errors.push(`${at}: theme must be light or dark`);
+    const rectOk = Array.isArray(m.rect) && m.rect.length === 4 && m.rect.every((n) => typeof n === "number");
+    const keysOk = typeof m.key === "string" || (Array.isArray(m.keys) && m.keys.length > 0 && m.keys.every((k) => typeof k === "string"));
+    if (!rectOk && !keysOk) errors.push(`${at}: needs rect or keys`);
+    if (typeof m.kind !== "string" || !m.kind) errors.push(`${at}: kind missing`);
+    for (const f of ["reason", "approved_by", "approved_date", "area_pct", "large_area"]) if (!(f in m)) errors.push(`${at}: ${f} missing`);
+    if ("reason" in m && (typeof m.reason !== "string" || !m.reason.trim())) errors.push(`${at}: reason empty`);
+    if ("approved_by" in m && (typeof m.approved_by !== "string" || !m.approved_by.trim())) errors.push(`${at}: approved_by empty`);
+    if ("large_area" in m && typeof m.large_area !== "boolean") errors.push(`${at}: large_area must be true or false`);
+    if ("approved_date" in m && m.approved_by !== "PENDING" && !(typeof m.approved_date === "string" && DATE.test(m.approved_date))) errors.push(`${at}: approved_date must be YYYY-MM-DD`);
+  });
+  return errors;
+}
+
+/** Share of a w x h frame (percent) covered by the union of the rects, counted per pixel so overlaps count once. */
+export function maskArea(rects: Rect[], w: number, h: number): number {
+  const bits = new Uint8Array(w * h);
+  for (const [x, y, rw, rh] of rects) {
+    for (let yy = Math.max(0, Math.floor(y)); yy < Math.min(h, Math.ceil(y + rh)); yy++)
+      for (let xx = Math.max(0, Math.floor(x)); xx < Math.min(w, Math.ceil(x + rw)); xx++) bits[yy * w + xx] = 1;
+  }
+  let n = 0;
+  for (const b of bits) n += b;
+  return (100 * n) / (w * h);
+}
+
+/** Gate rules for the masks of one frame and theme: approved (not PENDING, dated, with a reason) and within the cap. */
+export function maskGateErrors(entries: MaskEntry[], w: number, h: number, rectsOf: (e: MaskEntry) => Rect[] = (e) => (e.rect ? [e.rect] : [])): string[] {
+  const errors: string[] = [];
+  for (const e of entries) {
+    const id = e.id ?? `${e.frame}/${e.theme}/${e.kind}`;
+    if (!e.reason?.trim()) errors.push(`mask ${id}: reason missing`);
+    if (!e.approved_by?.trim()) errors.push(`mask ${id}: approved_by missing`);
+    else if (e.approved_by === "PENDING") errors.push(`mask ${id}: approved_by PENDING (needs the team lead's OK)`);
+    if (!e.approved_date || !DATE.test(e.approved_date)) errors.push(`mask ${id}: approved_date missing`);
+  }
+  const pct = maskArea(entries.flatMap(rectsOf), w, h);
+  if (pct > MASK_CAP_PCT && !entries.every((e) => e.large_area)) errors.push(`masks cover ${pct.toFixed(2)}% of the frame, over the ${MASK_CAP_PCT}% cap`);
+  return errors;
+}
+
+export type DiffResult = { sizeError: string | null; pct: number; regions: Array<{ name: string; pct: number }>; diffPng: Buffer | null };
+
+/** pixelmatch (threshold 0.1, anti-aliasing ignored) of the render against the Figma PNG; masked rects are copied from the truth first. */
+export function diffImages(expected: Buffer, actual: Buffer, masks: Rect[], regions: Array<{ name: string; rect: Rect }>): DiffResult {
+  const e = PNG.sync.read(expected);
+  const a = PNG.sync.read(actual);
+  if (e.width !== a.width || e.height !== a.height) {
+    return { sizeError: `render is ${a.width}x${a.height}, Figma PNG is ${e.width}x${e.height}`, pct: 100, regions: [], diffPng: null };
+  }
+  const { width: w, height: h } = e;
+  for (const [x, y, rw, rh] of masks) {
+    for (let yy = Math.max(0, Math.floor(y)); yy < Math.min(h, Math.ceil(y + rh)); yy++)
+      for (let xx = Math.max(0, Math.floor(x)); xx < Math.min(w, Math.ceil(x + rw)); xx++) {
+        const i = (yy * w + xx) * 4;
+        for (let c = 0; c < 4; c++) a.data[i + c] = e.data[i + c];
+      }
+  }
+  const out = new PNG({ width: w, height: h });
+  const n = pixelmatch(e.data, a.data, out.data, w, h, { threshold: PASS.threshold, includeAA: false });
+  const diffAt = (x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    return out.data[i] === 255 && out.data[i + 1] === 0 && out.data[i + 2] === 0;
+  };
+  const regionPcts = regions.map(({ name, rect: [rx, ry, rw, rh] }) => {
+    let count = 0;
+    let total = 0;
+    for (let y = Math.max(0, Math.floor(ry)); y < Math.min(h, Math.ceil(ry + rh)); y++)
+      for (let x = Math.max(0, Math.floor(rx)); x < Math.min(w, Math.ceil(rx + rw)); x++) { total++; if (diffAt(x, y)) count++; }
+    return { name, pct: total ? (100 * count) / total : 0 };
+  });
+  return { sizeError: null, pct: (100 * n) / (w * h), regions: regionPcts, diffPng: PNG.sync.write(out) };
+}
+
+/** Top-level regions of a frame: the direct children of the root element in meta/<theme>/<slug>.xml, boxes relative to the frame. */
+export function regionsFromMeta(xml: string): Array<{ name: string; rect: Rect }> {
+  const out: Array<{ name: string; rect: Rect }> = [];
+  let depth = 0;
+  for (const m of xml.matchAll(/<(\/?)([\w-]+)([^>]*?)(\/?)>/g)) {
+    const [, close, , attrs, selfClose] = m;
+    if (close) { depth--; continue; }
+    if (depth === 1) {
+      const a = Object.fromEntries([...attrs.matchAll(/([\w-]+)="([^"]*)"/g)].map((x) => [x[1], x[2]]));
+      out.push({ name: `${a.name}[${a.id}]`, rect: [Number(a.x), Number(a.y), Number(a.width), Number(a.height)] });
+    }
+    if (!selfClose) depth++;
+  }
+  return out;
+}
+
+/** Nodes the geometry check requires (section 5.0 check 3): visible, non-empty, inside the area; TEXT, icon roots, filled or stroked boxes. */
+export function requiredNodes<T extends FigmaNode>(nodes: T[], area: Rect): T[] {
+  const iconRoots = nodes.filter((n) => n.isIconRoot).map((n) => `${n.key}/`);
+  const [ax, ay, aw, ah] = area;
+  return nodes.filter((n) => {
+    const [x, y, w, h] = n.box;
+    if (!n.visible || !(w > 0 && h > 0)) return false;
+    if (x >= ax + aw || y >= ay + ah || x + w <= ax || y + h <= ay) return false;
+    if (iconRoots.some((p) => n.key.startsWith(p))) return false;
+    if (n.type === "TEXT" || n.isIconRoot) return true;
+    return ["FRAME", "RECTANGLE", "INSTANCE"].includes(n.type) && (n.hasVisibleFill || n.hasVisibleStroke);
+  });
+}
+
+export function withinBox(want: number[], got: number[], tol: number, skip: Set<number> = new Set()): boolean {
+  return want.every((v, i) => skip.has(i) || Math.abs(v - got[i]) <= tol);
+}
+
+/** Every rgb()/rgba() colour in a computed value (color, background, border, box-shadow, fill, stroke). */
+export function parseColours(value: string): Rgba[] {
+  return [...value.matchAll(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/g)].map((m) => [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])]);
+}
+
+/** A colour matches a token when every channel is within 1 and alpha within 0.01. */
+export function colourMatches(c: Rgba, tokens: Rgba[]): boolean {
+  return tokens.some((t) => Math.abs(t[0] - c[0]) <= 1 && Math.abs(t[1] - c[1]) <= 1 && Math.abs(t[2] - c[2]) <= 1 && Math.abs(t[3] - c[3]) <= 0.01);
+}
+
+/** An effect style of effects.json (WP2: the colour check compares box-shadows to these). */
+export type EffectStyle = { name: string; effects: Array<{ type: string; visible: boolean; radius: number; spread?: number; offset: { x: number; y: number }; color: { rgba255: number[] } }> };
+export type Shadow = { rgba: Rgba; x: number; y: number; blur: number; spread: number; inset: boolean };
+
+/** Computed box-shadow ("rgba(...) x y blur spread[ inset], ...") as a list; Chromium always writes the colour first. */
+export function parseShadows(value: string): Shadow[] {
+  if (!value || value === "none") return [];
+  const parts = value.split(/,(?![^(]*\))/).map((s) => s.trim());
+  return parts.map((p) => {
+    const rgba = parseColours(p)[0] ?? [0, 0, 0, 1];
+    const nums = p.replace(/rgba?\([^)]*\)/, "").match(/-?[\d.]+px/g)?.map((n) => parseFloat(n)) ?? [];
+    return { rgba, x: nums[0] ?? 0, y: nums[1] ?? 0, blur: nums[2] ?? 0, spread: nums[3] ?? 0, inset: /\binset\b/.test(p) };
+  });
+}
+
+/**
+ * Section 5.0 check 5 for effects: a blurred or offset shadow must equal a visible DROP_SHADOW of an effects.json style (offset, blur =
+ * radius, spread, colour within 1 per channel and 0.01 alpha); a solid ring (no blur, no offset, e.g. the FA4 focus ring) must be a token.
+ */
+export function shadowMisses(value: string, styles: EffectStyle[], tokens: Rgba[]): string[] {
+  const out: string[] = [];
+  const drops = styles.flatMap((s) => s.effects.filter((e) => e.type === "DROP_SHADOW" && e.visible).map((e) => ({ name: s.name, e })));
+  for (const sh of parseShadows(value)) {
+    if (sh.rgba[3] === 0) continue;
+    const label = `shadow rgba(${sh.rgba.join(",")}) ${sh.x}px ${sh.y}px ${sh.blur}px ${sh.spread}px`;
+    if (sh.blur === 0 && sh.x === 0 && sh.y === 0) {
+      if (!colourMatches(sh.rgba, tokens)) out.push(`${label}: ring colour is no token`);
+      continue;
+    }
+    const hit = drops.some(({ e }) => !sh.inset && e.offset.x === sh.x && e.offset.y === sh.y && e.radius === sh.blur && (e.spread ?? 0) === sh.spread && colourMatches(sh.rgba, [e.color.rgba255 as Rgba]));
+    if (!hit) out.push(`${label}: matches no effects.json style`);
+  }
+  return out;
+}
+
+/** Every colour stop of a computed background-image gradient must be a token (a transparent stop is allowed). */
+export function gradientMisses(value: string, tokens: Rgba[]): string[] {
+  if (!/gradient\(/.test(value)) return [];
+  return parseColours(value).filter((c) => c[3] !== 0 && !colourMatches(c, tokens)).map((c) => `gradient stop rgba(${c.join(",")}) is no token`);
+}

@@ -1,0 +1,128 @@
+// Unit tests for the FIGMA PIXEL GATE check helpers: masks.json schema and gate rules, pixel and region diff, colour tokens, geometry coverage.
+// Images are drawn in memory with pngjs and node lists are hand-written, so no design-pack file is read here.
+// Session F1 made them (WP3).
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { PNG } from "pngjs";
+import { describe, expect, it } from "vitest";
+import { colourMatches, diffImages, gradientMisses, maskArea, maskGateErrors, parseColours, parseShadows, regionsFromMeta, requiredNodes, shadowMisses, validateMasksFile, withinBox, type EffectStyle, type MaskEntry } from "./checks";
+
+function png(w: number, h: number, fill: [number, number, number], paint?: { x: number; y: number; w: number; h: number; c: [number, number, number] }): Buffer {
+  const p = new PNG({ width: w, height: h });
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const inPaint = paint && x >= paint.x && x < paint.x + paint.w && y >= paint.y && y < paint.y + paint.h;
+    const c = inPaint ? paint.c : fill;
+    const i = (y * w + x) * 4;
+    p.data[i] = c[0]; p.data[i + 1] = c[1]; p.data[i + 2] = c[2]; p.data[i + 3] = 255;
+  }
+  return PNG.sync.write(p);
+}
+const ok: MaskEntry = { frame: "d1", theme: "light", rect: [0, 0, 10, 10], kind: "pixel", reason: "r", approved_by: "team lead", approved_date: "2026-11-02", area_pct: null, large_area: false };
+
+describe("masks.json", () => {
+  it("the committed masks.json passes the schema check", () => {
+    const file = JSON.parse(readFileSync(join(__dirname, "..", "masks.json"), "utf8"));
+    expect(validateMasksFile(file)).toEqual([]);
+  });
+  it("fails an entry missing reason, approved_by or approved_date, or with neither rect nor keys", () => {
+    for (const k of ["reason", "approved_by", "approved_date"] as const) {
+      const e: Record<string, unknown> = { ...ok };
+      delete e[k];
+      expect(validateMasksFile({ masks: [e] }).join()).toMatch(new RegExp(k));
+    }
+    const { rect: _r, ...noArea } = ok;
+    expect(validateMasksFile({ masks: [noArea] }).join()).toMatch(/rect or keys/);
+  });
+  it("approved_by PENDING fails the gate, an approved entry does not", () => {
+    expect(maskGateErrors([{ ...ok, approved_by: "PENDING", approved_date: null }], 100, 100).join()).toMatch(/PENDING/);
+    expect(maskGateErrors([ok], 100, 100)).toEqual([]);
+  });
+  it("area_pct is computed and masks over 5% of the frame fail unless every mask is large_area", () => {
+    expect(maskArea([[0, 0, 10, 10], [5, 5, 10, 10]], 100, 100)).toBeCloseTo(1.75, 5);
+    const big = { ...ok, rect: [0, 0, 30, 30] as [number, number, number, number] };
+    expect(maskGateErrors([big], 100, 100).join()).toMatch(/over the 5% cap/);
+    expect(maskGateErrors([{ ...big, large_area: true }], 100, 100)).toEqual([]);
+  });
+});
+
+describe("pixel diff", () => {
+  it("counts differing pixels over the frame and per region, and honours masked rects", () => {
+    const a = png(100, 100, [255, 255, 255]);
+    const b = png(100, 100, [255, 255, 255], { x: 0, y: 0, w: 10, h: 10, c: [0, 0, 0] });
+    const r = diffImages(a, b, [], [{ name: "top", rect: [0, 0, 100, 50] }, { name: "bottom", rect: [0, 50, 100, 50] }]);
+    expect(r.sizeError).toBeNull();
+    expect(r.pct).toBeCloseTo(1, 5);
+    expect(r.regions.find((x) => x.name === "top")!.pct).toBeCloseTo(2, 5);
+    expect(r.regions.find((x) => x.name === "bottom")!.pct).toBe(0);
+    expect(diffImages(a, b, [[0, 0, 10, 10]], []).pct).toBe(0);
+  });
+  it("a size mismatch is a failure with a message", () => {
+    expect(diffImages(png(10, 10, [0, 0, 0]), png(10, 12, [0, 0, 0]), [], []).sizeError).toMatch(/10x12.*10x10/);
+  });
+});
+
+describe("regions and coverage", () => {
+  it("top-level regions are the direct children of the frame element in meta/<theme>/", () => {
+    const xml = `<frame id="1" name="F" x="10" y="20" width="100" height="80">\n  <frame id="2" name="Top" x="0" y="0" width="100" height="10">\n    <text id="3" name="t" x="1" y="1" width="5" height="5" />\n  </frame>\n  <text id="4" name="Foot" x="0" y="70" width="40" height="10" />\n</frame>`;
+    expect(regionsFromMeta(xml)).toEqual([{ name: "Top[2]", rect: [0, 0, 100, 10] }, { name: "Foot[4]", rect: [0, 70, 40, 10] }]);
+  });
+  it("required nodes are visible TEXT, icon roots and filled or stroked FRAME/RECTANGLE/INSTANCE inside the area, not icon paths", () => {
+    const nodes = [
+      { key: "f", type: "FRAME", visible: true, box: [0, 0, 100, 100], hasVisibleFill: true, hasVisibleStroke: false, isIconRoot: false },
+      { key: "f/t[0]", type: "TEXT", visible: true, box: [1, 1, 10, 10], hasVisibleFill: true, hasVisibleStroke: false, isIconRoot: false },
+      { key: "f/g[0]", type: "FRAME", visible: true, box: [1, 1, 10, 10], hasVisibleFill: false, hasVisibleStroke: false, isIconRoot: false },
+      { key: "f/Icon/x[0]", type: "INSTANCE", visible: true, box: [1, 1, 10, 10], hasVisibleFill: false, hasVisibleStroke: false, isIconRoot: true },
+      { key: "f/Icon/x[0]/Vector[0]", type: "VECTOR", visible: true, box: [1, 1, 10, 10], hasVisibleFill: false, hasVisibleStroke: true, isIconRoot: false },
+      { key: "f/hid[0]", type: "TEXT", visible: false, box: [1, 1, 10, 10], hasVisibleFill: true, hasVisibleStroke: false, isIconRoot: false },
+      { key: "f/below[0]", type: "TEXT", visible: true, box: [1, 200, 10, 10], hasVisibleFill: true, hasVisibleStroke: false, isIconRoot: false },
+    ];
+    expect(requiredNodes(nodes, [0, 0, 100, 100]).map((n) => n.key)).toEqual(["f", "f/t[0]", "f/Icon/x[0]"]);
+  });
+  it("geometry holds within 1 px only", () => {
+    expect(withinBox([10, 10, 50, 20], [10.9, 9.2, 50.5, 20], 1)).toBe(true);
+    expect(withinBox([10, 10, 50, 20], [12, 10, 50, 20], 1)).toBe(false);
+  });
+});
+
+describe("colour tokens", () => {
+  it("parses computed colours and box-shadow colours", () => {
+    expect(parseColours("rgb(1, 2, 3)")).toEqual([[1, 2, 3, 1]]);
+    expect(parseColours("rgba(0, 0, 0, 0.5) 0px 0px 0px 3px, rgb(255, 255, 255) 0px 0px 0px 7px")).toEqual([[0, 0, 0, 0.5], [255, 255, 255, 1]]);
+    expect(parseColours("none")).toEqual([]);
+  });
+  it("matches a token within 1 per channel and fails a non-token colour", () => {
+    const tokens = [[18, 28, 34, 1], [255, 255, 255, 1]] as Array<[number, number, number, number]>;
+    expect(colourMatches([19, 27, 34, 1], tokens)).toBe(true);
+    expect(colourMatches([21, 28, 34, 1], tokens)).toBe(false);
+  });
+});
+
+// WP2 (F1 WP3 leftover a): shadows are compared to the effects.json styles, gradient stops to the theme tokens.
+describe("effects: box-shadow and gradient stops", () => {
+  const effects: EffectStyle[] = [
+    { name: "Elevation/1 card", effects: [{ type: "DROP_SHADOW", visible: true, radius: 2, spread: 0, offset: { x: 0, y: 1 }, color: { rgba255: [18, 28, 33, 0.06] } }] },
+    { name: "Elevation/3 sheet", effects: [{ type: "DROP_SHADOW", visible: true, radius: 32, spread: 0, offset: { x: 0, y: 12 }, color: { rgba255: [18, 28, 33, 0.16] } }] },
+  ];
+  const tokens: Array<[number, number, number, number]> = [[24, 39, 45, 1], [245, 247, 248, 1], [0, 117, 106, 1]];
+  it("parses computed box-shadow lists", () => {
+    expect(parseShadows("rgba(18, 28, 33, 0.06) 0px 1px 2px 0px, rgb(24, 39, 45) 0px 0px 0px 3px")).toEqual([
+      { rgba: [18, 28, 33, 0.06], x: 0, y: 1, blur: 2, spread: 0, inset: false },
+      { rgba: [24, 39, 45, 1], x: 0, y: 0, blur: 0, spread: 3, inset: false },
+    ]);
+  });
+  it("a shadow that equals an effect style passes; one with a wrong offset, blur or alpha fails", () => {
+    expect(shadowMisses("rgba(18, 28, 33, 0.06) 0px 1px 2px 0px", effects, tokens)).toEqual([]);
+    expect(shadowMisses("rgba(18, 28, 33, 0.16) 0px 12px 32px 0px", effects, tokens)).toEqual([]);
+    expect(shadowMisses("rgba(18, 28, 33, 0.06) 0px 2px 2px 0px", effects, tokens)).toHaveLength(1);
+    expect(shadowMisses("rgba(18, 28, 33, 0.2) 0px 1px 2px 0px", effects, tokens)).toHaveLength(1);
+  });
+  it("a solid ring shadow (no blur, no offset) must be a token colour", () => {
+    expect(shadowMisses("rgb(245, 247, 248) 0px 0px 0px 3px", effects, tokens)).toEqual([]);
+    expect(shadowMisses("rgb(1, 2, 3) 0px 0px 0px 3px", effects, tokens)).toHaveLength(1);
+  });
+  it("every gradient stop must be a token colour", () => {
+    expect(gradientMisses("linear-gradient(45deg, rgb(0, 117, 106) 0px, rgba(0, 0, 0, 0) 2px)", tokens)).toEqual([]);
+    expect(gradientMisses("linear-gradient(45deg, rgb(9, 9, 9) 0px, rgb(0, 117, 106) 2px)", tokens)).toEqual(["gradient stop rgba(9,9,9,1) is no token"]);
+    expect(gradientMisses("none", tokens)).toEqual([]);
+  });
+});

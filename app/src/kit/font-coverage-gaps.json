@@ -1,0 +1,9 @@
+{
+  "_about": "Code points used in the Figma design strings that no shipped Inter or JetBrains Mono file has a glyph for, so the browser falls back to a system font for them. Session F1 made this list (WP1); src/kit/fonts.test.ts fails on any gap not listed here and on any listed gap that is now covered. The fix (a supplementary subset from the full Inter and JetBrains Mono fonts, a new font source) waits for the team lead at v3-e.",
+  "gaps": [
+    { "family": "Inter", "code_point": "U+2192", "name": "RIGHTWARDS ARROW", "status": "TEAM NOTE v3-e pending" },
+    { "family": "Inter", "code_point": "U+2197", "name": "NORTH EAST ARROW", "status": "TEAM NOTE v3-e pending" },
+    { "family": "JetBrains Mono", "code_point": "U+2318", "name": "PLACE OF INTEREST SIGN", "status": "TEAM NOTE v3-e pending" },
+    { "family": "JetBrains Mono", "code_point": "U+25B8", "name": "BLACK RIGHT-POINTING SMALL TRIANGLE", "status": "TEAM NOTE v3-e pending" }
+  ]
+}
