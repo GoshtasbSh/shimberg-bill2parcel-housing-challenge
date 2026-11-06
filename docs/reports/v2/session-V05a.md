@@ -2,6 +2,7 @@
 
 Branch v3/V05a from main edc1936. Worktree worktrees/V05a. Date 2026-11-05. Four agent runs (2 builders, 2 checkers), no review round.
 Carried in: V01 LOW 1-3 (import-lint gaps).
+Resumed 2026-11-05 evening to commit, rebase onto main 44b6c63 (V02b) and re-check: one more agent run (Reality Checker), five in total.
 
 ## DONE
 
@@ -46,8 +47,18 @@ Files:
 - Changed tests: engine/tests/test_import_lint.py (+6). In test_cli_compile.py and test_compiler_compile.py only the temp-name glob changed (`.b2p-*` to `.tmp-*`).
 - Unchanged: the ingest and NaviGator replay tests (`git diff --stat` empty).
 
-## NOT DONE
-- bench/baseline.json was not refreshed at this head. The load average stayed between 8 and 13 all session, so a baseline taken now would be noisy (V02 load guard). CARRYOVER -> V05a merge step: run `make bench-baseline SESSION=V05a` when the load is 4 or below, then commit it.
+Resume 2026-11-05 (rebase onto main 44b6c63):
+- The work is one local commit, ac59cf2 (author GoshtasbSh), rebased onto 44b6c63. Not pushed, not merged.
+- Conflicts were import lines only: bench/cli.py (`from b2p.io import atomic_write` next to V02b's `from bench import scale`) and engine/b2p/pipeline.py (`move_dir` next to V02b's `county_parcels_sql`). Makefile, runs.py and STATUS.md merged on their own. V02b's load guard, `scale` subcommand, `_existing_scale`, county-first read and `run_deterministic_with_parcels` are unchanged; the diff against main in pipeline.py and runs.py is only the writer swap.
+- bench/ io-lint moves (V02b code that call_lint flags):
+  - bench/cli.py `_write` (baseline writer): `atomic_write`.
+  - bench/scale.py `_write`: `atomic_write`.
+  - bench/scale_store.py replica folder: `rmtree(final)` then `move_dir(scratch, final)`; the `finally` still removes a half-built scratch folder.
+  - bench/scale_store.py meta.json: `atomic_write`, still written last with `"complete": true`, so `_hit` never reuses a folder without it.
+  - No new allow key.
+- STATUS.md: the two earlier V05a rows sat in the Decisions table; they now sit in the Sessions table after V02b MERGED.
+
+- `make bench` and `make bench-baseline SESSION=V05a` did not run at the rebased head. The 1-minute load never fell to 4 in about two hours of polling (21:24 to 23:30), so V02b's guard refused to judge (exit 7, "not judged"). This is not a regression and not a reason to revert. CARRYOVER -> V05a merge step: on a quiet machine run `make bench`, then `make bench-baseline SESSION=V05a`, check the "scale" rows are kept, commit bench/baseline.json.
 - The real Alachua fetch wall was not measured; a synthetic loopback fetch stands in. This session changed no Alachua fetch path (layers already used `open_url`), and a real fetch would add data.lock rows. CARRYOVER -> V05b (which next touches fetch config).
 - The compiler/provider.py:261 move stays out of scope (V05b, S08 lead OK first).
 
@@ -56,6 +67,14 @@ Files:
 - No confirmed bug from either checker.
 
 ## BENCH
+Resume 2026-11-05 (rebased head ac59cf2, parent 44b6c63, baseline bench/baseline.json from V02b on 3.12.15):
+- `make bench` 21:55, uptime `6.44 6.36 7.43`: "bench: load 6.44 above cap 4.0: not judged (exit 7)".
+- Polled every 45 s from 21:55 to 22:25 and from 22:31 to 23:30 for a 1-minute load of 3.9 or below: never reached. Last uptime 23:30: `37.83 64.20 66.75`.
+- Load came from other work on the machine: V03 and another project's Python, two Cursor extension hosts at 100% CPU (one for 2 days), Dropbox sync, XprotectService. abm310 was paused for 120 minutes from 21:24.
+- Verdict: not judged; no baseline written. The earlier interleaved A/B result below (KEPT) still stands for the V05a change itself. The rebase adds one folder fsync per scale replica build and per bench record write (bench tooling only, not engine stages).
+- Single cold run by the checker (not a bench): Alachua simulate 1024 draws, worktree 5.32 s vs main 4.74 s in run.log, one run each under load 6 to 14. Noise level; `make bench` decides.
+
+Earlier session (before the rebase):
 - Machine: Apple M2 (8 cores, 16 GB), macOS 26.6.2, the fixed bench machine. Baseline bench/baseline.json, session V02, parent 843c807.
 - Python: CPython 3.12.15 here; the baseline was measured on 3.12.13.
 - `make bench` (full) exit 1: every stage was about 2x the baseline. That includes pure-compute scripts this session does not touch, such as arch_ar1_falsepass 0.078 -> 0.139 s.
@@ -85,6 +104,24 @@ Files:
 - write_once race (synthetic): 16 threads, exactly 1 winner.
 
 ## CHECKS
+Resume 2026-11-05 (rebased head):
+- Reality Checker on the rebase: PASS, no confirmed bug.
+  - Conflict resolutions kept both sides (bench/cli.py, Makefile, pipeline.py, runs.py, STATUS.md, bench/scale.py, bench/scale_store.py): PASS.
+  - `b2p run simulate --counties 11 --draws 1024` in this worktree and in the main checkout at 44b6c63: 17 files each; 14 equal by sha256; run.json, manifest.json and run.log differ only in run id, git commit, start time and timings (the per-file output hashes inside run.json match): PASS.
+  - call_lint and import_lint exit 0; only the three named allow keys; planted `os.replace` in bench/scale.py and `urlopen` in bench/scale_store.py are red with file:line: PASS.
+  - `pytest bench/tests`: 159 passed; test_io, test_call_lint, test_transport_policy, test_import_lint: 70 passed: PASS.
+- My `uv run pytest bench/tests -q`: `159 passed in 54.18s`.
+- My `make test lint` (rebased head) exit 0. Tails:
+  - pytest: `3029 passed, 1 warning in 344.31s (0:05:44)`
+  - app tests: `Tests  128 passed (128)`
+  - e2e: `29 passed (10.0s)`
+  - ruff: `All checks passed!` and `309 files already formatted`
+  - mypy: `Success: no issues found in 68 source files`
+  - import_lint and call_lint: silent; tsc typecheck clean.
+- `make bench`: not judged (load), see BENCH.
+- `graphify update .` run at the rebased head.
+
+Earlier session:
 - ARCH-6 writer gate:
   - grep shows os.replace/os.rename only in b2p/io.py plus the two allowlisted spots (jobs.py quarantine, transient.replace): PASS.
   - Lint is red with file:line on planted os.replace, os.rename, Path.rename, `p.replace(q)` and `from os import replace`: PASS.
@@ -132,12 +169,14 @@ LOW notes (no review round):
 9. Ingest: the cookie retry gets a fresh 120 s Guard, so the worst case is about 240 s. There was no total cap before.
 10. vet_peer's refusal message names the original URL, not the redirect hop.
 11. A Guard deadline truncates read1 silently. Ingest checks for it; other open_url callers must check guard.fired.
-12. call_lint does not scan oracle/ (no HTTP use there today).
+12. call_lint does not scan oracle/ (no HTTP use there today) or the root conftest.py.
+13. (Resume checker) call_lint io rule also misses unbound two-argument `Path.replace(a, b)`. None in production code.
+14. (Resume checker) atomic_write temp names `.tmp-*.tmp` are not in .gitignore; after a hard crash one could show as untracked. The guard hook keeps it out of a commit.
 
 ## FOR THE TEAM LEAD
 1. TEAM NOTE (behaviour change): bill-URL ingest no longer honours HTTPS_PROXY or other env proxies, because transport has no ProxyHandler.
 2. TEAM NOTE (behaviour change): ingest now allows at most 5 redirects (urllib allowed 10) and no longer follows a `URI`-only redirect header.
-3. Before merge: run `make bench-baseline SESSION=V05a` when the load is 4 or below and commit the baseline. If V02b merges first, rebase and re-run `make bench` (V02b changes the gate).
+3. Before merge: the branch is rebased onto 44b6c63, but `make bench` and `make bench-baseline SESSION=V05a` still need a quiet machine (load 4 or below); tonight the load stayed at 6 to 66. A Cursor extension host for Shimberg_Competition has used 100% CPU for 2 days; restarting it may help. The report and STATUS edits from the resume are not committed yet.
 4. TEAM NOTE for V05b: remove the `provider-navigator` http-lint key when provider.py:261 moves. The unused-key rule turns the lint red if the call goes but the key stays. Consider LOW 3 (urlretrieve) at the same time.
 5. Commit and merge wait for your OK.
 
