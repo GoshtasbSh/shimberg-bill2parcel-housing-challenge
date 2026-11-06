@@ -3,7 +3,9 @@
 It reads the parcels view for some counties once, computes today once, then each
 scenario (rules file) under the bill, and writes options.parquet, funnel.json and
 run.json into one run folder that appears whole or not at all. Session 04 made it;
-Session 05 added the optional assumption set path (ruling R3).
+Session 05 added the optional assumption set path (ruling R3). Session V02b reads the
+counties through the county-first SQL (parcels_view.county_parcels_sql) and lets a
+caller take the parcels table the run read (run_deterministic_with_parcels).
 """
 
 import datetime as dt
@@ -44,6 +46,7 @@ from b2p.eligibility import (
 )
 from b2p.envelope import LIMITS, EnvelopeSettings, Fit, fit
 from b2p.funnel import OptionStages, funnel, funnel_by_option, stages_of
+from b2p.parcels_view import county_parcels_sql
 from b2p.proforma import (
     CLIP_FLAGS,
     INSURANCE_SOURCE,
@@ -237,11 +240,22 @@ def read_parcels(data: Path | None, counties: Sequence[int]) -> pa.Table:
     numbers = checked_counties(counties)
     con = connect(data)
     try:
-        # Column names are constants here and county numbers are validated integers.
-        sql = (
-            f"SELECT {', '.join(PARCEL_COLUMNS)} FROM parcels "  # noqa: S608
-            f"WHERE co_no IN ({', '.join(str(n) for n in numbers)}) ORDER BY ALL"
-        )
+        views = {
+            str(r[0])
+            for r in con.sql(
+                "SELECT view_name FROM duckdb_views() WHERE NOT internal"
+            ).fetchall()
+        }
+        if "parcel_polygons" in views and "parcels" in views:
+            # Session V02b: the county filter sits below every whole-store window and
+            # aggregate, so the read costs these counties' rows, not the store's.
+            sql = county_parcels_sql(views, numbers, ", ".join(PARCEL_COLUMNS))
+        else:  # no polygons: the stored view's own error, as before
+            # Column names are constants here and county numbers are validated integers.
+            sql = (
+                f"SELECT {', '.join(PARCEL_COLUMNS)} FROM parcels "  # noqa: S608
+                f"WHERE co_no IN ({', '.join(str(n) for n in numbers)}) ORDER BY ALL"
+            )
         table = con.sql(sql).to_arrow_table().combine_chunks()
     finally:
         con.close()
@@ -680,7 +694,24 @@ def run_deterministic(
     settings: RunSettings | None = None,
     assumptions: Path | None = None,
 ) -> Path:
-    """Run every scenario on the counties' parcels and return the new run folder.
+    """Run every scenario on the counties' parcels and return the new run folder."""
+    return run_deterministic_with_parcels(
+        counties, scenarios, out, data, settings, assumptions
+    )[0]
+
+
+def run_deterministic_with_parcels(
+    counties: list[int],
+    scenarios: list[str],
+    out: Path,
+    data: Path | None = None,
+    settings: RunSettings | None = None,
+    assumptions: Path | None = None,
+) -> tuple[Path, pa.Table]:
+    """Run as run_deterministic; also return the parcels table the run read once.
+
+    A caller that needs the same rows (the histograms) passes the table on instead of
+    reading the store again (Session V02b).
 
     Writes <out>/<run_id>/<scenario>/options.parquet and funnel.json, and run.json.
     assumptions is the assumption set file (default ASSUMPTIONS, fl-2026q3.yaml).
@@ -841,4 +872,4 @@ def run_deterministic(
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     log.info("run %s written to %s", run_id, final)
-    return final
+    return final, parcels

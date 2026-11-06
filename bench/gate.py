@@ -1,7 +1,9 @@
 """This module holds the D-1.35 per-stage gate: a bench record against the baseline.
 
 Session V02 made it. A stage fails when its median is slower by more than 10% while the
-warm spread is under 5%, else by more than twice the spread, never looser than 25%.
+baseline warm spread is under 5%, else by more than twice that spread, never looser than
+25%. Session V02b added the load guard and baseline-only spread: the candidate spread no
+longer loosens the limit, so a noisy candidate cannot hide a real slowdown.
 """
 
 import math
@@ -73,16 +75,15 @@ def record_problem(data: object) -> str | None:
     return None
 
 
-def threshold(base_spread: float, cand_spread: float) -> float:
-    """Return the allowed relative slowdown for a stage (D-1.35)."""
-    s = max(base_spread, cand_spread)
-    return 0.10 if s < 0.05 else min(2 * s, 0.25)
+def threshold(base_spread: float) -> float:
+    """Return the allowed relative slowdown for a stage (D-1.35, baseline spread)."""
+    return 0.10 if base_spread < 0.05 else min(2 * base_spread, 0.25)
 
 
 def is_regression(base: dict[str, Any], cand: dict[str, Any]) -> bool:
     """Return True when the candidate stage is slower than the gate allows."""
     b, c = float(base["median"]), float(cand["median"])
-    thr = threshold(float(base["spread_rel"]), float(cand["spread_rel"]))
+    thr = threshold(float(base["spread_rel"]))
     over = c > b * (1 + thr)
     if b < MIN_MEDIAN_S:
         return over and (c - b) > MIN_ABS_DELTA_S
@@ -137,7 +138,7 @@ def compare(
                     {"case": name, "stage": st, "status": "missing", "reason": why}
                 )
                 continue
-            thr = threshold(float(bs["spread_rel"]), float(cs["spread_rel"]))
+            thr = threshold(float(bs["spread_rel"]))
             bad = is_regression(bs, cs)
             row = {
                 "case": name,

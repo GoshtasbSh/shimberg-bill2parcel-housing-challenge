@@ -2,15 +2,19 @@
 -- and the Session 03 rents, limits, millage, impact fees, ceiling and parcel joins.
 -- Parcel joins are keyed by parcel id, so a row without one gets a reason, not joins.
 -- Session 03 made it; parcels.py fills the names in braces and adds typed empty stand-ins.
-CREATE VIEW parcels AS WITH {empty}
+-- Session V02b: the create slot is the stored view header, and empty
+-- for the per-county read; there the polygons, place, parcel joins, attributes (before
+-- their QUALIFY) and millage slots keep only the counties asked for, below every window
+-- and aggregate, so a read costs the counties' rows, not the store's. One template.
+{create}WITH {empty}
 base AS (SELECT p.parcel_id, p.co_no, f.county_fips, {place} AS place_geoid,
     a.dor_uc AS use_code, p.lot_area_m2, p.lot_area_m2 * {sqft} AS lot_sqft,
     a.jv AS just_value, a.lnd_val AS land_value, a.tot_lvg_area AS living_area,
     a.act_yr_blt AS year_built, a.homestead, p.lon, p.lat, a.phy_zipcd, a.tax_auth_cd
-  FROM parcel_polygons AS p
+  FROM {parcel_polygons} AS p
   LEFT JOIN (VALUES {fips}) AS f(co_no, county_fips) ON f.co_no = p.co_no
   LEFT JOIN ({attributes}) AS a ON a.co_no = p.co_no AND a.parcel_id = p.parcel_id
-  LEFT JOIN parcel_place AS pp ON pp.co_no = p.co_no AND pp.parcel_id = p.parcel_id),
+  LEFT JOIN {parcel_place} AS pp ON pp.co_no = p.co_no AND pp.parcel_id = p.parcel_id),
 -- Impact fees per county and place: countywide and not_stated rows, unincorporated rows
 -- outside every place, city rows of that place; utility service area rows need a map.
 -- A place (or the unincorporated area) counts as researched only with a row of its own.
@@ -82,14 +86,14 @@ LEFT JOIN (SELECT * FROM rents WHERE kind = 'zip' AND fmr_0 IS NOT NULL
   ON rz.hud_area_code = rc.hud_area_code AND rz.zip = left(trim(b.phy_zipcd), 5)
 LEFT JOIN limits AS l80 ON l80.county_fips = b.county_fips AND l80.category_pct = 80
 LEFT JOIN limits AS l120 ON l120.county_fips = b.county_fips AND l120.category_pct = 120
-LEFT JOIN (SELECT * FROM millage WHERE kind = 'tacd' QUALIFY row_number() OVER
+LEFT JOIN (SELECT * FROM millage WHERE kind = 'tacd'{county_and} QUALIFY row_number() OVER
   (PARTITION BY co_no, tax_auth_cd ORDER BY tax_year DESC) = 1) AS mt
   ON mt.co_no = b.co_no AND mt.tax_auth_cd = trim(b.tax_auth_cd)
-LEFT JOIN (SELECT * FROM millage WHERE kind = 'county' QUALIFY row_number() OVER
+LEFT JOIN (SELECT * FROM millage WHERE kind = 'county'{county_and} QUALIFY row_number() OVER
   (PARTITION BY co_no ORDER BY tax_year DESC) = 1) AS mc ON mc.co_no = b.co_no
 LEFT JOIN fee_totals AS ft
   ON ft.county_fips = b.county_fips AND ft.place_geoid = b.place_geoid
 LEFT JOIN (SELECT * FROM bebr_projections QUALIFY row_number() OVER
   (PARTITION BY county_fips ORDER BY ceiling_units_per_year) = 1) AS bb
   ON bb.county_fips = b.county_fips
-LEFT JOIN parcel_joins AS j ON j.co_no = b.co_no AND j.parcel_id = b.parcel_id
+LEFT JOIN {parcel_joins} AS j ON j.co_no = b.co_no AND j.parcel_id = b.parcel_id

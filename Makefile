@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: setup test guard-tests lint guard sbom public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval api api-sample types report up node-version bench bench-baseline
+.PHONY: setup test guard-tests lint guard sbom public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval api api-sample types report up node-version bench bench-baseline bench-scale
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -150,3 +150,10 @@ report:
 	@echo "make report is available from Session 12"
 up:
 	@echo "make up is available from Session 14"
+
+# Session V02b (A1-3a): opt-in scale bench. Synthetic replica stores of 1, 10 and 67 counties are
+# built once into worktrees/.scale-cache (B2P_SCALE_CACHE overrides) and b2p run simulate runs on
+# them. Not part of make bench. Options: SIZES=1,10,67 SCENARIOS=1,5 WARM=5 RECORD=1 SESSION=Vnn.
+# RECORD=1 writes the rows under the scale key of bench/baseline.json (refused above the load cap).
+bench-scale:
+	uv run python -m bench scale $(if $(SIZES),--sizes "$(SIZES)",) $(if $(SCENARIOS),--scenarios "$(SCENARIOS)",) $(if $(WARM),--warm "$(WARM)",) $(if $(SESSION),--session "$(SESSION)",) $(if $(RECORD),--record,)

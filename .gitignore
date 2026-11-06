@@ -119,3 +119,6 @@ test-results/
 !rules/*-clause-ledger.csv
 # Session V02: bench result records stay local; only bench/baseline.json is committed.
 bench/results/
+
+# Session V02b: scale replica stores live outside the repo (worktrees/.scale-cache); listed in case B2P_SCALE_CACHE points inside.
+.scale-cache/
