@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { EffectStyle, FigmaNode, MaskEntry } from "./checks.ts";
-import { parseFrameMap, parseStatus, resolveScope, resolveSession, type Scope } from "./scope.ts";
+import { parseFrameMap, parseStatus, resolveScope, resolveSession, type FrameRow, type Scope } from "./scope.ts";
 
 export const FIGMA_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const APP = resolve(FIGMA_DIR, "..", "..");
@@ -26,6 +26,8 @@ export type RouteSpec = {
   actions: Array<{ op: "click" | "press"; value?: string; source_key?: string; frame?: string }>;
   figma_state: { value: string } | null;
   ready_key: string;
+  route_proposed?: string;
+  state_id?: string;
   blocked: unknown;
 };
 export type KeyEntry = { light_id: string; dark_id: string; light_box: number[]; dark_box: number[] };
@@ -35,7 +37,7 @@ export type TextNode = {
   visible: boolean;
   textLines?: number;
   openTypeFeatures?: Record<string, number>;
-  style: { fontFamily: string; fontWeight: number; fontSize: number; lineHeightPx: number; letterSpacing: number };
+  style: { fontFamily: string; fontWeight: number; fontSize: number; lineHeightPx: number; letterSpacing: number; variationSettings?: Record<string, number> };
 };
 
 const json = <T,>(p: string): T => JSON.parse(readFileSync(p, "utf8")) as T;
@@ -66,6 +68,9 @@ export function loadScope(env: NodeJS.ProcessEnv = process.env): Scope {
     hasPng: (slug) => THEMES.every((t) => existsSync(pngPath(slug, t))),
   });
 }
+
+/** FRAME-MAP.csv rows (frame, slug, builder, size, state_id, route_proposed). */
+export const loadFrameRows = (): FrameRow[] => parseFrameMap(readFileSync(join(PACK, "FRAME-MAP.csv"), "utf8"));
 
 export function loadRoutes(): Map<string, RouteSpec> {
   const r = json<{ routes: RouteSpec[] }>(join(PACK, "routes.json"));

@@ -1,11 +1,11 @@
 // Unit tests for the FIGMA PIXEL GATE check helpers: masks.json schema and gate rules, pixel and region diff, colour tokens, geometry coverage.
 // Images are drawn in memory with pngjs and node lists are hand-written, so no design-pack file is read here.
-// Session F1 made them (WP3).
+// Session F1 made them (WP3); the F1 resume run added the opsz (D1), full-geometry (B5), mask exemption and glyph (D5) cases.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
-import { colourMatches, diffImages, gradientMisses, maskArea, maskGateErrors, parseColours, parseShadows, regionsFromMeta, requiredNodes, shadowMisses, validateMasksFile, withinBox, type EffectStyle, type MaskEntry } from "./checks";
+import { colourMatches, diffImages, geometryCheck, maskKeyErrors, normaliseGlyphs, opszMisses, skipAxes, gradientMisses, maskArea, maskGateErrors, parseColours, parseShadows, regionsFromMeta, requiredNodes, shadowMisses, validateMasksFile, withinBox, type EffectStyle, type FigmaNode, type MaskEntry, type Rect } from "./checks";
 
 function png(w: number, h: number, fill: [number, number, number], paint?: { x: number; y: number; w: number; h: number; c: [number, number, number] }): Buffer {
   const p = new PNG({ width: w, height: h });
@@ -124,5 +124,69 @@ describe("effects: box-shadow and gradient stops", () => {
     expect(gradientMisses("linear-gradient(45deg, rgb(0, 117, 106) 0px, rgba(0, 0, 0, 0) 2px)", tokens)).toEqual([]);
     expect(gradientMisses("linear-gradient(45deg, rgb(9, 9, 9) 0px, rgb(0, 117, 106) 2px)", tokens)).toEqual(["gradient stop rgba(9,9,9,1) is no token"]);
     expect(gradientMisses("none", tokens)).toEqual([]);
+  });
+});
+
+describe("type check 4: opsz under decision D1 (wght-only Inter, Figma opsz 14)", () => {
+  const wghtOnly = { opsz: null, figmaOpsz: 14 } as const;
+  it("passes when the computed font-variation-settings has no opsz and Figma records none or 14", () => {
+    expect(opszMisses(wghtOnly, { variation: "normal" }, null)).toEqual([]);
+    expect(opszMisses(wghtOnly, { variation: '"wght" 500' }, 14)).toEqual([]);
+  });
+  it("fails an opsz in font-variation-settings, and a Figma opsz other than 14", () => {
+    expect(opszMisses(wghtOnly, { variation: '"opsz" 32' }, null)).toHaveLength(1);
+    expect(opszMisses(wghtOnly, { variation: "normal" }, 28)).toEqual(["opsz: Figma opsz 28, fixed 14 (decision D1)"]);
+  });
+  it("a font without any opsz record (JetBrains Mono) is not checked", () => {
+    expect(opszMisses({ opsz: null }, { variation: "normal" }, null)).toEqual([]);
+  });
+});
+
+describe("geometry check 3 covers every data-figma-key element (B5)", () => {
+  const node = (key: string, box: number[], over: Partial<FigmaNode> = {}): FigmaNode => ({ key, type: "FRAME", visible: true, box, hasVisibleFill: false, hasVisibleStroke: false, isIconRoot: false, ...over });
+  const nodes = [
+    node("f", [0, 0, 200, 100], { hasVisibleFill: true }),
+    node("f/Button ghost[0]", [10, 10, 80, 36]),
+    node("f/Label[0]", [10, 60, 40, 20], { type: "TEXT" }),
+  ];
+  const dom = [
+    { key: "f", box: [0, 0, 200, 100] as Rect },
+    { key: "f/Button ghost[0]", box: [12, 10, 80, 36] as Rect },
+    { key: "f/Label[0]", box: [10, 60, 40, 20] as Rect, textBox: [10, 61, 40, 18] as Rect, lines: 1 },
+  ];
+  it("a planted 2 px shift on a keyed node that is not coverage-required is a geometry miss", () => {
+    const r = geometryCheck(nodes, dom, [0, 0, 200, 100], new Map());
+    expect(r.required).toBe(2);
+    expect(r.matched).toBe(2);
+    expect(r.misses).toEqual(["f/Button ghost[0]: want 10.0,10.0,80.0,36.0 got 12.0,10.0,80.0,36.0"]);
+  });
+  it("the same element in place passes", () => {
+    const fixed = dom.map((d) => (d.key === "f/Button ghost[0]" ? { ...d, box: [10, 10, 80, 36] as Rect } : d));
+    expect(geometryCheck(nodes, fixed, [0, 0, 200, 100], new Map()).misses).toEqual([]);
+  });
+  it("a mask exempting both x and y skips both axes", () => {
+    expect([...skipAxes(new Set(["geometry.x", "geometry.y"]))].sort()).toEqual([0, 1]);
+    expect([...skipAxes(new Set(["geometry.y"]))]).toEqual([1]);
+    const shifted = dom.map((d) => (d.key === "f/Button ghost[0]" ? { ...d, box: [12, 13, 80, 36] as Rect } : d));
+    expect(geometryCheck(nodes, shifted, [0, 0, 200, 100], new Map([["f/Button ghost[0]", new Set(["geometry.x", "geometry.y"])]])).misses).toEqual([]);
+  });
+});
+
+describe("mask keys must exist in keys/", () => {
+  it("a mask naming a key that is not in keys/<slug>.json fails the gate", () => {
+    const keyed: MaskEntry = { ...ok, rect: undefined, keys: ["f/A[0]", "f/Gone[0]"], id: "M1" };
+    expect(maskKeyErrors([keyed], { "f/A[0]": {} })).toEqual(["mask M1: key f/Gone[0] not in keys/"]);
+    expect(maskKeyErrors([{ ...ok, rect: undefined, key: "f/A[0]" }], { "f/A[0]": {} })).toEqual([]);
+  });
+});
+
+describe("type strings with the D5 glyph icons", () => {
+  it("the four glyph code points drawn as icons compare equal to the Figma string; nothing else is normalised", () => {
+    expect(normaliseGlyphs("Open the note \u2192")).toBe(normaliseGlyphs("Open the note"));
+    expect(normaliseGlyphs("Source \u2197")).toBe("Source");
+    expect(normaliseGlyphs("\u2318K search")).toBe("K search");
+    expect(normaliseGlyphs("\u25B8 Details")).toBe("Details");
+    expect(normaliseGlyphs("a \u2190 b")).toBe("a \u2190 b");
+    expect(normaliseGlyphs("Open the note")).not.toBe(normaliseGlyphs("Open the notes"));
   });
 });

@@ -1,19 +1,25 @@
 // The FIGMA PIXEL GATE (RUNBOOK-v3 section 5.0): every built frame (section 1 step 2 filter) in both themes, checked for pixels (1),
 // regions (2), geometry with coverage (3), type with the CDP platform font (4) and token colours (5), with masks.json applied.
 // Session F1 made it (WP3). Each test writes report/results/<slug>-<theme>.json and PNGs; run.ts prints the table and the HTML report.
+// The F1 resume run made geometry cover every data-figma-key element (B5), fixed both-axis exemptions, failed mask keys missing from
+// keys/, applied the D1 opsz rule, compared strings with the D5 glyph icons normalised, and resolved figma-only states (D7 scoped-bill).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { FIGMA_FONTS, type FigmaFamily } from "./fonts.ts";
-import { colourMatches, diffImages, gradientMisses, shadowMisses, maskArea, maskGateErrors, PASS, parseColours, regionsFromMeta, requiredNodes, withinBox, type MaskEntry, type Rect, type Rgba } from "./lib/checks.ts";
-import { loadEffects, loadKeys, loadMasks, loadMeta, loadNodes, loadRoutes, loadScope, loadStrings, packPresent, pngPath, REPORT, THEMES, tokenNames, type RouteSpec, type Theme } from "./lib/pack.ts";
+import { colourMatches, diffImages, geometryCheck, gradientMisses, maskArea, maskGateErrors, maskKeyErrors, normaliseGlyphs, opszMisses, PASS, parseColours, regionsFromMeta, shadowMisses, type MaskEntry, type Rect, type Rgba } from "./lib/checks.ts";
+import { loadEffects, loadFrameRows, loadKeys, loadMasks, loadMeta, loadNodes, loadRoutes, loadScope, loadStrings, packPresent, pngPath, REPORT, THEMES, tokenNames, type RouteSpec, type Theme } from "./lib/pack.ts";
+import { resolveRoute } from "./lib/scope.ts";
 import { cdpFor, collectDom, loadFonts, openFrame, platformFonts, resolveTokens, runActions } from "./lib/render.ts";
 
 const RESULTS = join(REPORT, "results");
 const present = packPresent();
 const scope = present ? loadScope() : null;
 const frames = scope ? scope.entries.filter((e) => e.state === "check") : [];
-const routes = present ? loadRoutes() : new Map<string, RouteSpec>();
+const packRoutes = present ? loadRoutes() : new Map<string, RouteSpec>();
+// D7: a frame in a figma-only state (scoped-bill) with no routes.json entry yet resolves to its own slug on its base frame's route.
+const routes = new Map<string, RouteSpec>(packRoutes);
+if (present) for (const row of loadFrameRows()) if (!routes.has(row.slug)) { const r = resolveRoute(row, packRoutes); if (r) routes.set(row.slug, r); }
 
 /** TN-2 option (b): the Spec frame renders all five rings through ?figma-state=focus-all instead of five Tab presses. */
 const STATE_OVERRIDE: Record<string, string> = { "spec-focus-states": "focus-all" };
@@ -118,26 +124,16 @@ for (const entry of frames) {
         writeFileSync(join(RESULTS, `${entry.slug}-${theme}.expected.png`), expected);
         if (diff.diffPng) writeFileSync(join(RESULTS, `${entry.slug}-${theme}.diff.png`), diff.diffPng);
 
-        // Check 3: geometry with coverage; TEXT nodes use the Range box and the line count.
+        // Check 3: coverage of the required nodes, and geometry +-1 px on EVERY data-figma-key element (B5); TEXT uses the Range box.
         const dom = await collectDom(page, entry.slug);
         const byKey = new Map<string, typeof dom.items>();
         for (const it of dom.items) byKey.set(it.key, [...(byKey.get(it.key) ?? []), it]);
         res.unknownKeys = [...byKey.keys()].filter((k) => !keys[k]);
-        const area: Rect = [0, 0, fw, fh];
-        const required = requiredNodes(nodes, area).filter((n) => !(exempt.get(n.key)?.has("all")));
-        res.coverage.required = required.length;
-        for (const n of required) {
-          const els = byKey.get(n.key) ?? [];
-          if (els.length !== 1) { res.unmatched.push(`${n.key} (${els.length} elements)`); continue; }
-          res.coverage.matched++;
-          const el = els[0];
-          // TEXT: x and width from the Range (the ink run), y and height from the keyed element, because a Range box is the font's
-          // content area (about 1.2 em) while Figma's text box is lines x line-height (WP2; the element must be a line box, not inline).
-          const got: Rect = n.type === "TEXT" && el.textBox ? [el.textBox[0], el.box[1], el.textBox[2], el.box[3]] : el.box;
-          const skip = new Set<number>(exempt.get(n.key)?.has("geometry.x") ? [0] : exempt.get(n.key)?.has("geometry.y") ? [1] : []);
-          if (!withinBox(n.box, got, PASS.geometryPx, skip)) res.geometryMisses.push(`${n.key}: want ${n.box.map((v) => v.toFixed(1)).join(",")} got ${got.map((v) => v.toFixed(1)).join(",")}`);
-          if (n.type === "TEXT" && n.textLines && el.lines !== n.textLines) res.geometryMisses.push(`${n.key}: ${el.lines} lines, Figma ${n.textLines}`);
-        }
+        res.maskErrors.push(...maskKeyErrors(frameMasks, keys));
+        const geo = geometryCheck(nodes, dom.items, [0, 0, fw, fh], exempt);
+        res.coverage = { matched: geo.matched, required: geo.required };
+        res.unmatched = geo.unmatched;
+        res.geometryMisses = geo.misses;
 
         // Check 4: type, including the platform font CDP reports.
         const cdp = await cdpFor(page);
@@ -145,7 +141,7 @@ for (const entry of frames) {
           const el = byKey.get(t.key)?.[0];
           if (!el) continue;
           const miss = (what: string) => res.typeMisses.push(`${t.key}: ${what}`);
-          if (!exempt.get(t.key)?.has("type.string") && el.text !== t.characters.trim()) miss(`string "${el.text.slice(0, 40)}" != "${t.characters.slice(0, 40)}"`);
+          if (!exempt.get(t.key)?.has("type.string") && normaliseGlyphs(el.text) !== normaliseGlyphs(t.characters)) miss(`string "${el.text.slice(0, 40)}" != "${t.characters.slice(0, 40)}"`);
           const font = FIGMA_FONTS[t.style.fontFamily as FigmaFamily];
           const family = el.style["font-family"].split(",")[0].trim().replace(/^["']|["']$/g, "");
           if (!font) miss(`Figma family ${t.style.fontFamily} not in fonts.ts`);
@@ -156,7 +152,7 @@ for (const entry of frames) {
           if (Math.abs((px(el.style["letter-spacing"]) ?? -99) - (t.style.letterSpacing ?? 0)) > 0.01) miss(`letter-spacing ${el.style["letter-spacing"]} != ${t.style.letterSpacing}px`);
           const want = Object.fromEntries(Object.entries(t.openTypeFeatures ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
           if (JSON.stringify(features(el.style["font-feature-settings"])) !== JSON.stringify(Object.fromEntries(Object.entries(want).sort()))) miss(`features ${el.style["font-feature-settings"]} != ${JSON.stringify(want)}`);
-          if (font?.opsz && (el.style["font-optical-sizing"] !== "auto" || /opsz/.test(el.style["font-variation-settings"]))) miss(`opsz: font-optical-sizing ${el.style["font-optical-sizing"]}, variation ${el.style["font-variation-settings"]}`);
+          if (font) for (const m of opszMisses(font, { variation: el.style["font-variation-settings"], opticalSizing: el.style["font-optical-sizing"] }, t.style.variationSettings?.opsz ?? null)) miss(m);
           if (font) {
             const faces = await platformFonts(cdp, t.key);
             const wantName = (font.platformName as Record<number, string>)[t.style.fontWeight];

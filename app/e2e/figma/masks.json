@@ -385,8 +385,8 @@
    ],
    "dom_test": "on :focus-visible the computed outline is 2px solid rgb(24,39,45) (--mark-core) at outline-offset 3px and the box-shadow ends in a 2px #FFFFFF ring (0 0 0 7px)",
    "reason": "ARCH-21 FA4: accent ring fails 1.4.11 (11-ARCHITECTURE:68, --accent on ramp-5 1.35:1 light / 1.02:1 dark)",
-   "approved_by": "PENDING",
-   "approved_date": null,
+   "approved_by": "team lead",
+   "approved_date": "2026-11-02",
    "area_pct": null,
    "large_area": false,
    "exempt": [
@@ -422,8 +422,8 @@
    ],
    "dom_test": "on :focus-visible the computed outline is 2px solid rgb(24,39,45) (--mark-core) at outline-offset 3px and the box-shadow ends in a 2px #FFFFFF ring (0 0 0 7px)",
    "reason": "ARCH-21 FA4: accent ring fails 1.4.11 (11-ARCHITECTURE:68, --accent on ramp-5 1.35:1 light / 1.02:1 dark)",
-   "approved_by": "PENDING",
-   "approved_date": null,
+   "approved_by": "team lead",
+   "approved_date": "2026-11-02",
    "area_pct": null,
    "large_area": false,
    "exempt": [

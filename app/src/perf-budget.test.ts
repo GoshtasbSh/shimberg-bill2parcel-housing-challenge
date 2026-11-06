@@ -34,9 +34,9 @@ describe("perf budget (ARCH-18, interim pre-V28)", () => {
     expect(m.css.gzipBytes).toBeLessThanOrEqual(budget.measured.cssGzipBytes + 64);
     expect(m.fonts.interWoff2Bytes).toBeLessThanOrEqual(budget.measured.fonts.interWoff2Bytes);
   });
-  it("preloads exactly one font: the Inter latin opsz file", () => {
+  it("preloads exactly one font: the Inter latin wght file (decision D1)", () => {
     expect(m.fonts.preloaded).toHaveLength(1);
-    expect(m.fonts.preloaded[0]).toMatch(/inter-latin-opsz-normal-.*\.woff2$/);
+    expect(m.fonts.preloaded[0]).toMatch(/inter-latin-wght-normal-.*\.woff2$/);
   });
   it("LCP median under the recorded profile is within the D-4.12 first-load cap", () => {
     for (const v of Object.values(budget.measured.lcpGallery) as Array<{ medianMs: number }>) expect(v.medianMs).toBeLessThanOrEqual(budget.caps.firstLoadMs);

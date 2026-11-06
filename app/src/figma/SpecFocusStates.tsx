@@ -31,12 +31,12 @@ export default function SpecFocusStates(): React.JSX.Element {
   return (
     <main data-figma-key={F} style={{ width: 900, padding: 32, background: "var(--bg-canvas)", color: "var(--text-primary)" }}>
       {heading ? <h1 className="t-heading-h3" data-figma-key={heading.key} style={{ margin: 0 }}>{heading.value}</h1> : null}
-      <div data-figma-key={`${F}/Frame[0]`} style={{ display: "flex", gap: 28, marginTop: 16 }}>
+      <div data-figma-key={`${F}/Frame[0]`} style={{ display: "flex", width: "fit-content", gap: 28, marginTop: 16 }}>
         {button(0, "primary")}
         {button(1, "secondary")}
         {button(2, "ghost")}
       </div>
-      <div data-figma-key={`${F}/Frame[1]`} style={{ display: "flex", alignItems: "center", gap: 28, marginTop: 16 }}>
+      <div data-figma-key={`${F}/Frame[1]`} style={{ display: "flex", width: "fit-content", alignItems: "center", gap: 28, marginTop: 16 }}>
         <Ring k={`${F}/Frame[1]/Frame[0]`}>
           <Stamp kind="not-passed" tabIndex={0} role="button" data-focus-specimen="" figmaKey={`${F}/Frame[1]/Frame[0]/Stamp[0]`}>Baseline: backtest not passed</Stamp>
         </Ring>

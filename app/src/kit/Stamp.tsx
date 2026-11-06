@@ -1,5 +1,6 @@
 // The Stamp: a 30.5 px status badge in the six Figma page-04 kinds (Not passed, Passed, Not backtested, Estimate, Proxy, Illustrative).
 // Session F1 made it (WP2), visual only. logic: V30 (which kind a figure gets, and the gloss it opens, are V30's).
+// The F1 resume run (B1) draws the 1.25 px Figma edge as an SVG rect (components.css .stamp .edge), since Chromium floors border widths.
 import { fk, type FigmaKeyed } from "./figmaKey";
 import { IconCheckCircle, IconCircleDashed, IconCircleSlash, IconInfo, IconLayers, IconSparkles } from "./icons";
 
@@ -19,6 +20,7 @@ export function Stamp({ kind, children, figmaKey, className, ...rest }: StampPro
     <span className={cls} {...fk(figmaKey)} {...rest}>
       <Glyph size={14} {...fk(figmaKey, `Icon/${ICON_LAYER[kind]}[0]`)} />
       <span {...fk(figmaKey, "Label[0]")}>{children}</span>
+      <svg className="edge" aria-hidden="true" focusable="false"><rect /></svg>
     </span>
   );
 }

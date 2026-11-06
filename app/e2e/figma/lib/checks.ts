@@ -1,8 +1,12 @@
 // Check helpers for the FIGMA PIXEL GATE (RUNBOOK-v3 section 5.0): masks.json schema and gate rules, pixelmatch frame and region diff,
 // meta region parsing, geometry coverage and token colour matching. Pure functions over buffers and plain objects, so vitest covers them.
-// Session F1 made it (WP3); gate.spec.ts runs them on each rendered frame.
+// Session F1 made it (WP3); gate.spec.ts runs them on each rendered frame. The F1 resume run added the D1 opsz rule, geometry on every
+// keyed element (B5), both-axis exemptions, mask keys checked against keys/ and the D5 glyph normalising of type strings.
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
+import { normaliseGlyphs } from "../../../src/kit/glyphIcons.ts";
+
+export { normaliseGlyphs };
 
 export type Rect = [number, number, number, number];
 export type Rgba = [number, number, number, number];
@@ -195,4 +199,70 @@ export function shadowMisses(value: string, styles: EffectStyle[], tokens: Rgba[
 export function gradientMisses(value: string, tokens: Rgba[]): string[] {
   if (!/gradient\(/.test(value)) return [];
   return parseColours(value).filter((c) => c[3] !== 0 && !colourMatches(c, tokens)).map((c) => `gradient stop rgba(${c.join(",")}) is no token`);
+}
+
+/**
+ * Check 4 opsz rule. A packaged opsz axis (opsz not null): font-optical-sizing auto and no opsz in font-variation-settings. The
+ * wght-only Inter of decision D1 (opsz null, figmaOpsz 14): no opsz in font-variation-settings, and the Figma opsz, when recorded, is 14.
+ */
+export function opszMisses(font: { opsz: { min: number; max: number } | null; figmaOpsz?: number }, computed: { variation: string; opticalSizing?: string }, figmaOpsz: number | null): string[] {
+  const out: string[] = [];
+  const hasOpsz = /opsz/.test(computed.variation);
+  if (font.opsz) {
+    if (computed.opticalSizing !== "auto" || hasOpsz) out.push(`opsz: font-optical-sizing ${computed.opticalSizing}, variation ${computed.variation}`);
+    return out;
+  }
+  if (font.figmaOpsz === undefined) return out;
+  if (hasOpsz) out.push(`opsz: variation ${computed.variation} sets opsz on the wght-only file`);
+  if (figmaOpsz !== null && figmaOpsz !== font.figmaOpsz) out.push(`opsz: Figma opsz ${figmaOpsz}, fixed ${font.figmaOpsz} (decision D1)`);
+  return out;
+}
+
+/** Box indices a mask exemption skips: geometry.x -> 0, geometry.y -> 1, both when both are named. */
+export function skipAxes(exempt: Set<string> | undefined): Set<number> {
+  const s = new Set<number>();
+  if (exempt?.has("geometry.x")) s.add(0);
+  if (exempt?.has("geometry.y")) s.add(1);
+  return s;
+}
+
+export type DomBox = { key: string; box: Rect; textBox?: Rect | null; lines?: number };
+export type GeometryResult = { required: number; matched: number; unmatched: string[]; misses: string[] };
+
+/**
+ * Check 3: coverage of the required nodes (exactly one element each), and +-1 px geometry for EVERY element that carries a
+ * data-figma-key with a node box (B5), required or not. TEXT uses the Range box for x and width and the element box for y and height.
+ */
+export function geometryCheck(nodes: FigmaNode[], dom: DomBox[], area: Rect, exempt: Map<string, Set<string>>): GeometryResult {
+  const byKey = new Map<string, DomBox[]>();
+  for (const it of dom) byKey.set(it.key, [...(byKey.get(it.key) ?? []), it]);
+  const nodeOf = new Map(nodes.map((n) => [n.key, n]));
+  const required = requiredNodes(nodes, area).filter((n) => !exempt.get(n.key)?.has("all"));
+  const r: GeometryResult = { required: required.length, matched: 0, unmatched: [], misses: [] };
+  const requiredKeys = new Set(required.map((n) => n.key));
+  for (const n of required) {
+    const els = byKey.get(n.key) ?? [];
+    if (els.length !== 1) r.unmatched.push(`${n.key} (${els.length} elements)`);
+    else r.matched++;
+  }
+  for (const [key, els] of byKey) {
+    const n = nodeOf.get(key);
+    if (!n || exempt.get(key)?.has("all")) continue;
+    if (els.length !== 1 && !requiredKeys.has(key)) { r.unmatched.push(`${key} (${els.length} elements)`); continue; }
+    if (els.length !== 1) continue;
+    const el = els[0];
+    // TEXT: x and width from the Range (the ink run), y and height from the keyed element, because a Range box is the font's
+    // content area (about 1.2 em) while Figma's text box is lines x line-height (WP2; the element must be a line box, not inline).
+    const got: Rect = n.type === "TEXT" && el.textBox ? [el.textBox[0], el.box[1], el.textBox[2], el.box[3]] : el.box;
+    if (!withinBox(n.box, got, PASS.geometryPx, skipAxes(exempt.get(key)))) r.misses.push(`${key}: want ${n.box.map((v) => v.toFixed(1)).join(",")} got ${got.map((v) => v.toFixed(1)).join(",")}`);
+    if (n.type === "TEXT" && n.textLines && el.lines !== n.textLines) r.misses.push(`${key}: ${el.lines} lines, Figma ${n.textLines}`);
+  }
+  return r;
+}
+
+/** Every key a mask names must be a key of the frame (keys/<slug>.json); a missing one is an error, never silently ignored. */
+export function maskKeyErrors(masks: MaskEntry[], keys: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  for (const m of masks) for (const k of [...(m.keys ?? []), ...(m.key ? [m.key] : [])]) if (!(k in keys)) out.push(`mask ${m.id ?? `${m.frame}/${m.theme}/${m.kind}`}: key ${k} not in keys/`);
+  return out;
 }

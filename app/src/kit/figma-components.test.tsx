@@ -1,5 +1,6 @@
 // Unit tests for the Figma page-04 components and the frame-level pieces (RUNBOOK-v3 F1 WP2): figmaKey -> data-figma-key, the
 // Figma kinds and sizes, token-only styling and accessible names. Session F1 made it; the pixel match itself is the component gate (e2e/figma).
+// The F1 resume run added the fractional stroke (B1 stamp, B2 seal) and trace-step radius (B3) cases.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render, screen } from "@testing-library/react";
@@ -125,5 +126,39 @@ describe("frame-level pieces (no page-04 PNG)", () => {
   });
   it("component CSS uses tokens only", () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+});
+
+/** The declarations of the first CSS rule whose selector is exactly sel. */
+function rule(sel: string): string {
+  const m = new RegExp(`(?:^|\\})${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\{([^}]*)\\}`, "m").exec(css);
+  return m ? m[1] : "";
+}
+
+describe("fractional Figma strokes and radii (B1, B2, B3)", () => {
+  it("B1: every stamp draws its edge as an SVG rect with the 1.25 px inside stroke the page-04 PNGs show, dashed 3 2 on the dashed kinds", () => {
+    // Truth: on all 12 stamp PNGs the pixel just inside the edge is a 25% blend of stroke over fill (e.g. 213 between 142 and 237).
+    const { container } = render(<>{STAMP_KINDS.map((k) => <Stamp key={k} kind={k}>{k}</Stamp>)}</>);
+    for (const s of container.querySelectorAll(".stamp")) {
+      const edge = s.querySelector("svg.edge");
+      expect(edge?.getAttribute("aria-hidden")).toBe("true");
+      expect(edge?.querySelector("rect")).not.toBeNull();
+      expect(s.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+      expect(s.firstElementChild).not.toBe(edge);
+    }
+    expect(rule(".stamp")).toMatch(/border:0\b|border:none/);
+    expect(rule(".stamp .edge rect")).toMatch(/stroke-width:1\.25px/);
+    expect(rule(".stamp .edge rect")).toMatch(/rx:3\.375px/);
+    expect(rule(".stamp.dashed .edge rect")).toMatch(/stroke-dasharray:3px 2px/);
+  });
+  it("B2: the seal draws its 1.5 px ink edge as an SVG rect (the PNG's inner edge pixel is a 50% blend)", () => {
+    const { container } = render(<Seal overline="o" status="s" detail="d" />);
+    expect(container.querySelector(".seal > svg.edge rect")).not.toBeNull();
+    expect(rule(".seal")).toMatch(/border:0\b|border:none/);
+    expect(rule(".seal .edge rect")).toMatch(/stroke-width:1\.5px/);
+    expect(rule(".seal .edge rect")).toMatch(/rx:7\.25px/);
+  });
+  it("B3: a trace step has the 8 px Figma corner radius", () => {
+    expect(rule(".trace-step")).toMatch(/border-radius:8px/);
   });
 });

@@ -54,7 +54,7 @@ Existing test assertions changed (same check, new value or name; none removed or
 ## BUGS
 
 Found by checkers, not fixed (run cap):
-- B1 Stamp border is 1 px, Figma draws 1.5 px (truth pixels just inside the edge are an exact 50% blend on all 12 stamp PNGs) -> app/src/kit/components.css:6 -> fix: 1.5 px via inset box-shadow or SVG rect (dashed kinds need an SVG dash) -> test: components.spec.ts stamp cases.
+- B1 Stamp border is 1 px, Figma draws 1.5 px per the WP2 checker (the resume run measured 1.25 px, see RESUME RUN) -> app/src/kit/components.css:6 -> fix: 1.5 px via inset box-shadow or SVG rect (dashed kinds need an SVG dash) -> test: components.spec.ts stamp cases.
 - B2 Seal border is 1 px, Figma draws 1.5 px -> app/src/kit/components.css:23 -> same fix -> components.spec.ts seal-run-check.
 - B3 Trace-step corner radius is 6 px, Figma draws 8 px -> app/src/kit/components.css:64 -> 8px -> components.spec.ts trace-chain.
 - B4 The e2e re-seed does nothing: `rm -rf ../workspace/sample/projects && make api-sample` leaves workspace/sample/state/seeded.json, so seed_sample returns early (api/b2p_api/app.py:263) and every e2e run starts with no sample project -> app/playwright.config.ts:38 -> fix: also remove state/seeded.json (app-side; api/ unchanged) -> test: API e2e asserts /api/projects lists the sample project.
@@ -128,5 +128,64 @@ Whole run: 90 passed, 58 failed (56 component cases, 2 spec rows), 12 skipped; e
 
 An F1 resume run on this branch fixes B1 to B6 and is then merge-checked on macOS (`rm -rf docs/design` restore, `make test lint`, `FIGMA_REQUIRED=1 make figma-diff` with B2P_SESSION=F1, and `pnpm -C app exec node scripts/perf-measure.mjs` to re-measure LCP locally). After F1 merges: V09, then F2 and F5 (they re-run `pnpm fixtures:design` once figure.v1.json exists).
 
+# RESUME RUN (2026-11-03)
+
+Team lead decisions given in the session on 2026-11-02 (recorded here; the Decisions table is the team lead's to write). Agent runs: 2 (builder Frontend Developer, checker Evidence Collector), as the team lead instructed; with the first run's 7 this session has used 9 runs, one over the v2 cap of 8. Design pack restored fresh from private-docs 6c2f75a (INDEX.md sha256 916d3757da1aec33..., same pack as before).
+
+## DONE
+- Decision 1 (Inter): the wght-only file (@fontsource-variable/inter/wght.css) with Figma opsz fixed at 14. This decision overrides the RUNBOOK-v3 opsz rule ("opsz+wght files, font-optical-sizing:auto") for F1 to F7. Changed app/src/kit/tokens.css (import, override comment, font-optical-sizing removed), app/e2e/figma/fonts.ts (packaged opsz null, figmaOpsz 14), app/src/kit/fonts.test.ts, app/vite.config.ts (preload inter-latin-wght), app/src/perf-budget.test.ts, app/perf-budget.json (re-measured). Harness type check 4 now checks that computed font-variation-settings sets no opsz and that any Figma opsz recorded is 14 (app/e2e/figma/lib/checks.ts opszMisses).
+- Decision 2 (focus ring): the 3 px gap stays as drawn. masks.json SPEC-RING-light and SPEC-RING-dark now carry approved_by "team lead", approved_date 2026-11-02; nothing else in masks.json changed. The spec frame has 0 mask errors.
+- Decision 3 (B6): app/scripts/fixture-grep.mjs greps every data value of 4 or more characters, decimals and percentages included. Exact county names are exempt only when they appear in the shipped map data file app/src/map/flMapData.ts, read at run time (67 names; no list in the script). Approved second exemption (team lead answer in this run): stripLayoutValues drops the values of sizing declarations only (width, height, min and max sizes, flex-basis, line-height, text-size-adjust) before the grep, because layout CSS contains "100%" and "1.25". Tests: a planted "1.25" and a planted multiplier:1.25 go red; Alachua is exempt; a county-like name not in the map file goes red. Known gap: a sizing value at the end of an object literal is stripped too.
+- Decision 4 (wrap instead of ellipsis): approved; no code change.
+- Decision 5 (glyphs): no new font source. app/src/kit/glyphIcons.ts maps U+2192 to arrow-right, U+2197 to external, U+2318 to command and U+25B8 to chevron-right (existing generated icons); app/src/kit/GlyphText.tsx renders them as aria-hidden icons. font-coverage-gaps.json now lists no gaps; the font audit fails on any uncovered code point without a mapped icon. The harness string check normalises only these 4 code points. No shipped string uses them yet (they occur in F2+ frames), so GlyphText is infrastructure for F2 to F5.
+- Decision 7 (scoped-bill): app/src/figma/state.ts accepts figma_state "scoped-bill" in figma mode only (prod dist count 0); app/e2e/figma/lib/scope.ts resolves a scoped-bill frame to its own slug, keys and strings, distinct from M2 on the same route, and prints `not built yet (builder <id>)` until its builder merges. Tested on synthetic D11 and M17 rows; the pack has no D11 or M17 yet.
+- B1 Stamp border: the truth is 1.25 px, not 1.5 px (the pixel just inside the edge is a 25% blend on every stamp PNG, confirmed by the checker: not-passed 214 between 142 and 237). Drawn as an SVG rect with stroke 1.25 and rx 3.375; dashed kinds use dasharray 3 2. Inner edge pixel built 213, truth 213.
+- B2 Seal border: 1.5 px confirmed (50% blend); SVG rect stroke 1.5, rx 7.25. Built 127, truth 128.
+- B3 Trace step radius 8 px.
+- B4 Re-seed: app/playwright.config.ts removes ../workspace/sample before make api-sample; new app/e2e/api/sample.spec.ts asserts the sample project is listed through the proxy.
+- B5 Geometry is checked within plus or minus 1 px on every element with data-figma-key; coverage stays required-only.
+- LOW fixes: a mask exempting both x and y skips both; a mask key missing from keys/ fails.
+- Comments in fixture-grep.mjs and dist.test.ts updated to say the layout exemption is approved.
+- Files: app/src/kit/{tokens.css,components.css,Stamp.tsx,Marks.tsx,fonts.test.ts,figma-components.test.tsx,font-coverage-gaps.json}, new app/src/kit/{glyphIcons.ts,GlyphText.tsx,GlyphText.test.tsx}, app/src/figma/{state.ts,SpecFocusStates.tsx}, new app/src/figma/state.test.ts, app/src/fixtures/dist.test.ts, app/src/perf-budget.test.ts, app/perf-budget.json, app/vite.config.ts, app/playwright.config.ts, app/scripts/{fixture-grep.mjs,fixture-grep.d.mts}, app/e2e/figma/{fonts.ts,gate.spec.ts,masks.json}, app/e2e/figma/lib/{checks.ts,checks.test.ts,pack.ts,scope.ts,scope.test.ts}, new app/e2e/api/sample.spec.ts, docs/reports/v2/{session-F1.md,STATUS.md}.
+
+## NOT DONE
+- Decision 6 (context/ left over from F0b): there is no context/ folder in the repo or on private-docs, no F0b report and no v3-F0b Decisions row (private-docs at 6c2f75a). Nothing to read or own yet. CARRYOVER: context/ -> F1 (once F0b pushes its report).
+- Dashed stamps (proxy, illustrative, not-backtested): Figma fits a whole number of dashes per side (period about 4.93 px) and paints the fill under the dash gaps; the build uses a fixed 3 2 dash and its fill is inset 0.625 px, so gap pixels are half transparent (checker: proxy-light x=8 y=0 Figma alpha 255, built 128) and the dash phase differs. These are the three highest component diffs. Confirmed pixel defect, not fixed (no review round left).
+- Text width gap: the wght-only Inter is still about 0.8% narrower than Figma's Inter 3.x (label 203.4 vs 205 px), so 16 text-width geometry misses remain on the spec frame and most small text components stay above 0.5% on Linux.
+- Dark seal sits about 0.3 px off horizontally (LOW).
+- scripts/fixtures-design.mjs keeps its own list of 67 counties for tagging data (not for the grep exemption); a later session may read it from flMapData.ts too (LOW).
+
+## BUGS
+- B1 to B5 and B6 (decision 3) fixed with failing tests first: "B1", "B2", "B3" (figma-components.test.tsx), sample.spec.ts (B4), "a planted 2 px shift on a keyed node that is not coverage-required" (checks.test.ts, B5), "D3" and "fixture grep haystack" (dist.test.ts). The checker re-broke each fix and saw it go red: trace radius 6 px, a planted "1.25" and multiplier:1.25 in App.tsx, geometry back to required-only, a mask key not in keys/, the old re-seed command.
+- Found: the first-run report's stamp "1.5 px" was wrong; the truth is 1.25 px.
+
+## BENCH
+No engine change; cloud machine, not the bench machine. Perf before (first run, opsz) -> after (wght-only): Inter woff2 shipped 340,256 -> 218,512 B; preloaded Latin Inter file 72.92 kB -> 48,256 B; first-route JS 81,204 -> 81,207 B gz; CSS 19,896 -> 20,049 B gz; LCP /gallery median 1332 -> 1388 ms (1440x900) and 1268 -> 1420 ms (390x844). Both caps met (90 KB JS, 2 s). The LCP rise is within cloud noise but must be re-measured on the bench machine before merge; a confirmed regression is reverted.
+
+## CHECKS
+- Checker Evidence Collector: PASS on every fix and decision (table in its run: tests 268/268, dist.test 11/11, D2 masks diff 4 lines, D5 no new font, D7 prod dist 0 "scoped-bill"), with one confirmed pixel defect (dashed stamps, NOT DONE above). All plants restored byte-identical.
+- `env -u HTTPS_PROXY -u https_proxy -u HTTP_PROXY -u http_proxy make test`: exit 0. pytest "2709 passed, 6 skipped, 3 warnings in 327.32s"; vitest "Test Files 24 passed (24), Tests 268 passed (268)"; Playwright "22 passed". (`E2E_API=1 pnpm -C app e2e --project api`: 2 passed, health and sample.)
+- `make lint`: exit 0 ("lint-hex: ok").
+- `B2P_SESSION=F1 FIGMA_REQUIRED=1 make figma-diff`: exit 2; 90 passed, 58 failed (56 component cases, 2 spec rows), 12 skipped. Component cases 74 of 130 pass (unchanged).
+
+| frame | theme | diff % | worst region % | geometry misses | coverage matched/required | type | colour | mask errors | result |
+|---|---|---|---|---|---|---|---|---|---|
+| spec-focus-states | light | 2.75 (was 3.30) | 12.32 (was 18.09) | 16 (was 14) | 17/17 | 0 | 0 | 0 (was PENDING) | RED |
+| spec-focus-states | dark | 2.67 (was 3.25) | 11.99 (was 17.75) | 16 (was 14) | 17/17 | 0 | 0 | 0 (was PENDING) | RED |
+
+The two extra misses are B5 now checking the row containers; all 16 are text widths 1.1 to 1.7 px narrower than Figma.
+- Component diffs light/dark % (first run -> now): seal 7.00/6.97 -> 5.73/5.45; trace-chain light 4.58 -> 4.35; stamp not-passed 8.45/9.17 -> 6.30/5.98, passed 9.08/4.69 -> 6.19/4.61, estimate 8.65/8.33 -> 6.18/6.39, not-backtested 10.18/6.23 -> 9.90/6.43, proxy 12.88/7.82 -> 11.49/8.46, illustrative 10.81/10.08 -> 10.78/10.73, stamp sheet 4.22 -> 5.00.
+- `graphify update .`: done.
+
+## FOR THE TEAM LEAD
+1. The macOS merge check decides the pixel gates: please run `FIGMA_REQUIRED=1 make figma-diff` with B2P_SESSION=F1 locally. On Linux the remaining red is text width (Figma's Inter 3.x is about 0.8% wider than the packaged Inter 4, even at opsz 14) plus glyph rasterising. If macOS stays red on text width, the choices are a geometry tolerance for text width at v3-e, or an Inter 3.x build (a new font source).
+2. Dashed stamps need one more fix (whole dashes per side and fill under the gaps); it needs a fix session or a resume run.
+3. Decision 6: please push the F0b report and context/ to private-docs (and add the v3-F0b row) so F1 can take them over.
+4. Please add Decisions rows for the 2026-11-02 answers (Inter wght-only overriding the opsz rule for F1 to F7, focus ring 3 px and masks, B6 grep rule with the layout exemption, wrap instead of ellipsis, glyph icons, scoped-bill state).
+5. ebd89c1 still has author Claude; you said you would fix it at merge.
+
+## NEXT
+macOS merge check of claude/F1-design-foundation; then a short fix run for the dashed stamps and, if needed, the text width decision. After F1 merges: V09, then F2 and F5.
+
 SKILLS USED: caveman, find-skills, graphify (CLI), test-driven-development, verification-before-completion, systematic-debugging, ui-tokens, vitest-skill, figma-to-react (extraction only), figma-design-to-code (pack in place of the Figma MCP), frontend-ui-engineering, ui-visual-validator, playwright-skill, ui-a11y, react-best-practices, frontend-api-integration-patterns
-BLOCKED: gate red component pixel gates and spec-focus-states (cloud Linux), confirmed bugs B1-B6 left after the run cap
+BLOCKED: gate red component pixel gates (74 of 130) and spec-focus-states on cloud Linux (text width), dashed-stamp pixel defect

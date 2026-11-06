@@ -1,12 +1,14 @@
 // Tests for the font setup (decision D4 "Inter everywhere"): app/e2e/figma/fonts.ts maps each Figma family to the @font-face family the installed package really declares, and tokens.css loads those packages.
 // The font audit checks that every code point in the design strings is covered by a shipped Inter or JetBrains Mono file; it skips with a notice when docs/design/figma-v2 is absent.
-// Session F1 made it (WP1).
+// Session F1 made it (WP1); the F1 resume run applied decisions D1 (wght-only Inter) and D5 (the four uncovered glyphs drawn as icons).
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import * as fontkit from "fontkit";
 import { describe, expect, it } from "vitest";
 import { FIGMA_FONTS } from "../../e2e/figma/fonts";
+import { GLYPH_ICONS } from "./glyphIcons";
+import { FIGMA_ICONS } from "./icons";
 
 const APP = process.cwd();
 const PACK = join(APP, "..", "docs/design/figma-v2");
@@ -66,7 +68,7 @@ function stringRuns(): Run[] {
   return runs;
 }
 
-const gaps = JSON.parse(readFileSync(join(APP, "src/kit/font-coverage-gaps.json"), "utf8")) as { gaps: Array<{ family: string; code_point: string; status: string }> };
+const gaps = JSON.parse(readFileSync(join(APP, "src/kit/font-coverage-gaps.json"), "utf8")) as { gaps: unknown[] };
 
 describe("fonts (D4 Inter everywhere)", () => {
   it("Albert Sans is gone and Inter variable is pinned exactly", () => {
@@ -79,9 +81,9 @@ describe("fonts (D4 Inter everywhere)", () => {
   it("tokens.css declares --font-sans and --font-mono with the packaged family first", () => {
     expect(css).toMatch(/--font-sans:"Inter Variable",/);
     expect(css).toMatch(/--font-mono:"JetBrains Mono",/);
-    expect(css).toMatch(/font-optical-sizing:auto/);
-    // Session prompt rule: opsz+wght files with font-optical-sizing:auto (Display sizes of 28 px and more in type.json).
-    expect(css).toContain('@import "@fontsource-variable/inter/opsz.css"');
+    // Team lead decision D1 (2026-11-02): the wght-only Inter file, Figma opsz fixed at 14; it overrides the opsz rule for F1 to F7.
+    expect(css).toContain('@import "@fontsource-variable/inter/wght.css"');
+    expect(css).not.toContain("inter/opsz.css");
   });
 
   it("each fonts.ts family is the font-family the installed package CSS declares, with font-display swap", () => {
@@ -94,18 +96,25 @@ describe("fonts (D4 Inter everywhere)", () => {
     expect(new Set(faces.map((x) => x.family))).toEqual(new Set(Object.values(FIGMA_FONTS).map((f) => f.cssFamily)));
   });
 
-  it("fonts.ts opsz equals the axis in the packaged Inter woff2 (opsz+wght file)", () => {
-    const latin = importedFaces().find((x) => x.family === FIGMA_FONTS.Inter.cssFamily && x.file.includes("-latin-opsz-normal"));
+  it("D1: the packaged Inter is the wght-only file (no opsz axis), fonts.ts records opsz null and Figma opsz 14", () => {
+    const latin = importedFaces().find((x) => x.family === FIGMA_FONTS.Inter.cssFamily && x.file.includes("-latin-wght-normal"));
     expect(latin).toBeDefined();
     const font = fontkit.openSync(latin!.file) as unknown as { variationAxes: Record<string, { min: number; max: number }> };
-    const axis = font.variationAxes.opsz;
-    expect(axis).toBeDefined();
-    expect(FIGMA_FONTS.Inter.opsz).toEqual({ min: axis.min, max: axis.max });
+    expect(font.variationAxes.opsz).toBeUndefined();
     expect(font.variationAxes.wght).toBeDefined();
+    expect(FIGMA_FONTS.Inter.opsz).toBeNull();
+    expect(FIGMA_FONTS.Inter.figmaOpsz).toBe(14);
     expect(FIGMA_FONTS["JetBrains Mono"].opsz).toBeNull();
+    expect(importedFaces().some((x) => /-opsz-/.test(x.file))).toBe(false);
   });
 
-  it.skipIf(!HAS_STRINGS)("every code point in the design strings is covered by a shipped file of its family (or is a listed TEAM NOTE gap)", () => {
+  it("D5: every glyph mapped in glyphIcons.ts has a generated icon component, and the gaps list is empty", () => {
+    expect(Object.keys(GLYPH_ICONS).map(Number).sort()).toEqual([0x2192, 0x2197, 0x2318, 0x25b8]);
+    for (const [cp, name] of Object.entries(GLYPH_ICONS)) expect(FIGMA_ICONS[name], `U+${Number(cp).toString(16)} -> ${name}`).toBeTypeOf("function");
+    expect(gaps.gaps).toEqual([]);
+  });
+
+  it.skipIf(!HAS_STRINGS)("every code point in the design strings is covered by a shipped file of its family or by a glyphIcons.ts icon", () => {
     const faces = importedFaces();
     const fonts = new Map<string, { hasGlyphForCodePoint: (c: number) => boolean }>();
     const covered = (family: string, cp: number): boolean => {
@@ -118,19 +127,19 @@ describe("fonts (D4 Inter everywhere)", () => {
     };
     const seen = new Set<string>();
     const missing: string[] = [];
+    const byIcon: string[] = [];
     for (const r of stringRuns()) {
       const cp = r.text.codePointAt(0)!;
       const k = `${r.family}|${cp}`;
       if (seen.has(k) || cp < 0x20) continue;
       seen.add(k);
-      if (!covered(r.family, cp)) missing.push(`${r.family}|U+${cp.toString(16).toUpperCase().padStart(4, "0")}`);
+      if (covered(r.family, cp)) continue;
+      const name = `${r.family}|U+${cp.toString(16).toUpperCase().padStart(4, "0")}`;
+      const icon = GLYPH_ICONS[cp];
+      if (icon && FIGMA_ICONS[icon]) byIcon.push(name);
+      else missing.push(name);
     }
-    const listed = new Set(gaps.gaps.map((g) => `${g.family}|${g.code_point}`));
-    const unlisted = missing.filter((m) => !listed.has(m));
-    const stale = [...listed].filter((l) => !missing.includes(l));
-    if (missing.length) console.warn(`font audit: ${missing.length} code point(s) with no shipped glyph (TEAM NOTE v3-e pending): ${missing.join(", ")}`);
-    expect(unlisted, "new uncovered code points").toEqual([]);
-    expect(stale, "listed gaps that are now covered; remove them").toEqual([]);
-    for (const g of gaps.gaps) expect(g.status).toBe("TEAM NOTE v3-e pending");
+    expect(missing, "uncovered code points (no shipped glyph and no glyphIcons.ts icon)").toEqual([]);
+    expect(byIcon.length).toBeGreaterThan(0);
   });
 });

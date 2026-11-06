@@ -1,8 +1,9 @@
 // The FIGMA PIXEL GATE built-frame filter (RUNBOOK-v3 section 1 merge rule step 2): which FRAME-MAP rows are checked, skipped or refused.
 // Pure functions over the FRAME-MAP.csv text, the STATUS.md text, the session id and the env switches; no file or browser access here.
-// Session F1 made it (WP3); scope.test.ts covers every rule, run.ts and gate.spec.ts call resolveScope.
+// Session F1 made it (WP3); scope.test.ts covers every rule, run.ts and gate.spec.ts call resolveScope. The F1 resume run added
+// resolveRoute and frameStateKey for the scoped-bill figma state (decision D7: a frame on another frame's route, told apart by its state).
 
-export type FrameRow = { frame: string; slug: string; builds_it: string; width: number; height: number; state_id: string };
+export type FrameRow = { frame: string; slug: string; builds_it: string; width: number; height: number; state_id: string; route_proposed?: string };
 export type ScopeState = "check" | "not-built" | "reflow-only" | "unchosen";
 export type ScopeEntry = { slug: string; frame: string; builders: string[]; state: ScopeState; note: string; masks: string[] };
 export type ScopeInput = {
@@ -58,7 +59,8 @@ export function parseFrameMap(text: string): FrameRow[] {
     return i;
   };
   const [f, b, w, h, s] = ["frame", "builds_it", "width", "height", "state_id"].map(col);
-  return rest.map((r) => ({ frame: r[f], slug: frameSlug(r[f]), builds_it: r[b], width: Number(r[w]), height: Number(r[h]), state_id: r[s] }));
+  const rp = head.indexOf("route_proposed");
+  return rest.map((r) => ({ frame: r[f], slug: frameSlug(r[f]), builds_it: r[b], width: Number(r[w]), height: Number(r[h]), state_id: r[s], ...(rp >= 0 ? { route_proposed: r[rp] } : {}) }));
 }
 
 /** Session ids in a builds_it cell, ignoring WP numbers and any text inside ( ) or [ ]. */
@@ -133,4 +135,28 @@ export function resolveScope(inp: ScopeInput): Scope {
   });
   for (const e of entries) if (e.state === "check" && !inp.hasPng(e.slug)) errors.push(`figma-diff: built frame ${e.slug} has no PNG`);
   return { id: inp.figmaAll ? (inp.session ?? "FIGMA_ALL") : inp.session, entries, errors };
+}
+
+/** States the harness reaches through ?figma-state alone, on another frame's route (decision D7). */
+export const FIGMA_ONLY_STATES = new Set(["scoped-bill"]);
+
+type RouteLike = { frame: string; route: string; route_proposed?: string; state_id?: string; screenshot: { mode: string; width: number; height: number; key?: string }; actions: unknown[]; figma_state: { value: string } | null; ready_key: string };
+
+/**
+ * The route spec for a FRAME-MAP row: its own routes.json entry when there is one; for a figma-only state (scoped-bill) with no entry
+ * yet, the entry of the frame that first renders the same proposed route, re-pointed at this frame (its own keys/, strings/ and ready
+ * key, no actions) with ?figma-state=<state>. Null when nothing matches.
+ */
+export function resolveRoute<R extends RouteLike>(row: FrameRow, routes: Map<string, R>): R | null {
+  const own = routes.get(row.slug);
+  if (own) return own;
+  if (!FIGMA_ONLY_STATES.has(row.state_id) || !row.route_proposed) return null;
+  const base = [...routes.values()].find((r) => r.route_proposed === row.route_proposed && (r.state_id ?? "default") === "default" && r.actions.length === 0);
+  if (!base) return null;
+  return { ...base, frame: row.slug, state_id: row.state_id, figma_state: { value: row.state_id }, actions: [], ready_key: row.slug, screenshot: { ...base.screenshot, key: base.screenshot.key ? row.slug : undefined } };
+}
+
+/** The identity of a rendered frame: route plus state, so two frames on one route (M2 and M17) never share it. */
+export function frameStateKey(r: RouteLike): string {
+  return `${r.route}#${r.figma_state?.value ?? r.state_id ?? "default"}`;
 }

@@ -1,5 +1,6 @@
 // Small Figma page-04 marks: the Tier chip (Tier 1, 2, 3, Excluded), the numbered Source marker, the Seal (run check) and the Brand.
 // Session F1 made it (WP2), visual only: the words always carry the meaning, the colour never does it alone.
+// The F1 resume run (B2) draws the seal's 1.5 px edge as an SVG rect (components.css .seal .edge).
 import { fk, type FigmaKeyed } from "./figmaKey";
 import { IconCircleSlash } from "./icons";
 
@@ -39,6 +40,7 @@ export function Seal({ overline, status, detail, icon: Glyph = IconCircleSlash, 
         <span className="seal-status" {...fk(figmaKey, "Frame[1]/Status[0]")}>{status}</span>
         <span className="seal-detail" {...fk(figmaKey, "Frame[1]/Detail[0]")}>{detail}</span>
       </div>
+      <svg className="edge" aria-hidden="true" focusable="false"><rect /></svg>
     </div>
   );
 }

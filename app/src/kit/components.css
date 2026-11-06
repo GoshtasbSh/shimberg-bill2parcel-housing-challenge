@@ -2,14 +2,18 @@
    and the frame-level Card and Dialog, all on the tokens of tokens.gen.css; no raw colour; the Button and Range bar live in tokens.css (.btn, .rb). Session F1 made it (WP2).
    Sizes and paddings are the Figma node boxes (nodes/<theme>/*.json); text boxes use flow layout with no fixed height. */
 
-/* Stamp: 1.25 px Figma stroke drawn as 1 px + 0.25 px padding (Chromium floors border widths), so the box stays 30.5 px. */
-.stamp{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5.25px 10.25px 5.25px 8.25px;border:1px solid var(--stamp-line);border-radius:4px;background:var(--stamp-bg);color:var(--stamp-text);font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500;vertical-align:middle}
+/* Stamp: the Figma 1.25 px inside stroke (the page-04 PNGs blend the pixel just inside the edge 25%) is an SVG rect, because Chromium
+   floors CSS border widths to whole pixels; the dashed kinds use the PNG dash, 3 px on 2 px off. The rect paints the fill too, because
+   Chromium snaps a CSS background to whole pixels and the 30.5 px box would gain a full bottom row (F1 resume, B1). */
+.stamp{--edge:var(--stamp-line);--fill:var(--stamp-bg);position:relative;isolation:isolate;display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:6.25px 11.25px 6.25px 9.25px;border:0;border-radius:4px;background:none;color:var(--stamp-text);font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500;vertical-align:middle}
 .stamp>svg{flex:none}
-.stamp.dashed{border-style:dashed}
-.stamp.k-passed{background:var(--status-good-bg);border-color:var(--status-good-text);color:var(--status-good-text)}
-.stamp.k-not-backtested{background:var(--bg-surface)}
-.stamp.k-estimate{background:var(--status-warn-bg);border-color:var(--status-warn-text);color:var(--status-warn-text)}
-.stamp.k-illustrative{background:var(--bg-surface);border-color:var(--status-warn-text);color:var(--status-warn-text)}
+.stamp .edge,.seal .edge{position:absolute;inset:0;z-index:-1;width:100%;height:100%;overflow:visible;pointer-events:none}
+.stamp .edge rect{x:.625px;y:.625px;width:calc(100% - 1.25px);height:calc(100% - 1.25px);rx:3.375px;fill:var(--fill);stroke:var(--edge);stroke-width:1.25px}
+.stamp.dashed .edge rect{stroke-dasharray:3px 2px;stroke-dashoffset:4.5px}
+.stamp.k-passed{--edge:var(--status-good-text);--fill:var(--status-good-bg);color:var(--status-good-text)}
+.stamp.k-not-backtested{--fill:var(--bg-surface)}
+.stamp.k-estimate{--edge:var(--status-warn-text);--fill:var(--status-warn-bg);color:var(--status-warn-text)}
+.stamp.k-illustrative{--edge:var(--status-warn-text);--fill:var(--bg-surface);color:var(--status-warn-text)}
 
 /* Tier chip: 28 px, 12 px tier swatch with a control-line stroke. */
 .tierchip{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:28px;padding:4px 10px 4px 6px;border:1px solid var(--line-strong);border-radius:4px;background:var(--bg-surface);color:var(--text-primary);font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500}
@@ -19,8 +23,10 @@
 /* Source marker: an 18 px numbered circle. */
 .srcmark{display:inline-flex;align-items:center;justify-content:center;flex:none;width:18px;height:18px;border:1px solid var(--accent-text);border-radius:50%;background:var(--accent-soft);color:var(--accent-text);font-size:10px;line-height:16px;font-weight:700;font-variant-numeric:tabular-nums}
 
-/* Seal (run check): the 1.5 px Figma ink border drawn as 1 px + 0.5 px padding (Chromium floors border widths), dotted 40 px disc, overline + status + detail. */
-.seal{display:flex;align-items:center;gap:14px;max-width:100%;padding:12.5px 18px 12.5px 14px;border:1px solid var(--text-primary);border-radius:8px;background:var(--stamp-bg);color:var(--text-primary)}
+/* Seal (run check): the 1.5 px Figma ink edge is an SVG rect (Chromium floors CSS border widths; the PNG blends the inner edge pixel 50%),
+   dotted 40 px disc, overline + status + detail (F1 resume, B2). */
+.seal{position:relative;isolation:isolate;display:flex;align-items:center;gap:14px;max-width:100%;padding:13.5px 19px 13.5px 15px;border:0;border-radius:8px;background:none;color:var(--text-primary)}
+.seal .edge rect{x:.75px;y:.75px;width:calc(100% - 1.5px);height:calc(100% - 1.5px);rx:7.25px;fill:var(--stamp-bg);stroke:var(--text-primary);stroke-width:1.5px}
 .seal-disc{flex:none;width:40px;height:40px;color:var(--text-primary)}
 .seal-disc circle{fill:var(--bg-surface);stroke:currentColor}
 .seal-text{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -61,7 +67,7 @@
 /* Trace chain: clause -> rule -> engine -> figure boxes, joined by a 1.5 px control line and a chevron. */
 .trace{display:flex;flex-wrap:wrap;align-items:center;row-gap:8px;max-width:100%;margin:0;padding:0;list-style:none}
 .trace>li{display:flex;align-items:center;min-width:0}
-.trace-step{display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px 8px 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--bg-surface)}
+.trace-step{display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px 8px 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg-surface)}
 .trace-step svg{flex:none;color:var(--text-secondary)}
 .trace-step.end{border-color:var(--accent-default);background:var(--accent-soft)}
 .trace-step.end svg{color:var(--accent-text)}

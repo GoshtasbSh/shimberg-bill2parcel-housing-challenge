@@ -26,39 +26,39 @@
  "measured": {
   "date": "2026-11-03",
   "machine": "cloud machine, not the bench machine; re-measure locally before merge",
-  "firstRouteJsGzipBytes": 81204,
+  "firstRouteJsGzipBytes": 81207,
   "firstRouteJsFiles": [
-   "assets/index-D9zVbFPd.js"
+   "assets/index-hx3D4kO5.js"
   ],
-  "cssGzipBytes": 19896,
+  "cssGzipBytes": 20049,
   "fonts": {
    "preloaded": [
-    "assets/inter-latin-opsz-normal-BwkfbSeq.woff2"
+    "assets/inter-latin-wght-normal-Dx4kXJAl.woff2"
    ],
-   "interWoff2Bytes": 340256,
+   "interWoff2Bytes": 218512,
    "monoWoff2Bytes": 77060,
    "files": 15
   },
   "lcpGallery": {
    "1440x900": {
-    "medianMs": 1332,
+    "medianMs": 1388,
     "runsMs": [
-     1264,
-     1316,
-     1332,
-     1332,
-     1372
+     1288,
+     1304,
+     1388,
+     1388,
+     1400
     ],
     "element": "p Letting apartments be built by"
    },
    "390x844": {
-    "medianMs": 1268,
+    "medianMs": 1420,
     "runsMs": [
-     1236,
-     1248,
-     1268,
-     1268,
-     1308
+     1280,
+     1316,
+     1420,
+     1428,
+     1456
     ],
     "element": "p Every part of the Atlas kit wi"
    }

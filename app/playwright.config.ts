@@ -1,7 +1,8 @@
 // Playwright config: builds the app, serves it with vite preview on fixed port 4391 (strictPort, so a busy port fails clearly), and runs Chromium at desktop and phone sizes.
 // Session 00 made it; Session 09 added the snapshot path so baselines sit in e2e/__screenshots__ per project.
 // Session F1 made webServer an array: the API first (re-seeded synthetic sample, every LLM and data variable unset, no .env), then the
-// unchanged preview, which proxies /api to it. The API project runs only with E2E_API=1; the pixel gate has its own config and never starts the API.
+// unchanged preview, which proxies /api to it. The F1 resume run (B4) removes the whole workspace/sample before seeding: seed_sample
+// returns early while state/seeded.json exists, so removing only projects/ left every run without the sample project. The API project runs only with E2E_API=1; the pixel gate has its own config and never starts the API.
 import { defineConfig, devices } from "@playwright/test";
 
 // 4391 avoids the vite preview default (4173) that other local projects often hold.
@@ -34,8 +35,8 @@ export default defineConfig({
   ],
   webServer: [
     {
-      // Every run starts from the same seed: the synthetic sample projects are removed and re-seeded first.
-      command: `rm -rf ../workspace/sample/projects && ${apiEnv} make -C .. api-sample && ${apiEnv} make -C .. api`,
+      // Every run starts from the same seed: the whole synthetic sample (projects and the state/seeded.json marker) is removed and re-seeded first.
+      command: `rm -rf ../workspace/sample && ${apiEnv} make -C .. api-sample && ${apiEnv} make -C .. api`,
       url: "http://127.0.0.1:8000/api/health",
       reuseExistingServer: false,
       timeout: 180_000,

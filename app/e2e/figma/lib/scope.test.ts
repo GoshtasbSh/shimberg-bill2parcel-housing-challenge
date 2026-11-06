@@ -1,8 +1,8 @@
 // Unit tests for the FIGMA PIXEL GATE built-frame filter (RUNBOOK-v3 section 1 merge rule step 2).
 // They use small hand-written FRAME-MAP and STATUS texts, never the design pack, so they run on a clean checkout.
-// Session F1 made them (WP3).
+// Session F1 made them (WP3); the F1 resume run added the scoped-bill state (decision D7) with synthetic D11/M17 rows.
 import { describe, expect, it } from "vitest";
-import { builderIds, frameSlug, parseFrameMap, parseStatus, resolveScope, resolveSession, sessionFromBranch, type ScopeInput } from "./scope";
+import { builderIds, frameSlug, frameStateKey, parseFrameMap, parseStatus, resolveRoute, resolveScope, resolveSession, sessionFromBranch, type ScopeInput } from "./scope";
 
 const CSV = `frame,light_node,dark_node,width,height,route_proposed,state_id,builds_it,pixel_gate_rechecked_in,data_source
 D1 Questions (home),1:1,2:2,1440,2006,/,default,F2,"V10,F7",x
@@ -122,5 +122,46 @@ describe("built-frame filter", () => {
   it("fails when a built frame has no PNG", () => {
     const r = resolveScope(input({ session: "F1", hasPng: (slug) => slug !== "spec-focus-states" }));
     expect(r.errors.join("\n")).toMatch(/figma-diff: built frame spec-focus-states has no PNG/);
+  });
+});
+
+describe("figma state scoped-bill (decision D7, F0b frames D11 and M17)", () => {
+  const CSV7 = `frame,light_node,dark_node,width,height,route_proposed,state_id,builds_it,pixel_gate_rechecked_in,data_source
+D2 Florida results,16:3,74:2649,1440,1315.5,/fl/:bill/:run?view=map,default,F3,"V29,F7",x
+D11 Bill scoped to one county,90:1,90:2,1440,1315.5,/fl/:bill/:run?view=map,scoped-bill,F3,F7,x
+M2 Florida results (map + sheet peek),32:1233,74:5558,390,844,/fl/:bill/:run @390,sheet-peek,F3,"V29,F7",x
+M17 Bill scoped (phone),90:3,90:4,390,844,/fl/:bill/:run @390,scoped-bill,F3,F7,x
+`;
+  const base = { frame: "", route: "/fl/:bill/:run?run_hash=<run_hash>", viewport: { width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }, screenshot: { mode: "viewport" as const, width: 390, height: 844 } as { mode: string; width: number; height: number; key?: string }, actions: [] as unknown[], figma_state: null as { value: string } | null, ready_key: "", blocked: null };
+  const routes = new Map([
+    ["m2", { ...base, frame: "m2", ready_key: "m2", route_proposed: "/fl/:bill/:run @390", state_id: "default" }],
+    ["d2", { ...base, frame: "d2", ready_key: "d2", route: "/fl/:bill/:run?view=map&run_hash=<run_hash>", route_proposed: "/fl/:bill/:run?view=map", state_id: "default", viewport: { ...base.viewport, width: 1440, height: 1316, isMobile: false, hasTouch: false }, screenshot: { mode: "full-page", width: 1440, height: 1316 } }],
+  ]);
+  it("parses the rows with state_id scoped-bill and their own slugs", () => {
+    const rows = parseFrameMap(CSV7);
+    expect(rows.filter((r) => r.state_id === "scoped-bill").map((r) => [r.slug, r.route_proposed])).toEqual([["d11", "/fl/:bill/:run?view=map"], ["m17", "/fl/:bill/:run @390"]]);
+  });
+  it("resolves M17 to its own frame (keys, strings and ready key m17) on the M2 route with ?figma-state=scoped-bill, keyed apart from M2", () => {
+    const rows = parseFrameMap(CSV7);
+    const m17 = resolveRoute(rows.find((r) => r.slug === "m17")!, routes)!;
+    const m2 = resolveRoute(rows.find((r) => r.slug === "m2")!, routes)!;
+    expect(m17.frame).toBe("m17");
+    expect(m17.ready_key).toBe("m17");
+    expect(m17.route).toBe(m2.route);
+    expect(m17.figma_state).toEqual({ value: "scoped-bill" });
+    expect(m17.actions).toEqual([]);
+    expect(frameStateKey(m17)).not.toBe(frameStateKey(m2));
+    const d11 = resolveRoute(rows.find((r) => r.slug === "d11")!, routes)!;
+    expect([d11.frame, d11.route, d11.figma_state?.value]).toEqual(["d11", routes.get("d2")!.route, "scoped-bill"]);
+    expect(d11.screenshot).toEqual({ mode: "full-page", width: 1440, height: 1316 });
+  });
+  it("prints not built yet until the builder F3 is merged, then checks D11 and M17", () => {
+    const rows = parseFrameMap(CSV7);
+    const before = resolveScope(input({ rows, session: "F1" }));
+    expect(entry(before, "d11").note).toBe("not built yet (builder F3)");
+    expect(entry(before, "m17").state).toBe("not-built");
+    const after = resolveScope(input({ rows, session: "F1", statusMd: status([["F3", "MERGED"]], [["v3-c", "W8"]]) }));
+    expect(entry(after, "d11").state).toBe("check");
+    expect(entry(after, "m17").state).toBe("check");
   });
 });
