@@ -48,3 +48,4 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | F1 notes 5 and 8 | Long labels wrap instead of ellipsis (WCAG 1.4.12). Missing glyphs U+2192, U+2197, U+2318, U+25B8 drawn with existing icons; no new font source. (team lead) | 2026-11-02 |
 | context/ owner | F2 owns context/ (F1 is past its run cap). (team lead) | 2026-11-02 |
 | V16 independent checks | WP1 and WP2 checked by the team lead's Claude Code lead session (Codex built both); WP2 bug fixed before commit: carry and loan closing taxes outside the margin multiplier k (D-1.17). (team lead) | 2026-11-02 |
+| §4 item 7 (CI dependency gate) | APPROVED: the V03 CI dependency and licence audit job fails the build on high or critical findings and on unapproved licences; V03 WP3 upgrades the affected pins so main stays green, each exception with a written reason listed for team-lead approval. (from team lead message) | 2026-11-05 |
