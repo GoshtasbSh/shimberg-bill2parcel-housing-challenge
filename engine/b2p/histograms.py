@@ -4,7 +4,8 @@ After choosing one option per parcel and side, it counts parcels and units per s
 (county, scenario, side, option, use class) in log-spaced bins of the Session 04
 break-even cost and rent multipliers, and keeps each distinct break-even point (atom)
 with its parcel count and units, from which the draws read feasibility exactly.
-Session 05 made it.
+Session 05 made it. Session V02b lets build take the parcels table the deterministic
+run already read, so a chunk reads the store once.
 """
 
 import json
@@ -474,10 +475,17 @@ class _Parcels:
 
 
 def _read_parcels(
-    store: Path, counties: list[int], vacant: tuple[str, ...]
+    store: Path,
+    counties: list[int],
+    vacant: tuple[str, ...],
+    table: pa.Table | None = None,
 ) -> _Parcels:
-    """Return the parcels as the deterministic run read them, with their use class."""
-    table = read_parcels(store, counties)
+    """Return the parcels as the deterministic run read them, with their use class.
+
+    table is the table that run read (Session V02b); without it the store is read.
+    """
+    if table is None:
+        table = read_parcels(store, counties)
     use_code = table.column("use_code")
     is_vacant = pc.fill_null(
         pc.is_in(use_code, value_set=pa.array(vacant, pa.string())), False
@@ -660,12 +668,15 @@ def build(
     scenarios: list[str],
     settings: HistogramSettings,
     data: Path | None = None,
+    parcels: pa.Table | None = None,
 ) -> Histograms:
     """Return the histograms of a deterministic run folder's today and scenarios.
 
     data is the folder of the store the run read (default: the store run.json names);
-    it gives each parcel's use code. Raise ValueError for a scenario the run lacks or
-    files whose parcels differ from the store's.
+    it gives each parcel's use code. parcels, when given, is the table that run read
+    (run_deterministic_with_parcels): it saves a second store read (Session V02b).
+    Raise ValueError for a scenario the run lacks or files whose parcels differ from
+    the store's.
     """
     run = json.loads((run_folder / "run.json").read_text(encoding="utf-8"))
     known = [str(item["id"]) for item in run["scenarios"]]
@@ -680,14 +691,16 @@ def build(
         )
     store = data if data is not None else Path(run["parcels"]["store"]).parent
     counties = [int(c) for c in run["counties"]]
-    parcels = _read_parcels(store, counties, settings.vacant_use_codes)
+    parcels_in = _read_parcels(store, counties, settings.vacant_use_codes, parcels)
     edges = bin_edges(settings.multiplier_min, settings.multiplier_max, settings.bins)
     pieces = [
-        _piece(run_folder / "today.parquet", "today", TODAY, parcels, settings, edges)
+        _piece(
+            run_folder / "today.parquet", "today", TODAY, parcels_in, settings, edges
+        )
     ]
     for name in scenarios:
         path = run_folder / name / "options.parquet"
-        pieces.append(_piece(path, "bill", name, parcels, settings, edges))
+        pieces.append(_piece(path, "bill", name, parcels_in, settings, edges))
     return _assemble(pieces, edges)
 
 

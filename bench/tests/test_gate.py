@@ -1,6 +1,6 @@
 """These tests check the bench statistics and the D-1.35 per-stage gate.
 
-Session V02 made them.
+Session V02 made them; session V02b changed the gate tests to baseline-only spread.
 """
 
 import json
@@ -48,21 +48,19 @@ def test_summarize_even_count_median() -> None:
 
 
 @pytest.mark.parametrize(
-    ("base", "cand", "expected"),
+    ("base", "expected"),
     [
-        (0.0, 0.0, 0.10),
-        (0.049, 0.0, 0.10),
-        (0.0, 0.049, 0.10),
-        (0.05, 0.0, 0.10),
-        (0.06, 0.0, 0.12),
-        (0.0, 0.125, 0.25),
-        (0.125, 0.125, 0.25),
-        (0.30, 0.0, 0.25),
-        (0.0, 0.30, 0.25),
+        (0.0, 0.10),
+        (0.049, 0.10),
+        (0.05, 0.10),
+        (0.06, 0.12),
+        (0.10, 0.20),
+        (0.125, 0.25),
+        (0.30, 0.25),
     ],
 )
-def test_threshold_rule_table(base: float, cand: float, expected: float) -> None:
-    assert threshold(base, cand) == pytest.approx(expected)
+def test_threshold_rule_table(base: float, expected: float) -> None:
+    assert threshold(base) == pytest.approx(expected)
 
 
 def test_regression_when_over_threshold() -> None:
@@ -71,9 +69,9 @@ def test_regression_when_over_threshold() -> None:
 
 
 def test_wide_spread_loosens_but_never_past_25_percent() -> None:
-    assert not is_regression(stage(1.0, 0.10), stage(1.19, 0.10))  # thr 20%
-    assert is_regression(stage(1.0, 0.10), stage(1.21, 0.10))
-    assert is_regression(stage(1.0, 0.50), stage(1.26, 0.50))  # thr capped at 25%
+    assert not is_regression(stage(1.0, 0.10), stage(1.19, 0.01))  # thr 20%
+    assert is_regression(stage(1.0, 0.10), stage(1.21, 0.01))
+    assert is_regression(stage(1.0, 0.50), stage(1.26, 0.01))  # thr capped at 25%
 
 
 def test_noise_floor_needs_absolute_delta() -> None:

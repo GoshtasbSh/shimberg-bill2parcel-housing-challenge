@@ -2,8 +2,11 @@
 rents, limits, millage, impact fees, the demand ceiling and the parcels.py spatial joins
 to the polygons. proxy_accuracy counts how often the zoning-proxy class matches the
 verified class (b2p data proxy-accuracy). Session 03 made it from store.py's view.
+Session V02b added county_parcels_sql: the same template with the county filter below
+every whole-store window and aggregate, for reading one chunk of counties fast.
 """
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -50,22 +53,56 @@ def _empty(view: str) -> str:
     return f"{view} AS (SELECT {', '.join(typed)} WHERE false),"
 
 
-def parcels_sql(views: set[str]) -> str:
+def parcels_sql(views: set[str], counties: Sequence[int] | None = None) -> str:
     """Return CREATE VIEW parcels over the polygons, one row per polygon row.
 
     An absent layer view is replaced by a typed empty stand-in, so its columns are NULL
     and the row count never depends on which layers are present. A place code is empty
     for a point outside every place and NULL with no point, no id or no places layer.
+
+    With counties (validated ints, 11 to 77) the text is the bare query, not CREATE
+    VIEW, with the county filter inside the polygons, attributes (before the window),
+    place, parcel joins and millage sources; its rows for those counties equal the
+    view's (Session V02b). Without counties it is the stored view, unfiltered.
     """
     place = "CASE WHEN p.lon IS NULL OR p.lat IS NULL OR p.parcel_id IS NULL THEN NULL "
     place += "ELSE coalesce(pp.place_geoid, '') END"
+    if counties is None:
+        cut = {"create": "CREATE VIEW parcels AS ", "county_and": ""}
+        source = {v: v for v in ("parcel_polygons", "parcel_place", "parcel_joins")}
+        attributes = "parcel_attributes"
+    else:
+        keep = ", ".join(str(int(n)) for n in counties)
+        cut = {"create": "", "county_and": f" AND co_no IN ({keep})"}
+
+        def only(view: str) -> str:  # view is a fixed layer name, keep validated ints
+            return f"(SELECT * FROM {view} WHERE co_no IN ({keep}))"  # noqa: S608
+
+        source = {
+            v: only(v) for v in ("parcel_polygons", "parcel_place", "parcel_joins")
+        }
+        attributes = only("parcel_attributes")
     return _VIEW.read_text(encoding="utf-8").format(
         empty=" ".join(_empty(v) for v in _EMPTY if v not in views),
         place=place if "parcel_place" in views else "NULL::VARCHAR",
         sqft=repr(store.SQFT_PER_M2),
         fips=", ".join(f"({n}, '{code}')" for n, code in store.COUNTY_FIPS.items()),
-        attributes=ATTRIBUTES.format(source="parcel_attributes"),
+        attributes=ATTRIBUTES.format(source=attributes),
+        **cut,
+        **source,
     )
+
+
+def county_parcels_sql(views: set[str], counties: Sequence[int], columns: str) -> str:
+    """Return the per-county read: the columns of the parcels rows of the counties.
+
+    Same rows, column order, types and ORDER BY ALL order as selecting from the stored
+    parcels view with the same co_no filter, whatever view the store holds.
+    """
+    query = parcels_sql(views, counties)
+    keep = ", ".join(str(int(n)) for n in counties)
+    # columns are PARCEL_COLUMNS constants and keep holds validated integers.
+    return f"SELECT {columns} FROM ({query}) WHERE co_no IN ({keep}) ORDER BY ALL"  # noqa: S608
 
 
 def _share(pairs: list[tuple[str, str]]) -> dict[str, Any]:

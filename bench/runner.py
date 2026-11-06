@@ -2,7 +2,8 @@
 
 Session V02 made it. It builds the JSON record (machine, versions, git, per-stage
 medians and spreads) and checks a record against the baseline, re-measuring any
-flagged case once before calling a regression confirmed.
+flagged case once before calling a regression confirmed. Session V02b added the load
+readings (start and end) to the record.
 """
 
 import shutil
@@ -16,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from bench.gate import NOISE_FLOOR, SCHEMA_VERSION, compare
-from bench.machine import git_state, machine_info, versions
+from bench.machine import git_state, load_avg, load_dict, machine_info, versions
 from bench.stats import summarize
 
 REPO = Path(__file__).resolve().parents[1]
@@ -115,8 +116,17 @@ def measure(cases: list[Case], warm: int, root: Path | None = None) -> dict[str,
             shutil.rmtree(base, ignore_errors=True)
 
 
-def build_record(cases: dict[str, Any], session: str, warm: int) -> dict[str, Any]:
-    """Wrap a cases section with schema, session, git, date, machine and versions."""
+def build_record(
+    cases: dict[str, Any],
+    session: str,
+    warm: int,
+    load_start: tuple[float, float, float] | None = None,
+) -> dict[str, Any]:
+    """Wrap a cases section with schema, session, git, date, machine and versions.
+
+    load_start is the load average read before measuring (read now when None); the end
+    reading is taken now. Both are stored as record["load"] (1, 5, 15 minute values).
+    """
     return {
         "schema_version": SCHEMA_VERSION,
         "session": session,
@@ -126,6 +136,10 @@ def build_record(cases: dict[str, Any], session: str, warm: int) -> dict[str, An
         "versions": versions(),
         "runs": {"cold_discarded": 1, "warm": warm},
         "noise_floor": NOISE_FLOOR,
+        "load": {
+            "start": load_dict(load_start or load_avg()),
+            "end": load_dict(load_avg()),
+        },
         "cases": cases,
     }
 

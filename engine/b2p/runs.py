@@ -5,6 +5,7 @@ histograms, simulates the draws and writes manifest.json, state.json, counties.j
 funnel.json and run.log; reproduce re-hashes every input, fails naming each change, then
 re-runs into a temporary folder and compares output hashes. Session 05 made it; its
 final fix keeps data paths relative to the data root and confines reproduce's inputs.
+Session V02b reads each chunk's parcels once and hands the table to the histograms.
 """
 
 import datetime as dt
@@ -55,7 +56,7 @@ from b2p.pipeline import (
     load_scenarios,
     read_parcels,
     rules_path,
-    run_deterministic,
+    run_deterministic_with_parcels,
     shown_path,
     table_hash,
 )
@@ -395,7 +396,7 @@ def run_simulation(
         parcels: list[InputHash] = []
         outputs: dict[str, str] = {}
         for i, part in enumerate(_chunks(numbers, size)):
-            det = run_deterministic(
+            det, read = run_deterministic_with_parcels(
                 part,
                 [str(p) for p in rule_paths],
                 scratch / DETERMINISTIC,
@@ -407,7 +408,7 @@ def run_simulation(
             for group, names in sorted(run["outputs"].items()):
                 for name, sha in sorted(names.items()):
                     outputs[f"{DETERMINISTIC}/{i}/{group}/{name}"] = str(sha)
-            piece = build(det, ids, hsettings, root)
+            piece = build(det, ids, hsettings, root, read)
             h = piece if h is None else merge(h, piece)
             flags.update(read_county_flags(det, ids, share))
             for sc in ids:
