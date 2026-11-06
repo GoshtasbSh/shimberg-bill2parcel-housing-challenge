@@ -43,10 +43,14 @@ function lum(hex: string): number {
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 }
 
+/** Raw WCAG contrast ratio, unrounded: every threshold check uses this (WCAG does not round, so 2.999:1 fails 3:1). */
 export function ratio(a: string, b: string): number {
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
-  return Math.round(((x + 0.05) / (y + 0.05)) * 100) / 100;
+  return (x + 0.05) / (y + 0.05);
 }
+
+/** Display value for tables, messages and the allowlist: floored to 2 decimals, so a failing ratio never shows at or above its threshold. */
+export const shown = (r: number): number => Math.floor(r * 100 + 1e-9) / 100;
 
 const tokens = themeTokens();
 const extra = extraColours();
@@ -76,6 +80,17 @@ const key = (r: { fg: string; surface: string; role: string; theme: string }): s
 describe("ARCH-21 token-pair contrast", () => {
   const rows = evaluate();
 
+  it("gates the raw ratio, never a rounded one (WCAG does not round: 2.999:1 fails 3:1)", () => {
+    // Dark --stamp-line on --stamp-bg is 2.99901:1; rounding to 2 decimals first made it 3.00 and passed it unlisted.
+    const r = ratio(value("--stamp-line", "dark"), value("--stamp-bg", "dark"));
+    expect(r).toBeGreaterThan(2.999);
+    expect(r).toBeLessThan(3);
+    expect(r >= MIN.graphic).toBe(false);
+    expect(shown(r)).toBe(2.99);
+    const row = rows.find((x) => key(x) === "dark|graphic|--stamp-line|--stamp-bg");
+    expect(row?.pass).toBe(false);
+  });
+
   it("every pair names tokens that exist in the generated tokens", () => {
     expect(doc.pairs.length).toBeGreaterThan(0);
     for (const p of doc.pairs) {
@@ -96,27 +111,43 @@ describe("ARCH-21 token-pair contrast", () => {
   });
 
   it("prints every ratio", () => {
-    const table = rows.map((r) => ({ fg: r.fg, surface: r.surface, role: r.role, theme: r.theme, ratio: r.ratio.toFixed(2), result: r.pass ? "pass" : "FAIL" }));
+    const table = rows.map((r) => ({ fg: r.fg, surface: r.surface, role: r.role, theme: r.theme, ratio: shown(r.ratio).toFixed(2), result: r.pass ? "pass" : "FAIL" }));
     console.log(`ARCH-21 contrast pairs (${rows.length}):\n${table.map((t) => `${t.theme.padEnd(5)} ${t.role.padEnd(14)} ${t.fg.padEnd(22)} on ${t.surface.padEnd(20)} ${t.ratio.padStart(6)} ${t.result}`).join("\n")}`);
-    for (const n of doc.recorded_not_gated) console.log(`recorded, not gated (${n.owner}): ${n.theme} ${n.a} vs ${n.b} ${ratio(value(n.a, n.theme), value(n.b, n.theme)).toFixed(2)} ${n.note}`);
+    for (const n of doc.recorded_not_gated) console.log(`recorded, not gated (${n.owner}): ${n.theme} ${n.a} vs ${n.b} ${shown(ratio(value(n.a, n.theme), value(n.b, n.theme))).toFixed(2)} ${n.note}`);
     expect(table.length).toBe(doc.pairs.length);
   });
 
   it("no failing pair is unlisted; every listed pair still fails, with its measured ratio and TEAM NOTE status", () => {
     const failing = rows.filter((r) => !r.pass);
     const listed = new Map(allow.map((a) => [key(a), a]));
-    const unlisted = failing.filter((r) => !listed.has(key(r))).map((r) => `${key(r)} ${r.ratio}`);
+    const unlisted = failing.filter((r) => !listed.has(key(r))).map((r) => `${key(r)} ${shown(r.ratio)}`);
     expect(unlisted, "NEW failing pairs (write a TEAM NOTE; never change the colour silently)").toEqual([]);
     const stillFailing = new Set(failing.map(key));
     for (const a of allow) {
       expect(stillFailing.has(key(a)), `${key(a)} passes now; remove it from contrast-allowlist.json`).toBe(true);
       expect(a.status).toBe("TEAM NOTE v3-e pending");
-      expect(a.ratio).toBe(rows.find((r) => key(r) === key(a))?.ratio);
+      const raw = rows.find((r) => key(r) === key(a))?.ratio;
+      expect(a.ratio, `${key(a)} ratio`).toBe(raw === undefined ? undefined : shown(raw));
     }
   });
 
   it("the FA4 focus ring clears 3:1 on every surface in both themes", () => {
     for (const r of rows.filter((x) => x.role === "focus")) expect(r.pass, key(r)).toBe(true);
+  });
+
+  it("records the pairs the WP2 components draw in CSS (tier swatch edge, stamp edges on their fill, range bar, futures dots, .st-bad)", () => {
+    // Read from components.css and tokens.css, not from the PNGs (dashed-stamp fix run): the stamp edge is drawn over the fill, which the
+    // dashed kinds carry under their gaps, so edge on fill is the boundary every stamp kind shows.
+    const want: Array<[string, string, Role]> = [
+      ["--line-control", "--bg-surface", "graphic"],
+      ["--stamp-line", "--stamp-bg", "graphic"], ["--stamp-line", "--bg-surface", "graphic"],
+      ["--status-good-text", "--status-good-bg", "graphic"], ["--status-warn-text", "--status-warn-bg", "graphic"], ["--status-warn-text", "--bg-surface", "graphic"],
+      ["--bg-inset", "--bg-surface", "graphic"], ["--data-seq-5", "--bg-inset", "graphic"], ["--bg-inverse", "--data-seq-5", "graphic"], ["--bg-inverse", "--bg-inset", "graphic"],
+      ["--data-gain-3", "--bg-surface", "graphic"], ["--text-secondary", "--bg-surface", "graphic"],
+      ["--status-bad-text", "--status-bad-bg", "text"],
+    ];
+    const have = new Set(doc.pairs.map(key));
+    for (const theme of ["light", "dark"] as const) for (const [fg, surface, role] of want) expect(have.has(key({ fg, surface, role, theme })), `${theme} ${role} ${fg} on ${surface}`).toBe(true);
   });
 
   it("records the tier-fill adjacency item for F7 WP2 / V29 / V31 without gating it", () => {

@@ -1,23 +1,30 @@
 /* Figma page-04 components (Stamp, Tier chip, Source marker, Seal, Brand, Futures strip, Clause quote, Trace chain)
    and the frame-level Card and Dialog, all on the tokens of tokens.gen.css; no raw colour; the Button and Range bar live in tokens.css (.btn, .rb). Session F1 made it (WP2).
-   Sizes and paddings are the Figma node boxes (nodes/<theme>/*.json); text boxes use flow layout with no fixed height. */
+   Sizes and paddings are the Figma node boxes (nodes/<theme>/*.json); text boxes use flow layout with no fixed height. Corner radii are the
+   Figma REST cornerRadius of each node (F1 resume 3, R1): Stamp 6, Tier chip 6 (swatch 3), Seal 10, Clause quote 12 (chip 6, rule 2), Trace step 10. */
 
 /* Stamp: the Figma 1.25 px inside stroke (the page-04 PNGs blend the pixel just inside the edge 25%) is an SVG rect, because Chromium
-   floors CSS border widths to whole pixels; the dashed kinds use the PNG dash, 3 px on 2 px off. The rect paints the fill too, because
-   Chromium snaps a CSS background to whole pixels and the 30.5 px box would gain a full bottom row (F1 resume, B1). */
-.stamp{--edge:var(--stamp-line);--fill:var(--stamp-bg);position:relative;isolation:isolate;display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:6.25px 11.25px 6.25px 9.25px;border:0;border-radius:4px;background:none;color:var(--stamp-text);font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500;vertical-align:middle}
+   floors CSS border widths to whole pixels. The rect paints the fill too, because Chromium snaps a CSS background to whole pixels and
+   the 30.5 px box would gain a full bottom row (F1 resume, B1). Dashed kinds: Figma fills the full outer box under the dash gaps and
+   fits whole dashes per side. Both shapes are opaque past the box (.bg overflows, .line is a 2.5 px stroke on the outer edge whose inner
+   half is the 1.25 px edge) and the rounded clip-path anti-aliases the outer edge once, as Figma does: an AA fill under an AA stroke would
+   stack to alpha 192 on the half bottom row, Figma has 128. Chromium applies a path clip per shape, so opacity:.999 makes the edge one
+   layer that is clipped once (isolation alone does not). stampDash.ts sets the dasharray from the stamp size; "3 2" is the no-script fallback. */
+.stamp{--edge:var(--stamp-line);--fill:var(--stamp-bg);position:relative;isolation:isolate;display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:6.25px 11.25px 6.25px 9.25px;border:0;border-radius:6px;background:none;color:var(--stamp-text);font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500;vertical-align:middle}
 .stamp>svg{flex:none}
 .stamp .edge,.seal .edge{position:absolute;inset:0;z-index:-1;width:100%;height:100%;overflow:visible;pointer-events:none}
-.stamp .edge rect{x:.625px;y:.625px;width:calc(100% - 1.25px);height:calc(100% - 1.25px);rx:3.375px;fill:var(--fill);stroke:var(--edge);stroke-width:1.25px}
-.stamp.dashed .edge rect{stroke-dasharray:3px 2px;stroke-dashoffset:4.5px}
+.stamp .edge rect{x:.625px;y:.625px;width:calc(100% - 1.25px);height:calc(100% - 1.25px);rx:5.375px;fill:var(--fill);stroke:var(--edge);stroke-width:1.25px}
+.stamp.dashed .edge{clip-path:inset(0 round 6px);opacity:.999}
+.stamp.dashed .edge .bg{x:-2px;y:-2px;width:calc(100% + 4px);height:calc(100% + 4px);rx:0;fill:var(--fill);stroke:none}
+.stamp.dashed .edge .line{x:0;y:0;width:100%;height:100%;rx:6px;fill:none;stroke-width:2.5px;stroke-dasharray:3px 2px;stroke-dashoffset:1.5px}
 .stamp.k-passed{--edge:var(--status-good-text);--fill:var(--status-good-bg);color:var(--status-good-text)}
 .stamp.k-not-backtested{--fill:var(--bg-surface)}
 .stamp.k-estimate{--edge:var(--status-warn-text);--fill:var(--status-warn-bg);color:var(--status-warn-text)}
 .stamp.k-illustrative{--edge:var(--status-warn-text);--fill:var(--bg-surface);color:var(--status-warn-text)}
 
 /* Tier chip: 28 px, 12 px tier swatch with a control-line stroke. */
-.tierchip{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:28px;padding:4px 10px 4px 6px;border:1px solid var(--line-strong);border-radius:4px;background:var(--bg-surface);color:var(--text-primary);font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500}
-.tierchip i{flex:none;width:12px;height:12px;border:1px solid var(--line-control);border-radius:2px}
+.tierchip{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:28px;padding:4px 10px 4px 6px;border:1px solid var(--line-strong);border-radius:6px;background:var(--bg-surface);color:var(--text-primary);font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500}
+.tierchip i{flex:none;width:12px;height:12px;border:1px solid var(--line-control);border-radius:3px}
 .tierchip.t-1 i{background:var(--tier-1)}.tierchip.t-2 i{background:var(--tier-2)}.tierchip.t-3 i{background:var(--tier-3)}.tierchip.t-excluded i{background:var(--tier-excluded)}
 
 /* Source marker: an 18 px numbered circle. */
@@ -25,8 +32,8 @@
 
 /* Seal (run check): the 1.5 px Figma ink edge is an SVG rect (Chromium floors CSS border widths; the PNG blends the inner edge pixel 50%),
    dotted 40 px disc, overline + status + detail (F1 resume, B2). */
-.seal{position:relative;isolation:isolate;display:flex;align-items:center;gap:14px;max-width:100%;padding:13.5px 19px 13.5px 15px;border:0;border-radius:8px;background:none;color:var(--text-primary)}
-.seal .edge rect{x:.75px;y:.75px;width:calc(100% - 1.5px);height:calc(100% - 1.5px);rx:7.25px;fill:var(--stamp-bg);stroke:var(--text-primary);stroke-width:1.5px}
+.seal{position:relative;isolation:isolate;display:flex;align-items:center;gap:14px;max-width:100%;padding:13.5px 19px 13.5px 15px;border:0;border-radius:10px;background:none;color:var(--text-primary)}
+.seal .edge rect{x:.75px;y:.75px;width:calc(100% - 1.5px);height:calc(100% - 1.5px);rx:9.25px;fill:var(--stamp-bg);stroke:var(--text-primary);stroke-width:1.5px}
 .seal-disc{flex:none;width:40px;height:40px;color:var(--text-primary)}
 .seal-disc circle{fill:var(--bg-surface);stroke:currentColor}
 .seal-text{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -54,12 +61,12 @@
 .futures .f-t{font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500}
 
 /* Clause quote: section chip (mono, inverse), source caption, accent rule + Body/Lead quote, review line. */
-.clause{display:flex;flex-direction:column;gap:12px;max-width:100%;padding:18px 20px;border:1px solid var(--line-default);border-radius:10px;background:var(--bg-surface);color:var(--text-primary)}
+.clause{display:flex;flex-direction:column;gap:12px;max-width:100%;padding:18px 20px;border:1px solid var(--line-default);border-radius:12px;background:var(--bg-surface);color:var(--text-primary)}
 .clause-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.clause-sec{display:inline-block;padding:3px 8px;border-radius:4px;background:var(--bg-inverse);color:var(--text-inverse);font-family:var(--font-mono);font-size:var(--type-mono-small-size);line-height:var(--type-mono-small-line);font-weight:500}
+.clause-sec{display:inline-block;padding:3px 8px;border-radius:6px;background:var(--bg-inverse);color:var(--text-inverse);font-family:var(--font-mono);font-size:var(--type-mono-small-size);line-height:var(--type-mono-small-line);font-weight:500}
 .clause-src,.clause-review{font-size:var(--type-label-caption-size);line-height:var(--type-label-caption-line);color:var(--text-secondary)}
 .clause-body{display:flex;gap:14px}
-.clause-rule{flex:none;width:3px;background:var(--accent-default)}
+.clause-rule{flex:none;width:3px;border-radius:2px;background:var(--accent-default)}
 .clause-quote{margin:0;font-size:var(--type-body-lead-size);line-height:var(--type-body-lead-line);letter-spacing:var(--type-body-lead-tracking)}
 .clause-foot{display:flex;align-items:center;gap:6px}
 .clause-foot svg{flex:none;color:var(--status-good-text)}
@@ -67,9 +74,9 @@
 /* Trace chain: clause -> rule -> engine -> figure boxes, joined by a 1.5 px control line and a chevron. */
 .trace{display:flex;flex-wrap:wrap;align-items:center;row-gap:8px;max-width:100%;margin:0;padding:0;list-style:none}
 .trace>li{display:flex;align-items:center;min-width:0}
-.trace-step{display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px 8px 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg-surface)}
+.trace-step{display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px 8px 10px;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg-surface)}
 .trace-step svg{flex:none;color:var(--text-secondary)}
-.trace-step.end{border-color:var(--accent-default);background:var(--accent-soft)}
+.trace-step.end{border-color:var(--accent-text);background:var(--accent-soft)}
 .trace-step.end svg{color:var(--accent-text)}
 .trace-lab{display:block;font-size:var(--type-label-overline-size);line-height:var(--type-label-overline-line);font-weight:var(--type-label-overline-weight);letter-spacing:var(--type-label-overline-tracking);text-transform:uppercase;color:var(--text-secondary)}
 .trace-val{display:block;font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500;color:var(--text-primary)}

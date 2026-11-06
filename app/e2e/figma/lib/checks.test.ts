@@ -1,11 +1,12 @@
 // Unit tests for the FIGMA PIXEL GATE check helpers: masks.json schema and gate rules, pixel and region diff, colour tokens, geometry coverage.
 // Images are drawn in memory with pngjs and node lists are hand-written, so no design-pack file is read here.
-// Session F1 made them (WP3); the F1 resume run added the opsz (D1), full-geometry (B5), mask exemption and glyph (D5) cases.
+// Session F1 made them (WP3); the F1 resume run added the opsz (D1), full-geometry (B5), mask exemption and glyph (D5) cases; F1 resume 3
+// the icon-only anti-aliasing allowance (allowances.json, team lead 2026-11-06) with its guard plants.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
-import { colourMatches, diffImages, geometryCheck, maskKeyErrors, normaliseGlyphs, opszMisses, skipAxes, gradientMisses, maskArea, maskGateErrors, parseColours, parseShadows, regionsFromMeta, requiredNodes, shadowMisses, validateMasksFile, withinBox, type EffectStyle, type FigmaNode, type MaskEntry, type Rect } from "./checks";
+import { aaOnlyMisses, allowanceFor, colourMatches, componentVerdict, diffImages, validateAllowancesFile, type AaAllowance, geometryCheck, maskKeyErrors, normaliseGlyphs, opszMisses, skipAxes, gradientMisses, maskArea, maskGateErrors, parseColours, parseShadows, regionsFromMeta, requiredNodes, shadowMisses, validateMasksFile, withinBox, type EffectStyle, type FigmaNode, type MaskEntry, type Rect } from "./checks";
 
 function png(w: number, h: number, fill: [number, number, number], paint?: { x: number; y: number; w: number; h: number; c: [number, number, number] }): Buffer {
   const p = new PNG({ width: w, height: h });
@@ -188,5 +189,78 @@ describe("type strings with the D5 glyph icons", () => {
     expect(normaliseGlyphs("\u25B8 Details")).toBe("Details");
     expect(normaliseGlyphs("a \u2190 b")).toBe("a \u2190 b");
     expect(normaliseGlyphs("Open the note")).not.toBe(normaliseGlyphs("Open the notes"));
+  });
+});
+
+/** A 24 x 24 transparent icon of three 18 px horizontal bars in ink rgb, drawn as two rows each (alpha top/bottom, ends endA/endB). */
+function bars(rows: number[], top: number, bottom: number, endA: number, endB: number, ink: [number, number, number] = [30, 40, 50]): Buffer {
+  const p = new PNG({ width: 24, height: 24 });
+  p.data.fill(0);
+  for (const y of rows) for (let x = 3; x <= 20; x++) for (const [yy, al, end] of [[y, top, endA], [y + 1, bottom, endB]] as const) {
+    const i = (yy * 24 + x) * 4;
+    p.data[i] = ink[0]; p.data[i + 1] = ink[1]; p.data[i + 2] = ink[2]; p.data[i + 3] = x === 3 || x === 20 ? end : al;
+  }
+  return PNG.sync.write(p);
+}
+
+describe("icon anti-aliasing allowance (F1 resume 3, team lead 2026-11-06)", () => {
+  const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8")) as { allowances: AaAllowance[] };
+  // Figma draws the 1.75 px menu strokes as rows 223/224 (ends 144); Chromium draws 192/255 (ends 119/167), as measured on icon-menu.
+  const figma = bars([5, 11, 17], 223, 224, 144, 144);
+  const chromium = bars([5, 11, 17], 192, 255, 119, 167);
+
+  it("the committed allowances.json passes the schema check and holds the approved icon entry", () => {
+    expect(validateAllowancesFile(file)).toEqual([]);
+    const a = allowanceFor("icon-menu", file.allowances)!;
+    expect(a).toMatchObject({ match: "icon-*", cap_pct: 2, max_ink_diff: 8, ink_ratio: [0.95, 1.05], approved_by: "team lead", approved_date: "2026-11-06" });
+    expect(a.reason).toBe("Chromium stroke AA 192/255 vs Figma analytic 223/224 (F1 resume 2 checker)");
+    expect(allowanceFor("brand", file.allowances)).toBeUndefined();
+    expect(allowanceFor("stamp--kind-proxy", file.allowances)).toBeUndefined();
+  });
+  it("schema: a PENDING, undated, reasonless or over-cap entry is an error", () => {
+    const a = file.allowances[0];
+    expect(validateAllowancesFile({ allowances: [{ ...a, approved_by: "PENDING" }] }).join()).toMatch(/PENDING/);
+    expect(validateAllowancesFile({ allowances: [{ ...a, approved_date: null }] }).join()).toMatch(/approved_date/);
+    expect(validateAllowancesFile({ allowances: [{ ...a, reason: "" }] }).join()).toMatch(/reason/);
+    expect(validateAllowancesFile({ allowances: [{ ...a, cap_pct: 2.5 }] }).join()).toMatch(/cap_pct/);
+    expect(validateAllowancesFile({ allowances: [{ ...a, match: "*" }] }).join()).toMatch(/match/);
+  });
+  it("a stroke anti-aliasing difference over the 0.5% cap passes on an icon, and only through the guarded allowance", () => {
+    const d = diffImages(figma, chromium, [], []);
+    expect(d.pct).toBeGreaterThan(0.5);
+    expect(d.pct).toBeLessThanOrEqual(2);
+    expect(aaOnlyMisses(figma, chromium, file.allowances[0])).toEqual([]);
+    const v = componentVerdict("icon-menu", figma, chromium, file.allowances);
+    expect(v).toMatchObject({ pass: true, allowance: "icon-aa" });
+    expect(componentVerdict("icon-menu", figma, chromium, []).pass).toBe(false);
+  });
+  it("plant: a wrong ink colour (another fill token) fails the guard", () => {
+    const wrong = bars([5, 11, 17], 192, 255, 119, 167, [0, 117, 106]);
+    expect(aaOnlyMisses(figma, wrong, file.allowances[0]).join()).toMatch(/ink colour/);
+    expect(componentVerdict("icon-menu", figma, wrong, file.allowances).pass).toBe(false);
+  });
+  it("plant: an icon shifted 1 px fails the guard", () => {
+    const shifted = bars([6, 12, 18], 192, 255, 119, 167);
+    expect(aaOnlyMisses(figma, shifted, file.allowances[0]).join()).toMatch(/centroid/);
+    expect(componentVerdict("icon-menu", figma, shifted, file.allowances).pass).toBe(false);
+  });
+  it("plant: a missing path fails the guard", () => {
+    const missing = bars([5, 11], 192, 255, 119, 167);
+    expect(aaOnlyMisses(figma, missing, file.allowances[0]).join()).toMatch(/ink total/);
+    expect(componentVerdict("icon-menu", figma, missing, file.allowances).pass).toBe(false);
+  });
+  it("plant: a text component at 0.9% still fails at the 0.5% cap (no allowance outside icon-*)", () => {
+    const a = png(100, 10, [255, 255, 255]);
+    const b = png(100, 10, [255, 255, 255], { x: 10, y: 4, w: 9, h: 1, c: [0, 0, 0] });
+    const v = componentVerdict("brand", a, b, file.allowances);
+    expect(v.pct).toBeCloseTo(0.9, 5);
+    expect(v).toMatchObject({ pass: false, allowance: null });
+    expect(componentVerdict("seal-run-check", a, b, file.allowances).pass).toBe(false);
+  });
+  it("an icon over the allowance cap fails even when the guard is clean", () => {
+    const tight = [{ ...file.allowances[0], cap_pct: 0.6 }];
+    const v = componentVerdict("icon-menu", figma, chromium, tight);
+    expect(v.pass).toBe(false);
+    expect(v.guard.join()).toMatch(/over the 0.6% allowance cap/);
   });
 });

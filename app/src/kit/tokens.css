@@ -63,8 +63,8 @@ button{cursor:pointer}
 @media (prefers-reduced-motion: reduce){*{transition:none !important;animation:none !important}}
 
 /* buttons: one primary per screen. Figma page-04 Button (WP2): Size L = 44 px, Body/Small strong; Size M = 36 px, Label/Default;
-   radius 8, 1 px border inside the box; Kind Primary / Secondary (control-line border) / Ghost (tertiary is the old name for Ghost). */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 17px;border-radius:8px;border:1px solid transparent;font-weight:500;font-size:var(--type-body-small-strong-size);line-height:var(--type-body-small-strong-line);white-space:nowrap;text-decoration:none;transition:background .15s,color .15s}
+   radius 10 (Figma REST cornerRadius, F1 resume 3), 1 px border inside the box; Kind Primary / Secondary (control-line border) / Ghost (tertiary is the old name for Ghost). */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 17px;border-radius:10px;border:1px solid transparent;font-weight:500;font-size:var(--type-body-small-strong-size);line-height:var(--type-body-small-strong-line);white-space:nowrap;text-decoration:none;transition:background .15s,color .15s}
 .btn.m{height:36px;padding:0 13px;font-size:var(--type-label-default-size);line-height:var(--type-label-default-line)}
 /* House phone rule (every control at least 44 px tall at 480 px or less) wins over the Figma 36 px Size M on phones: TEAM NOTE v3-e. */
 @media (max-width:480px){.btn.m{height:44px}}

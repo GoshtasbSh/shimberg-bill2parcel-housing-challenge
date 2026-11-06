@@ -63,12 +63,12 @@ describe("tokens", () => {
 });
 
 describe("buttons and selectors", () => {
-  // F1 WP2: superseded by Figma page 04 Button / Kind=Primary, Size=L (44 px, radius 8).
-  it("primary button is 44px tall with radius 8", () => {
+  // F1 WP2: superseded by Figma page 04 Button / Kind=Primary, Size=L (44 px); radius 10 is the Figma REST cornerRadius (F1 resume 3, R1).
+  it("primary button is 44px tall with radius 10", () => {
     render(<Button variant="primary">Run</Button>);
     const style = getComputedStyle(screen.getByRole("button", { name: "Run" }));
     expect(style.height).toBe("44px");
-    expect(style.borderRadius).toBe("8px");
+    expect(style.borderRadius).toBe("10px");
   });
 
   it("secondary and tertiary buttons render without accent fill", () => {

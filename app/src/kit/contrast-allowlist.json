@@ -1,12 +1,12 @@
 {
-  "_about": "Known failing ARCH-21 token pairs from the Figma pack, listed so the team lead decides each at v3-e; the rule wins over Figma and no colour was changed. Session F1 made it (WP1); src/kit/contrast.test.ts fails on any failing pair not listed here, and on a listed pair that now passes or whose ratio changed. Pairs come from pixel sampling of the frame PNGs (scripts/contrast-pairs.mjs), so each one also needs a look at the named frames.",
+  "_about": "Known failing ARCH-21 token pairs from the Figma pack, listed so the team lead decides each at v3-e; the rule wins over Figma and no colour was changed. Session F1 made it (WP1); src/kit/contrast.test.ts fails on any failing pair not listed here, and on a listed pair that now passes or whose ratio changed. Ratios are gated raw (WCAG does not round) and shown floored to 2 decimals, so 2.999:1 shows 2.99 and fails 3:1. Pairs come from pixel sampling of the frame PNGs (scripts/contrast-pairs.mjs), so each one also needs a look at the named frames.",
   "pairs": [
     {
       "fg": "--line-control",
       "surface": "--status-bad-bg",
       "role": "control-border",
       "theme": "dark",
-      "ratio": 2.92,
+      "ratio": 2.91,
       "frames": [
         "w2b"
       ],
@@ -20,6 +20,72 @@
       "ratio": 2.85,
       "frames": [
         "w2b"
+      ],
+      "status": "TEAM NOTE v3-e pending"
+    },
+    {
+      "fg": "--bg-inset",
+      "surface": "--bg-surface",
+      "role": "graphic",
+      "theme": "dark",
+      "ratio": 1.2,
+      "frames": [
+        "page-04"
+      ],
+      "status": "TEAM NOTE v3-e pending"
+    },
+    {
+      "fg": "--bg-inverse",
+      "surface": "--data-seq-5",
+      "role": "graphic",
+      "theme": "dark",
+      "ratio": 1.65,
+      "frames": [
+        "page-04"
+      ],
+      "status": "TEAM NOTE v3-e pending"
+    },
+    {
+      "fg": "--bg-inset",
+      "surface": "--bg-surface",
+      "role": "graphic",
+      "theme": "light",
+      "ratio": 1.17,
+      "frames": [
+        "page-04"
+      ],
+      "status": "TEAM NOTE v3-e pending"
+    },
+    {
+      "fg": "--stamp-line",
+      "surface": "--bg-surface",
+      "role": "graphic",
+      "theme": "light",
+      "ratio": 2.65,
+      "frames": [
+        "page-04"
+      ],
+      "status": "TEAM NOTE v3-e pending"
+    },
+    {
+      "fg": "--stamp-line",
+      "surface": "--stamp-bg",
+      "role": "graphic",
+      "theme": "light",
+      "ratio": 2.31,
+      "frames": [
+        "page-04"
+      ],
+      "status": "TEAM NOTE v3-e pending"
+    },
+    {
+      "fg": "--stamp-line",
+      "surface": "--stamp-bg",
+      "role": "graphic",
+      "theme": "dark",
+      "ratio": 2.99,
+      "frames": [
+        "page-04"
       ],
       "status": "TEAM NOTE v3-e pending"
     }

@@ -1,6 +1,7 @@
 // Unit tests for the Figma page-04 components and the frame-level pieces (RUNBOOK-v3 F1 WP2): figmaKey -> data-figma-key, the
 // Figma kinds and sizes, token-only styling and accessible names. Session F1 made it; the pixel match itself is the component gate (e2e/figma).
-// The F1 resume run added the fractional stroke (B1 stamp, B2 seal) and trace-step radius (B3) cases.
+// The F1 resume run added the fractional stroke (B1 stamp, B2 seal) and trace-step radius (B3) cases; F1 resume 3 the Figma REST
+// corner radii of every page-04 component (R1) and the trace end-step border token (R2).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render, screen } from "@testing-library/react";
@@ -15,6 +16,7 @@ import { Stamp, STAMP_KINDS } from "./Stamp";
 
 const css = readFileSync(join(process.cwd(), "src/kit/components.css"), "utf8");
 const sheet = readFileSync(join(process.cwd(), "src/kit/Sheet.tsx"), "utf8");
+const tokensCss = readFileSync(join(process.cwd(), "src/kit/tokens.css"), "utf8");
 
 describe("figmaKey", () => {
   it("every page-04 component renders its figmaKey as data-figma-key and never invents one", () => {
@@ -130,13 +132,13 @@ describe("frame-level pieces (no page-04 PNG)", () => {
 });
 
 /** The declarations of the first CSS rule whose selector is exactly sel. */
-function rule(sel: string): string {
-  const m = new RegExp(`(?:^|\\})${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\{([^}]*)\\}`, "m").exec(css);
+function rule(sel: string, from: string = css): string {
+  const m = new RegExp(`(?:^|\\})${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\{([^}]*)\\}`, "m").exec(from);
   return m ? m[1] : "";
 }
 
 describe("fractional Figma strokes and radii (B1, B2, B3)", () => {
-  it("B1: every stamp draws its edge as an SVG rect with the 1.25 px inside stroke the page-04 PNGs show, dashed 3 2 on the dashed kinds", () => {
+  it("B1: every stamp draws its edge as an SVG rect with the 1.25 px inside stroke the page-04 PNGs show; dashed kinds fill the full box under a clipped dash", () => {
     // Truth: on all 12 stamp PNGs the pixel just inside the edge is a 25% blend of stroke over fill (e.g. 213 between 142 and 237).
     const { container } = render(<>{STAMP_KINDS.map((k) => <Stamp key={k} kind={k}>{k}</Stamp>)}</>);
     for (const s of container.querySelectorAll(".stamp")) {
@@ -148,17 +150,36 @@ describe("fractional Figma strokes and radii (B1, B2, B3)", () => {
     }
     expect(rule(".stamp")).toMatch(/border:0\b|border:none/);
     expect(rule(".stamp .edge rect")).toMatch(/stroke-width:1\.25px/);
-    expect(rule(".stamp .edge rect")).toMatch(/rx:3\.375px/);
-    expect(rule(".stamp.dashed .edge rect")).toMatch(/stroke-dasharray:3px 2px/);
+    expect(rule(".stamp .edge rect")).toMatch(/rx:5\.375px/);
+    // Dashed kinds (dashed-stamp fix run): the fill reaches the outer box under the gaps and one rounded clip anti-aliases the outer edge.
+    expect(rule(".stamp.dashed .edge")).toMatch(/clip-path:inset\(0 round 6px\);opacity:\.999/);
+    expect(rule(".stamp.dashed .edge .bg")).toMatch(/fill:var\(--fill\)/);
+    expect(rule(".stamp.dashed .edge .line")).toMatch(/stroke-width:2\.5px/);
+    expect(rule(".stamp.dashed .edge .line")).toMatch(/fill:none/);
+    for (const k of ["not-backtested", "proxy", "illustrative"] as const) {
+      const { container: c } = render(<Stamp kind={k}>{k}</Stamp>);
+      expect(c.querySelectorAll(".stamp svg.edge rect.bg, .stamp svg.edge rect.line").length).toBe(2);
+    }
   });
   it("B2: the seal draws its 1.5 px ink edge as an SVG rect (the PNG's inner edge pixel is a 50% blend)", () => {
     const { container } = render(<Seal overline="o" status="s" detail="d" />);
     expect(container.querySelector(".seal > svg.edge rect")).not.toBeNull();
     expect(rule(".seal")).toMatch(/border:0\b|border:none/);
     expect(rule(".seal .edge rect")).toMatch(/stroke-width:1\.5px/);
-    expect(rule(".seal .edge rect")).toMatch(/rx:7\.25px/);
+    expect(rule(".seal .edge rect")).toMatch(/rx:9\.25px/);
   });
-  it("B3: a trace step has the 8 px Figma corner radius", () => {
-    expect(rule(".trace-step")).toMatch(/border-radius:8px/);
+  it("R1: every page-04 corner radius is the Figma REST cornerRadius (page_11-2.json), checked on the PNG corner alpha profiles", () => {
+    // [selector, sheet, Figma radius px]: Stamp 6, Button 10, Tier chip 6 (swatch 3), Seal 10, Clause quote 12 (section chip 6, rule 2),
+    // Trace step 10. The PNG corners fit r = sqrt(missing alpha / (1 - pi / 4)) at 5.96, 10.02, 5.96, 10.01, 11.96 and 10.01 px.
+    for (const [sel, from, r] of [[".stamp", css, 6], [".btn", tokensCss, 10], [".tierchip", css, 6], [".tierchip i", css, 3], [".seal", css, 10], [".clause", css, 12], [".clause-sec", css, 6], [".clause-rule", css, 2], [".trace-step", css, 10]] as const)
+      expect(rule(sel, from), `${sel} border-radius`).toMatch(new RegExp(`border-radius:${r}px`));
+    // SVG edges: the stroke is inside the box, so the rect (on the stroke centre) has rx = outer radius - stroke / 2.
+    expect(rule(".stamp .edge rect")).toMatch(/rx:5\.375px/); // 6 - 1.25 / 2
+    expect(rule(".seal .edge rect")).toMatch(/rx:9\.25px/); // 10 - 1.5 / 2
+    expect(rule(".stamp.dashed .edge .line")).toMatch(/rx:6px/); // the dashed line runs on the outer edge
+    expect(rule(".stamp.dashed .edge")).toMatch(/round 6px/);
+  });
+  it("R2: the trace-chain end step border binds accent/text, as the Figma node does", () => {
+    expect(rule(".trace-step.end")).toMatch(/border-color:var\(--accent-text\)/);
   });
 });

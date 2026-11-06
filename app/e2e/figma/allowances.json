@@ -1,0 +1,17 @@
+{
+ "_about": "FIGMA PIXEL GATE allowances for the component gate (components.spec.ts reads this file through lib/checks.ts componentVerdict). An allowance raises the 0.5% diff cap for the component names it matches, only up to cap_pct, and only when the anti-aliasing guard holds: every differing pixel lies on an ink edge, the ink colour of every pixel inked in both images is within max_ink_diff per channel, the ink total is within ink_ratio of Figma, and the ink centroid moves at most max_centroid_px. Every entry needs a reason and the team lead's approved_by and approved_date; a PENDING entry is a schema error. Session F1 made it (resume 3, 2026-11-06).",
+ "allowances": [
+  {
+   "id": "icon-aa",
+   "match": "icon-*",
+   "kind": "anti-aliasing",
+   "cap_pct": 2,
+   "max_ink_diff": 8,
+   "ink_ratio": [0.95, 1.05],
+   "max_centroid_px": 0.25,
+   "reason": "Chromium stroke AA 192/255 vs Figma analytic 223/224 (F1 resume 2 checker)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  }
+ ]
+}

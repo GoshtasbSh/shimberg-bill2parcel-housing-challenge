@@ -1,7 +1,8 @@
 // Check helpers for the FIGMA PIXEL GATE (RUNBOOK-v3 section 5.0): masks.json schema and gate rules, pixelmatch frame and region diff,
 // meta region parsing, geometry coverage and token colour matching. Pure functions over buffers and plain objects, so vitest covers them.
 // Session F1 made it (WP3); gate.spec.ts runs them on each rendered frame. The F1 resume run added the D1 opsz rule, geometry on every
-// keyed element (B5), both-axis exemptions, mask keys checked against keys/ and the D5 glyph normalising of type strings.
+// keyed element (B5), both-axis exemptions, mask keys checked against keys/ and the D5 glyph normalising of type strings. F1 resume 3 added
+// the component verdict with the icon-only anti-aliasing allowance of allowances.json (team lead, 2026-11-06) and its guard.
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
 import { normaliseGlyphs } from "../../../src/kit/glyphIcons.ts";
@@ -265,4 +266,97 @@ export function maskKeyErrors(masks: MaskEntry[], keys: Record<string, unknown>)
   const out: string[] = [];
   for (const m of masks) for (const k of [...(m.keys ?? []), ...(m.key ? [m.key] : [])]) if (!(k in keys)) out.push(`mask ${m.id ?? `${m.frame}/${m.theme}/${m.kind}`}: key ${k} not in keys/`);
   return out;
+}
+
+/** An allowances.json entry: a higher diff cap for the matching component names, under the anti-aliasing guard (aaOnlyMisses). */
+export type AaAllowance = {
+  id: string; match: string; kind: "anti-aliasing"; cap_pct: number; max_ink_diff: number; ink_ratio: [number, number]; max_centroid_px: number;
+  reason: string; approved_by: string; approved_date: string | null;
+};
+/** Highest cap an allowance may set: the team lead's approved 2% (2026-11-06). */
+export const ALLOWANCE_CAP_PCT = 2;
+
+/** Schema check of allowances.json: a name prefix pattern ("icon-*"), the guard numbers within the approved limits, reason and approval. */
+export function validateAllowancesFile(file: unknown): string[] {
+  const list = (file as { allowances?: unknown }).allowances;
+  if (!Array.isArray(list)) return ["allowances.json: no allowances array"];
+  const errors: string[] = [];
+  list.forEach((a: Record<string, unknown>, i) => {
+    const at = `allowances[${i}]${typeof a.id === "string" ? ` (${a.id})` : ""}`;
+    if (typeof a.id !== "string" || !a.id) errors.push(`${at}: id missing`);
+    if (typeof a.match !== "string" || !/^[a-z0-9-]+-\*$/.test(a.match)) errors.push(`${at}: match must be a name prefix like icon-*`);
+    if (a.kind !== "anti-aliasing") errors.push(`${at}: kind must be anti-aliasing`);
+    if (typeof a.cap_pct !== "number" || !(a.cap_pct > PASS.framePct && a.cap_pct <= ALLOWANCE_CAP_PCT)) errors.push(`${at}: cap_pct must be over ${PASS.framePct} and at most ${ALLOWANCE_CAP_PCT}`);
+    if (typeof a.max_ink_diff !== "number" || !(a.max_ink_diff >= 0 && a.max_ink_diff <= 8)) errors.push(`${at}: max_ink_diff must be 0 to 8`);
+    const r = a.ink_ratio as number[];
+    if (!Array.isArray(r) || r.length !== 2 || !(r[0] >= 0.95 && r[1] <= 1.05 && r[0] <= 1 && r[1] >= 1)) errors.push(`${at}: ink_ratio must lie within 0.95..1.05`);
+    if (typeof a.max_centroid_px !== "number" || !(a.max_centroid_px >= 0 && a.max_centroid_px < 0.5)) errors.push(`${at}: max_centroid_px must be under 0.5`);
+    if (typeof a.reason !== "string" || !a.reason.trim()) errors.push(`${at}: reason empty`);
+    if (typeof a.approved_by !== "string" || !a.approved_by.trim()) errors.push(`${at}: approved_by empty`);
+    else if (a.approved_by === "PENDING") errors.push(`${at}: approved_by PENDING (needs the team lead's OK)`);
+    if (!(typeof a.approved_date === "string" && DATE.test(a.approved_date))) errors.push(`${at}: approved_date must be YYYY-MM-DD`);
+  });
+  return errors;
+}
+
+/** The approved allowance whose prefix pattern matches a component name, if any (an entry failing the schema never applies). */
+export function allowanceFor(name: string, list: AaAllowance[]): AaAllowance | undefined {
+  return list.find((a) => validateAllowancesFile({ allowances: [a] }).length === 0 && name.startsWith(a.match.slice(0, -1)));
+}
+
+/**
+ * The anti-aliasing guard: what must hold for a diff to be stroke-edge rasterising only. On straight-alpha renders over a transparent
+ * background: (1) every pixelmatch-differing pixel is an edge pixel (partly covered in either image, or with ink and background in its
+ * 3 x 3 block); (2) every pixel inked (alpha 96+) in both images has the same ink within max_ink_diff per channel, and there is such a
+ * pixel; (3) the ink total (sum of alpha) is within ink_ratio of Figma's; (4) the alpha-weighted centroid moves at most max_centroid_px.
+ * A wrong fill token fails 2, a missing path 3, a shifted icon 4. Returns the misses; empty means anti-aliasing only.
+ */
+export function aaOnlyMisses(expected: Buffer, actual: Buffer, a: AaAllowance): string[] {
+  const e = PNG.sync.read(expected);
+  const g = PNG.sync.read(actual);
+  if (e.width !== g.width || e.height !== g.height) return [`size ${g.width}x${g.height} vs ${e.width}x${e.height}`];
+  const { width: w, height: h } = e;
+  const out = new PNG({ width: w, height: h });
+  pixelmatch(e.data, g.data, out.data, w, h, { threshold: PASS.threshold, includeAA: false });
+  const al = (d: Buffer, x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : d[(y * w + x) * 4 + 3]);
+  const boundary = (d: Buffer, x: number, y: number) => {
+    let lo = false, hi = false;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (al(d, x + dx, y + dy) < 128) lo = true; else hi = true; }
+    return lo && hi;
+  };
+  const misses: string[] = [];
+  let inkE = 0, inkG = 0, xE = 0, yE = 0, xG = 0, yG = 0, both = 0, worst = 0, interior = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    const ae = e.data[i + 3], ag = g.data[i + 3];
+    inkE += ae; inkG += ag; xE += ae * x; yE += ae * y; xG += ag * x; yG += ag * y;
+    if (ae >= 96 && ag >= 96) { both++; for (let c = 0; c < 3; c++) worst = Math.max(worst, Math.abs(e.data[i + c] - g.data[i + c])); }
+    if (out.data[i] === 255 && out.data[i + 1] === 0 && out.data[i + 2] === 0) {
+      const edge = (ae > 0 && ae < 255) || (ag > 0 && ag < 255) || boundary(e.data, x, y) || boundary(g.data, x, y);
+      if (!edge) interior++;
+    }
+  }
+  if (interior) misses.push(`${interior} differing pixels off the ink edges`);
+  if (!both) misses.push("ink colour: no pixel inked in both images");
+  else if (worst > a.max_ink_diff) misses.push(`ink colour differs by ${worst}/255 (allowed ${a.max_ink_diff})`);
+  const ratio = inkE ? inkG / inkE : 0;
+  if (!(ratio >= a.ink_ratio[0] && ratio <= a.ink_ratio[1])) misses.push(`ink total ${ratio.toFixed(3)} of Figma (allowed ${a.ink_ratio.join("..")})`);
+  if (inkE && inkG) {
+    const dx = xG / inkG - xE / inkE, dy = yG / inkG - yE / inkE;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) > a.max_centroid_px) misses.push(`ink centroid moved ${dx.toFixed(2)},${dy.toFixed(2)} px (allowed ${a.max_centroid_px})`);
+  }
+  return misses;
+}
+
+export type Verdict = DiffResult & { pass: boolean; allowance: string | null; guard: string[] };
+
+/** Component gate verdict: pass at the 0.5% cap; over it, only a matching approved allowance up to its cap with a clean guard passes. */
+export function componentVerdict(name: string, expected: Buffer, actual: Buffer, allowances: AaAllowance[]): Verdict {
+  const d = diffImages(expected, actual, [], []);
+  if (d.sizeError) return { ...d, pass: false, allowance: null, guard: [] };
+  if (d.pct <= PASS.framePct) return { ...d, pass: true, allowance: null, guard: [] };
+  const a = allowanceFor(name, allowances);
+  if (!a) return { ...d, pass: false, allowance: null, guard: [] };
+  const guard = d.pct > a.cap_pct ? [`diff ${d.pct.toFixed(2)}% is over the ${a.cap_pct}% allowance cap`] : aaOnlyMisses(expected, actual, a);
+  return { ...d, pass: guard.length === 0, allowance: a.id, guard };
 }
