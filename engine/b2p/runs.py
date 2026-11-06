@@ -13,7 +13,6 @@ import hashlib
 import json
 import logging
 import math
-import os
 import shutil
 import tempfile
 import time
@@ -38,6 +37,7 @@ from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
 from b2p.download import REPO, data_dir
 from b2p.draws import check_draws, draw_frame, simulation_settings
 from b2p.histograms import Histograms, HistogramSettings, build, merge
+from b2p.io import move_dir
 from b2p.manifests import (
     FunnelStage,
     InputHash,
@@ -485,7 +485,7 @@ def run_simulation(
         (scratch / "run.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
         if final.exists():
             raise ValueError(f"refused: run folder {final} already exists")
-        os.rename(scratch, final)
+        move_dir(scratch, final)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     log.info("run %s written to %s", run_id, final)

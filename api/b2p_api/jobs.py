@@ -151,8 +151,9 @@ class JobRunner:
                     raise ValueError("id differs from the file name")
             except (ValueError, OSError):
                 log.warning("%s: %s", UNREADABLE, path.name)
+                aside = path.with_suffix(".unreadable")
                 with contextlib.suppress(OSError):
-                    os.replace(path, path.with_suffix(".unreadable"))
+                    os.replace(path, aside)  # io-lint: allow jobs-quarantine
                 continue
             job.position = None
             if job.state in ("queued", "running"):

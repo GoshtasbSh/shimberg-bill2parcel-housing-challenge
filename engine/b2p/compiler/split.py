@@ -6,7 +6,6 @@ Session 07 made it as the second stage of the bill compiler.
 
 import os
 import re
-import tempfile
 import urllib.request
 from collections.abc import Sequence
 from pathlib import Path
@@ -25,6 +24,7 @@ from b2p.compiler.ingest import (
     number_column,
     read_file,
 )
+from b2p.io import atomic_write
 
 STATUTE_URL = "https://www.flsenate.gov/Laws/Statutes/{year}/{section}"
 # Design bounds on the statute year, so no bogus value reaches a URL or a file name.
@@ -434,16 +434,9 @@ def split(bill: BillText, *, subsection: str | None = None) -> list[Clause]:
 
 
 def _write_atomic(path: Path, data: bytes) -> None:
-    """Write through a temp file in the same folder, renamed only on success."""
+    """Write data to path whole, making its folder (b2p.io.atomic_write)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    handle, temp = tempfile.mkstemp(prefix=".b2p-", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(handle, "wb") as out:
-            out.write(data)
-        os.replace(temp, path)
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
+    atomic_write(path, data)
 
 
 def _statute_text(data: bytes, name: str, section: str) -> str:

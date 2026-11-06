@@ -8,11 +8,8 @@ committed version file is created once and never written over.
 
 from __future__ import annotations
 
-import contextlib
 import datetime as dt
-import os
 import re
-import tempfile
 import unicodedata
 from collections import Counter
 from pathlib import Path
@@ -31,6 +28,7 @@ from b2p.public import (
     serialize_draft,
     unconsumed_fields,
     value_problems,
+    write_once,
 )
 from fastapi import APIRouter, Depends
 from pydantic import (
@@ -394,17 +392,7 @@ def _create_once(path: Path, text: str) -> None:
     The link is atomic and never replaces an existing file, so a committed version
     is written once, whole, and never overwritten.
     """
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".tmp-{path.name}.")
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(text.encode("utf-8"))
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.chmod(tmp, 0o444)
-        os.link(tmp, path)
-    finally:
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(tmp)
+    write_once(path, text, mode=0o444)
 
 
 @router.post("/projects/{project_id}/rules/commit", status_code=201)

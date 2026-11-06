@@ -27,6 +27,7 @@ import pyogrio  # type: ignore[import-untyped]
 import pyogrio.raw  # type: ignore[import-untyped]
 import pyproj
 import shapely  # type: ignore[import-untyped]
+from b2p import io as b2p_io
 from b2p import transient
 from b2p.download import ManualStepsNeeded, data_dir, safe_child, snapshot_of
 from b2p.fingerprint import FingerprintApart, file_stats, folder_files
@@ -337,9 +338,7 @@ def _save(cache: Path, key: str, stats: list[Any], rows: dict[int, np.ndarray]) 
                 digest=np.frombuffer(digest, np.uint8),
                 **arrays,
             )
-            file.flush()
-            os.fsync(file.fileno())
-        os.replace(part, cache)
+        b2p_io.move_file(part, cache)
     finally:
         part.unlink(missing_ok=True)
 

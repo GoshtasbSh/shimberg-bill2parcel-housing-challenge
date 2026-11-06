@@ -167,7 +167,7 @@ def test_b2p_compile_against_an_unreachable_endpoint_exits_one_and_leaves_no_dra
     assert code == 1
     assert "could not reach provider at api.ai.it.ufl.edu" in err
     assert not (tmp_path / "draft.yaml").exists()
-    assert list(tmp_path.glob(".b2p-*.tmp")) == []
+    assert list(tmp_path.glob(".tmp-*.tmp")) == []  # b2p.io temp names
 
 
 def test_the_api_key_sentinel_never_appears_in_stdout_stderr_the_log_or_the_draft(

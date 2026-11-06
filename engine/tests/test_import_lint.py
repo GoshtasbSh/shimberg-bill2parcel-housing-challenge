@@ -99,3 +99,66 @@ def test_files_under_tests_folders_are_not_checked(tmp_path: Path) -> None:
 
 def test_the_real_tree_has_no_violations() -> None:
     assert lint.check_tree(ROOT) == []
+
+
+# V05a closed three gaps the V01 review left (LOW1 to LOW3).
+
+
+def test_an_engine_module_reached_through_the_bound_b2p_name_is_a_violation() -> None:
+    source = "import b2p.public\n\nx = b2p.runs.run_simulation\n"
+    problems = lint.check_source(source, API_FILE)
+    assert len(problems) == 1
+    assert (
+        problems[0].startswith("api/b2p_api/exports.py:3:")
+        and "b2p.runs" in problems[0]
+    )
+
+
+def test_names_through_the_facade_attribute_are_allowed() -> None:
+    source = "import b2p.public\n\nx = b2p.public.run_simulation\nv = b2p.__version__\n"
+    assert lint.check_source(source, API_FILE) == []
+
+
+def test_a_private_attribute_of_a_facade_module_is_a_violation_in_the_api() -> None:
+    source = (
+        "from b2p.public import download as dl\n"
+        "import b2p.public as pub\n"
+        "dl._fetch(1)\n"
+        "pub.registry._scan()\n"
+        "getattr(dl, '_x')\n"
+        "dl.__name__\n"
+    )
+    problems = lint.check_source(source, API_FILE)
+    assert [p.split(" ")[0] for p in problems] == [
+        "api/b2p_api/exports.py:3:",
+        "api/b2p_api/exports.py:4:",
+        "api/b2p_api/exports.py:5:",
+    ]
+
+
+def test_a_private_attribute_of_an_engine_module_inside_the_engine_is_allowed() -> None:
+    source = "from b2p import store\n\nfiles = store._layer_files(root, 'x')\n"
+    assert lint.check_source(source, ENGINE_FILE) == []
+
+
+def test_import_module_with_an_engine_string_is_a_violation_in_the_api() -> None:
+    source = (
+        "import importlib\n"
+        "from importlib import import_module\n"
+        "importlib.import_module('b2p.runs')\n"
+        "import_module('b2p.public')\n"
+        "__import__('b2p.store')\n"
+    )
+    problems = lint.check_source(source, API_FILE)
+    assert [p.split(" ")[0] for p in problems] == [
+        "api/b2p_api/exports.py:3:",
+        "api/b2p_api/exports.py:5:",
+    ]
+
+
+def test_import_module_of_a_private_module_is_a_violation_anywhere() -> None:
+    source = "import importlib\nimportlib.import_module('b2p._hidden')\n"
+    problems = lint.check_source(source, ENGINE_FILE)
+    assert problems == [
+        "engine/b2p/calibrate.py:2: imports the private module b2p._hidden"
+    ]

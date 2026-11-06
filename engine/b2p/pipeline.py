@@ -13,7 +13,6 @@ import hashlib
 import json
 import logging
 import math
-import os
 import shutil
 import time
 from collections.abc import Mapping, Sequence
@@ -46,6 +45,7 @@ from b2p.eligibility import (
 )
 from b2p.envelope import LIMITS, EnvelopeSettings, Fit, fit
 from b2p.funnel import OptionStages, funnel, funnel_by_option, stages_of
+from b2p.io import move_dir
 from b2p.parcels_view import county_parcels_sql
 from b2p.proforma import (
     CLIP_FLAGS,
@@ -868,7 +868,7 @@ def run_deterministic_with_parcels(
         (scratch / "run.json").write_text(
             json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
         )
-        os.replace(scratch, final)
+        move_dir(scratch, final)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     log.info("run %s written to %s", run_id, final)

@@ -42,6 +42,7 @@ from b2p.public import (
     fetch_url,
     ingest,
     load_config,
+    move_file,
     navigator_provider,
     pdf,
     read_yaml,
@@ -580,10 +581,10 @@ def _compile_work(
                 ctx.fail("bill_changed", BILL_CHANGED)
             if digest is None:
                 if tmp_log.exists():
-                    os.replace(tmp_log, drafts / LAST_LOG)
+                    move_file(tmp_log, drafts / LAST_LOG)
                 ctx.fail(*_failure(log.error))
-            os.replace(tmp_out, draft)
-            os.replace(tmp_log, log_file)
+            move_file(tmp_out, draft)
+            move_file(tmp_log, log_file)
             store.write_bytes(drafts / LAST_LOG, log_file.read_bytes())
             current.draft = DraftInfo(
                 rules_id=pid,
