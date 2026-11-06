@@ -592,6 +592,13 @@ GRANDCHILD = (
     "import os, sys, time; open(sys.argv[1], 'w').write(str(os.getpid())); "
     "time.sleep(60)"
 )
+# A parent that starts the grandchild and waits, like /usr/bin/time does with b2p.
+# Plain Python, so the test runs the same on macOS and on the Linux CI runner
+# (GNU time there has no -l flag).
+PARENT = (
+    "import subprocess, sys; "
+    "subprocess.Popen([sys.executable, '-c', sys.argv[1], sys.argv[2]]).wait()"
+)
 
 
 def _alive(pid: int) -> bool:
@@ -605,7 +612,7 @@ def _alive(pid: int) -> bool:
 
 
 def test_interrupt_kills_the_whole_time_child_tree(tmp_path: Path) -> None:
-    """A signal mid-run must kill the engine grandchild under /usr/bin/time too.
+    """A signal mid-run must kill the grandchild of the direct child too.
 
     The V02b review check found that subprocess.run killed only /usr/bin/time, so
     the b2p grandchild ran on as an orphan holding memory after the lock was freed.
@@ -617,18 +624,23 @@ def test_interrupt_kills_the_whole_time_child_tree(tmp_path: Path) -> None:
     import time as clock
 
     pidfile = tmp_path / "pid"
-    cmd = [scale.TIME, "-l", sys.executable, "-c", GRANDCHILD, str(pidfile)]
+    cmd = [sys.executable, "-c", PARENT, GRANDCHILD, str(pidfile)]
+    started = threading.Event()
 
     def interrupt_when_started() -> None:
-        for _ in range(200):
+        for _ in range(400):
             if pidfile.exists() and pidfile.read_text():
-                break
+                started.set()
+                os.kill(os.getpid(), signal.SIGINT)  # a real signal breaks the wait
+                return
             clock.sleep(0.05)
-        os.kill(os.getpid(), signal.SIGINT)  # a real signal breaks the blocking wait
+        # Never signal the test process when the grandchild did not start: a late
+        # SIGINT would land in some other test.
 
     threading.Thread(target=interrupt_when_started, daemon=True).start()
     with pytest.raises(KeyboardInterrupt):
         scale.run_tree(cmd, cwd=tmp_path, env=None)
+    assert started.is_set()
     pid = int(pidfile.read_text())
     for _ in range(100):
         if not _alive(pid):
