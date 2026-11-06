@@ -427,7 +427,9 @@ def _scale_parser(sub: Any) -> None:
         help="simulate on synthetic 1, 10 and 67 county replica stores (opt-in)",
     )
     s.add_argument(
-        "--sizes", default=scale.DEFAULT_SIZES, help="counties, e.g. 1,10,67"
+        "--sizes",
+        default=scale.DEFAULT_SIZES,
+        help="counties (default 1; above 1 needs B2P_STATEWIDE=1, A3)",
     )
     s.add_argument("--scenarios", default="1,5", help="1 (one bill), 5 (default set)")
     s.add_argument("--warm", type=int, default=5, help="warm runs per row (default 5)")
@@ -451,6 +453,17 @@ def _scale_parser(sub: Any) -> None:
 
 
 def _scale(args: argparse.Namespace) -> int:
+    try:
+        sizes = scale.parse_sizes(args.sizes)
+    except ValueError:
+        sizes = []  # run_command reports the bad value
+    if max(sizes, default=1) > 1 and os.environ.get("B2P_STATEWIDE") != "1":
+        print(
+            "bench: Alachua only on this machine (team lead rule A3, 2026-11-06): "
+            "sizes above 1 run only on the statewide server with B2P_STATEWIDE=1",
+            file=sys.stderr,
+        )
+        return 64
     try:
         cap = resolve_max_load(args.max_load)
     except BadRecord as exc:

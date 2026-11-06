@@ -149,12 +149,13 @@ replica stores that copy Alachua into 1, 10 or 67 fake counties.
 
 ```sh
 export B2P_DATA_DIR=".../Shimberg_Competition/bill2parcel/data"   # source store, read only
-uv run python -m bench scale --sizes 1,10,67 --scenarios 1,5 --warm 5 --record --session V02b
-make bench-scale SIZES=1,10,67 SCENARIOS=1,5 WARM=5 RECORD=1 SESSION=V02b   # same
+uv run python -m bench scale --sizes 1 --scenarios 1,5 --warm 5 --record --session Vnn
+make bench-scale SIZES=1 SCENARIOS=1,5 WARM=5 RECORD=1 SESSION=Vnn   # same
+# statewide server only (A3): B2P_STATEWIDE=1 make bench-scale SIZES=1,10,67 ...
 uv run python -m bench scale --sizes 1 --scenarios 1 --warm 1 --no-load-guard   # smoke run
 ```
 
-Options: `--sizes` (county counts 1 to 67, default `1,10,67`), `--scenarios` (`1` = one bill,
+Options: `--sizes` (county counts 1 to 67, default `1`; team lead rule A3 of 2026-11-06: sizes above 1 are refused with exit 64 unless `B2P_STATEWIDE=1`, set only on the statewide server; the x10 and x67 rows in baseline.json were measured by V02b before A3), `--scenarios` (`1` = one bill,
 `adu-benchmark`; `5` = the engine's default set; default `1,5`), `--warm N` (default 5; an
 x67 run takes about 4 to 5 minutes on the old engine, so use `--warm 1` or `2` for a first
 look), `--draws` (default 1,024), `--record`, `--no-load-guard`, `--max-load`,

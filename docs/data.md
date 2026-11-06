@@ -16,7 +16,7 @@ Session 02 made it; Session 03 added twelve layers, the parcel joins and the pro
 ## Commands
 
 - `make fetch-sample` runs `b2p data fetch --all --counties 11`: every layer, with the county layers limited to Alachua. The Census layers are statewide whatever the county list.
-- `make fetch` runs `b2p data fetch --all`: every layer for all 67 counties.
+- `make fetch` runs `b2p data fetch --all`. Team lead rule A3 (2026-11-06): on the local machine every command is Alachua only. `b2p data fetch --all` with no county list fetches county 11, and any other county in `--counties`, `b2p run`, `B2P_API_COUNTIES` or `make bench-scale SIZES` is refused unless `B2P_STATEWIDE=1`, which only the statewide server sets. A few statewide reference tables stay whole because their source is one small statewide file (measured on disk 2026-11-06: Census counties 3.1 MB, Census places 6.7 MB, ACSC boundaries 0.7 MB, FHFC income limits 76 KB, DOR millage 16 KB).
 - `b2p data fetch <id> [--counties 11,1]` fetches one layer; with a county list, partitions of other counties already present are kept.
 - `b2p data status` prints each layer with its status, snapshot date, rows, coverage and the steps that use it.
 - `b2p data build-store` rebuilds the store and prints the join report; a fetch that succeeded runs it too.

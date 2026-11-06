@@ -371,8 +371,9 @@ def test_no_load_guard_runs_but_is_marked_and_cannot_record(
 
 
 def test_record_writes_scale_rows_with_labels_and_results(
-    fake_env: dict[str, Any],
+    fake_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("B2P_STATEWIDE", "1")  # sizes above 1 only on the server (A3)
     args = argv(
         fake_env, "--sizes", "1,3", "--scenarios", "1,5", "--warm", "2", "--record"
     )
@@ -437,11 +438,11 @@ def test_missing_source_store_is_64(
     assert cli.main(argv(fake_env, "--sizes", "1", "--scenarios", "1")) == 64
 
 
-def test_defaults_are_sizes_1_10_67_and_both_scenario_sets(
+def test_defaults_are_size_1_and_both_scenario_sets(
     fake_env: dict[str, Any],
 ) -> None:
     args = cli.build_parser().parse_args(["scale"])
-    assert args.sizes == "1,10,67" and args.scenarios == "1,5"
+    assert args.sizes == "1" and args.scenarios == "1,5"  # A3: Alachua-size only
     assert args.warm == 5 and args.record is False
     assert args.draws == 1024 and math.isclose(args.lock_poll, 2.0)
 
@@ -656,3 +657,19 @@ def test_run_tree_returns_exit_code_and_stderr(tmp_path: Path) -> None:
     code, err = scale.run_tree(cmd, cwd=tmp_path, env=None)
     assert code == 3
     assert err == "e"
+
+
+def test_sizes_above_one_are_refused_on_the_local_machine(
+    fake_env: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A3 (team lead, 2026-11-06): this machine runs only the x1 (Alachua) store."""
+    monkeypatch.delenv("B2P_STATEWIDE", raising=False)
+    assert cli.main(argv(fake_env, "--sizes", "1,10", "--scenarios", "1")) == 64
+    assert fake_env["built"] == [] and fake_env["ran"] == []
+    assert "Alachua only" in capsys.readouterr().err
+
+
+def test_default_sizes_are_alachua_only() -> None:
+    assert scale.DEFAULT_SIZES == "1"

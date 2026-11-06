@@ -639,14 +639,30 @@ def _data_remove(layer_id: str) -> int:
     return 0
 
 
+ALACHUA = 11
+LOCAL_ONLY = (
+    "Alachua only (DOR county 11) on this machine (team lead rule A3, 2026-11-06); "
+    "other counties run only on the statewide server with B2P_STATEWIDE=1"
+)
+
+
+def _statewide() -> bool:
+    """True only on the statewide server, where B2P_STATEWIDE is exactly 1 (A3)."""
+    return os.environ.get("B2P_STATEWIDE") == "1"
+
+
 def _county_list(text: str) -> list[int]:
-    """Parse --counties 11,1 style text into sorted DOR county numbers 11 to 77."""
+    """Parse --counties 11,1 style text into sorted DOR county numbers 11 to 77.
+
+    Outside the statewide server (A3) only Alachua (11) is accepted."""
     try:
         numbers = sorted({int(part) for part in text.split(",")})
     except ValueError as exc:
         raise argparse.ArgumentTypeError(f"not a list of numbers: {text!r}") from exc
     if not all(11 <= n <= 77 for n in numbers):
         raise argparse.ArgumentTypeError("DOR county numbers run from 11 to 77")
+    if numbers != [ALACHUA] and not _statewide():
+        raise argparse.ArgumentTypeError(LOCAL_ONLY)
     return numbers
 
 
@@ -687,6 +703,9 @@ def _data_fetch(args: argparse.Namespace) -> int:
     from b2p.download import ManualStepsNeeded
     from b2p.registry import MANUAL, fetch_all, fetch_layer
 
+    if args.counties is None and not _statewide():
+        args.counties = [ALACHUA]
+        print(f"b2p data fetch: {LOCAL_ONLY}; fetching county 11", file=sys.stderr)
     if not args.all:
         try:
             print(_fetched(fetch_layer(args.id, args.counties)))

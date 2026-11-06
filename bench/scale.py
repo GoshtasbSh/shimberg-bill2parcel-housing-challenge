@@ -37,7 +37,7 @@ from bench.stats import summarize
 REPO = Path(__file__).resolve().parents[1]
 TIME = "/usr/bin/time"
 ONE_SCENARIO = "adu-benchmark"  # the single-bill case: the ADU benchmark rules
-DEFAULT_SIZES = "1,10,67"
+DEFAULT_SIZES = "1"  # A3: x10 and x67 run only on the statewide server
 DEFAULT_DRAWS = 1024
 _REAL = re.compile(r"^\s*([\d.]+)\s+real\s+([\d.]+)\s+user\s+([\d.]+)\s+sys\s*$", re.M)
 _RSS = re.compile(r"^\s*(\d+)\s+maximum resident set size\s*$", re.M)
