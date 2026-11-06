@@ -25,10 +25,10 @@
  },
  "measured": {
   "date": "2026-11-03",
-  "machine": "cloud machine, not the bench machine; re-measure locally before merge",
-  "firstRouteJsGzipBytes": 81207,
+  "machine": "this machine: the bench Mac (16 GB M2, macOS 26.6.2), team lead merge check, load average about 14",
+  "firstRouteJsGzipBytes": 81204,
   "firstRouteJsFiles": [
-   "assets/index-hx3D4kO5.js"
+   "assets/index-DVCMEe-z.js"
   ],
   "cssGzipBytes": 20049,
   "fonts": {
@@ -41,24 +41,24 @@
   },
   "lcpGallery": {
    "1440x900": {
-    "medianMs": 1388,
+    "medianMs": 1028,
     "runsMs": [
-     1288,
-     1304,
-     1388,
-     1388,
-     1400
+     1016,
+     1020,
+     1028,
+     1036,
+     1176
     ],
     "element": "p Letting apartments be built by"
    },
    "390x844": {
-    "medianMs": 1420,
+    "medianMs": 1028,
     "runsMs": [
-     1280,
-     1316,
-     1420,
-     1428,
-     1456
+     1024,
+     1028,
+     1028,
+     1036,
+     1044
     ],
     "element": "p Every part of the Atlas kit wi"
    }
