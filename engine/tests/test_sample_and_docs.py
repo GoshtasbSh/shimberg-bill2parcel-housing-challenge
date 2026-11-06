@@ -58,10 +58,19 @@ def test_fetch_sample_target_fetches_alachua_for_every_layer(
     assert run_target("fetch-sample", monkeypatch) == [[11]]
 
 
-def test_fetch_target_fetches_every_layer_for_every_county(
+def test_fetch_target_fetches_alachua_only_on_the_local_machine(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """A3 (team lead, 2026-11-06): make fetch is Alachua only unless B2P_STATEWIDE=1."""
+    monkeypatch.delenv("B2P_STATEWIDE", raising=False)
     assert "fetch" in phony()
+    assert run_target("fetch", monkeypatch) == [[11]]
+
+
+def test_fetch_target_fetches_every_county_only_on_the_statewide_server(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
     assert run_target("fetch", monkeypatch) == [None]
 
 

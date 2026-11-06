@@ -164,6 +164,11 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         raise ValueError(
             "B2P_API_COUNTIES must be a comma list of county numbers."
         ) from None
+    if set(counties) != {11} and get("B2P_STATEWIDE") != "1":
+        raise ValueError(
+            "B2P_API_COUNTIES: Alachua only (11) on this machine (team lead rule A3, "
+            "2026-11-06); other counties need B2P_STATEWIDE=1 on the statewide server."
+        )
     return Settings(
         workspace=workspace,
         sample=sample,

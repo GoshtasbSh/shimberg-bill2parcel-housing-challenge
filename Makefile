@@ -69,7 +69,8 @@ public-gates:
 		-f 'security_and_analysis[secret_scanning_push_protection][status]=enabled' \
 		--jq '.security_and_analysis'
 
-# Session 02: fetch every layer for all 67 counties, or only Alachua (DOR county 11).
+# Session 02: fetch every layer. A3 (team lead, 2026-11-06): b2p data fetch --all with no
+# county list fetches Alachua (11) only; all counties only with B2P_STATEWIDE=1 (server only).
 # Data goes to B2P_DATA_DIR (default data/); docs/data.md explains each layer.
 # Parcels come from the local File Geodatabase B2P_FGIO_GDB (default data/Parcels.gdb).
 # Paths are quoted because the project folder name contains spaces.
@@ -153,7 +154,8 @@ up:
 
 # Session V02b (A1-3a): opt-in scale bench. Synthetic replica stores of 1, 10 and 67 counties are
 # built once into worktrees/.scale-cache (B2P_SCALE_CACHE overrides) and b2p run simulate runs on
-# them. Not part of make bench. Options: SIZES=1,10,67 SCENARIOS=1,5 WARM=5 RECORD=1 SESSION=Vnn.
+# them. Not part of make bench. Options: SIZES=1 SCENARIOS=1,5 WARM=5 RECORD=1 SESSION=Vnn.
+# A3 (team lead, 2026-11-06): SIZES above 1 run only on the statewide server (B2P_STATEWIDE=1).
 # RECORD=1 writes the rows under the scale key of bench/baseline.json (refused above the load cap).
 bench-scale:
 	uv run python -m bench scale $(if $(SIZES),--sizes "$(SIZES)",) $(if $(SCENARIOS),--scenarios "$(SCENARIOS)",) $(if $(WARM),--warm "$(WARM)",) $(if $(SESSION),--session "$(SESSION)",) $(if $(RECORD),--record,)
