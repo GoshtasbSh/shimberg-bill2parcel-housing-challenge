@@ -3,6 +3,8 @@
 No fixture is committed as a data file; every helper builds one when a test runs.
 Session 02 made it for the registry tests and added zipped TIGER-like shapefiles, a
 local HTTP server and a small FGIO-like parcels File Geodatabase for the layer tests.
+Session V03 added layer_path (where a layer's data is read after a fetch) and made the
+copied real manifests carry a synthetic licence when theirs would fail closed.
 """
 
 import io
@@ -19,11 +21,22 @@ import pyarrow as pa
 import pyogrio
 import shapely
 import yaml
+from b2p.datalock import layer_dir
+from b2p.manifests import classify_licence
 
 REPO = Path(__file__).resolve().parents[2]
 REAL_LAYERS = REPO / "layers"
 HEADER = "# Synthetic layer manifest written by engine/tests/synth.py.\n"
 HEADER += "# Session 02 made it for tests; it describes no real data.\n"
+# The licence text a copied real manifest gets when its own text classes as refused or
+# unclassified, which data.lock refuses (fail closed); the fetch tests test the fetch.
+TEST_LICENCE = "public domain (synthetic test copy; the real text is in layers/)"
+
+
+def layer_path(data: Path, layer_id: str) -> Path:
+    """Return the folder a layer's data is read from: its object after a fetch, else
+    the legacy data/<layer> folder."""
+    return layer_dir(layer_id, data)
 
 
 def layer_manifest(layer_id: str, **changes: Any) -> dict[str, Any]:
@@ -75,8 +88,14 @@ def copy_real_layers(dest: Path) -> Path:
     shutil.copytree(REAL_LAYERS, dest, ignore=shutil.ignore_patterns("__pycache__"))
     for path in dest.glob("*/manifest.yaml"):
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        changed = False
         if data.get("snapshot") is not None:
             data |= {"status": "stale", "coverage": "none", "snapshot": None}
+            changed = True
+        if classify_licence(data["license"]) in ("refused", "unclassified"):
+            data["license"] = TEST_LICENCE
+            changed = True
+        if changed:
             write_yaml(path, data, HEADER)
     return dest
 

@@ -1,0 +1,11 @@
+NOTICE
+
+Bill2Parcel data sources.
+
+This file is generated from data.lock by `b2p data notice`; do not edit it by hand.
+Each source below lists its current data.lock rows (the latest per source and county).
+Its licence text is quoted verbatim from the row. Only sources of licence class
+permissive or attribution are redistributed (06-DESIGN D-4.9); every other source is
+marked "not redistributed" and is fetched by each user from its own URL.
+
+No data sources are locked yet.

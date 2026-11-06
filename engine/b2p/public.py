@@ -2,7 +2,8 @@
 
 The API imports engine names only from here. Names load lazily (PEP 562): importing it
 loads no engine module, and asking for a name loads only the module that defines it,
-keeping API startup cheap. Session V01 made it.
+keeping API startup cheap. Session V01 made it. Session V03 added the licence classes
+and the data.lock reader names (layer_dir, verify_lock).
 """
 
 import sys
@@ -49,6 +50,7 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "navigator_provider",
         "read_env_file",
     ),
+    "b2p.datalock": ("layer_dir", "verify_lock"),
     "b2p.download": ("ManualStepsNeeded",),
     "b2p.draws": ("DrawFrame", "draw_frame", "draws_max"),
     "b2p.evidence": ("EVIDENCE", "EvidenceLibrary", "load_evidence", "priors_payload"),
@@ -62,10 +64,12 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "RunManifest",
         "Snapshot",
         "StateResult",
+        "classify_licence",
         "footer_line",
         "is_active",
         "license_problem",
         "load_layer",
+        "ships",
     ),
     "b2p.pipeline": ("RUN_OPTIONS",),
     "b2p.rules": (
@@ -141,6 +145,7 @@ if TYPE_CHECKING:
         navigator_provider,
         read_env_file,
     )
+    from b2p.datalock import layer_dir, verify_lock
     from b2p.download import ManualStepsNeeded
     from b2p.draws import DrawFrame, draw_frame, draws_max
     from b2p.evidence import EVIDENCE, EvidenceLibrary, load_evidence, priors_payload
@@ -154,10 +159,12 @@ if TYPE_CHECKING:
         RunManifest,
         Snapshot,
         StateResult,
+        classify_licence,
         footer_line,
         is_active,
         license_problem,
         load_layer,
+        ships,
     )
     from b2p.pipeline import RUN_OPTIONS
     from b2p.rules import (
@@ -247,6 +254,7 @@ __all__ = [
     "calibrate",
     "check_inputs",
     "check_url",
+    "classify_licence",
     "compile_bill",
     "connect_store",
     "download",
@@ -260,6 +268,7 @@ __all__ = [
     "ingest_bytes",
     "is_active",
     "keys_citing",
+    "layer_dir",
     "license_problem",
     "load_assumptions",
     "load_config",
@@ -279,6 +288,8 @@ __all__ = [
     "run_simulation",
     "runnable_problems",
     "serialize_draft",
+    "ships",
     "unconsumed_fields",
     "value_problems",
+    "verify_lock",
 ]

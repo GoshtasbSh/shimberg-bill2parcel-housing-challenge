@@ -12,12 +12,13 @@ import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import psutil
 import pytest
 from b2p import registry
 from b2p.registry import fetch_all, fetch_layer
-from synth import add_layer_folder, layer_manifest
+from synth import add_layer_folder, layer_manifest, layer_path
 
 SCRIPT = """
 import datetime as dt
@@ -97,7 +98,7 @@ def child_pids(signals: Path) -> list[int]:
 
 
 def nothing_swapped_in(data: Path, layers: Path) -> bool:
-    swapped = [i for i in LAYERS if (data / i).exists()]
+    swapped = [i for i in LAYERS if layer_path(data, i).exists()]
     fetched = [
         i for i in LAYERS if "connected" in (layers / i / "manifest.yaml").read_text()
     ]
@@ -202,16 +203,17 @@ def test_a_swap_in_progress_finishes_before_the_fetch_process_stops(
     (signals / "go").touch()
     commit = threading.Lock()
     monkeypatch.setattr(registry, "_COMMIT", commit)
-    real_swap = registry.swap_in
+    # Session V03: the commit is datalock.commit_fetch (object, lock, gen, pointer).
+    real_commit = registry.commit_fetch
     stopped = threading.Event()
 
-    def slow_swap(new: Path, final: Path, merge: bool = False) -> None:
+    def slow_commit(*args: Any) -> Any:
         threading.Thread(target=lambda: (commit.acquire(), stopped.set())).start()
         time.sleep(0.3)
         assert not stopped.is_set()
-        real_swap(new, final, merge)
+        return real_commit(*args)
 
-    monkeypatch.setattr(registry, "swap_in", slow_swap)
+    monkeypatch.setattr(registry, "commit_fetch", slow_commit)
     state = fetch_layer("syn-0", None, tmp_path / "layers")
     assert state.status == "connected"
     wait_until(stopped.is_set, 5)

@@ -2,7 +2,8 @@
 
 build_parcel_joins writes one row per parcel with its flood zone, nearest stop, zoning
 class (verified, else proxy) and ACSC area; parcels_view.py builds the parcels view
-over them. Session 03 made it from store.py's view.
+over them. Session 03 made it from store.py's view. Session V03 made it read every
+layer through datalock.layer_dir.
 """
 
 import importlib.util
@@ -20,6 +21,7 @@ import shapely  # type: ignore[import-untyped]
 from pyproj import Transformer
 
 from b2p import store
+from b2p.datalock import layer_dir
 from b2p.download import safe_child
 from b2p.parcels_view import ATTRIBUTES, JOINS
 
@@ -40,7 +42,7 @@ Pairs = tuple[np.ndarray, np.ndarray]
 
 
 def _part(data: Path, layer_id: str, co_no: int) -> pa.Table | None:
-    path = data / layer_id / f"co_no={co_no:02d}" / "part.parquet"
+    path = layer_dir(layer_id, data) / f"co_no={co_no:02d}" / "part.parquet"
     return pq.read_table(path) if path.is_file() else None
 
 
@@ -258,7 +260,7 @@ def _acsc(points: np.ndarray, tree: shapely.STRtree, data: Path) -> Columns:
 
 def _use_codes(data: Path, co_no: int, ids: list[str]) -> list[Any]:
     """Return each parcel's NAL use code, picked as the parcels view picks it."""
-    path = data / "nal-dor" / f"co_no={co_no:02d}" / "part.parquet"
+    path = layer_dir("nal-dor", data) / f"co_no={co_no:02d}" / "part.parquet"
     if not path.is_file():
         return [None] * len(ids)
     con = duckdb.connect()
@@ -283,7 +285,7 @@ def _county(data: Path, path: Path, co_no: int) -> pa.Table:
     tree = shapely.STRtree(points)  # one tree of the points for every polygon layer
     stops = None  # every county's stops, so a county line does not hide a stop
     if _part(data, "transit-gtfs", co_no) is not None:
-        files = store.partitions(data / "transit-gtfs")
+        files = store.partitions(layer_dir("transit-gtfs", data))
         stops = pa.concat_tables(
             pq.read_table(f, columns=["lon", "lat"]) for f in files
         )
@@ -316,7 +318,7 @@ def build_parcel_joins(
 ) -> dict[str, int]:
     """Write store/parcel_joins/co_no=NN/part.parquet, swapped in whole once ready()
     returns (build_store waits there for the place lookup); count rows."""
-    polygons = store.partitions(data / store.LAYER_VIEWS["parcel_polygons"])
+    polygons = store.partitions(layer_dir(store.LAYER_VIEWS["parcel_polygons"], data))
     if not polygons:
         raise ValueError("the parcel joins need parcels-fgio data")
     new = store.scratch_folder(data, "parcel-joins-")

@@ -10,7 +10,7 @@ from b2p.download import DownloadError
 from b2p.manifests import load_layer
 from b2p.registry import fetch_layer
 from b2p.store import COUNTY_FIPS
-from synth import REAL_LAYERS, copy_real_layers, local_server
+from synth import REAL_LAYERS, copy_real_layers, layer_path, local_server
 from synth_fhfc import (
     COUNTIES,
     county_lines,
@@ -281,7 +281,7 @@ def test_failed_fetch_keeps_the_old_data(
     assert load_layer(layers / LAYER / "manifest.yaml").snapshot == (
         first.manifest.snapshot if first.manifest else None
     )
-    table = pq.read_table(data / LAYER / f"{LAYER}.parquet")
+    table = pq.read_table(layer_path(data, LAYER) / f"{LAYER}.parquet")
     assert len(set(table["county_fips"].to_pylist())) == 67
 
 

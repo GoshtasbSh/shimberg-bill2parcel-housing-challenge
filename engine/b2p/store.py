@@ -1,7 +1,9 @@
 """This module builds the DuckDB store: one view per fetched layer and the parcels view,
 which starts from the parcel polygons so no parcel is dropped by a join. Session 02 made
 it (b2p data build-store, and b2p data fetch after a fetch). Session 03 added twelve
-layer views and moved the parcels view SQL to parcels_view.py.
+layer views and moved the parcels view SQL to parcels_view.py. Session V03 made the
+store read each layer through datalock.layer_dir (its immutable object when data/current
+has one) and record the lock sha it was built from in the b2p_lock table.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from b2p.datalock import Pin, layer_dir, pinned
 from b2p.download import data_dir, safe_child
 
 # duckdb, numpy, pyarrow and shapely load in the functions that use them, so the
@@ -25,6 +28,7 @@ if TYPE_CHECKING:
     import pyarrow as pa  # type: ignore[import-untyped]
 
 STORE = "b2p.duckdb"
+LOCK_TABLE = "b2p_lock"  # one row: the data.lock sha the store was built from
 LOOKUP = "store/parcel_place"
 SQFT_PER_M2 = 1 / 0.3048**2  # the international foot is exactly 0.3048 m
 # DOR county numbers 11 to 77 are alphabetical with Dade at 23, so the FIPS code is the
@@ -62,10 +66,12 @@ def partitions(folder: Path) -> list[Path]:
     return sorted(p for p, m in matches if m and 11 <= int(m[1]) <= 77)
 
 
-def _layer_files(root: Path, layer_id: str) -> list[Path]:
-    """Return the layer's statewide Parquet file, else its county partitions."""
-    statewide = root / layer_id / f"{layer_id}.parquet"
-    return [statewide] if statewide.is_file() else partitions(root / layer_id)
+def _layer_files(root: Path, layer_id: str, pin: Pin | None = None) -> list[Path]:
+    """Return the layer's statewide Parquet file, else its county partitions, from
+    the folder datalock.layer_dir names (pin: a generation already read)."""
+    folder = layer_dir(layer_id, root, pin)
+    statewide = folder / f"{layer_id}.parquet"
+    return [statewide] if statewide.is_file() else partitions(folder)
 
 
 def scratch_folder(data: Path, prefix: str) -> Path:
@@ -161,7 +167,7 @@ def build_place_lookup(data: Path) -> int:
     """
     import pyarrow.parquet as pq
 
-    polygons = partitions(data / LAYER_VIEWS["parcel_polygons"])
+    polygons = partitions(layer_dir(LAYER_VIEWS["parcel_polygons"], data))
     places = _layer_files(data, LAYER_VIEWS["places"])
     if not polygons or not places:
         raise ValueError("the place lookup needs parcels-fgio and places-census data")
@@ -232,13 +238,34 @@ def build_store(data: Path | None = None) -> Path:
     folder), so rebuild after moving the data folder. The new file replaces the old
     one only when it is complete. The place lookup and the parcel joins are built at
     once; the joins are swapped in only after the lookup succeeded, and a lookup
-    failure is the one raised, as when they ran one after the other.
+    failure is the one raised, as when they ran one after the other. Layers are read
+    from the generation data/current names at the start; if a fetch swaps it while
+    the store is built, the build runs again, so a store never mixes generations.
     """
-    import duckdb
-
     root = (data or data_dir()).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    sources = {v: f for v, i in LAYER_VIEWS.items() if (f := _layer_files(root, i))}
+    while True:
+        pin = pinned(root)
+        sources = _build_sources(root, pin)
+        if pinned(root) == pin:
+            break
+    folder = scratch_folder(root, "store-")
+    final = root / STORE
+    try:
+        new = folder / STORE
+        _write_store(new, sources, pin)
+        final.with_name(STORE + ".wal").unlink(missing_ok=True)
+        os.replace(new, final)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    return final
+
+
+def _build_sources(root: Path, pin: Pin) -> dict[str, list[Path]]:
+    """Build the place lookup and parcel joins and return the files of every view."""
+    sources = {
+        v: f for v, i in LAYER_VIEWS.items() if (f := _layer_files(root, i, pin))
+    }
     place = "parcel_polygons" in sources and "places" in sources
     with ThreadPoolExecutor(max_workers=2) as pool:
         lookup = pool.submit(build_place_lookup, root) if place else None
@@ -254,20 +281,22 @@ def build_store(data: Path | None = None) -> Path:
             shutil.rmtree(safe_child(root, LOOKUP), ignore_errors=True)
         if (joined := joins.result()) is not None:
             sources["parcel_joins"] = joined
-    folder = scratch_folder(root, "store-")
-    final = root / STORE
+    return sources
+
+
+def _write_store(new: Path, sources: dict[str, list[Path]], pin: Pin) -> None:
+    """Write the views and the b2p_lock row into a new store file."""
+    import duckdb
+
+    con = duckdb.connect(str(new))
     try:
-        new = folder / STORE
-        con = duckdb.connect(str(new))
-        try:
-            _create_views(con, sources)
-        finally:
-            con.close()
-        final.with_name(STORE + ".wal").unlink(missing_ok=True)
-        os.replace(new, final)
+        _create_views(con, sources)
+        con.execute(
+            f"CREATE TABLE {LOCK_TABLE} AS SELECT CAST(? AS VARCHAR) AS lock_sha",  # noqa: S608
+            [pin.lock_sha],
+        )
     finally:
-        shutil.rmtree(folder, ignore_errors=True)
-    return final
+        con.close()
 
 
 def connect(data: Path | None = None) -> duckdb.DuckDBPyConnection:

@@ -10,7 +10,7 @@ import pytest
 from b2p.download import DownloadError
 from b2p.manifests import load_layer
 from b2p.registry import fetch_function, fetch_layer
-from synth import REAL_LAYERS, copy_real_layers, local_server
+from synth import REAL_LAYERS, copy_real_layers, layer_path, local_server
 from synth_bebr import households_xlsx, projections_xlsx
 from synth_xlsx import with_dimension, with_row_below
 
@@ -219,7 +219,7 @@ def test_b2p_data_fetch_marks_the_layer_connected_statewide(
     )
     snap = state.manifest.snapshot if state.manifest else None
     assert snap is not None and (snap.rows, snap.date) == (67, dt.date(2025, 9, 23))
-    assert (data / LAYER / OUT).is_file()
+    assert (layer_path(data, LAYER) / OUT).is_file()
 
 
 def test_a_failed_fetch_keeps_the_old_data_and_manifest(
@@ -232,7 +232,7 @@ def test_a_failed_fetch_keeps_the_old_data_and_manifest(
     with pytest.raises(ValueError):
         fetch_layer(LAYER, None, layers)
     assert (layers / LAYER / "manifest.yaml").read_text(encoding="utf-8") == before
-    assert pq.read_metadata(data / LAYER / OUT).num_rows == 67
+    assert pq.read_metadata(layer_path(data, LAYER) / OUT).num_rows == 67
 
 
 def test_manifest_states_the_ceiling_formula_and_its_step() -> None:

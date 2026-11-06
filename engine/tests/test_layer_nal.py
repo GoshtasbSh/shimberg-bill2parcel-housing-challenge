@@ -11,7 +11,7 @@ from b2p.cli import main
 from b2p.download import ManualStepsNeeded
 from b2p.manifests import Snapshot, load_layer
 from b2p.registry import fetch_function, fetch_layer
-from synth import REAL_LAYERS, copy_real_layers, local_server
+from synth import REAL_LAYERS, copy_real_layers, layer_path, local_server
 from synth_nal import (
     EXEMPTIONS,
     FIDUCIARY,
@@ -247,7 +247,7 @@ def test_nal_keeps_the_old_partition_of_a_county_gone_from_the_portal(
         "partial",
         "2 of 67 counties (11, 12)",
     )
-    assert part(data / "nal-dor", 12).num_rows == 20
+    assert part(layer_path(data, "nal-dor"), 12).num_rows == 20
 
 
 def test_nal_manifest_cites_the_user_guide_for_homestead() -> None:

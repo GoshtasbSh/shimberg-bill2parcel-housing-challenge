@@ -3,35 +3,266 @@
 A layer manifest says where one data layer comes from and whether it is usable.
 Session 01 made it; Session 02 added the layer index, the add-layer form and its checks;
 Session 03 added the calibration consumer step; Session 05 added the input and output
-hashes, counties and chunk size a run manifest needs for b2p reproduce.
+hashes, counties and chunk size a run manifest needs for b2p reproduce. Session V03
+added the licence classes (classify_licence, ships), the state FIPS registry behind the
+widened CountyFips and the run manifest's lock_sha, and in review round 2 the
+fail-closed restriction rule of classify_licence.
 """
 
 import datetime as dt
 import re
+import unicodedata
 from pathlib import Path
 from typing import Annotated, Literal
 
 import pydantic
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from b2p.fields import Step
 from b2p.rules import Hex64, Semver, Slug, read_yaml
 
 _STRICT = ConfigDict(extra="forbid", allow_inf_nan=False, frozen=True)
 
-CountyFips = Annotated[str, StringConstraints(pattern=r"^12\d{3}$")]
+# State FIPS codes in use, by two digit prefix. Source: U.S. Census Bureau, ANSI/FIPS
+# state codes, https://www.census.gov/library/reference/code-lists/ansi.html, accessed
+# 2026-11-05, "State" table (09 Connecticut, 12 Florida, 49 Utah).
+STATE_FIPS: dict[str, str] = {"09": "Connecticut", "12": "Florida", "49": "Utah"}
+
+
+def _registered_state(code: str) -> str:
+    """Return a five digit county FIPS code whose state prefix is in STATE_FIPS."""
+    if code[:2] not in STATE_FIPS:
+        known = ", ".join(sorted(STATE_FIPS))
+        raise ValueError(f"state prefix {code[:2]} of {code} is not one of {known}")
+    return code
+
+
+CountyFips = Annotated[
+    str, StringConstraints(pattern=r"^[0-9]{5}$"), AfterValidator(_registered_state)
+]
 GitCommit = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{7,40}$")]
 RunId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$")]
 HttpsUrl = Annotated[str, StringConstraints(pattern=r"^https://\S+$")]
 ConsumerStep = Step | Literal["map", "calibration"]
-_PERMISSIVE = re.compile(
-    r"\b(public domain|u\.?s\.? government work|public records?|cc0|cc-by|odbl"
-    r"|apache|mit|bsd|open government)\b",
-    re.IGNORECASE,
+
+# The licence classes of 06-DESIGN D-2.4 and D-4.9, plus fetch-only (used in runs,
+# never shipped) and unclassified (anything else; the data.lock writer refuses it).
+LicenceClass = Literal[
+    "refused",
+    "share-alike",
+    "public-record",
+    "attribution",
+    "permissive",
+    "fetch-only",
+    "unclassified",
+]
+# classify_licence first NFKC-normalises the text, so fullwidth and other compatibility
+# forms (fullwidth "CC BY-NC", U+FF23 and the like) read as their plain letters (review
+# round 2, BUG-D). It then casefolds the text and keeps only its runs of a to z and of
+# 0 to 9 as tokens, joined by one space with a space at each end, so "CC BY-NC 4.0",
+# "CC_BY_NC", "CC.BY/NC", "(NC)" and "CC-BY-NC4.0" all read " cc by nc ... " (review
+# round 1, BUG-A and BUG-C). Every pattern below starts at a token, which the compiled
+# class pattern enforces with one leading literal space; that literal prefix lets the
+# regex engine skip ahead to spaces, about ten times faster than a leading \b.
+_TOKEN = re.compile(r"[a-z]+|[0-9]+")
+_CC = r"(?:cc|creative ?commons)"
+# A text that names a Creative Commons licence (any spelling, glued or a CC URL path).
+# In such a text a lone "nc" or "nd" token is refused and a lone "sa" token is
+# share-alike, wherever it stands ("CC BY 4.0 NC", "Creative Commons Attribution (NC)").
+_NAMES_CC = re.compile(
+    rf" (?:{_CC} ?(?:by|attribution|licen[cs]es?)|ccby[a-z]*|by ?(?:sa|nc|nd))\b"
 )
-_RESTRICTED = re.compile(
-    r"\b(proprietary|all rights reserved|non-?commercial|cc-by-nc)", re.IGNORECASE
+_CC_TOKENS: dict[str, tuple[str, ...]] = {
+    "refused": (" nc ", " nd "),
+    "share-alike": (" sa ",),
+}
+# Checked in this order; the first class whose pattern matches wins. Refused comes
+# first (NonCommercial, NoDerivatives, commercial-use limits, closed), then share-alike,
+# so a bare "cc by" never classes CC-BY-SA, CC-BY-NC or CC-BY-ND (D-2.4 and ballot
+# fold-in FI-2), and a refused phrase wins over any permissive word in the same text.
+# Each entry starts at a token; the leading space is added when the class compiles.
+_CLASS_SOURCES: tuple[tuple[LicenceClass, tuple[str, ...]], ...] = (
+    (
+        "refused",
+        (
+            # NonCommercial or NoDerivatives next to "by" ("cc by nc", "by nc nd",
+            # "by sa nc", the URL path "licenses by nc 4 0") or glued ("ccbync").
+            r"(?:cc ?)?by ?(?:sa ?)?n[cd]\b",
+            r"ccby[a-z]*n[cd]\b",
+            r"non ?commercial\b",
+            r"no ?deriv(?:ative)?s?\b",
+            r"derivative works? (?:are |is )?(?:not permitted|not allowed|prohibited"
+            r"|forbidden)\b",
+            r"(?:may|must|shall|can|do) ?not (?:[a-z0-9]+ ){0,15}?(?:create|make"
+            r"|produce|prepare) derivative works?\b",
+            # Commercial-use limits (review round 1, BUG-B).
+            r"commercial use (?:is |are )?(?:prohibited|forbidden|not permitted"
+            r"|not allowed)\b",
+            r"no commercial\b",
+            r"not for commercial\b",
+            r"except (?:for )?commercial\b",
+            r"personal use only\b",
+            r"not for resale\b",
+            r"educational use only\b",
+            r"non ?profit use only\b",
+            r"proprietary\b",
+            r"all rights reserved\b",
+            r"log ?in required\b",
+            r"requires? (?:a )?(?:log ?in|sign ?in|paid account)\b",
+            r"paid (?:access|subscription|licen[cs]e)\b",
+            r"subscription required\b",
+            r"(?:by|upon|on) request only\b",
+        ),
+    ),
+    (
+        "share-alike",
+        (
+            r"(?:cc ?)?by ?sa\b",
+            r"ccby[a-z]*sa\b",
+            r"share ?alike\b",
+            r"odbl\b",
+            r"open database licen[cs]e\b",
+        ),
+    ),
+    (
+        "fetch-only",
+        (
+            r"no redistribution\b",
+            r"not for (?:re)?distribution\b",
+            r"do not (?:re)?distribute\b",
+            r"may not (?:be )?(?:re)?distribut",
+            r"(?:re)?distribution (?:is )?(?:not permitted|not allowed|prohibited)\b",
+            r"do not republish\b",
+            r"copyright reserved\b",
+        ),
+    ),
+    (
+        "public-record",
+        (
+            r"public records?\b",
+            r"(?:s|section|chapter|ch|statutes?) 119\b",
+        ),
+    ),
+    (
+        # Reached only when no refused or share-alike pattern matched, so any "cc by"
+        # left here carries no nc, nd or sa token.
+        "attribution",
+        (
+            rf"{_CC} ?by\b",
+            r"creative ?commons attribution\b",
+            r"creative ?commons org licenses by\b",
+        ),
+    ),
+    (
+        "permissive",
+        (
+            r"public domain\b",
+            r"cc 0\b",
+            r"cc zero\b",
+            r"u ?s government work\b",
+            r"united states government work\b",
+            r"mit\b",
+            r"apache\b",
+            r"bsd\b",
+            r"open government\b",
+        ),
+    ),
 )
+_CLASS_PATTERNS: tuple[tuple[LicenceClass, re.Pattern[str]], ...] = tuple(
+    (name, re.compile(" (?:" + "|".join(parts) + ")")) for name, parts in _CLASS_SOURCES
+)
+# _classify runs the refused pattern on its own, then the other classes in order.
+_REFUSED = dict(_CLASS_PATTERNS)["refused"]
+_AFTER_REFUSED = tuple(item for item in _CLASS_PATTERNS if item[0] != "refused")
+SHIPPED_CLASSES: frozenset[LicenceClass] = frozenset({"permissive", "attribution"})
+
+# Review round 2 (BUG-B2): the fail-closed restriction rule. A restriction word is any
+# word containing "commerc" (commercial, commercially, noncommercial, ecommerce), the
+# words "profit", "nonprofit" and "nonprofits" ("non-profit" and "for-profit" read
+# "non profit" and "for profit"), or any word starting with "resal", "resell" or
+# "deriv" (resale, reselling, derivative, derivatives, derivs, derived), or "resold".
+# "profits" is not one: "loss of anticipated profits" in the acsc-boundaries liability
+# disclaimer limits no use. A text with a restriction word outside every allow phrase
+# is refused, whatever permissive, attribution, public-record or fetch-only words it
+# also has. The tests in test_licence_classes.py pin the rule. A plain substring test
+# finds "commerc" anywhere; one regex, anchored on the leading space every token has
+# in the token form, finds the other words. Together they run faster than one regex
+# or eight substring tests.
+_RESTRICTION = re.compile(r" (?:profit |nonprofits? |res(?:old |al|ell)|deriv)")
+# The only phrases that lift a restriction word. A phrase does not count right after a
+# negation (no, not, non, nor, never, cannot, without, or the t of don't, can't) or
+# right before a word that adds a condition (only, with, upon, if, subject, ...); the
+# possessive ?+ stops "including commercial use only" from matching without its "use".
+_ALLOW_PHRASES: tuple[str, ...] = (
+    r"commercial use (?:is |are )?(?:permitted|allowed)",
+    r"(?:for any purpose )?including commercial(?: uses?| purposes?)?+",
+    r"derivative works? (?:are |is )?(?:permitted|allowed)",
+    r"may create derivative works?",
+)
+# The lookbehinds sit after the phrase's leading literal space, so the regex engine
+# can skip ahead to spaces; each one checks the word before that space.
+_NEGATED = "".join(
+    f"(?<! {word} )"
+    for word in ("no", "not", "non", "nor", "never", "cannot", "without", "t")
+)
+_CONDITION = (
+    r"(?! (?:only|with|upon|if|when|where|subject|provided|unless|except|after|by"
+    r"|under|but|on|for|to|at|via|pending|following|per)\b)"
+)
+_ALLOWED = re.compile(
+    " " + _NEGATED + "(?:" + "|".join(_ALLOW_PHRASES) + ")" + _CONDITION + r"\b"
+)
+
+
+def _normalise(text: str) -> str:
+    """Return the token form classify_licence matches against (see _TOKEN)."""
+    folded = unicodedata.normalize("NFKC", text).casefold()
+    return " " + " ".join(_TOKEN.findall(folded)) + " "
+
+
+def _has_restriction_word(normal: str) -> bool:
+    return "commerc" in normal or _RESTRICTION.search(normal) is not None
+
+
+def _classify(normal: str) -> LicenceClass:
+    # The refused patterns run first, as before, so an already refused text skips the
+    # allow-phrase pass. A restriction word outside every allow phrase is refused next.
+    if _REFUSED.search(normal):
+        return "refused"
+    if _has_restriction_word(normal) and _has_restriction_word(
+        _ALLOWED.sub(" ", normal)
+    ):
+        return "refused"
+    names_cc = _NAMES_CC.search(normal) is not None
+    if names_cc and any(tok in normal for tok in _CC_TOKENS["refused"]):
+        return "refused"
+    for name, pattern in _AFTER_REFUSED:
+        if pattern.search(normal):
+            return name
+        if names_cc and any(tok in normal for tok in _CC_TOKENS.get(name, ())):
+            return name
+    return "unclassified"
+
+
+def classify_licence(text: str) -> LicenceClass:
+    """Return the licence class of a licence text: refused when a restriction word
+    stands outside every allow phrase, else the first class, in the order of
+    _CLASS_PATTERNS, with a pattern in the normalised text (or, in a text naming a
+    Creative Commons licence, one of its _CC_TOKENS), else unclassified."""
+    return _classify(_normalise(text))
+
+
+def ships(licence_class: str) -> bool:
+    """Return True when data of this class may ship as a release asset (D-4.9):
+    permissive and attribution only; share-alike is a note, never a shipped asset."""
+    return licence_class in SHIPPED_CLASSES
 
 
 def _check_interval(p10: float, median: float, p90: float) -> None:
@@ -115,14 +346,29 @@ class LayerForm(BaseModel):
 
 
 def license_problem(license: str, free_path: str | None) -> str | None:
-    """Return why a license is refused, or None if permissive or with a free path."""
-    restricted = _RESTRICTED.search(license)
-    if (free_path or "").strip() or (_PERMISSIVE.search(license) and not restricted):
+    """Return why a license is refused, or None when it may be added.
+
+    A refused class (NonCommercial, NoDerivatives, a commercial, profit, resale or
+    derivative-use limit, closed) is refused even with a free path (D-2.4), and so is
+    an unclassified text with any restriction word, even inside an allow phrase; any
+    other unclassified text needs a free_path sentence; every other class is
+    accepted."""
+    normal = _normalise(license)
+    licence_class = _classify(normal)
+    if licence_class == "refused" or (
+        licence_class == "unclassified" and _has_restriction_word(normal)
+    ):
+        return (
+            f"refused: license {license!r} is restricted (NonCommercial, "
+            "NoDerivatives, a commercial, profit, resale or derivative-use limit, "
+            "proprietary or closed access); a free_path does not lift this refusal"
+        )
+    if (free_path or "").strip() or licence_class != "unclassified":
         return None
-    why = "restricted" if restricted else "not a known permissive license"
     return (
-        f"refused: license {license!r} is {why} and the form has no free_path; "
-        "add free_path with one sentence saying how anyone can get this data for free"
+        f"refused: license {license!r} is not a known licence class and the form has "
+        "no free_path; add free_path with one sentence saying how anyone can get this "
+        "data for free"
     )
 
 
@@ -222,6 +468,8 @@ class RunManifest(BaseModel):
     counties_per_chunk: int | None = Field(default=None, gt=0)
     inputs: list[InputHash] = Field(default_factory=list)
     outputs: dict[str, Hex64] = Field(default_factory=dict)
+    # The data.lock sha the run's store was built from; None on legacy data.
+    lock_sha: Hex64 | None = None
 
 
 def load_run_manifest(path: Path) -> RunManifest:

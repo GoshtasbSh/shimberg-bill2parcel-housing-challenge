@@ -166,15 +166,27 @@ def test_add_refuses_noncommercial_license_without_free_path(
         add_layer(form, layers)
 
 
-def test_add_accepts_proprietary_license_with_free_path_sentence(
+def test_add_accepts_unknown_license_with_free_path_sentence(
     tmp_path: Path, layers: Path
 ) -> None:
-    data = layer_form(license="proprietary", free_path=FREE_PATH)
+    # Session V03: a refused class (proprietary, NC, ND) stays refused with a free
+    # path (D-2.4), so this test now uses an unclassified licence text.
+    unknown = "no license stated by publisher"
+    data = layer_form(license=unknown, free_path=FREE_PATH)
     state = add_layer(write_yaml(tmp_path / "form.yaml", data), layers)
     assert state.status == "proposed"
     manifest = load_layer(layers / "syn-rents" / "manifest.yaml")
-    assert manifest.license == "proprietary"
+    assert manifest.license == unknown
     assert any(FREE_PATH in line for line in manifest.known_limits)
+
+
+def test_add_refuses_proprietary_license_even_with_free_path_sentence(
+    tmp_path: Path, layers: Path
+) -> None:
+    data = layer_form(license="proprietary", free_path=FREE_PATH)
+    with pytest.raises(ValueError, match="does not lift"):
+        add_layer(write_yaml(tmp_path / "form.yaml", data), layers)
+    assert not (layers / "syn-rents").exists()
 
 
 def test_add_refuses_an_existing_layer_id(tmp_path: Path, layers: Path) -> None:

@@ -1,0 +1,571 @@
+# These tests check the run drafts, b2p runs sweep and b2p data gc (ARCH-3, FA10,
+# WA-11): a live draft, a published run, a worktree, an unmerged branch and data/current
+# each keep their generation; anything unpinned goes; an unreadable pin source deletes
+# nothing; gc refuses outside the main checkout and never follows a symbolic link out.
+# Every repo, generation and run here is synthetic, in tmp_path. Session V03 made them.
+import datetime as dt
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from b2p import retention
+from b2p.retention import (
+    SWEEP_TTL,
+    Draft,
+    gc,
+    is_live,
+    job_record_pins,
+    main_checkout_problem,
+    read_draft,
+    sweep,
+    write_draft,
+)
+
+NOW = dt.datetime(2026, 11, 6, 12, 0, tzinfo=dt.UTC)
+LATER = NOW + SWEEP_TTL + dt.timedelta(seconds=1)
+RUN_ID = "20261106T120000000000Z-abcdef01"
+GIT_BIN = shutil.which("git") or "git"
+
+
+def sha(ch: str) -> str:
+    return ch * 64
+
+
+def git(repo: Path, *args: str) -> str:
+    env = {
+        **os.environ,
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+    return subprocess.run(  # noqa: S603 (fixed argument list)
+        [
+            GIT_BIN,
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            *args,
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+        close_fds=False,  # posix_spawn: no fork of this big test process
+    ).stdout
+
+
+def lock_bytes(tag: str) -> bytes:
+    """Return a distinct data.lock body; its sha256 is the generation name."""
+    return json.dumps({"entries": [], "schema_version": 1, "tag": tag}).encode()
+
+
+def lock_sha(body: bytes) -> str:
+    import hashlib
+
+    return hashlib.sha256(body).hexdigest()
+
+
+class World:
+    """A synthetic Shimberg_Competition folder: bill2parcel main checkout with data,
+    a worktrees folder, and helpers to make generations and runs."""
+
+    def __init__(self, base: Path) -> None:
+        self.base = base
+        self.repo = base / "bill2parcel"
+        self.repo.mkdir(parents=True)
+        self.worktrees = base / "worktrees"
+        self.worktrees.mkdir()
+        self.data = self.repo / "data"
+        self.runs = self.repo / "workspace" / "runs"
+        self.runs.mkdir(parents=True)
+        git(self.repo, "init", "-q", "-b", "main")
+        (self.repo / "data.lock").write_bytes(lock_bytes("main"))
+        (self.repo / ".gitignore").write_text("data/\nworkspace/\n")
+        git(self.repo, "add", "data.lock", ".gitignore")
+        git(self.repo, "commit", "-q", "-m", "init")
+
+    def obj(self, layer: str, ch: str) -> Path:
+        folder = self.data / "objects" / layer / sha(ch)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "part.parquet").write_bytes(b"synthetic")
+        return folder
+
+    def gen(self, gsha: str, layers: dict[str, str]) -> Path:
+        folder = self.data / "gen" / gsha
+        folder.mkdir(parents=True)
+        for layer, ch in layers.items():
+            self.obj(layer, ch)
+            os.symlink(f"../../objects/{layer}/{sha(ch)}", folder / layer)
+        return folder
+
+    def current(self, gsha: str) -> None:
+        link = self.data / "current"
+        if link.is_symlink():
+            link.unlink()
+        os.symlink(f"gen/{gsha}", link)
+
+    def gc(self, **kw: object) -> retention.GcReport:
+        args: dict[str, object] = {
+            "worktrees": self.worktrees,
+            "now": NOW,
+            "workspaces": (),
+        }
+        return gc(self.repo, self.data, **(args | kw))  # type: ignore[arg-type]
+
+
+@pytest.fixture
+def world(tmp_path: Path) -> World:
+    w = World(tmp_path / "Shimberg_Competition")
+    main_sha = lock_sha(lock_bytes("main"))
+    w.gen(main_sha, {"syn-a": "1"})
+    w.current(main_sha)
+    return w
+
+
+def published(runs: Path, lsha: str | None, kind: str = "run.json") -> Path:
+    folder = runs / RUN_ID
+    folder.mkdir(parents=True)
+    (folder / kind).write_text(json.dumps({"run_id": RUN_ID, "lock_sha": lsha}))
+    return folder
+
+
+# -- drafts and liveness -----------------------------------------------------------
+
+
+def test_draft_is_one_atomic_file_holding_owner_and_lock_sha(tmp_path: Path) -> None:
+    scratch = tmp_path / f".tmp-{RUN_ID}"
+    scratch.mkdir()
+    write_draft(scratch, sha("c"), pins=[sha("d")], started=NOW)
+    assert sorted(p.name for p in scratch.iterdir()) == ["run.json"]
+    d = read_draft(scratch)
+    assert d is not None
+    assert d.lock_sha == sha("c")
+    assert d.pins == (sha("c"), sha("d"))
+    assert d.pid == os.getpid()
+    assert d.host
+    assert d.started_at == NOW
+    assert is_live(d, scratch, LATER)  # owner alive: live whatever the age
+
+
+def test_dead_owner_is_live_only_until_the_ttl(tmp_path: Path) -> None:
+    d = Draft(None, sha("c"), (sha("c"),), _dead_pid(), None, _host(), NOW)
+    assert is_live(d, tmp_path, NOW + SWEEP_TTL - dt.timedelta(seconds=1))
+    assert not is_live(d, tmp_path, LATER)
+
+
+def test_pid_reuse_alive_pid_other_start_time_is_not_live_after_ttl(
+    tmp_path: Path,
+) -> None:
+    d = Draft(None, sha("c"), (sha("c"),), os.getpid(), "1.000000", _host(), NOW)
+    assert is_live(d, tmp_path, NOW)  # within the ttl, age alone keeps it
+    assert not is_live(d, tmp_path, LATER)
+
+
+def test_ttl_is_labelled_estimate() -> None:
+    assert dt.timedelta(hours=24) == SWEEP_TTL
+    assert "estimate" in (retention.__doc__ or "") + retention.SWEEP_TTL_NOTE
+
+
+def _host() -> str:
+    import socket
+
+    return socket.gethostname()
+
+
+def _dead_pid() -> int:
+    child = subprocess.Popen(  # noqa: S603 (fixed argument list)
+        [sys.executable, "-c", "pass"], env=dict(os.environ), close_fds=False
+    )
+    child.wait()
+    return child.pid
+
+
+# -- sweep -------------------------------------------------------------------------
+
+
+def _spawn_run(out: Path, lsha: str) -> subprocess.Popen[str]:
+    """Spawn a b2p-like child that writes a run draft, says ready and waits."""
+    code = (
+        "import sys, time\n"
+        "from pathlib import Path\n"
+        "from b2p.retention import write_draft\n"
+        "s = Path(sys.argv[1]); s.mkdir()\n"
+        "write_draft(s, sys.argv[2])\n"
+        "print('ready', flush=True)\n"
+        "time.sleep(120)\n"
+    )
+    child = subprocess.Popen(  # noqa: S603 (fixed argument list)
+        [sys.executable, "-c", code, str(out / f".tmp-{RUN_ID}"), lsha],
+        stdout=subprocess.PIPE,
+        text=True,
+        env=dict(os.environ),
+        close_fds=False,  # posix_spawn: no fork of this big test process
+    )
+    assert child.stdout is not None
+    assert child.stdout.readline().strip() == "ready"
+    return child
+
+
+def test_killed_run_is_swept_after_ttl_then_gc_frees_its_generation(
+    world: World,
+) -> None:
+    run_sha = sha("e")
+    world.gen(run_sha, {"syn-a": "2", "syn-b": "3"})
+    child = _spawn_run(world.runs, run_sha)
+    try:
+        # Alive: neither sweep nor gc touches it, even far past the ttl.
+        assert sweep(world.runs, now=LATER).removed == []
+        rep = world.gc(now=LATER)
+        assert rep.problems == [] and rep.refused is None
+        assert run_sha in rep.pins
+        assert (world.data / "gen" / run_sha).is_dir()
+    finally:
+        child.send_signal(signal.SIGKILL)
+        child.wait()
+    scratch = world.runs / f".tmp-{RUN_ID}"
+    # Dead but young: still live by age.
+    assert sweep(world.runs, now=NOW).removed == []
+    assert scratch.is_dir()
+    swept = sweep(world.runs, now=LATER)
+    assert swept.removed == [scratch.name]
+    assert not scratch.exists()
+    assert [p.name for p in world.runs.iterdir()] == []
+    rep = world.gc(now=LATER)
+    assert rep.problems == []
+    assert rep.deleted_gens == [run_sha]
+    assert not (world.data / "gen" / run_sha).exists()
+    assert not (world.data / "objects" / "syn-a" / sha("2")).exists()
+    assert not (world.data / "objects" / "syn-b" / sha("3")).exists()
+    assert (world.data / "objects" / "syn-a" / sha("1")).is_dir()  # current's
+    assert not list(world.data.glob(".gc-*"))
+
+
+def test_sweep_never_touches_published_runs_and_refuses_symlinks(
+    tmp_path: Path, world: World
+) -> None:
+    pub = published(world.runs, None)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("keep")
+    os.symlink(outside, world.runs / ".tmp-evil")
+    rep = sweep(world.runs, now=LATER)
+    assert rep.removed == []
+    assert rep.refused == [".tmp-evil"]
+    assert pub.is_dir()
+    assert (outside / "keep.txt").read_text() == "keep"
+    assert (world.runs / ".tmp-evil").is_symlink()
+
+
+def test_sweep_removes_an_old_tmp_without_a_draft(world: World) -> None:
+    old = world.runs / ".tmp-old"
+    old.mkdir()
+    (old / "x").write_text("x")
+    young = world.runs / ".tmp-young"
+    young.mkdir()
+    stamp = (NOW - SWEEP_TTL - dt.timedelta(hours=1)).timestamp()
+    os.utime(old, (stamp, stamp))
+    os.utime(young, (NOW.timestamp(), NOW.timestamp()))
+    rep = sweep(world.runs, now=NOW)
+    assert rep.removed == [".tmp-old"]
+    assert young.is_dir()
+
+
+# -- gc pins -----------------------------------------------------------------------
+
+
+def test_current_survives_and_unpinned_gen_and_unique_objects_go(
+    world: World,
+) -> None:
+    junk = sha("f")
+    world.gen(junk, {"syn-a": "1", "syn-b": "4"})  # syn-a/1 is shared with current
+    rep = world.gc()
+    assert rep.problems == [] and rep.refused is None
+    assert rep.deleted_gens == [junk]
+    assert rep.deleted_objects == [f"syn-b/{sha('4')}"]
+    assert (world.data / "objects" / "syn-a" / sha("1")).is_dir()
+    assert (world.data / "current").resolve().is_dir()
+
+
+def test_dry_run_deletes_nothing(world: World) -> None:
+    junk = sha("f")
+    world.gen(junk, {"syn-b": "4"})
+    rep = world.gc(dry_run=True)
+    assert rep.deleted_gens == [junk]
+    assert rep.deleted_objects == [f"syn-b/{sha('4')}"]
+    assert (world.data / "gen" / junk).is_dir()
+    assert (world.data / "objects" / "syn-b" / sha("4")).is_dir()
+
+
+def test_live_draft_pin_survives(world: World) -> None:
+    kept = sha("7")
+    world.gen(kept, {"syn-b": "5"})
+    scratch = world.runs / f".tmp-{RUN_ID}"
+    scratch.mkdir()
+    write_draft(scratch, kept, started=NOW)
+    rep = world.gc()
+    assert rep.problems == []
+    assert kept in rep.pins and (world.data / "gen" / kept).is_dir()
+
+
+def test_published_run_pin_survives_simulation_and_deterministic(
+    world: World,
+) -> None:
+    det, sim = sha("7"), sha("8")
+    world.gen(det, {"syn-b": "5"})
+    world.gen(sim, {"syn-b": "6"})
+    published(world.runs, det, "run.json")
+    proj = world.repo / "workspace" / "sample" / "projects" / "p1" / "runs"
+    proj.mkdir(parents=True)
+    published(proj, sim, "manifest.json")
+    rep = world.gc(workspaces=(world.repo / "workspace" / "sample",))
+    assert rep.problems == []
+    assert {det, sim} <= set(rep.pins)
+    assert rep.deleted_gens == []
+
+
+def test_extra_runs_folder_is_a_pin_source(tmp_path: Path, world: World) -> None:
+    kept = sha("7")
+    world.gen(kept, {"syn-b": "5"})
+    elsewhere = tmp_path / "elsewhere"
+    published(elsewhere, kept)
+    assert world.gc().deleted_gens == [kept]  # dry check below would delete it
+    world.gen(kept, {"syn-b": "5"})
+    rep = world.gc(runs=(elsewhere,))
+    assert rep.deleted_gens == []
+
+
+def test_worktree_working_tree_lock_survives(world: World) -> None:
+    body = lock_bytes("worktree edit")
+    kept = lock_sha(body)
+    world.gen(kept, {"syn-b": "5"})
+    wt = world.worktrees / "V99"
+    git(world.repo, "worktree", "add", "-q", "-b", "v3/V99", str(wt))
+    (wt / "data.lock").write_bytes(body)  # uncommitted edit in the worktree
+    rep = world.gc()
+    assert rep.problems == []
+    assert kept in rep.pins and (world.data / "gen" / kept).is_dir()
+
+
+def test_plain_folder_under_worktrees_is_read_too(world: World) -> None:
+    body = lock_bytes("loose checkout")
+    kept = lock_sha(body)
+    world.gen(kept, {"syn-b": "5"})
+    loose = world.worktrees / "loose"
+    loose.mkdir()
+    (loose / "data.lock").write_bytes(body)
+    assert kept in world.gc().pins
+
+
+def test_unmerged_branch_lock_survives(world: World) -> None:
+    body = lock_bytes("branch only")
+    kept = lock_sha(body)
+    world.gen(kept, {"syn-b": "5"})
+    git(world.repo, "checkout", "-q", "-b", "feature")
+    (world.repo / "data.lock").write_bytes(body)
+    git(world.repo, "commit", "-q", "-am", "branch lock")
+    git(world.repo, "checkout", "-q", "main")
+    assert (world.repo / "data.lock").read_bytes() == lock_bytes("main")
+    rep = world.gc()
+    assert rep.problems == []
+    assert "refs/heads/feature:data.lock" in rep.pins[kept]
+
+
+def test_branch_without_data_lock_is_no_pin(world: World) -> None:
+    git(world.repo, "checkout", "-q", "--orphan", "bare")
+    git(world.repo, "rm", "-q", "-rf", "--cached", ".")
+    (world.repo / "x.txt").write_text("x")
+    git(world.repo, "add", "x.txt")
+    git(world.repo, "commit", "-q", "-m", "no lock")
+    git(world.repo, "checkout", "-q", "-f", "main")
+    rep = world.gc()
+    assert rep.problems == [] and rep.refused is None
+
+
+@pytest.mark.parametrize("source", ["run", "draft", "worktree", "git", "store"])
+def test_any_unreadable_pin_source_deletes_nothing(
+    world: World, source: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    junk = sha("f")
+    world.gen(junk, {"syn-b": "4"})
+    if source == "run":
+        (world.runs / RUN_ID).mkdir()
+        (world.runs / RUN_ID / "run.json").write_text("{not json")
+    elif source == "draft":
+        (world.runs / f".tmp-{RUN_ID}").mkdir()
+        (world.runs / f".tmp-{RUN_ID}" / "run.json").write_text("[1, 2")
+    elif source == "worktree":
+        loose = world.worktrees / "loose"
+        loose.mkdir()
+        (loose / "data.lock").mkdir()  # a folder: cannot be read as a file
+    elif source == "git":
+        # A git that answers the main checkout check but fails every pin read.
+        fake = world.base / "fake-git"
+        fake.write_text(
+            '#!/bin/sh\ncase "$*" in *rev-parse*) exec git "$@";; esac\nexit 1\n'
+        )
+        fake.chmod(0o755)
+        monkeypatch.setattr(retention, "GIT", str(fake))
+    else:
+        (world.data / "b2p.duckdb").write_bytes(b"not a duckdb file")
+    rep = world.gc()
+    assert rep.problems, source
+    assert rep.deleted_gens == [] and rep.deleted_objects == []
+    assert (world.data / "gen" / junk).is_dir()
+
+
+def test_bad_lock_sha_in_run_is_a_problem(world: World) -> None:
+    published(world.runs, "../../etc")
+    assert world.gc().problems
+
+
+def test_job_record_hook_is_empty_until_v08() -> None:
+    assert job_record_pins() == set()
+    assert "V08" in (job_record_pins.__doc__ or "")
+
+
+# -- refusals ----------------------------------------------------------------------
+
+
+def test_gc_refuses_a_linked_worktree(world: World) -> None:
+    wt = world.worktrees / "V98"
+    git(world.repo, "worktree", "add", "-q", "-b", "v3/V98", str(wt))
+    problem = main_checkout_problem(wt, wt / "data")
+    assert problem is not None and "worktree" in problem
+    rep = gc(wt, wt / "data", worktrees=world.worktrees, now=NOW, workspaces=())
+    assert rep.refused is not None
+
+
+def test_gc_refuses_a_data_dir_that_is_not_the_main_checkouts(
+    tmp_path: Path, world: World
+) -> None:
+    other = tmp_path / "other-data"
+    other.mkdir()
+    problem = main_checkout_problem(world.repo, other)
+    assert problem is not None and "data" in problem
+    assert main_checkout_problem(world.repo, world.data) is None
+
+
+def test_gc_refuses_a_folder_without_git(tmp_path: Path) -> None:
+    plain = tmp_path / "plain"
+    (plain / "data").mkdir(parents=True)
+    assert main_checkout_problem(plain, plain / "data") is not None
+
+
+def test_cli_gc_refuses_here_with_one_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from b2p.cli import main
+
+    monkeypatch.setenv("B2P_DATA_DIR", str(tmp_path / "data"))
+    assert main(["data", "gc", "--dry-run"]) == 1
+    err = capsys.readouterr().err.strip().splitlines()
+    assert len(err) == 1 and "refused" in err[0]
+
+
+# -- symlink tricks ----------------------------------------------------------------
+
+
+def test_gen_entry_pointing_outside_data_is_never_followed(
+    tmp_path: Path, world: World
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("keep")
+    junk = world.data / "gen" / sha("f")
+    junk.mkdir()
+    os.symlink(outside, junk / "syn-a")
+    rep = world.gc()
+    assert rep.deleted_gens == [sha("f")]
+    assert not junk.exists()
+    assert (outside / "keep.txt").read_text() == "keep"
+
+
+def test_symlinked_gen_or_object_is_skipped_not_followed(
+    tmp_path: Path, world: World
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("keep")
+    os.symlink(outside, world.data / "gen" / sha("9"))
+    (world.data / "objects" / "syn-c").mkdir(parents=True)
+    os.symlink(outside, world.data / "objects" / "syn-c" / sha("9"))
+    rep = world.gc()
+    assert sha("9") not in rep.deleted_gens
+    assert rep.skipped
+    assert (outside / "keep.txt").read_text() == "keep"
+    assert (world.data / "gen" / sha("9")).is_symlink()
+
+
+def test_kept_gen_with_an_entry_outside_data_deletes_no_object(
+    tmp_path: Path, world: World
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    current = world.data / "gen" / lock_sha(lock_bytes("main"))
+    os.symlink(outside, current / "syn-z")
+    world.obj("syn-b", "4")  # unreferenced object
+    rep = world.gc()
+    assert rep.problems
+    assert (world.data / "objects" / "syn-b" / sha("4")).is_dir()
+
+
+# -- the run path writes one draft per run -----------------------------------------
+
+
+def test_runs_write_one_draft_per_run_and_publish_without_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from b2p.pipeline import run_deterministic
+    from b2p.runs import run_simulation
+    from synth_store import build_sample, write_illustrative_assumptions
+
+    data = build_sample(tmp_path / "data")
+    assumptions = write_illustrative_assumptions(data / "illustrative.yaml")
+    calls: list[tuple[str, Draft | None]] = []
+    real = retention.write_draft
+
+    def spy(scratch: Path, *args: object, **kw: object) -> None:
+        real(scratch, *args, **kw)  # type: ignore[arg-type]
+        calls.append((scratch.name, read_draft(scratch)))
+
+    monkeypatch.setattr(retention, "write_draft", spy)
+    det = run_deterministic([11], ["fees-benchmark"], tmp_path / "det", data)
+    assert len(calls) == 1 and calls[0][0] == f".tmp-{det.name}"
+    assert calls[0][1] is not None and calls[0][1].pid == os.getpid()
+    assert "pid" not in json.loads((det / "run.json").read_text())
+    run = run_simulation(
+        [11],
+        ["fees-benchmark"],
+        tmp_path / "runs",
+        draws=64,
+        seed=7,
+        data=data,
+        assumptions=assumptions,
+        chunk=1,
+    )
+    assert len(calls) == 2 and calls[1][0] == f".tmp-{run.name}"
+    assert not (run / "run.json").exists()
+    assert [p.name for p in (tmp_path / "runs").iterdir()] == [run.name]
+
+
+def test_sweep_leftover_is_removed_and_pins_nothing(world: World) -> None:
+    left = world.runs / f".tmp-swept-{RUN_ID}-1"
+    left.mkdir()
+    (left / "half").write_text("x")
+    junk = sha("f")
+    world.gen(junk, {"syn-b": "4"})
+    rep = world.gc()
+    assert rep.problems == [] and rep.deleted_gens == [junk], rep
+    assert sweep(world.runs, now=NOW).removed == [left.name]
+    assert not left.exists()

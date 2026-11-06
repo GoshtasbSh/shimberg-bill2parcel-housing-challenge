@@ -6,6 +6,9 @@ funnel.json and run.log; reproduce re-hashes every input, fails naming each chan
 re-runs into a temporary folder and compares output hashes. Session 05 made it; its
 final fix keeps data paths relative to the data root and confines reproduce's inputs.
 Session V02b reads each chunk's parcels once and hands the table to the histograms.
+Session V03 records the data.lock sha the store was built from (lock_sha) in the run
+manifest; it is not part of the run id digest, and writes the run's draft run.json
+(b2p.retention) into its .tmp folder at start, removed again before publish.
 """
 
 import datetime as dt
@@ -13,7 +16,6 @@ import hashlib
 import json
 import logging
 import math
-import os
 import shutil
 import tempfile
 import time
@@ -22,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from b2p import __version__
+from b2p import __version__, retention
 from b2p.aggregate import (
     METRICS,
     CountyFlags,
@@ -35,6 +37,7 @@ from b2p.aggregate import (
     tornado,
 )
 from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
+from b2p.datalock import replace_path
 from b2p.download import REPO, data_dir
 from b2p.draws import check_draws, draw_frame, simulation_settings
 from b2p.histograms import Histograms, HistogramSettings, build, merge
@@ -362,6 +365,7 @@ def run_simulation(
     share = no_estimate_share(s)
     files = _file_inputs(rule_paths, ids, assumptions_path, root)
     layers, snapshots = _layer_inputs()
+    lock_sha: str | None = None
     settings = {
         "counties": numbers,
         "draws": n_draws,
@@ -389,6 +393,8 @@ def run_simulation(
     )
     scratch.mkdir()  # raises if another run holds this name; then nothing is removed
     try:
+        # One small file: the draft pins the data generation while the run reads it.
+        start_sha = retention.begin_run(scratch, root)
         mark = time.perf_counter()
         h: Histograms | None = None
         flags: dict[tuple[str, str], CountyFlags] = {}
@@ -402,8 +408,17 @@ def run_simulation(
                 scratch / DETERMINISTIC,
                 root,
                 assumptions=assumptions_path,
+                draft=False,  # this run's own draft covers its chunks
             )
             run = json.loads((det / "run.json").read_text(encoding="utf-8"))
+            if i == 0:
+                lock_sha = run.get("lock_sha")
+                retention.note_store_lock(scratch, start_sha, lock_sha)
+            elif run.get("lock_sha") != lock_sha:
+                raise ValueError(
+                    "the store was rebuilt from another data generation during the "
+                    "run; run it again"
+                )
             parcels.append(_parcels_input(part, str(run["parcels"]["hash"])))
             for group, names in sorted(run["outputs"].items()):
                 for name, sha in sorted(names.items()):
@@ -476,6 +491,7 @@ def run_simulation(
             counties_per_chunk=size,
             inputs=[*files, *parcels, _ceiling_input(ceilings), *layers],
             outputs=dict(sorted(outputs.items())),
+            lock_sha=lock_sha,
         )
         (scratch / "manifest.json").write_bytes(
             canonical_bytes(manifest.model_dump(mode="json"))
@@ -485,7 +501,8 @@ def run_simulation(
         (scratch / "run.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
         if final.exists():
             raise ValueError(f"refused: run folder {final} already exists")
-        os.rename(scratch, final)
+        (scratch / retention.DRAFT).unlink()  # a published run holds no draft
+        replace_path(scratch, final)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     log.info("run %s written to %s", run_id, final)

@@ -1,0 +1,162 @@
+# These tests check data.lock (06-DESIGN D-2.3, ARCH-3): one row per source and
+# county, canonical bytes, append only, and a writer that fails closed on refused or
+# unclassified licences. Every row here is synthetic. Session V03 made them.
+import datetime as dt
+import hashlib
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from b2p.datalock import (
+    DataLock,
+    LockError,
+    LockRow,
+    append_rows,
+    canonical_bytes,
+    check_append_only,
+    current_rows,
+    lock_path,
+    read_lock,
+    write_lock,
+)
+from pydantic import ValidationError
+
+REPO = Path(__file__).resolve().parents[2]
+SHA = "a" * 64
+WHEN = dt.datetime(2026, 11, 5, 12, 0, tzinfo=dt.UTC)
+
+
+def row(**changes: Any) -> LockRow:
+    data: dict[str, Any] = {
+        "source": "syn-layer",
+        "county_fips": "12001",
+        "url": "https://example.org/synthetic",
+        "last_edit_date": dt.date(2026, 10, 1),
+        "rows": 3,
+        "distinct_ids": 3,
+        "sha256": SHA,
+        "licence_text": "public domain (synthetic test data)",
+        "licence_class": "permissive",
+        "fetched_at": WHEN,
+    }
+    return LockRow(**(data | changes))
+
+
+def test_committed_data_lock_has_zero_rows_and_is_canonical() -> None:
+    path = REPO / "data.lock"
+    lock = read_lock(path)
+    assert lock.entries == []
+    assert canonical_bytes(lock) == path.read_bytes()
+
+
+def test_lock_path_follows_the_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("B2P_DATA_LOCK", str(tmp_path / "x.lock"))
+    assert lock_path() == tmp_path / "x.lock"
+    monkeypatch.delenv("B2P_DATA_LOCK")
+    assert lock_path() == REPO / "data.lock"
+
+
+def test_canonical_bytes_are_stable_sorted_and_end_with_a_newline(
+    tmp_path: Path,
+) -> None:
+    lock = DataLock(schema_version=1, entries=[row(), row(county_fips="09001")])
+    body = canonical_bytes(lock)
+    assert body == canonical_bytes(DataLock.model_validate_json(body))
+    assert body.endswith(b"}\n")
+    parsed = json.loads(body)
+    assert list(parsed) == sorted(parsed)
+    assert list(parsed["entries"][0]) == sorted(parsed["entries"][0])
+    assert parsed["entries"][0]["fetched_at"] == "2026-11-05T12:00:00Z"
+    path = tmp_path / "data.lock"
+    sha = write_lock(path, lock)
+    assert path.read_bytes() == body
+    assert sha == hashlib.sha256(body).hexdigest()
+
+
+def test_writer_refuses_an_unclassified_licence(tmp_path: Path) -> None:
+    bad = row(
+        licence_text="no license stated by publisher", licence_class="unclassified"
+    )
+    with pytest.raises(LockError, match="unclassified"):
+        append_rows(tmp_path / "data.lock", [bad])
+    assert not (tmp_path / "data.lock").exists()
+
+
+def test_writer_refuses_a_refused_licence(tmp_path: Path) -> None:
+    bad = row(licence_text="CC BY-NC 4.0", licence_class="refused")
+    with pytest.raises(LockError, match="refused"):
+        append_rows(tmp_path / "data.lock", [bad])
+
+
+def test_writer_refuses_a_class_that_does_not_match_the_text(tmp_path: Path) -> None:
+    bad = row(licence_text="CC-BY-SA 4.0", licence_class="permissive")
+    with pytest.raises(LockError, match="share-alike"):
+        append_rows(tmp_path / "data.lock", [bad])
+
+
+def test_licence_text_must_not_be_empty() -> None:
+    with pytest.raises(ValidationError):
+        row(licence_text="")
+
+
+def test_fetched_at_must_be_utc() -> None:
+    with pytest.raises(ValidationError):
+        row(fetched_at=dt.datetime(2026, 11, 5, 12, 0))
+    other = dt.timezone(dt.timedelta(hours=-5))
+    with pytest.raises(ValidationError):
+        row(fetched_at=dt.datetime(2026, 11, 5, 7, 0, tzinfo=other))
+
+
+def test_last_edit_date_may_be_labelled_not_found() -> None:
+    assert row(last_edit_date="NOT FOUND").last_edit_date == "NOT FOUND"
+    with pytest.raises(ValidationError):
+        row(last_edit_date=None)
+
+
+def test_county_fips_outside_the_registry_is_refused_and_none_means_statewide() -> None:
+    with pytest.raises(ValidationError):
+        row(county_fips="99001")
+    assert row(county_fips=None).county_fips is None
+
+
+def test_append_only_refuses_an_edited_or_removed_row(tmp_path: Path) -> None:
+    path = tmp_path / "data.lock"
+    append_rows(path, [row(), row(county_fips="12003")])
+    old = read_lock(path)
+    edited = DataLock(schema_version=1, entries=[row(rows=4), row(county_fips="12003")])
+    with pytest.raises(LockError, match="edited or removed"):
+        write_lock(path, edited)
+    removed = DataLock(schema_version=1, entries=[row(county_fips="12003")])
+    with pytest.raises(LockError, match="edited or removed"):
+        write_lock(path, removed)
+    with pytest.raises(LockError):
+        check_append_only(old, removed)
+    assert read_lock(path) == old
+
+
+def test_an_updated_source_gets_a_new_row_and_the_latest_is_current(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "data.lock"
+    append_rows(path, [row()])
+    later = WHEN + dt.timedelta(days=1)
+    append_rows(path, [row(sha256="b" * 64, rows=4, distinct_ids=4, fetched_at=later)])
+    lock = read_lock(path)
+    assert [r.sha256 for r in lock.entries] == [SHA, "b" * 64]
+    assert current_rows(lock)[("syn-layer", "12001")].sha256 == "b" * 64
+
+
+def test_an_unchanged_source_adds_no_row(tmp_path: Path) -> None:
+    path = tmp_path / "data.lock"
+    first = append_rows(path, [row()])
+    again = append_rows(path, [row(fetched_at=WHEN + dt.timedelta(hours=1))])
+    assert first == again
+    assert len(read_lock(path).entries) == 1
+
+
+def test_the_write_leaves_no_temp_file(tmp_path: Path) -> None:
+    append_rows(tmp_path / "data.lock", [row()])
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["data.lock"]

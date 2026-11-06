@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from b2p.public import layer_dir
 from b2p_api import layers, store
 from b2p_api.app import REPO, Settings
 from b2p_api.jobs import JobContext
@@ -301,7 +302,10 @@ def test_a_refresh_writes_parquet_only_under_settings_data_dir(
     before = top_level()
     job = wait(client, refresh(client).json()["id"])
     assert job["state"] == "done", job
-    assert (settings.data_dir / FAKE / "co_no=11" / "part.parquet").is_file()
+    # Session V03: a fetch writes an immutable object that data/current points at.
+    folder = layer_dir(FAKE, settings.data_dir)
+    assert folder.is_relative_to(settings.data_dir / "objects" / FAKE)
+    assert (folder / "co_no=11" / "part.parquet").is_file()
     assert not (repo_data / FAKE).exists()
     assert top_level() == before
 

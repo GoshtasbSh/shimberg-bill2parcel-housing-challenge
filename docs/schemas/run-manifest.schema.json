@@ -187,6 +187,19 @@
       "title": "Layer Snapshots",
       "type": "array"
     },
+    "lock_sha": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lock Sha"
+    },
     "outcome_metric": {
       "title": "Outcome Metric",
       "type": "string"
