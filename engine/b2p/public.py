@@ -21,6 +21,15 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "keys_citing",
         "load_assumptions",
     ),
+    "b2p.budget": (  # V08 review round 1: the run cap's one source (D-2.5)
+        "API_BYTES",
+        "BYTES_PER_PARCEL",
+        "CHUNK_BLOCK",
+        "DEFAULT_PARCELS_PER_CHUNK",
+        "MEMORY_CAP_BYTES",
+        "RUN_FIXED_BYTES",
+        "RUN_SHARE_BYTES",
+    ),
     "b2p.calibrate": (
         "OUT",
         "CalibrateError",
@@ -128,6 +137,15 @@ if TYPE_CHECKING:
         keys_citing,
         load_assumptions,
     )
+    from b2p.budget import (
+        API_BYTES,
+        BYTES_PER_PARCEL,
+        CHUNK_BLOCK,
+        DEFAULT_PARCELS_PER_CHUNK,
+        MEMORY_CAP_BYTES,
+        RUN_FIXED_BYTES,
+        RUN_SHARE_BYTES,
+    )
     from b2p.calibrate import (
         OUT,
         CalibrateError,
@@ -232,6 +250,13 @@ def __dir__() -> list[str]:
 
 
 __all__ = [
+    "API_BYTES",  # V08 review round 1: the D-2.5 budget (b2p.budget)
+    "BYTES_PER_PARCEL",
+    "CHUNK_BLOCK",
+    "DEFAULT_PARCELS_PER_CHUNK",
+    "MEMORY_CAP_BYTES",
+    "RUN_FIXED_BYTES",
+    "RUN_SHARE_BYTES",
     "LockError",  # V08: a run job's submit pin
     "pinned",
     "DraftError",

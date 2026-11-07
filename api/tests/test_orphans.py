@@ -94,11 +94,13 @@ def child_work(out: Path) -> Any:
             job=ctx.job_id,
         )
         ctx.attach(child, out)
-        supervisor.communicate(child, b"", on_line=lambda _: ctx.note_scratch())
+        done = supervisor.communicate(child, b"", on_line=lambda _: ctx.note_scratch())
         if ctx.cancelled:
             from b2p_api.jobs import JobCancelled
 
             raise JobCancelled
+        if done.returncode != 0:  # as runs.simulate: killed without a result line
+            raise RuntimeError(f"the child ended {done.returncode} without a result")
         return {}
 
     return work

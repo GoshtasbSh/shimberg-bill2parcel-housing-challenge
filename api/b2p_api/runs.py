@@ -536,6 +536,8 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
         # D-2.5: the group is already killed; once it is empty the scratch goes.
         if supervisor.kill_group(child.pgid):
             ctx.drop_scratch()
+        if result is not None:  # published before the kill: the result wins
+            return _checked_run_id(out, result)
         if ctx.cancelled:
             raise JobCancelled from None
         ctx.fail("memory_cap", OVER_MEMORY.format(cap=over.cap_mb))

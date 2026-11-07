@@ -1247,3 +1247,67 @@ def test_a_queued_run_records_the_generation_it_will_read_as_a_pin(
     assert job["pins"] == ([] if want is None else [want])
     release.set()
     assert wait_job(client, job["id"])["state"] == "done"
+
+
+# V08 review round 1 (BUG-1): once the result line arrived the run folder is
+# published, so the job ends done with it even when the server stops (or the
+# watchdog kills the child) before the child exits.
+def published_then_sleeps(tail: str = "time.sleep(60)\n") -> str:
+    """A run child that publishes out/<FAKE_HASH>, sends its result line, then runs
+    tail (by default it sleeps, so only a kill ends it)."""
+    return (
+        "import json, sys, time\n"
+        "from pathlib import Path\n"
+        "args = json.loads(sys.stdin.buffer.read())\n"
+        f"(Path(args['out']) / {FAKE_HASH!r}).mkdir(parents=True)\n"
+        f"sys.stdout.write(json.dumps({{'result': {FAKE_HASH!r}}}) + '\\n')\n"
+        "sys.stdout.write(json.dumps({'step': 'after', 'elapsed_s': 0}) + '\\n')\n"
+        "sys.stdout.flush()\n" + tail
+    )
+
+
+def test_a_server_stop_after_the_result_line_keeps_the_published_run_done(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from b2p_api.jobs import Job, JobContext, JobRunner
+
+    monkeypatch.setattr(runs, "RUN_CHILD", published_then_sleeps())
+    out = tmp_path / "runs"
+    out.mkdir()
+    r = JobRunner(settings)
+    r.start()
+
+    def work(ctx: JobContext) -> dict[str, str]:
+        return {"run_id": runs.simulate(ctx, settings, {"out": str(out)})}
+
+    job = r.submit("run", "p-abc123", work)
+    end = time.monotonic() + 30
+    while not [s for s in r.get(job.id).steps if s.name == "after"]:
+        assert time.monotonic() < end
+        time.sleep(0.01)
+    pgid = r.get(job.id).process.pgid  # type: ignore[union-attr]
+    r.stop(timeout_s=0.2, grace_s=0.5)
+    assert gone(pgid)
+    assert (out / FAKE_HASH).is_dir()
+    after = r.get(job.id)
+    assert after.state == "done", after
+    assert after.result == {"run_id": FAKE_HASH}
+    on_disk = Job.model_validate_json(
+        (settings.workspace / "jobs" / f"{job.id}.json").read_bytes()
+    )
+    assert on_disk.state == "done" and on_disk.result == {"run_id": FAKE_HASH}
+
+
+def test_a_watchdog_kill_after_the_result_line_keeps_the_published_run_done(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    capped = dataclasses.replace(settings, run_mem_mb=256)
+    hog = "hog = b'x' * (600 << 20)\ntime.sleep(60)\n"
+    monkeypatch.setattr(runs, "RUN_CHILD", published_then_sleeps(hog))
+    with app_client(capped, monkeypatch) as client:
+        pid = make_run_project(client)
+        job = start_run(client, pid)
+        done = wait_job(client, job["id"])
+    assert done["state"] == "done", done
+    assert done["result"]["run_id"] == FAKE_HASH
+    assert gone(done["process"]["pgid"])

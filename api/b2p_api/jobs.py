@@ -43,6 +43,10 @@ UNREADABLE = "job record unreadable"
 ENDED = "This job has already ended."
 NOT_CANCELLABLE = "Only a queued job or a running run can be cancelled."
 CANCEL_WAIT_S = 30.0  # after the group is killed, the worker ends the job well within
+# stop(): once a run's group is dead the worker ends the job (done when the result
+# line came) within milliseconds. estimate: 5 s, the same as KILL_GRACE_S; past it
+# stop marks the job failed server_stopped itself.
+STOP_FINISH_S = 5.0
 # A run's scratch folder: .tmp-<64 hex run hash>-<job id> (V04, b2p.reuse).
 _SCRATCH_RE = re.compile(r"\.tmp-[0-9a-f]{64}-([0-9a-f]{32})")
 
@@ -232,6 +236,7 @@ class JobRunner:
         # Notified when a running job ends (cancel waits on it).
         self._ended = threading.Condition(self._lock)
         self._cancel: set[str] = set()  # running jobs asked to cancel
+        self._stopped: set[str] = set()  # running jobs whose child stop() killed
         self._children: dict[str, supervisor.Child] = {}  # live supervised children
         # Jobs whose last save failed (a full disk); saved again before the next job.
         self._unsaved: set[str] = set()
@@ -411,8 +416,10 @@ class JobRunner:
 
     def stop(self, timeout_s: float = 10.0, grace_s: float | None = None) -> None:
         """Let the running job finish (up to timeout_s); queued jobs end failed. A run
-        still running then ends failed server_stopped: its child's whole group is
-        killed (SIGTERM, SIGKILL after grace_s) and its scratch removed (WP2 L2)."""
+        still running then has its child's whole group killed (SIGTERM, SIGKILL after
+        grace_s) and its scratch removed (WP2 L2); it ends failed server_stopped, or
+        done with its result when the child already sent its result line (review
+        round 1 BUG-1: that run folder is published)."""
         self._stopping.set()
         self._queue.put(None)
         if self._thread is not None:
@@ -431,23 +438,29 @@ class JobRunner:
         self._save_again()
 
     def _stop_running(self, grace_s: float | None) -> None:
-        """End the running job's supervised child: the job is marked failed first (so
-        the worker, once its child is gone, leaves that end), then the group dies."""
+        """End the running job's supervised child: the group dies, then the worker
+        decides the end (done when the result line came, else failed server_stopped,
+        as for a cancel) and saves it; past STOP_FINISH_S this marks it failed."""
         with self._lock:
             job_id = self._running
             child = None if job_id is None else self._children.get(job_id)
+            if job_id is not None and child is not None:
+                self._stopped.add(job_id)
         if job_id is None or child is None:
             return
+        self.note_scratch(job_id)
+        grace = supervisor.KILL_GRACE_S if grace_s is None else grace_s
+        if supervisor.kill_group(child.pgid, grace):
+            self.drop_scratch(job_id)
+        if self._thread is not None:
+            self._thread.join(STOP_FINISH_S)
 
         def change(job: Job) -> None:
             if job.state == "running":
                 _end_failed(job, ApiError(code="server_stopped", reason=STOPPED))
 
-        self.note_scratch(job_id)
-        self._change(job_id, change)
-        grace = supervisor.KILL_GRACE_S if grace_s is None else grace_s
-        if supervisor.kill_group(child.pgid, grace):
-            self.drop_scratch(job_id)
+        with contextlib.suppress(KeyError):
+            self._change(job_id, change)  # the worker is stuck: stop ends it
 
     def submit(
         self,
@@ -520,6 +533,7 @@ class JobRunner:
         cancel that arrives after the job ended answers 409 job_ended)."""
         self.get(job_id)  # 404 no_job
         child: supervisor.Child | None = None
+        # A job pruned since get() (an old finished one) answers as get() now would.
 
         def change(job: Job) -> None:
             nonlocal child
@@ -535,17 +549,26 @@ class JobRunner:
             self._cancel.add(job.id)
             child = self._children.get(job.id)
 
-        self._change(job_id, change)
+        try:
+            self._change(job_id, change)
+        except KeyError:
+            raise _no_job(job_id) from None
         if child is not None:
             self.note_scratch(job_id)  # recorded before the group is killed
             grace = supervisor.KILL_GRACE_S if grace_s is None else grace_s
             if supervisor.kill_group(child.pgid, grace):
                 self.drop_scratch(job_id)
         with self._ended:
-            self._ended.wait_for(
-                lambda: self._jobs[job_id].state != "running", CANCEL_WAIT_S
-            )
-            answer = self._read(self._jobs[job_id])
+
+            def ended() -> bool:
+                job = self._jobs.get(job_id)
+                return job is None or job.state != "running"
+
+            self._ended.wait_for(ended, CANCEL_WAIT_S)
+            job = self._jobs.get(job_id)
+            if job is None:
+                raise _no_job(job_id)
+            answer = self._read(job)
         self._prune()  # a cancelled queued job ended without the worker
         return answer
 
@@ -553,7 +576,8 @@ class JobRunner:
         """Record the scratch path the run's draft names, once it exists, and add the
         generations the draft pins to the job's pins."""
         with self._lock:
-            process = self._jobs[job_id].process
+            job = self._jobs.get(job_id)
+            process = None if job is None else job.process
             if process is None or process.scratch is not None:
                 return
             out = Path(process.out)
@@ -567,7 +591,8 @@ class JobRunner:
                 job.process.scratch = scratch
                 job.pins += [sha for sha in shas if sha not in job.pins]
 
-        self._change(job_id, change)
+        with contextlib.suppress(KeyError):  # pruned meanwhile: nothing to record
+            self._change(job_id, change)
 
     def _loop(self) -> None:
         while True:
@@ -606,13 +631,17 @@ class JobRunner:
         finally:
 
             def finish(job: Job) -> None:
-                nonlocal cancelled
+                nonlocal cancelled, error
                 self._running = None
                 if job.state != "running":
-                    return  # stop() already ended it failed server_stopped
-                # A cancel that lost the race with a finished run keeps it done.
+                    return  # stop() gave up waiting and ended it server_stopped
+                # A cancel or stop that lost the race with a finished run keeps it
+                # done: the result line came, so its run folder is published.
                 cancelled = error is not None and job_id in self._cancel or cancelled
+                if error is not None and not cancelled and job_id in self._stopped:
+                    error = ApiError(code="server_stopped", reason=STOPPED)
                 self._cancel.discard(job_id)
+                self._stopped.discard(job_id)
                 self._children.pop(job_id, None)
                 if error is None and not cancelled:
                     job.state, job.finished_at, job.result = "done", _now(), result
@@ -627,6 +656,7 @@ class JobRunner:
                 with self._lock:
                     self._running = None
                     self._cancel.discard(job_id)
+                    self._stopped.discard(job_id)
                     self._children.pop(job_id, None)
                     self._ended.notify_all()
             self._prune()

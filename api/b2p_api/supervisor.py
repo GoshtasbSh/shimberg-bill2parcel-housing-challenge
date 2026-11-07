@@ -6,9 +6,11 @@ own process group, with an allowlisted environment; one reaper thread per child 
 on that pid only, and a cancel or a timeout kills the whole group (SIGTERM, then
 SIGKILL after a grace period) and waits until the group is empty. At API start,
 stop_orphan finds a stopped server's children by leader start time or argv token.
-A child may get a memory cap (D-2.5): on Linux its first lines set RLIMIT_AS, and on
-every platform a watchdog thread sums its process group's resident memory and kills
-the group over the cap; communicate then raises ChildOverMemory.
+A child may get a memory cap (D-2.5): on every platform a watchdog thread sums its
+process group's memory (phys_footprint on macOS, resident pages on Linux) and kills
+the group over the cap; on Linux its first lines also set RLIMIT_AS, only as a
+backstop far above the cap. communicate then raises ChildOverMemory, but only for the
+watchdog's kill or the prelude's own MemoryError exit (V08 review round 1).
 """
 
 from __future__ import annotations
@@ -43,13 +45,27 @@ TERM_PRELUDE = (
     f"    raise SystemExit({TERM_EXIT})\n"
     "_b2p_signal.signal(_b2p_signal.SIGTERM, _b2p_term)\n"
 )
-# A child with a memory cap exits with this status when Python raises MemoryError
-# (Linux, RLIMIT_AS reached); the supervisor reads it as over the cap.
+# A capped child's prelude makes an uncaught MemoryError (Linux, past the RLIMIT_AS
+# backstop) write MEM_MARKER as its last stderr bytes and exit MEM_EXIT; the
+# supervisor reads over the cap only from both together (a child that merely exits
+# 86 is an ordinary exit, review round 1 LOW-3).
 MEM_EXIT = 86
-# The watchdog's sample interval. estimate: a group sample costs about 7 us
-# on macOS (V08 WP3 bench), so 4 samples a second cost far under 1% of a core
-# while a run allocating 1 GB/s overshoots its cap by at most about 250 MB.
-MEM_SAMPLE_S = 0.25
+MEM_MARKER = b"b2p: the memory cap was reached\n"
+# Linux RLIMIT_AS limits address space, not resident memory: glibc arenas (64 MB of
+# reserve per thread), 8 MB thread stacks, OpenBLAS buffers and DuckDB threads make it
+# several times the RSS on a many-core server. So it is only a backstop against
+# runaway allocation, never the cap. estimate: AS_FACTOR times the cap and never under
+# AS_FLOOR_BYTES (16 GiB), so a run at its cap on a 64-core server (64 arenas = 4 GiB
+# of reserve alone) stays far below it; the RSS watchdog is the cap (review HIGH-2).
+AS_FACTOR = 4  # estimate, see above
+AS_FLOOR_BYTES = 16 << 30  # estimate, see above
+# The watchdog's sample interval. Measured (V08 review round 1, 16 GB Mac, load about
+# 3.5): a sample of a one-process group costs 7.3 us (median of 5 x 20,000), so 20
+# samples a second cost about 0.015% of a core. A planted allocator paced at 5 GB/s
+# (it reached 3.6 GB/s on this Mac) against a 512 MB cap was seen at 515 to 616 MB in
+# 8 runs (at most 104 MB over); at the old 0.25 s it was seen at 1,012 MB. The bound
+# is the allocation rate times this interval (5 GB/s x 0.05 s = 250 MB) plus a sample.
+MEM_SAMPLE_S = 0.05
 # Over the cap the group gets SIGTERM and then SIGKILL at once: waiting lets it grow.
 # The supervisor then removes a run's scratch (SIGKILL skips the child's finally).
 MEM_KILL_GRACE_S = 0.0
@@ -144,30 +160,41 @@ def child_env(
 
 
 def mem_prelude(cap_mb: int) -> str:
-    """Return the first lines of a capped child's -c code: on Linux they set
-    RLIMIT_AS to cap_mb (never above the inherited hard limit) and make an uncaught
-    MemoryError exit with MEM_EXIT. Elsewhere they do nothing (macOS refuses
-    RLIMIT_AS with ValueError), and the supervisor's RSS watchdog alone holds the cap.
+    """Return the first lines of a capped child's -c code: on Linux they set the
+    RLIMIT_AS backstop (AS_FACTOR times cap_mb, at least AS_FLOOR_BYTES, never above
+    the inherited hard limit) and install mem_hook_code. Elsewhere they do nothing
+    (macOS refuses RLIMIT_AS with ValueError). The watchdog holds the cap everywhere.
     """
     if cap_mb <= 0:
         raise ValueError(f"a memory cap must be positive, not {cap_mb}")
+    limit = max(cap_mb * 1024 * 1024 * AS_FACTOR, AS_FLOOR_BYTES)
+    hook = "".join(f"    {line}\n" for line in mem_hook_code().splitlines())
     return (
         "import sys as _b2p_msys\n"
         "if _b2p_msys.platform.startswith('linux'):\n"
-        "    import os as _b2p_os, resource as _b2p_res\n"
-        f"    _b2p_cap = {cap_mb * 1024 * 1024}\n"
+        "    import resource as _b2p_res\n"
+        f"    _b2p_cap = {limit}\n"
         "    _b2p_hard = _b2p_res.getrlimit(_b2p_res.RLIMIT_AS)[1]\n"
         "    if _b2p_hard != _b2p_res.RLIM_INFINITY:\n"
         "        _b2p_cap = min(_b2p_cap, _b2p_hard)\n"
         "    _b2p_res.setrlimit(_b2p_res.RLIMIT_AS, (_b2p_cap, _b2p_cap))\n"
-        "    def _b2p_memhook(kind, value, tb, _old=_b2p_msys.excepthook):\n"
-        "        if issubclass(kind, MemoryError):\n"
-        "            try:\n"
-        "                _b2p_os.write(2, b'b2p: the memory cap was reached\\n')\n"
-        "            finally:\n"
-        f"                _b2p_os._exit({MEM_EXIT})\n"
-        "        _old(kind, value, tb)\n"
-        "    _b2p_msys.excepthook = _b2p_memhook\n"
+        f"{hook}"
+    )
+
+
+def mem_hook_code() -> str:
+    """Return the code that makes an uncaught MemoryError write MEM_MARKER to stderr
+    and exit MEM_EXIT at once (the prelude's own handler; self-contained)."""
+    return (
+        "import os as _b2p_os, sys as _b2p_hsys\n"
+        "def _b2p_memhook(kind, value, tb, _old=_b2p_hsys.excepthook):\n"
+        "    if issubclass(kind, MemoryError):\n"
+        "        try:\n"
+        f"            _b2p_os.write(2, {MEM_MARKER!r})\n"
+        "        finally:\n"
+        f"            _b2p_os._exit({MEM_EXIT})\n"
+        "    _old(kind, value, tb)\n"
+        "_b2p_hsys.excepthook = _b2p_memhook\n"
     )
 
 
@@ -217,8 +244,8 @@ def spawn(
     """Start sys.executable with args in a new process group, env as given and no
     other variable. Unpiped streams read or write /dev/null; job adds the argv token
     --b2p-job=<job> at the end. A reaper thread waits for the child; with mem_cap_mb
-    a watchdog thread kills its group over that many MB of resident memory (build
-    its code with child_code(body, mem_cap_mb) so Linux also sets RLIMIT_AS)."""
+    a watchdog thread kills its group over that many MB of memory (process_rss; build
+    its code with child_code(body, mem_cap_mb) so Linux also sets its backstop)."""
     token = None if job is None else f"{JOB_FLAG}{job}"
     argv = [sys.executable, *args, *([token] if token else [])]
     actions: list[tuple[int, ...] | tuple[int, int, str, int, int]] = []
@@ -272,7 +299,7 @@ def spawn(
 def watch_memory(
     child: Child, cap_mb: int, sample_s: float = MEM_SAMPLE_S
 ) -> threading.Thread:
-    """Start the watchdog of a child: every sample_s it sums the resident memory of
+    """Start the watchdog of a child: every sample_s it sums the memory (process_rss) of
     the child's process group (grandchildren included) and, over cap_mb, records
     the sum on child.mem_over and kills the group. It ends when the child exits.
     The live worker (not built yet) is meant to use this alone, without RLIMIT_AS."""
@@ -409,31 +436,33 @@ def group_pids(pgid: int) -> list[int]:
     return sorted(found)
 
 
-_PROC_PIDTASKINFO = 4  # libproc proc_pidinfo flavor: struct proc_taskinfo
+_RUSAGE_INFO_V2 = 2  # <sys/resource.h>: proc_pid_rusage flavor RUSAGE_INFO_V2
 
 
-class _TaskInfo(ctypes.Structure):
-    """struct proc_taskinfo of <sys/proc_info.h> (macOS)."""
+class _RusageInfoV2(ctypes.Structure):
+    """struct rusage_info_v2 of the macOS SDK's <sys/resource.h> (160 bytes; checked
+    against MacOSX.sdk/usr/include/sys/resource.h, V08 review round 1)."""
 
     _fields_ = [  # noqa: RUF012 (the ctypes layout)
-        ("pti_virtual_size", ctypes.c_uint64),
-        ("pti_resident_size", ctypes.c_uint64),
-        ("pti_total_user", ctypes.c_uint64),
-        ("pti_total_system", ctypes.c_uint64),
-        ("pti_threads_user", ctypes.c_uint64),
-        ("pti_threads_system", ctypes.c_uint64),
-        ("pti_policy", ctypes.c_int32),
-        ("pti_faults", ctypes.c_int32),
-        ("pti_pageins", ctypes.c_int32),
-        ("pti_cow_faults", ctypes.c_int32),
-        ("pti_messages_sent", ctypes.c_int32),
-        ("pti_messages_received", ctypes.c_int32),
-        ("pti_syscalls_mach", ctypes.c_int32),
-        ("pti_syscalls_unix", ctypes.c_int32),
-        ("pti_csw", ctypes.c_int32),
-        ("pti_threadnum", ctypes.c_int32),
-        ("pti_numrunning", ctypes.c_int32),
-        ("pti_priority", ctypes.c_int32),
+        ("ri_uuid", ctypes.c_uint8 * 16),
+        ("ri_user_time", ctypes.c_uint64),
+        ("ri_system_time", ctypes.c_uint64),
+        ("ri_pkg_idle_wkups", ctypes.c_uint64),
+        ("ri_interrupt_wkups", ctypes.c_uint64),
+        ("ri_pageins", ctypes.c_uint64),
+        ("ri_wired_size", ctypes.c_uint64),
+        ("ri_resident_size", ctypes.c_uint64),
+        ("ri_phys_footprint", ctypes.c_uint64),
+        ("ri_proc_start_abstime", ctypes.c_uint64),
+        ("ri_proc_exit_abstime", ctypes.c_uint64),
+        ("ri_child_user_time", ctypes.c_uint64),
+        ("ri_child_system_time", ctypes.c_uint64),
+        ("ri_child_pkg_idle_wkups", ctypes.c_uint64),
+        ("ri_child_interrupt_wkups", ctypes.c_uint64),
+        ("ri_child_pageins", ctypes.c_uint64),
+        ("ri_child_elapsed_abstime", ctypes.c_uint64),
+        ("ri_diskio_bytesread", ctypes.c_uint64),
+        ("ri_diskio_byteswritten", ctypes.c_uint64),
     ]
 
 
@@ -443,18 +472,18 @@ def _page_size() -> int:
 
 
 def process_rss(pid: int) -> int:
-    """Return the resident memory of process pid in bytes; 0 when it is gone, a
-    zombie or unreadable (proc_pidinfo PROC_PIDTASKINFO on macOS, /proc/<pid>/statm
-    on Linux); never starts a process."""
+    """Return the memory process pid uses in bytes; 0 when it is gone or unreadable.
+
+    macOS: phys_footprint (proc_pid_rusage RUSAGE_INFO_V2), the number Activity
+    Monitor and the kernel's memory limits use; unlike resident size it keeps
+    counting pages the kernel compressed. Linux: resident pages (/proc/<pid>/statm).
+    Never starts a process."""
     if pid <= 0:
         return 0
     if sys.platform == "darwin":
-        info = _TaskInfo()
-        size = ctypes.sizeof(info)
-        got = _libproc().proc_pidinfo(
-            pid, _PROC_PIDTASKINFO, ctypes.c_uint64(0), ctypes.byref(info), size
-        )
-        return int(info.pti_resident_size) if got == size else 0
+        info = _RusageInfoV2()
+        got = _libproc().proc_pid_rusage(pid, _RUSAGE_INFO_V2, ctypes.byref(info))
+        return int(info.ri_phys_footprint) if got == 0 else 0
     try:
         with open(f"/proc/{pid}/statm", "rb") as fh:
             return int(fh.read().split()[1]) * _page_size()
@@ -463,7 +492,7 @@ def process_rss(pid: int) -> int:
 
 
 def group_rss(pgid: int) -> int:
-    """Return the summed resident memory of process group pgid's members in bytes."""
+    """Return the summed memory (process_rss) of process group pgid's members, bytes."""
     return sum(process_rss(pid) for pid in group_pids(pgid))
 
 
@@ -627,7 +656,10 @@ def communicate(
     if stderr_tail is not None:
         del err[:-stderr_tail]
     cap = child.mem_cap_mb
-    if cap is not None and (child.mem_over is not None or code == MEM_EXIT):
+    # Over the cap only by the watchdog's kill or the prelude's own MemoryError exit
+    # (its marker is the last stderr bytes); any other exit 86 is the child's own.
+    handler = code == MEM_EXIT and err.endswith(MEM_MARKER)
+    if cap is not None and (child.mem_over is not None or handler):
         raise ChildOverMemory(child.pgid, cap, child.mem_over, bytes(out), bytes(err))
     return Captured(code, bytes(out), bytes(err))
 

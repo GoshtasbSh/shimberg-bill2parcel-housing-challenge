@@ -716,3 +716,58 @@ def test_pruning_never_drops_a_queued_or_running_job(settings: Settings) -> None
         assert not (settings.workspace / "jobs" / f"{done[-1].id}.json").exists()
     finally:
         r.stop()
+
+
+# V08 review round 1 (LOW-2): a job pruned between cancel's lookup and its change, or
+# while cancel waits, answers 404 no_job, never a KeyError (a 500).
+def test_cancel_of_a_job_pruned_after_its_lookup_answers_404(
+    runner: JobRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    done = runner.submit("calibrate", None, done_work)
+    wait_state(runner, done.id, "done")
+    real_get = runner.get
+
+    def get_then_prune(job_id: str) -> Job:
+        job = real_get(job_id)
+        with runner._lock:
+            del runner._jobs[job_id]  # what _prune does between the two steps
+        return job
+
+    monkeypatch.setattr(runner, "get", get_then_prune)
+    with pytest.raises(Refusal) as refused:
+        runner.cancel(done.id)
+    assert (refused.value.status, refused.value.error.code) == (404, "no_job")
+
+
+def test_cancel_of_a_run_pruned_while_cancel_waits_answers_404(
+    runner: JobRunner, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from b2p_api import supervisor
+
+    gate = threading.Event()
+
+    def work(ctx: JobContext) -> dict[str, str]:
+        child = supervisor.spawn(
+            ["-I", "-c", supervisor.child_code("import time; time.sleep(60)\n")],
+            env=supervisor.child_env(),
+            job=ctx.job_id,
+        )
+        ctx.attach(child, tmp_path)
+        gate.set()
+        supervisor.communicate(child, None)
+        return {}
+
+    job = runner.submit("run", None, work)
+    assert gate.wait(10)
+    real_kill = supervisor.kill_group
+
+    def kill_then_prune(pgid: int, grace_s: float = 5.0, gone_s: float = 10.0) -> bool:
+        ok = real_kill(pgid, 0.5, gone_s)
+        with runner._lock:
+            runner._jobs.pop(job.id, None)  # pruned before cancel reads it again
+        return ok
+
+    monkeypatch.setattr(supervisor, "kill_group", kill_then_prune)
+    with pytest.raises(Refusal) as refused:
+        runner.cancel(job.id, grace_s=0.5)
+    assert (refused.value.status, refused.value.error.code) == (404, "no_job")
