@@ -221,13 +221,66 @@ def _run_guard(data: Path | None) -> Iterator[None]:
         yield
 
 
+# Team lead review (2026-11-07): a run published with `b2p run --out <dir>` outside
+# every runs folder gc knew was never pinned, so gc freed its generation and
+# `b2p reproduce` broke. Every run that writes a draft therefore records its out
+# folder in data/.run-roots before it starts, under the same shared lock, and gc reads
+# that registry as one more pin source under its exclusive lock. One JSON string per
+# line (an absolute path; JSON so a newline in a folder name cannot split a line),
+# appended once per folder with O_APPEND. gc fails closed on any line it cannot read,
+# a relative path, a missing final newline (a torn append) or a symlinked registry. A
+# folder that no longer exists lists as empty, so stale lines cost one failed scandir.
+RUN_ROOTS = ".run-roots"
+
+
+def _read_run_roots(data: Path) -> list[Path]:
+    """Return the out folders recorded in data/.run-roots ([] when there is none)."""
+    try:
+        body = _read_nofollow(data / RUN_ROOTS)
+    except FileNotFoundError:
+        return []
+    except OSError as exc:  # ELOOP for a symlinked registry
+        raise PinError(f"{RUN_ROOTS}: cannot read it: {exc}") from None
+    if body and not body.endswith(b"\n"):
+        raise PinError(f"{RUN_ROOTS}: the last line is torn (no final newline)")
+    roots: list[Path] = []
+    for number, raw in enumerate(body.splitlines(), 1):
+        try:
+            value = json.loads(raw.decode("utf-8"))
+        except ValueError:
+            raise PinError(f"{RUN_ROOTS} line {number} is not a JSON string") from None
+        if not isinstance(value, str) or not os.path.isabs(value):
+            raise PinError(f"{RUN_ROOTS} line {number} is not an absolute path")
+        roots.append(Path(value))
+    return roots
+
+
+def _note_run_root(data: Path, out: Path) -> None:
+    """Record out (a run's runs folder) in data/.run-roots unless it is there."""
+    line = (json.dumps(os.path.abspath(out)) + "\n").encode()
+    path = data / RUN_ROOTS
+    try:
+        if line in _read_nofollow(path).splitlines(keepends=True):
+            return
+    except FileNotFoundError:
+        pass
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o644)
+    try:
+        os.write(fd, line)
+    finally:
+        os.close(fd)
+
+
 def start_run(scratch: Path, data: Path | None, draft: bool = True) -> str | None:
     """Make the run's out/.tmp-<run_id> folder and, with draft, write its draft
     pinning the generation data/current names now, all under the data folder's
     generation lock held shared (BUG-1); return that lock sha (None without a draft,
-    for legacy data or an unreadable data/current). Raise FileExistsError when the
-    folder exists (another run holds the name)."""
+    for legacy data or an unreadable data/current). With draft and an existing data
+    folder, first record out in data/.run-roots so gc scans it. Raise FileExistsError
+    when the folder exists (another run holds the name)."""
     with _run_guard(data if draft else None):
+        if draft and data is not None and data.is_dir():
+            _note_run_root(data, scratch.parent)
         scratch.mkdir()
         try:
             return begin_run(scratch, data) if draft and data is not None else None
@@ -759,7 +812,8 @@ def collect_pins(
     roots: list[Path] = []
 
     def list_roots() -> None:
-        roots[:] = _run_roots(repo, checkouts, spaces, runs)
+        recorded = _read_run_roots(data)  # PinError fails gc closed
+        roots[:] = _run_roots(repo, checkouts, spaces, [*runs, *recorded])
 
     pins.guard("runs folders", list_roots)
     seen: dict[Path, set[str]] = {}

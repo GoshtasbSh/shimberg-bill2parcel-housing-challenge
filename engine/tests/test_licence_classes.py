@@ -1,7 +1,7 @@
-# These tests check the licence gate (06-DESIGN D-2.4, D-4.9): classify_licence puts a
-# licence text in one class, refused patterns first, then a positive allowlist (exact
-# licence identifiers and reviewed real licence texts), else share-alike or
-# unclassified; license_problem refuses NonCommercial and NoDerivatives even with a
+# These tests check the licence gate (06-DESIGN D-2.4, D-4.9): classify_licence gives a
+# usable class only on an exact match with the reviewed ALLOW_LIST or a reviewed real
+# licence text; recognisable restricted texts are refused and everything else is
+# unclassified. license_problem refuses NonCommercial and NoDerivatives even with a
 # free path, and only permissive and attribution data ships. Session V03 made them.
 import hashlib
 from pathlib import Path
@@ -270,7 +270,7 @@ REAL_CLASSES = {
     "places-census": "permissive",
     "property-insurance": "unclassified",
     "rents-hud": "permissive",
-    "transit-gtfs": "permissive",
+    "transit-gtfs": "fetch-only",
     "zoning-proxy": "public-record",
     "zoning-verified": "public-record",
 }
@@ -458,7 +458,7 @@ REVIEWED_LAYERS = {
     "permits-bps": "permissive",
     "places-census": "permissive",
     "rents-hud": "permissive",
-    "transit-gtfs": "permissive",
+    "transit-gtfs": "fetch-only",
     "zoning-proxy": "public-record",
     "zoning-verified": "public-record",
 }
@@ -480,8 +480,13 @@ def test_reviewed_table_is_exactly_the_reviewed_real_layers() -> None:
     for layer, (_, sha) in by_layer.items():
         normal = _normalise(_real_text(layer))
         assert hashlib.sha256(normal.encode()).hexdigest() == sha, layer
+    # Team lead STATUS Decisions row "V03 reviewed layer licences" (2026-11-07): the
+    # classes are approved, and transit-gtfs is fetch-only (lock-only, not shipped)
+    # until its current licence is confirmed (D-2.3).
     for entry in REVIEWED_LICENCES.values():
-        assert "pending team lead" in entry.note
+        assert "V03 reviewed layer licences" in entry.note
+        assert "pending" not in entry.note
+    assert not ships(REVIEWED_LAYERS["transit-gtfs"])
 
 
 @pytest.mark.parametrize("layer", sorted(REVIEWED_LAYERS))
@@ -1203,6 +1208,9 @@ def test_allow_list_is_exactly_the_reviewed_entries_with_sources() -> None:
     for e in ALLOW_LIST:
         assert "https://" in e.source, e.spdx_id
         assert "accessed 2026-11-06" in e.source, e.spdx_id
+        # Only pages that were fetched are cited: the SPDX list page, not the per-id
+        # pages, which nobody fetched (team lead review, 2026-11-07).
+        assert "spdx.org/licenses/" + e.spdx_id + ".html" not in e.source, e.spdx_id
         assert e.spdx_id in e.spellings, e.spdx_id
         assert len(e.spellings) >= 1, e.spdx_id
 

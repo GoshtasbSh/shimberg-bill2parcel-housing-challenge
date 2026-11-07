@@ -960,3 +960,49 @@ def test_locked_publishers_never_lose_a_pin_under_gc(world: World) -> None:
     assert passes > 5 and int(out.strip()) > 5
     assert clean > 0  # the lock makes gc and publish take turns: most passes are clean
     assert misses == 0, f"{misses} of {passes} passes dropped a live run's pin"
+
+
+# Team lead review (2026-11-07, project lead Tier 3): a run published with
+# `b2p run --out <dir>` outside every known runs folder was never pinned, so gc freed
+# its generation and `b2p reproduce` broke. start_run now records the run's out folder
+# in data/.run-roots, and gc reads that registry as a pin source (fail closed).
+def test_a_run_published_outside_known_roots_keeps_its_generation(
+    world: World,
+) -> None:
+    main_sha = lock_sha(lock_bytes("main"))
+    run_sha = sha("e")
+    world.gen(run_sha, {"syn-a": "2"})
+    world.current(run_sha)  # the run starts while current names generation e
+    out = world.base / "elsewhere" / "my-runs"
+    out.mkdir(parents=True)
+    scratch = out / f".tmp-{RUN_ID}"
+    assert retention.start_run(scratch, world.data) == run_sha
+    (scratch / "manifest.json").write_text(json.dumps({"lock_sha": run_sha}))
+    retention.publish_run(scratch, out / RUN_ID, world.data)
+    world.current(main_sha)  # a later fetch moves current on
+    rep = world.gc()
+    assert rep.problems == [], rep.problems
+    assert run_sha in rep.pins
+    assert rep.deleted_gens == []
+    assert (world.data / "gen" / run_sha).is_dir()
+    assert (world.data / "objects" / "syn-a" / sha("2")).is_dir()
+    # The registry names the out folder once, however many runs start there.
+    retention.start_run(out / ".tmp-20261106T120000000001Z-abcdef02", world.data)
+    lines = (world.data / retention.RUN_ROOTS).read_text().splitlines()
+    assert lines == [json.dumps(os.path.abspath(out))]
+
+
+def test_an_unreadable_run_roots_registry_fails_gc_closed(world: World) -> None:
+    world.gen(sha("e"), {"syn-a": "2"})  # unpinned: gc would free it
+    registry = world.data / retention.RUN_ROOTS
+    bodies = (b"not json\n", b'"relative/path"\n', b'"/torn/no-newline"', b"\xff\n")
+    for body in bodies:
+        registry.write_bytes(body)
+        rep = world.gc()
+        assert any(retention.RUN_ROOTS in p for p in rep.problems), (body, rep.problems)
+        assert rep.deleted_gens == []
+    registry.unlink()
+    registry.symlink_to(world.base / "elsewhere-registry")
+    rep = world.gc()
+    assert rep.problems and rep.deleted_gens == []
+    assert (world.data / "gen" / sha("e")).is_dir()

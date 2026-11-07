@@ -284,11 +284,16 @@ _ALLOWED = re.compile(
 # "MIT; no modifications" is not "MIT". The key is the token form (NFKC, casefold, runs
 # of a to z and 0 to 9) minus exactly these noise tokens: "version", "international",
 # "license", "licence", and "v" when a number follows it. Nothing else is dropped.
-# Each entry cites the SPDX License List page of its id (https://spdx.org/licenses/),
-# the Creative Commons deed (https://creativecommons.org/licenses/...) or the Open Data
-# Commons page (https://opendatacommons.org/licenses/...). The page URLs follow the
-# publishers' naming schemes and were not re-fetched in run 19; "accessed 2026-11-06"
-# is the date the team lead approved the list. Spellings per entry are generated from
+# Each entry cites the SPDX License List (https://spdx.org/licenses/, which lists every
+# id below) and the licence's own page: the Creative Commons deed
+# (https://creativecommons.org/...), the Open Data Commons page
+# (https://opendatacommons.org/licenses/...), the OSI or ASF page, or 17 U.S.C. 105.
+# Every cited page was fetched on 2026-11-06: by the V03 run 20 checker (the SPDX list,
+# CC by/2.0, by/3.0/us, by-sa/2.5, by-sa/3.0/igo, zero/1.0, mark/1.0, the three ODC
+# pages, OSI mit, bsd-2-clause, bsd-3-clause, ASF LICENSE-2.0, Cornell 17 U.S.C. 105)
+# or by the V03 session lead (CC by/4.0, by/3.0, by/2.5, by-sa/4.0, by-sa/3.0,
+# by-sa/2.0). Per-id spdx.org/licenses/<id>.html pages were not fetched, so they are not
+# cited. Spellings per entry are generated from
 # the small rows below: SPDX id, short CC name ("CC BY-SA 4.0"), full deed name, SPDX
 # name, and the deed URLs (http and https, with and without a trailing slash, with
 # /legalcode and /deed.en). The trailing slash needs no variant: the token form drops
@@ -317,7 +322,7 @@ def _urls(*bases: str) -> tuple[str, ...]:
 
 def _spdx_source(spdx_id: str, page: str) -> str:
     return (
-        f"SPDX License List https://spdx.org/licenses/{spdx_id}.html; {page}, "
+        f"SPDX License List https://spdx.org/licenses/ (lists {spdx_id}); {page}, "
         f"{_ACCESSED}"
     )
 
@@ -493,7 +498,13 @@ class ReviewedLicence(BaseModel):
     note: str
 
 
-_REVIEW_NOTE = "reviewed by V03 checkers 2026-11-06, pending team lead"
+_REVIEW_NOTE = (
+    "approved by the team lead, STATUS Decisions row "
+    '"V03 reviewed layer licences", 2026-11-07'
+)
+# transit-gtfs is fetch-only (lock-only, not shipped) until its current licence is
+# confirmed: the 2022 "Public Domain" listing is quoted, but the Fall 2026 feed zip has
+# no licence (D-2.3; same Decisions row).
 # The reviewed table: sha256 of the token form (see _normalise) of each real
 # layers/<id>/manifest.yaml licence text whose class is usable today. Changing any
 # letter or digit of a reviewed text changes its hash, so the text drops to
@@ -529,7 +540,7 @@ _REVIEWED_ROWS: tuple[tuple[str, LicenceClass, tuple[str, ...]], ...] = (
     ),
     (
         "4b799d48e2cb1efe2a46ede279e50001da0d3b2585b5e1c8bea1985a4b2a7c4b",
-        "permissive",
+        "fetch-only",
         ("transit-gtfs",),
     ),
     (
