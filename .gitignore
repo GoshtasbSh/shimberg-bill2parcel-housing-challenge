@@ -108,6 +108,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 dist/
+dist-figma/
 playwright-report/
 test-results/
 .DS_Store
@@ -124,3 +125,7 @@ bench/results/
 
 # Session V02b: scale replica stores live outside the repo (worktrees/.scale-cache); listed in case B2P_SCALE_CACHE points inside.
 .scale-cache/
+
+# Session F1 (RUNBOOK-v3 section 5.0 fixture privacy): the design fixture and the pixel-gate report hold Figma text; .githooks/pre-commit refuses both.
+app/src/fixtures/design-v2/
+app/e2e/figma/report/

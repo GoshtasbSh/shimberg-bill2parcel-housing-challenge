@@ -9,6 +9,8 @@ import { Icon } from "./Icons";
 import { Chip, StatusPill } from "./Pills";
 
 const css = readFileSync(join(process.cwd(), "src/kit/tokens.css"), "utf8");
+// F1: the Figma custom properties moved to tokens.gen.css, which tokens.css @imports; jsdom does not follow that import.
+const genCss = readFileSync(join(process.cwd(), "src/kit/tokens.gen.css"), "utf8");
 
 const TOKENS = [
   "--bg", "--water", "--surface", "--surface-2", "--text", "--text-2", "--text-3", "--line", "--line-2",
@@ -24,23 +26,30 @@ function tokenValue(name: string): string {
 
 beforeAll(() => {
   const style = document.createElement("style");
-  style.textContent = css;
+  style.textContent = genCss + css;
   document.head.appendChild(style);
 });
+
+/** "#RRGGBB" -> [r, g, b], so the expected values below are written as numbers (no raw hex in app/src). */
+function rgb(hex: string): number[] {
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+}
 
 afterEach(() => {
   document.documentElement.removeAttribute("data-theme");
 });
 
 describe("tokens", () => {
-  it("accent color token resolves to 00796B in light", () => {
+  it("accent color token resolves to Figma accent/default 00756A (0,117,106) in light", () => {
     document.documentElement.setAttribute("data-theme", "light");
-    expect(tokenValue("--accent").toLowerCase()).toBe("#00796b");
+    expect(tokenValue("--accent")).toBe("var(--accent-default)");
+    expect(rgb(tokenValue("--accent-default"))).toEqual([0, 117, 106]);
   });
 
-  it("accent color token resolves to 3FB39A in dark", () => {
+  it("accent color token resolves to Figma accent/default 4CC3B1 (76,195,177) in dark", () => {
     document.documentElement.setAttribute("data-theme", "dark");
-    expect(tokenValue("--accent").toLowerCase()).toBe("#3fb39a");
+    expect(tokenValue("--accent")).toBe("var(--accent-default)");
+    expect(rgb(tokenValue("--accent-default"))).toEqual([76, 195, 177]);
   });
 
   it("every token in the KIT list exists", () => {
@@ -54,11 +63,12 @@ describe("tokens", () => {
 });
 
 describe("buttons and selectors", () => {
-  it("primary button is 48px tall with radius 12", () => {
+  // F1 WP2: superseded by Figma page 04 Button / Kind=Primary, Size=L (44 px); radius 10 is the Figma REST cornerRadius (F1 resume 3, R1).
+  it("primary button is 44px tall with radius 10", () => {
     render(<Button variant="primary">Run</Button>);
     const style = getComputedStyle(screen.getByRole("button", { name: "Run" }));
-    expect(style.height).toBe("48px");
-    expect(style.borderRadius).toBe("12px");
+    expect(style.height).toBe("44px");
+    expect(style.borderRadius).toBe("10px");
   });
 
   it("secondary and tertiary buttons render without accent fill", () => {
@@ -70,8 +80,8 @@ describe("buttons and selectors", () => {
       </>,
     );
     const fill = (name: string): string => getComputedStyle(screen.getByRole("button", { name })).background;
-    expect(fill("Go")).toBe("var(--accent)");
-    expect(fill("Back")).toBe("var(--surface)");
+    expect(fill("Go")).toBe("var(--accent-default)");
+    expect(fill("Back")).toBe("var(--bg-surface)");
     expect(fill("More")).not.toContain("--accent");
     expect(fill("More")).not.toContain("--surface");
   });
@@ -102,7 +112,7 @@ describe("chips and status pills", () => {
     const el = screen.getByText("rule 1.2");
     expect(getComputedStyle(el).height).toBe("28px");
     expect(el.className).toContain("mono");
-    expect(css).toMatch(/\.chip\.mono\{font-family:var\(--mono\)/);
+    expect(css).toMatch(/\.chip\.mono\{font-family:var\(--font-mono\)/);
   });
 
   it("each of the eight status pills shows its own text label", () => {
@@ -144,9 +154,13 @@ describe("theme toggle and focus", () => {
     );
     const rules = allStyleRules();
     const ring = rules.filter((r) => /(^|;)\s*outline/.test(r.style.cssText) || r.style.getPropertyValue("outline") !== "");
-    // the single outline rule is the global focus-visible ring, so no control can override it
-    expect(ring.map((r) => r.selectorText)).toEqual([":focus-visible"]);
-    expect(ring[0].style.outline).toBe("2px solid var(--accent)");
+    // the global focus-visible ring is the only visible outline; buttons and stamps trade it for the same ring as ::after (ruling 3a,
+    // 2026-11-06), so no other control can override it
+    expect(ring.map((r) => r.selectorText)).toEqual([":focus-visible", ":is(.btn,.stamp):focus-visible"]);
+    expect(ring[0].style.outline).toBe("2px solid var(--mark-core)");
+    expect(ring[1].style.outline).toMatch(/^none/);
+    const after = rules.find((r) => r.selectorText === ":is(.btn,.stamp):focus-visible::after");
+    expect(after?.style.border).toBe("2px solid var(--mark-core)");
     expect(ring[0].style.cssText).not.toMatch(/outline-(width|style)/);
     for (const el of screen.getAllByRole("button")) {
       el.focus();

@@ -170,12 +170,14 @@ describe("legend and list rows", () => {
     expect(screen.getByText("Zero").parentElement).not.toHaveTextContent("+0");
   });
 
-  it("long labels truncate with ellipsis", () => {
+  // F1 WP2: superseded by RUNBOOK-v3 section 5.0 1.4.12 (no clipped text under text spacing): long labels wrap, never clip (TEAM NOTE).
+  it("long labels wrap instead of clipping", () => {
     render(<List><ListRow color="red" label={"Very long county name ".repeat(12)} value={1} onSelect={() => {}} /></List>);
     const label = document.querySelector(".lbl") as HTMLElement;
     const style = getComputedStyle(label);
-    expect(style.textOverflow).toBe("ellipsis");
-    expect(style.overflow).toBe("hidden");
+    expect(style.overflowWrap).toBe("anywhere");
+    expect(style.overflow).not.toBe("hidden");
+    expect(style.whiteSpace).not.toBe("nowrap");
   });
 });
 
@@ -199,24 +201,25 @@ describe("table and range bars", () => {
     expect(screen.getByRole("table", { name: "Counties" })).toBeInTheDocument();
   });
 
-  const leftOf = (el: Element | null): number => parseFloat((el as HTMLElement).style.left);
+  // F1 WP2: the range bar is the Figma SVG (rect x/width in %), so positions are read from the rect attributes.
+  const leftOf = (el: Element | null): number => parseFloat((el as Element).getAttribute("x") ?? "NaN");
 
   it("range bar median tick sits between p10 and p90", () => {
     const { container } = render(<RangeBar min={0} p10={22000} median={38000} p90={61000} max={100000} />);
-    const tick = leftOf(container.querySelector("b"));
-    const fill = container.querySelector("i") as HTMLElement;
+    const tick = leftOf(container.querySelector(".rb-med"));
+    const fill = container.querySelector(".rb-bar") as Element;
     const lo = leftOf(fill);
-    const hi = lo + parseFloat(fill.style.width);
+    const hi = lo + parseFloat(fill.getAttribute("width") ?? "NaN");
     expect(tick).toBeGreaterThan(lo);
     expect(tick).toBeLessThan(hi);
   });
 
   it("range bar clamps values outside min and max", () => {
     const { container } = render(<RangeBar min={0} p10={-50} median={500} p90={900} max={100} />);
-    const fill = container.querySelector("i") as HTMLElement;
+    const fill = container.querySelector(".rb-bar") as Element;
     expect(leftOf(fill)).toBe(0);
-    expect(parseFloat(fill.style.width)).toBe(100);
-    expect(leftOf(container.querySelector("b"))).toBe(100);
+    expect(parseFloat(fill.getAttribute("width") ?? "NaN")).toBe(100);
+    expect(leftOf(container.querySelector(".rb-med"))).toBe(100);
   });
 
   it("range bar with equal min and max never produces NaN", () => {
