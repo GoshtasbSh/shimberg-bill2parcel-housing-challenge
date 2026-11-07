@@ -267,3 +267,53 @@ Team lead decision on text width and icon anti-aliasing, then an F1 re-run: fix 
 
 SKILLS USED: caveman, find-skills, graphify (CLI), test-driven-development, verification-before-completion, systematic-debugging, ui-visual-validator, playwright-skill, vitest-skill, figma-design-to-code (pack in place of the Figma MCP)
 BLOCKED: gate red component pixel gates (57 of 130) and spec-focus-states (text width, icon anti-aliasing, corner radius R1, trace-end token R2)
+
+# RESUME RUN 3 (macOS, 2026-11-06, after the laptop restart)
+
+Resumed by a Claude Desktop session on the bench Mac in worktrees/F1-check, branch v3/F1 from WIP 986e796 (paused 04:18). Team lead rulings: STATUS Decisions "F1 icon guard", "F1 text width", "F1 other reds" (2026-11-06). Agent runs: the 2 approved extra runs are both used. Builder run 7 (03:10) finished rulings 1 to 4. Checker run 8 (04:09) was killed by the pause partway through its plant set B, so it gave no verdict. This resume used no agent run; every check below is the lead's own.
+
+## DONE
+- app/.dp-tmp.mjs (scratch) deleted.
+- Found and removed a checker plant left in the WIP commit: run 8 appended plant B (three rules: `[data-spec="button"] .btn.secondary` border colour, and the focus-all ring swapped back to an outline) to app/src/kit/components.css. It was killed before its restore step ran, so 986e796 carries the plant. The plant script (from the run 8 transcript) restores components.css and src/gallery/page04-text.ts after each plant; plant B used no page04-text change, and git shows no other file touched after the builder's hand-back. The three lines are deleted; components.css is again the builder's run 7 state.
+- Design pack restored fresh (RUNBOOK-v3 §2 DURING); `pnpm -C app fixtures:design` 47 frames, 1226 data fields, 1706 copy nodes, 0 later fields.
+- Rulings as built by run 7 (lead re-ran the gate, numbers in CHECKS): 1 icon guard on every icon-* case, lost/added ink (alpha >= 160 vs <= 32), ink_ratio 0.97..1.03; 2 text-width records (48, `estimate`, tol 0.25 px, text plus edge strips masked; brand, source marker and seal count as text); 3a ::after focus ring at --ctl-r + 3 (13 buttons, 9 stamps), 3 px gap and ARCH-21 colours kept; 3b/3c/3d masks with reason, measured value and approved_by team lead 2026-11-06.
+
+## NOT DONE
+- Checker verdict on run 7 (run 8 killed). Lead plants only (CHECKS).
+- LCP budget: not measured. The machine was never quiet (load 15 to 24 the whole resume; mediaanalysisd, Spotlight and the V03 session). Run 7 reported CSS 20,133 -> 20,254 B gz (+121); no first-route JS change.
+
+## BUGS
+- BUG T (open, confirmed by the lead): ruling 2 masks every text box and its edge strip, and textRunMisses (app/e2e/figma/lib/checks.ts:519) checks only size, weight and width, so a wrong text colour passes the whole gate. Plant `.srcmark{color:var(--text-primary)}` plus `.stamp>span{color:var(--accent-text)}` on the real classes: vitest 308/308 green, `make figma-diff` component cases unchanged (only the 3 known reds). Checker run 8's plant set A showed the same on source-marker dark and stamp not-passed light. Fix: add each run's computed colour to the text-run record and compare it with the Figma text fill (token-resolved per theme), failing test first. Needs a builder + checker run (none left).
+- Run 7 went beyond the rulings in four places; each needs the team lead's OK: (1) per-icon ink baseline (`ink_baseline`, `estimate`) with the 0.97..1.03 band around it, because Figma's 1/16 coverage gives raw ratios down to 0.873 (chevron-right dark); (2) an 8-connected ink-shape check (peak alpha >= 96, no ink > 32 under it), because Figma's info dot is alpha 144 and slipped under the 160 rule; (3) source marker drops tabular-nums (+1.47 px on "1", Figma style has no tnum); (4) stamp icon `translate(.25px,.25px)` to undo Chromium's whole-pixel snap of the inline SVG (Figma 9.25, 8.25).
+- Gate note (LOW, not a bug of F1 code): the component pixel diff does not see a 2 px corner-radius change (button radius 8 plant: pct 0.00, pass), because pixelmatch skips anti-aliased edge pixels. Radii are held by the R1 unit tests instead.
+
+## BENCH
+No engine/, api/ or bench/ change; `make bench` not run. Front end: LCP not re-measured (load); CSS +121 B gz per run 7.
+
+## CHECKS
+- `git rev-parse origin/private-docs` = caff946c478a0d6d99a5ffcb3f7d9bc4c47d5874; docs/design/figma-v2/INDEX.md present.
+- `pnpm -C app install --frozen-lockfile --offline`: already up to date.
+- `make test lint`: exit 0. pytest "2990 passed, 1 warning in 249.30s"; vitest "Tests 308 passed (308)"; Playwright e2e "34 passed"; ruff "All checks passed!"; "lint-hex: ok".
+- `FIGMA_REQUIRED=1 B2P_SESSION=F1 make figma-diff`: exit 2; 175 passed, 3 failed, 12 skipped. Components 127 of 130.
+
+| frame | theme | diff % | worst region % | geometry misses | coverage matched/required | result |
+|---|---|---|---|---|---|---|
+| spec-focus-states | dark | 0.01 | 0.06 (Frame[74:8259]) | 0 | 17/17 | green |
+| spec-focus-states | light | 0.01 | 0.05 (Frame[62:2878]) | 0 | 17/17 | green |
+
+- Red component cases (no ruling covers them): stamp light set sheet 1.30% (half-rows of the solid Passed and Estimate stamps, rows 59, 88, 144, 173; same cause as 3b, which names only the dark stamps); stamp--kind-proxy dark 0.65% (17 px anti-aliasing on the layers icon inside the stamp; the icon allowance covers standalone icons only); source-marker light 0.62% (2 circle-edge pixels at 16,12 and 16,13).
+- Lead plants (components.css restored, sha checked after each): ring drawn as outline instead of ::after, ring radius control + 5, ring colours swapped: "FA4 focus ring" a11y test red in both themes (2 failed each). Text colour on the real classes: not caught (BUG T). Button radius 8: not caught by the pixel diff (gate note).
+- No em dashes added; no raw hex added to app CSS by this resume.
+
+## FOR THE TEAM LEAD
+1. BUG T (wrong text colour passes) needs a fix before the gate is trusted: one builder + one checker run.
+2. OK or reject run 7's four extensions (BUGS).
+3. Rule on the three reds: extend 3b to the light set sheet; an allowance for icons inside components (proxy dark); a mask for the 2 source-marker light circle-edge pixels.
+4. LCP on a quiet machine still owed.
+5. Nothing merged or pushed.
+
+## NEXT
+Team lead rulings on items 1 to 3, then 2 runs (builder fixes BUG T and applies the rulings, a different checker re-plants: text colour, ring, icon set, text width), then `make figma-diff` and LCP on a quiet machine.
+
+SKILLS USED: caveman, systematic-debugging, verification-before-completion
+BLOCKED: BUG T (text colour unchecked under the text masks), 3 red component cases (stamp light sheet, stamp--kind-proxy dark, source-marker light), run 7's four extensions await OK, no checker verdict (run 8 killed), LCP not measured (machine never quiet)

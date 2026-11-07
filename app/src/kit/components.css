@@ -99,6 +99,3 @@ span[data-figma-key]:not(:has(*)){display:inline-block}
 /* Phone top bar selectors (TopBar.tsx): two equal columns; a long value wraps inside its pill instead of widening the page (1.4.10, 1.4.12). */
 .tb-phone-sel .pill{min-width:0;height:auto;min-height:44px;white-space:normal;overflow:visible;text-align:left;padding-top:6px;padding-bottom:6px}
 .tb-phone-crumbs nav{flex-wrap:wrap}
-[data-spec="button"] .btn.secondary{border-color:var(--accent-text)}
-[data-figma-state="focus-all"] :is(.btn,.stamp)[data-focus-specimen]::after{display:none!important}
-[data-figma-state="focus-all"] :is(.btn,.stamp)[data-focus-specimen]{outline:2px solid var(--mark-core)!important;outline-offset:3px!important;box-shadow:0 0 0 3px var(--focus-gap,var(--bg-canvas)),0 0 0 7px white!important}
