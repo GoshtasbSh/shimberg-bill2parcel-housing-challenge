@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { FIGMA_FONTS, type FigmaFamily } from "./fonts.ts";
-import { colourMatches, paintMisses, type ComponentPaints, diffImages, geometryCheck, gradientMisses, maskArea, maskGateErrors, maskKeyErrors, normaliseGlyphs, opszMisses, PASS, parseColours, regionsFromMeta, segColours, shadowMisses, textMaskRects, textRunMisses, validateTextWidths, type MaskEntry, type Rect, type Rgba, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
+import { ringPaintMisses, colourMatches, paintMisses, type ComponentPaints, diffImages, geometryCheck, gradientMisses, maskArea, maskGateErrors, maskKeyErrors, normaliseGlyphs, opszMisses, PASS, parseColours, regionsFromMeta, segColours, shadowMisses, textMaskRects, textRunMisses, validateTextWidths, type MaskEntry, type Rect, type Rgba, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
 import { FIGMA_DIR, loadEffects, loadFrameRows, loadKeys, loadMasks, loadMeta, loadNodes, loadRoutes, loadScope, loadStrings, packPresent, pngPath, REPORT, THEMES, tokenNames, type RouteSpec, type Theme } from "./lib/pack.ts";
 import { resolveRoute } from "./lib/scope.ts";
 import { cdpFor, collectDom, loadFonts, openFrame, platformFonts, resolveTokens, runActions } from "./lib/render.ts";
@@ -204,6 +204,21 @@ for (const entry of frames) {
           const ring = [...(exempt.get(it.key) ?? [])].some((e) => e.startsWith("colour (ring"));
           const own = it.colours.filter((c) => c.prop !== "color" && !(ring && (c.prop === "box-shadow" || c.prop === "outline-color")));
           res.colourMisses.push(...paintMisses(fp, own.map((c) => ({ el: it.key, prop: c.prop, value: c.value, opacity: 1 }))).map((m) => `check 5b: ${m}`));
+        }
+        // Check 5c (F1 run 11, gate tightening): the ring band is masked from the pixel diff (the Spec draws an accent ring), so the
+        // painted FA4 ring is checked on the render itself: the 2 px --mark-core core inside each ring box (Figma box moved by the recorded
+        // text delta of its key) and the 2 px white halo outside it. The focus-all rules come from the production :focus-visible rules
+        // (src/figma/install.ts), so a ring hidden by visibility, opacity, display or content, or recoloured in tokens.css, fails here.
+        if (override === "focus-all") {
+          const [core] = parseColours((await resolveTokens(page, ["--mark-core"]))[0] ?? "");
+          const geo = new Map((tw?.geometry ?? []).map((g) => [g.key, g]));
+          for (const m of frameMasks.filter((q) => (q.exempt ?? []).some((e) => e.startsWith("colour (ring")))) for (const k of m.keys ?? []) {
+            const b = boxOf(k);
+            if (!b || !core) { res.colourMisses.push(`check 5c: ${k}: no ring box or no --mark-core`); continue; }
+            const g = geo.get(k);
+            const box = [b[0] + (g?.dx ?? 0), b[1], b[2] + (g?.dw ?? 0), b[3]];
+            res.colourMisses.push(...ringPaintMisses(actual, box, 13, core, [255, 255, 255, 1]).map((x) => `check 5c: ${k}: ${x}`));
+          }
         }
       } finally {
         res.pass = !res.sizeError && res.diffPct !== null && res.diffPct <= PASS.framePct && (res.worstRegion?.pct ?? 0) <= PASS.regionPct

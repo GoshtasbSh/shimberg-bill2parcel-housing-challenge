@@ -40,6 +40,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | F1 | BLOCKED | docs/reports/v2/session-F1.md | pending | 2026-11-06 |
 | F1 | BLOCKED | docs/reports/v2/session-F1.md | pending | 2026-11-06 |
 | F1 | BLOCKED | docs/reports/v2/session-F1.md | pending | 2026-11-06 |
+| F1 | BLOCKED | docs/reports/v2/session-F1.md | pending | 2026-11-06 |
 
 ## Decisions
 

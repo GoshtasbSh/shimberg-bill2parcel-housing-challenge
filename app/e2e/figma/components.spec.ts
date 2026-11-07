@@ -6,17 +6,18 @@
 // entries (frame "component:<name>") mask the measured Figma export and raster rows (3). Run 9: each text run must paint its recorded Figma
 // fill (BUG T), and an icon box of allowances.json component_icons inside a component is gated by the icon guard instead of the diff (2b).
 // F1 resume 3 (checker run 10): every icon inside a component has such a box (BUG 5), and every non-text paint must be one of the paints
-// Figma uses in that component (allowances.json component_paints, BUG 7d).
+// Figma uses in that component (allowances.json component_paints, BUG 7d). F1 run 11 (gate tightening): a per-tile raw diff that counts
+// anti-aliased pixels (corner radius and edge changes), and growth past the Figma-size specimen box (overflow) fail as well.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { componentVerdict, inkSpan, paintMisses, validateComponentPaints, type ComponentPaints, validateComponentIcons, type ComponentIcon, maskArea, maskGateErrors, maskRects, textMaskRects, textRunMisses, validateAllowancesFile, validateMasksFile, validateTextWidths, type AaAllowance, type Rect, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
+import { allowedOverflow, overflowMisses, rootSizeMisses, tileDiffMisses, tileDiffWorst, validateTileBaselines, componentVerdict, inkSpan, paintMisses, validateComponentPaints, type ComponentPaints, validateComponentIcons, type ComponentIcon, maskArea, maskGateErrors, maskRects, textMaskRects, textRunMisses, validateAllowancesFile, validateMasksFile, validateTextWidths, type AaAllowance, type Rect, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
 import { captureSpecimen, type Comp } from "./lib/capture.ts";
 import { FIGMA_DIR, loadMasks, PACK, packPresent, REPORT, THEMES } from "./lib/pack.ts";
 
 const reg = JSON.parse(readFileSync(join(FIGMA_DIR, "components.json"), "utf8")) as { components: Comp[] };
-const allow = JSON.parse(readFileSync(join(FIGMA_DIR, "allowances.json"), "utf8")) as { allowances: AaAllowance[]; text_widths: TextWidthEntry[]; component_icons: ComponentIcon[]; component_paints: ComponentPaints[] };
-const allowErrors = [...validateAllowancesFile(allow), ...validateTextWidths(allow), ...validateComponentIcons(allow), ...validateComponentPaints(allow)];
+const allow = JSON.parse(readFileSync(join(FIGMA_DIR, "allowances.json"), "utf8")) as { allowances: AaAllowance[]; text_widths: TextWidthEntry[]; component_icons: ComponentIcon[]; component_paints: ComponentPaints[]; tile_baselines: Record<string, number> };
+const allowErrors = [...validateAllowancesFile(allow), ...validateTextWidths(allow), ...validateComponentIcons(allow), ...validateComponentPaints(allow), ...validateTileBaselines(allow)];
 const masksFile = JSON.parse(readFileSync(join(FIGMA_DIR, "masks.json"), "utf8"));
 const maskErrors = validateMasksFile(masksFile);
 
@@ -49,7 +50,15 @@ for (const c of reg.components) for (const theme of THEMES) {
     // BUG 7d (checker run 10): every non-text paint of a non-icon component is a Figma paint of it (icon cases: the icon guard checks ink).
     const pe = allow.component_paints.find((e) => e.target === `component:${c.name}` && e.theme === theme);
     const paintErrors = c.name.startsWith("icon-") ? [] : pe ? paintMisses(pe, paints) : [`no component_paints record for component:${c.name} ${theme}`];
-    const d = componentVerdict(c.name, readFileSync(png), actual, allow.allowances, [...textMasks, ...compRects], theme, icons);
+    const expected = readFileSync(png);
+    const d = componentVerdict(c.name, expected, actual, allow.allowances, [...textMasks, ...compRects], theme, icons);
+    // F1 run 11: the tile check on every non-icon case (icon cases: the icon guard reads every pixel already), with the same masks and
+    // the recorded icon boxes out; and component growth (the positive text deltas may reach past the box).
+    const tileMasks = [...textMasks, ...compRects, ...icons.map((ci) => ci.box)];
+    const baseline = allow.tile_baselines[`component:${c.name}/${theme}`];
+    const tileErrors = c.name.startsWith("icon-") ? [] : baseline === undefined ? [`no tile_baselines entry for component:${c.name}/${theme}`] : tileDiffMisses(expected, actual, tileMasks, baseline);
+    const tileWorst = c.name.startsWith("icon-") ? null : tileDiffWorst(expected, actual, tileMasks);
+    const growthErrors = [...overflowMisses(pre.overflow, allowedOverflow(tw, pre.w, pre.h)), ...rootSizeMisses(pre.root, tw)];
     // Evidence for the component gate table: the render, the diff and a one-line JSON result per component and theme (WP2).
     const out = join(REPORT, "components");
     mkdirSync(out, { recursive: true });
@@ -58,7 +67,7 @@ for (const c of reg.components) for (const theme of THEMES) {
     const [w, h] = [Math.round(pre.w), Math.round(pre.h)];
     const compMaskErrors = maskGateErrors(compMasks, w, h, maskRects);
     writeFileSync(join(out, `${c.name}-${theme}.json`), JSON.stringify({
-      name: c.name, theme, pct: d.pct, icons: icons.map((ci) => ci.id), sizeError: d.sizeError, pass: d.pass && textMisses.length === 0 && compMaskErrors.length === 0 && paintErrors.length === 0, allowance: d.allowance, guard: d.guard, textMisses, runs: raw,
+      name: c.name, theme, pct: d.pct, icons: icons.map((ci) => ci.id), sizeError: d.sizeError, pass: d.pass && textMisses.length === 0 && compMaskErrors.length === 0 && paintErrors.length === 0 && tileErrors.length === 0 && growthErrors.length === 0, tileErrors, tileWorst, growthErrors, overflow: pre.overflow, root: pre.root, allowance: d.allowance, guard: d.guard, textMisses, runs: raw,
       paints, paintMisses: paintErrors, textWidth: tw?.id ?? null, textMaskPct: maskArea(textMasks, w, h), masks: compMasks.map((m) => ({ id: m.id, rects: maskRects(m), area_pct: maskArea(maskRects(m), w, h) })), compMaskErrors,
     }));
     expect({ x: at.x, y: at.y, transform: at.transform }, `component ${c.name} ${theme}: whole-pixel layout position at capture`).toEqual({ x: Math.round(at.x), y: Math.round(at.y), transform: "none" });
@@ -67,6 +76,8 @@ for (const c of reg.components) for (const theme of THEMES) {
     expect(d.sizeError, `component ${c.name} ${theme}`).toBeNull();
     expect.soft(textMisses, `component ${c.name} ${theme}: text runs (ruling 2)`).toEqual([]);
     expect.soft(paintErrors, `component ${c.name} ${theme}: non-text paints are Figma paints (BUG 7d)`).toEqual([]);
+    expect.soft(tileErrors, `component ${c.name} ${theme}: per-tile raw diff (corner and edge changes, run 11)`).toEqual([]);
+    expect.soft(growthErrors, `component ${c.name} ${theme}: content past the Figma-size box (run 11)`).toEqual([]);
     expect.soft(compMaskErrors, `component ${c.name} ${theme}: masks.json component entries`).toEqual([]);
     expect({ pct: d.pct, pass: d.pass, allowance: d.allowance, guard: d.guard }, `component ${c.name} ${theme}: diff over the cap`).toMatchObject({ pass: true });
   });

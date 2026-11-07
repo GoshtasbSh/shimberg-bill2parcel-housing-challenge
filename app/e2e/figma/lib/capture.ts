@@ -3,11 +3,11 @@
 // of components.spec.ts, so the icon guard plants (icon-guard.spec.ts) capture exactly as the gate does, with one planted change. Run 9
 // (BUG T) adds each run's painted colour per text node, so a wrong text colour under the text masks fails the gate.
 import type { Browser } from "@playwright/test";
-import { segColours, type BuildPaint, type Rect, type TextRun } from "./checks.ts";
+import { segColours, type BuildPaint, type Overflow, type Rect, type TextRun } from "./checks.ts";
 import { markHtml } from "./render.ts";
 
 export type Comp = { name: string; png: string; selector: string; route: string };
-export type Probe = { x: number; y: number; w: number; h: number; transform: string; paint: string[] };
+export type Probe = { x: number; y: number; w: number; h: number; transform: string; paint: string[]; overflow: Overflow; root: { w: number; h: number; display: string } | null };
 export type Capture = { actual: Buffer; pre: Probe; at: Probe; runs: TextRun[]; paints: BuildPaint[]; clip: { x: number; y: number; width: number; height: number } };
 
 /** Browser side (BUG 7d, checker run 10): every non-text paint the specimen draws: backgrounds, borders, outlines and box shadows of every
@@ -51,7 +51,25 @@ function probe(node: Element): Probe {
     const st = getComputedStyle(n);
     return [st.color, st.backgroundColor, st.borderTopColor, st.borderRightColor, st.borderBottomColor, st.borderLeftColor, st.fill, st.stroke, st.outlineColor, st.opacity].join(" ");
   });
-  return { x: r.x, y: r.y, w: r.width, h: r.height, transform: getComputedStyle(node).transform, paint };
+  // F1 run 11 (item 6): how far any descendant reaches past the specimen box (pinned to the Figma PNG size, so growth is clipped, not
+  // resized), and the box's own scroll overflow.
+  const overflow = { left: 0, top: 0, right: 0, bottom: 0, scrollW: node.scrollWidth - node.clientWidth, scrollH: node.scrollHeight - node.clientHeight };
+  // SVG shapes are left out: their geometry box is not what they paint (the dashed stamp's backing rect sits 2 px outside, clipped by the
+  // edge's clip-path); the outermost <svg> box stands for them.
+  for (const el of node.querySelectorAll("*")) {
+    if (el instanceof SVGElement && !(el instanceof SVGSVGElement && !el.parentElement?.closest("svg"))) continue;
+    const b = el.getBoundingClientRect();
+    if (!b.width && !b.height) continue;
+    overflow.left = Math.max(overflow.left, r.left - b.left);
+    overflow.top = Math.max(overflow.top, r.top - b.top);
+    overflow.right = Math.max(overflow.right, b.right - r.right);
+    overflow.bottom = Math.max(overflow.bottom, b.bottom - r.bottom);
+  }
+  // The component root (the specimen's first element): its own box and display, for the size check of shrink-to-fit components.
+  const first = node.firstElementChild;
+  const rb = first?.getBoundingClientRect();
+  const root = first && rb ? { w: rb.width, h: rb.height, display: getComputedStyle(first).display } : null;
+  return { x: r.x, y: r.y, w: r.width, h: r.height, transform: getComputedStyle(node).transform, paint, overflow, root };
 }
 
 /** Browser side: every text run of the specimen, one per rendered line, relative to the specimen origin. A run is the outermost element

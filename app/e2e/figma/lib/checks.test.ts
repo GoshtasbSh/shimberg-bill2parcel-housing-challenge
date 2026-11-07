@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
 type Rgba4 = [number, number, number, number];
+import { focusAllSelector } from "../../../src/figma/install";
+import { allowedOverflow, overflowMisses, rootSizeMisses, PASS, ringPaintMisses, TEXT_MASK_AA_PX, tileDiffMisses, tileDiffWorst, validateTileBaselines, type TextWidthRun } from "./checks";
 import { iconBoxMisses, inkSpan, maskRects, paintMisses, validateComponentPaints, type ComponentPaints, segColours, TEXT_COLOUR_TOL, textColourMisses, textMaskRects, textRunMisses, validateComponentIcons, validateTextWidths, type ComponentIcon, type TextRun, type TextWidthEntry } from "./checks";
 import { aaOnlyMisses, allowanceFor, colourMatches, componentVerdict, diffImages, validateAllowancesFile, type AaAllowance, geometryCheck, maskKeyErrors, normaliseGlyphs, opszMisses, skipAxes, gradientMisses, maskArea, maskGateErrors, parseColours, parseShadows, regionsFromMeta, requiredNodes, shadowMisses, validateMasksFile, withinBox, type EffectStyle, type FigmaNode, type MaskEntry, type Rect } from "./checks";
 
@@ -326,10 +328,10 @@ describe("text-width tolerance (ruling 2, team lead 2026-11-06)", () => {
   const entry: TextWidthEntry = {
     id: "TW-button-light", kind: "text-width", target: "component:button", theme: "light", tol_px: 0.25, label: "estimate",
     runs: [
-      { text: "Button", line: 0, figma: [18, 12, 45, 20], build_w: 43.84, delta_w: -1.16, size: 14, weight: 500, method: "box", label: "estimate", fill: [{ text: "Button", rgba: [255, 255, 255, 1], token: "accent/on" }], fill_src: "test" },
-      { text: "Button", line: 0, figma: [18, 72, 45, 20], build_w: 43.84, delta_w: -1.16, size: 14, weight: 500, method: "box", label: "estimate", fill: [{ text: "Button", rgba: [18, 28, 34, 1], token: "text/primary" }], fill_src: "test" },
+      { text: "Button", line: 0, figma: [18, 12, 45, 20], build_w: 43.84, delta_w: -1.16, dx: 0, dy: 0, size: 14, weight: 500, method: "box", label: "estimate", fill: [{ text: "Button", rgba: [255, 255, 255, 1], token: "accent/on" }], fill_src: "test" },
+      { text: "Button", line: 0, figma: [18, 72, 45, 20], build_w: 43.84, delta_w: -1.16, dx: 0, dy: 0, size: 14, weight: 500, method: "box", label: "estimate", fill: [{ text: "Button", rgba: [18, 28, 34, 1], token: "text/primary" }], fill_src: "test" },
     ],
-    strips: [{ rect: [70, 0, 6, 44], delta: -1.16, why: "right edge of the auto-width button" }],
+    strips: [{ rect: [70, 0, 4, 44], delta: -1.16, why: "right edge of the auto-width button" }],
     measured: "Button label 43.84 px against Figma 45 (-1.16)", reason: "wght-only Inter advance widths (decision D1)", approved_by: "team lead", approved_date: "2026-11-06",
   };
   const dom = (w: number, over: Partial<TextRun> = {}): TextRun[] => [
@@ -364,8 +366,8 @@ describe("text-width tolerance (ruling 2, team lead 2026-11-06)", () => {
     expect(textRunMisses(entry, [...dom(44), { text: "Other", line: 0, box: [0, 0, 10, 10], size: 14, weight: 500 }]).join()).toMatch(/not recorded/);
     expect(textRunMisses(entry, dom(44).slice(0, 1)).join()).toMatch(/missing/);
   });
-  it("masks are the union of the Figma and build text boxes (whole pixels, 1 px side margin) plus the recorded edge strips", () => {
-    expect(textMaskRects(entry, dom(43.84))).toEqual([[17, 12, 47, 20], [17, 72, 47, 20], [70, 0, 6, 44]]);
+  it("masks are the Figma box joined with the recorded build box (whole pixels, no side margin) plus the recorded edge strips", () => {
+    expect(textMaskRects(entry, dom(43.84))).toEqual([[18, 12, 45, 20], [18, 72, 45, 20], [70, 0, 4, 44]]);
   });
   it("inkSpan finds the ink extent of a line band with sub-pixel ends", () => {
     const p = new PNG({ width: 20, height: 4 });
@@ -463,7 +465,7 @@ describe("lost or added ink shapes (ruling 1: the Figma info dot is 2 x 2 px at 
 
 
 describe("text colour per run (BUG T, team lead 2026-11-06: the text masks hid a wrong colour)", () => {
-  const run = { text: "Bill2Parcel", line: 0, figma: [42, 0, 91, 24] as Rect, build_w: 91, delta_w: 0, size: 20, weight: 600, method: "box" as const, label: "estimate" as const,
+  const run = { text: "Bill2Parcel", line: 0, figma: [42, 0, 91, 24] as Rect, build_w: 91, delta_w: 0, dx: 0, dy: 0, size: 20, weight: 600, method: "box" as const, label: "estimate" as const,
     fill: [{ text: "Bill", rgba: [18, 28, 34, 1] as Rgba4, token: "text/primary" }, { text: "2", rgba: [0, 92, 83, 1] as Rgba4, token: "accent/text" }, { text: "Parcel", rgba: [18, 28, 34, 1] as Rgba4, token: "text/primary" }], fill_src: "test" };
   const entry: TextWidthEntry = { id: "TW-brand-light", kind: "text-width", target: "component:brand", theme: "light", tol_px: 0.25, label: "estimate", runs: [run], strips: [], measured: "m", reason: "r", approved_by: "team lead", approved_date: "2026-11-06" };
   const build = (two: Rgba4 = [0, 92, 83, 1], rest: Rgba4 = [18, 28, 34, 1]): TextRun[] => [{ text: "Bill2Parcel", line: 0, box: [42, 0, 91, 24], size: 20, weight: 600, colours: [{ text: "Bill", rgba: rest }, { text: "2", rgba: two }, { text: "Parcel", rgba: rest }] }];
@@ -623,5 +625,129 @@ describe("component paints (checker run 10, BUG 7d: a close token swap on a bord
   });
   it("box-shadow colours are each checked", () => {
     expect(paintMisses(entry, [p("rgb(23, 102, 63) 0px 0px 0px 1px, rgb(9, 9, 9) 0px 1px 2px 0px", 1, "box-shadow")]).join()).toMatch(/rgba\(9,9,9,1\)/);
+  });
+});
+
+// F1 gate tightening (team lead 2026-11-06, run 11): text runs gated on x and y, masks narrowed to the Figma box plus the measured shift,
+// edge strips only over the measured shift, a per-tile raw diff that sees corner-radius and edge changes, the painted focus ring, and
+// component growth (overflow of the pinned specimen box).
+describe("gate tightening (F1 run 11)", () => {
+  const run = (over: Partial<TextWidthRun> = {}): TextWidthRun => ({ text: "Button", line: 0, figma: [18, 12, 45, 20], build_w: 43.84, delta_w: -1.16, dx: 0, dy: -0.5, size: 14, weight: 500, method: "box", label: "estimate", fill: [{ text: "Button", rgba: [255, 255, 255, 1], token: "accent/on" }], fill_src: "test", ...over });
+  const entry = (runs: TextWidthRun[], strips: TextWidthEntry["strips"] = []): TextWidthEntry => ({ id: "TW-x", kind: "text-width", target: "component:button--kind-ghost-size-l", theme: "light", tol_px: 0.25, label: "estimate", runs, strips, measured: "m", reason: "r", approved_by: "team lead", approved_date: "2026-11-06" });
+  // The build's Range box is the content area (17 px for 14/20 Inter), centred 0.5 px above the Figma line box (dy -0.5).
+  const dom = (x = 18, y = 13, w = 43.84): TextRun[] => [{ text: "Button", line: 0, box: [x, y, w, 17], size: 14, weight: 500, colours: [{ text: "Button", rgba: [255, 255, 255, 1] }] }];
+  it("a run at its recorded x and centre-y offset passes", () => {
+    expect(textRunMisses(entry([run()]), dom())).toEqual([]);
+    expect(textRunMisses(entry([run()]), dom(18.2, 13.2))).toEqual([]);
+  });
+  it("plant: a label moved +2 px in x fails; moved +1.5 px in y fails", () => {
+    expect(textRunMisses(entry([run()]), dom(20)).join()).toMatch(/x 20\.00/);
+    expect(textRunMisses(entry([run()]), dom(18, 14.5)).join()).toMatch(/centre y/);
+  });
+  it("schema: dx and dy are required and bounded (dx by the entry's summed deltas + 0.5, dy by 0.75)", () => {
+    expect(validateTextWidths({ text_widths: [entry([run()])] })).toEqual([]);
+    const { dx: _dx, ...noDx } = run();
+    expect(validateTextWidths({ text_widths: [entry([noDx as TextWidthRun])] }).join()).toMatch(/dx/);
+    expect(validateTextWidths({ text_widths: [entry([run({ dx: 2 })])] }).join()).toMatch(/dx 2/);
+    expect(validateTextWidths({ text_widths: [entry([run({ dy: 1 })])] }).join()).toMatch(/dy 1/);
+  });
+  it("the mask is the Figma box plus the recorded shift only (not the union with a moved build box)", () => {
+    const e = entry([run()]);
+    const want = textMaskRects(e, dom());
+    expect(want).toEqual([[18 - TEXT_MASK_AA_PX, 12, 45 + 2 * TEXT_MASK_AA_PX, 20]]);
+    expect(textMaskRects(e, dom(20, 15))).toEqual(want);
+    expect(textMaskRects(entry([run({ dx: -1.4, delta_w: 0.3 })]), dom())).toEqual([[16 - TEXT_MASK_AA_PX, 12, 47 + 2 * TEXT_MASK_AA_PX, 20]]);
+  });
+  it("schema: an edge strip is at most ceil(|delta|) + 2 px wide (a corner-arc row of 2 rows at most + 12) and never the full radius-wide, full-height box", () => {
+    const s = (rect: Rect, delta = -1.16) => ({ rect, delta, why: "right edge" });
+    expect(validateTextWidths({ text_widths: [entry([run()], [s([70, 2, 3, 40])])] })).toEqual([]);
+    expect(validateTextWidths({ text_widths: [entry([run()], [s([68, 0, 13, 44])])] }).join()).toMatch(/strip/);
+    expect(validateTextWidths({ text_widths: [entry([run()], [s([71, 0, 9, 1])])] })).toEqual([]);
+    expect(validateTextWidths({ text_widths: [entry([run()], [s([60, 0, 20, 1])])] }).join()).toMatch(/corner-arc/);
+  });
+  // A 40 x 30 opaque box whose corners are cut on a radius r (coverage per pixel), on a transparent ground.
+  const rounded = (r: number, w = 40, h = 30): Buffer => {
+    const p = new PNG({ width: w, height: h });
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let cov = 0;
+      for (let sy = 0; sy < 4; sy++) for (let sx = 0; sx < 4; sx++) {
+        const px = x + (sx + 0.5) / 4, py = y + (sy + 0.5) / 4;
+        const cx = Math.min(Math.max(px, r), w - r), cy = Math.min(Math.max(py, r), h - r);
+        if ((px - cx) ** 2 + (py - cy) ** 2 <= r * r) cov++;
+      }
+      const i = (y * w + x) * 4;
+      p.data[i] = 40; p.data[i + 1] = 60; p.data[i + 2] = 80; p.data[i + 3] = Math.round((255 * cov) / 16);
+    }
+    return PNG.sync.write(p);
+  };
+  it("plant: a +2 px corner radius (anti-aliased edge pixels pixelmatch skips) fails the tile check; the same image passes", () => {
+    expect(diffImages(rounded(12), rounded(14), [], []).pct).toBeLessThan(PASS.framePct);
+    expect(tileDiffMisses(rounded(12), rounded(12), [])).toEqual([]);
+    expect(tileDiffWorst(rounded(12), rounded(14), [])!.sum).toBeGreaterThan(5);
+    expect(tileDiffMisses(rounded(12), rounded(14), []).join()).toMatch(/tile/);
+    expect(tileDiffMisses(rounded(6), rounded(8), []).join()).toMatch(/tile/);
+    // A recorded baseline (Figma against Chromium corner coverage) still leaves the plant red.
+    expect(tileDiffMisses(rounded(12), rounded(14), [], 2.4).join()).toMatch(/baseline 2.4/);
+  });
+  it("zero-mean anti-aliasing noise (+-12 alpha on alternate edge pixels) stays under the margin; a masked corner is not counted", () => {
+    const noisy = PNG.sync.read(rounded(12));
+    let flip = 1;
+    for (let i = 3; i < noisy.data.length; i += 4) if (noisy.data[i] > 12 && noisy.data[i] < 243) { noisy.data[i] += 12 * flip; flip = -flip; }
+    expect(tileDiffMisses(rounded(12), PNG.sync.write(noisy), [])).toEqual([]);
+    expect(tileDiffMisses(rounded(12), rounded(14), [[0, 0, 40, 30]])).toEqual([]);
+  });
+  it("the committed tile_baselines pass the schema and cover the 48 gated non-icon component cases", () => {
+    const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8"));
+    expect(validateTileBaselines(file)).toEqual([]);
+    expect(Object.keys(file.tile_baselines)).toHaveLength(48);
+  });
+  it("schema: tile baselines are keyed component:<name>/<theme>, 0 to 6", () => {
+    expect(validateTileBaselines({ tile_baselines: { "component:clause-quote/light": 2.41 } })).toEqual([]);
+    expect(validateTileBaselines({ tile_baselines: { "clause-quote/light": 2.41 } }).join()).toMatch(/tile_baselines/);
+    expect(validateTileBaselines({ tile_baselines: { "component:clause-quote/light": 9 } }).join()).toMatch(/tile_baselines/);
+    expect(validateTileBaselines({}).join()).toMatch(/no tile_baselines/);
+  });
+  // A ring box at [4, 4, 32, 22] on a 40 x 30 canvas: a 2 px core inside it, a 2 px halo outside it.
+  const ringPng = (core: [number, number, number] | null, halo: [number, number, number] | null): Buffer => {
+    const p = new PNG({ width: 40, height: 30 });
+    for (let y = 0; y < 30; y++) for (let x = 0; x < 40; x++) {
+      const inside = (m: number) => x >= 4 - m && x < 36 + m && y >= 4 - m && y < 26 + m;
+      const c = core && inside(0) && !inside(-2) ? core : halo && inside(2) && !inside(0) ? halo : [200, 210, 220];
+      const i = (y * 40 + x) * 4;
+      p.data[i] = c[0]; p.data[i + 1] = c[1]; p.data[i + 2] = c[2]; p.data[i + 3] = 255;
+    }
+    return PNG.sync.write(p);
+  };
+  it("the painted ring: core and halo colours along every straight edge; a hidden ring or a missing halo fails", () => {
+    const core: Rgba4 = [24, 39, 45, 1], halo: Rgba4 = [255, 255, 255, 1];
+    expect(ringPaintMisses(ringPng([24, 39, 45], [255, 255, 255]), [4, 4, 32, 22], 9, core, halo)).toEqual([]);
+    expect(ringPaintMisses(ringPng(null, null), [4, 4, 32, 22], 9, core, halo).join()).toMatch(/core/);
+    expect(ringPaintMisses(ringPng([24, 39, 45], null), [4, 4, 32, 22], 9, core, halo).join()).toMatch(/halo/);
+  });
+  it("component growth: content past the pinned specimen box fails beyond the recorded positive text delta", () => {
+    expect(overflowMisses({ left: 0, top: 0, right: 0.27, bottom: 0, scrollW: 0, scrollH: 0 }, 0.27)).toEqual([]);
+    expect(overflowMisses({ left: 0, top: 0, right: 4.84, bottom: 0, scrollW: 5, scrollH: 0 }, 0).join()).toMatch(/right 4\.84/);
+    // A Figma text box that itself lies past the frame edge (futures strip bracket label, Figma y -2.88) explains that much on its side.
+    const lim = allowedOverflow(entry([run({ figma: [254, -2.88, 60, 16], delta_w: -0.8 })]), 360, 109);
+    expect(lim.top).toBeCloseTo(2.88);
+    expect(overflowMisses({ left: 0, top: 2.88, right: 0, bottom: 0, scrollW: 0, scrollH: 0 }, lim)).toEqual([]);
+    expect(overflowMisses({ left: 0, top: 2.88, right: 0, bottom: 3, scrollW: 0, scrollH: 0 }, lim).join()).toMatch(/bottom 3/);
+    expect(overflowMisses({ left: 0, top: 0, right: 0, bottom: 0, scrollW: 0, scrollH: 2 }, 0).join()).toMatch(/scroll/);
+  });
+  it("size change: a component is its recorded Figma box plus the recorded text delta; a padding change that cancels the delta fails", () => {
+    const e = { ...entry([run({ delta_w: -1 })]), box: { w: 294.5, h: 30.5, auto: true, src: "t", label: "estimate" as const } };
+    expect(rootSizeMisses({ w: 293.5, h: 30.5 }, e)).toEqual([]);
+    expect(rootSizeMisses({ w: 294.5, h: 30.5 }, e).join()).toMatch(/component box 294\.50x30\.50/);
+    expect(rootSizeMisses({ w: 293.5, h: 32.5 }, e).join()).toMatch(/component box/);
+    expect(rootSizeMisses({ w: 18, h: 18 }, { ...e, box: { ...e.box, w: 18, h: 18, auto: false } })).toEqual([]);
+    expect(rootSizeMisses({ w: 520, h: 240 }, entry([run()]))).toEqual([]);
+    expect(validateTextWidths({ text_widths: [e] })).toEqual([]);
+    expect(validateTextWidths({ text_widths: [{ ...e, box: { w: 1, h: 1 } }] }).join()).toMatch(/box must be/);
+  });
+  it("focus-all derives its rules from the production :focus-visible rules (no CSS copy)", () => {
+    expect(focusAllSelector(":focus-visible")).toBe('[data-figma-state="focus-all"] [data-focus-specimen]');
+    expect(focusAllSelector(":is(.btn,.stamp):focus-visible::after")).toBe('[data-figma-state="focus-all"] :is(.btn,.stamp)[data-focus-specimen]::after');
+    expect(focusAllSelector(".a:hover, .b:focus-visible")).toBe('[data-figma-state="focus-all"] .b[data-focus-specimen]');
+    expect(focusAllSelector(".a:hover")).toBeNull();
   });
 });

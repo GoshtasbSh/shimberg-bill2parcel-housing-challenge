@@ -5,6 +5,7 @@
 import { expect, test } from "@playwright/test";
 import { loadRoutes, loadScope, packPresent, type RouteSpec } from "./lib/pack.ts";
 import { openFrame } from "./lib/render.ts";
+import { parseColours, ringPaintMisses } from "./lib/checks.ts";
 
 const routes = packPresent() ? loadRoutes() : new Map<string, RouteSpec>();
 const built = packPresent() ? loadScope().entries.filter((e) => e.state === "check") : [];
@@ -132,6 +133,8 @@ for (const e of built) {
 // F1 resume 4, ruling 3a (team lead 2026-11-06): buttons and stamps draw the ARCH-21 FA4 ring as a ::after box 5 px outside the control
 // (3 px gap kept) with radius control + 3, as the Spec ring frames do (13 for the radius-10 buttons, 9 for the radius-6 stamp): 2 px
 // --mark-core inner stroke plus a 2 px white halo outside it. Keyboard focus shows it in both themes and moves no layout box.
+// F1 run 11 (gate tightening, item 1): the ring must also be rendered, not only declared: the ::after and every ancestor visible
+// (visibility, display, the opacity product 1) and the core and halo painted on a screenshot of the focused control.
 for (const theme of ["light", "dark"] as const) {
   test(`FA4 focus ring: ::after at control radius + 3, keyboard focus, no layout shift (${theme})`, async ({ browser }) => {
     test.skip(!routes.get("spec-focus-states"), "spec-focus-states route not in the pack");
@@ -143,6 +146,7 @@ for (const theme of ["light", "dark"] as const) {
     const boxes = () => page.evaluate(() => [...document.querySelectorAll("[data-focus-specimen]")].map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(","); }));
     const before = await boxes();
     const seen: Array<Record<string, string>> = [];
+    const painted: string[] = [];
     for (let i = 0; i < 40 && seen.length < 4; i++) {
       await page.keyboard.press("Tab");
       const ring = await page.evaluate(() => {
@@ -155,16 +159,30 @@ for (const theme of ["light", "dark"] as const) {
         const bw = (side: string) => parseFloat(s.getPropertyValue(`border-${side}-width`));
         const ringBox = [r.left + bw("left") + parseFloat(a.left), r.top + bw("top") + parseFloat(a.top), r.right - bw("right") - parseFloat(a.right), r.bottom - bw("bottom") - parseFloat(a.bottom)];
         const outer = [r.left - 5, r.top - 5, r.right + 5, r.bottom + 5];
-        return { cls: el.className, ctl: s.borderTopLeftRadius, radius: a.borderTopLeftRadius, content: a.content, position: a.position, ring: ringBox.map((v, i) => +(v - outer[i]).toFixed(3)).join(","),
+        // Rendered, not only declared: visibility, display and the opacity product of the ::after and the control's ancestors.
+        let opacity = Number(a.opacity);
+        let shown = a.visibility === "visible" && a.display !== "none";
+        for (let p: Element | null = el; p; p = p.parentElement) { const q = getComputedStyle(p); opacity *= Number(q.opacity); if (q.display === "none" || q.visibility !== "visible") shown = false; }
+        return { rendered: `${shown} ${+opacity.toFixed(3)}`, rect: [r.left, r.top, r.width, r.height].join(","), cls: el.className, ctl: s.borderTopLeftRadius, radius: a.borderTopLeftRadius, content: a.content, position: a.position, ring: ringBox.map((v, i) => +(v - outer[i]).toFixed(3)).join(","),
           border: `${a.borderTopWidth} ${a.borderTopStyle} ${a.borderTopColor}`, shadow: a.boxShadow, outline: s.outlineStyle, visible: String(el.matches(":focus-visible")), core };
       });
-      if (ring && !seen.some((r) => r.cls === ring.cls)) seen.push(ring);
+      if (ring && !seen.some((r) => r.cls === ring.cls)) {
+        seen.push(ring);
+        // The painted ring on a whole-pixel clip around the control: core (--mark-core) inside the ring box, white halo outside it.
+        const [x, y, w, h] = ring.rect.split(",").map(Number);
+        const cx = Math.floor(x - 10), cy = Math.floor(y - 10);
+        const shot = await page.screenshot({ clip: { x: cx, y: cy, width: Math.ceil(w + 20), height: Math.ceil(h + 20) }, animations: "disabled", caret: "hide" });
+        const core = parseColours(ring.core.startsWith("#") ? `rgb(${[1, 3, 5].map((i) => parseInt(ring.core.slice(i, i + 2), 16)).join(",")})` : ring.core)[0];
+        painted.push(...ringPaintMisses(shot, [x - 5 - cx, y - 5 - cy, w + 10, h + 10], parseFloat(ring.radius), core, [255, 255, 255, 1]).map((m) => `${ring.cls}: ${m}`));
+      }
     }
     const after = await boxes();
     await ctx.close();
     expect(seen.length, "Tab reaches the three buttons and the stamp").toBe(4);
+    expect(painted, "the FA4 ring is painted (core and halo on the screenshot)").toEqual([]);
     for (const r of seen) {
       expect(r.visible, r.cls).toBe("true");
+      expect(r.rendered, `${r.cls}: ring rendered (visible, displayed, opacity product 1)`).toBe("true 1");
       expect(r.content, r.cls).toBe('""');
       expect(r.position, r.cls).toBe("absolute");
       expect(r.ring, `${r.cls}: painted ring box = control border box + 5 px (3 px gap, 2 px stroke)`).toBe("0,0,0,0");

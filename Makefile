@@ -62,8 +62,11 @@ guard:
 
 # Session F1: the FIGMA PIXEL GATE (RUNBOOK-v3 section 5.0) over every built frame of docs/design/figma-v2/FRAME-MAP.csv in both
 # themes. Skips with a notice when the private design pack is absent; FIGMA_REQUIRED=1 makes that an error. B2P_SESSION=<id> or the
-# branch name names the session; FIGMA_ALL=1 checks every frame once every builder has a MERGED row.
+# branch name names the session; FIGMA_ALL=1 checks every frame once every builder has a MERGED row. F1 gate tightening: the design
+# fixtures are regenerated from the pack first (a fresh clone had stale fixtures: spec-focus-states red at 4.19%); with no pack there
+# is nothing to regenerate, and the runner prints its skip notice (or fails under FIGMA_REQUIRED=1).
 figma-diff:
+	@if [ -d "$${B2P_FIGMA_PACK:-docs/design/figma-v2}/strings" ]; then pnpm -C app fixtures:design; fi
 	pnpm -C app e2e:figma
 
 sbom:

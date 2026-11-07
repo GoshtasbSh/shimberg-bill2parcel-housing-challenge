@@ -561,6 +561,27 @@ export function componentVerdict(name: string, expected: Buffer, actual: Buffer,
 /** Ruling 2 (team lead 2026-11-06): measured run tolerance around the recorded delta (`estimate`), and the most a record may set. */
 export const TEXT_TOL_PX = 0.25;
 export const TEXT_TOL_MAX = 0.5;
+/** F1 run 11 position bounds. dx: the summed width deltas of the entry plus a half-pixel layout snap (measured: the seal text sits 0.5 px
+ *  left at a 0.08 delta; the spec-frame labels follow the earlier labels' deltas, -1.62 and -1.36). dy: the centre offset, measured -0.52
+ *  to 0.00 on all 117 runs (a 17 px content area in a 20 px line box is placed on whole pixels, 0.5 px high). */
+export const TEXT_DX_SNAP = 0.5;
+export const TEXT_DY_MAX = 0.75;
+/** F1 run 11: the text mask's side margin. Measured 2026-11-06: with 0 every case of the gate stays green (178 passed, both spec frames
+ *  green), so no anti-aliasing margin is added; the mask is the Figma box and the recorded shift only. */
+export const TEXT_MASK_AA_PX = 0;
+/** Ruling 2 narrowed: an edge strip is the measured pixels the text delta moves, per row (run 11: pixelmatch threshold 0.1 with anti-aliased
+ *  pixels included, Figma against build, inside the old strip, outside the text and component masks). A rect is at most ceil(|delta|) +
+ *  STRIP_EXTRA_PX columns wide (one partly covered column at each end of the shift; measured: every straight-edge rect fits), except a
+ *  corner-arc row: at most 2 rows high and ceil(|delta|) + STRIP_ARC_PX wide (where the arc runs nearly level, one row of it spans many
+ *  columns; measured at most +10 over the 1,069 strips, radii up to 12). */
+export const STRIP_EXTRA_PX = 2;
+export const STRIP_ARC_PX = 12;
+export function stripWidthError([, , w, h]: Rect, delta: number): string | null {
+  const base = Math.ceil(Math.abs(delta));
+  if (w <= base + STRIP_EXTRA_PX) return null;
+  if (h <= 2 && w <= base + STRIP_ARC_PX) return null;
+  return h <= 2 ? `is ${w} px wide, more than ceil(|${delta}|) + ${STRIP_ARC_PX} for a corner-arc row` : `is ${w} px wide and ${h} rows high, more than ceil(|${delta}|) + ${STRIP_EXTRA_PX} (only an arc row of at most 2 rows may be wider)`;
+}
 
 /** A Figma text fill segment: characters drawn in one colour (rgba255 with alpha = paint alpha x paint opacity x node opacities), its token. */
 export type TextFill = { text: string; rgba: Rgba; token: string | null };
@@ -571,7 +592,11 @@ export type ColourSeg = { text: string; rgba: Rgba; fx?: string[] };
 export type TextRun = { text: string; line: number; box: Rect; size: number; weight: number; colours?: ColourSeg[] };
 /** A recorded run: the Figma box (method box: REST text box; method ink: the line's ink span on the Figma PNG), the build width
  *  measured with the wght-only Inter (decision D1) and their delta, the Figma size and weight. Always labelled estimate. */
-export type TextWidthRun = { text: string; line: number; figma: Rect; build_w: number; delta_w: number; size: number; weight: number; method: "box" | "ink"; label: "estimate"; fill: TextFill[]; fill_src: string };
+export type TextWidthRun = { text: string; line: number; figma: Rect; build_w: number; delta_w: number; size: number; weight: number; method: "box" | "ink"; label: "estimate"; fill: TextFill[]; fill_src: string;
+  /** F1 run 11 (gate tightening): the measured build offset of the run's left edge from the Figma box (the earlier runs' width deltas on
+   *  its line or row, a centred label's half delta, a half-pixel layout snap) and of its centre y from the Figma box centre (the 17 px
+   *  content area of a 20 px line box sits 0.5 px high). The gate holds the run within tol_px of both. */
+  dx: number; dy: number };
 /** A text-width record for one component ("component:<name>") or frame ("frame:<slug>") and theme: runs, edge strips (the columns whose
  *  position follows the text width, masked with the text boxes), frame geometry deltas per key, and the approval. */
 export type TextWidthEntry = {
@@ -599,12 +624,26 @@ export function validateTextWidths(file: unknown): string[] {
     else (e.runs as Array<Record<string, unknown>>).forEach((r, j) => {
       if (typeof r.text !== "string" || !r.text || typeof r.line !== "number" || !isRect(r.figma) || typeof r.build_w !== "number" || typeof r.delta_w !== "number" || typeof r.size !== "number" || typeof r.weight !== "number" || (r.method !== "box" && r.method !== "ink")) errors.push(`${at}: runs[${j}] needs text, line, figma box, build_w, delta_w, size, weight, method`);
       if (r.label !== "estimate") errors.push(`${at}: runs[${j}] label must be estimate`);
+      // F1 run 11: the recorded position offsets, bounded by what the width deltas and the layout snap can explain.
+      const runs = e.runs as Array<Record<string, unknown>>;
+      const dxMax = runs.reduce((t, q) => t + (typeof q.delta_w === "number" ? Math.abs(q.delta_w) : 0), 0) + TEXT_DX_SNAP;
+      if (typeof r.dx !== "number" || typeof r.dy !== "number") errors.push(`${at}: runs[${j}] needs dx and dy (measured position offsets, run 11)`);
+      else {
+        if (Math.abs(r.dx) > dxMax + 1e-9) errors.push(`${at}: runs[${j}] dx ${r.dx} is more than the entry's summed width deltas + ${TEXT_DX_SNAP} (${dxMax.toFixed(2)})`);
+        if (Math.abs(r.dy) > TEXT_DY_MAX) errors.push(`${at}: runs[${j}] dy ${r.dy} is more than ${TEXT_DY_MAX}`);
+      }
       const fill = r.fill as Array<Record<string, unknown>> | undefined;
       if (!Array.isArray(fill) || !fill.length || !fill.every((f) => typeof f.text === "string" && f.text && Array.isArray(f.rgba) && f.rgba.length === 4 && (f.rgba as unknown[]).every((n) => typeof n === "number") && (f.token === null || typeof f.token === "string")))
         errors.push(`${at}: runs[${j}] needs the Figma fill: [{text, rgba, token}] per colour segment (BUG T)`);
       if (typeof r.fill_src !== "string" || !r.fill_src.trim()) errors.push(`${at}: runs[${j}] fill_src empty (where the Figma fill comes from)`);
     });
     if (!Array.isArray(e.strips) || !(e.strips as Array<Record<string, unknown>>).every((s) => isRect(s.rect) && typeof s.delta === "number" && typeof s.why === "string" && s.why)) errors.push(`${at}: strips must be {rect, delta, why}`);
+    // Ruling 2 narrowed (F1 gate tightening): a strip covers only the columns the text delta moves, never a radius-wide box.
+    else for (const [k, st] of (e.strips as Array<{ rect: Rect; delta: number }>).entries())
+      if (stripWidthError(st.rect, st.delta)) errors.push(`${at}: strip ${k} [${st.rect.join(",")}] ${stripWidthError(st.rect, st.delta)}`);
+    const bx = e.box as Record<string, unknown> | undefined;
+    if (bx !== undefined && !(typeof bx.w === "number" && typeof bx.h === "number" && typeof bx.auto === "boolean" && typeof bx.src === "string" && bx.src && bx.label === "estimate")) errors.push(`${at}: box must be {w, h, auto, src, label estimate}`);
+    if (bx !== undefined && Array.isArray(e.runs) && e.runs.length !== 1) errors.push(`${at}: box is for a component with one text run`);
     if (e.geometry !== undefined && !(Array.isArray(e.geometry) && (e.geometry as Array<Record<string, unknown>>).every((g) => typeof g.key === "string" && typeof g.dx === "number" && typeof g.dw === "number"))) errors.push(`${at}: geometry must be {key, dx, dw}`);
     for (const f of ["measured", "reason"]) if (typeof e[f] !== "string" || !(e[f] as string).trim()) errors.push(`${at}: ${f} empty`);
     if (typeof e.approved_by !== "string" || !e.approved_by.trim()) errors.push(`${at}: approved_by empty`);
@@ -618,7 +657,7 @@ const runId = (t: string, line: number) => `${normaliseGlyphs(t).replace(/\s+/g,
 const byPosition = <T extends { box?: Rect; figma?: Rect }>(a: T, b: T) => { const ra = (a.box ?? a.figma)!, rb = (b.box ?? b.figma)!; return ra[1] - rb[1] || ra[0] - rb[0]; };
 
 /** Pairs the build runs with the recorded runs by text and line, in reading order (identical labels of a sheet pair top-left first). */
-function pairRuns(entry: TextWidthEntry, dom: TextRun[]): { pairs: Array<[TextWidthRun, TextRun]>; extra: TextRun[]; missing: TextWidthRun[] } {
+export function pairRuns(entry: TextWidthEntry, dom: TextRun[]): { pairs: Array<[TextWidthRun, TextRun]>; extra: TextRun[]; missing: TextWidthRun[] } {
   const want = new Map<string, TextWidthRun[]>();
   for (const r of [...entry.runs].sort(byPosition)) want.set(runId(r.text, r.line), [...(want.get(runId(r.text, r.line)) ?? []), r]);
   const pairs: Array<[TextWidthRun, TextRun]> = [];
@@ -685,17 +724,24 @@ export function textRunMisses(entry: TextWidthEntry, dom: TextRun[]): string[] {
     const w = d.box[2];
     if (!(w >= fw + Math.min(0, r.delta_w) - entry.tol_px && w <= fw + Math.max(0, r.delta_w) + entry.tol_px))
       out.push(`${at}: width ${w.toFixed(2)} outside Figma ${fw} with the recorded delta ${r.delta_w} (+-${entry.tol_px})`);
+    // F1 run 11 (gate tightening): the run's position, so a moved label fails even though its box is masked from the pixel diff.
+    const x = d.box[0], wantX = r.figma[0] + (r.dx ?? 0);
+    if (Math.abs(x - wantX) > entry.tol_px) out.push(`${at}: x ${x.toFixed(2)} != Figma ${r.figma[0]} + recorded dx ${r.dx ?? 0} (+-${entry.tol_px})`);
+    const cy = d.box[1] + d.box[3] / 2, wantY = r.figma[1] + r.figma[3] / 2 + (r.dy ?? 0);
+    if (Math.abs(cy - wantY) > entry.tol_px) out.push(`${at}: centre y ${cy.toFixed(2)} != Figma ${(r.figma[1] + r.figma[3] / 2).toFixed(2)} + recorded dy ${r.dy ?? 0} (+-${entry.tol_px})`);
     out.push(...textColourMisses(at, r.fill ?? [], d.colours));
   }
   return out;
 }
 
-/** Ruling 2 masks: per run the union of the Figma and build boxes on whole pixels with a 1 px side margin, then the recorded strips. */
-export function textMaskRects(entry: TextWidthEntry, dom: TextRun[]): Rect[] {
-  const { pairs } = pairRuns(entry, dom);
-  const rects: Rect[] = pairs.map(([r, d]) => {
-    const x0 = Math.floor(Math.min(r.figma[0], d.box[0])) - 1, x1 = Math.ceil(Math.max(r.figma[0] + r.figma[2], d.box[0] + d.box[2])) + 1;
-    const y0 = Math.floor(Math.min(r.figma[1], d.box[1])), y1 = Math.ceil(Math.max(r.figma[1] + r.figma[3], d.box[1] + d.box[3]));
+/** Ruling 2 masks, narrowed by the F1 gate tightening: per recorded run the Figma box joined with the box the record expects the build
+ *  at (x + dx, width + delta_w), never the build's own box, so a moved or resized run shows in the pixel diff; whole pixels, a
+ *  TEXT_MASK_AA_PX side margin (0, measured), Figma line-box rows. Then the recorded strips. `dom` is no longer read (kept for the call sites). */
+export function textMaskRects(entry: TextWidthEntry, _dom: TextRun[] = []): Rect[] {
+  const rects: Rect[] = entry.runs.map((r) => {
+    const bx = r.figma[0] + (r.dx ?? 0);
+    const x0 = Math.floor(Math.min(r.figma[0], bx)) - TEXT_MASK_AA_PX, x1 = Math.ceil(Math.max(r.figma[0] + r.figma[2], bx + r.figma[2] + r.delta_w)) + TEXT_MASK_AA_PX;
+    const y0 = Math.floor(r.figma[1]), y1 = Math.ceil(r.figma[1] + r.figma[3]);
     return [x0, y0, x1 - x0, y1 - y0];
   });
   return [...rects, ...entry.strips.map((s) => s.rect)];
@@ -764,4 +810,124 @@ export function paintMisses(entry: ComponentPaints, build: BuildPaint[]): string
     out.push(`${b.el} ${b.prop} ${fmt(g)} is not a Figma paint of ${entry.target} ${entry.theme} (${entry.paints.map((f) => f.token ?? fmt(f.rgba)).join(", ")})`);
   }
   return [...new Set(out)];
+}
+
+/** F1 run 11 (gate tightening): the per-tile coverage diff. pixelmatch skips anti-aliased pixels (includeAA false), so a corner-radius or
+ *  edge change, which moves only edge coverage, stays under the whole-specimen 0.5% cap (clause radius 12 -> 14: 0.00%). Here every pixel
+ *  counts, signed: per TILE_PX square tile (TILE_STRIDE step, overlapping, so a corner is never split) the summed alpha change and the
+ *  summed premultiplied change of each colour channel, in whole-pixel units (1 = one pixel of full coverage); the tile value is the
+ *  largest absolute sum. Anti-aliasing noise at an unchanged edge cancels in the sum, a moved edge or a new radius does not (a +2 px
+ *  radius adds (1 - pi/4)(r2^2 - r1^2) px per corner: 6.0 at 6 -> 8, 11.2 at 12 -> 14). Masked rects are left out. Figma's and Chromium's
+ *  corner coverage differ by a fixed amount per shape, so every case has a measured baseline (allowances.json tile_baselines, the worst
+ *  tile of the approved build, `estimate`) and fails above baseline + TILE_MARGIN. */
+export const TILE_PX = 8;
+export const TILE_STRIDE = 4;
+export const TILE_MARGIN = 1;
+export const TILE_BASELINE_MAX = 6;
+export function tileDiffMisses(expected: Buffer, actual: Buffer, masks: Rect[], baseline = 0): string[] {
+  const r = tileDiffWorst(expected, actual, masks);
+  if (!r) return ["tile check: render and Figma PNG sizes differ"];
+  return r.sum > baseline + TILE_MARGIN ? [`tile ${r.x},${r.y} (${TILE_PX}x${TILE_PX} px): coverage diff ${r.sum.toFixed(2)} px over the baseline ${baseline} + ${TILE_MARGIN} (edge or corner change)`] : [];
+}
+/** The worst tile of the signed coverage diff (null when the sizes differ). */
+export function tileDiffWorst(expected: Buffer, actual: Buffer, masks: Rect[]): { x: number; y: number; sum: number } | null {
+  const e = PNG.sync.read(expected), a = PNG.sync.read(actual);
+  if (e.width !== a.width || e.height !== a.height) return null;
+  copyRects(e, a, masks);
+  const { width: w, height: h } = e;
+  // Four summed-area tables (alpha, r, g, b): each tile sum in O(1).
+  const W = w + 1;
+  const sat = [0, 1, 2, 3].map(() => new Float64Array(W * (h + 1)));
+  const row = new Float64Array(4);
+  for (let y = 0; y < h; y++) {
+    row.fill(0);
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      row[0] += (a.data[i + 3] - e.data[i + 3]) / 255;
+      for (let k = 0; k < 3; k++) row[k + 1] += (a.data[i + k] * a.data[i + 3] - e.data[i + k] * e.data[i + 3]) / 65025;
+      for (let k = 0; k < 4; k++) sat[k][(y + 1) * W + x + 1] = sat[k][y * W + x + 1] + row[k];
+    }
+  }
+  const starts = (n: number) => { const out: number[] = []; for (let v = 0; v <= Math.max(0, n - TILE_PX); v += TILE_STRIDE) out.push(v); if (n > TILE_PX && (n - TILE_PX) % TILE_STRIDE) out.push(n - TILE_PX); return out; };
+  let worst = { x: 0, y: 0, sum: 0 };
+  for (const y0 of starts(h)) for (const x0 of starts(w)) {
+    const x1 = Math.min(w, x0 + TILE_PX), y1 = Math.min(h, y0 + TILE_PX);
+    for (const t of sat) {
+      const sum = Math.abs(t[y1 * W + x1] - t[y0 * W + x1] - t[y1 * W + x0] + t[y0 * W + x0]);
+      if (sum > worst.sum) worst = { x: x0, y: y0, sum: Math.round(sum * 100) / 100 };
+    }
+  }
+  return worst;
+}
+/** Schema check of allowances.json tile_baselines: {"component:<name>/<theme>": measured worst tile, 0 to TILE_BASELINE_MAX}. */
+export function validateTileBaselines(file: unknown): string[] {
+  const t = (file as { tile_baselines?: unknown }).tile_baselines;
+  if (!t || typeof t !== "object" || Array.isArray(t)) return ["allowances.json: no tile_baselines object"];
+  return Object.entries(t as Record<string, unknown>).flatMap(([k, v]) =>
+    /^component:[a-z0-9-]+\/(light|dark)$/.test(k) && typeof v === "number" && v >= 0 && v <= TILE_BASELINE_MAX ? [] : [`tile_baselines ${k}: must be component:<name>/<theme> with a value 0 to ${TILE_BASELINE_MAX}`]);
+}
+
+/** F1 run 11 (items 1 and 2): the painted ARCH-21 FA4 ring. Along the straight part of each edge of the ring box (the corners, radius + 2,
+ *  left out) the pixel row or column centred in the 2 px core must be the core colour and the one centred in the 2 px halo outside it the
+ *  halo colour (each channel within RING_TOL; at most RING_MISS_SHARE of the samples off). A ring hidden by visibility, opacity, display
+ *  or content fails here, whatever its computed border says. */
+export const RING_TOL = 16;
+export const RING_MISS_SHARE = 0.05;
+export function ringPaintMisses(png: Buffer, box: number[], radius: number, core: Rgba, halo: Rgba): string[] {
+  const p = PNG.sync.read(png);
+  const [x, y, w, h] = box;
+  const at = (px: number, py: number): Rgba | null => {
+    if (px < 0 || py < 0 || px >= p.width || py >= p.height) return null;
+    const i = (py * p.width + px) * 4;
+    return [p.data[i], p.data[i + 1], p.data[i + 2], p.data[i + 3]];
+  };
+  const near = (c: Rgba | null, want: Rgba) => !!c && c[3] >= 250 && [0, 1, 2].every((k) => Math.abs(c[k] - want[k]) <= RING_TOL);
+  const out: string[] = [];
+  for (const [band, want, off] of [["core", core, 1], ["halo", halo, -1]] as const) {
+    const pts: Array<[number, number]> = [];
+    const m = radius + 2;
+    for (let px = Math.ceil(x + m); px < x + w - m; px++) { pts.push([px, Math.floor(y + off)]); pts.push([px, Math.floor(y + h - off)]); }
+    for (let py = Math.ceil(y + m); py < y + h - m; py++) { pts.push([Math.floor(x + off), py]); pts.push([Math.floor(x + w - off), py]); }
+    const bad = pts.filter(([px, py]) => !near(at(px, py), want)).length;
+    if (!pts.length || bad > RING_MISS_SHARE * pts.length) out.push(`ring ${band}: ${bad} of ${pts.length} edge pixels are not rgb(${want.slice(0, 3).join(",")})`);
+  }
+  return out;
+}
+
+/** F1 run 11 (item 6): the specimen box is pinned to the Figma PNG size, so a component that grows is clipped rather than resized. The
+ *  capture measures how far any descendant reaches past the box on each side and the box's scroll overflow. Allowed per side: what the
+ *  record explains (the positive text deltas on the right, a Figma text box that itself lies past the frame edge, such as the futures
+ *  strip bracket label at Figma y -2.88), plus TEXT_TOL_PX. More fails. */
+export type Overflow = { left: number; top: number; right: number; bottom: number; scrollW: number; scrollH: number };
+export type Sides = { left: number; top: number; right: number; bottom: number };
+export function allowedOverflow(entry: TextWidthEntry | undefined, w: number, h: number): Sides {
+  const out = { left: 0, top: 0, right: 0, bottom: 0 };
+  for (const r of entry?.runs ?? []) {
+    const [x, y, rw, rh] = r.figma;
+    out.left = Math.max(out.left, -x);
+    out.top = Math.max(out.top, -y);
+    out.right = Math.max(out.right, x + rw + Math.max(0, r.delta_w) - w, r.delta_w);
+    out.bottom = Math.max(out.bottom, y + rh - h);
+  }
+  return out;
+}
+export function overflowMisses(o: Overflow, allowed: number | Sides): string[] {
+  const lim: Sides = typeof allowed === "number" ? { left: 0, top: 0, right: Math.max(0, allowed), bottom: 0 } : allowed;
+  const sides = (["left", "top", "right", "bottom"] as const).filter((k) => o[k] > lim[k] + TEXT_TOL_PX).map((k) => `${k} ${o[k].toFixed(2)} (allowed ${(lim[k] + TEXT_TOL_PX).toFixed(2)})`);
+  const scroll = o.scrollW > Math.ceil(lim.right + TEXT_TOL_PX) || o.scrollH > Math.ceil(lim.bottom + TEXT_TOL_PX) ? [`scroll ${o.scrollW}x${o.scrollH} px`] : [];
+  return sides.length || scroll.length ? [`content overflows the Figma-size specimen box: ${[...sides, ...scroll].join(", ")}`] : [];
+}
+
+/** F1 run 11 (item 6, size change): a component with one text run records its Figma box (text_widths box: w, h, and auto when the width
+ *  follows the text); the root is that box plus the run's recorded width delta (auto) and no taller or shorter, within tol_px. Measured on
+ *  the approved build: buttons, chips and brand 0.00 (excluded chip -0.13), stamps 0.00 against the Figma box 0.5 px under the PNG. A
+ *  padding or border change that stays inside the pinned specimen, or that cancels the text delta, fails here. */
+export type RootBox = { w: number; h: number; auto: boolean; src: string; label: "estimate" };
+export function rootSizeMisses(root: { w: number; h: number } | null, entry: (TextWidthEntry & { box?: RootBox }) | undefined): string[] {
+  const box = entry?.box;
+  if (!box || !entry) return [];
+  if (!root) return ["component root not found for the size check"];
+  const want = { w: box.w + (box.auto ? entry.runs[0].delta_w : 0), h: box.h };
+  const off = Math.abs(root.w - want.w) > entry.tol_px || Math.abs(root.h - want.h) > entry.tol_px;
+  return off ? [`component box ${root.w.toFixed(2)}x${root.h.toFixed(2)} != Figma ${box.w}x${box.h}${box.auto ? ` with the recorded text delta ${entry.runs[0].delta_w}` : ""} (+-${entry.tol_px})`] : [];
 }

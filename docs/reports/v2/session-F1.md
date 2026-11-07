@@ -373,5 +373,38 @@ No engine/, api/ or bench/ change. Front end: dist-figma index CSS 20,284 B gzip
 Team lead OK on items 1 and 2 and the LCP measure, then merge. After F1: V09, then F2 and F5.
 
 SKILLS USED: caveman, systematic-debugging, test-driven-development, verification-before-completion
-BLOCKED: LCP budget not measured (load 10.11, cap 4); seal disc nudge and 10 component-icon ink baselines await the team lead's OK
+Status at the end of RESUME RUN 3b: BLOCKED (LCP, two OKs; both OKs given, STATUS "F1 seal and icon baselines"); superseded by RESUME RUN 4 below.
+
+# RESUME RUN 4 (macOS, 2026-11-06, runs 11 and 12)
+
+Lead Tier 3 on 7e77e85: NEEDS WORK (lead UI checker: 14 plants, 7 passed). Team lead ruling STATUS Decisions "F1 gate tightening" (main 9887ec5): +2 runs, ruling 2 narrowed. Branch rebased onto 9887ec5 (tree equal plus main). Run 11 builder (Frontend Developer), run 12 checker (UI Finish-Gate Reviewer, a third role). Cap reached.
+
+## DONE (run 11)
+- Text runs gated on x and y: per-run dx/dy from the Figma box (`estimate`), tol 0.25.
+- Text masks narrowed to the Figma box joined with the recorded build box (TEXT_MASK_AA_PX 0).
+- Edge strips re-measured to the measured shift: 104 strips -> 1,069 rects (button-primary-l light 572 -> 65 px, trace-chain 11,168 -> 106, spec frame 17,518 -> 1,255 / 1,093).
+- Tile check per component: signed coverage per 8x8 tile, stride 4, `tile_baselines` (48, `estimate`, margin 1, cap 6).
+- Focus ring: FA4 and spec check 5c test the painted ring (core --mark-core, halo white); app/src/figma/install.ts derives the focus-all rules from the real :focus-visible rules, so the production ring is gated.
+- Growth: overflow past the pinned specimen fails (per-side allowance from the record + 0.25) and a root-size check against the Figma box + delta_w.
+- Makefile figma-diff runs `pnpm -C app fixtures:design` first.
+- Gate time unchanged (1:16.87 -> 1:15.26 total).
+
+## CHECKS (run 12, on the identical tree, diff sha 49560f4b)
+- `make test lint` exit 0: pytest "2990 passed, 1 warning in 244.63s"; vitest "Tests 347 passed (347)"; e2e "34 passed"; ruff and mypy clean; "lint-hex: ok".
+- `FIGMA_REQUIRED=1 B2P_SESSION=F1 make figma-diff` exit 0: 178 passed, 12 skipped; components 130/130; spec-focus-states 0.01 % both themes, 0 geometry misses, 17/17, green.
+- All 14 lead plants red (tier-3 radius +2, clause radius 14, secondary padding +3, ghost label +2 x, primary-m label +1.5 y, futures line-height 24, production ring visibility/opacity/display, weight 600, letter-spacing, tier-2 swap, brand dot, opacity .9, stamp padding). Regression classes red (text colour, ::first-letter, text-shadow, icon in component, check 5b, icon-guard plants). Run 12's own plants: 25 red.
+
+## BUGS (run 12 verdict FAIL, confirmed, not fixed: no run left)
+1. Edge strips hide the edge they move. The 1,069 strip rects are exactly the pixels where the approved build differs from Figma (3,057 of 3,057), and checks.ts:747 returns them as masks for the pixel diff and the tile check (components.spec.ts:57, gate.spec.ts). Slipped plants: `.tierchip.t-3{border-right-color:var(--bg-surface)}` (all 9 tier cases), the same with --line-control, `.btn.secondary{border-right-color:var(--bg-surface)}` (4 cases, both spec frames, the button sheet), secondary M right radii 12 (3 cases). Fix: compare each strip with the Figma PNG shifted by the recorded delta instead of masking it, or require each element's border side and SVG stroke colour to equal its own Figma node stroke (not set membership).
+2. The frame gate has no tile or edge check (pixelmatch includeAA false only): spec-frame button bottom radii 13 and the spec stamp with its edge removed pass. Fix: tileDiffMisses per frame with per-frame baselines (`estimate`), same masks.
+3. Seal text 0.5 px left of Figma, accepted through a recorded dx -0.5 on six runs (checks.ts:567 calls it a layout snap). Figma 38:25: padding L14/T12/R18/B12 plus a 1.5 INSIDE stroke puts the text at 69.5; build `.seal` padding (components.css:38) 13.5px 19px 13.5px 15px puts it at 69.0. Fix: padding 13.5px 19.5px 13.5px 15.5px, re-measure the disc translate (only y may stay), seal dx 0, correct the comment.
+- LOW (run 12): root-size check blind under `max-width:100%` clamp (stamp--kind-proxy dark right padding +1 passes; measure the root at width:max-content); sheets have no box record; one tile baseline per case (N04 dark at 3.05 vs limit 3.11; stamp edge 1.25 -> 1.75 on passed dark and primary radius +1 dark pass); light halo check vacuous (#F5F7F8 within RING_TOL 16 of white); dx schema bound loose; install.ts does not walk nested rules, @layer or @container; gate at DPR 1 only (border 1.5 px renders as 1 px).
+
+## FOR THE TEAM LEAD
+1. New measured tolerances from run 11 need OK: per-run dx/dy (`estimate`), tile_baselines (margin 1), strip corner-arc rows up to ceil|delta| + 12, overflow allowances, stamp Figma box = PNG - 0.5.
+2. Bugs 1 to 3 need a fix: 2 more runs or a session-lead edit OK. LCP still owed (the lead measures it).
+3. Commit is local only.
+
+SKILLS USED: caveman, verification-before-completion
+BLOCKED: run 12 FAIL: edge strips mask the edges they move (border colour and right-corner radius plants pass), no tile or edge check on frames, seal text 0.5 px off hidden by a recorded dx; run 11 tolerances await OK; no runs left
 
