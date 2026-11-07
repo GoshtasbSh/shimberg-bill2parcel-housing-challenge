@@ -63,8 +63,10 @@ AS_FLOOR_BYTES = 16 << 30  # estimate, see above
 # 3.5): a sample of a one-process group costs 7.3 us (median of 5 x 20,000), so 20
 # samples a second cost about 0.015% of a core. A planted allocator paced at 5 GB/s
 # (it reached 3.6 GB/s on this Mac) against a 512 MB cap was seen at 515 to 616 MB in
-# 8 runs (at most 104 MB over); at the old 0.25 s it was seen at 1,012 MB. The bound
-# is the allocation rate times this interval (5 GB/s x 0.05 s = 250 MB) plus a sample.
+# 8 runs (at most 104 MB over); at the old 0.25 s it was seen at 1,012 MB. An unpaced
+# memset allocator (about 10 GB/s) was seen at 971 to 1,126 MB (460 to 614 MB over) in
+# 8 runs (V08 final checker). The bound is the allocation rate times this interval
+# (10 GB/s x 0.05 s = 500 MB) plus one sample, so overshoot grows with the rate.
 MEM_SAMPLE_S = 0.05
 # Over the cap the group gets SIGTERM and then SIGKILL at once: waiting lets it grow.
 # The supervisor then removes a run's scratch (SIGKILL skips the child's finally).
