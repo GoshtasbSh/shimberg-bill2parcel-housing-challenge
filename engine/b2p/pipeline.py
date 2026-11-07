@@ -32,7 +32,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
-from b2p import __version__, numprint, retention, reuse
+from b2p import __version__, numprint, retention, reuse, states
 from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
 from b2p.datalock import lock_sha_of
 from b2p.download import REPO, data_dir
@@ -234,8 +234,9 @@ class _Clock:
 
 def checked_counties(counties: Sequence[int]) -> list[int]:
     numbers = sorted({int(c) for c in counties})
-    if not numbers or not all(11 <= n <= 77 for n in numbers):
-        raise ValueError(f"DOR county numbers run from 11 to 77: {list(counties)}")
+    if not numbers or not all(n in COUNTY_FIPS for n in numbers):
+        lo, hi = states.active().county_numbers
+        raise ValueError(f"DOR county numbers run from {lo} to {hi}: {list(counties)}")
     return numbers
 
 

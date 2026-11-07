@@ -2,6 +2,7 @@
 # geodatabase skips the CO_NO pass and writes the same bytes, and a changed file, a
 # damaged or tampered id file, or a county not kept runs the pass again. Session 03
 # made them after a review; every geodatabase is synthetic, written into tmp_path.
+# Session V06 added CO_NO 0 to the pass: its rows are counted, never written.
 import importlib.util
 import io
 from pathlib import Path
@@ -64,7 +65,7 @@ def test_an_unchanged_geodatabase_skips_the_pass_and_writes_the_same_bytes(
     calls = counting(script, monkeypatch)
     first = run(script, tmp_path / "a", [11])
     second = run(script, tmp_path / "b", [11])
-    assert calls == [[11]]
+    assert calls == [[0, 11]]
     assert second == first and list(first) == ["co_no=11"]
 
 
@@ -76,7 +77,7 @@ def test_a_changed_geodatabase_runs_the_pass_again(
     before = run(script, tmp_path / "a", [11])
     parcels_gdb(gdb, ROWS[5:])  # same file names, other rows
     got = run(script, tmp_path / "b", [11])
-    assert calls == [[11], [11]] and got != before
+    assert calls == [[0, 11], [0, 11]] and got != before
     fresh = _script()  # a script that has never kept anything sees the same
     (tmp_path / "data" / "tmp" / script.CACHE_NAME).unlink()
     assert run(fresh, tmp_path / "c", [11]) == got
@@ -95,7 +96,7 @@ def test_tampered_kept_ids_are_caught_and_the_pass_runs_again(
     with cache.open("wb") as file:
         np.savez(file, **arrays)
     assert run(script, tmp_path / "b", [11, 12]) == honest
-    assert calls == [[11, 12], [11, 12]]
+    assert calls == [[0, 11, 12], [0, 11, 12]]
 
 
 def _npy() -> bytes:
@@ -124,7 +125,7 @@ def test_a_damaged_kept_file_is_passed_over(
     assert script._load(cache) is None
     calls = counting(script, monkeypatch)
     assert run(script, tmp_path / "b", [11]) == honest
-    assert calls == [[11]]
+    assert calls == [[0, 11]]
     calls.clear()  # the damaged file was replaced by a good one
     assert run(script, tmp_path / "c", [11]) == honest
     assert calls == []
@@ -158,8 +159,10 @@ def test_the_kept_file_digest_covers_every_id_and_every_county(
         good = {n: kept[n] for n in kept.files}
     assert script._load(cache) is not None
     for name in [n for n in good if n.startswith("co_")]:
-        # a well-formed file, but under the old digest: one id less, then no county
-        for changed in (good | {name: good[name][:-1]}, {**good, name: None}):
+        # a well-formed file, but under the old digest: one id less (when it holds
+        # any; co_0 of this file holds none), then no county
+        fewer = [good | {name: good[name][:-1]}] if len(good[name]) else []
+        for changed in [*fewer, {**good, name: None}]:
             np.savez(cache, **{n: a for n, a in changed.items() if a is not None})
             assert script._load(cache) is None
 
@@ -172,7 +175,7 @@ def test_a_county_not_kept_runs_the_pass_and_is_kept_beside_the_others(
     run(script, tmp_path / "a", [11])
     both = run(script, tmp_path / "b", [11, 12])
     assert run(script, tmp_path / "c", [12]) == {"co_no=12": both["co_no=12"]}
-    assert calls == [[11], [11, 12]]
+    assert calls == [[0, 11], [0, 11, 12]]
 
 
 def test_a_geodatabase_that_changes_during_the_fetch_is_refused_and_not_kept(

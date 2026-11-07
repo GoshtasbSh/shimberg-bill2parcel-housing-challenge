@@ -5,8 +5,10 @@ by feature id (PARCEL_ID and the shape), drops Z and M, merges rows that share a
 id into one parcel, computes the lot area in the file's projection and a lon, lat point
 inside each parcel, and writes co_no=NN/part.parquet. Session 02 made it; the Session
 03 performance pass split the read in two and keeps each county's feature ids, used
-again only while the geodatabase's content hash is unchanged. b2p data fetch
-parcels-fgio runs it.
+again only while the geodatabase's content hash is unchanged. Session V06 (D-2.1, G83)
+groups a county's rows with one DuckDB GROUP BY PARCEL_ID before any chunking, then
+reads and merges the shapes in chunks of whole parcels, so a parcel is never split. b2p
+data fetch parcels-fgio runs it.
 """
 
 import datetime as dt
@@ -28,7 +30,7 @@ import pyogrio.raw  # type: ignore[import-untyped]
 import pyproj
 import shapely  # type: ignore[import-untyped]
 from b2p import io as b2p_io
-from b2p import transient
+from b2p import store, transient
 from b2p.download import ManualStepsNeeded, data_dir, safe_child, snapshot_of
 from b2p.fingerprint import FingerprintApart, file_stats, folder_files
 from b2p.manifests import Snapshot
@@ -51,7 +53,11 @@ THREADS = min(8, os.cpu_count() or 1)
 # the reads) equals the one they were found under; bump CACHE_VERSION when the kept
 # ids would mean something else.
 CACHE_NAME = "parcels-fgio-fids.npz"
-CACHE_VERSION = 2  # 2: the file holds a SHA-256 of its own content
+CACHE_VERSION = 3  # 2: the file holds a SHA-256 of its own content; 3: and co_0
+# CO_NO 0 rows carry no county (blank PARCEL_ID, D-2.1): the CO_NO pass counts them so
+# every county file records how many statewide rows were excluded; none is written.
+NO_COUNTY = 0
+COUNTS_KEY = b"b2p_counts"
 STEPS = f"""parcel polygons come from a File Geodatabase that you download by hand.
   1. Open {SOURCE_URL}
      and download the statewide parcels as a File Geodatabase.
@@ -113,12 +119,18 @@ def _counties(counties: list[int] | None) -> list[int]:
     return numbers
 
 
-def _geo_metadata(crs: pyproj.CRS, shapes: np.ndarray) -> bytes:
+def _type_ids(shapes: np.ndarray) -> set[int]:
+    return {
+        int(i)
+        for i in np.unique(shapely.get_type_id(shapes[~shapely.is_missing(shapes)]))
+    }
+
+
+def _geo_metadata(crs: pyproj.CRS, present: set[int]) -> bytes:
     """Return GeoParquet 1.1 metadata naming the native CRS of the geometry column."""
-    present = np.unique(shapely.get_type_id(shapes[~shapely.is_missing(shapes)]))
     column = {
         "encoding": "WKB",
-        "geometry_types": [GEOMETRY_TYPES.get(int(i), "Unknown") for i in present],
+        "geometry_types": [GEOMETRY_TYPES.get(i, "Unknown") for i in sorted(present)],
         "crs": crs.to_json_dict(),
     }
     geo = {
@@ -129,38 +141,47 @@ def _geo_metadata(crs: pyproj.CRS, shapes: np.ndarray) -> bytes:
     return json.dumps(geo).encode("utf-8")
 
 
-def _groups(ids: pa.ChunkedArray) -> tuple[np.ndarray, np.ndarray]:
+def _groups(ids: pa.Array | pa.ChunkedArray) -> tuple[np.ndarray, np.ndarray]:
     """Return the source rows ordered parcel by parcel, and each parcel's row count.
 
-    Parcels come in order of first appearance; a row without a parcel id stays alone.
+    One DuckDB GROUP BY PARCEL_ID over the whole county (ids only, no shapes), before
+    any chunking (D-2.1, G83). Parcels come in order of first appearance and rows in
+    file order within a parcel; a row without a parcel id stays alone.
     """
-    rows = np.arange(len(ids))
-    if ids.null_count:
-        alone = pa.array([f"\0{i}" for i in rows])  # cannot equal a real id
-        ids = pc.coalesce(ids, alone)
-    table = pa.table({"parcel_id": ids, "i": rows})
-    lists = table.group_by("parcel_id", use_threads=False).aggregate([("i", "list")])
-    members = lists["i_list"].combine_chunks()
-    return members.flatten().to_numpy(), pc.list_value_length(members).to_numpy()
+    rows = pa.table(
+        {"parcel_id": ids, "i": pa.array(np.arange(len(ids), dtype=np.int64))}
+    )
+    con = store.open_duckdb()
+    try:
+        con.register("source_rows", rows)
+        grouped = con.sql(
+            "SELECT list(i ORDER BY i) AS members FROM source_rows "
+            "GROUP BY parcel_id, CASE WHEN parcel_id IS NULL THEN i END "
+            "ORDER BY min(i)"
+        ).to_arrow_table()
+    finally:
+        con.close()
+    members = grouped["members"].combine_chunks()
+    order = members.flatten().to_numpy(zero_copy_only=False).astype(np.int64)
+    return order, pc.list_value_length(members).to_numpy().astype(np.int64)
 
 
 def _merge(
-    shapes: np.ndarray, fixed: np.ndarray, order: np.ndarray, counts: np.ndarray
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Return each parcel's first source row, stored shape and repaired shape.
+    shapes: np.ndarray, fixed: np.ndarray, counts: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return each parcel's stored and repaired shape; rows come parcel by parcel.
 
     A one-row parcel keeps its source shape. A parcel of several rows gets the union
     of its repaired pieces for both, so a stacked copy adds no area.
     """
     starts = np.concatenate(([0], np.cumsum(counts)[:-1])).astype(np.int64)
-    first = order[starts]
-    stored, repaired = shapes[first], fixed[first]
+    stored, repaired = shapes[starts], fixed[starts]
     groups = np.flatnonzero(counts > 1)
 
     def unions(part: np.ndarray) -> list[Any]:
         out = []
         for g in part:
-            union = shapely.union_all(fixed[order[starts[g] : starts[g] + counts[g]]])
+            union = shapely.union_all(fixed[starts[g] : starts[g] + counts[g]])
             if shapely.get_type_id(union) == 3:  # keep polygons as MultiPolygon
                 union = shapely.multipolygons([union])
             out.append(union)
@@ -168,7 +189,7 @@ def _merge(
 
     merged = _threaded(lambda part: np.array(unions(part), dtype=object), groups)
     stored[groups] = repaired[groups] = merged
-    return first, stored, repaired
+    return stored, repaired
 
 
 def _threaded(func: Callable[..., Any], *arrays: np.ndarray) -> np.ndarray:
@@ -205,44 +226,61 @@ class NotTheCounty(ValueError):
     """Feature ids read rows of another county: kept ids that no longer fit the file."""
 
 
-def _read(path: Path, layer: str, fids: np.ndarray, co_no: int) -> pa.Table:
-    """Return PARCEL_ID and WKB geometry of the given features, in the given order;
-    raise NotTheCounty when one of them is not a row of county co_no.
+def _read_ids(path: Path, layer: str, fids: np.ndarray, co_no: int) -> pa.Array:
+    """Return PARCEL_ID of the given features (no shapes), in the given order; raise
+    NotTheCounty when one of them is not a row of county co_no."""
+    meta, _, _, fields = pyogrio.raw.read(
+        path, layer=layer, columns=SOURCE_COLUMNS, fids=fids, read_geometry=False
+    )
+    names = list(meta["fields"])
+    found = fields[names.index("CO_NO")]
+    if len(found) != len(fids) or np.any(found != co_no):
+        raise NotTheCounty(f"feature ids for CO_NO {co_no} read other rows")
+    return pa.array(fields[names.index("PARCEL_ID")], pa.string())
+
+
+def _read_shapes(path: Path, layer: str, fids: np.ndarray, co_no: int) -> np.ndarray:
+    """Return the WKB shapes of the given features, in the given order (one chunk).
 
     Reading by id jumps to each row (0.6 s for Alachua's 117,543); the WKB spelling
     may differ from a filtered read's, the shapes it decodes to do not.
     """
-    meta, _, geometry, fields = pyogrio.raw.read(
-        path, layer=layer, columns=SOURCE_COLUMNS, fids=fids
+    if len(fids) == 0:
+        return np.empty(0, dtype=object)
+    _, _, geometry, fields = pyogrio.raw.read(
+        path, layer=layer, columns=["CO_NO"], fids=fids
     )
-    names = list(meta["fields"])
-    if len(geometry) != len(fids) or np.any(fields[names.index("CO_NO")] != co_no):
+    if len(geometry) != len(fids) or np.any(fields[0] != co_no):
         raise NotTheCounty(f"feature ids for CO_NO {co_no} read other rows")
-    ids = fields[names.index("PARCEL_ID")]
+    return np.asarray(geometry, dtype=object)
+
+
+def _read(path: Path, layer: str, fids: np.ndarray, co_no: int) -> pa.Table:
+    """Return PARCEL_ID and WKB geometry of the given features, in the given order."""
     return pa.table(
         {
-            "PARCEL_ID": pa.array(ids, pa.string()),
-            "geometry": pa.array(geometry, pa.binary()),
+            "PARCEL_ID": _read_ids(path, layer, fids, co_no),
+            "geometry": pa.array(_read_shapes(path, layer, fids, co_no), pa.binary()),
         }
     )
 
 
-def _parcels(co_no: int, raw: pa.Table, name: str, crs: pyproj.CRS) -> pa.Table:
-    """Turn one county's source rows into the output table, one row per parcel id.
+def _chunk(wkb: np.ndarray, counts: np.ndarray, crs: pyproj.CRS) -> dict[str, Any]:
+    """Merge one chunk of whole parcels (rows parcel by parcel) into its columns.
 
     Invalid shapes are repaired with make_valid for the area, the point and any union;
-    a one-row parcel stores its source shape without Z and M. A parcel without any
-    shape keeps its row with null area, point and geometry.
+    a one-row parcel stores its source shape without Z and M. The point is the
+    centroid of the merged (unioned) shape when it lies inside, else that shape's
+    point on surface, never a point of one part (D-2.1). D-2.1 clarification (team
+    lead 2026-11-07): this rule is kept; the design text's plain point on surface
+    would move every parcel point.
     """
-    wkb = raw[name].to_numpy(zero_copy_only=False)
     shapes = _threaded(lambda w: shapely.force_2d(shapely.from_wkb(w)), wkb)
     shapes[shapely.is_missing(shapes) | shapely.is_empty(shapes)] = None
     fixed = shapes.copy()
     bad = ~shapely.is_missing(shapes) & ~_threaded(shapely.is_valid, shapes)
     fixed[bad] = _threaded(shapely.make_valid, shapes[bad])
-    ids = raw["PARCEL_ID"].cast(pa.string())
-    order, counts = _groups(ids)
-    first, shapes, fixed = _merge(shapes, fixed, order, counts)
+    shapes, fixed = _merge(shapes, fixed, counts)
     none = shapely.is_missing(shapes) | shapely.is_empty(shapes)
     shapes[none], fixed[none] = None, None
     metre = crs.axis_info[0].unit_conversion_factor
@@ -255,18 +293,93 @@ def _parcels(co_no: int, raw: pa.Table, name: str, crs: pyproj.CRS) -> pa.Table:
     to_lonlat = pyproj.Transformer.from_crs(crs, LONLAT, always_xy=True)
     x, y = shapely.get_x(points[~lost]), shapely.get_y(points[~lost])
     lon[~lost], lat[~lost] = to_lonlat.transform(x, y, errcheck=True)
+    return {
+        "area": np.asarray(area, np.float64),
+        "lon": lon,
+        "lat": lat,
+        "none": none,
+        "lost": lost,
+        "wkb": np.asarray(_threaded(shapely.to_wkb, shapes), dtype=object),
+        "types": _type_ids(shapes),
+    }
+
+
+def _convert(
+    co_no: int,
+    ids: pa.Array,
+    shapes_of: Callable[[np.ndarray], np.ndarray],
+    crs: pyproj.CRS,
+    chunk: int | None = None,
+    excluded: int = 0,
+) -> pa.Table:
+    """Return the output table of one county, one row per parcel id.
+
+    ids holds every source row's PARCEL_ID; shapes_of(rows) returns the WKB of those
+    source rows. The rows are grouped once (DuckDB GROUP BY PARCEL_ID) before any
+    chunking, then shapes are read and merged chunk parcels at a time, so every row of
+    a parcel lands in one chunk. The table is the same at every chunk size.
+    """
+    order, counts = _groups(ids)
+    n = len(counts)
+    step = n if chunk is None else int(chunk)
+    if step < 1:
+        raise ValueError(f"chunk must be at least 1 parcel, not {chunk!r}")
+    starts = np.concatenate(([0], np.cumsum(counts))).astype(np.int64)
+    pieces = []
+    for a in range(0, n, step):
+        b = min(a + step, n)
+        rows = order[starts[a] : starts[b]]
+        pieces.append(_chunk(shapes_of(rows), counts[a:b], crs))
+
+    def joined(key: str, dtype: Any) -> np.ndarray:
+        if not pieces:
+            return np.empty(0, dtype=dtype)
+        return np.concatenate([p[key] for p in pieces]).astype(dtype, copy=False)
+
+    none, lost = joined("none", bool), joined("lost", bool)
+    types = set().union(*(p["types"] for p in pieces))
     table = pa.table(
         {
-            "co_no": pa.array(np.full(len(shapes), co_no, np.int16)),
-            "parcel_id": ids.take(first),
-            "lot_area_m2": pa.array(area, pa.float64(), mask=none),
-            "lon": pa.array(lon, pa.float64(), mask=lost),
-            "lat": pa.array(lat, pa.float64(), mask=lost),
+            "co_no": pa.array(np.full(n, co_no, np.int16)),
+            "parcel_id": ids.take(pa.array(order[starts[:-1]], pa.int64())),
+            "lot_area_m2": pa.array(
+                joined("area", np.float64), pa.float64(), mask=none
+            ),
+            "lon": pa.array(joined("lon", np.float64), pa.float64(), mask=lost),
+            "lat": pa.array(joined("lat", np.float64), pa.float64(), mask=lost),
             "polygon_rows": pa.array(counts, pa.int32()),
-            "geometry": pa.array(_threaded(shapely.to_wkb, shapes), pa.binary()),
+            "geometry": pa.array(joined("wkb", object), pa.binary()),
         }
     )
-    return table.replace_schema_metadata({b"geo": _geo_metadata(crs, shapes)})
+    counted = {
+        "source_rows": len(ids),
+        "distinct_parcel_ids": n,
+        "multipart_parcels": int((counts > 1).sum()),
+        "no_geometry": int(none.sum()),
+        "co_no_0_rows_excluded": int(excluded),
+    }
+    return table.replace_schema_metadata(
+        {
+            b"geo": _geo_metadata(crs, types),
+            COUNTS_KEY: json.dumps(counted, sort_keys=True).encode("utf-8"),
+        }
+    )
+
+
+def _parcels(
+    co_no: int,
+    raw: pa.Table,
+    name: str,
+    crs: pyproj.CRS,
+    chunk: int | None = None,
+    excluded: int = 0,
+) -> pa.Table:
+    """Turn one county's source rows (PARCEL_ID and WKB column name) into the output
+    table, one row per parcel id; a parcel without any shape keeps its row with null
+    area, point and geometry."""
+    wkb = raw[name].to_numpy(zero_copy_only=False)
+    ids = raw["PARCEL_ID"].cast(pa.string()).combine_chunks()
+    return _convert(co_no, ids, lambda rows: wkb[rows], crs, chunk, excluded)
 
 
 Kept = tuple[str, list[Any], dict[int, np.ndarray]]
@@ -344,23 +457,44 @@ def _save(cache: Path, key: str, stats: list[Any], rows: dict[int, np.ndarray]) 
 
 
 def _write(
-    out_dir: Path, path: Path, layer: str, crs: pyproj.CRS, rows: dict[int, np.ndarray]
+    out_dir: Path,
+    path: Path,
+    layer: str,
+    crs: pyproj.CRS,
+    rows: dict[int, np.ndarray],
+    chunk: int | None = None,
 ) -> tuple[list[str], list[str]]:
-    """Write each county's part; return the progress lines and the empty counties."""
+    """Write each county's part; return the progress lines and the empty counties.
+
+    rows may hold NO_COUNTY: those rows are only counted, never written.
+    """
     lines, empty = [], []
+    excluded = len(rows.get(NO_COUNTY, ()))
     for co_no, fids in rows.items():
+        if co_no == NO_COUNTY:
+            continue
         if len(fids) == 0:
             empty.append(str(co_no))
             continue
-        raw = _read(path, layer, fids, co_no)
-        table = _parcels(co_no, raw, "geometry", crs)
+        ids = _read_ids(path, layer, fids, co_no)
+        table = _convert(
+            co_no,
+            ids,
+            lambda r, f=fids, c=co_no: _read_shapes(path, layer, f[r], c),
+            crs,
+            chunk,
+            excluded,
+        )
         part = out_dir / f"co_no={co_no:02d}" / "part.parquet"
         part.parent.mkdir()
         pq.write_table(table, part, compression="zstd")
         lines.append(
-            f"parcels-fgio: CO_NO {co_no}, {table.num_rows:,} parcels "
-            f"from {raw.num_rows:,} polygon rows"
+            f"parcels-fgio: CO_NO {co_no}, {table.num_rows:,} distinct parcel ids "
+            f"from {len(fids):,} polygon rows"
         )
+    lines.append(
+        f"parcels-fgio: {excluded:,} CO_NO 0 rows (no county) excluded and counted"
+    )
     return lines, empty
 
 
@@ -374,8 +508,13 @@ def _clear(out_dir: Path) -> None:
         part.parent.rmdir()
 
 
-def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
+def fetch(
+    out_dir: Path, counties: list[int] | None = None, chunk: int | None = None
+) -> Snapshot:
     """Write out_dir/co_no=NN/part.parquet for each county; None means all 67.
+
+    chunk is the number of parcels whose shapes are read and merged at once (default
+    store.chunk_parcels(), D-2.5); the files are the same at every chunk size.
 
     While the geodatabase is hashed in a spawned process, kept ids are read (when the
     file stats match the kept ones) or the CO_NO pass runs; kept ids are used only
@@ -386,6 +525,8 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     path, layer = _source()
     crs = _projection(path, layer)
     numbers = _counties(counties)
+    wanted = [NO_COUNTY, *numbers]  # CO_NO 0 rows are counted in the same pass
+    step = store.chunk_parcels() if chunk is None else chunk
     files = folder_files(path)
     stats = _stats(files)
     salt = (
@@ -394,7 +535,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     )
     cache = _cache_file()
     kept = _load(cache)
-    hoped = kept is not None and kept[1] == stats and set(numbers) <= kept[2].keys()
+    hoped = kept is not None and kept[1] == stats and set(wanted) <= kept[2].keys()
     rows: dict[int, np.ndarray] | None = None  # set when the CO_NO pass ran
     written: tuple[list[str], list[str]] | None = None
     # alone beside the reads the hash takes every thread; beside the CO_NO pass over
@@ -403,13 +544,13 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
         if kept is not None and hoped:
             try:
                 written = _write(
-                    out_dir, path, layer, crs, {n: kept[2][n] for n in numbers}
+                    out_dir, path, layer, crs, {n: kept[2][n] for n in wanted}, step
                 )
             except NotTheCounty:
                 _clear(out_dir)
         else:  # the pass and the writes both run while the hash does
-            rows = _county_rows(path, layer, numbers)
-            written = _write(out_dir, path, layer, crs, rows)
+            rows = _county_rows(path, layer, wanted)
+            written = _write(out_dir, path, layer, crs, rows, step)
         try:
             key = hashing.result()
         except (OSError, ValueError):
@@ -427,8 +568,8 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
             )
         else:  # the kept ids did not fit the file after all
             _clear(out_dir)
-            rows = _county_rows(path, layer, numbers)
-            written = _write(out_dir, path, layer, crs, rows)
+            rows = _county_rows(path, layer, wanted)
+            written = _write(out_dir, path, layer, crs, rows, step)
     if rows is not None and key is not None and _stats(files) == stats:
         same = kept is not None and kept[0] == key
         _save(cache, key, stats, (kept[2] if kept and same else {}) | rows)
@@ -443,7 +584,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
             "those counties stay missing",
             file=sys.stderr,
         )
-    if len(lines) == 0:
+    if len(empty) == len(numbers):
         raise ValueError(f"no parcels for any requested county in layer {layer}")
     modified = dt.date.fromtimestamp(path.stat().st_mtime)
     return snapshot_of(out_dir, modified)

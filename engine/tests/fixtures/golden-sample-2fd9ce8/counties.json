@@ -1,0 +1,44 @@
+[
+  {
+    "bill": {
+      "median": 0.0,
+      "p10": 0.0,
+      "p90": 0.591044311105
+    },
+    "county_fips": "12001",
+    "median": 0.0,
+    "newly_feasible": 0,
+    "no_estimate_reason": null,
+    "p10": 0.0,
+    "p90": 0.0,
+    "parcels_affected": 34,
+    "proxy_zoning": true,
+    "scenario": "adu-benchmark",
+    "today": {
+      "median": 0.0,
+      "p10": 0.0,
+      "p90": 0.591044311105
+    }
+  },
+  {
+    "bill": {
+      "median": 0.487108525918,
+      "p10": 0.0,
+      "p90": 0.699881945796
+    },
+    "county_fips": "12001",
+    "median": 0.0,
+    "newly_feasible": 31,
+    "no_estimate_reason": null,
+    "p10": 0.0,
+    "p90": 0.637964380231,
+    "parcels_affected": 34,
+    "proxy_zoning": true,
+    "scenario": "fees-benchmark",
+    "today": {
+      "median": 0.0,
+      "p10": 0.0,
+      "p90": 0.591044311105
+    }
+  }
+]

@@ -72,6 +72,7 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "load_layer",
         "ships",
     ),
+    "b2p.neighbours": ("BoxIndex",),
     # V04 ARCH-5: the cross-machine comparator under the committed rule.
     "b2p.numprint": ("Comparison", "compare_runs", "load_rule"),
     "b2p.pipeline": ("RUN_OPTIONS",),
@@ -170,6 +171,7 @@ if TYPE_CHECKING:
         load_layer,
         ships,
     )
+    from b2p.neighbours import BoxIndex
     from b2p.numprint import Comparison, compare_runs, load_rule
     from b2p.pipeline import RUN_OPTIONS
     from b2p.rules import (
@@ -214,6 +216,7 @@ def __dir__() -> list[str]:
 
 __all__ = [
     "ARTIFACT",
+    "BoxIndex",
     "COUNTY_FIPS",
     "DEFAULT_SCENARIOS",
     "DETERMINISTIC",

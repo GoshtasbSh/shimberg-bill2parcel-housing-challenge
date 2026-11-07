@@ -1,0 +1,280 @@
+[
+  {
+    "bill": {
+      "median": 0.0,
+      "p10": 0.0,
+      "p90": 0.591044311105
+    },
+    "buildout": [
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "year": 1
+      },
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "year": 2
+      },
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "year": 3
+      },
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "year": 4
+      },
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "year": 5
+      }
+    ],
+    "funnel": [
+      {
+        "count": 40,
+        "name": "all parcels"
+      },
+      {
+        "count": 40,
+        "name": "in scope"
+      },
+      {
+        "count": 39,
+        "name": "option base"
+      },
+      {
+        "count": 34,
+        "name": "eligible"
+      },
+      {
+        "count": 34,
+        "name": "fits"
+      },
+      {
+        "count": 0,
+        "name": "feasible"
+      },
+      {
+        "count": 5,
+        "name": "missing inputs"
+      },
+      {
+        "count": 0,
+        "name": "no estimate"
+      },
+      {
+        "count": 0,
+        "name": "permits_authorized_median"
+      }
+    ],
+    "median": 0.0,
+    "p10": 0.0,
+    "p90": 0.0,
+    "scenario": "adu-benchmark",
+    "today": {
+      "median": 0.0,
+      "p10": 0.0,
+      "p90": 0.591044311105
+    },
+    "top_driver": null,
+    "tornado": [
+      {
+        "assumption_key": "builder_margin",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "cap_rate",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "hard_cost_per_sqft",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "interest_rate",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "local_veto_probability",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "rent_premium_new_build",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "soft_cost_share",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "take_up_rate_adu",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "take_up_rate_missing_middle",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "take_up_rate_multifamily",
+        "high": 0.0,
+        "low": 0.0
+      }
+    ]
+  },
+  {
+    "bill": {
+      "median": 0.487108525918,
+      "p10": 0.0,
+      "p90": 0.699881945796
+    },
+    "buildout": [
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.0364551074418,
+        "year": 1
+      },
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.127592876046,
+        "year": 2
+      },
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.273413305813,
+        "year": 3
+      },
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.455688843022,
+        "year": 4
+      },
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.637964380231,
+        "year": 5
+      }
+    ],
+    "funnel": [
+      {
+        "count": 40,
+        "name": "all parcels"
+      },
+      {
+        "count": 40,
+        "name": "in scope"
+      },
+      {
+        "count": 39,
+        "name": "option base"
+      },
+      {
+        "count": 34,
+        "name": "eligible"
+      },
+      {
+        "count": 34,
+        "name": "fits"
+      },
+      {
+        "count": 31,
+        "name": "feasible"
+      },
+      {
+        "count": 5,
+        "name": "missing inputs"
+      },
+      {
+        "count": 0,
+        "name": "no estimate"
+      },
+      {
+        "count": 0,
+        "name": "permits_authorized_median"
+      }
+    ],
+    "median": 0.0,
+    "p10": 0.0,
+    "p90": 0.637964380231,
+    "scenario": "fees-benchmark",
+    "today": {
+      "median": 0.0,
+      "p10": 0.0,
+      "p90": 0.591044311105
+    },
+    "top_driver": "cap_rate",
+    "tornado": [
+      {
+        "assumption_key": "cap_rate",
+        "high": 0.0,
+        "low": 0.620810579807
+      },
+      {
+        "assumption_key": "builder_margin",
+        "high": 0.237368751103,
+        "low": 0.620810579807
+      },
+      {
+        "assumption_key": "rent_premium_new_build",
+        "high": 0.620810579807,
+        "low": 0.237368751103
+      },
+      {
+        "assumption_key": "soft_cost_share",
+        "high": 0.237368751103,
+        "low": 0.620810579807
+      },
+      {
+        "assumption_key": "take_up_rate_adu",
+        "high": 0.68355,
+        "low": 0.46872
+      },
+      {
+        "assumption_key": "local_veto_probability",
+        "high": 0.515719115643,
+        "low": 0.616347235769
+      },
+      {
+        "assumption_key": "hard_cost_per_sqft",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "interest_rate",
+        "high": 0.566033175706,
+        "low": 0.566033175706
+      },
+      {
+        "assumption_key": "take_up_rate_missing_middle",
+        "high": 0.566033175706,
+        "low": 0.566033175706
+      },
+      {
+        "assumption_key": "take_up_rate_multifamily",
+        "high": 0.566033175706,
+        "low": 0.566033175706
+      }
+    ]
+  }
+]

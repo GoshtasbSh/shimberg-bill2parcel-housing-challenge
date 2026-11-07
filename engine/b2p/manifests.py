@@ -27,8 +27,9 @@ from pydantic import (
     model_validator,
 )
 
+from b2p import states
 from b2p.fields import Step
-from b2p.rules import Hex64, Semver, Slug, read_yaml
+from b2p.rules import Hex64, HttpsUrl, Semver, Slug, read_yaml
 
 _STRICT = ConfigDict(extra="forbid", allow_inf_nan=False, frozen=True)
 
@@ -46,12 +47,24 @@ def _registered_state(code: str) -> str:
     return code
 
 
+def _pack_county(number: int) -> int:
+    """Return a county number of the active state pack (Florida: DOR 11 to 77)."""
+    pack = states.active()
+    if number not in pack.county_fips:
+        lo, hi = pack.county_numbers
+        raise ValueError(f"county number {number} is not one of {lo} to {hi}")
+    return number
+
+
+# A county number of the state pack active at import: its range (Florida: DOR 11 to
+# 77, the bounds in the exported run manifest schema), then membership.
+_CO_LO, _CO_HI = states.active().county_numbers
+CountyNumber = Annotated[int, Field(ge=_CO_LO, le=_CO_HI), AfterValidator(_pack_county)]
 CountyFips = Annotated[
     str, StringConstraints(pattern=r"^[0-9]{5}$"), AfterValidator(_registered_state)
 ]
 GitCommit = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{7,40}$")]
 RunId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$")]
-HttpsUrl = Annotated[str, StringConstraints(pattern=r"^https://\S+$")]
 ConsumerStep = Step | Literal["map", "calibration"]
 
 # The licence classes of 06-DESIGN D-2.4 and D-4.9, plus fetch-only (used in runs,
@@ -917,7 +930,7 @@ class RunManifest(BaseModel):
     started_at: dt.datetime
     duration_s: float = Field(ge=0)
     status: Literal["unpublished", "published", "archived"]
-    counties: list[Annotated[int, Field(ge=11, le=77)]] = Field(default_factory=list)
+    counties: list[CountyNumber] = Field(default_factory=list)
     counties_per_chunk: int | None = Field(default=None, gt=0)
     inputs: list[InputHash] = Field(default_factory=list)
     outputs: dict[str, Hex64] = Field(default_factory=dict)
