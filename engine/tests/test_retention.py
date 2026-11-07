@@ -234,14 +234,20 @@ def test_killed_run_is_swept_after_ttl_then_gc_frees_its_generation(
         child.send_signal(signal.SIGKILL)
         child.wait()
     scratch = world.runs / f".tmp-{RUN_ID}"
+    # The child stamps its draft with the real clock, so the ages below count from
+    # that stamp, not from the fixed NOW (which the real clock passes on 2026-11-06).
+    draft = read_draft(scratch)
+    assert draft is not None and draft.started_at is not None
+    started = draft.started_at
     # Dead but young: still live by age.
-    assert sweep(world.runs, now=NOW).removed == []
+    assert sweep(world.runs, now=started + dt.timedelta(seconds=1)).removed == []
     assert scratch.is_dir()
-    swept = sweep(world.runs, now=LATER)
+    past_ttl = started + SWEEP_TTL + dt.timedelta(seconds=1)
+    swept = sweep(world.runs, now=past_ttl)
     assert swept.removed == [scratch.name]
     assert not scratch.exists()
     assert [p.name for p in world.runs.iterdir()] == []
-    rep = world.gc(now=LATER)
+    rep = world.gc(now=past_ttl)
     assert rep.problems == []
     assert rep.deleted_gens == [run_sha]
     assert not (world.data / "gen" / run_sha).exists()
