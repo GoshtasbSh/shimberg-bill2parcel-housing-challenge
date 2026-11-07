@@ -1,5 +1,182 @@
 {
   "$defs": {
+    "BetaRow": {
+      "additionalProperties": false,
+      "description": "What one study says about the builder response (D-1.4(a)); a field the opened\nsource does not show is the text NOT FOUND, never a guess.",
+      "properties": {
+        "denominator": {
+          "minLength": 1,
+          "title": "Denominator",
+          "type": "string"
+        },
+        "design_tier": {
+          "anyOf": [
+            {
+              "enum": [
+                "rd_did",
+                "psm",
+                "descriptive"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "NOT FOUND",
+              "type": "string"
+            }
+          ],
+          "title": "Design Tier"
+        },
+        "elasticity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "const": "NOT FOUND",
+              "type": "string"
+            }
+          ],
+          "title": "Elasticity"
+        },
+        "horizon_years": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "const": "NOT FOUND",
+              "type": "string"
+            }
+          ],
+          "title": "Horizon Years"
+        },
+        "journal_version_opened": {
+          "minLength": 1,
+          "title": "Journal Version Opened",
+          "type": "string"
+        },
+        "mixture_candidate": {
+          "title": "Mixture Candidate",
+          "type": "boolean"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "numerator": {
+          "minLength": 1,
+          "title": "Numerator",
+          "type": "string"
+        },
+        "numerator_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "stock",
+                "flow"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "NOT FOUND",
+              "type": "string"
+            }
+          ],
+          "title": "Numerator Type"
+        },
+        "page": {
+          "minLength": 1,
+          "title": "Page",
+          "type": "string"
+        },
+        "reform_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "const": "NOT FOUND",
+              "type": "string"
+            }
+          ],
+          "title": "Reform Id"
+        },
+        "role": {
+          "enum": [
+            "capacity",
+            "cost_side_check"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "se": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "const": "NOT FOUND",
+              "type": "string"
+            }
+          ],
+          "title": "Se"
+        },
+        "se_formula": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Se Formula"
+        },
+        "se_tag": {
+          "default": "stated",
+          "enum": [
+            "stated",
+            "estimate"
+          ],
+          "title": "Se Tag",
+          "type": "string"
+        },
+        "time_path": {
+          "default": false,
+          "title": "Time Path",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "reform_id",
+        "mixture_candidate",
+        "role",
+        "design_tier",
+        "numerator",
+        "numerator_type",
+        "denominator",
+        "elasticity",
+        "se",
+        "horizon_years",
+        "page",
+        "journal_version_opened"
+      ],
+      "title": "BetaRow",
+      "type": "object"
+    },
     "Limitation": {
       "additionalProperties": false,
       "properties": {
@@ -35,6 +212,17 @@
       "additionalProperties": false,
       "description": "One study; implied rates are in percent of the eligible base per year.",
       "properties": {
+        "beta_row": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BetaRow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "confidence": {
           "enum": [
             "high",
@@ -102,6 +290,19 @@
           "title": "Informs",
           "type": "array"
         },
+        "label": {
+          "anyOf": [
+            {
+              "const": "existing units, not new supply",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
         "measured_effect": {
           "minLength": 1,
           "title": "Measured Effect",
@@ -136,7 +337,8 @@
             "by_right_multifamily",
             "broad_upzoning",
             "lot_size",
-            "process"
+            "process",
+            "impact_fees"
           ],
           "title": "Reform Type",
           "type": "string"

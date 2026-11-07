@@ -9,8 +9,27 @@
 # Confidence: high = verified with a counterfactual design; medium = verified descriptive count;
 # low = estimate. measured_effect holds only what the opened source states; a graph figure the
 # opened source did not show is kept in note, with the research note it comes from.
+# Builder-response rows (Session V07, 06-DESIGN D-1.4): a study may carry a beta_row with
+# reform_id, mixture_candidate, role (capacity or cost_side_check), design_tier, numerator,
+# numerator_type (stock = housing in place, flow = units permitted or completed over the
+# horizon), denominator (allowed-capacity change), elasticity, se (> 0), se_tag, horizon_years
+# (> 0), time_path, page and journal_version_opened. A field the opened source does not show is
+# the text NOT FOUND; an SE taken from a stated CI is se_tag estimate with its se_formula. The
+# loader refuses a mixture candidate that lacks se, reform_id, denominator, horizon_years,
+# numerator_type, elasticity or design_tier; a derived row or a cost-side check as a mixture
+# candidate; and two mixture candidates with one reform_id. screen_reforms (b2p.evidence) then
+# gives every study qualifies yes or no with its reasons, counts each reform once and names the
+# case: fewer than 2 qualifying reforms = "c: estimate sweep", 2 or more = "d: mixture". A V07
+# row is tagged verified only when the opened source shows its numbers. label "existing units,
+# not new supply" marks a count of homes already built (D-1.33).
 # Changelog: 1.0.0 (Session 06 WP1, 2026-10-11) first library, 15 studies and 9 limitations.
-version: 1.0.0
+# 1.1.0 (Session V07 WP2, 2026-11-07) beta rows on the two Auckland JUE rows; new studies
+# buchler_lutz_2024_zurich, freemark_2020_chicago, burge_ihlanfeldt_2006; impact_fees reform
+# type; fl_missing_middle_certs labelled existing units, not new supply (D-1.33). Review round
+# 1: buchler_lutz_2024_zurich is a check only (its 0.123 is a semi-elasticity per one-step
+# zoning-code change, no capacity denominator), so the real library has 0 qualifying reforms
+# and the case is "c: estimate sweep"; any spelling of NOT FOUND is read as NOT FOUND.
+version: 1.1.0
 
 studies:
   - id: ca_adu_2016_2025
@@ -130,6 +149,29 @@ studies:
     note: >-
       Published as Journal of Urban Economics 136 (2023) 103555; the opened file is the
       Cowles reprint of the journal version.
+    beta_row:
+      reform_id: auckland_aup_2016
+      mixture_candidate: false
+      role: capacity
+      design_tier: rd_did
+      numerator: >-
+        additional dwellings permitted over the five years after the reform, 21,808 (= the
+        cumulative treatment effect 45.53 times 479)
+      numerator_type: flow
+      denominator: NOT FOUND
+      elasticity: NOT FOUND
+      se: NOT FOUND
+      horizon_years: 5.0
+      time_path: true
+      page: journal p. 13 (Cowles reprint PDF p. 14), the 45.53 cumulative total and 21,808
+      journal_version_opened: >-
+        yes: Cowles Foundation Paper 1863, the typeset Journal of Urban Economics 136 (2023)
+        103555 article, opened again 2026-11-07
+      note: >-
+        V07 screen 2026-11-07: the treatment is an upzoned-area indicator; the opened paper
+        gives no change in allowed capacity per area, so no capacity denominator. Yearly
+        effects carry confidence intervals clustered by statistical area in the figures; no
+        SE of the five-year cumulative 45.53 is stated (NOT FOUND). Check only.
 
   - id: auckland_synthetic_2026
     title: Greenaway-McGrevy, Can zoning reform increase housing construction? Evidence from Auckland, Economic Modelling 160 (2026)
@@ -176,6 +218,22 @@ studies:
     note: >-
       Not [V] in the graph: our arithmetic on the verified paper, so it is an estimate. The
       opened paper states the 21,808 extra permits it is built from, not the rate.
+    beta_row:
+      reform_id: auckland_aup_2016
+      mixture_candidate: false
+      role: capacity
+      design_tier: NOT FOUND
+      numerator: our rate, extra permits (JUE 2023) divided by the upzoned parcel base
+      numerator_type: flow
+      denominator: NOT FOUND
+      elasticity: NOT FOUND
+      se: NOT FOUND
+      horizon_years: 5.0
+      page: journal p. 13 (Cowles reprint PDF p. 14) for the 21,808 it is built from
+      journal_version_opened: yes, the Cowles reprint of JUE 136 (2023) 103555
+      note: >-
+        Derived (our arithmetic on the same Auckland data as auckland_aup_jue_2023), so a
+        check only and never a second count of the Auckland reform (D-1.4).
 
   - id: seattle_adu_2019
     title: Seattle ADU reforms of August 2019 (OPCD ADU Annual Report 2024)
@@ -337,6 +395,7 @@ studies:
       Local Act [V]. A count of the linked lists on 2026-10-11 found about 120 confirmed 2024
       developments with 14,919 units applied for, and 273 and 376 listed 2025 and 2026 rows;
       the lists carry no yearly total, so the graph figures are kept as tagged.
+    label: existing units, not new supply
 
   - id: ca_sb35_sb423
     title: California SB 35 streamlining (extended by SB 423), Terner Center evaluation 2023
@@ -358,6 +417,151 @@ studies:
       source opened did not show the Los Angeles approval time of 2.7 vs about 7 months; graph
       [V] from research-notes/08-california-verified.md ## SB 35 / SB 423. The effect is time
       and certainty, not clearly quantity.
+
+  - id: buchler_lutz_2024_zurich
+    title: Buchler and Lutz, Making housing affordable? The local effects of relaxing land-use regulation, JUE 143 (2024) 103689
+    place: Canton of Zurich, Switzerland
+    years: 1995-2020
+    reform_type: broad_upzoning
+    measured_effect: >-
+      ERES 2022 working paper (revision 14 March 2022), Table 3 column (1), changes on changes
+      on 100 m raster cells: the lead 5-year log change in square meters of living space on the
+      change in zoning has coefficient 0.123 (SE 0.034, clustered by municipality, p < 0.01,
+      99,929 observations); the text reads it as a 10% increase in zoning giving a 1.2% increase
+      in housing supply in the next five years. The journal abstract (IDEAS/RePEc) reports
+      living space and housing units up about 9% five to ten years after upzoning.
+    derived: false
+    informs: []
+    confidence: medium
+    url: https://eres.architexturez.net/system/files/P_20220506172947_8912.pdf
+    opened: 2026-11-07
+    tag: verified
+    research_ref: "research-notes/09-econometric-evidence-verified.md table row Buchler & Lutz 2024 JUE"
+    note: >-
+      Journal version not opened: ScienceDirect (pii S0094119024000597) returned 403 and IDEAS
+      lists the full text as subscriber only; the numbers are from the working paper, which may
+      differ from the journal article. The journal abstract was read at
+      https://ideas.repec.org/a/eee/juecon/v143y2024ics0094119024000597.html.
+    beta_row:
+      reform_id: zurich_zoning_1995_2020
+      mixture_candidate: false
+      role: capacity
+      design_tier: NOT FOUND
+      numerator: >-
+        lead 5-year log change in square meters of living space per 100 m raster cell (housing
+        floor space in place, not a count of housing units)
+      numerator_type: stock
+      denominator: NOT FOUND
+      elasticity: NOT FOUND
+      se: NOT FOUND
+      se_tag: stated
+      horizon_years: 5.0
+      time_path: false
+      page: working paper p. 26 (eq. 20), p. 17 (Table 1), p. 30 (text) and p. 31 (Table 3, column 1)
+      journal_version_opened: >-
+        no: ScienceDirect returned 403 (subscriber only); journal abstract only, values from the
+        ERES 2022 working paper revision of 14 March 2022
+      note: >-
+        Check only, not a D-1.4 mixture candidate. Reported coefficient 0.123 (SE 0.034,
+        clustered by municipality) is a semi-elasticity per one-step zoning-code change (working
+        paper p. 31, Table 3, column 1): the regressor is the change in the LEVEL of an ordinal
+        zoning code in stories (p. 26, eq. 20; Table 1, p. 17: code 0.75 to 7.25, mean 2.50, SD
+        0.92) and the outcome is a log change of living space, so 0.123 is about +12.3% living
+        space per one-step code increase, not percent per percent. The authors' reading on
+        p. 30 (10% more zoning, 1.2% more housing supply) is not a stated elasticity, and we do
+        not convert it at the mean (that would be our own arithmetic, derived). elasticity and
+        se are NOT FOUND (no elasticity or its SE is stated); denominator NOT FOUND (the
+        allowed-capacity percent change is not stated); the numerator is living space, not
+        housing units. design_tier NOT FOUND: Table 3 column 1 is a changes-on-changes
+        regression with no fixed effects (section 7.1.1), not the staggered DiD; the headline
+        staggered DiD (Figure 4, about 5% in years 0 to 4 and about 13% in years 5 to 9) has
+        no tabulated coefficient in the opened source.
+
+  - id: freemark_2020_chicago
+    title: Freemark, Upzoning Chicago, Impacts of a Zoning Reform on Property Values and Housing Construction, Urban Affairs Review (OnlineFirst 2019)
+    place: Chicago, Illinois
+    years: 2010-2018
+    reform_type: broad_upzoning
+    measured_effect: >-
+      Chicago TOD ordinances (Table 1, p. 7): 2013 raised allowed FAR to 3.5 (17%) and cut
+      required residential parking by 50%; 2015 raised FAR to 4 (33%) and removed required
+      parking. Difference in differences on new residential dwelling units permitted per
+      planning district and year (eq. 2, p. 14; Table 5, p. 23): parking classes 2013 versus
+      2015 areas 1.252 (robust SE 6.747), 2015 areas versus outside 18.434 (12.569); density
+      classes -0.923 (0.819) and 6.460 (5.546); none significant at 5%. The abstract finds no
+      impact on newly permitted dwellings over five years.
+    derived: false
+    informs: []
+    confidence: high
+    url: https://apps.oregonlegislature.gov/liz/2019R1/Downloads/CommitteeMeetingDocument/158367
+    opened: 2026-11-07
+    tag: verified
+    research_ref: "research-notes/09-econometric-evidence-verified.md table row Freemark 2020 UAR"
+    note: >-
+      Screened first as the cost-side (parking) candidate for benchmark 4 (06-DESIGN D-1.4,
+      fold-in FI-35). The opened file is the SAGE OnlineFirst typeset article (pages 1-32,
+      DOI 10.1177/1078087418824672) filed with the Oregon Legislature 2019 session;
+      journals.sagepub.com returned 403. The final issue volume and pages are NOT FOUND in the
+      opened copy. The reform cut parking and raised FAR together, so the parking classes are
+      the closest cost-side cell, not a clean parking-only reform.
+    beta_row:
+      reform_id: chicago_tod_2013_2015
+      mixture_candidate: false
+      role: cost_side_check
+      design_tier: rd_did
+      numerator: >-
+        new residential dwelling units permitted per planning district and year (gross;
+        demolitions not netted, p. 21)
+      numerator_type: flow
+      denominator: NOT FOUND
+      elasticity: NOT FOUND
+      se: NOT FOUND
+      horizon_years: 2.0
+      time_path: false
+      page: p. 7 (Table 1), p. 14 (eq. 2), p. 23 (Table 5), p. 24 (about two years)
+      journal_version_opened: >-
+        yes: SAGE OnlineFirst typeset article, Urban Affairs Review 00(0) 1-32, (c) 2019
+      note: >-
+        The estimates are unit counts per district-year, not percent changes per percent of
+        capacity, so no elasticity, no SE of one and no capacity denominator. Models 1-4 cover
+        about two years after the 2013 law (p. 24); models 5-8 run September 2015 to June 2018,
+        about 2.75 years (our arithmetic). Cost-side check only.
+
+  - id: burge_ihlanfeldt_2006
+    title: Burge and Ihlanfeldt, Impact fees and single-family home construction, JUE 60(2) (2006) 284-306
+    place: Florida
+    years: 2006
+    reform_type: impact_fees
+    measured_effect: >-
+      NOT FOUND in an opened source: only the EconPapers citation record (title, authors,
+      volume 60, issue 2, pages 284-306) was opened on 2026-11-07.
+    derived: false
+    informs: []
+    confidence: low
+    url: https://econpapers.repec.org/RePEc:eee:juecon:v:60:y:2006:i:2:p:284-306
+    opened: 2026-11-07
+    tag: estimate
+    research_ref: "06-DESIGN D-1.4 fee sign (abstract opened by the housing economist 2026-10-16, N7)"
+    note: >-
+      Journal version not opened: ScienceDirect lists it for subscribers only, and the author
+      copy at sites.create.ou.edu failed its TLS certificate check, so it was not read. The
+      fee sign (non-water/sewer fees raised single-family construction in suburbs) stays as
+      the design records it, from the abstract, not from this library. years holds the
+      publication year (the study's data years are NOT FOUND); place is from 06-DESIGN D-1.4.
+    beta_row:
+      reform_id: NOT FOUND
+      mixture_candidate: false
+      role: cost_side_check
+      design_tier: NOT FOUND
+      numerator: NOT FOUND
+      numerator_type: NOT FOUND
+      denominator: NOT FOUND
+      elasticity: NOT FOUND
+      se: NOT FOUND
+      horizon_years: NOT FOUND
+      page: NOT FOUND
+      journal_version_opened: >-
+        no: ScienceDirect subscriber only; author copy refused (TLS certificate mismatch)
 
 limitations:
   - id: feasible_not_realized
