@@ -67,6 +67,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V08 | IN-PROGRESS | docs/reports/v2/session-V08.md | pending | 2026-11-07 |
 | V08 | READY | docs/reports/v2/session-V08.md | pending (8/8 runs, final checker PASS; bench not judged load 4.71; lead decision FOR THE TEAM LEAD 1 run-lane import cost) | 2026-11-07 |
 | V08 | READY | docs/reports/v2/session-V08.md | pending (lead-gate fix: run and seed children get ENGINE_ENV per team lead decision 1, stop_child LOW; make test lint green) | 2026-11-07 |
+| V08 | MERGED | docs/reports/v2/session-V08.md | 4842b31 (CI test fixes V08b 4a6f846, V08c c955954; CI green c955954) | 2026-11-07 |
 | V03b | READY | docs/reports/v2/session-V03b.md | pending (gc re-list fails closed on a new .tmp run folder; CI 42cfe1e pin flake; fix 606073e) | 2026-11-07 |
 | V03b | MERGED | docs/reports/v2/session-V03b.md | 4722971 | 2026-11-07 |
 | V07 | MERGED | docs/reports/v2/session-V07.md | 807200b | 2026-11-07 |
@@ -136,3 +137,6 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V11a zoning values check | CARRYOVER: no zoning value was re-opened in V11a (Municode, CivicPlus and municipalcodeonline block scripts); values rest on the prep reading in the team lead's Chrome (2026-11-05/06) and match it 1,026 of 1,026. Before any page shows tier z/p claims (V29), the team lead spot-checks 20 random zoning-rules rows in a browser. (team lead) | 2026-11-07 |
 | V11a source and lock rows | ACCEPTED: zoning-rules source_url names layers/zoning-rules/rules.yaml plus the jurisdiction list (new lock row); committed Alachua layer rows in data.lock are wanted (the widened V06 lock test stays). (team lead) | 2026-11-07 |
 | V07 districts | APPROVED: districts use the 2022 plan through TIGER 2025 sldl/sldu (D-3.7 N6). (team lead) | 2026-11-07 |
+| V08 child env (ARCH-16 amended) | APPROVED: run, seed-store and live-worker children get the base 6 plus the non-secret engine settings B2P_STATE, B2P_DATA_LOCK, B2P_DUCKDB_MEMORY_LIMIT, B2P_DUCKDB_THREADS, B2P_PARCELS_PER_CHUNK, B2P_WORKSPACE when the API has them; ingest child stays base 6; never B2P_LLM_*, proxy or CA variables, keys or tokens. (team lead) | 2026-11-07 |
+| V08 run-job wall | ACCEPTED: about +0.6 s per run job from engine import in the ARCH-16 run child is the lane cost; a pre-imported standby child is CARRYOVER -> V25. (team lead) | 2026-11-07 |
+| V08 D-2.5 memory sum | DEFERRED: largest chunk + API + margin = 8.27e9 B exceeds the 8 GB sum; chunk sizing unchanged; decide after the B10 footprint measure on a full 434k chunk (V25 or Phase S). (team lead) | 2026-11-07 |
