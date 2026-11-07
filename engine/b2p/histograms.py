@@ -5,12 +5,14 @@ After choosing one option per parcel and side, it counts parcels and units per s
 break-even cost and rent multipliers, and keeps each distinct break-even point (atom)
 with its parcel count and units, from which the draws read feasibility exactly.
 Session 05 made it. Session V02b lets build take the parcels table the deterministic
-run already read, so a chunk reads the store once.
+run already read, so a chunk reads the store once. Session V07 (B13, D-4.4, ARCH-10)
+added the geo cell to the atom key: county (the stratum's) x House x Senate district,
+plus the place when a run asks for it, so every rollup is an exact sum of cells.
 """
 
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, NamedTuple, cast
 
@@ -63,6 +65,20 @@ class Stratum(NamedTuple):
     side: Side
     option: str
     use_class: str
+
+
+class GeoCell(NamedTuple):
+    """The atom key's geo cell within a stratum's county (D-4.4): House district,
+    Senate district and place. '' is no district (outside every district or no
+    parcel point); place '' is unincorporated, or every place when the run does not
+    key atoms by place (Histograms.place_keyed False)."""
+
+    sldl: str
+    sldu: str
+    place: str
+
+
+NO_CELL = GeoCell("", "", "")
 
 
 @dataclass(frozen=True)
@@ -145,12 +161,14 @@ class Histograms:
     affected[s] counts every parcel of the stratum, also those with no multipliers
     (not computed), which no histogram holds. Today's strata carry scenario TODAY.
 
-    The atoms are every distinct (break-even cost, break-even rent) point of a stratum:
-    atom_stratum indexes strata, atom_cost and atom_rent are the multipliers as
-    Session 04 wrote them (clipped ones as clipped), atom_parcels and atom_units sum
-    the parcels at that point. They hold the same parcels as the bins, sorted by
-    stratum, cost and rent; the draws read feasibility from them exactly, the bins
-    serve p_profit and the UI. Build with build, from_points or merge.
+    The atoms are every distinct (geo cell, break-even cost, break-even rent) point
+    of a stratum: atom_stratum indexes strata, atom_cell indexes cells (Session V07),
+    atom_cost and atom_rent are the multipliers as Session 04 wrote them (clipped ones
+    as clipped), atom_parcels and atom_units sum the parcels at that point. They hold
+    the same parcels as the bins, sorted by stratum, cell, cost and rent; the draws
+    read feasibility from them exactly, the bins serve p_profit and the UI. cells is
+    sorted; place_keyed says whether the cells split by place. Build with build,
+    from_points or merge.
     """
 
     strata: list[Stratum]
@@ -163,6 +181,15 @@ class Histograms:
     atom_rent: Array
     atom_units: Array
     atom_parcels: Array
+    cells: list[GeoCell] = field(default_factory=lambda: [NO_CELL])
+    atom_cell: Array = field(default_factory=lambda: np.zeros(0, dtype=np.int64))
+    place_keyed: bool = False
+
+    def __post_init__(self) -> None:
+        # Histograms made without cells (older callers, tests) hold one empty cell.
+        size = np.asarray(self.atom_stratum).size
+        if np.asarray(self.atom_cell).size == 0 and size:
+            object.__setattr__(self, "atom_cell", np.zeros(size, dtype=np.int64))
 
 
 def bin_edges(lo: float, hi: float, bins: int) -> Array:
@@ -230,11 +257,15 @@ def rule_sign(bc: Array) -> Array:
     return np.where(np.asarray(bc) >= 1.0, 1.0, -1.0)
 
 
+_AtomArrays = tuple[Array, Array, Array, Array, Array, Array]
+
+
 def _atoms(
-    stratum: Array, cost: Array, rent: Array, units: Array, count: Array
-) -> tuple[Array, Array, Array, Array, Array]:
-    """Return the distinct (stratum, cost, rent) points, sorted, with summed units and
-    counts. Vector work: one sort and one reduce."""
+    stratum: Array, cell: Array, cost: Array, rent: Array, units: Array, count: Array
+) -> _AtomArrays:
+    """Return the distinct (stratum, cell, cost, rent) points, sorted, with summed
+    units and counts: stratum, cost, rent, units, count, cell. Vector work: one sort
+    and one reduce."""
     if stratum.size == 0:
         return (
             np.zeros(0, dtype=np.int64),
@@ -242,11 +273,14 @@ def _atoms(
             np.zeros(0),
             np.zeros(0),
             np.zeros(0, dtype=np.int64),
+            np.zeros(0, dtype=np.int64),
         )
-    order = np.lexsort((rent, cost, stratum))
-    s, c, r = stratum[order], cost[order], rent[order]
+    order = np.lexsort((rent, cost, cell, stratum))
+    s, g, c, r = stratum[order], cell[order], cost[order], rent[order]
     start = np.ones(s.size, dtype=bool)
-    start[1:] = (s[1:] != s[:-1]) | (c[1:] != c[:-1]) | (r[1:] != r[:-1])
+    start[1:] = (
+        (s[1:] != s[:-1]) | (g[1:] != g[:-1]) | (c[1:] != c[:-1]) | (r[1:] != r[:-1])
+    )
     first = np.flatnonzero(start)
     return (
         s[first].astype(np.int64),
@@ -254,6 +288,7 @@ def _atoms(
         r[first].astype(np.float64),
         np.add.reduceat(np.asarray(units, np.float64)[order], first),
         np.add.reduceat(np.asarray(count, np.int64)[order], first),
+        g[first].astype(np.int64),
     )
 
 
@@ -265,10 +300,14 @@ def from_points(
     units: Array,
     edges: Array,
     affected: Array | None = None,
+    cells: list[GeoCell] | None = None,
+    cell: Array | None = None,
+    place_keyed: bool = False,
 ) -> Histograms:
     """Return the histograms of parcels given one by one: stratum[i] indexes strata,
     cost and rent are finite positive break-even multipliers, units each parcel's
-    units. affected defaults to the parcels per stratum. Used by build and by tests.
+    units, cell[i] indexes cells (sorted; default one empty cell for every parcel).
+    affected defaults to the parcels per stratum. Used by build and by tests.
     """
     st = np.asarray(stratum, dtype=np.int64)
     c = np.asarray(cost, dtype=np.float64)
@@ -283,13 +322,19 @@ def from_points(
         raise ValueError("break-even multipliers and units must be finite numbers")
     if (c <= 0).any() or (r <= 0).any():
         raise ValueError("break-even multipliers must be above 0")
-    cell = (st * b + cost_bins(c, edges)) * b + rent_bins(r, edges)
+    geo = [NO_CELL] if cells is None else list(cells)
+    g = np.zeros(st.size, np.int64) if cell is None else np.asarray(cell, np.int64)
+    if g.shape != st.shape:
+        raise ValueError("cell must be one value per parcel")
+    if g.size and (g.min() < 0 or g.max() >= len(geo)):
+        raise ValueError(f"a cell index lies outside the {len(geo)} cells")
+    bin_no = (st * b + cost_bins(c, edges)) * b + rent_bins(r, edges)
     size = n_s * b * b
-    atoms = _atoms(st, c, r, u, np.ones(st.size, dtype=np.int64))
+    atoms = _atoms(st, g, c, r, u, np.ones(st.size, dtype=np.int64))
     return Histograms(
         strata=list(strata),
-        units=np.bincount(cell, weights=u, minlength=size).reshape(n_s, b, b),
-        parcels=np.bincount(cell, minlength=size).astype(np.int64).reshape(n_s, b, b),
+        units=np.bincount(bin_no, weights=u, minlength=size).reshape(n_s, b, b),
+        parcels=np.bincount(bin_no, minlength=size).astype(np.int64).reshape(n_s, b, b),
         edges=edges,
         affected=(
             np.bincount(st, minlength=n_s).astype(np.int64)
@@ -301,6 +346,9 @@ def from_points(
         atom_rent=atoms[2],
         atom_units=atoms[3],
         atom_parcels=atoms[4],
+        cells=geo,
+        atom_cell=atoms[5],
+        place_keyed=place_keyed,
     )
 
 
@@ -472,6 +520,9 @@ class _Parcels:
     county: Array  # position in fips
     use: Array  # position in USE_CLASSES
     fips: list[str]
+    cell: Array  # position in cells (Session V07)
+    cells: list[GeoCell]
+    place_keyed: bool
 
 
 def _read_parcels(
@@ -479,8 +530,10 @@ def _read_parcels(
     counties: list[int],
     vacant: tuple[str, ...],
     table: pa.Table | None = None,
+    place_key: bool = False,
 ) -> _Parcels:
-    """Return the parcels as the deterministic run read them, with their use class.
+    """Return the parcels as the deterministic run read them, with their use class
+    and geo cell (House, Senate and, with place_key, place; NULL is '').
 
     table is the table that run read (Session V02b); without it the store is read.
     """
@@ -503,13 +556,46 @@ def _read_parcels(
     )
     co_no = np.asarray(table.column("co_no").to_numpy(), dtype=np.int64)
     numbers = sorted(set(counties))
+    cells, cell = _cells(table, place_key)
     return _Parcels(
         co_no=co_no,
         ids=pc.cast(table.column("parcel_id"), pa.string()).combine_chunks(),
         county=np.searchsorted(np.array(numbers), co_no),
         use=use.astype(np.int64),
         fips=[COUNTY_FIPS[c] for c in numbers],
+        cell=cell,
+        cells=cells,
+        place_keyed=place_key,
     )
+
+
+def _cells(table: pa.Table, place_key: bool) -> tuple[list[GeoCell], Array]:
+    """Return the sorted distinct geo cells of the parcels and each parcel's cell.
+
+    A table without the district columns (a store built before Session V07) gives
+    '' districts; place is '' (unincorporated) for a NULL place and for every parcel
+    when place_key is False."""
+    n = table.num_rows
+    if n == 0:
+        return [NO_CELL], np.zeros(0, dtype=np.int64)
+    parts = []
+    for name in ("sldl", "sldu", "place_geoid"):
+        if (name == "place_geoid" and not place_key) or name not in table.column_names:
+            parts.append(pa.array([""] * n, pa.string()))
+        else:
+            column = pc.cast(table.column(name), pa.string()).combine_chunks()
+            parts.append(pc.fill_null(column, ""))
+    # District and place codes are digits, so the unit separator cannot occur in them.
+    joined = pc.binary_join_element_wise(*parts, _SEPARATOR).dictionary_encode()
+    found = [GeoCell(*str(v).split(_SEPARATOR)) for v in joined.dictionary.to_pylist()]
+    order = sorted(range(len(found)), key=found.__getitem__)
+    rank = np.empty(len(found), dtype=np.int64)
+    rank[order] = np.arange(len(found))
+    index = np.asarray(joined.indices.to_numpy(zero_copy_only=False), np.int64)
+    return [found[i] for i in order], rank[index]
+
+
+_SEPARATOR = "\x1f"
 
 
 _Piece = Histograms  # one file's side; its strata are not yet in sorted order
@@ -588,6 +674,9 @@ def _piece(
         units.reshape(-1)[flat][ok],
         edges,
         affected=np.bincount(inverse, minlength=len(present)),
+        cells=parcels.cells,
+        cell=parcels.cell[parcel][ok],
+        place_keyed=parcels.place_keyed,
     )
 
 
@@ -632,7 +721,14 @@ def _assemble(pieces: list[_Piece], edges: Array) -> Histograms:
     b = len(edges) - 1
     if not strata:
         return from_points(
-            [], np.zeros(0, np.int64), np.zeros(0), np.zeros(0), np.zeros(0), edges
+            [],
+            np.zeros(0, np.int64),
+            np.zeros(0),
+            np.zeros(0),
+            np.zeros(0),
+            edges,
+            cells=pieces[0].cells if pieces else None,
+            place_keyed=pieces[0].place_keyed if pieces else False,
         )
     order = sorted(range(len(strata)), key=strata.__getitem__)
     take = np.array(order, dtype=np.int64)
@@ -644,6 +740,7 @@ def _assemble(pieces: list[_Piece], edges: Array) -> Histograms:
     )
     atoms = _atoms(
         atom_stratum,
+        np.concatenate([p.atom_cell for p in pieces]),
         np.concatenate([p.atom_cost for p in pieces]),
         np.concatenate([p.atom_rent for p in pieces]),
         np.concatenate([p.atom_units for p in pieces]),
@@ -660,6 +757,9 @@ def _assemble(pieces: list[_Piece], edges: Array) -> Histograms:
         atom_rent=atoms[2],
         atom_units=atoms[3],
         atom_parcels=atoms[4],
+        cells=pieces[0].cells,  # every piece reads the same parcels, so one list
+        atom_cell=atoms[5],
+        place_keyed=pieces[0].place_keyed,
     )
 
 
@@ -669,8 +769,12 @@ def build(
     settings: HistogramSettings,
     data: Path | None = None,
     parcels: pa.Table | None = None,
+    place_key: bool = False,
 ) -> Histograms:
     """Return the histograms of a deterministic run folder's today and scenarios.
+
+    place_key adds the parcel's place to each atom's geo cell (A2-10: a run with a
+    city- or county-scoped bill, so its city and unincorporated totals are exact).
 
     data is the folder of the store the run read (default: the store run.json names);
     it gives each parcel's use code. parcels, when given, is the table that run read
@@ -691,7 +795,9 @@ def build(
         )
     store = data if data is not None else Path(run["parcels"]["store"]).parent
     counties = [int(c) for c in run["counties"]]
-    parcels_in = _read_parcels(store, counties, settings.vacant_use_codes, parcels)
+    parcels_in = _read_parcels(
+        store, counties, settings.vacant_use_codes, parcels, place_key
+    )
     edges = bin_edges(settings.multiplier_min, settings.multiplier_max, settings.bins)
     pieces = [
         _piece(
@@ -708,6 +814,10 @@ def merge(a: Histograms, b: Histograms) -> Histograms:
     """Return the histograms of two chunks (county chunks) as one; equal strata add."""
     if not np.array_equal(a.edges, b.edges):
         raise ValueError("histograms with different bin edges cannot be merged")
+    if a.place_keyed != b.place_keyed:
+        raise ValueError("histograms keyed and not keyed by place cannot be merged")
+    cells = sorted(set(a.cells) | set(b.cells))
+    cell_of = {c: i for i, c in enumerate(cells)}
     keys = sorted(set(a.strata) | set(b.strata))
     index = {s: i for i, s in enumerate(keys)}
     nb = len(a.edges) - 1
@@ -715,7 +825,10 @@ def merge(a: Histograms, b: Histograms) -> Histograms:
     parcels = np.zeros((len(keys), nb, nb), dtype=np.int64)
     affected = np.zeros(len(keys), dtype=np.int64)
     remapped: list[Array] = []
+    recelled: list[Array] = []
     for h in (a, b):
+        to = np.array([cell_of[c] for c in h.cells], dtype=np.int64)
+        recelled.append(to[h.atom_cell] if h.atom_cell.size else h.atom_cell)
         rows = np.array([index[s] for s in h.strata], dtype=np.int64)
         if rows.size:
             units[rows] += h.units
@@ -724,6 +837,7 @@ def merge(a: Histograms, b: Histograms) -> Histograms:
         remapped.append(rows[h.atom_stratum] if rows.size else h.atom_stratum)
     atoms = _atoms(
         np.concatenate(remapped),
+        np.concatenate(recelled),
         np.concatenate([a.atom_cost, b.atom_cost]),
         np.concatenate([a.atom_rent, b.atom_rent]),
         np.concatenate([a.atom_units, b.atom_units]),
@@ -740,4 +854,7 @@ def merge(a: Histograms, b: Histograms) -> Histograms:
         atom_rent=atoms[2],
         atom_units=atoms[3],
         atom_parcels=atoms[4],
+        cells=cells,
+        atom_cell=atoms[5],
+        place_keyed=a.place_keyed,
     )

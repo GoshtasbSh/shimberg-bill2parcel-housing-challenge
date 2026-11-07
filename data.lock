@@ -47,6 +47,30 @@
       "sha256": "9c6e9d9076abce2670d1de255de3710c35ecca00a7005d88e012dec52d95f763",
       "source": "geo-tl-county",
       "url": "https://www2.census.gov/geo/tiger/TIGER2025/COUNTY/tl_2025_us_county.zip"
+    },
+    {
+      "county_fips": null,
+      "distinct_ids": 120,
+      "fetched_at": "2026-11-07T15:12:52Z",
+      "last_edit_date": "2025-09-22",
+      "licence_class": "permissive",
+      "licence_text": "public domain (US government work)",
+      "rows": 120,
+      "sha256": "6aac297f94123d4f090d7c1ff49ea455d73df6063e9138684a5cc2b7e8a62716",
+      "source": "geo-tl-sldl",
+      "url": "https://www2.census.gov/geo/tiger/TIGER2025/SLDL/tl_2025_12_sldl.zip"
+    },
+    {
+      "county_fips": null,
+      "distinct_ids": 40,
+      "fetched_at": "2026-11-07T15:12:52Z",
+      "last_edit_date": "2025-09-22",
+      "licence_class": "permissive",
+      "licence_text": "public domain (US government work)",
+      "rows": 40,
+      "sha256": "2f9336bb0ff5d899a923e875010946497ba6455281b4eff9990427946367573b",
+      "source": "geo-tl-sldu",
+      "url": "https://www2.census.gov/geo/tiger/TIGER2025/SLDU/tl_2025_12_sldu.zip"
     }
   ],
   "schema_version": 1

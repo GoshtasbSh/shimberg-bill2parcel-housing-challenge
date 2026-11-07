@@ -148,3 +148,20 @@ geo:
       url: https://www2.census.gov/geo/tiger/TIGER2025/COUNTY/tl_2025_us_county.zip
       id_field: GEOID
       name_field: NAME
+      keep: [STATEFP, COUNTYFP]
+    # Session V07 (D-3.7, B13): the parcel to House and Senate district point join,
+    # TIGER/Line 2025 full resolution (2,332,116 and 1,301,645 bytes, team lead
+    # approval "V07 TIGER districts (A3 exception)", STATUS Decisions 2026-11-07).
+    # Only GEOID, the district code and its name are kept, with the geometry.
+    house:
+      source: geo-tl-sldl
+      url: https://www2.census.gov/geo/tiger/TIGER2025/SLDL/tl_2025_12_sldl.zip
+      id_field: SLDLST
+      name_field: NAMELSAD
+      keep: [GEOID]
+    senate:
+      source: geo-tl-sldu
+      url: https://www2.census.gov/geo/tiger/TIGER2025/SLDU/tl_2025_12_sldu.zip
+      id_field: SLDUST
+      name_field: NAMELSAD
+      keep: [GEOID]

@@ -196,6 +196,8 @@ def _synthetic_routes() -> dict[str, bytes]:
     house = [{"STATEFP": "12", "SLDLST": "001", "NAMELSAD": "Synthetic House 1"}]
     senate = [{"STATEFP": "12", "SLDUST": "001", "NAMELSAD": "Synthetic Senate 1"}]
     whole = [shapely.box(-83.0, 29.0, -82.6, 29.2)]
+    tl_house = [h | {"GEOID": "12001", "LSAD": "LL"} for h in house]
+    tl_senate = [h | {"GEOID": "12001", "LSAD": "LU"} for h in senate]
     return {
         "/cb_2025_us_county_500k.zip": _zip(
             "cb_2025_us_county_500k", county_rows, boxes
@@ -203,6 +205,8 @@ def _synthetic_routes() -> dict[str, bytes]:
         "/cb_2025_12_sldl_500k.zip": _zip("cb_2025_12_sldl_500k", house, whole),
         "/cb_2025_12_sldu_500k.zip": _zip("cb_2025_12_sldu_500k", senate, whole),
         "/tl_2025_us_county.zip": _zip("tl_2025_us_county", county_rows, boxes),
+        "/tl_2025_12_sldl.zip": _zip("tl_2025_12_sldl", tl_house, whole),
+        "/tl_2025_12_sldu.zip": _zip("tl_2025_12_sldu", tl_senate, whole),
     }
 
 
@@ -227,7 +231,7 @@ def test_build_writes_one_lock_row_per_file_with_the_file_sha(
         )
     lock = read_lock(geo.lock_path())
     by_url = {str(r.url).rsplit("/", 1)[1]: r for r in lock.entries}
-    assert len(lock.entries) == 4
+    assert len(lock.entries) == 6
     for path, body in routes.items():
         row = by_url[path.lstrip("/")]
         assert row.sha256 == hashlib.sha256(body).hexdigest()

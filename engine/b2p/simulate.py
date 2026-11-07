@@ -159,6 +159,53 @@ def feasible_units(
         raise ValueError(f"atom strata must be sorted and lie within the {s} strata")
     if not (np.isfinite(bc).all() and np.isfinite(br).all()):
         raise ValueError("histogram atoms must hold finite break-even multipliers")
+    return _feasible_sums(st, s, bc, br, wu, wp, c, r)
+
+
+def feasible_by_cell(
+    h: Histograms, cost_mult: Array, rent_mult: Array
+) -> tuple[Array, Array, Array]:
+    """Return (keys, units, parcels): keys has one (stratum, cell) row per pair that
+    holds atoms, sorted; units and parcels have shape (pairs, draws) (Session V07,
+    D-4.4). Read exactly like feasible_units, so summing the pairs of a stratum
+    gives its feasible_units row exactly, and any rollup (county, House, Senate,
+    place) is an exact per-draw sum of cells."""
+    c, r = _draws(cost_mult, rent_mult)
+    st = np.asarray(h.atom_stratum, dtype=np.int64)
+    cell = np.asarray(h.atom_cell, dtype=np.int64)
+    if cell.shape != st.shape:
+        raise ValueError("the histogram atoms must hold one cell per atom")
+    width = max(len(h.cells), 1)
+    pair = st * width + cell
+    present, group = np.unique(pair, return_inverse=True)
+    if (np.diff(group.reshape(-1)) < 0).any():
+        raise ValueError("atoms must be sorted by stratum and cell")
+    keys = np.stack([present // width, present % width], axis=1)
+    units, parcels = _feasible_sums(
+        group.reshape(-1).astype(np.int64),
+        present.size,
+        np.asarray(h.atom_cost, dtype=np.float64),
+        np.asarray(h.atom_rent, dtype=np.float64),
+        np.asarray(h.atom_units, dtype=np.float64),
+        np.asarray(h.atom_parcels, dtype=np.float64),
+        c,
+        r,
+    )
+    return keys.astype(np.int64), units, parcels
+
+
+def _feasible_sums(
+    st: Array,
+    s: int,
+    bc: Array,
+    br: Array,
+    wu: Array,
+    wp: Array,
+    c: Array,
+    r: Array,
+) -> tuple[Array, Array]:
+    """Return feasible units and parcels per group st (sorted, 0..s-1) and draw."""
+    n = c.size
     units = np.zeros((s, n))
     parcels = np.zeros((s, n))
     if st.size == 0 or n == 0:

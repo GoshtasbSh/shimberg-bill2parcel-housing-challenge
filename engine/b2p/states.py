@@ -38,6 +38,7 @@ __all__ = [
     "StatePack",
     "active",
     "active_id",
+    "join_file",
     "load",
     "pack_ids",
 ]
@@ -57,6 +58,9 @@ class SourceSpec(BaseModel):
     url: HttpsUrl
     id_field: str = Field(min_length=1)
     name_field: str = Field(min_length=1)
+    # Point join files only: the other source columns kept in data/geo, before the id
+    # and name (Session V07: counties keep STATEFP and COUNTYFP, districts GEOID).
+    keep: list[str] = Field(default_factory=list)
 
     @property
     def file(self) -> str:
@@ -144,6 +148,14 @@ class StatePack(BaseModel):
             "county": self._county_pattern,
             "municipality": self._municipality_pattern,
         }
+
+
+def join_file(pack: StatePack, key: str) -> str:
+    """Return the data/geo/<pack id> file name of point join layer key (Session V07):
+    tl_2025_us_county.zip gives tl_2025_county.parquet, and a state file such as
+    tl_2025_<state>_sldl.zip gives tl_2025_sldl.parquet (the state code dropped)."""
+    stem = Path(pack.geo.point_join[key].file).stem.replace("_us_", "_")
+    return stem.replace(f"_{pack.state_fips}_", "_") + ".parquet"
 
 
 @functools.cache

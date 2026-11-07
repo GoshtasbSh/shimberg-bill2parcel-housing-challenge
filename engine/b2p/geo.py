@@ -50,7 +50,7 @@ from b2p.download import (
 from b2p.io import atomic_path, atomic_write
 from b2p.manifests import classify_licence
 from b2p.rules import read_yaml
-from b2p.states import SourceSpec, StatePack, metric_crs
+from b2p.states import SourceSpec, StatePack, join_file, metric_crs
 
 __all__ = [
     "BASE_URL_ENV",
@@ -59,10 +59,12 @@ __all__ = [
     "GeoBuildError",
     "StatePack",
     "build",
+    "build_point_join",
     "check_topology",
     "decode_arcs",
     "decode_layers",
     "encode_topology",
+    "join_path",
     "load_pack",
     "lock_path",
     "project",
@@ -584,6 +586,88 @@ def _lock_row(
     )
 
 
+def _join_file(
+    pack: StatePack, spec: SourceSpec, f: Fetched, root: Path, now: dt.datetime
+) -> tuple[Path, Any, LockRow]:
+    """Return where one point join file goes in data/geo/<pack>, its table (the kept
+    columns, id, name and WKB geometry in the source CRS, sorted by id) and its row."""
+    meta, table = _read(f, pack.state_fips, spec.keep)
+    geom = table[meta["geometry_name"] or "wkb_geometry"].cast(pa.binary())
+    columns = {c: table[c] for c in dict.fromkeys([*spec.keep, spec.id_field])}
+    out = pa.table(
+        {**columns, spec.name_field: table[spec.name_field], "geometry": geom}
+    ).sort_by(spec.id_field)
+    out = out.replace_schema_metadata(
+        {"crs": str(meta["crs"]), "source_sha256": f.got.sha256}
+    )
+    ids = int(pc.count_distinct(out[spec.id_field]).as_py())
+    row = _lock_row(f, pack.geo.licence, out.num_rows, ids, now)
+    key = next(k for k, v in pack.geo.point_join.items() if v == spec)
+    return join_path(pack, key, root), out, row
+
+
+def join_path(pack: StatePack, key: str, data: Path | None = None) -> Path:
+    """Return the data/geo file of point join layer key (counties, house, senate)."""
+    root = (data or data_dir()).resolve()
+    return root / "geo" / pack.id / join_file(pack, key)
+
+
+def build_point_join(
+    pack_path: Path,
+    keys: Sequence[str],
+    *,
+    data: Path | None = None,
+    max_bytes: int | None = None,
+    backoff_s: float = 2.0,
+) -> BuildReport:
+    """Fetch and write only the named point join files (Session V07: the House and
+    Senate districts), never the display layers; one data.lock row per file, written
+    only when every named file arrived and converted. Raises GeoBuildError (nothing
+    written, no lock row) on any failed fetch or read. The raw zips are deleted."""
+
+    pack = load_pack(pack_path)
+    g = pack.geo
+    unknown = sorted(set(keys) - set(g.point_join))
+    if unknown or not keys:
+        raise GeoBuildError(
+            f"point join layers {unknown or 'none'} are not in the pack; it has "
+            f"{sorted(g.point_join)}"
+        )
+    refuse_licence("geo", g.licence)
+    root = (data or data_dir()).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    cap = max_bytes or g.max_bytes
+    rep = BuildReport(crs=pack.metric_crs)
+    specs = [g.point_join[k] for k in dict.fromkeys(keys)]
+    fetched: dict[str, Fetched] = {}
+    try:
+        for spec in specs:
+            try:
+                f = _fetch(spec, root, cap, backoff_s)
+            except GeoBuildError as err:
+                rep.attempts += err.attempts
+                raise GeoBuildError(str(err), rep.attempts) from err
+            rep.attempts += f.attempts
+            fetched[spec.source] = f
+        now = dt.datetime.now(dt.UTC).replace(microsecond=0)
+        made = [
+            _join_file(pack, spec, fetched[spec.source], root, now) for spec in specs
+        ]
+        rep.lock_sha = append_rows(lock_path(), [row for _, _, row in made])
+        for path, table, _ in made:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with atomic_path(path) as tmp:
+                pq.write_table(table, tmp)
+        rep.files = [
+            (s.file, fetched[s.source].got.bytes, fetched[s.source].got.sha256)
+            for s in specs
+        ]
+        return rep
+    finally:
+        for f in fetched.values():
+            f.got.path.unlink(missing_ok=True)
+
+
 def build(
     pack_path: Path,
     *,
@@ -660,37 +744,9 @@ def build(
         # Point join files: names, codes and full geometry in the source CRS, in data/.
         joins: list[tuple[Path, Any]] = []
         for spec in g.point_join.values():
-            f = fetched[spec.source]
-            meta, table = _read(f, pack.state_fips, ["COUNTYFP"])
-            geom = table[meta["geometry_name"] or "wkb_geometry"].cast(pa.binary())
-            out = pa.table(
-                {
-                    "STATEFP": table["STATEFP"],
-                    "COUNTYFP": table["COUNTYFP"],
-                    spec.id_field: table[spec.id_field],
-                    spec.name_field: table[spec.name_field],
-                    "geometry": geom,
-                }
-            ).sort_by(spec.id_field)
-            out = out.replace_schema_metadata(
-                {"crs": str(meta["crs"]), "source_sha256": f.got.sha256}
-            )
-            name = (
-                Path(spec.file)
-                .stem.replace("_us_", "_")
-                .replace(f"_{pack.state_fips}_", "_")
-                + ".parquet"
-            )
-            joins.append((root / "geo" / pack.id / name, out))
-            rows.append(
-                _lock_row(
-                    f,
-                    g.licence,
-                    out.num_rows,
-                    int(pc.count_distinct(out[spec.id_field]).as_py()),
-                    now,
-                )
-            )
+            path, out, row = _join_file(pack, spec, fetched[spec.source], root, now)
+            joins.append((path, out))
+            rows.append(row)
         topo = encode_topology(
             layers,
             g.display.quantization,

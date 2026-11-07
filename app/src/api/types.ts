@@ -776,6 +776,55 @@ export interface components {
             reason: string;
         };
         /**
+         * BetaRow
+         * @description What one study says about the builder response (D-1.4(a)); a field the opened
+         *     source does not show is the text NOT FOUND, never a guess.
+         */
+        BetaRow: {
+            /** Denominator */
+            denominator: string;
+            /** Design Tier */
+            design_tier: ("rd_did" | "psm" | "descriptive") | "NOT FOUND";
+            /** Elasticity */
+            elasticity: number | "NOT FOUND";
+            /** Horizon Years */
+            horizon_years: number | "NOT FOUND";
+            /** Journal Version Opened */
+            journal_version_opened: string;
+            /** Mixture Candidate */
+            mixture_candidate: boolean;
+            /** Note */
+            note?: string | null;
+            /** Numerator */
+            numerator: string;
+            /** Numerator Type */
+            numerator_type: ("stock" | "flow") | "NOT FOUND";
+            /** Page */
+            page: string;
+            /** Reform Id */
+            reform_id: string | "NOT FOUND";
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "capacity" | "cost_side_check";
+            /** Se */
+            se: number | "NOT FOUND";
+            /** Se Formula */
+            se_formula?: string | null;
+            /**
+             * Se Tag
+             * @default stated
+             * @enum {string}
+             */
+            se_tag: "stated" | "estimate";
+            /**
+             * Time Path
+             * @default false
+             */
+            time_path: boolean;
+        };
+        /**
          * BillInfo
          * @description The stored bill; original_name is for display only and never used as a path.
          */
@@ -1753,6 +1802,8 @@ export interface components {
              * @enum {string}
              */
             applies_to: "state" | "county" | "municipality";
+            /** County Area */
+            county_area?: ("unincorporated" | "whole_county") | null;
             /** Jurisdictions */
             jurisdictions: string[];
             /** Thresholds */
@@ -1843,6 +1894,7 @@ export interface components {
          * @description One study; implied rates are in percent of the eligible base per year.
          */
         Study: {
+            beta_row?: components["schemas"]["BetaRow"] | null;
             /**
              * Confidence
              * @enum {string}
@@ -1860,6 +1912,8 @@ export interface components {
             implied_pct_per_year_low?: number | null;
             /** Informs */
             informs?: ("adu" | "missing_middle" | "multifamily")[];
+            /** Label */
+            label?: "existing units, not new supply" | null;
             /** Measured Effect */
             measured_effect: string;
             /** Note */
@@ -1875,7 +1929,7 @@ export interface components {
              * Reform Type
              * @enum {string}
              */
-            reform_type: "adu" | "gentle_density" | "by_right_multifamily" | "broad_upzoning" | "lot_size" | "process";
+            reform_type: "adu" | "gentle_density" | "by_right_multifamily" | "broad_upzoning" | "lot_size" | "process" | "impact_fees";
             /** Research Ref */
             research_ref: string;
             /**

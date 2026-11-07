@@ -687,6 +687,8 @@ def _build_store() -> int:
     """Rebuild the store, print its views and join report, and return the exit code."""
     import duckdb  # loaded here, so the other commands start without it
 
+    from b2p.districts import last_report
+    from b2p.download import data_dir
     from b2p.store import build_store, join_report, view_names
 
     try:
@@ -696,6 +698,9 @@ def _build_store() -> int:
         if "parcels" in views:
             for key, value in join_report().items():
                 print(f"  {key}: {value:,}")
+        if "parcel_districts" in views and (rep := last_report(data_dir())):
+            for line in rep.lines():
+                print(f"  {line}")
     except (ValueError, OSError, duckdb.Error) as exc:
         print(f"b2p data build-store: {exc}", file=sys.stderr)
         return 1
@@ -907,14 +912,33 @@ def _data(action: str, args: argparse.Namespace) -> int:
     return 1
 
 
-def _geo_build(state: str) -> int:
-    """Run b2p geo build for states/<state>.yaml; print sizes, shas and attempts."""
+def _geo_build(state: str, point_join: str | None = None) -> int:
+    """Run b2p geo build for states/<state>.yaml; print sizes, shas and attempts.
+
+    With point_join (comma separated layer keys, Session V07) only those point join
+    files are fetched and written; the display layers and app files are untouched.
+    """
     from b2p.download import safe_child
-    from b2p.geo import GeoBuildError, build, default_outputs, load_pack
+    from b2p.geo import (
+        GeoBuildError,
+        build,
+        build_point_join,
+        default_outputs,
+        load_pack,
+    )
 
     try:
         pack_path = safe_child(states.STATES_DIR, f"{state}.yaml")
         pack = load_pack(pack_path)
+        if point_join is not None:
+            keys = [k.strip() for k in point_join.split(",") if k.strip()]
+            rep = build_point_join(pack_path, keys)
+            for line in rep.attempts:
+                print(line)
+            for name, size, sha in rep.files:
+                print(f"file {name}: {size:,} bytes, sha256 {sha}")
+            print(f"point join files written; data.lock sha256 {rep.lock_sha}")
+            return 0
         topo, ts = default_outputs(pack)
         rep = build(pack_path, topo_path=topo, ts_path=ts)
     except (GeoBuildError, ValueError, OSError) as exc:
@@ -1154,6 +1178,11 @@ def main(argv: list[str] | None = None) -> int:
         default=states.active_id(),
         help="state pack id (states/<id>.yaml; default B2P_STATE, else fl)",
     )
+    geo_build.add_argument(
+        "--point-join",
+        metavar="LAYERS",
+        help="only fetch these point join layers (comma separated, e.g. house,senate)",
+    )
     _compile_parser(sub)
     _eval_parser(sub)
     _ledger_parser(sub)
@@ -1173,7 +1202,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "data":
         return _data(args.action, args)
     if args.command == "geo":
-        return _geo_build(args.state)
+        return _geo_build(args.state, args.point_join)
     if args.command == "compile":
         return _run_compile(args)
     if args.command == "compile-eval":
