@@ -14,6 +14,7 @@ import json
 import os
 import shutil
 import signal
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -840,6 +841,9 @@ def test_a_run_child_sees_the_base_env_and_the_engine_settings(
     for name in ("HTTPS_PROXY", "NO_PROXY", "SSL_CERT_FILE", "B2P_LLM_API_KEY"):
         monkeypatch.setenv(name, "planted")
     monkeypatch.setenv("B2P_STATEWIDE", "1")  # CLI-only A3 gate, never passed on
+    # CI runners have no TMPDIR or LANG; child_env passes only names present.
+    monkeypatch.setenv("TMPDIR", tempfile.gettempdir())
+    monkeypatch.setenv("HOME", os.environ.get("HOME") or tempfile.gettempdir())
     engine = {
         "B2P_STATE": "fl",
         "B2P_DATA_LOCK": "/planted/data.lock",

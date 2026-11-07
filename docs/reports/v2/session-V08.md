@@ -84,6 +84,8 @@ Every API child now starts through one spawn path: `os.posix_spawn(sys.executabl
 - Lead-gate LOW, fixed: cancel and simulate signalled the stored pgid even after the leader was reaped and the group was empty (pid-reuse window). Fix: `supervisor.stop_child` skips an empty group, or one that a reused pid now leads, once the leader is reaped; it still kills members left behind. Tests: test_stop_child_skips_a_reaped_empty_group_without_signalling, test_stop_child_still_kills_members_left_after_the_leader_was_reaped.
 - WP2 builder: the restore stand-in test's child work returned {} on kill. Changed to raise, as simulate does.
 
+- V08b (post-merge CI red on ubuntu, main 4842b31, run 42411002041: 5 env tests failed). Cause: the runner has no TMPDIR. child_env passes only the base names present, so the tests' "exactly the base six" sets differed. This was a test bug, not a product bug. Fix: the env tests set every base name (TMPDIR, HOME, LANG) before they compare (api/tests/test_supervisor.py planted_env, api/tests/test_runs.py run env test). Reproduced first with `env -u TMPDIR -u LANG` (5 red), then green with and without those variables. The Makefile pytest line now has `-rs`, so CI prints skip reasons. Expected Linux skips: the 2 darwin-only memcap tests ("the real macOS skip", "the macOS footprint path"). The Linux RLIMIT_AS test runs there.
+
 ## BENCH
 
 No `make bench` stage is touched on the engine hot path. The only engine edit is constants moved to budget.py (same values), plus retention sweep, discard and job pins (startup and gc only). `make bench` result: see the BENCH-RUN line below. Paired API numbers: synthetic seed store, Apple M2 8 cores, before = untouched b33f655 tree.
