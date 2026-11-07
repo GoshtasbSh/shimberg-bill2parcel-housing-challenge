@@ -1204,3 +1204,46 @@ def test_cancelling_one_of_two_identical_concurrent_runs_leaves_the_other_to_pub
         assert [p.name for p in out.iterdir()] == [run_id]
     finally:
         other.stop()
+
+
+# Session V08 WP3 (ARCH-16, D-2.5): a run child over its memory cap.
+def planted_hog() -> str:
+    """planted_scratch's child, then it writes 600 MB and sleeps (no finally)."""
+    return (
+        planted_scratch().replace("time.sleep(60)\n", "")
+        + "hog = b'x' * (600 << 20)\n"
+        + "time.sleep(60)\n"
+    )
+
+
+def test_a_run_over_its_memory_cap_ends_failed_memory_cap_without_its_scratch(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    capped = dataclasses.replace(settings, run_mem_mb=256)
+    monkeypatch.setattr(runs, "RUN_CHILD", planted_hog())
+    with app_client(capped, monkeypatch) as client:
+        pid = make_run_project(client)
+        job = start_run(client, pid)
+        done = wait_job(client, job["id"])
+    assert done["state"] == "failed", done
+    assert done["error"]["code"] == "memory_cap"
+    assert "256 MB" in done["error"]["reason"]
+    assert gone(done["process"]["pgid"])
+    out = store.project_dir(capped, pid) / "runs"
+    assert not [p for p in out.iterdir() if p.name.startswith(".tmp-")]
+
+
+def test_a_queued_run_records_the_generation_it_will_read_as_a_pin(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    hold_worker: Callable[[], threading.Event],
+) -> None:
+    from b2p.datalock import pinned
+
+    release = hold_worker()
+    job = start_run(client, run_project)
+    want = pinned(settings.data_dir).lock_sha
+    assert job["pins"] == ([] if want is None else [want])
+    release.set()
+    assert wait_job(client, job["id"])["state"] == "done"

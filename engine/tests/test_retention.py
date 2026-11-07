@@ -460,9 +460,70 @@ def test_bad_lock_sha_in_run_is_a_problem(world: World) -> None:
     assert world.gc().problems
 
 
-def test_job_record_hook_is_empty_until_v08() -> None:
-    assert job_record_pins() == set()
-    assert "V08" in (job_record_pins.__doc__ or "")
+def _job_record(space: Path, job_id: str, state: str, pins: object) -> Path:
+    """Plant an API job record (b2p_api.jobs.Job, only the fields gc reads)."""
+    jobs = space / "jobs"
+    jobs.mkdir(parents=True, exist_ok=True)
+    path = jobs / f"{job_id}.json"
+    path.write_text(json.dumps({"id": job_id, "state": state, "pins": pins}))
+    return path
+
+
+def test_a_running_jobs_pin_survives_gc_and_is_collectable_after_it_ends(
+    world: World,
+) -> None:
+    # V08 (ARCH-16, V03 carry): a queued or running job record pins its generation
+    # though nothing else (no draft, no published run) names it.
+    kept = sha("8")
+    world.gen(kept, {"syn-c": "6"})
+    space = world.repo / "workspace"
+    record = _job_record(space, "a" * 32, "running", [kept])
+    _job_record(space, "b" * 32, "done", [sha("9")])  # an ended job pins nothing
+    assert job_record_pins(space / "jobs") == {kept}
+    rep = world.gc()
+    assert rep.problems == [], rep.problems
+    assert "job record" in " ".join(rep.pins[kept])
+    assert (world.data / "gen" / kept).is_dir()
+    record.write_text(json.dumps({"id": "a" * 32, "state": "failed", "pins": [kept]}))
+    rep = world.gc()
+    assert rep.problems == [] and kept in rep.deleted_gens
+    assert not (world.data / "gen" / kept).exists()
+
+
+def test_a_queued_job_in_an_api_workspace_pins_its_generation(
+    tmp_path: Path, world: World
+) -> None:
+    kept = sha("8")
+    world.gen(kept, {"syn-c": "6"})
+    space = tmp_path / "api-workspace"
+    _job_record(space, "c" * 32, "queued", [kept])
+    rep = world.gc(workspaces=(space,))
+    assert rep.problems == [] and (world.data / "gen" / kept).is_dir()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"{not json",
+        b"[1, 2]",
+        b'{"state": 3, "pins": []}',
+        b'{"state": "running"}',
+        b'{"state": "running", "pins": "x"}',
+        b'{"state": "running", "pins": ["zz"]}',
+    ],
+)
+def test_an_unreadable_job_record_makes_gc_delete_nothing(
+    world: World, body: bytes
+) -> None:
+    junk = sha("e")
+    world.gen(junk, {"syn-d": "7"})
+    jobs = world.repo / "workspace" / "jobs"
+    jobs.mkdir(parents=True)
+    (jobs / f"{'d' * 32}.json").write_bytes(body)
+    (jobs / "notes.txt").write_text("not a record: ignored")
+    rep = world.gc()
+    assert rep.problems, body
+    assert rep.deleted_gens == [] and (world.data / "gen" / junk).is_dir()
 
 
 # -- refusals ----------------------------------------------------------------------

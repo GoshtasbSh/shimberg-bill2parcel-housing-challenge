@@ -50,7 +50,8 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "navigator_provider",
         "read_env_file",
     ),
-    "b2p.datalock": ("layer_dir", "verify_lock"),
+    # V08: a run job records the generation data/current names when it is submitted.
+    "b2p.datalock": ("LockError", "layer_dir", "pinned", "verify_lock"),
     "b2p.download": ("ManualStepsNeeded",),
     "b2p.draws": ("DrawFrame", "draw_frame", "draws_max"),
     "b2p.evidence": ("EVIDENCE", "EvidenceLibrary", "load_evidence", "priors_payload"),
@@ -158,7 +159,7 @@ if TYPE_CHECKING:
         navigator_provider,
         read_env_file,
     )
-    from b2p.datalock import layer_dir, verify_lock
+    from b2p.datalock import LockError, layer_dir, pinned, verify_lock
     from b2p.download import ManualStepsNeeded
     from b2p.draws import DrawFrame, draw_frame, draws_max
     from b2p.evidence import EVIDENCE, EvidenceLibrary, load_evidence, priors_payload
@@ -231,6 +232,8 @@ def __dir__() -> list[str]:
 
 
 __all__ = [
+    "LockError",  # V08: a run job's submit pin
+    "pinned",
     "DraftError",
     "discard_scratch",
     "process_start",

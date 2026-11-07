@@ -47,7 +47,7 @@ from b2p_api import supervisor
 from b2p_api.jobs import JobRunner
 CHILD = {CHILD!r}
 workspace, out = Path(sys.argv[1]), sys.argv[2]
-runner = JobRunner(types.SimpleNamespace(workspace=workspace))
+runner = JobRunner(types.SimpleNamespace(workspace=workspace, job_records_max=500))
 runner.start()
 def work(ctx):
     child = supervisor.spawn(["-I", "-c", supervisor.child_code(CHILD), out],
@@ -358,3 +358,102 @@ def test_dropping_a_jobs_scratch_never_touches_prefix_like_names(
     assert not mine.exists()
     assert all(f.is_dir() for f in neighbours)
     gate.set()
+
+
+# Session V08 WP3: the WP2 checker's BUG-1 (restore trusted the record's token) and
+# its L2 (a graceful stop left a running run's group alive).
+@pytest.mark.parametrize("start", ["wrong", None])
+def test_a_record_carrying_another_jobs_token_never_signals_that_group(
+    settings: Settings, out: Path, start: str | None
+) -> None:
+    other = "a" * 32
+    innocent = supervisor.spawn(
+        ["-I", "-c", "print('ready', flush=True); import time; time.sleep(60)"],
+        env=supervisor.child_env(),
+        job=other,  # an innocent child that carries job a...a's token
+    )
+    try:
+        assert innocent.stdout is not None
+        assert os.read(innocent.stdout, 16).startswith(b"ready")
+        forged = "d" * 32
+        wrong = "darwin:1.000000" if sys.platform == "darwin" else "linux:1"
+        _forge_running(
+            settings,
+            forged,
+            JobProcess(
+                pid=innocent.pid,
+                pgid=innocent.pgid,
+                start=wrong if start else None,
+                token=f"{supervisor.JOB_FLAG}{other}",
+                out=str(out),
+            ),
+        )
+        r = JobRunner(settings)
+        r.start()
+        try:
+            assert r.get(forged).state == "failed"
+            assert innocent.wait(0.5) is None  # still running: never signalled
+        finally:
+            r.stop()
+    finally:
+        supervisor.kill_group(innocent.pgid, grace_s=1)
+        innocent.close()
+
+
+def test_a_record_whose_group_is_not_its_pid_never_signals(
+    settings: Settings, out: Path
+) -> None:
+    innocent = supervisor.spawn(
+        ["-I", "-c", "print('ready', flush=True); import time; time.sleep(60)"],
+        env=supervisor.child_env(),
+        job="e" * 32,
+    )
+    try:
+        assert innocent.stdout is not None
+        assert os.read(innocent.stdout, 16).startswith(b"ready")
+        _forge_running(
+            settings,
+            "e" * 32,
+            JobProcess(
+                pid=os.getpid(),  # its start time is right, its group is not
+                pgid=innocent.pgid,
+                start=process_start(os.getpid()),
+                token=f"{supervisor.JOB_FLAG}{'e' * 32}",
+                out=str(out),
+            ),
+        )
+        r = JobRunner(settings)
+        r.start()
+        try:
+            assert r.get("e" * 32).state == "failed"
+            assert innocent.wait(0.5) is None
+        finally:
+            r.stop()
+    finally:
+        supervisor.kill_group(innocent.pgid, grace_s=1)
+        innocent.close()
+
+
+def test_stop_kills_a_running_runs_group_after_its_wait_and_fails_it(
+    settings: Settings, out: Path
+) -> None:
+    r = JobRunner(settings)
+    r.start()
+    job = r.submit("run", "p-abc123", child_work(out))
+
+    def scratch_known() -> Job | None:
+        rec = r.get(job.id)
+        return rec if rec.process is not None and rec.process.scratch else None
+
+    rec = wait_for(scratch_known)
+    assert rec.process is not None and rec.process.scratch is not None
+    r.stop(timeout_s=0.2, grace_s=0.5)
+    assert not supervisor.group_alive(rec.process.pgid)
+    assert not Path(rec.process.scratch).exists()
+    on_disk = saved(settings, job.id)
+    assert on_disk is not None and on_disk.state == "failed"
+    assert on_disk.error is not None and on_disk.error.code == "server_stopped"
+    wait_for(lambda: r._thread is not None and not r._thread.is_alive(), 10)
+    after = r.get(job.id)
+    assert after.state == "failed" and after.error is not None
+    assert after.error.code == "server_stopped"  # the worker kept stop's end

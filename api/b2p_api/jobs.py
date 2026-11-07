@@ -7,6 +7,9 @@ added the cancelled state, the cancel route and the supervised child of a run jo
 its pid, process group, start time, argv token and scratch path are saved on the job.
 At start the runner stops a stopped server's children by those records and sweeps
 run scratch folders no live job owns; a cancelled or killed run's scratch is removed.
+WP3 bounded the records (the oldest finished go past job_records_max), made a queued
+or running job's pins (the generations it reads) a gc pin source, and made stop()
+kill a run's group still running when its wait expires.
 """
 
 from __future__ import annotations
@@ -91,6 +94,10 @@ class Job(BaseModel):
     result: dict[str, str] | None = None
     error: ApiError | None = None
     process: JobProcess | None = None
+    # V08 (ARCH-16, V03 carry): the data generations (lock shas) this job reads: the
+    # one data/current named at submit, plus those its run draft pins. b2p data gc
+    # keeps them while the job is queued or running (retention._job_pins).
+    pins: list[str] = []
 
 
 Work = Callable[["JobContext"], dict[str, str]]
@@ -123,6 +130,13 @@ def find_scratch(out: Path, job_id: str) -> str | None:
     """Return the scratch path the draft run.json of this job's run folder recorded:
     out/.tmp-<run hash>-<job id>/run.json names its own folder (V04). None when no
     such folder or draft exists yet, or the draft names another folder."""
+    found = _own_draft(out, job_id)
+    return None if found is None else found[0]
+
+
+def _own_draft(out: Path, job_id: str) -> tuple[str, tuple[str, ...]] | None:
+    """Return (scratch path, pinned lock shas) of this job's own run draft, as
+    find_scratch reads it; None when there is none yet."""
     from b2p.public import DraftError, read_draft
 
     try:
@@ -141,7 +155,7 @@ def find_scratch(out: Path, job_id: str) -> str | None:
             continue
         here = os.path.abspath(entry.path)
         if draft is not None and draft.scratch == here:
-            return here
+            return here, draft.pins
     return None
 
 
@@ -172,9 +186,25 @@ def _stop_left_child(job: Job) -> None:
     process = job.process
     if process is None:
         return
+    # WP2 checker BUG-1: the token is always rebuilt from the record's own job id. A
+    # record whose stored token or group differs is suspect (forged or corrupt): its
+    # token is never matched, so only the leader's start time can prove the group.
+    token = f"{supervisor.JOB_FLAG}{job.id}"
+    if process.token != token or process.pgid != process.pid:
+        log.warning(
+            "job %s: its record names token %r and group %d for pid %d; only the "
+            "start time is trusted",
+            job.id,
+            process.token,
+            process.pgid,
+            process.pid,
+        )
+        token = ""  # group_has_token never matches an empty token
+    if process.pgid != process.pid:
+        return  # spawn makes every child its own group leader: never signal
     try:
         outcome = supervisor.stop_orphan(
-            process.pid, process.pgid, process.start, process.token
+            process.pid, process.pgid, process.start, token
         )
     except (OSError, ValueError):
         log.exception("job %s: its child's group could not be checked", job.id)
@@ -192,6 +222,7 @@ class JobRunner:
 
     def __init__(self, settings: Settings) -> None:
         self.dir = settings.workspace / "jobs"
+        self.keep = settings.job_records_max  # finished records kept (bounded)
         self._lock = threading.Lock()
         # Held from snapshot to disk, so an older snapshot never overwrites a newer one.
         self._save_lock = threading.Lock()
@@ -270,7 +301,46 @@ class JobRunner:
                 _end_failed(job, ApiError(code="server_stopped", reason=STOPPED))
                 self._save(job)
             restored.append(job)
-        return sorted(restored, key=lambda j: (j.submitted_at, j.id))
+        restored.sort(key=lambda j: (j.submitted_at, j.id))
+        doomed = self._doomed(restored)
+        for job in doomed:
+            self._unlink(job.id)
+        gone = {j.id for j in doomed}
+        return [j for j in restored if j.id not in gone]
+
+    def _doomed(self, jobs: Sequence[Job]) -> list[Job]:
+        """Return the oldest finished jobs past self.keep; never a queued or running
+        one (which order by end time, then id)."""
+        ended = [j for j in jobs if j.state in ("done", "failed", "cancelled")]
+        if len(ended) <= self.keep:
+            return []
+        ended.sort(key=lambda j: (j.finished_at or j.submitted_at, j.id))
+        return ended[: len(ended) - self.keep]
+
+    def _unlink(self, job_id: str) -> None:
+        try:
+            self._path(job_id).unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            log.exception("job %s: old record not removed", job_id)
+
+    def _prune(self) -> None:
+        """Drop the oldest finished records past self.keep from memory and disk."""
+        with self._save_lock:
+            with self._lock:
+                ended = sum(
+                    j.state in ("done", "failed", "cancelled")
+                    for j in self._jobs.values()
+                )
+                if ended <= self.keep:
+                    return
+                doomed = [j.id for j in self._doomed(list(self._jobs.values()))]
+                for job_id in doomed:
+                    del self._jobs[job_id]
+                    self._unsaved.discard(job_id)
+            for job_id in doomed:
+                self._unlink(job_id)
 
     def sweep_scratch(self) -> list[str]:
         """Remove the run scratch folders (.tmp-*) under every project's runs folder
@@ -339,12 +409,16 @@ class JobRunner:
         )
         self._thread.start()
 
-    def stop(self, timeout_s: float = 10.0) -> None:
-        """Let the running job finish (up to timeout_s); queued jobs end failed."""
+    def stop(self, timeout_s: float = 10.0, grace_s: float | None = None) -> None:
+        """Let the running job finish (up to timeout_s); queued jobs end failed. A run
+        still running then ends failed server_stopped: its child's whole group is
+        killed (SIGTERM, SIGKILL after grace_s) and its scratch removed (WP2 L2)."""
         self._stopping.set()
         self._queue.put(None)
         if self._thread is not None:
             self._thread.join(timeout_s)
+        if self._thread is not None and self._thread.is_alive():
+            self._stop_running(grace_s)
         with self._lock:
             left, self._queued = self._queued, []
         for job_id in left:
@@ -356,14 +430,41 @@ class JobRunner:
             )
         self._save_again()
 
-    def submit(self, kind: Kind, project_id: str | None, work: Work) -> Job:
-        """Queue work as a new job and return it with its position."""
+    def _stop_running(self, grace_s: float | None) -> None:
+        """End the running job's supervised child: the job is marked failed first (so
+        the worker, once its child is gone, leaves that end), then the group dies."""
+        with self._lock:
+            job_id = self._running
+            child = None if job_id is None else self._children.get(job_id)
+        if job_id is None or child is None:
+            return
+
+        def change(job: Job) -> None:
+            if job.state == "running":
+                _end_failed(job, ApiError(code="server_stopped", reason=STOPPED))
+
+        self.note_scratch(job_id)
+        self._change(job_id, change)
+        grace = supervisor.KILL_GRACE_S if grace_s is None else grace_s
+        if supervisor.kill_group(child.pgid, grace):
+            self.drop_scratch(job_id)
+
+    def submit(
+        self,
+        kind: Kind,
+        project_id: str | None,
+        work: Work,
+        pins: Sequence[str] = (),
+    ) -> Job:
+        """Queue work as a new job and return it with its position; pins are the data
+        generations it will read (gc keeps them while it is queued or running)."""
         job = Job(
             id=secrets.token_hex(16),
             kind=kind,
             project_id=project_id,
             state="queued",
             submitted_at=_now(),
+            pins=list(pins),
         )
         self.dir.mkdir(parents=True, exist_ok=True)
         self._save(job)
@@ -444,22 +545,27 @@ class JobRunner:
             self._ended.wait_for(
                 lambda: self._jobs[job_id].state != "running", CANCEL_WAIT_S
             )
-            return self._read(self._jobs[job_id])
+            answer = self._read(self._jobs[job_id])
+        self._prune()  # a cancelled queued job ended without the worker
+        return answer
 
     def note_scratch(self, job_id: str) -> None:
-        """Record the scratch path the run's draft names, once it exists."""
+        """Record the scratch path the run's draft names, once it exists, and add the
+        generations the draft pins to the job's pins."""
         with self._lock:
             process = self._jobs[job_id].process
             if process is None or process.scratch is not None:
                 return
             out = Path(process.out)
-        scratch = find_scratch(out, job_id)
-        if scratch is None:
+        found = _own_draft(out, job_id)
+        if found is None:
             return
+        scratch, shas = found
 
         def change(job: Job) -> None:
             if job.process is not None and job.process.scratch is None:
                 job.process.scratch = scratch
+                job.pins += [sha for sha in shas if sha not in job.pins]
 
         self._change(job_id, change)
 
@@ -502,6 +608,8 @@ class JobRunner:
             def finish(job: Job) -> None:
                 nonlocal cancelled
                 self._running = None
+                if job.state != "running":
+                    return  # stop() already ended it failed server_stopped
                 # A cancel that lost the race with a finished run keeps it done.
                 cancelled = error is not None and job_id in self._cancel or cancelled
                 self._cancel.discard(job_id)
@@ -521,6 +629,7 @@ class JobRunner:
                     self._cancel.discard(job_id)
                     self._children.pop(job_id, None)
                     self._ended.notify_all()
+            self._prune()
 
 
 class JobContext:

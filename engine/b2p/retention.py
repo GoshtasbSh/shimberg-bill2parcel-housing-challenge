@@ -590,10 +590,48 @@ class GcReport:
     dry_run: bool = False
 
 
-def job_record_pins() -> set[str]:
-    """Return the lock shas pinned by queued or running job records. V08 fills this
-    when it adds the job store; until then no job pins a generation."""
-    return set()
+# V08 (ARCH-16, the V03 carry): the API saves each job as <workspace>/jobs/<32 hex
+# id>.json (b2p_api.jobs.Job) with a "state" and a "pins" list: the lock sha that
+# data/current named when a run was submitted, plus the shas its draft pins once it
+# exists. A queued or running job pins those generations, so gc never frees one a job
+# is about to read.
+# gc reads the jobs folder of every API workspace it already scans for runs, under its
+# exclusive lock; any record it cannot read makes gc delete nothing (fail closed).
+_JOB_FILE = re.compile(r"[0-9a-f]{32}\.json")
+_PINNING_STATES = frozenset({"queued", "running"})
+
+
+def _job_pins(jobs: Path, pins: _Pins) -> None:
+    for entry in _list_dir(jobs):
+        if not _JOB_FILE.fullmatch(entry.name):
+            continue  # atomic-write temps, quarantined .unreadable files
+        path = Path(entry.path)
+        try:
+            record = json.loads(_read_nofollow(path))
+        except FileNotFoundError:
+            continue  # pruned by the API while gc listed: an ended job
+        except ValueError:
+            raise PinError(f"job record {path} is not JSON") from None
+        state = record.get("state") if isinstance(record, dict) else None
+        if not isinstance(state, str):
+            raise PinError(f"job record {path} has no state")
+        if state not in _PINNING_STATES:
+            continue
+        shas = record.get("pins")
+        if not isinstance(shas, list):
+            raise PinError(f"job record {path} has no pins list")
+        for sha in shas:
+            pins.add(sha, f"job record {path}")
+
+
+def job_record_pins(jobs: Path) -> set[str]:
+    """Return the lock shas the queued or running job records in jobs pin (V08);
+    raise PinError when a record cannot be read."""
+    pins = _Pins()
+    _job_pins(jobs, pins)
+    if pins.problems:
+        raise PinError("; ".join(pins.problems))
+    return set(pins.found)
 
 
 def _git_env() -> dict[str, str]:
@@ -806,6 +844,23 @@ def _store_pin(data: Path, pins: _Pins) -> None:
         con.close()
 
 
+def _all_workspaces(
+    repo: Path, checkouts: Sequence[Path], workspaces: Sequence[Path]
+) -> list[Path]:
+    """Return the main checkout's workspace and sample workspace, each checkout's,
+    and each API workspace, without repeats (V08: their jobs folders pin too)."""
+    unique: dict[Path, Path] = {}
+    for space in (
+        repo / "workspace",
+        repo / "workspace" / "sample",
+        *(c / "workspace" for c in checkouts),
+        *(c / "workspace" / "sample" for c in checkouts),
+        *workspaces,
+    ):
+        unique.setdefault(space.resolve(), space)
+    return list(unique.values())
+
+
 def _run_roots(
     repo: Path,
     checkouts: Sequence[Path],
@@ -816,14 +871,7 @@ def _run_roots(
     the main checkout, each checkout, each checkout's API sample workspace
     (workspace/sample, review round 4, F2) and each API workspace, plus extra."""
     roots: list[Path] = []
-    spaces = [
-        repo / "workspace",
-        repo / "workspace" / "sample",
-        *(c / "workspace" for c in checkouts),
-        *(c / "workspace" / "sample" for c in checkouts),
-        *workspaces,
-    ]
-    for space in spaces:
+    for space in _all_workspaces(repo, checkouts, workspaces):
         roots.append(space / "runs")
         projects = space / "projects"
         if projects.is_dir():
@@ -948,8 +996,9 @@ def collect_pins(
         pins.guard(str(root), functools.partial(_runs_pins, root, pins, now, ttl, seen))
     for root, names in seen.items():
         pins.guard(str(root), functools.partial(_relist, root, names))
-    for sha in job_record_pins():
-        pins.add(sha, "job record")
+    for space in _all_workspaces(repo, checkouts, spaces):
+        jobs = space / "jobs"
+        pins.guard(str(jobs), functools.partial(_job_pins, jobs, pins))
     return pins
 
 

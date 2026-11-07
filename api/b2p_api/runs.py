@@ -67,6 +67,10 @@ BLOCKED = "This run cannot start yet."
 NOT_ALLOWED = "Only the sample counties can be run."
 MAX_SEED = 2**32 - 1
 CACHE_MAX = 512
+OVER_MEMORY = (
+    "The run used more than its {cap:,} MB memory cap and was stopped; run fewer "
+    "draws or counties, or raise B2P_CHILD_MEM_MB."
+)
 RUN_STDERR_TAIL = 1 << 16  # bytes of a run child's log kept for a crash report
 log = logging.getLogger("b2p_api.runs")
 # Session V08 (ARCH-16): the -c code of a run child, behind the supervisor's SIGTERM
@@ -493,10 +497,11 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
     if ctx.cancelled:
         raise JobCancelled
     child = supervisor.spawn(
-        ["-I", "-c", supervisor.child_code(RUN_CHILD)],
+        ["-I", "-c", supervisor.child_code(RUN_CHILD, s.run_mem_mb)],
         env=supervisor.child_env(s.data_dir, s.layers_dir),
         stdin=True,
         job=ctx.job_id,
+        mem_cap_mb=s.run_mem_mb,
     )
     result: str | None = None
     error: str | None = None
@@ -527,6 +532,13 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
             on_line=on_line,
             stderr_tail=RUN_STDERR_TAIL,
         )
+    except supervisor.ChildOverMemory as over:
+        # D-2.5: the group is already killed; once it is empty the scratch goes.
+        if supervisor.kill_group(child.pgid):
+            ctx.drop_scratch()
+        if ctx.cancelled:
+            raise JobCancelled from None
+        ctx.fail("memory_cap", OVER_MEMORY.format(cap=over.cap_mb))
     except BaseException:
         if supervisor.kill_group(child.pgid):
             ctx.drop_scratch()
@@ -619,7 +631,19 @@ def create_run(
     work = functools.partial(
         _run_work, s=s, project_id=project_id, req=fixed, record=record
     )
-    return runner.submit("run", project_id, work)
+    return runner.submit("run", project_id, work, pins=submit_pins(s))
+
+
+def submit_pins(s: Settings) -> list[str]:
+    """Return the generation data/current names now, as the pin of a queued run
+    (gc keeps it until the job ends); [] for legacy data or an unreadable link."""
+    from b2p.public import LockError, pinned
+
+    try:
+        sha = pinned(s.data_dir).lock_sha
+    except (LockError, OSError):
+        return []
+    return [] if sha is None else [sha]
 
 
 def _run_folders(s: Settings, project_id: str) -> list[Path]:

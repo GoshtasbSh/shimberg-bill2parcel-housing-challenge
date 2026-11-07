@@ -1160,6 +1160,11 @@ export interface components {
              * @enum {string}
              */
             kind: "compile" | "run" | "refresh" | "calibrate";
+            /**
+             * Pins
+             * @default []
+             */
+            pins: string[];
             /** Position */
             position?: number | null;
             process?: components["schemas"]["JobProcess"] | null;

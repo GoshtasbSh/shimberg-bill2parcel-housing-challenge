@@ -73,6 +73,21 @@ PASTE_CAP = 6 * 50 * MB + 64 * 1024
 DEFAULT_CAP = 2 * MB
 _BILL_ROUTE = re.compile(r"^/api/projects/[^/]+/bill(/text)?$")
 REDACTED = "[redacted]"
+# Session V08 (ARCH-16, D-2.5): memory caps of the API's children, in MB. D-2.5 bounds
+# peak RSS at 8 GB (8192 MB) summed over the run child, the API and the live worker on
+# a 16 GB machine. estimate: the API and the live worker get about 1 GB each and a bill
+# reader child (which may overlap a run) 1 GB, leaving 5120 MB for the run child. The
+# seed store build runs alone at sample startup (no run overlaps it): 2048 MB, estimate.
+# Each is set by B2P_CHILD_MEM_MB (run), B2P_INGEST_MEM_MB and B2P_SEED_MEM_MB, read in
+# the API process only; a child gets its cap in its -c code, never by environment.
+RUN_MEM_MB = 5120  # estimate, see above
+INGEST_MEM_MB = 1024  # estimate, see above
+SEED_MEM_MB = 2048  # estimate, see above
+MEM_MB_MIN = 64  # a lower cap cannot start Python with the engine loaded
+# Finished job records kept on disk and in memory (oldest finished go first; queued and
+# running ones are never dropped). estimate: 500 records restore in milliseconds and
+# cover weeks of use; set by B2P_JOB_RECORDS_MAX.
+JOB_RECORDS_MAX = 500
 LOGGERS_WITH_HANDLERS = ("", "uvicorn", "uvicorn.error", "uvicorn.access")
 
 
@@ -110,6 +125,10 @@ class Settings:
     recordings_dir: Path
     summary_recordings_dir: Path
     summary_timeout_s: float = 20.0
+    run_mem_mb: int = RUN_MEM_MB
+    ingest_mem_mb: int = INGEST_MEM_MB
+    seed_mem_mb: int = SEED_MEM_MB
+    job_records_max: int = JOB_RECORDS_MAX
 
 
 def _path(value: str) -> Path:
@@ -121,6 +140,19 @@ def _check_origins(origins: Sequence[str]) -> None:
         raise ValueError(
             "B2P_API_ORIGINS may not hold a wildcard (*); list each allowed origin."
         )
+
+
+def _whole(value: str | None, name: str, default: int, least: int) -> int:
+    """Return the whole number in value (default when unset); refuse one below least."""
+    if value is None:
+        return default
+    try:
+        number = int(value)
+    except ValueError:
+        raise ValueError(f"{name} must be a whole number.") from None
+    if number < least:
+        raise ValueError(f"{name} must be at least {least}.")
+    return number
 
 
 def label_for(data_dir: Path) -> str:
@@ -183,6 +215,18 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         statute_cache=data_dir / "statutes",
         recordings_dir=RECORDINGS,
         summary_recordings_dir=SUMMARY_RECORDINGS,
+        run_mem_mb=_whole(
+            get("B2P_CHILD_MEM_MB"), "B2P_CHILD_MEM_MB", RUN_MEM_MB, MEM_MB_MIN
+        ),
+        ingest_mem_mb=_whole(
+            get("B2P_INGEST_MEM_MB"), "B2P_INGEST_MEM_MB", INGEST_MEM_MB, MEM_MB_MIN
+        ),
+        seed_mem_mb=_whole(
+            get("B2P_SEED_MEM_MB"), "B2P_SEED_MEM_MB", SEED_MEM_MB, MEM_MB_MIN
+        ),
+        job_records_max=_whole(
+            get("B2P_JOB_RECORDS_MAX"), "B2P_JOB_RECORDS_MAX", JOB_RECORDS_MAX, 1
+        ),
     )
 
 
@@ -235,11 +279,18 @@ def _build_store(s: Settings) -> None:
     from s. Python opens its own descriptors non-inheritable, so none leak.
     """
     s.assumptions.parent.mkdir(parents=True, exist_ok=True)
-    code = supervisor.child_code(SCRIPT_CHILD)
-    done = supervisor.run_capture(
-        ["-I", "-c", code, str(SYNTH_STORE), str(s.data_dir), str(s.assumptions)],
-        env=supervisor.child_env(s.data_dir, s.layers_dir),
-    )
+    code = supervisor.child_code(SCRIPT_CHILD, s.seed_mem_mb)
+    try:
+        done = supervisor.run_capture(
+            ["-I", "-c", code, str(SYNTH_STORE), str(s.data_dir), str(s.assumptions)],
+            env=supervisor.child_env(s.data_dir, s.layers_dir),
+            mem_cap_mb=s.seed_mem_mb,
+        )
+    except supervisor.ChildOverMemory as over:
+        raise ValueError(
+            f"The synthetic store build used more than {over.cap_mb} MB of memory "
+            "and was stopped (B2P_SEED_MEM_MB)."
+        ) from None
     if done.returncode != 0:
         text = done.stderr.decode("utf-8", "replace")
         tail = text.strip().splitlines()[-5:]

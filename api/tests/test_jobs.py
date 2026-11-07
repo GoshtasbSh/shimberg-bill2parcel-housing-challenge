@@ -6,6 +6,8 @@ the engine timing lines are logged by hand on the engine logger names.
 
 from __future__ import annotations
 
+import dataclasses
+import datetime as dt
 import json
 import logging
 import threading
@@ -643,3 +645,74 @@ def test_the_cancel_route_answers_404_for_an_unknown_job(client: TestClient) -> 
     response = client.post(f"/api/jobs/{'0' * 32}/cancel")
     assert response.status_code == 404
     assert response.json()["code"] == "no_job"
+
+
+# Session V08 WP3: the job records are bounded (B2P_JOB_RECORDS_MAX, estimate 500).
+def until(check: Callable[[], bool], timeout_s: float = 5.0) -> None:
+    end = time.monotonic() + timeout_s
+    while not check():
+        assert time.monotonic() < end, "timed out"
+        time.sleep(0.005)
+
+
+def _plant_finished(settings: Settings, n: int) -> list[str]:
+    jobs = settings.workspace / "jobs"
+    jobs.mkdir(parents=True, exist_ok=True)
+    base = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)
+    ids = []
+    for i in range(n):
+        job_id = f"{i:032x}"
+        at = base + dt.timedelta(minutes=i)
+        job = Job(
+            id=job_id,
+            kind="compile",
+            project_id=None,
+            state="done",
+            submitted_at=at,
+            finished_at=at,
+        )
+        (jobs / f"{job_id}.json").write_text(job.model_dump_json())
+        ids.append(job_id)
+    return ids
+
+
+def test_restore_keeps_only_the_newest_finished_records_on_disk_and_in_memory(
+    settings: Settings,
+) -> None:
+    ids = _plant_finished(settings, 30)
+    r = JobRunner(dataclasses.replace(settings, job_records_max=10))
+    r.start()
+    try:
+        kept = {j.id for j in r.list()}
+        assert kept == set(ids[-10:])
+        on_disk = {p.stem for p in (settings.workspace / "jobs").glob("*.json")}
+        assert on_disk == set(ids[-10:])
+    finally:
+        r.stop()
+
+
+def test_pruning_never_drops_a_queued_or_running_job(settings: Settings) -> None:
+    r = JobRunner(dataclasses.replace(settings, job_records_max=1))
+    r.start()
+    try:
+        done = [r.submit("compile", None, lambda ctx: {}) for _ in range(3)]
+        wait_state(r, done[-1].id, "done")
+        until(lambda: [j.id for j in r.list()] == [done[-1].id])  # the newest
+        gate = threading.Event()
+
+        def block(ctx: JobContext) -> dict[str, str]:
+            gate.wait(10)
+            return {}
+
+        running = r.submit("compile", None, block)
+        wait_state(r, running.id, "running")
+        queued = r.submit("compile", None, lambda ctx: {})
+        r._prune()
+        ids = {j.id for j in r.list()}
+        assert {running.id, queued.id, done[-1].id} <= ids
+        gate.set()
+        wait_state(r, queued.id, "done")
+        until(lambda: {j.id for j in r.list()} == {queued.id})
+        assert not (settings.workspace / "jobs" / f"{done[-1].id}.json").exists()
+    finally:
+        r.stop()

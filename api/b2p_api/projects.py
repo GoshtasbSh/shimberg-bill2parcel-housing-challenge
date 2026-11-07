@@ -51,7 +51,14 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from b2p_api import store, supervisor
-from b2p_api.app import ApiError, Refusal, Settings, register_secret, settings_of
+from b2p_api.app import (
+    INGEST_MEM_MB,
+    ApiError,
+    Refusal,
+    Settings,
+    register_secret,
+    settings_of,
+)
 from b2p_api.jobs import Job, JobContext, JobRunner, JobStep, RunnerDep
 from b2p_api.store import BillInfo, DraftInfo, Project, ProjectSettings
 
@@ -298,7 +305,8 @@ def read_bill(
     if not is_pdf and len(data) <= INLINE_INGEST_MAX:
         return ingest.ingest_bytes(data, source)
     timeout = PDF_INGEST_TIMEOUT_S if is_pdf else TEXT_INGEST_TIMEOUT_S
-    code = supervisor.child_code(INGEST_CHILD)
+    cap = INGEST_MEM_MB if settings is None else settings.ingest_mem_mb
+    code = supervisor.child_code(INGEST_CHILD, cap)
     env = (
         supervisor.child_env()
         if settings is None
@@ -310,7 +318,12 @@ def read_bill(
             env=env,
             stdin=data,
             timeout_s=timeout,
+            mem_cap_mb=cap,
         )
+    except supervisor.ChildOverMemory:
+        raise IngestError(
+            "memory_cap", f"reading the bill used more than {cap:,} MB of memory"
+        ) from None
     except supervisor.ChildTimeout:
         raise IngestError(
             "unreadable", f"reading the bill took over {timeout:g} s"
@@ -322,6 +335,10 @@ def read_bill(
         head = {"crash": f"exit status {done.returncode}"}
     if "code" in head:
         raise IngestError(str(head["code"]), str(head["message"]))
+    if head.get("crash") == "MemoryError":  # Linux: RLIMIT_AS stopped the reader
+        raise IngestError(
+            "memory_cap", f"reading the bill used more than {cap:,} MB of memory"
+        )
     if "bill" not in head:
         raise RuntimeError(f"the bill reader failed ({head.get('crash')})")
     return BillText(text=text.decode("utf-8", "surrogatepass"), **head["bill"])
