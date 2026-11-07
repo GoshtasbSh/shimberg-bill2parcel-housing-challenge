@@ -460,9 +460,70 @@ def test_bad_lock_sha_in_run_is_a_problem(world: World) -> None:
     assert world.gc().problems
 
 
-def test_job_record_hook_is_empty_until_v08() -> None:
-    assert job_record_pins() == set()
-    assert "V08" in (job_record_pins.__doc__ or "")
+def _job_record(space: Path, job_id: str, state: str, pins: object) -> Path:
+    """Plant an API job record (b2p_api.jobs.Job, only the fields gc reads)."""
+    jobs = space / "jobs"
+    jobs.mkdir(parents=True, exist_ok=True)
+    path = jobs / f"{job_id}.json"
+    path.write_text(json.dumps({"id": job_id, "state": state, "pins": pins}))
+    return path
+
+
+def test_a_running_jobs_pin_survives_gc_and_is_collectable_after_it_ends(
+    world: World,
+) -> None:
+    # V08 (ARCH-16, V03 carry): a queued or running job record pins its generation
+    # though nothing else (no draft, no published run) names it.
+    kept = sha("8")
+    world.gen(kept, {"syn-c": "6"})
+    space = world.repo / "workspace"
+    record = _job_record(space, "a" * 32, "running", [kept])
+    _job_record(space, "b" * 32, "done", [sha("9")])  # an ended job pins nothing
+    assert job_record_pins(space / "jobs") == {kept}
+    rep = world.gc()
+    assert rep.problems == [], rep.problems
+    assert "job record" in " ".join(rep.pins[kept])
+    assert (world.data / "gen" / kept).is_dir()
+    record.write_text(json.dumps({"id": "a" * 32, "state": "failed", "pins": [kept]}))
+    rep = world.gc()
+    assert rep.problems == [] and kept in rep.deleted_gens
+    assert not (world.data / "gen" / kept).exists()
+
+
+def test_a_queued_job_in_an_api_workspace_pins_its_generation(
+    tmp_path: Path, world: World
+) -> None:
+    kept = sha("8")
+    world.gen(kept, {"syn-c": "6"})
+    space = tmp_path / "api-workspace"
+    _job_record(space, "c" * 32, "queued", [kept])
+    rep = world.gc(workspaces=(space,))
+    assert rep.problems == [] and (world.data / "gen" / kept).is_dir()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"{not json",
+        b"[1, 2]",
+        b'{"state": 3, "pins": []}',
+        b'{"state": "running"}',
+        b'{"state": "running", "pins": "x"}',
+        b'{"state": "running", "pins": ["zz"]}',
+    ],
+)
+def test_an_unreadable_job_record_makes_gc_delete_nothing(
+    world: World, body: bytes
+) -> None:
+    junk = sha("e")
+    world.gen(junk, {"syn-d": "7"})
+    jobs = world.repo / "workspace" / "jobs"
+    jobs.mkdir(parents=True)
+    (jobs / f"{'d' * 32}.json").write_bytes(body)
+    (jobs / "notes.txt").write_text("not a record: ignored")
+    rep = world.gc()
+    assert rep.problems, body
+    assert rep.deleted_gens == [] and (world.data / "gen" / junk).is_dir()
 
 
 # -- refusals ----------------------------------------------------------------------
@@ -1109,3 +1170,87 @@ def test_draft_records_the_run_id_and_exact_scratch_path(tmp_path: Path) -> None
     assert (
         d is not None and d.run_id == RUN_ID and d.scratch == os.path.abspath(scratch)
     )
+
+
+# -- V08 (ARCH-16): the API's startup sweep and the supervisor's scratch removal ----
+
+JOB = "c" * 32  # an API job id (32 hex) is a scratch nonce
+
+
+def _scratch(out: Path, nonce: str, pid: int | None = None) -> Path:
+    """Make out/.tmp-<RUN_ID>-<nonce> holding a draft naming itself, owned by pid
+    (default: a dead process on this host)."""
+    folder = out / f".tmp-{RUN_ID}-{nonce}"
+    folder.mkdir(parents=True)
+    write_draft(folder, None, run_id=RUN_ID)
+    body = json.loads((folder / "run.json").read_text())
+    body["pid"] = _dead_pid() if pid is None else pid
+    body["pid_start"] = retention.process_start(body["pid"])
+    (folder / "run.json").write_text(json.dumps(body))
+    return folder
+
+
+def test_discard_scratch_removes_exactly_the_recorded_path_never_a_prefix(
+    tmp_path: Path,
+) -> None:
+    out = tmp_path / "runs"
+    mine = _scratch(out, JOB)
+    longer = _scratch(out, JOB + "0")  # the recorded name is a prefix of this one
+    shorter = _scratch(out, JOB[:-1])  # and this one is a prefix of the recorded one
+    (mine / "half.parquet").write_bytes(b"x")
+    assert retention.discard_scratch(str(mine), out) is True
+    assert not mine.exists()
+    assert longer.is_dir() and shorter.is_dir()
+    assert not [p for p in out.iterdir() if p.name.startswith(retention.SWEPT)]
+    # Gone already: fine, nothing else is touched.
+    assert retention.discard_scratch(str(mine), out) is False
+    assert sorted(p.name for p in out.iterdir()) == sorted([longer.name, shorter.name])
+
+
+def test_discard_scratch_refuses_a_link_a_path_outside_out_and_a_non_tmp_name(
+    tmp_path: Path,
+) -> None:
+    out = tmp_path / "runs"
+    out.mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "keep.txt").write_text("keep")
+    link = out / f".tmp-{RUN_ID}-{JOB}"
+    os.symlink(elsewhere, link)
+    with pytest.raises(ValueError, match="not a real folder"):
+        retention.discard_scratch(str(link), out)
+    assert link.is_symlink() and (elsewhere / "keep.txt").exists()
+    deeper = out / "sub" / f".tmp-{RUN_ID}-{JOB}"
+    deeper.mkdir(parents=True)
+    with pytest.raises(ValueError, match="directly under"):
+        retention.discard_scratch(str(deeper), out)
+    published_run = out / RUN_ID
+    published_run.mkdir()
+    with pytest.raises(ValueError, match="not a run scratch"):
+        retention.discard_scratch(str(published_run), out)
+    with pytest.raises(ValueError, match="not a run scratch"):
+        retention.discard_scratch(str(out / ".tmp-swept-x"), out)
+    assert deeper.is_dir() and published_run.is_dir()
+
+
+def test_sweep_dead_now_removes_a_dead_owner_at_once_and_keeps_owned_and_live(
+    tmp_path: Path,
+) -> None:
+    out = tmp_path / "runs"
+    dead = _scratch(out, "d" * 32)
+    owned = _scratch(out, "e" * 32)  # dead owner, but a live job records this path
+    live = _scratch(out, "f" * 32, pid=os.getpid())
+    no_draft = out / f".tmp-{RUN_ID}-{'1' * 32}"
+    no_draft.mkdir()
+    rep = sweep(out, dead_now=True, owned={str(owned)})
+    assert rep.removed == [dead.name]
+    assert not dead.exists()
+    assert owned.is_dir() and live.is_dir()
+    # A young folder without a draft follows the TTL rule (it may be a run between
+    # its mkdir and its draft), so it stays until it is older than SWEEP_TTL.
+    assert no_draft.is_dir()
+    assert sorted(rep.live) == sorted([owned.name, live.name, no_draft.name])
+    # Without dead_now a young dead-owner draft still waits for the TTL.
+    again = _scratch(out, "2" * 32)
+    assert sweep(out).removed == []
+    assert again.is_dir()

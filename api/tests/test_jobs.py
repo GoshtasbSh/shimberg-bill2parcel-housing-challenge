@@ -6,6 +6,8 @@ the engine timing lines are logged by hand on the engine logger names.
 
 from __future__ import annotations
 
+import dataclasses
+import datetime as dt
 import json
 import logging
 import threading
@@ -596,3 +598,176 @@ def test_the_seed_wait_for_a_job_that_never_starts_gives_up_at_its_deadline(
     with pytest.raises(ValueError, match="did not finish within"):
         app._wait(r, job, timeout_s=0.2)
     assert time.monotonic() - start < 2
+
+
+# Session V08 (ARCH-16, D-4.2(c)): a job can be cancelled while queued (it never runs)
+# or, for a run, while running; a job that ended, or a running job of another kind,
+# answers 409.
+def test_a_queued_job_cancelled_never_runs_and_is_saved_cancelled(
+    runner: JobRunner, settings: Settings
+) -> None:
+    gate = threading.Event()
+    first = runner.submit("calibrate", None, blocked(gate))
+    ran: list[str] = []
+    second = runner.submit("calibrate", None, lambda _: ran.append("x") or {})
+    wait_state(runner, first.id, "running")
+    assert runner.cancel(second.id).state == "cancelled"
+    gate.set()
+    wait_state(runner, first.id, "done")
+    third = runner.submit("calibrate", None, done_work)
+    wait_state(runner, third.id, "done")
+    assert ran == []
+    saved = Job.model_validate_json(
+        (settings.workspace / "jobs" / f"{second.id}.json").read_bytes()
+    )
+    assert saved.state == "cancelled" and saved.finished_at is not None
+
+
+def test_cancel_refuses_an_ended_job_and_a_running_job_that_is_not_a_run(
+    runner: JobRunner,
+) -> None:
+    done = runner.submit("calibrate", None, done_work)
+    wait_state(runner, done.id, "done")
+    with pytest.raises(Refusal) as ended:
+        runner.cancel(done.id)
+    assert (ended.value.status, ended.value.error.code) == (409, "job_ended")
+    gate = threading.Event()
+    busy = runner.submit("compile", None, blocked(gate))
+    wait_state(runner, busy.id, "running")
+    with pytest.raises(Refusal) as running:
+        runner.cancel(busy.id)
+    assert (running.value.status, running.value.error.code) == (409, "not_cancellable")
+    gate.set()
+    wait_state(runner, busy.id, "done")
+
+
+def test_the_cancel_route_answers_404_for_an_unknown_job(client: TestClient) -> None:
+    response = client.post(f"/api/jobs/{'0' * 32}/cancel")
+    assert response.status_code == 404
+    assert response.json()["code"] == "no_job"
+
+
+# Session V08 WP3: the job records are bounded (B2P_JOB_RECORDS_MAX, estimate 500).
+def until(check: Callable[[], bool], timeout_s: float = 5.0) -> None:
+    end = time.monotonic() + timeout_s
+    while not check():
+        assert time.monotonic() < end, "timed out"
+        time.sleep(0.005)
+
+
+def _plant_finished(settings: Settings, n: int) -> list[str]:
+    jobs = settings.workspace / "jobs"
+    jobs.mkdir(parents=True, exist_ok=True)
+    base = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)
+    ids = []
+    for i in range(n):
+        job_id = f"{i:032x}"
+        at = base + dt.timedelta(minutes=i)
+        job = Job(
+            id=job_id,
+            kind="compile",
+            project_id=None,
+            state="done",
+            submitted_at=at,
+            finished_at=at,
+        )
+        (jobs / f"{job_id}.json").write_text(job.model_dump_json())
+        ids.append(job_id)
+    return ids
+
+
+def test_restore_keeps_only_the_newest_finished_records_on_disk_and_in_memory(
+    settings: Settings,
+) -> None:
+    ids = _plant_finished(settings, 30)
+    r = JobRunner(dataclasses.replace(settings, job_records_max=10))
+    r.start()
+    try:
+        kept = {j.id for j in r.list()}
+        assert kept == set(ids[-10:])
+        on_disk = {p.stem for p in (settings.workspace / "jobs").glob("*.json")}
+        assert on_disk == set(ids[-10:])
+    finally:
+        r.stop()
+
+
+def test_pruning_never_drops_a_queued_or_running_job(settings: Settings) -> None:
+    r = JobRunner(dataclasses.replace(settings, job_records_max=1))
+    r.start()
+    try:
+        done = [r.submit("compile", None, lambda ctx: {}) for _ in range(3)]
+        wait_state(r, done[-1].id, "done")
+        until(lambda: [j.id for j in r.list()] == [done[-1].id])  # the newest
+        gate = threading.Event()
+
+        def block(ctx: JobContext) -> dict[str, str]:
+            gate.wait(10)
+            return {}
+
+        running = r.submit("compile", None, block)
+        wait_state(r, running.id, "running")
+        queued = r.submit("compile", None, lambda ctx: {})
+        r._prune()
+        ids = {j.id for j in r.list()}
+        assert {running.id, queued.id, done[-1].id} <= ids
+        gate.set()
+        wait_state(r, queued.id, "done")
+        until(lambda: {j.id for j in r.list()} == {queued.id})
+        assert not (settings.workspace / "jobs" / f"{done[-1].id}.json").exists()
+    finally:
+        r.stop()
+
+
+# V08 review round 1 (LOW-2): a job pruned between cancel's lookup and its change, or
+# while cancel waits, answers 404 no_job, never a KeyError (a 500).
+def test_cancel_of_a_job_pruned_after_its_lookup_answers_404(
+    runner: JobRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    done = runner.submit("calibrate", None, done_work)
+    wait_state(runner, done.id, "done")
+    real_get = runner.get
+
+    def get_then_prune(job_id: str) -> Job:
+        job = real_get(job_id)
+        with runner._lock:
+            del runner._jobs[job_id]  # what _prune does between the two steps
+        return job
+
+    monkeypatch.setattr(runner, "get", get_then_prune)
+    with pytest.raises(Refusal) as refused:
+        runner.cancel(done.id)
+    assert (refused.value.status, refused.value.error.code) == (404, "no_job")
+
+
+def test_cancel_of_a_run_pruned_while_cancel_waits_answers_404(
+    runner: JobRunner, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from b2p_api import supervisor
+
+    gate = threading.Event()
+
+    def work(ctx: JobContext) -> dict[str, str]:
+        child = supervisor.spawn(
+            ["-I", "-c", supervisor.child_code("import time; time.sleep(60)\n")],
+            env=supervisor.child_env(),
+            job=ctx.job_id,
+        )
+        ctx.attach(child, tmp_path)
+        gate.set()
+        supervisor.communicate(child, None)
+        return {}
+
+    job = runner.submit("run", None, work)
+    assert gate.wait(10)
+    real_kill = supervisor.kill_group
+
+    def kill_then_prune(pgid: int, grace_s: float = 5.0, gone_s: float = 10.0) -> bool:
+        ok = real_kill(pgid, 0.5, gone_s)
+        with runner._lock:
+            runner._jobs.pop(job.id, None)  # pruned before cancel reads it again
+        return ok
+
+    monkeypatch.setattr(supervisor, "kill_group", kill_then_prune)
+    with pytest.raises(Refusal) as refused:
+        runner.cancel(job.id, grace_s=0.5)
+    assert (refused.value.status, refused.value.error.code) == (404, "no_job")

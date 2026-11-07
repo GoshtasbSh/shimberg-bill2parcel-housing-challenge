@@ -21,6 +21,15 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "keys_citing",
         "load_assumptions",
     ),
+    "b2p.budget": (  # V08 review round 1: the run cap's one source (D-2.5)
+        "API_BYTES",
+        "BYTES_PER_PARCEL",
+        "CHUNK_BLOCK",
+        "DEFAULT_PARCELS_PER_CHUNK",
+        "MEMORY_CAP_BYTES",
+        "RUN_FIXED_BYTES",
+        "RUN_SHARE_BYTES",
+    ),
     "b2p.calibrate": (
         "OUT",
         "CalibrateError",
@@ -50,7 +59,8 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "navigator_provider",
         "read_env_file",
     ),
-    "b2p.datalock": ("layer_dir", "verify_lock"),
+    # V08: a run job records the generation data/current names when it is submitted.
+    "b2p.datalock": ("LockError", "layer_dir", "pinned", "verify_lock"),
     "b2p.download": ("ManualStepsNeeded",),
     "b2p.draws": ("DrawFrame", "draw_frame", "draws_max"),
     "b2p.evidence": ("EVIDENCE", "EvidenceLibrary", "load_evidence", "priors_payload"),
@@ -76,6 +86,14 @@ _NAMES: dict[str, tuple[str, ...]] = {
     # V04 ARCH-5: the cross-machine comparator under the committed rule.
     "b2p.numprint": ("Comparison", "compare_runs", "load_rule"),
     "b2p.pipeline": ("RUN_OPTIONS",),
+    # V08 (ARCH-16): the supervisor records a child's start time; cancel reads drafts,
+    # removes a killed run's scratch and the API sweeps unowned scratch at start.
+    "b2p.retention": (
+        "DraftError",
+        "discard_scratch",
+        "process_start",
+        "read_draft",
+    ),
     "b2p.rules": (
         "MAX_YAML_BYTES",
         "ChangelogEntry",
@@ -102,6 +120,7 @@ _OTHER: dict[str, tuple[str, str | None]] = {
     "ingest": ("b2p.compiler.ingest", None),
     "pdf": ("b2p.compiler.pdf", None),
     "connect_store": ("b2p.store", "connect"),
+    "sweep_runs": ("b2p.retention", "sweep"),  # V08: the API's startup sweep
 }
 # Every exported name: (module, attribute or None for the module itself).
 LAZY: dict[str, tuple[str, str | None]] = {
@@ -117,6 +136,15 @@ if TYPE_CHECKING:
         assumptions_hash,
         keys_citing,
         load_assumptions,
+    )
+    from b2p.budget import (
+        API_BYTES,
+        BYTES_PER_PARCEL,
+        CHUNK_BLOCK,
+        DEFAULT_PARCELS_PER_CHUNK,
+        MEMORY_CAP_BYTES,
+        RUN_FIXED_BYTES,
+        RUN_SHARE_BYTES,
     )
     from b2p.calibrate import (
         OUT,
@@ -149,7 +177,7 @@ if TYPE_CHECKING:
         navigator_provider,
         read_env_file,
     )
-    from b2p.datalock import layer_dir, verify_lock
+    from b2p.datalock import LockError, layer_dir, pinned, verify_lock
     from b2p.download import ManualStepsNeeded
     from b2p.draws import DrawFrame, draw_frame, draws_max
     from b2p.evidence import EVIDENCE, EvidenceLibrary, load_evidence, priors_payload
@@ -174,6 +202,13 @@ if TYPE_CHECKING:
     from b2p.neighbours import BoxIndex
     from b2p.numprint import Comparison, compare_runs, load_rule
     from b2p.pipeline import RUN_OPTIONS
+    from b2p.retention import (
+        DraftError,
+        discard_scratch,
+        process_start,
+        read_draft,
+    )
+    from b2p.retention import sweep as sweep_runs
     from b2p.rules import (
         MAX_YAML_BYTES,
         ChangelogEntry,
@@ -215,6 +250,20 @@ def __dir__() -> list[str]:
 
 
 __all__ = [
+    "API_BYTES",  # V08 review round 1: the D-2.5 budget (b2p.budget)
+    "BYTES_PER_PARCEL",
+    "CHUNK_BLOCK",
+    "DEFAULT_PARCELS_PER_CHUNK",
+    "MEMORY_CAP_BYTES",
+    "RUN_FIXED_BYTES",
+    "RUN_SHARE_BYTES",
+    "LockError",  # V08: a run job's submit pin
+    "pinned",
+    "DraftError",
+    "discard_scratch",
+    "process_start",
+    "read_draft",
+    "sweep_runs",
     "ARTIFACT",
     "BoxIndex",
     "COUNTY_FIPS",

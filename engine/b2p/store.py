@@ -18,6 +18,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from b2p import states
+from b2p.budget import API_BYTES as API_BYTES  # re-exported (V06 names)
+from b2p.budget import BYTES_PER_PARCEL as BYTES_PER_PARCEL
+from b2p.budget import CHUNK_BLOCK, DEFAULT_PARCELS_PER_CHUNK
+from b2p.budget import MEMORY_CAP_BYTES as MEMORY_CAP_BYTES
+from b2p.budget import RUN_FIXED_BYTES as RUN_FIXED_BYTES
 from b2p.datalock import Pin, gen_lock, layer_dir, pinned
 from b2p.download import data_dir, safe_child
 from b2p.io import move_file, swap_dir
@@ -141,29 +146,12 @@ def duckdb_config(
     }
 
 
-# D-4.1: parcels are cut into blocks of 4096 by global index and a chunk is whole
-# blocks, so a chunk size is the parcels per chunk (D-2.5) rounded down to whole blocks.
+# D-4.1 and D-2.5: the block and the memory model live in b2p.budget (V08 review
+# round 1 moved them there unchanged, so the API sizes the run cap from them).
 # Team lead L-2 (2026-11-07): the chunk size never changes outputs (byte-identical at
 # every chunk size, Session V06 WP3), so it is a memory setting here, read from
 # B2P_PARCELS_PER_CHUNK, and not in the assumption set, its hash or the run inputs.
-CHUNK_BLOCK = 4096
 CHUNK_ENV = "B2P_PARCELS_PER_CHUNK"
-# Team lead L-1 (2026-11-07), estimate: D-2.5 caps peak resident memory at 8 GB
-# (10^9 bytes) summed over the run child, the API process and a live worker. Measured
-# by Session V06 WP3 on the 16 GB Mac (b2p run simulate, default scenarios, 1,024
-# draws, SCENARIO_THREADS 4, real Alachua subsets of 25,000, 50,000 and 100,000
-# parcels, getrusage maxrss, least squares): run child fixed memory 0.418 and 0.456 GB,
-# slope 15,821 and 16,349 bytes per parcel; Alachua API process about 0.44 GB. The
-# default takes the higher fixed memory and slope, so the cap holds at both ends.
-# The live worker (B10) is not measured yet; the real 250,000+ parcel test is Phase S.
-MEMORY_CAP_BYTES = 8 * 10**9
-RUN_FIXED_BYTES = 456_000_000
-API_BYTES = 440_000_000
-BYTES_PER_PARCEL = 16_349
-DEFAULT_PARCELS_PER_CHUNK = (
-    MEMORY_CAP_BYTES - RUN_FIXED_BYTES - API_BYTES
-    # 434,521 (434,176 in whole blocks); about 436,000 (team lead L-1)
-) // BYTES_PER_PARCEL
 
 
 def chunk_parcels(env: Mapping[str, str] | None = None) -> int:

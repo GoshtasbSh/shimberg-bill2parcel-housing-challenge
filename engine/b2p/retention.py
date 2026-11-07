@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import socket
+import stat
 import struct
 import subprocess
 import sys
@@ -471,16 +472,32 @@ def _is_recorded(draft: Draft, path: Path) -> bool:
         return False
 
 
+def _dead_here(draft: Draft) -> bool:
+    """Return True when the draft's owner ran on this host and is gone now (its pid
+    is free or carries another start time)."""
+    return draft.pid is not None and draft.host == _host() and not owner_alive(draft)
+
+
 def sweep(
     out: Path,
     now: dt.datetime | None = None,
     ttl: dt.timedelta = SWEEP_TTL,
     dry_run: bool = False,
+    *,
+    dead_now: bool = False,
+    owned: Iterable[str] = (),
 ) -> SweepReport:
     """Remove out/.tmp-* run folders that are not live, and leftovers of an earlier
-    sweep. Published runs are never touched; a symbolic link is refused."""
+    sweep. Published runs are never touched; a symbolic link is refused.
+
+    Session V08 (ARCH-16) added the API's startup sweep: owned holds the exact scratch
+    paths live jobs record (kept, never a prefix match), and dead_now removes a folder
+    whose draft names it and whose owner ran on this host and is gone, whatever its
+    age. A folder without a readable draft still follows the TTL rule (it may be a run
+    between its mkdir and its draft)."""
     report = SweepReport()
     now = now or dt.datetime.now(dt.UTC)
+    keep = {os.path.realpath(p) for p in owned}
     try:
         entries = sorted(os.scandir(out), key=lambda e: e.name)
     except FileNotFoundError:
@@ -505,7 +522,11 @@ def sweep(
                 # sweep acts only on the exact path a draft records, so it leaves it.
                 report.refused.append(name)
                 continue
-            if is_live(draft, path, now, ttl):
+            if keep and os.path.realpath(path) in keep:
+                report.live.append(name)
+                continue
+            gone = dead_now and draft is not None and _dead_here(draft)
+            if not gone and is_live(draft, path, now, ttl):
                 report.live.append(name)
                 continue
             if not dry_run:
@@ -515,6 +536,44 @@ def sweep(
             shutil.rmtree(path)
         report.removed.append(name)
     return report
+
+
+def discard_scratch(scratch: str | Path, out: str | Path) -> bool:
+    """Remove the run scratch folder at exactly the path scratch (a path a job or a
+    draft recorded; never a prefix, never a name rebuilt from a run hash). Return True
+    when it was removed, False when it was already gone.
+
+    Session V08 (ARCH-16): the API supervisor calls it once a cancelled or killed
+    run's process group is empty, since SIGKILL skips the run's own finally block.
+    Raise ValueError, touching nothing, when scratch is not directly under out, is not
+    named .tmp-<run hash>-<nonce> or is not a real folder (a symbolic link). The
+    folder is renamed aside first (one step, as sweep does), so of two callers only
+    one removes it and no half folder keeps the name."""
+    path = Path(os.path.abspath(scratch))
+    name = path.name
+    if not name.startswith(TMP) or name.startswith(SWEPT):
+        raise ValueError(f"refused: {name} is not a run scratch folder")
+    try:
+        parent_same = os.path.samefile(path.parent, out)
+    except FileNotFoundError:
+        return False
+    if not parent_same:
+        raise ValueError(f"refused: {path} is not directly under {out}")
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return False
+    if not stat.S_ISDIR(st.st_mode):
+        raise ValueError(f"refused: {path} is not a real folder")
+    parking = (
+        path.parent
+        / f"{SWEPT}{name.removeprefix(TMP)}-{os.getpid()}-{os.urandom(4).hex()}"
+    )
+    try:
+        _discard(path, parking)
+    except FileNotFoundError:
+        return False  # another caller moved it first
+    return True
 
 
 # -- gc ----------------------------------------------------------------------------
@@ -531,10 +590,48 @@ class GcReport:
     dry_run: bool = False
 
 
-def job_record_pins() -> set[str]:
-    """Return the lock shas pinned by queued or running job records. V08 fills this
-    when it adds the job store; until then no job pins a generation."""
-    return set()
+# V08 (ARCH-16, the V03 carry): the API saves each job as <workspace>/jobs/<32 hex
+# id>.json (b2p_api.jobs.Job) with a "state" and a "pins" list: the lock sha that
+# data/current named when a run was submitted, plus the shas its draft pins once it
+# exists. A queued or running job pins those generations, so gc never frees one a job
+# is about to read.
+# gc reads the jobs folder of every API workspace it already scans for runs, under its
+# exclusive lock; any record it cannot read makes gc delete nothing (fail closed).
+_JOB_FILE = re.compile(r"[0-9a-f]{32}\.json")
+_PINNING_STATES = frozenset({"queued", "running"})
+
+
+def _job_pins(jobs: Path, pins: _Pins) -> None:
+    for entry in _list_dir(jobs):
+        if not _JOB_FILE.fullmatch(entry.name):
+            continue  # atomic-write temps, quarantined .unreadable files
+        path = Path(entry.path)
+        try:
+            record = json.loads(_read_nofollow(path))
+        except FileNotFoundError:
+            continue  # pruned by the API while gc listed: an ended job
+        except ValueError:
+            raise PinError(f"job record {path} is not JSON") from None
+        state = record.get("state") if isinstance(record, dict) else None
+        if not isinstance(state, str):
+            raise PinError(f"job record {path} has no state")
+        if state not in _PINNING_STATES:
+            continue
+        shas = record.get("pins")
+        if not isinstance(shas, list):
+            raise PinError(f"job record {path} has no pins list")
+        for sha in shas:
+            pins.add(sha, f"job record {path}")
+
+
+def job_record_pins(jobs: Path) -> set[str]:
+    """Return the lock shas the queued or running job records in jobs pin (V08);
+    raise PinError when a record cannot be read."""
+    pins = _Pins()
+    _job_pins(jobs, pins)
+    if pins.problems:
+        raise PinError("; ".join(pins.problems))
+    return set(pins.found)
 
 
 def _git_env() -> dict[str, str]:
@@ -747,6 +844,23 @@ def _store_pin(data: Path, pins: _Pins) -> None:
         con.close()
 
 
+def _all_workspaces(
+    repo: Path, checkouts: Sequence[Path], workspaces: Sequence[Path]
+) -> list[Path]:
+    """Return the main checkout's workspace and sample workspace, each checkout's,
+    and each API workspace, without repeats (V08: their jobs folders pin too)."""
+    unique: dict[Path, Path] = {}
+    for space in (
+        repo / "workspace",
+        repo / "workspace" / "sample",
+        *(c / "workspace" for c in checkouts),
+        *(c / "workspace" / "sample" for c in checkouts),
+        *workspaces,
+    ):
+        unique.setdefault(space.resolve(), space)
+    return list(unique.values())
+
+
 def _run_roots(
     repo: Path,
     checkouts: Sequence[Path],
@@ -757,14 +871,7 @@ def _run_roots(
     the main checkout, each checkout, each checkout's API sample workspace
     (workspace/sample, review round 4, F2) and each API workspace, plus extra."""
     roots: list[Path] = []
-    spaces = [
-        repo / "workspace",
-        repo / "workspace" / "sample",
-        *(c / "workspace" for c in checkouts),
-        *(c / "workspace" / "sample" for c in checkouts),
-        *workspaces,
-    ]
-    for space in spaces:
+    for space in _all_workspaces(repo, checkouts, workspaces):
         roots.append(space / "runs")
         projects = space / "projects"
         if projects.is_dir():
@@ -902,8 +1009,9 @@ def collect_pins(
         pins.guard(str(root), functools.partial(_runs_pins, root, pins, now, ttl, seen))
     for root, names in seen.items():
         pins.guard(str(root), functools.partial(_relist, root, names))
-    for sha in job_record_pins():
-        pins.add(sha, "job record")
+    for space in _all_workspaces(repo, checkouts, spaces):
+        jobs = space / "jobs"
+        pins.guard(str(jobs), functools.partial(_job_pins, jobs, pins))
     return pins
 
 

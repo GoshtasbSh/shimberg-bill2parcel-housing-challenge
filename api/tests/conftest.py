@@ -4,11 +4,15 @@ Session 08 made it. The settings never point at the repo .env, the model variabl
 removed, and the engine folder variables are set through monkeypatch, so they are
 restored after each test. The synthetic parcel store is built once per session and is
 only read; run_project gives a project with a committed rules version 1.0.0. Session
-V03 gave the fake layer a source URL, which every data.lock row needs.
+V03 gave the fake layer a source URL, which every data.lock row needs. Session V08
+made every API test refuse fork (ARCH-16): children start only with posix_spawn.
 """
 
+import _posixsubprocess
 import json
+import os
 import shutil
+import subprocess
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -56,6 +60,20 @@ def fetch(out_dir, counties=None):
         pq.write_table(pa.table(rows), part)
     return snapshot_of(out_dir, dt.date(2026, 10, 1))
 """
+
+
+def _no_fork(*args: object, **kwargs: object) -> None:
+    raise AssertionError("a child process was started with fork (ARCH-16)")
+
+
+@pytest.fixture(autouse=True)
+def no_fork(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Session V08 (ARCH-16): fork after DuckDB or pyarrow threads start can crash the
+    child on macOS, so every API test fails if anything forks (os.fork, or the fork
+    path of subprocess); posix_spawn, also subprocess's own, stays allowed."""
+    monkeypatch.setattr(os, "fork", _no_fork)
+    monkeypatch.setattr(_posixsubprocess, "fork_exec", _no_fork)
+    monkeypatch.setattr(subprocess, "_fork_exec", _no_fork)
 
 
 @pytest.fixture
@@ -151,7 +169,7 @@ def wait_job(client: TestClient, job_id: str, timeout_s: float = 60) -> dict[str
     end = time.monotonic() + timeout_s
     while True:
         job: dict[str, Any] = client.get(f"/api/jobs/{job_id}").json()
-        if job["state"] in ("done", "failed"):
+        if job["state"] in ("done", "failed", "cancelled"):
             return job
         assert time.monotonic() < end, f"job {job_id} did not end: {job}"
         time.sleep(0.01)

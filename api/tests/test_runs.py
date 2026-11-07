@@ -11,7 +11,9 @@ import dataclasses
 import datetime as dt
 import hashlib
 import json
+import os
 import shutil
+import signal
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -432,16 +434,16 @@ def test_two_runs_back_to_back_show_position_2_and_never_overlap(
     client: TestClient, run_project: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     spans: list[tuple[float, float]] = []
-    real = runs.run_simulation
+    real = runs.simulate
 
-    def timed(*args: Any, **kwargs: Any) -> Path:
+    def timed(*args: Any, **kwargs: Any) -> str:
         start = time.monotonic()
         try:
             return real(*args, **kwargs)
         finally:
             spans.append((start, time.monotonic()))
 
-    monkeypatch.setattr(runs, "run_simulation", timed)
+    monkeypatch.setattr(runs, "simulate", timed)
     first = start_run(client, run_project)
     second = start_run(client, run_project, seed=4)
     assert second["position"] == 2
@@ -735,13 +737,14 @@ def test_a_second_identical_run_reuses_the_first_run_folder(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     nonces: list[str | None] = []
-    real = runs.run_simulation
+    real = runs.simulate
 
-    def watched(*args: Any, **kwargs: Any) -> Path:
-        nonces.append(kwargs.get("nonce"))
-        return real(*args, **kwargs)
+    # V08: the engine runs in a child process; simulate hands it these arguments.
+    def watched(ctx: Any, s: Settings, args: dict[str, Any]) -> str:
+        nonces.append(args["nonce"])
+        return real(ctx, s, args)
 
-    monkeypatch.setattr(runs, "run_simulation", watched)
+    monkeypatch.setattr(runs, "simulate", watched)
     first = start_run(client, run_project)
     first_done = wait_job(client, first["id"])
     second = start_run(client, run_project)
@@ -751,3 +754,572 @@ def test_a_second_identical_run_reuses_the_first_run_folder(
     assert nonces == [first["id"], second["id"]]
     folder = store.project_dir(settings, run_project) / "runs"
     assert [p.name for p in folder.iterdir()] == [first_done["result"]["run_id"]]
+
+
+# Session V08 (ARCH-16): the run lane runs the engine in a supervised child process
+# (posix_spawn, own process group, env allowlist) and can be cancelled.
+PLANTED_ENV = (
+    "import json, os, sys\n"
+    "keys = sorted(k for k in os.environ if k != '__CF_USER_TEXT_ENCODING')\n"
+    "sys.stdout.write(json.dumps({'step': ','.join(keys), 'elapsed_s': 0}) + '\\n')\n"
+    "sys.stdout.write(json.dumps({'error': 'planted'}) + '\\n')\n"
+)
+PLANTED_SLEEPER = (
+    "import json, os, sys, time\n"
+    "kid = os.posix_spawn(sys.executable, [sys.executable, '-I', '-c',\n"
+    "    'import time; time.sleep(60)'], {})\n"
+    "step = {'step': str(kid), 'elapsed_s': 0.0}\n"
+    "sys.stdout.write(json.dumps(step) + '\\n'); sys.stdout.flush()\n"
+    "time.sleep(60)\n"
+)
+
+
+def _timing_steps(s: Settings, pid: str, out: Path) -> tuple[str, list[str]]:
+    """Run the engine in this process the way the API did before V08 and return the
+    run id and the timing step names logged on this thread."""
+    import logging
+
+    names: list[str] = []
+    me = threading.get_ident()
+
+    class Grab(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            if record.thread == me and record.msg == "%s: %.3f s":
+                names.append(str(record.args[0]))  # type: ignore[index]
+
+    project = store.read_project(s, pid)
+    rules = runs.committed_path(s, project, "1.0.0")
+    grab = Grab(logging.INFO)
+    loggers = [logging.getLogger(n) for n in ("b2p.runs", "b2p.pipeline")]
+    levels = [lg.level for lg in loggers]
+    for lg in loggers:
+        lg.addHandler(grab)
+        lg.setLevel(logging.INFO)
+    try:
+        from b2p.runs import run_simulation
+
+        folder = run_simulation(
+            [11],
+            [str(rules), *RUN["benchmarks"]],
+            out,
+            draws=RUN["draws"],
+            seed=RUN["seed"],
+            metric="permits_authorized",
+            data=s.data_dir,
+            assumptions=s.assumptions,
+            nonce="0" * 32,
+        )
+    finally:
+        for lg, level in zip(loggers, levels, strict=True):
+            lg.removeHandler(grab)
+            lg.setLevel(level)
+    return folder.name, names
+
+
+def test_a_run_job_in_a_child_process_gives_the_same_run_and_steps_as_in_process(
+    client: TestClient, settings: Settings, run_project: str, tmp_path: Path
+) -> None:
+    job = start_run(client, run_project)
+    done = wait_job(client, job["id"])
+    assert done["state"] == "done", done
+    run_id, names = _timing_steps(settings, run_project, tmp_path / "inproc")
+    assert done["result"]["run_id"] == run_id
+    assert [s["name"] for s in done["steps"]] == names
+    assert all(s["state"] == "done" for s in done["steps"])
+    proc = done["process"]
+    assert proc["pid"] == proc["pgid"] > 0
+    assert proc["token"] == f"--b2p-job={job['id']}"
+    out = store.project_dir(settings, run_project) / "runs"
+    assert proc["out"] == str(out)
+    assert proc["scratch"] == str(out / f".tmp-{run_id}-{job['id']}")
+
+
+def test_a_run_child_sees_the_base_env_and_the_engine_settings(
+    client: TestClient, run_project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("HTTPS_PROXY", "NO_PROXY", "SSL_CERT_FILE", "B2P_LLM_API_KEY"):
+        monkeypatch.setenv(name, "planted")
+    monkeypatch.setenv("B2P_STATEWIDE", "1")  # CLI-only A3 gate, never passed on
+    engine = {
+        "B2P_STATE": "fl",
+        "B2P_DATA_LOCK": "/planted/data.lock",
+        "B2P_DUCKDB_MEMORY_LIMIT": "1GB",
+        "B2P_DUCKDB_THREADS": "2",
+        "B2P_PARCELS_PER_CHUNK": "50000",
+    }
+    for name, value in engine.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("LANG", "en_US.UTF-8")
+    monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_ENV)
+    done = wait_job(client, start_run(client, run_project)["id"])
+    assert done["state"] == "failed", done
+    keys = set(done["steps"][0]["name"].split(","))
+    base = {"PATH", "HOME", "LANG", "TMPDIR", "B2P_DATA_DIR", "B2P_LAYERS_DIR"}
+    # B2P_WORKSPACE reaches the child only when the API process has it set.
+    assert keys - {"B2P_WORKSPACE"} == base | set(engine)
+
+
+def test_a_run_child_error_line_fails_the_job_as_run_failed(
+    client: TestClient, run_project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    event = json.dumps({"error": "no such county 99\nmore"})
+    code = f"import sys\nsys.stdout.write({event!r} + '\\n')\nsys.exit(3)\n"
+    monkeypatch.setattr(runs, "RUN_CHILD", code)
+    done = wait_job(client, start_run(client, run_project)["id"])
+    assert done["state"] == "failed"
+    assert done["error"]["code"] == "run_failed"
+    assert done["error"]["reason"] == "No such county 99."
+
+
+def test_a_run_child_that_crashes_fails_the_job_as_internal(
+    client: TestClient, run_project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runs, "RUN_CHILD", "raise RuntimeError('boom')\n")
+    done = wait_job(client, start_run(client, run_project)["id"])
+    assert done["state"] == "failed"
+    assert done["error"]["code"] == "internal"
+
+
+def test_cancelling_a_running_run_kills_its_whole_group_and_ends_it_cancelled(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_SLEEPER)
+    job = start_run(client, run_project)
+    end = time.monotonic() + 30
+    while not (rec := client.get(f"/api/jobs/{job['id']}").json())["steps"]:
+        assert time.monotonic() < end, rec
+        time.sleep(0.01)
+    grandchild = int(rec["steps"][0]["name"])
+    pgid = rec["process"]["pgid"]
+    response = client.post(f"/api/jobs/{job['id']}/cancel")
+    assert response.status_code == 200, response.text
+    assert response.json()["state"] == "cancelled"
+    with pytest.raises(ProcessLookupError):
+        os.killpg(pgid, 0)
+    end = time.monotonic() + 5
+    while True:
+        try:
+            os.kill(grandchild, 0)
+        except ProcessLookupError:
+            break
+        assert time.monotonic() < end, "the grandchild outlived the cancel"
+        time.sleep(0.01)
+    saved = json.loads((settings.workspace / "jobs" / f"{job['id']}.json").read_text())
+    assert saved["state"] == "cancelled"
+    assert saved["process"]["pgid"] == pgid
+    assert client.post(f"/api/jobs/{job['id']}/cancel").status_code == 409
+
+
+def test_cancelling_a_queued_run_ends_it_cancelled_and_it_never_runs(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    hold_worker: Callable[[], threading.Event],
+) -> None:
+    release = hold_worker()
+    job = start_run(client, run_project)
+    response = client.post(f"/api/jobs/{job['id']}/cancel")
+    assert response.status_code == 200, response.text
+    assert response.json()["state"] == "cancelled"
+    assert response.json()["process"] is None
+    release.set()
+    after = start_run(client, run_project, seed=9)
+    assert wait_job(client, after["id"])["state"] == "done"
+    again = client.get(f"/api/jobs/{job['id']}").json()
+    assert again["state"] == "cancelled" and again["started_at"] is None
+    runs_dir = store.project_dir(settings, run_project) / "runs"
+    assert len([p for p in runs_dir.iterdir() if not p.name.startswith(".")]) == 1
+
+
+# Session V08 WP2 (ARCH-16): orphans, scratch removal and the WP1 checker's bugs A-C.
+FAKE_HASH = "a" * 64
+
+
+def planted_scratch(ignore_term: bool = False) -> str:
+    """A run child that makes its scratch .tmp-<hash>-<job id> with a draft naming
+    it (as the engine does), says a 'ready' step and sleeps without a finally block,
+    so only the supervisor can remove the scratch; it may ignore SIGTERM."""
+    ignore = "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n" if ignore_term else ""
+    return (
+        "import json, signal, sys, time\n"
+        "from pathlib import Path\n"
+        "from b2p.retention import write_draft\n"
+        "args = json.loads(sys.stdin.buffer.read())\n"
+        f"{ignore}"
+        f"scratch = Path(args['out']) / ('.tmp-{FAKE_HASH}-' + args['nonce'])\n"
+        "scratch.mkdir(parents=True)\n"
+        f"write_draft(scratch, None, run_id={FAKE_HASH!r})\n"
+        "sys.stdout.write(json.dumps({'step': 'ready', 'elapsed_s': 0}) + '\\n')\n"
+        "sys.stdout.flush()\n"
+        "time.sleep(60)\n"
+    )
+
+
+def wait_step(client: TestClient, job_id: str, name: str) -> dict[str, Any]:
+    end = time.monotonic() + 30
+    while True:
+        rec: dict[str, Any] = client.get(f"/api/jobs/{job_id}").json()
+        if any(s["name"] == name for s in rec["steps"]):
+            return rec
+        assert rec["state"] == "running" or rec["state"] == "queued", rec
+        assert time.monotonic() < end, rec
+        time.sleep(0.005)
+
+
+def gone(pgid: int) -> bool:
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        return False
+    return False
+
+
+def test_concurrent_cancels_of_a_running_run_answer_200_or_409_never_500(
+    client: TestClient, run_project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runs, "RUN_CHILD", planted_scratch())
+    for _ in range(3):
+        job = start_run(client, run_project)
+        rec = wait_step(client, job["id"], "ready")
+        statuses: list[int] = []
+
+        def cancel(job_id: str, statuses: list[int]) -> None:
+            response = client.post(f"/api/jobs/{job_id}/cancel")
+            statuses.append(response.status_code)
+
+        threads = [
+            threading.Thread(target=cancel, args=(job["id"], statuses))
+            for _ in range(4)
+        ]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join(60)
+        assert set(statuses) <= {200, 409} and 200 in statuses, statuses
+        assert len(statuses) == 4
+        assert gone(rec["process"]["pgid"])
+        assert client.get(f"/api/jobs/{job['id']}").json()["state"] == "cancelled"
+
+
+def test_a_cancel_after_the_result_line_keeps_the_published_run_done(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    out = store.project_dir(settings, run_project) / "runs"
+    code = (
+        "import json, sys, time\n"
+        "from pathlib import Path\n"
+        "args = json.loads(sys.stdin.buffer.read())\n"
+        f"(Path(args['out']) / {FAKE_HASH!r}).mkdir(parents=True)\n"
+        f"sys.stdout.write(json.dumps({{'result': {FAKE_HASH!r}}}) + '\\n')\n"
+        "sys.stdout.write(json.dumps({'step': 'after', 'elapsed_s': 0}) + '\\n')\n"
+        "sys.stdout.flush()\n"
+        "time.sleep(60)\n"
+    )
+    monkeypatch.setattr(runs, "RUN_CHILD", code)
+    job = start_run(client, run_project)
+    wait_step(client, job["id"], "after")  # the result line came first
+    response = client.post(f"/api/jobs/{job['id']}/cancel")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["state"] == "done", body
+    assert body["result"]["run_id"] == FAKE_HASH
+    assert (out / FAKE_HASH).is_dir()
+    again = client.post(f"/api/jobs/{job['id']}/cancel")
+    assert again.status_code == 409 and again.json()["code"] == "job_ended"
+
+
+@pytest.mark.parametrize(
+    "result",
+    ["../escape", "A" * 64, FAKE_HASH],  # traversal, not lowercase hex, no folder
+)
+def test_a_result_line_that_names_no_run_folder_under_out_fails_as_internal(
+    client: TestClient,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+    result: str,
+) -> None:
+    code = (
+        "import json, sys\n"
+        f"sys.stdout.write(json.dumps({{'result': {result!r}}}) + '\\n')\n"
+    )
+    monkeypatch.setattr(runs, "RUN_CHILD", code)
+    done = wait_job(client, start_run(client, run_project)["id"])
+    assert done["state"] == "failed", done
+    assert done["error"]["code"] == "internal"
+
+
+def test_a_result_naming_a_symlinked_folder_fails_as_internal(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    out = store.project_dir(settings, run_project) / "runs"
+    out.mkdir(exist_ok=True)
+    (tmp_path / "elsewhere").mkdir()
+    os.symlink(tmp_path / "elsewhere", out / FAKE_HASH)
+    code = f"import json, sys\nprint(json.dumps({{'result': {FAKE_HASH!r}}}))\n"
+    monkeypatch.setattr(runs, "RUN_CHILD", code)
+    done = wait_job(client, start_run(client, run_project)["id"])
+    assert done["state"] == "failed" and done["error"]["code"] == "internal", done
+
+
+def test_a_run_child_ignoring_sigterm_is_sigkilled_and_its_scratch_removed(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runs, "RUN_CHILD", planted_scratch(ignore_term=True))
+    monkeypatch.setattr(runs.supervisor, "KILL_GRACE_S", 0.3)
+    job = start_run(client, run_project)
+    rec = wait_step(client, job["id"], "ready")
+    out = store.project_dir(settings, run_project) / "runs"
+    scratch = out / f".tmp-{FAKE_HASH}-{job['id']}"
+    assert rec["process"]["scratch"] == str(scratch)
+    assert scratch.is_dir()
+    response = client.post(f"/api/jobs/{job['id']}/cancel")
+    assert response.status_code == 200 and response.json()["state"] == "cancelled"
+    assert gone(rec["process"]["pgid"])
+    assert not scratch.exists()
+    assert not [p for p in out.iterdir() if p.name.startswith(".tmp-")]
+
+
+def test_the_job_record_names_the_child_before_the_child_reads_its_arguments(
+    client: TestClient, run_project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code = (
+        "import json, os, sys\n"
+        "from pathlib import Path\n"
+        "args = json.loads(sys.stdin.buffer.read())\n"
+        "jobs = Path(args['out']).parents[2] / 'jobs'\n"
+        "rec = json.loads((jobs / (args['nonce'] + '.json')).read_text())\n"
+        "seen = rec['process']['pid'] == os.getpid() and rec['state'] == 'running'\n"
+        "print(json.dumps({'step': f'saved={seen}', 'elapsed_s': 0}))\n"
+        "print(json.dumps({'error': 'planted'}))\n"
+    )
+    monkeypatch.setattr(runs, "RUN_CHILD", code)
+    done = wait_job(client, start_run(client, run_project)["id"])
+    assert [s["name"] for s in done["steps"]] == ["saved=True"], done
+
+
+def test_sigterm_mid_real_run_runs_its_finally_and_the_scratch_is_gone(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The supervisor's own removal is switched off: the run child's finally alone
+    # must remove the scratch (FA2', the SIGTERM handler of child_code).
+    monkeypatch.setattr(runs.JobContext, "drop_scratch", lambda self: None)
+    out = store.project_dir(settings, run_project) / "runs"
+    job = start_run(client, run_project, draws=4000, seed=11)
+    end = time.monotonic() + 60
+    scratch = None
+    while scratch is None:
+        assert time.monotonic() < end, "no scratch seen"
+        with contextlib.suppress(FileNotFoundError):
+            for entry in os.scandir(out):
+                name = entry.name
+                ours = name.startswith(".tmp-") and name.endswith(job["id"])
+                if ours and os.path.exists(os.path.join(entry.path, "run.json")):
+                    scratch = Path(entry.path)
+        time.sleep(0.001)
+    pgid = client.get(f"/api/jobs/{job['id']}").json()["process"]["pgid"]
+    os.killpg(pgid, signal.SIGTERM)
+    done = wait_job(client, job["id"])
+    assert gone(pgid)
+    assert done["state"] in ("failed", "done"), done
+    if done["state"] == "failed":  # stopped mid-run: its finally removed the scratch
+        assert not scratch.exists()
+        assert not [p for p in out.iterdir() if p.name.startswith(".tmp-")]
+    else:  # the run won the race: published, scratch moved into place
+        assert not scratch.exists()
+        pytest.skip("the run published before SIGTERM arrived; raise draws")
+
+
+def test_cancelling_one_of_two_identical_concurrent_runs_leaves_the_other_to_publish(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    tmp_path: Path,
+) -> None:
+    project = store.read_project(settings, run_project)
+    out = store.project_dir(settings, run_project) / "runs"
+    args = {
+        "counties": [11],
+        "scenarios": [str(runs.committed_path(settings, project, "1.0.0"))]
+        + list(RUN["benchmarks"]),
+        "out": str(out),
+        "draws": 4000,
+        "seed": 5,
+        "metric": "permits_authorized",
+        "data": str(settings.data_dir),
+        "assumptions": str(settings.assumptions),
+    }
+    from b2p_api.jobs import JobRunner
+
+    other = JobRunner(dataclasses.replace(settings, workspace=tmp_path / "ws2"))
+    other.start()
+    main = client.app.state.runner  # type: ignore[attr-defined]
+    try:
+
+        def work(ctx: Any) -> dict[str, str]:
+            return {
+                "run_id": runs.simulate(ctx, settings, {**args, "nonce": ctx.job_id})
+            }
+
+        a = main.submit("run", run_project, work)
+        b = other.submit("run", run_project, work)
+
+        def scratch_of(r: Any, job_id: str) -> str | None:
+            proc = r.get(job_id).process
+            return None if proc is None else proc.scratch
+
+        end = time.monotonic() + 60
+        # Both identical runs are building, each in its own scratch.
+        while not (scratch_of(main, a.id) and scratch_of(other, b.id)):
+            assert time.monotonic() < end
+            time.sleep(0.001)
+        a_scratch, b_scratch = scratch_of(main, a.id), scratch_of(other, b.id)
+        assert a_scratch and b_scratch and a_scratch != b_scratch
+        cancelled = main.cancel(a.id)
+        # B keeps its scratch until it publishes (moved into place, then gone).
+        assert os.path.isdir(b_scratch) or other.get(b.id).state == "done"
+        assert cancelled.state == "cancelled", cancelled
+        assert not os.path.exists(a_scratch)
+        end = time.monotonic() + 120
+        while (
+            b_done := other.get(b.id)
+        ).state == "running" or b_done.state == "queued":
+            assert time.monotonic() < end
+            time.sleep(0.01)
+        assert b_done.state == "done", b_done
+        run_id = b_done.result["run_id"] if b_done.result else ""
+        assert (out / run_id).is_dir()
+        # V04 reuse: the same inputs again give the same run folder.
+        c = main.submit("run", run_project, work)
+        end = time.monotonic() + 120
+        while (c_done := main.get(c.id)).state in ("queued", "running"):
+            assert time.monotonic() < end
+            time.sleep(0.01)
+        assert c_done.state == "done" and c_done.result == {"run_id": run_id}
+        assert [p.name for p in out.iterdir()] == [run_id]
+    finally:
+        other.stop()
+
+
+# Session V08 WP3 (ARCH-16, D-2.5): a run child over its memory cap.
+def planted_hog() -> str:
+    """planted_scratch's child, then it writes 600 MB and sleeps (no finally)."""
+    return (
+        planted_scratch().replace("time.sleep(60)\n", "")
+        + "hog = b'x' * (600 << 20)\n"
+        + "time.sleep(60)\n"
+    )
+
+
+def test_a_run_over_its_memory_cap_ends_failed_memory_cap_without_its_scratch(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    capped = dataclasses.replace(settings, run_mem_mb=256)
+    monkeypatch.setattr(runs, "RUN_CHILD", planted_hog())
+    with app_client(capped, monkeypatch) as client:
+        pid = make_run_project(client)
+        job = start_run(client, pid)
+        done = wait_job(client, job["id"])
+    assert done["state"] == "failed", done
+    assert done["error"]["code"] == "memory_cap"
+    assert "256 MB" in done["error"]["reason"]
+    assert gone(done["process"]["pgid"])
+    out = store.project_dir(capped, pid) / "runs"
+    assert not [p for p in out.iterdir() if p.name.startswith(".tmp-")]
+
+
+def test_a_queued_run_records_the_generation_it_will_read_as_a_pin(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    hold_worker: Callable[[], threading.Event],
+) -> None:
+    from b2p.datalock import pinned
+
+    release = hold_worker()
+    job = start_run(client, run_project)
+    want = pinned(settings.data_dir).lock_sha
+    assert job["pins"] == ([] if want is None else [want])
+    release.set()
+    assert wait_job(client, job["id"])["state"] == "done"
+
+
+# V08 review round 1 (BUG-1): once the result line arrived the run folder is
+# published, so the job ends done with it even when the server stops (or the
+# watchdog kills the child) before the child exits.
+def published_then_sleeps(tail: str = "time.sleep(60)\n") -> str:
+    """A run child that publishes out/<FAKE_HASH>, sends its result line, then runs
+    tail (by default it sleeps, so only a kill ends it)."""
+    return (
+        "import json, sys, time\n"
+        "from pathlib import Path\n"
+        "args = json.loads(sys.stdin.buffer.read())\n"
+        f"(Path(args['out']) / {FAKE_HASH!r}).mkdir(parents=True)\n"
+        f"sys.stdout.write(json.dumps({{'result': {FAKE_HASH!r}}}) + '\\n')\n"
+        "sys.stdout.write(json.dumps({'step': 'after', 'elapsed_s': 0}) + '\\n')\n"
+        "sys.stdout.flush()\n" + tail
+    )
+
+
+def test_a_server_stop_after_the_result_line_keeps_the_published_run_done(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from b2p_api.jobs import Job, JobContext, JobRunner
+
+    monkeypatch.setattr(runs, "RUN_CHILD", published_then_sleeps())
+    out = tmp_path / "runs"
+    out.mkdir()
+    r = JobRunner(settings)
+    r.start()
+
+    def work(ctx: JobContext) -> dict[str, str]:
+        return {"run_id": runs.simulate(ctx, settings, {"out": str(out)})}
+
+    job = r.submit("run", "p-abc123", work)
+    end = time.monotonic() + 30
+    while not [s for s in r.get(job.id).steps if s.name == "after"]:
+        assert time.monotonic() < end
+        time.sleep(0.01)
+    pgid = r.get(job.id).process.pgid  # type: ignore[union-attr]
+    r.stop(timeout_s=0.2, grace_s=0.5)
+    assert gone(pgid)
+    assert (out / FAKE_HASH).is_dir()
+    after = r.get(job.id)
+    assert after.state == "done", after
+    assert after.result == {"run_id": FAKE_HASH}
+    on_disk = Job.model_validate_json(
+        (settings.workspace / "jobs" / f"{job.id}.json").read_bytes()
+    )
+    assert on_disk.state == "done" and on_disk.result == {"run_id": FAKE_HASH}
+
+
+def test_a_watchdog_kill_after_the_result_line_keeps_the_published_run_done(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    capped = dataclasses.replace(settings, run_mem_mb=256)
+    hog = "hog = b'x' * (600 << 20)\ntime.sleep(60)\n"
+    monkeypatch.setattr(runs, "RUN_CHILD", published_then_sleeps(hog))
+    with app_client(capped, monkeypatch) as client:
+        pid = make_run_project(client)
+        job = start_run(client, pid)
+        done = wait_job(client, job["id"])
+    assert done["state"] == "done", done
+    assert done["result"]["run_id"] == FAKE_HASH
+    assert gone(done["process"]["pgid"])

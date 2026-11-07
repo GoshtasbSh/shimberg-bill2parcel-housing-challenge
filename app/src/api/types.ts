@@ -104,6 +104,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Job
+         * @description Cancel a queued job, or a running run (its whole process group is killed).
+         */
+        post: operations["cancel_job_api_jobs__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/layers": {
         parameters: {
             query?: never;
@@ -1189,8 +1209,14 @@ export interface components {
              * @enum {string}
              */
             kind: "compile" | "run" | "refresh" | "calibrate";
+            /**
+             * Pins
+             * @default []
+             */
+            pins: string[];
             /** Position */
             position?: number | null;
+            process?: components["schemas"]["JobProcess"] | null;
             /** Project Id */
             project_id: string | null;
             /** Result */
@@ -1203,7 +1229,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "queued" | "running" | "done" | "failed";
+            state: "queued" | "running" | "done" | "failed" | "cancelled";
             /**
              * Steps
              * @default []
@@ -1214,6 +1240,26 @@ export interface components {
              * Format: date-time
              */
             submitted_at: string;
+        };
+        /**
+         * JobProcess
+         * @description The supervised child of a run job (ARCH-16): pid, process group (the pid),
+         *     start-time token, the --b2p-job=<id> argv token, the runs folder it writes into
+         *     and the scratch folder its draft run.json recorded (None until the draft exists).
+         */
+        JobProcess: {
+            /** Out */
+            out: string;
+            /** Pgid */
+            pgid: number;
+            /** Pid */
+            pid: number;
+            /** Scratch */
+            scratch?: string | null;
+            /** Start */
+            start: string | null;
+            /** Token */
+            token: string;
         };
         /**
          * JobStep
@@ -2220,6 +2266,55 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    cancel_job_api_jobs__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

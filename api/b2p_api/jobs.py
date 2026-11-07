@@ -2,7 +2,14 @@
 
 Session 08 made it. Jobs run one at a time in the order they were submitted; each job
 keeps its steps with counts and elapsed seconds and is saved atomically under
-<workspace>/jobs on every state or step change.
+<workspace>/jobs on every state or step change. Session V08 (ARCH-16, D-4.2(c))
+added the cancelled state, the cancel route and the supervised child of a run job:
+its pid, process group, start time, argv token and scratch path are saved on the job.
+At start the runner stops a stopped server's children by those records and sweeps
+run scratch folders no live job owns; a cancelled or killed run's scratch is removed.
+WP3 bounded the records (the oldest finished go past job_records_max), made a queued
+or running job's pins (the generations it reads) a gc pin source, and made stop()
+kill a run's group still running when its wait expires.
 """
 
 from __future__ import annotations
@@ -23,6 +30,7 @@ from typing import Annotated, Literal, NoReturn, cast
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
+from b2p_api import supervisor
 from b2p_api.app import ApiError, Refusal, Settings, add_redaction
 from b2p_api.store import write_json
 
@@ -32,6 +40,15 @@ TIMING = "%s: %.3f s"
 STOPPED = "The server stopped while this job was running."
 CRASHED = "Something went wrong on the server; the log has details."
 UNREADABLE = "job record unreadable"
+ENDED = "This job has already ended."
+NOT_CANCELLABLE = "Only a queued job or a running run can be cancelled."
+CANCEL_WAIT_S = 30.0  # after the group is killed, the worker ends the job well within
+# stop(): once a run's group is dead the worker ends the job (done when the result
+# line came) within milliseconds. estimate: 5 s, the same as KILL_GRACE_S; past it
+# stop marks the job failed server_stopped itself.
+STOP_FINISH_S = 5.0
+# A run's scratch folder: .tmp-<64 hex run hash>-<job id> (V04, b2p.reuse).
+_SCRATCH_RE = re.compile(r"\.tmp-[0-9a-f]{64}-([0-9a-f]{32})")
 
 log = logging.getLogger("b2p_api.jobs")
 
@@ -48,13 +65,31 @@ class JobStep(BaseModel):
     state: Literal["running", "done", "failed"]
 
 
+class JobProcess(BaseModel):
+    """The supervised child of a run job (ARCH-16): pid, process group (the pid),
+    start-time token, the --b2p-job=<id> argv token, the runs folder it writes into
+    and the scratch folder its draft run.json recorded (None until the draft exists).
+    """
+
+    pid: int
+    pgid: int
+    start: str | None
+    token: str
+    out: str
+    scratch: str | None = None
+
+
+class JobCancelled(Exception):
+    """Raised by a job's work when its job was cancelled."""
+
+
 class Job(BaseModel):
     """A job record; position is filled only when read while queued, never saved."""
 
     id: str
     kind: Kind
     project_id: str | None
-    state: Literal["queued", "running", "done", "failed"]
+    state: Literal["queued", "running", "done", "failed", "cancelled"]
     position: int | None = None
     submitted_at: dt.datetime
     started_at: dt.datetime | None = None
@@ -62,6 +97,11 @@ class Job(BaseModel):
     steps: list[JobStep] = []
     result: dict[str, str] | None = None
     error: ApiError | None = None
+    process: JobProcess | None = None
+    # V08 (ARCH-16, V03 carry): the data generations (lock shas) this job reads: the
+    # one data/current named at submit, plus those its run draft pins. b2p data gc
+    # keeps them while the job is queued or running (retention._job_pins).
+    pins: list[str] = []
 
 
 Work = Callable[["JobContext"], dict[str, str]]
@@ -83,17 +123,121 @@ def _end_failed(job: Job, error: ApiError) -> None:
             step.state = "failed"
 
 
+def _end_cancelled(job: Job) -> None:
+    job.state, job.finished_at = "cancelled", _now()
+    for step in job.steps:
+        if step.state == "running":
+            step.state = "failed"
+
+
+def find_scratch(out: Path, job_id: str) -> str | None:
+    """Return the scratch path the draft run.json of this job's run folder recorded:
+    out/.tmp-<run hash>-<job id>/run.json names its own folder (V04). None when no
+    such folder or draft exists yet, or the draft names another folder."""
+    found = _own_draft(out, job_id)
+    return None if found is None else found[0]
+
+
+def _own_draft(out: Path, job_id: str) -> tuple[str, tuple[str, ...]] | None:
+    """Return (scratch path, pinned lock shas) of this job's own run draft, as
+    find_scratch reads it; None when there is none yet."""
+    from b2p.public import DraftError, read_draft
+
+    try:
+        entries = list(os.scandir(out))
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    for entry in entries:
+        found = _SCRATCH_RE.fullmatch(entry.name)
+        if found is None or found.group(1) != job_id:
+            continue
+        if not entry.is_dir(follow_symlinks=False):
+            continue
+        try:
+            draft = read_draft(Path(entry.path))
+        except DraftError:
+            continue
+        here = os.path.abspath(entry.path)
+        if draft is not None and draft.scratch == here:
+            return here, draft.pins
+    return None
+
+
+def _discard_scratch(out: str, scratch: str | None, job_id: str) -> None:
+    """Remove a run's scratch: the recorded path, else the one this job's own draft
+    names now (find_scratch). Never a prefix match, never rebuilt from a run hash."""
+    path = scratch or find_scratch(Path(out), job_id)
+    if path is None:
+        return
+    found = _SCRATCH_RE.fullmatch(os.path.basename(path))
+    if found is None or found.group(1) != job_id:
+        log.error("job %s: recorded scratch %s is not its own; left", job_id, path)
+        return
+    from b2p.public import discard_scratch
+
+    try:
+        discard_scratch(path, out)
+    except (OSError, ValueError):
+        log.exception("job %s: scratch %s not removed", job_id, path)
+
+
+def _stop_left_child(job: Job) -> None:
+    """Stop the child a stopped server left for this running job (ARCH-16 restore):
+    killed only when its leader has the recorded start time or a group member
+    carries the job's argv token, then its scratch is removed. A group that is not
+    provably this job's (a reused pid) is never signalled; its scratch is left to
+    the startup sweep, which checks the draft's owner itself."""
+    process = job.process
+    if process is None:
+        return
+    # WP2 checker BUG-1: the token is always rebuilt from the record's own job id. A
+    # record whose stored token or group differs is suspect (forged or corrupt): its
+    # token is never matched, so only the leader's start time can prove the group.
+    token = f"{supervisor.JOB_FLAG}{job.id}"
+    if process.token != token or process.pgid != process.pid:
+        log.warning(
+            "job %s: its record names token %r and group %d for pid %d; only the "
+            "start time is trusted",
+            job.id,
+            process.token,
+            process.pgid,
+            process.pid,
+        )
+        token = ""  # group_has_token never matches an empty token
+    if process.pgid != process.pid:
+        return  # spawn makes every child its own group leader: never signal
+    try:
+        outcome = supervisor.stop_orphan(
+            process.pid, process.pgid, process.start, token
+        )
+    except (OSError, ValueError):
+        log.exception("job %s: its child's group could not be checked", job.id)
+        return
+    if outcome == "foreign":
+        log.warning("job %s: pid %d is another process now; left", job.id, process.pid)
+    elif outcome == "stuck":
+        log.error("job %s: group %d outlived SIGKILL", job.id, process.pgid)
+    else:
+        _discard_scratch(process.out, process.scratch, job.id)
+
+
 class JobRunner:
     """One worker thread taking jobs FIFO; positions come from the queued id list."""
 
     def __init__(self, settings: Settings) -> None:
         self.dir = settings.workspace / "jobs"
+        self.keep = settings.job_records_max  # finished records kept (bounded)
         self._lock = threading.Lock()
         # Held from snapshot to disk, so an older snapshot never overwrites a newer one.
         self._save_lock = threading.Lock()
         self._jobs: dict[str, Job] = {}
         self._queued: list[str] = []
         self._running: str | None = None
+        # Notified when a running job ends (cancel waits on it).
+        self._ended = threading.Condition(self._lock)
+        self._cancel: set[str] = set()  # running jobs asked to cancel
+        self._stopped: set[str] = set()  # running jobs whose child stop() killed
+        self._children: dict[str, supervisor.Child] = {}  # live supervised children
         # Jobs whose last save failed (a full disk); saved again before the next job.
         self._unsaved: set[str] = set()
         self._queue: queue.Queue[tuple[str, Work] | None] = queue.Queue()
@@ -157,13 +301,105 @@ class JobRunner:
                 continue
             job.position = None
             if job.state in ("queued", "running"):
+                if job.state == "running" and job.process is not None:
+                    _stop_left_child(job)  # ARCH-16: only then is it marked failed
                 _end_failed(job, ApiError(code="server_stopped", reason=STOPPED))
                 self._save(job)
             restored.append(job)
-        return sorted(restored, key=lambda j: (j.submitted_at, j.id))
+        restored.sort(key=lambda j: (j.submitted_at, j.id))
+        doomed = self._doomed(restored)
+        for job in doomed:
+            self._unlink(job.id)
+        gone = {j.id for j in doomed}
+        return [j for j in restored if j.id not in gone]
+
+    def _doomed(self, jobs: Sequence[Job]) -> list[Job]:
+        """Return the oldest finished jobs past self.keep; never a queued or running
+        one (which order by end time, then id)."""
+        ended = [j for j in jobs if j.state in ("done", "failed", "cancelled")]
+        if len(ended) <= self.keep:
+            return []
+        ended.sort(key=lambda j: (j.finished_at or j.submitted_at, j.id))
+        return ended[: len(ended) - self.keep]
+
+    def _unlink(self, job_id: str) -> None:
+        try:
+            self._path(job_id).unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            log.exception("job %s: old record not removed", job_id)
+
+    def _prune(self) -> None:
+        """Drop the oldest finished records past self.keep from memory and disk."""
+        with self._save_lock:
+            with self._lock:
+                ended = sum(
+                    j.state in ("done", "failed", "cancelled")
+                    for j in self._jobs.values()
+                )
+                if ended <= self.keep:
+                    return
+                doomed = [j.id for j in self._doomed(list(self._jobs.values()))]
+                for job_id in doomed:
+                    del self._jobs[job_id]
+                    self._unsaved.discard(job_id)
+            for job_id in doomed:
+                self._unlink(job_id)
+
+    def sweep_scratch(self) -> list[str]:
+        """Remove the run scratch folders (.tmp-*) under every project's runs folder
+        that no live job owns (ARCH-16): a folder whose draft names it and whose owner
+        process on this host is gone goes at once; the exact paths running jobs
+        record are kept; a folder without a readable draft follows retention's TTL
+        rule (SWEEP_TTL by its age). Return the removed folder names."""
+        with self._lock:
+            owned = [
+                j.process.scratch
+                for j in self._jobs.values()
+                if j.state == "running" and j.process and j.process.scratch
+            ]
+        root = self.dir.parent / "projects"
+        removed: list[str] = []
+        try:
+            projects = [e for e in os.scandir(root) if e.is_dir(follow_symlinks=False)]
+        except FileNotFoundError:
+            return removed
+        for project in projects:
+            out = Path(project.path) / "runs"
+            try:
+                names = [e.name for e in os.scandir(out)]
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            if not any(n.startswith(".tmp-") for n in names):
+                continue  # the common case loads no engine module
+            from b2p.public import sweep_runs
+
+            try:
+                report = sweep_runs(out, dead_now=True, owned=owned)
+            except OSError:
+                log.exception("runs folder %s: scratch sweep failed", out)
+                continue
+            removed += report.removed
+        if removed:
+            log.info("swept %d unowned run scratch folders", len(removed))
+        return removed
+
+    def drop_scratch(self, job_id: str) -> None:
+        """Remove the scratch folder of this job's run once its process group is
+        empty (SIGKILL skips the run's own finally): exactly the path the job
+        recorded, or the one its own draft names now; one already gone is fine."""
+        with self._lock:
+            job = self._jobs.get(job_id)
+            process = None if job is None else job.process
+            if process is None:
+                return
+            out, scratch = process.out, process.scratch
+        _discard_scratch(out, scratch, job_id)
 
     def start(self) -> None:
-        """Mark jobs a stopped server left queued or running as failed, then start."""
+        """Stop the children a stopped server left, mark its queued or running jobs
+        failed, sweep unowned run scratch folders, then start the worker."""
         if self._thread is not None and self._thread.is_alive():
             # Two live workers would run two jobs at once.
             raise RuntimeError("The job worker is still finishing a job; try again.")
@@ -171,18 +407,25 @@ class JobRunner:
         restored = self._restore()
         with self._lock:
             self._jobs = {j.id: j for j in restored} | self._jobs
+        self.sweep_scratch()
         self._stopping.clear()
         self._thread = threading.Thread(
             target=self._loop, name="b2p-job-worker", daemon=True
         )
         self._thread.start()
 
-    def stop(self, timeout_s: float = 10.0) -> None:
-        """Let the running job finish (up to timeout_s); queued jobs end failed."""
+    def stop(self, timeout_s: float = 10.0, grace_s: float | None = None) -> None:
+        """Let the running job finish (up to timeout_s); queued jobs end failed. A run
+        still running then has its child's whole group killed (SIGTERM, SIGKILL after
+        grace_s) and its scratch removed (WP2 L2); it ends failed server_stopped, or
+        done with its result when the child already sent its result line (review
+        round 1 BUG-1: that run folder is published)."""
         self._stopping.set()
         self._queue.put(None)
         if self._thread is not None:
             self._thread.join(timeout_s)
+        if self._thread is not None and self._thread.is_alive():
+            self._stop_running(grace_s)
         with self._lock:
             left, self._queued = self._queued, []
         for job_id in left:
@@ -194,14 +437,47 @@ class JobRunner:
             )
         self._save_again()
 
-    def submit(self, kind: Kind, project_id: str | None, work: Work) -> Job:
-        """Queue work as a new job and return it with its position."""
+    def _stop_running(self, grace_s: float | None) -> None:
+        """End the running job's supervised child: the group dies, then the worker
+        decides the end (done when the result line came, else failed server_stopped,
+        as for a cancel) and saves it; past STOP_FINISH_S this marks it failed."""
+        with self._lock:
+            job_id = self._running
+            child = None if job_id is None else self._children.get(job_id)
+            if job_id is not None and child is not None:
+                self._stopped.add(job_id)
+        if job_id is None or child is None:
+            return
+        self.note_scratch(job_id)
+        grace = supervisor.KILL_GRACE_S if grace_s is None else grace_s
+        if supervisor.stop_child(child, grace):
+            self.drop_scratch(job_id)
+        if self._thread is not None:
+            self._thread.join(STOP_FINISH_S)
+
+        def change(job: Job) -> None:
+            if job.state == "running":
+                _end_failed(job, ApiError(code="server_stopped", reason=STOPPED))
+
+        with contextlib.suppress(KeyError):
+            self._change(job_id, change)  # the worker is stuck: stop ends it
+
+    def submit(
+        self,
+        kind: Kind,
+        project_id: str | None,
+        work: Work,
+        pins: Sequence[str] = (),
+    ) -> Job:
+        """Queue work as a new job and return it with its position; pins are the data
+        generations it will read (gc keeps them while it is queued or running)."""
         job = Job(
             id=secrets.token_hex(16),
             kind=kind,
             project_id=project_id,
             state="queued",
             submitted_at=_now(),
+            pins=list(pins),
         )
         self.dir.mkdir(parents=True, exist_ok=True)
         self._save(job)
@@ -245,6 +521,79 @@ class JobRunner:
                 out.append(copy)
             return out
 
+    def cancel(self, job_id: str, grace_s: float | None = None) -> Job:
+        """Cancel a job: a queued one ends cancelled and never runs; a running run
+        has its child's whole process group killed (SIGTERM, then SIGKILL after
+        grace_s, default supervisor.KILL_GRACE_S), its scratch folder removed, and
+        ends cancelled. Refuse 409 for an ended job or a running job of another
+        kind, 404 for an unknown one.
+
+        A run whose child already sent its result line has published its run folder:
+        it ends done with that result, and this answers 200 with the done record (a
+        cancel that arrives after the job ended answers 409 job_ended)."""
+        self.get(job_id)  # 404 no_job
+        child: supervisor.Child | None = None
+        # A job pruned since get() (an old finished one) answers as get() now would.
+
+        def change(job: Job) -> None:
+            nonlocal child
+            if job.state == "queued":
+                if job.id in self._queued:
+                    self._queued.remove(job.id)
+                _end_cancelled(job)
+                return
+            if job.state != "running":
+                raise Refusal(409, "job_ended", ENDED)
+            if job.kind != "run":
+                raise Refusal(409, "not_cancellable", NOT_CANCELLABLE)
+            self._cancel.add(job.id)
+            child = self._children.get(job.id)
+
+        try:
+            self._change(job_id, change)
+        except KeyError:
+            raise _no_job(job_id) from None
+        if child is not None:
+            self.note_scratch(job_id)  # recorded before the group is killed
+            grace = supervisor.KILL_GRACE_S if grace_s is None else grace_s
+            if supervisor.stop_child(child, grace):
+                self.drop_scratch(job_id)
+        with self._ended:
+
+            def ended() -> bool:
+                job = self._jobs.get(job_id)
+                return job is None or job.state != "running"
+
+            self._ended.wait_for(ended, CANCEL_WAIT_S)
+            job = self._jobs.get(job_id)
+            if job is None:
+                raise _no_job(job_id)
+            answer = self._read(job)
+        self._prune()  # a cancelled queued job ended without the worker
+        return answer
+
+    def note_scratch(self, job_id: str) -> None:
+        """Record the scratch path the run's draft names, once it exists, and add the
+        generations the draft pins to the job's pins."""
+        with self._lock:
+            job = self._jobs.get(job_id)
+            process = None if job is None else job.process
+            if process is None or process.scratch is not None:
+                return
+            out = Path(process.out)
+        found = _own_draft(out, job_id)
+        if found is None:
+            return
+        scratch, shas = found
+
+        def change(job: Job) -> None:
+            if job.process is not None and job.process.scratch is None:
+                job.process.scratch = scratch
+                job.pins += [sha for sha in shas if sha not in job.pins]
+
+        with contextlib.suppress(KeyError):  # pruned meanwhile: nothing to record
+            self._change(job_id, change)
+
     def _loop(self) -> None:
         while True:
             item = self._queue.get()
@@ -268,10 +617,13 @@ class JobRunner:
             job.state, job.started_at = "running", _now()
         error: ApiError | None = ApiError(code="internal", reason=CRASHED)
         result: dict[str, str] = {}
+        cancelled = False
         try:
             self._change(job_id, lambda _: None)
             result = dict(work(JobContext(self, job_id)))
             error = None
+        except JobCancelled:
+            cancelled = True
         except Refusal as refusal:
             error = refusal.error
         except Exception:
@@ -279,17 +631,35 @@ class JobRunner:
         finally:
 
             def finish(job: Job) -> None:
+                nonlocal cancelled, error
                 self._running = None
-                if error is None:
+                if job.state != "running":
+                    return  # stop() gave up waiting and ended it server_stopped
+                # A cancel or stop that lost the race with a finished run keeps it
+                # done: the result line came, so its run folder is published.
+                cancelled = error is not None and job_id in self._cancel or cancelled
+                if error is not None and not cancelled and job_id in self._stopped:
+                    error = ApiError(code="server_stopped", reason=STOPPED)
+                self._cancel.discard(job_id)
+                self._stopped.discard(job_id)
+                self._children.pop(job_id, None)
+                if error is None and not cancelled:
                     job.state, job.finished_at, job.result = "done", _now(), result
+                elif cancelled:
+                    _end_cancelled(job)
                 else:
-                    _end_failed(job, error)
+                    _end_failed(job, error or ApiError(code="internal", reason=CRASHED))
 
             try:
                 self._change(job_id, finish)
             finally:
                 with self._lock:
                     self._running = None
+                    self._cancel.discard(job_id)
+                    self._stopped.discard(job_id)
+                    self._children.pop(job_id, None)
+                    self._ended.notify_all()
+            self._prune()
 
 
 class JobContext:
@@ -320,6 +690,43 @@ class JobContext:
                 new.elapsed_s, new.state = elapsed, state
 
             self._runner._change(self.job_id, end)
+
+    @property
+    def cancelled(self) -> bool:
+        """True once this job was asked to cancel."""
+        with self._runner._lock:
+            return self.job_id in self._runner._cancel
+
+    def attach(self, child: supervisor.Child, out: Path) -> None:
+        """Record the job's supervised child on the job (saved) so cancel can kill
+        its group; a cancel that came before the child started kills it now."""
+        record = JobProcess(
+            pid=child.pid,
+            pgid=child.pgid,
+            start=child.start,
+            token=child.token or "",
+            out=str(out),
+        )
+        runner = self._runner
+
+        def change(job: Job) -> None:
+            job.process = record
+            runner._children[self.job_id] = child
+
+        # Saved before the child can do work: the run child first reads its
+        # arguments from stdin, which simulate writes only after this returns. A
+        # server that dies before the save closes that pipe and the child ends.
+        runner._change(self.job_id, change)
+        if self.cancelled:
+            supervisor.stop_child(child)
+
+    def note_scratch(self) -> None:
+        """Record the run's scratch path once its draft exists (cheap when known)."""
+        self._runner.note_scratch(self.job_id)
+
+    def drop_scratch(self) -> None:
+        """Remove the run's scratch folder; call only once its group is empty."""
+        self._runner.drop_scratch(self.job_id)
 
     def update(self, count: int | None = None, detail: str | None = None) -> None:
         """Change the count or detail of the running step and save the record."""
@@ -410,6 +817,12 @@ RunnerDep = Annotated[JobRunner, Depends(get_runner)]
 def read_job(job_id: str, runner: RunnerDep) -> Job:
     """Return one job record."""
     return runner.get(job_id)
+
+
+@router.post("/jobs/{job_id}/cancel", responses={409: {"model": ApiError}})
+def cancel_job(job_id: str, runner: RunnerDep) -> Job:
+    """Cancel a queued job, or a running run (its whole process group is killed)."""
+    return runner.cancel(job_id)
 
 
 @router.get("/jobs")

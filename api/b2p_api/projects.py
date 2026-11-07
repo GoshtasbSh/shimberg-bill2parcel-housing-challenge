@@ -15,8 +15,6 @@ import hashlib
 import json
 import os
 import re
-import subprocess
-import sys
 import threading
 import unicodedata
 import urllib.error
@@ -52,8 +50,15 @@ from fastapi import APIRouter, Depends, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from b2p_api import store
-from b2p_api.app import ApiError, Refusal, Settings, register_secret, settings_of
+from b2p_api import store, supervisor
+from b2p_api.app import (
+    INGEST_MEM_MB,
+    ApiError,
+    Refusal,
+    Settings,
+    register_secret,
+    settings_of,
+)
 from b2p_api.jobs import Job, JobContext, JobRunner, JobStep, RunnerDep
 from b2p_api.store import BillInfo, DraftInfo, Project, ProjectSettings
 
@@ -95,7 +100,9 @@ PDF_INGEST_TIMEOUT_S = float(pdf.PDF_BUDGET_S + pdf.OCR_BUDGET_S + 60)
 # The child reads the bill bytes on stdin and writes one JSON line (the BillText fields
 # but the text, or an IngestError, or only the type of any other exception), then the
 # text as UTF-8 when asked for it.
-_INGEST_CHILD = """\
+# Session V08 (ARCH-16): the -c code of the ingest child, run behind the supervisor's
+# SIGTERM prelude; tests swap it for a planted child.
+INGEST_CHILD = """\
 import json, sys
 try:
     from b2p.public import IngestError, ingest_bytes
@@ -279,30 +286,45 @@ def _clear_draft(folder: Path, project: Project) -> None:
     project.draft = None
 
 
-def read_bill(data: bytes, source: str, *, with_text: bool = True) -> BillText:
+def read_bill(
+    data: bytes,
+    source: str,
+    *,
+    with_text: bool = True,
+    settings: Settings | None = None,
+) -> BillText:
     """ingest_bytes(data, source), in a child process for a PDF or a large text.
 
-    The child is started with posix_spawn (close_fds=False, an absolute interpreter,
-    no cwd), never fork: fork in a process whose pyarrow or DuckDB threads run can
-    crash the child on macOS. Without with_text the returned text is empty.
+    Session V08 (ARCH-16): the child starts on the supervisor (posix_spawn, never fork:
+    fork in a process whose pyarrow or DuckDB threads run can crash the child on
+    macOS), in its own process group, with the base environment only (no proxy, CA
+    bundle or model variable; the engine folders from settings when given). Past
+    the time limit the whole group is killed. Without with_text the text is empty.
     """
     is_pdf = data.startswith(b"%PDF-")
     if not is_pdf and len(data) <= INLINE_INGEST_MAX:
         return ingest.ingest_bytes(data, source)
     timeout = PDF_INGEST_TIMEOUT_S if is_pdf else TEXT_INGEST_TIMEOUT_S
-    command = [sys.executable, "-I", "-c", _INGEST_CHILD, source, str(int(with_text))]
-    env = {k: v for k, v in os.environ.items() if not k.startswith("B2P_LLM_")}
+    cap = INGEST_MEM_MB if settings is None else settings.ingest_mem_mb
+    code = supervisor.child_code(INGEST_CHILD, cap)
+    env = (
+        supervisor.child_env()
+        if settings is None
+        else supervisor.child_env(settings.data_dir, settings.layers_dir)
+    )
     try:
-        # A fixed argv (this Python, inline code, the source label), no shell.
-        done = subprocess.run(  # noqa: S603
-            command,
-            input=data,
-            capture_output=True,
-            timeout=timeout,
+        done = supervisor.run_capture(
+            ["-I", "-c", code, source, str(int(with_text))],
             env=env,
-            close_fds=False,
+            stdin=data,
+            timeout_s=timeout,
+            mem_cap_mb=cap,
         )
-    except subprocess.TimeoutExpired:
+    except supervisor.ChildOverMemory:
+        raise IngestError(
+            "memory_cap", f"reading the bill used more than {cap:,} MB of memory"
+        ) from None
+    except supervisor.ChildTimeout:
         raise IngestError(
             "unreadable", f"reading the bill took over {timeout:g} s"
         ) from None
@@ -313,14 +335,18 @@ def read_bill(data: bytes, source: str, *, with_text: bool = True) -> BillText:
         head = {"crash": f"exit status {done.returncode}"}
     if "code" in head:
         raise IngestError(str(head["code"]), str(head["message"]))
+    if head.get("crash") == "MemoryError":  # Linux: RLIMIT_AS stopped the reader
+        raise IngestError(
+            "memory_cap", f"reading the bill used more than {cap:,} MB of memory"
+        )
     if "bill" not in head:
         raise RuntimeError(f"the bill reader failed ({head.get('crash')})")
     return BillText(text=text.decode("utf-8", "surrogatepass"), **head["bill"])
 
 
-def read_bill_file(path: Path) -> BillText:
+def read_bill_file(path: Path, settings: Settings | None = None) -> BillText:
     """The engine's ingest(path), with the bytes read by read_bill."""
-    return read_bill(ingest.read_file(path), str(path))
+    return read_bill(ingest.read_file(path), str(path), settings=settings)
 
 
 def store_bill(
@@ -347,7 +373,7 @@ def store_bill(
     digest = hashlib.sha256(data).hexdigest()
     stored = f"bill-{digest[:16]}.{ext}"
     try:
-        text = read_bill(data, url or stored, with_text=False)
+        text = read_bill(data, url or stored, with_text=False, settings=s)
     except IngestError as exc:
         raise _ingest_refusal(exc) from None
     info = BillInfo(
@@ -547,7 +573,11 @@ def _compile_work(
         counted, calls = _counting(ask, ctx)
         with ctx.step("extract"):
             log = compile_bill(
-                [functools.partial(read_bill_file, folder / "bill" / bill.stored_name)],
+                [
+                    functools.partial(
+                        read_bill_file, folder / "bill" / bill.stored_name, s
+                    )
+                ],
                 counted,
                 provider=provider,
                 model=model,

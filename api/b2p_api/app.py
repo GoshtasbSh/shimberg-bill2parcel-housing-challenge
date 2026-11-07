@@ -17,7 +17,6 @@ import os
 import re
 import shutil
 import socket
-import subprocess
 import sys
 import time
 from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
@@ -25,7 +24,13 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from b2p.public import ProviderError, load_config, move_dir, read_env_file
+from b2p.public import (
+    RUN_SHARE_BYTES,
+    ProviderError,
+    load_config,
+    move_dir,
+    read_env_file,
+)
 from b2p.public import __version__ as ENGINE_VERSION
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -37,6 +42,8 @@ from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from b2p_api import supervisor
 
 if TYPE_CHECKING:
     from b2p_api.jobs import Job, JobRunner
@@ -72,6 +79,31 @@ PASTE_CAP = 6 * 50 * MB + 64 * 1024
 DEFAULT_CAP = 2 * MB
 _BILL_ROUTE = re.compile(r"^/api/projects/[^/]+/bill(/text)?$")
 REDACTED = "[redacted]"
+# Session V08 (ARCH-16, D-2.5): memory caps of the API's children, in MB (MiB). D-2.5
+# bounds peak RSS at 8 GB (10^9 bytes) summed over the run child, the API and the live
+# worker. The run child's cap comes from the same model the engine sizes its default
+# chunk with (b2p.budget, V06 WP3): its share MEMORY_CAP_BYTES minus API_BYTES, rounded
+# up to whole MiB (7,210), plus RUN_MEM_MARGIN_MB (review round 1, HIGH-1: the old
+# 5,120 MB estimate killed chunks over about 300,000 parcels the engine plans for).
+# estimate: RUN_MEM_MARGIN_MB covers one model fit's error; the two V06 fits (0.418 GB
+# + 15,821 B/parcel and 0.456 GB + 16,349 B/parcel) differ by about 267 MB at the
+# default chunk of 434,176 parcels, so 256 MiB (268 MB). The margin and the ingest
+# child may take the sum past 8 GB beside a largest chunk (TEAM NOTE, V08 review).
+# estimate: a bill reader child gets 1 GB; the seed store build runs alone at sample
+# startup (no run overlaps it): 2048 MB. Each is set by B2P_CHILD_MEM_MB (run),
+# B2P_INGEST_MEM_MB and B2P_SEED_MEM_MB, read in the API process only, at most
+# PHYS_MB (the machine's physical memory, so a cap never overflows setrlimit); a child
+# gets its cap in its -c code, never by environment.
+RUN_MEM_MARGIN_MB = 256  # estimate, see above
+RUN_MEM_MB = -(-RUN_SHARE_BYTES // MB) + RUN_MEM_MARGIN_MB  # 7,466
+INGEST_MEM_MB = 1024  # estimate, see above
+SEED_MEM_MB = 2048  # estimate, see above
+PHYS_MB = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // MB
+MEM_MB_MIN = 64  # a lower cap cannot start Python with the engine loaded
+# Finished job records kept on disk and in memory (oldest finished go first; queued and
+# running ones are never dropped). estimate: 500 records restore in milliseconds and
+# cover weeks of use; set by B2P_JOB_RECORDS_MAX.
+JOB_RECORDS_MAX = 500
 LOGGERS_WITH_HANDLERS = ("", "uvicorn", "uvicorn.error", "uvicorn.access")
 
 
@@ -109,6 +141,10 @@ class Settings:
     recordings_dir: Path
     summary_recordings_dir: Path
     summary_timeout_s: float = 20.0
+    run_mem_mb: int = RUN_MEM_MB
+    ingest_mem_mb: int = INGEST_MEM_MB
+    seed_mem_mb: int = SEED_MEM_MB
+    job_records_max: int = JOB_RECORDS_MAX
 
 
 def _path(value: str) -> Path:
@@ -120,6 +156,24 @@ def _check_origins(origins: Sequence[str]) -> None:
         raise ValueError(
             "B2P_API_ORIGINS may not hold a wildcard (*); list each allowed origin."
         )
+
+
+def _whole(
+    value: str | None, name: str, default: int, least: int, most: int | None = None
+) -> int:
+    """Return the whole number in value (default when unset); refuse one below least
+    or above most."""
+    if value is None:
+        return default
+    try:
+        number = int(value)
+    except ValueError:
+        raise ValueError(f"{name} must be a whole number.") from None
+    if number < least:
+        raise ValueError(f"{name} must be at least {least}.")
+    if most is not None and number > most:
+        raise ValueError(f"{name} must be at most {most} (this machine's memory).")
+    return number
 
 
 def label_for(data_dir: Path) -> str:
@@ -182,6 +236,22 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         statute_cache=data_dir / "statutes",
         recordings_dir=RECORDINGS,
         summary_recordings_dir=SUMMARY_RECORDINGS,
+        run_mem_mb=_whole(
+            get("B2P_CHILD_MEM_MB"), "B2P_CHILD_MEM_MB", RUN_MEM_MB, MEM_MB_MIN, PHYS_MB
+        ),
+        ingest_mem_mb=_whole(
+            get("B2P_INGEST_MEM_MB"),
+            "B2P_INGEST_MEM_MB",
+            INGEST_MEM_MB,
+            MEM_MB_MIN,
+            PHYS_MB,
+        ),
+        seed_mem_mb=_whole(
+            get("B2P_SEED_MEM_MB"), "B2P_SEED_MEM_MB", SEED_MEM_MB, MEM_MB_MIN, PHYS_MB
+        ),
+        job_records_max=_whole(
+            get("B2P_JOB_RECORDS_MAX"), "B2P_JOB_RECORDS_MAX", JOB_RECORDS_MAX, 1
+        ),
     )
 
 
@@ -213,22 +283,42 @@ def _check_sample(s: Settings, sample_root: Path) -> None:
             )
 
 
-def _build_store(s: Settings) -> None:
-    """Build the synthetic store and illustrative assumptions in a subprocess.
+# Session V08: runs the script named by argv[1] as __main__ with the rest of argv.
+# Isolated mode (-I) never puts the script's folder on sys.path, so this puts it
+# there, as `python script.py` does, for the script's sibling modules.
+SCRIPT_CHILD = """\
+import os, runpy, sys
+script = sys.argv[1]
+sys.argv = sys.argv[1:]
+sys.path.insert(0, os.path.dirname(script))
+runpy.run_path(script, run_name="__main__")
+"""
 
-    close_fds=False with an absolute interpreter and no cwd makes subprocess use
-    posix_spawn: fork after pyarrow or DuckDB threads started can crash the child on
-    macOS. Python opens its own descriptors non-inheritable, so none leak.
+
+def _build_store(s: Settings) -> None:
+    """Build the synthetic store and illustrative assumptions in a child process.
+
+    Session V08 (ARCH-16): the child starts on the supervisor (posix_spawn, never
+    fork: fork after pyarrow or DuckDB threads started can crash the child on macOS),
+    in its own process group, with the base environment only and the engine folders
+    from s. Python opens its own descriptors non-inheritable, so none leak.
     """
     s.assumptions.parent.mkdir(parents=True, exist_ok=True)
-    command = [sys.executable, str(SYNTH_STORE), str(s.data_dir), str(s.assumptions)]
+    code = supervisor.child_code(SCRIPT_CHILD, s.seed_mem_mb)
     try:
-        # A fixed argv (this Python, a repo script, settings paths), no shell.
-        subprocess.run(  # noqa: S603
-            command, check=True, capture_output=True, text=True, close_fds=False
+        done = supervisor.run_capture(
+            ["-I", "-c", code, str(SYNTH_STORE), str(s.data_dir), str(s.assumptions)],
+            env=supervisor.child_env(s.data_dir, s.layers_dir, engine=True),
+            mem_cap_mb=s.seed_mem_mb,
         )
-    except subprocess.CalledProcessError as exc:
-        tail = (exc.stderr or "").strip().splitlines()[-5:]
+    except supervisor.ChildOverMemory as over:
+        raise ValueError(
+            f"The synthetic store build used more than {over.cap_mb} MB of memory "
+            "and was stopped (B2P_SEED_MEM_MB)."
+        ) from None
+    if done.returncode != 0:
+        text = done.stderr.decode("utf-8", "replace")
+        tail = text.strip().splitlines()[-5:]
         raise ValueError(
             "The synthetic store could not be built: " + " | ".join(tail)
         ) from None
@@ -237,13 +327,15 @@ def _build_store(s: Settings) -> None:
 def _wait(runner: JobRunner, job: Job, timeout_s: float = SEED_JOB_TIMEOUT_S) -> Job:
     """Wait for a job to end within timeout_s; refuse with its reason when it failed."""
     end = time.monotonic() + timeout_s
-    while job.state not in ("done", "failed"):
+    while job.state not in ("done", "failed", "cancelled"):
         if time.monotonic() > end:
             raise ValueError(
                 f"The seed {job.kind} job did not finish within {timeout_s:g} seconds."
             )
         time.sleep(0.02)
         job = runner.get(job.id)
+    if job.state == "cancelled":
+        raise ValueError(f"The seed {job.kind} job was cancelled.")
     if job.error is not None:
         raise ValueError(f"The seed {job.kind} job failed: {job.error.reason}")
     return job
