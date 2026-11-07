@@ -51,7 +51,9 @@ Agent runs used 7 of 8:
   - pieces under 1 ha are dropped (`estimate` threshold);
   - boundary outlines only, no parcels or model data.
 - Route chosen: (a).
-  - D-4.4 total ≈ 137 MB - 33 MB (the old ~500-cell assumption) + 55 MB ≈ 159 MB (`estimate`), under the cap.
+  - The byte figures are the D-4.4 formula (cells x 8 sides x 1,024 draws x 8 B), not bytes measured on disk; the per-draw store is built in V23 (B9).
+  - D-4.4 other parts, without the geo-cell outputs: 137 MB - 33 MB (the old ~500-cell assumption) ≈ 104 MB (`estimate`), so the cap leaves 256 - 104 ≈ 152 MB of room for geo-cell outputs.
+  - Route (a) needs 54.6 MB of that room, so the store comes to ≈ 158 to 159 MB of 256 MB (`estimate`): it fits, with about 97 MB to spare.
   - So the V30 Municipality rollup for every bill fits (A2-10 light item; V30 decides).
 - Gate: a city-scoped fixture's city total equals the per-draw sum of its parcels exactly; a NULL or '' place counts as unincorporated (test_geo_cells). Checker planted fixture: 3 cities, NULL and '' places, random districts; each city, the unincorporated total and each House rollup are exact per draw.
 
@@ -103,11 +105,11 @@ Agent runs used 7 of 8:
   - Cause: "not found" (any case or spacing) passed as a real denominator.
   - Fix: a before-validator normalises every spelling.
   - Tests: test_a_non_canonical_not_found_denominator_is_refused, test_any_not_found_spelling_is_read_as_not_found.
-- WP2 round-1 re-check slip, logged LOW, no second round.
+- WP2 round-1 re-check slip, fixed in the lead's fix round (2026-11-07, no agent run).
   - A candidate with denominator "NOTFOUND", "NOT_FOUND", "n/a", "none" or "unknown" still loads and qualifies, because the denominator is free text.
-  - The real library has 0 candidates, so the output is unchanged.
-  - A second round would have left WP1 without a checker inside the 8-run cap.
-  - Fix for the owner: make the denominator a strict number (capacity change %) or NOT FOUND, or refuse placeholder words. Apply the same to reform_id ("none" and "unknown" pass the id pattern). CARRYOVER -> V17.
+  - The real library has 0 candidates, so the output was unchanged.
+  - Fix: the BetaRow before-validator reads every placeholder word as NOT FOUND, compared on letters and digits only (empty, -, ?, n/a, NA, none, nil, null, nan, unknown, tbd, tba, NOTFOUND, NOT_FOUND, not-found); so a candidate with one is refused ("lacks denominator"), and a placeholder reform_id is never a reform.
+  - Tests (failing first, 26 red): test_a_placeholder_denominator_is_refused (18 spellings), test_two_candidates_with_a_placeholder_denominator_never_qualify, test_a_placeholder_reform_id_is_not_a_reform.
 - WP1 mypy red (bench/b13.py: 4 import-untyped errors).
   - Fix: `# type: ignore[import-untyped]` on the pyarrow.compute, pyarrow.parquet and shapely imports. mypy: "Success: no issues found in 77 source files".
 
@@ -178,6 +180,13 @@ Agent runs used 7 of 8:
   - ruff "All checks passed!", "351 files already formatted";
   - mypy "Success: no issues found in 77 source files";
   - "lint-hex: ok".
+- Fix round `make test lint` (session lead, 2026-11-07, after the lead's "clear"): EXIT 0.
+  - pytest "3856 passed, 1 skipped, 1 warning in 323.07s";
+  - vitest "Tests 354 passed | 9 skipped (363)";
+  - playwright "31 passed (19.1s)";
+  - ruff "All checks passed!", "351 files already formatted";
+  - mypy "Success: no issues found in 77 source files";
+  - "lint-hex: ok".
 - `make bench` not re-run at end (load above 4 all session); judged bench at the merge gate. `graphify update .` run (graphify-out, not committed).
 - Skills: caveman, find-skills (registry spatial hits all < 100 installs; token-efficiency 2.6K installs not installed; none installed), data-quality-frameworks, citation-management, python-patterns, superpowers:test-driven-development, superpowers:systematic-debugging, superpowers:verification-before-completion, caveman:surgical-patch.
 - LOW (WP1):
@@ -187,7 +196,6 @@ Agent runs used 7 of 8:
   - TDD order not kept (most code before its tests);
   - histograms +9.3% at load 4 to 4.6 (inside the gate).
 - LOW (WP2):
-  - placeholder denominator / reform_id slip (above);
   - SE with se_tag estimate still qualifies (warning only);
   - Freemark horizon_years 2.0 is the shorter of about 2 and about 2.75 years;
   - nothing outside tests reads elasticity or screen_reforms yet;
@@ -198,16 +206,17 @@ Agent runs used 7 of 8:
   - The headline beta is not a study mixture; it is `estimate` with the pre-registered sweep (V17/V18).
   - The only shared-unit value (Büchler & Lutz, Zurich) is a semi-elasticity per zoning-code step, in living space, from a working paper.
   - Freemark 2020 is a cost-side check only.
-- CONFIRM: do the TIGER 2025 SLDL/SLDU districts match the plan in force (FINAL-REPORT §6 item 16, D-3.7 N6)? Florida has 120 House and 40 Senate districts in the file (Last-Modified 2025-09-22). Until you confirm, no district number renders (D-3.7). TEAM LEAD.
+- CONFIRMED (team lead 2026-11-07, see the DECIDED line below): the TIGER 2025 SLDL/SLDU districts (120 House, 40 Senate, Last-Modified 2025-09-22) are the 2022 plan in force (FINAL-REPORT §6 item 16, D-3.7 N6), so district numbers may render.
 - TEAM NOTE: the A2-10 statewide cell count (833 / 272, `estimate`) came from an overlay of the TIGER FL places (existing places-census layer) and district outlines on this Mac. Boundary outlines only; no parcels or model data outside Alachua.
 - TEAM NOTE: A1-6 default "a county ordinance covers unincorporated land" is coded from AMENDMENT-A1 A1-6.1. Fla. Const. art. VIII §1(f)-(g) is not opened or cited; V19 must open and quote it before relying on it.
 - TEAM NOTE: 4 Alachua parcels have FGIO points 0.5 to 165.5 m outside the TIGER Alachua outline. They take the district at their point (D-3.7 rule); one forms its own cell (11 x 020 x 007, 1 parcel). k-suppression of small cells is ARCH-19 (V27).
-- A2-10 result: route (a), place_geoid in the geo-cell key, fits the D-4.4 cap (≈ 159 MB, `estimate`), so the V30 Municipality rollup for every bill fits.
+- A2-10 result: route (a), place_geoid in the geo-cell key. Its 54.6 MB (formula, not measured on disk) fits the ≈ 152 MB left after D-4.4's other ≈ 104 MB, so the store is ≈ 158 MB of 256 MB (`estimate`), and the V30 Municipality rollup for every bill fits.
+- DECIDED (team lead 2026-11-07): districts = the 2022 plan, via TIGER 2025 (D-3.7 N6); the row goes on main with the merge.
 - Judged `make bench` owed at the merge gate (load was 4.0 to 4.6 all session).
 
 ## NEXT
 - Lead: independent check, judged bench, merge.
-- V17: full ARCH-10 key count at B7a-1, the beta sweep (case c), the WP2 LOW placeholder fix, journal versions if access appears.
+- V17: full ARCH-10 key count at B7a-1, the beta sweep (case c), journal versions if access appears.
 - V23: per-draw geo-cell store using feasible_by_cell.
 - V24 / Phase S: statewide join bench.
 - V30: Municipality rollup (fits).

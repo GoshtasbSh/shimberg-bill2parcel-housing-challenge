@@ -241,6 +241,62 @@ def test_a_non_canonical_not_found_denominator_is_refused(
     assert "denominator" in text
 
 
+PLACEHOLDERS = [
+    "n/a",
+    "N/A",
+    "NA",
+    "none",
+    "None",
+    "-",
+    "--",
+    "",
+    "  ",
+    "unknown",
+    "tbd",
+    "TBD",
+    "null",
+    "nan",
+    "NOTFOUND",
+    "NOT_FOUND",
+    "not-found",
+    "?",
+]
+
+
+@pytest.mark.parametrize("spelling", PLACEHOLDERS)
+def test_a_placeholder_denominator_is_refused(tmp_path: Path, spelling: str) -> None:
+    """A placeholder word in place of the capacity denominator counts as NOT FOUND,
+    so a mixture candidate with it is refused (V07 lead fix round, 2026-11-07)."""
+    text = refused(tmp_path, candidate_data(denominator=spelling))
+    assert "planted_candidate" in text
+    assert "mixture candidate lacks" in text
+    assert "denominator" in text
+
+
+@pytest.mark.parametrize("spelling", ["n/a", "none", "-", ""])
+def test_two_candidates_with_a_placeholder_denominator_never_qualify(
+    spelling: str,
+) -> None:
+    """Two planted candidates of two reforms, each with a placeholder denominator:
+    the loader refuses them, so they can never make a case d mixture."""
+    with pytest.raises(ValidationError) as info:
+        planted_library(
+            planted_study("p_a", beta_row("r_a", denominator=spelling)),
+            planted_study("p_b", beta_row("r_b", denominator=spelling)),
+        )
+    assert "lacks denominator" in str(info.value)
+
+
+@pytest.mark.parametrize("spelling", ["n/a", "none", "unknown", "-"])
+def test_a_placeholder_reform_id_is_not_a_reform(spelling: str) -> None:
+    """A placeholder reform_id on a check-only row is read as NOT FOUND, never as
+    a real reform."""
+    row = beta_row(spelling, mixture_candidate=False)
+    beta = planted_library(planted_study("p_a", row)).studies[0].beta_row
+    assert beta is not None
+    assert beta.reform_id == NOT_FOUND
+
+
 @pytest.mark.parametrize(
     "field",
     [

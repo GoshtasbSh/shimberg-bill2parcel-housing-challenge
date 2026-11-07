@@ -65,6 +65,17 @@ Years = Annotated[
 # --- V07: builder-response (beta) evidence rows (06-DESIGN D-1.4) ---
 
 NOT_FOUND = "NOT FOUND"
+# Placeholder words compared on letters and digits only, so "N/A", "n.a.", "NOT_FOUND",
+# "not-found", "-", "?" and empty text all match; each is read as NOT FOUND.
+_PLACEHOLDERS = frozenset(
+    {"", "notfound", "na", "none", "nil", "null", "nan", "unknown", "tbd", "tba"}
+)
+
+
+def _is_placeholder(text: str) -> bool:
+    return "".join(ch for ch in text.lower() if ch.isalnum()) in _PLACEHOLDERS
+
+
 NotFound = Literal["NOT FOUND"]
 StrictPositive = Annotated[float, Field(strict=True, gt=0)]
 StrictReal = Annotated[float, Field(strict=True)]
@@ -111,9 +122,10 @@ class BetaRow(BaseModel):
     @field_validator("*", mode="before")
     @classmethod
     def _canonical_not_found(cls, value: object) -> object:
-        """Read any spelling of NOT FOUND (case, spaces, tabs) as the canonical text, so
-        "not found" can never pass as a real denominator or value."""
-        if isinstance(value, str) and " ".join(value.split()).upper() == NOT_FOUND:
+        """Read any spelling of NOT FOUND (case, spaces, tabs) and any placeholder word
+        (n/a, none, -, empty, unknown, tbd, ...) as the canonical text, so a placeholder
+        can never pass as a real denominator, reform_id or value (V07 fix round)."""
+        if isinstance(value, str) and _is_placeholder(value):
             return NOT_FOUND
         return value
 
