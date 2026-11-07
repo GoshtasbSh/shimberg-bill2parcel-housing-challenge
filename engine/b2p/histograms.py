@@ -9,7 +9,8 @@ run already read, so a chunk reads the store once.
 """
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, NamedTuple, cast
@@ -523,9 +524,12 @@ def _piece(
     settings: HistogramSettings,
     edges: Array,
     ties: Any = None,
+    defer: Callable[..., None] | None = None,
 ) -> _Piece:
     """Return the histograms and atoms of one file's side; ties (b2p.numprint.Ties)
-    collects the parcels whose option choice is a near tie (V04 ARCH-5)."""
+    collects the parcels whose option choice is a near tie (V04 ARCH-5). defer, when
+    given, runs that bookkeeping (it is called with the function and its arguments,
+    e.g. on a side thread); without it the ties are found here."""
     names = _SIDE_COLUMNS[side]
     value = "value_today" if side == "today" else "value"
     extra = [value] if ties is not None else []
@@ -551,7 +555,8 @@ def _piece(
         allowed, units, computed, surplus.reshape(k, n), settings.max_surplus
     )
     if ties is not None:
-        _option_ties(
+        (defer or _now)(
+            _option_ties,
             ties,
             table,
             value,
@@ -606,6 +611,10 @@ def _piece(
         edges,
         affected=np.bincount(inverse, minlength=len(present)),
     )
+
+
+def _now(fn: Callable[..., None], *args: Any) -> None:
+    fn(*args)
 
 
 def _option_ties(
@@ -757,6 +766,36 @@ def build(
     counties = [int(c) for c in run["counties"]]
     parcels_in = _read_parcels(store, counties, settings.vacant_use_codes, parcels)
     edges = bin_edges(settings.multiplier_min, settings.multiplier_max, settings.bins)
+    if ties is None:
+        return _assemble(
+            _pieces(run_folder, scenarios, parcels_in, settings, edges), edges
+        )
+    # The option near ties of each file are found on a side thread while the next
+    # file is read (review round 1 speed-up); all are joined before returning.
+    jobs: list[Future[None]] = []
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="b2p-ties") as aside:
+
+        def defer(fn: Callable[..., None], *args: Any) -> None:
+            jobs.append(aside.submit(fn, *args))
+
+        pieces = _pieces(
+            run_folder, scenarios, parcels_in, settings, edges, ties, defer
+        )
+        for job in jobs:
+            job.result()
+    return _assemble(pieces, edges)
+
+
+def _pieces(
+    run_folder: Path,
+    scenarios: list[str],
+    parcels_in: _Parcels,
+    settings: HistogramSettings,
+    edges: Array,
+    ties: Any = None,
+    defer: Callable[..., None] | None = None,
+) -> list[_Piece]:
+    """Return today's piece, then each scenario's, of a deterministic run folder."""
     pieces = [
         _piece(
             run_folder / "today.parquet",
@@ -766,12 +805,15 @@ def build(
             settings,
             edges,
             ties,
+            defer,
         )
     ]
     for name in scenarios:
         path = run_folder / name / "options.parquet"
-        pieces.append(_piece(path, "bill", name, parcels_in, settings, edges, ties))
-    return _assemble(pieces, edges)
+        pieces.append(
+            _piece(path, "bill", name, parcels_in, settings, edges, ties, defer)
+        )
+    return pieces
 
 
 def merge(a: Histograms, b: Histograms) -> Histograms:

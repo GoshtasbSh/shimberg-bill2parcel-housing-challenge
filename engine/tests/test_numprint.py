@@ -523,3 +523,187 @@ def test_a_changed_store_file_gives_a_new_recorded_fingerprint(
     a = read_json(first / "run.json")["store_fingerprint"]
     b = read_json(second / "run.json")["store_fingerprint"]
     assert isinstance(a, str) and isinstance(b, str) and a != b
+
+
+# -- review round 1: a near tie covers only numbers it can move ------------------
+
+OTHER = "adu-benchmark"
+
+
+@pytest.fixture(scope="module")
+def sim2(data: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return run_simulation(
+        [11],
+        [SCENARIO, OTHER],
+        tmp_path_factory.mktemp("numprint-sim2"),
+        draws=64,
+        seed=7,
+        data=data,
+        assumptions=data / "illustrative.yaml",
+    )
+
+
+def _tie_in(folder: Path, scenario: str, county: str | None = "12001") -> None:
+    """List one option near tie of this scenario and county in the run's manifest."""
+    m = read_json(folder / "manifest.json")
+    m["near_ties"] = [
+        {
+            "atom": f"{scenario}/bill/12001/P1/adu",
+            "step": "option",
+            "margin": 0.0,
+            "scenario": scenario,
+            "county": county,
+        }
+    ]
+    write_json(folder / "manifest.json", m)
+
+
+def _bump_funnel(folder: Path, scenario: str) -> None:
+    funnel = read_json(folder / "funnel.json")
+    funnel[scenario][3]["count"] += 1000
+    write_json(folder / "funnel.json", funnel)
+
+
+def test_difference_in_a_scenario_without_ties_fails(
+    sim2: Path, tmp_path: Path
+) -> None:
+    a, b = copy(sim2, tmp_path / "a"), copy(sim2, tmp_path / "b")
+    _tie_in(a, SCENARIO)
+    _tie_in(b, SCENARIO)
+    _bump_funnel(b, OTHER)
+    got = numprint.compare_runs(a, b)
+    assert not got.ok, got.lines()
+    assert got.tie_diffs == []
+    assert any(f"funnel.json $.{OTHER}[3].count" in line for line in got.failures)
+
+
+def test_difference_in_the_tied_scenario_passes_and_is_reported(
+    sim2: Path, tmp_path: Path
+) -> None:
+    a, b = copy(sim2, tmp_path / "a"), copy(sim2, tmp_path / "b")
+    _tie_in(a, SCENARIO)
+    _tie_in(b, SCENARIO)
+    _bump_funnel(b, SCENARIO)
+    got = numprint.compare_runs(a, b)
+    assert got.ok, got.lines()
+    assert [d.column for d in got.tie_diffs] == [f"$.{SCENARIO}[3].count"]
+
+
+def test_tie_in_another_county_does_not_cover_a_county_number(
+    sim2: Path, tmp_path: Path
+) -> None:
+    a, b = copy(sim2, tmp_path / "a"), copy(sim2, tmp_path / "b")
+    _tie_in(a, SCENARIO, "12003")
+    _tie_in(b, SCENARIO, "12003")
+    counties = read_json(b / "counties.json")
+    row = next(r for r in counties if r["scenario"] == SCENARIO)
+    row["newly_feasible"] += 1000
+    write_json(b / "counties.json", counties)
+    got = numprint.compare_runs(a, b)
+    assert not got.ok, got.lines()
+
+
+def test_unattributable_json_difference_fails(sim2: Path, tmp_path: Path) -> None:
+    a, b = copy(sim2, tmp_path / "a"), copy(sim2, tmp_path / "b")
+    for folder in (a, b):
+        _tie_in(folder, SCENARIO)
+        state = read_json(folder / "state.json")
+        for row in state:
+            row.pop("scenario")  # no scenario left to attribute a number to
+        if folder == b:
+            state[0]["funnel"][3]["count"] += 1000
+        write_json(folder / "state.json", state)
+    got = numprint.compare_runs(a, b)
+    assert not got.ok, got.lines()
+    assert got.tie_diffs == []
+
+
+def test_an_unattributable_place_has_no_ties() -> None:
+    index = numprint._Index([numprint._Tie("x/bill/12001/P1/adu", SCENARIO, "12001")])
+    assert index.place(None, None) == ()
+    assert index.place(None, "12001") == ()
+    assert index.place(SCENARIO, None) == ("x/bill/12001/P1/adu",)
+    assert index.place(SCENARIO, "12001") == ("x/bill/12001/P1/adu",)
+    assert index.place(SCENARIO, "12003") == ()
+    assert index.place(OTHER, "12001") == ()
+
+
+def _option_margins_loop(allowed, units, computed, surplus, terms, best, ms, window):  # type: ignore[no-untyped-def]
+    """The round-0 option loop, kept as the reference the one-pass form must equal."""
+    k, n = units.shape
+    out = np.full(n, np.inf)
+    has = best >= 0
+    if not has.any():
+        return out
+    cols = np.arange(n)
+    w = np.where(has, best, 0)
+    s_w, u_w, c_w = surplus[w, cols], units[w, cols], computed[w, cols]
+    s_w = np.where(has, s_w, np.inf)
+    limit = None if window is None else window * sum(numprint._absmax(t) for t in terms)
+    for o in range(k):
+        gap = np.abs(s_w - surplus[o])
+        gap[best == o] = np.inf
+        rows = np.flatnonzero(gap <= limit if limit is not None else np.isfinite(gap))
+        keep = (
+            has[rows]
+            & (best[rows] != o)
+            & allowed[o, rows]
+            & (units[o, rows] > 0)
+            & (computed[o, rows] == c_w[rows])
+        )
+        if not ms:
+            keep &= units[o, rows] == u_w[rows]
+        rows = rows[keep]
+        if not rows.size:
+            continue
+        size = np.maximum(
+            sum(np.abs(t[w[rows], rows]) for t in terms),
+            sum(np.abs(t[o, rows]) for t in terms),
+        )
+        rel = np.full(rows.size, np.inf)
+        ok = np.isfinite(size)
+        np.divide(gap[rows], size, out=rel, where=ok & (size > 0))
+        rel[ok & (size == 0)] = 0.0
+        out[rows] = np.minimum(out[rows], rel)
+    return out
+
+
+def test_one_pass_option_margins_equal_the_option_loop_bit_for_bit() -> None:
+    rng = np.random.default_rng(3)
+    for _ in range(300):
+        k, n = int(rng.integers(1, 6)), int(rng.integers(1, 60))
+        al = rng.random((k, n)) < 0.8
+        un = rng.integers(0, 3, (k, n))
+        co = rng.random((k, n)) < 0.9
+        su = rng.normal(0, 1, (k, n))
+        su[rng.random((k, n)) < 0.05] = np.nan
+        su[rng.random((k, n)) < 0.02] = np.inf
+        if k > 1:
+            bump = rng.choice([0, 1e-12, 1e-3], n)
+            su[1] = np.where(rng.random(n) < 0.4, su[0] * (1 + bump), su[1])
+        terms = (rng.normal(0, 1e3, (k, n)), su, np.zeros((k, n)))
+        best = rng.integers(-1, k, n)
+        for ms in (True, False):
+            for win in (None, 1e-9, 1e-2):
+                got = numprint.option_margins(al, un, co, su, terms, best, ms, win)
+                ref = _option_margins_loop(al, un, co, su, terms, best, ms, win)
+                assert got.tobytes() == ref.tobytes()
+
+
+def test_masked_feasible_margins_equal_the_unmasked_with_masked_rows_inf() -> None:
+    # Rows the mask leaves out (not computed) never cost the screen any work and are
+    # inf, exactly as the unmasked margins with those rows set to inf afterwards.
+    rng = np.random.default_rng(5)
+    for _ in range(200):
+        n = int(rng.integers(1, 80))
+        v = rng.normal(0, 1e6, n)
+        r = rng.normal(0, 10, n)
+        t = r + rng.choice([0, 1e-9, 1e-3, np.nan], n) * rng.normal(0, 1, n)
+        zero = rng.random(n) < 0.5
+        r[zero], t[zero], v[zero] = 0.0, 0.0, 0.0
+        computed = ~zero & (rng.random(n) < 0.9)
+        for win in (None, 1e-9):
+            ref = numprint.feasible_margins(r, t, v, win)
+            ref[~computed] = np.inf
+            got = numprint.feasible_margins(r, t, v, win, mask=computed)
+            assert got.tobytes() == ref.tobytes()

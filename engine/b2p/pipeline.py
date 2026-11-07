@@ -585,8 +585,9 @@ def _feasible_ties(
     window of residual = threshold (V04 ARCH-5)."""
     for o in RUN_OPTIONS:
         pf = side_result.pf[o]
-        m = numprint.feasible_margins(pf.residual, pf.threshold, pf.value, ties.window)
-        m[~np.asarray(pf.computed, dtype=bool)] = np.inf
+        m = numprint.feasible_margins(
+            pf.residual, pf.threshold, pf.value, ties.window, mask=pf.computed
+        )
         numprint.add_feasible_ties(ties, scenario, side, co_no, parcel_id, o, m)
 
 
@@ -887,22 +888,33 @@ def run_deterministic_with_parcels(
             "today: ",
         )
         columns = _side_columns(side, False)
-        _feasible_ties(ties, "today", "today", side, co_no, parcel_ids)
+        # V04 near ties off the critical path: the side worker (review round 1).
+        side_jobs.append(
+            aside.submit(
+                _feasible_ties, ties, "today", "today", side, co_no, parcel_ids
+            )
+        )
         own.tick("today: columns")
         return side, columns, own
 
     outputs: dict[str, dict[str, str]] = {}
     scenario_info: list[dict[str, Any]] = []
-    prints: dict[str, dict[str, Any]] = {}
+    prints: dict[str, Any] = {}  # a scenario table's print is a Future until joined
     ties = numprint.Ties()
     co_no = np.asarray(parcels.column("co_no").to_numpy(), dtype=np.int64)
     parcel_ids = parcels.column("parcel_id").combine_chunks()
+    # V04 ARCH-5 bookkeeping (feasible near ties, table fingerprints) runs on one side
+    # worker beside the scenario threads, so it never lengthens a scenario's path;
+    # every job is joined before run.json is written (review round 1 speed-up).
+    aside = ThreadPoolExecutor(max_workers=1, thread_name_prefix="b2p-numprint")
+    side_jobs: list[Future[Any]] = []
 
     def one_scenario(
         rf: RulesFile,
         today_job: "Future[tuple[_SideResult, dict[str, pa.Array], _Clock]]",
     ) -> tuple[dict[str, Any], dict[str, str], dict[str, Any], _Clock]:
-        """Compute and write one scenario in a worker thread with its own clock."""
+        """Compute and write one scenario in a worker thread with its own clock; the
+        options table's fingerprint comes back as a side-worker future."""
         own = _Clock()
         p = f"{rf.id}: "
         resolved = resolve(rf, baseline, parcels)
@@ -911,19 +923,22 @@ def run_deterministic_with_parcels(
         own.tick(f"{p}resolve and scope")
         rf_cfg = elig_settings(rf)
         bill = _run_side(resolved, parcels, "bill", params, cfg, rf_cfg, living, own, p)
-        _feasible_ties(ties, rf.id, "bill", bill, co_no, parcel_ids)
+        side_jobs.append(
+            aside.submit(_feasible_ties, ties, rf.id, "bill", bill, co_no, parcel_ids)
+        )
         rules = _parcel_rules(resolved, parcels.num_rows)
         today, today_columns, _ = today_job.result()
         own.tick(f"{p}wait for today")
         table = _options_table(keys, scope, today, today_columns, bill, rules)
         content = {"scenario": rf.id, **_funnel_json(scope, today, bill)}
         own.tick(f"{p}funnel and table")
+        table_fp = aside.submit(numprint.table_print, table)  # beside the write
         folder = scratch / rf.id
         folder.mkdir()
         hashes = _write_scenario(folder, table, content)
         own.tick(f"{p}write")
         fp = {
-            f"{rf.id}/options.parquet": numprint.table_print(table),
+            f"{rf.id}/options.parquet": table_fp,
             f"{rf.id}/funnel.json": numprint.json_print(content),
         }
         own.tick(f"{p}fingerprint")
@@ -937,7 +952,7 @@ def run_deterministic_with_parcels(
         # Today and the scenarios run in threads: numpy, Arrow compute and Parquet
         # encoding release the GIL. Today is submitted first, so it never waits on a
         # scenario that waits on it.
-        with ThreadPoolExecutor(max_workers=SCENARIO_THREADS + 1) as pool:
+        with aside, ThreadPoolExecutor(max_workers=SCENARIO_THREADS + 1) as pool:
             today_job = pool.submit(today_side)
             jobs = [pool.submit(one_scenario, rf, today_job) for rf in loaded]
             # The main thread would only wait here: hash the parcels meanwhile.
@@ -955,6 +970,11 @@ def run_deterministic_with_parcels(
                 prints.update(fp)
                 scenario_info.append(info)
                 clock.timings.update(own.timings)
+            for job in side_jobs:  # every near tie is in before ties.records()
+                job.result()
+            for name, value in prints.items():
+                if isinstance(value, Future):
+                    prints[name] = value.result()
         clock.tick("scenarios (threads, wall)")
         clock.timings["total"] = round(time.perf_counter() - total, 6)
         manifest = {

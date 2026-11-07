@@ -307,13 +307,19 @@ def _absmax(x: Array) -> float:
 
 
 def feasible_margins(
-    residual: Array, threshold: Array, value: Array, window: float | None = None
+    residual: Array,
+    threshold: Array,
+    value: Array,
+    window: float | None = None,
+    mask: Array | None = None,
 ) -> Array:
     """Return per row how far residual >= threshold is from flipping, relative to the
     size of the terms (|value| + |residual| + |threshold|); inf where not computed.
 
     With window, only rows that can lie within it get their margin (a cheap screen
-    against the largest terms first); every other row is inf.
+    against the largest terms first); every other row is inf. With mask (e.g. the
+    computed flags), rows outside it are inf and cost the screen nothing: rows not
+    computed hold residual = threshold = 0, most of a county (review round 1).
     """
     r = np.asarray(residual, dtype=np.float64)
     t = np.asarray(threshold, dtype=np.float64)
@@ -321,10 +327,13 @@ def feasible_margins(
     out = np.full(r.shape, np.inf)
     gap = np.abs(r - t)
     if window is None:
-        rows = np.flatnonzero(np.isfinite(gap))
+        keep = np.isfinite(gap)
     else:
         bound = window * (_absmax(v) + _absmax(r) + _absmax(t))
-        rows = np.flatnonzero(gap <= bound)
+        keep = gap <= bound
+    if mask is not None:
+        keep &= np.asarray(mask, dtype=bool)
+    rows = np.flatnonzero(keep)
     scale = np.abs(v[rows]) + np.abs(r[rows]) + np.abs(t[rows])
     g = gap[rows]
     m = np.full(rows.size, np.inf)
@@ -356,40 +365,45 @@ def option_margins(
     has = best >= 0
     if not has.any():
         return out
-    cols = np.arange(n)
     w = np.where(has, best, 0)
-    s_w, u_w, c_w = surplus[w, cols], units[w, cols], computed[w, cols]
-    s_w = np.where(has, s_w, np.inf)  # no chosen option: no gap to measure
+    flat = w * n + np.arange(n)  # each parcel's chosen (option, parcel) cell
+    s_w = np.where(has, np.take(surplus, flat), np.inf)  # no chosen option: no gap
     limit = None if window is None else window * sum(_absmax(t) for t in terms)
-
-    def scale(o: Array, rows: Array) -> Array:
-        return sum(np.abs(t[o, rows]) for t in terms)  # type: ignore[return-value]
-
-    for o in range(k):
-        gap = np.abs(s_w - surplus[o])
-        gap[best == o] = np.inf  # an option is never its own rival
-        rows = np.flatnonzero(gap <= limit if limit is not None else np.isfinite(gap))
-        if not rows.size:
-            continue
-        # The rival test on the screened rows only (few under a window).
-        keep = (
-            has[rows]
-            & (best[rows] != o)
-            & allowed[o, rows]
-            & (units[o, rows] > 0)
-            & (computed[o, rows] == c_w[rows])
-        )
-        if not max_surplus:
-            keep &= units[o, rows] == u_w[rows]
-        rows = rows[keep]
-        if not rows.size:
-            continue
-        size = np.maximum(scale(w[rows], rows), scale(np.full(rows.size, o), rows))
-        rel = np.full(rows.size, np.inf)
-        ok = np.isfinite(size)
-        np.divide(gap[rows], size, out=rel, where=ok & (size > 0))
-        rel[ok & (size == 0)] = 0.0
-        out[rows] = np.minimum(out[rows], rel)
+    # Every (option, parcel) gap in one pass; only the pairs under the window (or,
+    # without one, every finite gap) are tested further (review round 1 speed-up:
+    # the old loop over options made five full passes per option).
+    with np.errstate(invalid="ignore"):  # inf - inf: NaN, never a tie
+        gap = np.abs(s_w - surplus)
+    # An option is never its own rival. A parcel with no choice has s_w = inf, so
+    # its gaps are inf or NaN already and the cell set here changes nothing.
+    np.put(gap, flat, np.inf)
+    pairs = np.flatnonzero(gap <= limit if limit is not None else np.isfinite(gap))
+    if not pairs.size:
+        return out
+    o, rows = np.divmod(pairs, n)
+    wr = w[rows]
+    # The rival test on the screened pairs only (few under a window).
+    keep = (
+        has[rows]
+        & allowed[o, rows]
+        & (units[o, rows] > 0)
+        & (computed[o, rows] == computed[wr, rows])
+    )
+    if not max_surplus:
+        keep &= units[o, rows] == units[wr, rows]
+    o, rows, wr = o[keep], rows[keep], wr[keep]
+    if not rows.size:
+        return out
+    size = np.maximum(
+        sum(np.abs(t[wr, rows]) for t in terms),
+        sum(np.abs(t[o, rows]) for t in terms),
+    )
+    g = gap[o, rows]
+    rel = np.full(rows.size, np.inf)
+    ok = np.isfinite(size)
+    np.divide(g, size, out=rel, where=ok & (size > 0))
+    rel[ok & (size == 0)] = 0.0
+    np.minimum.at(out, rows, rel)
     return out
 
 
@@ -535,6 +549,7 @@ class _Run:
     outputs: list[str]
     fingerprint: Any
     ties: list[_Tie]
+    scenarios: frozenset[str] = frozenset()
     chunks: dict[str, _Run] = field(default_factory=dict)
 
 
@@ -558,6 +573,18 @@ def _ties(raw: Any, folder: Path) -> list[_Tie]:
     return out
 
 
+def _scenario_ids(raw: Any) -> frozenset[str]:
+    """Return the scenario ids a run lists (manifest: ids; run.json: {id: ...})."""
+    if not isinstance(raw, list):
+        return frozenset()
+    out = set()
+    for s in raw:
+        sid = s.get("id") if isinstance(s, dict) else s
+        if isinstance(sid, str) and sid:
+            out.add(sid)
+    return frozenset(out)
+
+
 def _deterministic(folder: Path) -> _Run:
     run = _read(folder / "run.json")
     if not isinstance(run, dict) or not isinstance(run.get("outputs"), dict):
@@ -574,6 +601,7 @@ def _deterministic(folder: Path) -> _Run:
         outputs,
         run.get("fingerprint"),
         _ties(run.get("near_ties"), folder),
+        _scenario_ids(run.get("scenarios")),
     )
 
 
@@ -604,6 +632,7 @@ def _load(folder: Path) -> _Run:
         sorted(k for k in m["outputs"] if not k.startswith(prefix)),
         m.get("fingerprint"),
         ties,
+        _scenario_ids(m.get("scenarios")),
         chunks,
     )
 
@@ -613,21 +642,27 @@ class _Index:
 
     def __init__(self, ties: Iterable[_Tie]) -> None:
         self.atoms: set[str] = set()
-        self.scenarios: set[str] = set()
         self.by_place: list[_Tie] = []
         for t in ties:
             if t.atom not in self.atoms:
                 self.atoms.add(t.atom)
                 self.by_place.append(t)
-                if t.scenario:
-                    self.scenarios.add(t.scenario)
 
     def place(self, scenario: str | None, county: str | None) -> tuple[str, ...]:
-        """Return the atoms that can move a number of this scenario and county."""
+        """Return the atoms that can move a number of this scenario and county.
+
+        Fail closed: a number with no scenario is attributable to no tie (review
+        round 1). county None is a scenario total over every county, so a tie of
+        that scenario in any county can move it; a tie of the shared today side
+        can move every scenario. A tie listing no scenario covers nothing.
+        """
+        if not scenario:
+            return ()
         hit = [
             t.atom
             for t in self.by_place
-            if (scenario is None or t.scenario in (scenario, "today"))
+            if t.scenario is not None
+            and t.scenario in (scenario, "today")
             and (county is None or t.county in (None, county))
         ]
         return tuple(hit[:3])
@@ -660,6 +695,9 @@ class _Comparer:
         self.result = result
         self.rule = rule
         self.index = index
+        # The scenario ids of the run pair being compared: a top-level JSON key that
+        # names one of them is that scenario (review round 1, not only tied ones).
+        self.scenarios: frozenset[str] = frozenset()
 
     def fail(self, line: str) -> None:
         self.result.failures.append(line)
@@ -669,6 +707,12 @@ class _Comparer:
             only_a = sorted(set(a.outputs) - set(b.outputs))
             only_b = sorted(set(b.outputs) - set(a.outputs))
             self.fail(f"{label}outputs differ: only in A {only_a}, only in B {only_b}")
+        if a.scenarios != b.scenarios:
+            self.fail(
+                f"{label}scenarios differ: {sorted(a.scenarios)} vs "
+                f"{sorted(b.scenarios)}"
+            )
+        self.scenarios = a.scenarios | b.scenarios
         for name, fp in (("A", a.fingerprint), ("B", b.fingerprint)):
             if not isinstance(fp, dict) or not isinstance(fp.get("outputs"), dict):
                 self.fail(f"{label}run {name} has no numeric fingerprint")
@@ -834,7 +878,7 @@ class _Comparer:
                 else county
             )
             for key in sorted(a):
-                inner = key if top and key in self.index.scenarios else sc
+                inner = key if top and key in self.scenarios else sc
                 self.walk(label, rel, a[key], b[key], f"{path}.{key}", inner, co)
             return
         if isinstance(a, list) and isinstance(b, list):
