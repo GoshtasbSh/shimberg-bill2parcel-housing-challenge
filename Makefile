@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval api api-sample types report up node-version bench bench-baseline bench-scale
+.PHONY: setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -48,6 +48,8 @@ lint: guard
 	uv run mypy engine api tools bench
 	uv run python -I tools/import_lint.py
 	uv run python -I tools/call_lint.py
+	# engine/b2p/uv_lock.sha256 must hold uv.lock's sha256 (V04, ARCH-4 tree hash).
+	uv run python -I tools/uv_lock_digest.py --check
 	# NOTICE must equal its render from data.lock (V03; about 0.45 s warm).
 	uv run b2p data notice --check
 	@$(MAKE) --no-print-directory types
@@ -55,6 +57,10 @@ lint: guard
 		|| { echo "types.ts is stale; run make types and commit it." >&2; exit 1; }
 	pnpm -C app typecheck
 	pnpm -C app lint:hex
+
+# Session V04: rewrite engine/b2p/uv_lock.sha256 after uv.lock changes (lint checks it).
+uv-lock-digest:
+	uv run python -I tools/uv_lock_digest.py --write
 
 guard:
 	sh .githooks/pre-commit --tracked

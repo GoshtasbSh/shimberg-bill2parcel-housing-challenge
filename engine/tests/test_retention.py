@@ -28,7 +28,8 @@ from b2p.retention import (
 
 NOW = dt.datetime(2026, 11, 6, 12, 0, tzinfo=dt.UTC)
 LATER = NOW + SWEEP_TTL + dt.timedelta(seconds=1)
-RUN_ID = "20261106T120000000000Z-abcdef01"
+RUN_ID = "ab" * 32  # V04: a run id is its 64 hex run hash
+LEGACY_RUN_ID = "20261106T120000000000Z-abcdef01"  # a run named before V04
 GIT_BIN = shutil.which("git") or "git"
 
 
@@ -133,10 +134,12 @@ def world(tmp_path: Path) -> World:
     return w
 
 
-def published(runs: Path, lsha: str | None, kind: str = "run.json") -> Path:
-    folder = runs / RUN_ID
+def published(
+    runs: Path, lsha: str | None, kind: str = "run.json", run_id: str = RUN_ID
+) -> Path:
+    folder = runs / run_id
     folder.mkdir(parents=True)
-    (folder / kind).write_text(json.dumps({"run_id": RUN_ID, "lock_sha": lsha}))
+    (folder / kind).write_text(json.dumps({"run_id": run_id, "lock_sha": lsha}))
     return folder
 
 
@@ -338,6 +341,28 @@ def test_published_run_pin_survives_simulation_and_deterministic(
     assert rep.problems == []
     assert {det, sim} <= set(rep.pins)
     assert rep.deleted_gens == []
+
+
+def test_a_run_named_before_v04_still_pins_its_generation(world: World) -> None:
+    """V04 names runs by their 64 hex run hash; a timestamp-named run published
+    before keeps its pin, so gc never frees the generation it reproduces from."""
+    old, new = sha("7"), sha("8")
+    world.gen(old, {"syn-b": "5"})
+    world.gen(new, {"syn-b": "6"})
+    published(world.runs, old, "manifest.json", run_id=LEGACY_RUN_ID)
+    published(world.runs, new, "manifest.json")
+    rep = world.gc()
+    assert rep.problems == []
+    assert {old, new} <= set(rep.pins)
+    assert rep.deleted_gens == []
+
+
+def test_a_folder_named_like_neither_run_id_form_pins_nothing(world: World) -> None:
+    gone = sha("7")
+    world.gen(gone, {"syn-b": "5"})
+    published(world.runs, gone, "manifest.json", run_id="A" * 64)
+    published(world.runs, gone, "manifest.json", run_id="a" * 63)
+    assert gone in world.gc().deleted_gens
 
 
 def test_extra_runs_folder_is_a_pin_source(tmp_path: Path, world: World) -> None:

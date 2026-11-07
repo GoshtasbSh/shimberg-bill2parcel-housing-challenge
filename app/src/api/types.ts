@@ -1653,6 +1653,10 @@ export interface components {
             layer_snapshots: components["schemas"]["LayerSnapshotRef"][];
             /** Lock Sha */
             lock_sha?: string | null;
+            /** Methods */
+            methods?: {
+                [key: string]: string;
+            } | null;
             /** Outcome Metric */
             outcome_metric: string;
             /** Outputs */
@@ -1660,6 +1664,8 @@ export interface components {
                 [key: string]: string;
             };
             rules: components["schemas"]["InputRef"];
+            /** Run Hash */
+            run_hash?: string | null;
             /** Run Id */
             run_id: string;
             /** Scenarios */
@@ -1676,6 +1682,8 @@ export interface components {
              * @enum {string}
              */
             status: "unpublished" | "published" | "archived";
+            /** Tree Hash */
+            tree_hash?: string | null;
         };
         /**
          * RunRequest

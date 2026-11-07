@@ -923,6 +923,12 @@ class RunManifest(BaseModel):
     outputs: dict[str, Hex64] = Field(default_factory=dict)
     # The data.lock sha the run's store was built from; None on legacy data.
     lock_sha: Hex64 | None = None
+    # Session V04 (ARCH-4, A2-M2): the run's identity. run_hash names the run folder
+    # (run_id equals it); tree_hash is the engine tree hash; methods is the resolved
+    # {slot: id@version} map. None only in manifests written before V04.
+    run_hash: Hex64 | None = None
+    tree_hash: Hex64 | None = None
+    methods: dict[str, str] | None = None
 
 
 def load_run_manifest(path: Path) -> RunManifest:

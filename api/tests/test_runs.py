@@ -628,11 +628,11 @@ def test_a_run_id_with_traversal_characters_gives_404_without_touching_the_disk(
 
     monkeypatch.setattr(runs, "read_manifest", no_disk)
     project = store.read_project(settings, run_project)
-    for bad in ("../x", "../../project.json", "20261013T000000000000Z-0000000g", ""):
+    for bad in ("../x", "../../project.json", "a" * 63 + "g", ""):
         with pytest.raises(Refusal) as caught:
             runs.run_dir(settings, project, bad)
         assert caught.value.error.code == "no_run"
-    for bad in ("...", "a..b", "20261013T000000000000Z-0000000G"):
+    for bad in ("...", "a..b", "A" * 64):
         for tail in ("", "/counties?scenario=x", "/check", "/diff?against=x"):
             response = client.get(f"/api/projects/{run_project}/runs/{bad}{tail}")
             refused(response, 404, "no_run")
@@ -641,6 +641,44 @@ def test_a_run_id_with_traversal_characters_gives_404_without_touching_the_disk(
             404,
             "no_run",
         )
+
+
+def test_run_ids_other_than_64_lowercase_hex_give_404_before_any_path_is_built(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Session V04 (ARCH-4): a run id is the run hash, 64 lowercase hex characters."""
+    project = store.read_project(settings, run_project)
+    built: list[object] = []
+    real_dir = store.project_dir
+
+    def watch(*args: object, **kwargs: object) -> Path:
+        built.append(args)
+        return real_dir(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(store, "project_dir", watch)
+    bad_ids = ("../x", "a" * 63, "a" * 65, "A" * 64, "a" * 64 + "\n", "a" * 63 + "-")
+    for bad in bad_ids:
+        with pytest.raises(Refusal) as caught:
+            runs.run_dir(settings, project, bad)
+        assert caught.value.error.code == "no_run"
+        assert "with that id" in caught.value.error.reason
+    assert built == []  # refused before the runs folder path was built
+
+
+def test_a_symlinked_run_folder_gives_404(
+    client: TestClient, settings: Settings, run_project: str
+) -> None:
+    pid = run_project
+    real = run_done(client, pid)
+    root = store.project_dir(settings, pid) / "runs"
+    fake = "f" * 64
+    (root / fake).symlink_to(root / real, target_is_directory=True)
+    refused(client.get(f"/api/projects/{pid}/runs/{fake}"), 404, "no_run")
+    listed = [r["run_id"] for r in client.get(f"/api/projects/{pid}/runs").json()]
+    assert fake not in listed and real in listed
 
 
 def test_a_run_folder_deleted_by_hand_is_left_out_of_the_list_and_gives_404(

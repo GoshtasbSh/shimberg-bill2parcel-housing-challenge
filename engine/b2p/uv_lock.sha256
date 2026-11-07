@@ -1,0 +1,4 @@
+# The sha256 of the repo-root uv.lock, embedded so the engine tree hash
+# covers the locked dependencies in a wheel too (ARCH-4). Session V04 made it;
+# make uv-lock-digest rewrites it and make lint fails when it is stale.
+daafa6ea3b24852e280c851a8d6c56b241104736a38380278c58d45a47a490b5

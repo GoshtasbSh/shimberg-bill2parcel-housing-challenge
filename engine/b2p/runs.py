@@ -7,8 +7,10 @@ re-runs into a temporary folder and compares output hashes. Session 05 made it; 
 final fix keeps data paths relative to the data root and confines reproduce's inputs.
 Session V02b reads each chunk's parcels once and hands the table to the histograms.
 Session V03 records the data.lock sha the store was built from (lock_sha) in the run
-manifest; it is not part of the run id digest, and writes the run's draft run.json
-(b2p.retention) into its .tmp folder at start, removed again before publish.
+manifest and writes the run's draft run.json (b2p.retention) into its .tmp folder at
+start, removed again before publish. Session V04 names the run folder by its run_hash
+(b2p.runhash: content hashes, settings, the store's lock sha read up front, the engine
+version, the tree hash and the methods map; never a path or a time).
 """
 
 import datetime as dt
@@ -37,6 +39,7 @@ from b2p.aggregate import (
     tornado,
 )
 from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
+from b2p.datalock import store_lock_sha
 from b2p.download import REPO, data_dir
 from b2p.draws import check_draws, draw_frame, simulation_settings
 from b2p.histograms import Histograms, HistogramSettings, build, merge
@@ -64,6 +67,7 @@ from b2p.pipeline import (
 )
 from b2p.registry import layers_dir
 from b2p.rules import content_hash, rules_hash
+from b2p.runhash import resolve_methods, run_hash, run_identity
 from b2p.simulate import simulate
 from b2p.store import COUNTY_FIPS, STORE, connect
 
@@ -364,20 +368,28 @@ def run_simulation(
     share = no_estimate_share(s)
     files = _file_inputs(rule_paths, ids, assumptions_path, root)
     layers, snapshots = _layer_inputs()
-    lock_sha: str | None = None
-    settings = {
-        "counties": numbers,
-        "draws": n_draws,
-        "seed": n_seed,
-        "metric": metric,
-        "horizon": horizon,
-        "chunk": size,
-        "data": str(root),
-    }
-    digest = content_hash(
-        {"inputs": [i.model_dump() for i in files + layers], **settings}
+    methods = resolve_methods(s)
+    # The store's lock sha names the data generation the run reads; read up front (one
+    # small query) so it is part of the run's name. A store rebuilt from another
+    # generation before or during the run is refused by each chunk and below.
+    lock_sha = store_lock_sha(root)
+    identity = run_identity(
+        {
+            # Content hashes and ids only: shown paths differ between machines.
+            "files": [[i.role, i.key, i.sha256] for i in files + layers],
+            "settings": {
+                "counties": numbers,
+                "draws": n_draws,
+                "seed": n_seed,
+                "metric": metric,
+                "horizon": horizon,
+                "chunk": size,
+            },
+        },
+        lock_sha,
+        methods,
     )
-    run_id = f"{started:%Y%m%dT%H%M%S%fZ}-{digest[:8]}"
+    run_id = run_hash(identity)
     final = out / run_id
     if final.exists():
         raise ValueError(f"refused: run folder {final} already exists")
@@ -409,12 +421,12 @@ def run_simulation(
                 root,
                 assumptions=assumptions_path,
                 draft=False,  # this run's own draft covers its chunks
+                store_lock=lock_sha,  # read up front; the chunk refuses another
             )
             run = json.loads((det / "run.json").read_text(encoding="utf-8"))
             if i == 0:
-                lock_sha = run.get("lock_sha")
-                retention.note_store_lock(scratch, start_sha, lock_sha)
-            elif run.get("lock_sha") != lock_sha:
+                retention.note_store_lock(scratch, start_sha, run.get("lock_sha"))
+            if run.get("lock_sha") != lock_sha:
                 raise ValueError(
                     "the store was rebuilt from another data generation during the "
                     "run; run it again"
@@ -492,6 +504,9 @@ def run_simulation(
             inputs=[*files, *parcels, _ceiling_input(ceilings), *layers],
             outputs=dict(sorted(outputs.items())),
             lock_sha=lock_sha,
+            run_hash=run_id,
+            tree_hash=identity["tree_hash"],
+            methods=identity["methods"],
         )
         (scratch / "manifest.json").write_bytes(
             canonical_bytes(manifest.model_dump(mode="json"))
@@ -643,9 +658,14 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     keys = sorted(set(m.outputs) | set(new.outputs))
+    mismatched = [k for k in keys if m.outputs.get(k) != new.outputs.get(k)]
+    if m.run_hash is not None:  # V04: the re-run must name itself the same
+        keys.append("run_hash")
+        if new.run_hash != m.run_hash:
+            mismatched.append("run_hash")
     return ReproduceReport(
         run_id=m.run_id,
         rerun_id=new.run_id,
         compared=keys,
-        mismatched=[k for k in keys if m.outputs.get(k) != new.outputs.get(k)],
+        mismatched=mismatched,
     )

@@ -54,7 +54,9 @@ GC = ".gc-"  # a generation or object renamed by gc before it is removed
 GIT = "git"
 _STORE = "b2p.duckdb"  # b2p.store.STORE; not imported so the run path stays light
 _HEX64 = re.compile(r"[0-9a-f]{64}")
-_RUN_ID = re.compile(r"[0-9]{8}T[0-9]{12}Z-[0-9a-f]{8}")
+# A published run folder's name: its 64 hex run hash (V04, ARCH-4), or the timestamp
+# id runs had before V04. gc reads both, so a run named before V04 keeps its pin.
+_RUN_ID = re.compile(r"[0-9a-f]{64}|[0-9]{8}T[0-9]{12}Z-[0-9a-f]{8}")
 _DRAFT_TMP = ".run.json.draft"
 _GIT_TIMEOUT_S = 60
 

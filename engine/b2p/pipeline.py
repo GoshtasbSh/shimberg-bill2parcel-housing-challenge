@@ -7,10 +7,12 @@ Session 05 added the optional assumption set path (ruling R3). Session V02b read
 counties through the county-first SQL (parcels_view.county_parcels_sql) and lets a
 caller take the parcels table the run read (run_deterministic_with_parcels). Session
 V03 writes the store's data.lock sha (lock_sha) into run.json, and a draft run.json
-(b2p.retention) into the .tmp run folder before any data is read.
+(b2p.retention) into the .tmp run folder before any data is read. Session V04 names the
+run folder by its run_hash (b2p.runhash), with the store's lock sha read up front.
 """
 
 import datetime as dt
+import enum
 import hashlib
 import json
 import logging
@@ -31,7 +33,7 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
 from b2p import __version__, retention
 from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
-from b2p.datalock import lock_sha_of
+from b2p.datalock import lock_sha_of, store_lock_sha
 from b2p.download import REPO, data_dir
 from b2p.eligibility import (
     OPTIONS,
@@ -58,6 +60,7 @@ from b2p.proforma import (
     proforma,
 )
 from b2p.rules import RulesFile, content_hash, load_rules, rules_hash, runnable_problems
+from b2p.runhash import resolve_methods, run_hash, run_identity
 from b2p.runnames import DEFAULT_SCENARIOS as DEFAULT_SCENARIOS
 from b2p.scenario import Resolved, load_baseline, pro_forma_params, resolve
 from b2p.store import COUNTY_FIPS, connect
@@ -698,6 +701,15 @@ def shown_path(path: Path) -> str:
         return str(path)
 
 
+class _Lock(enum.Enum):
+    UNREAD = 0  # the store's lock sha was not read by the caller
+
+
+REBUILT = (
+    "the store was rebuilt from another data generation during the run; run it again"
+)
+
+
 def run_deterministic(
     counties: list[int],
     scenarios: list[str],
@@ -720,6 +732,7 @@ def run_deterministic_with_parcels(
     settings: RunSettings | None = None,
     assumptions: Path | None = None,
     draft: bool = True,
+    store_lock: str | None | _Lock = _Lock.UNREAD,
 ) -> tuple[Path, pa.Table]:
     """Run as run_deterministic; also return the parcels table the run read once.
 
@@ -732,6 +745,9 @@ def run_deterministic_with_parcels(
     The run folder is built in <out>/.tmp-<run_id>, whose run.json is the run's draft
     (b2p.retention) until the final run.json replaces it; draft=False skips the draft
     for a run nested inside another run's .tmp folder (a simulation's chunks).
+    The folder name is the run_hash (V04); store_lock is the store's lock sha when the
+    caller already read it (else it is read here, before naming the run). A store
+    whose lock sha differs when the parcels are read is refused.
     """
     started = dt.datetime.now(dt.UTC)
     clock = _Clock()
@@ -754,10 +770,15 @@ def run_deterministic_with_parcels(
         "scenarios": [rules_hash(rf) for rf in loaded],
         "settings": _settings_json(cfg),
     }
-    run_id = f"{started:%Y%m%dT%H%M%S%fZ}-{content_hash(inputs)[:8]}"
+    methods = resolve_methods(assumption_set)
+    lock_up = store_lock_sha(root) if store_lock is _Lock.UNREAD else store_lock
+    identity = run_identity(inputs, lock_up, methods)
+    run_id = run_hash(identity)
     out.mkdir(parents=True, exist_ok=True)
     scratch = out / f".tmp-{run_id}"
     final = out / run_id
+    if final.exists():  # V04: the same run is already there (WP2 reuses it)
+        raise ValueError(f"refused: run folder {final} already exists")
     # Raises if another run holds this name; then nothing is removed. With draft, the
     # mkdir and the draft (one small file pinning the data generation while the run
     # reads it) are made under the generation lock held shared (review round 5,
@@ -768,6 +789,8 @@ def run_deterministic_with_parcels(
         parcels, lock_sha = read_parcels_and_lock(root, numbers)
         if draft:
             retention.note_store_lock(scratch, start_sha, lock_sha)
+        if lock_sha != lock_up:
+            raise ValueError(REBUILT)
     except BaseException:
         shutil.rmtree(scratch, ignore_errors=True)
         raise
@@ -855,6 +878,9 @@ def run_deterministic_with_parcels(
         clock.timings["total"] = round(time.perf_counter() - total, 6)
         manifest = {
             "run_id": run_id,
+            "run_hash": run_id,
+            "tree_hash": identity["tree_hash"],
+            "methods": identity["methods"],
             "kind": "deterministic",
             "engine_version": __version__,
             "git_commit": git_commit(),
@@ -895,6 +921,8 @@ def run_deterministic_with_parcels(
         (scratch / "run.json").write_text(
             json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
         )
+        if final.exists():
+            raise ValueError(f"refused: run folder {final} already exists")
         # The final run.json replaced the draft. The rename runs under the generation
         # lock held shared (BUG-1), except for a nested chunk run (draft=False).
         retention.publish_run(scratch, final, root if draft else None, drop_draft=False)

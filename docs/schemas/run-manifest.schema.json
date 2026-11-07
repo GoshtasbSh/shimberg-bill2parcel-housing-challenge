@@ -200,6 +200,21 @@
       "default": null,
       "title": "Lock Sha"
     },
+    "methods": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Methods"
+    },
     "outcome_metric": {
       "title": "Outcome Metric",
       "type": "string"
@@ -214,6 +229,19 @@
     },
     "rules": {
       "$ref": "#/$defs/InputRef"
+    },
+    "run_hash": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Hash"
     },
     "run_id": {
       "pattern": "^[A-Za-z0-9_-]+$",
@@ -246,6 +274,19 @@
       ],
       "title": "Status",
       "type": "string"
+    },
+    "tree_hash": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Tree Hash"
     }
   },
   "required": [
