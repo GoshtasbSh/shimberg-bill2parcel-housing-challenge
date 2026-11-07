@@ -29,7 +29,6 @@ if TYPE_CHECKING:
     import numpy as np
     import pyarrow as pa  # type: ignore[import-untyped]
 
-    from b2p.assumptions import AssumptionSet
 
 STORE = "b2p.duckdb"
 LOCK_TABLE = "b2p_lock"  # one row: the data.lock sha the store was built from
@@ -143,36 +142,48 @@ def duckdb_config(
 
 
 # D-4.1: parcels are cut into blocks of 4096 by global index and a chunk is whole
-# blocks, so a chunk size is parcels_per_chunk (D-2.5) rounded down to whole blocks.
+# blocks, so a chunk size is the parcels per chunk (D-2.5) rounded down to whole blocks.
+# Team lead L-2 (2026-11-07): the chunk size never changes outputs (byte-identical at
+# every chunk size, Session V06 WP3), so it is a memory setting here, read from
+# B2P_PARCELS_PER_CHUNK, and not in the assumption set, its hash or the run inputs.
 CHUNK_BLOCK = 4096
-CHUNK_KEY = "parcels_per_chunk"
+CHUNK_ENV = "B2P_PARCELS_PER_CHUNK"
+# Team lead L-1 (2026-11-07), estimate: D-2.5 caps peak resident memory at 8 GB
+# (10^9 bytes) summed over the run child, the API process and a live worker. Measured
+# by Session V06 WP3 on the 16 GB Mac (b2p run simulate, default scenarios, 1,024
+# draws, SCENARIO_THREADS 4, real Alachua subsets of 25,000, 50,000 and 100,000
+# parcels, getrusage maxrss, least squares): run child fixed memory 0.418 and 0.456 GB,
+# slope 15,821 and 16,349 bytes per parcel; Alachua API process about 0.44 GB. The
+# default takes the higher fixed memory and slope, so the cap holds at both ends.
+# The live worker (B10) is not measured yet; the real 250,000+ parcel test is Phase S.
+MEMORY_CAP_BYTES = 8 * 10**9
+RUN_FIXED_BYTES = 456_000_000
+API_BYTES = 440_000_000
+BYTES_PER_PARCEL = 16_349
+DEFAULT_PARCELS_PER_CHUNK = (
+    MEMORY_CAP_BYTES - RUN_FIXED_BYTES - API_BYTES
+) // BYTES_PER_PARCEL  # 434,522; about 436,000 (team lead L-1)
 
 
-def chunk_parcels(assumptions: AssumptionSet | None = None) -> int:
-    """Return the parcels per memory chunk: parcels_per_chunk of the assumption set
-    (default fl-2026q3.yaml) rounded down to whole CHUNK_BLOCK blocks.
+def chunk_parcels(env: Mapping[str, str] | None = None) -> int:
+    """Return the parcels per memory chunk, rounded down to whole CHUNK_BLOCK blocks.
 
-    D-2.5 sets it to floor((8 GB - 0.15 GB) / slope), the slope being the run child's
-    peak resident memory per parcel; it works beside DuckDB's own memory_limit
-    (duckdb_config), which the measured slope already includes.
+    B2P_PARCELS_PER_CHUNK in env (default the process environment) overrides
+    DEFAULT_PARCELS_PER_CHUNK; blank or unset takes the default. A value that is not a
+    whole number of at least CHUNK_BLOCK raises ValueError naming the variable. It
+    works beside DuckDB's own memory_limit (duckdb_config), which the slope includes.
     """
-    from b2p.scenario import default_assumptions
-
-    s = default_assumptions() if assumptions is None else assumptions
-    values = {a.key: a.value for a in s.assumptions}
-    if CHUNK_KEY not in values:
-        raise ValueError(f"assumption set {s.id} {s.version} lacks {CHUNK_KEY}")
-    value = values[CHUNK_KEY]
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, int | float)
-        or not float(value).is_integer()
-        or int(value) < CHUNK_BLOCK
-    ):
+    env = os.environ if env is None else env
+    text = env.get(CHUNK_ENV, "").strip()
+    if not text:
+        value = DEFAULT_PARCELS_PER_CHUNK
+    elif text.isascii() and text.isdigit() and int(text) >= CHUNK_BLOCK:
+        value = int(text)
+    else:
         raise ValueError(
-            f"{CHUNK_KEY} must be a whole number of at least {CHUNK_BLOCK}: {value!r}"
+            f"{CHUNK_ENV}={text!r} must be a whole number of at least {CHUNK_BLOCK}"
         )
-    return int(value) // CHUNK_BLOCK * CHUNK_BLOCK
+    return value // CHUNK_BLOCK * CHUNK_BLOCK
 
 
 def open_duckdb(

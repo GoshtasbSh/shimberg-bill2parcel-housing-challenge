@@ -162,6 +162,19 @@ def test_reproduce_after_changing_one_assumption_value_fails_naming_the_input(
     assert "hard_cost_per_sqft" in str(caught.value)
 
 
+def test_reproduce_matches_when_only_the_parcels_per_chunk_setting_changes(
+    data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Team lead L-2 (2026-11-07): the chunk size is not a run input.
+    own = write_illustrative_assumptions(in_data(data, tmp_path, "own.yaml"))
+    monkeypatch.setenv("B2P_PARCELS_PER_CHUNK", "8192")
+    folder = simulate_run(tmp_path / "runs", data, own)
+    monkeypatch.setenv("B2P_PARCELS_PER_CHUNK", "409600")
+    report = reproduce(folder / "manifest.json", data)
+    assert report.mismatched == []
+    assert report.matches
+
+
 def test_reproduce_after_editing_a_rules_file_fails_naming_it(
     data: Path, assumptions: Path, tmp_path: Path
 ) -> None:

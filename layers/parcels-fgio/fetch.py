@@ -271,7 +271,9 @@ def _chunk(wkb: np.ndarray, counts: np.ndarray, crs: pyproj.CRS) -> dict[str, An
     Invalid shapes are repaired with make_valid for the area, the point and any union;
     a one-row parcel stores its source shape without Z and M. The point is the
     centroid of the merged (unioned) shape when it lies inside, else that shape's
-    point on surface, never a point of one part (D-2.1).
+    point on surface, never a point of one part (D-2.1). D-2.1 clarification (team
+    lead 2026-11-07): this rule is kept; the design text's plain point on surface
+    would move every parcel point.
     """
     shapes = _threaded(lambda w: shapely.force_2d(shapely.from_wkb(w)), wkb)
     shapes[shapely.is_missing(shapes) | shapely.is_empty(shapes)] = None

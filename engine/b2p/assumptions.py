@@ -48,7 +48,6 @@ SIMULATION_KEYS: tuple[str, ...] = (
     "no_estimate_county_share",
     "simulation_horizon_years",
     "simulation_counties_per_chunk",
-    "parcels_per_chunk",  # Session V06 (D-2.5): parcels per memory chunk
 )
 
 # Calibration settings (Session 06 WP3): the years of the Census permits backtest.

@@ -16,7 +16,7 @@ import pyproj
 import pytest
 import shapely
 from b2p import parcels, store
-from b2p.assumptions import load_assumptions
+from b2p.assumptions import SIMULATION_KEYS, assumptions_hash, load_assumptions
 from b2p.neighbours import BoxIndex, hilbert_keys
 from synth import REAL_LAYERS, SYN_PARCELS, parcels_gdb
 
@@ -165,30 +165,45 @@ def test_counts_record_distinct_ids_no_geometry_and_excluded_co_no_0_rows(
     assert f"{DISTINCT_11} distinct parcel ids" in err
 
 
-def test_chunk_parcels_comes_from_the_assumption_set_in_whole_blocks() -> None:
-    s = load_assumptions(ROOT / "assumptions" / "fl-2026q3.yaml")
-    value = {a.key: a.value for a in s.assumptions}["parcels_per_chunk"]
-    assert store.chunk_parcels(s) == int(value) // 4096 * 4096
-    assert store.chunk_parcels(s) % store.CHUNK_BLOCK == 0
-    small = s.model_copy(
-        update={
-            "assumptions": [
-                a.model_copy(update={"value": 100})
-                if a.key == "parcels_per_chunk"
-                else a
-                for a in s.assumptions
-            ]
-        }
-    )
-    with pytest.raises(ValueError, match="parcels_per_chunk"):
-        store.chunk_parcels(small)
-    gone = s.model_copy(
-        update={
-            "assumptions": [a for a in s.assumptions if a.key != "parcels_per_chunk"]
-        }
-    )
-    with pytest.raises(ValueError, match="lacks parcels_per_chunk"):
-        store.chunk_parcels(gone)
+# Team lead L-1 (2026-11-07): the measured run child fixed memory (two runs, 0.418 and
+# 0.456 GB), the two measured slopes (15,821 and 16,349 bytes per parcel) and the API
+# process (about 0.44 GB) must fit the D-2.5 cap of 8 GB at the default chunk.
+MEASURED_FIXED = (418_000_000, 456_000_000)
+MEASURED_SLOPES = (15_821, 16_349)
+MEASURED_API = 440_000_000
+
+
+def test_default_chunk_stays_under_the_cap_with_the_measured_fixed_memory() -> None:
+    chunk = store.chunk_parcels({})
+    assert chunk % store.CHUNK_BLOCK == 0
+    assert abs(store.DEFAULT_PARCELS_PER_CHUNK - 436_000) <= 4_360  # about 436,000
+    for fixed in MEASURED_FIXED:
+        for slope in MEASURED_SLOPES:
+            assert fixed + slope * chunk + MEASURED_API <= 8 * 10**9, (fixed, slope)
+
+
+def test_chunk_env_override_rounds_to_whole_blocks_and_refuses_bad_values() -> None:
+    env = store.CHUNK_ENV
+    assert store.chunk_parcels({env: " 100000 "}) == 100_000 // 4096 * 4096
+    assert store.chunk_parcels({env: ""}) == store.chunk_parcels({})
+    for bad in ("100", "4095", "abc", "1e6", "-8192", "8192.0", "\u0661\u0662"):
+        with pytest.raises(ValueError, match=env):
+            store.chunk_parcels({env: bad})
+
+
+def test_parcels_per_chunk_is_not_a_run_input(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Team lead L-2 (2026-11-07): chunk size never changes outputs, so it is not in
+    # the assumption set, its hash or the run inputs; pre-V06 runs keep reproducing.
+    assert "parcels_per_chunk" not in SIMULATION_KEYS
+    path = ROOT / "assumptions" / "fl-2026q3.yaml"
+    s = load_assumptions(path)
+    assert "parcels_per_chunk" not in {a.key for a in s.assumptions}
+    before = assumptions_hash(s)
+    monkeypatch.setenv(store.CHUNK_ENV, "8192")
+    small = store.chunk_parcels()
+    monkeypatch.setenv(store.CHUNK_ENV, "409600")
+    assert store.chunk_parcels() != small
+    assert assumptions_hash(load_assumptions(path)) == before
 
 
 def _points() -> np.ndarray:
