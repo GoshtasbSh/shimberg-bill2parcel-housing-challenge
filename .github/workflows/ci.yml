@@ -45,6 +45,60 @@ jobs:
           package_json_file: app/package.json
       - run: make setup reproduce-sample
 
+  # Session V04 (ARCH-5): the synthetic sample run on ubuntu x86_64 and macOS arm64;
+  # each run folder (outputs, run.json and manifest.json fingerprints, near_ties) is
+  # uploaded and the compare job checks them under bench/cross_machine_rule.yaml.
+  fingerprint:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.12.23"
+      - run: uv sync --frozen
+      - run: make fingerprint-sample FP_OUT=fingerprint-sample
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: fingerprint-${{ matrix.os }}
+          path: fingerprint-sample/
+          if-no-files-found: error
+
+  fingerprint-compare:
+    needs: fingerprint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.12.23"
+      - run: uv sync --frozen
+      # TODO(V04): no pinned sha of actions/download-artifact is used in this repo yet,
+      # so the preinstalled GitHub CLI fetches this run's artifacts instead. Swap in
+      # actions/download-artifact pinned by a reviewed sha when one is adopted.
+      - name: download both fingerprints
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" -n fingerprint-ubuntu-latest -D fp-ubuntu
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" -n fingerprint-macos-15 -D fp-macos
+      - name: compare under the committed rule
+        run: |
+          a=$(find fp-ubuntu -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          b=$(find fp-macos -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          uv run b2p fingerprint compare "$a" "$b"
+
   secrets:
     runs-on: ubuntu-latest
     permissions:

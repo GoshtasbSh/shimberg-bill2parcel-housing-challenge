@@ -271,7 +271,8 @@ REAL_CLASSES = {
     "property-insurance": "unclassified",
     "rents-hud": "permissive",
     "transit-gtfs": "fetch-only",
-    "zoning-proxy": "public-record",
+    "zoning-proxy": "attribution",
+    "zoning-rules": "public-record",
     "zoning-verified": "public-record",
 }
 
@@ -459,13 +460,29 @@ REVIEWED_LAYERS = {
     "places-census": "permissive",
     "rents-hud": "permissive",
     "transit-gtfs": "fetch-only",
-    "zoning-proxy": "public-record",
+    "transit-gtfs-flix-us": "fetch-only",
+    "zoning-proxy": "attribution",
+    "zoning-rules": "public-record",
     "zoning-verified": "public-record",
 }
+# Rows the team lead approved in STATUS Decisions row "V11a licence classes"
+# (2026-11-07); every other row cites "V03 reviewed layer licences".
+V11A_REVIEWED = {"transit-gtfs-flix-us", "zoning-proxy", "zoning-rules"}
 
 
 def _real_text(layer: str) -> str:
-    return str(read_yaml(LAYERS / layer / "manifest.yaml")["license"])
+    """Return a layer's manifest licence, or a lock-only source's lock licence text."""
+    manifest = LAYERS / layer / "manifest.yaml"
+    if manifest.is_file():
+        return str(read_yaml(manifest)["license"])
+    from b2p.gtfs_licences import load_register
+
+    texts = {
+        a.lock.source: a.lock.licence_text
+        for a in load_register().agencies
+        if a.lock is not None
+    }
+    return texts[layer]
 
 
 def test_reviewed_table_is_exactly_the_reviewed_real_layers() -> None:
@@ -484,7 +501,12 @@ def test_reviewed_table_is_exactly_the_reviewed_real_layers() -> None:
     # classes are approved, and transit-gtfs is fetch-only (lock-only, not shipped)
     # until its current licence is confirmed (D-2.3).
     for entry in REVIEWED_LICENCES.values():
-        assert "V03 reviewed layer licences" in entry.note
+        row = (
+            "V11a licence classes"
+            if set(entry.layers) <= V11A_REVIEWED
+            else "V03 reviewed layer licences"
+        )
+        assert row in entry.note
         assert "pending" not in entry.note
     assert not ships(REVIEWED_LAYERS["transit-gtfs"])
 

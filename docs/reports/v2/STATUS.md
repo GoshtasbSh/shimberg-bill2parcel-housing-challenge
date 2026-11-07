@@ -46,12 +46,24 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | F1 | BLOCKED | docs/reports/v2/session-F1.md | pending | 2026-11-06 |
 | F1 | BLOCKED | docs/reports/v2/session-F1.md | pending | 2026-11-06 |
 | F1 | READY | docs/reports/v2/session-F1.md | pending | 2026-11-07 |
+| V04 | IN-PROGRESS | docs/reports/v2/session-V04.md | pending | 2026-11-07 |
+| V04 | READY | docs/reports/v2/session-V04.md | pending (judged bench not run: load 4.37; cross-machine CI runs at merge) | 2026-11-07 |
+| V04 | READY | docs/reports/v2/session-V04.md | pending (merge-gate fix round: one store connection per run, sample_simulate total +3.7% vs main unjudged; .DS_Store reuse fix; judged bench not run: load 6.17) | 2026-11-07 |
+| V04 | READY | docs/reports/v2/session-V04.md | pending (fix round 2: store open on a side thread during input load; sample_simulate total 193 ms vs main 5524f3b 194 ms unjudged; judged bench not run: load 7.56) | 2026-11-07 |
+| V04 | READY | docs/reports/v2/session-V04.md | pending (fix round 3: gc freeze during a simulation; alachua aggregation 13 ms, write results 2 ms vs 4e6a24e 16-18 ms, unjudged load 6.4-7.6; outputs and 247 near_ties identical; judged bench not run: load 10.79) | 2026-11-07 |
+| V04 | READY | docs/reports/v2/session-V04.md | pending (fix round 4: checker BLOCK fixed, store stamp re-checked before each chunk, after ceilings and before publish, about 0.2 ms; gc freeze kept for callers (L2); paired timing not run: load 4.73) | 2026-11-07 |
+| V04 | READY | docs/reports/v2/session-V04.md | pending (fix round 5: false REBUILT in e2e seed fixed, store stamp drops ctime (macOS/Dropbox xattr touches), refusal logs changed file and field) | 2026-11-07 |
+| V04 | MERGED | docs/reports/v2/session-V04.md | c03b0ce (CI fix eb6db96: fingerprint on macos-15, cross-machine compare green) | 2026-11-07 |
 | V06 | IN-PROGRESS | docs/reports/v2/session-V06.md | pending | 2026-11-07 |
 | V06 | READY | docs/reports/v2/session-V06.md | pending (judged bench not run: load 4.4 to 6.3; lead decisions L-1, L-2 in report) | 2026-11-07 |
 | V06 | READY | docs/reports/v2/session-V06.md | pending (team lead L-1, L-2, point rule applied; judged bench at merge gate) | 2026-11-07 |
 | V06 | MERGED | docs/reports/v2/session-V06.md | 3e1c2fd (a507392) | 2026-11-07 |
 | V07 | IN-PROGRESS | docs/reports/v2/session-V07.md | pending | 2026-11-07 |
 | V07 | READY | docs/reports/v2/session-V07.md | pending (judged bench at merge gate; TL: plan-in-force confirm, 0 qualifying reforms) | 2026-11-07 |
+| V11a | IN-PROGRESS | docs/reports/v2/session-V11a.md | pending | 2026-11-07 |
+| V11a | READY | docs/reports/v2/session-V11a.md | pending (merge step: re-fetch zoning-proxy, zoning-rules, Flix lock into main data, report FOR THE TEAM LEAD 1) | 2026-11-07 |
+| V11a | READY | docs/reports/v2/session-V11a.md | pending (project-lead round done: source_url, stale texts, quoted keys, Flix polygon check; merge step in report FOR THE TEAM LEAD 1) | 2026-11-07 |
+| V11a | MERGED | docs/reports/v2/session-V11a.md | 7ad08dd (e9ef64b) | 2026-11-07 |
 
 ## Decisions
 
@@ -114,3 +126,5 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V11a licence classes | APPROVED: (a) zoning proxy re-sourced to UF GeoPlan Future_Land_Use MapServer (keyless, FGDL metadata "Use constraints: None") = attribution; (b) hand-built zoning-rules table (jurisdiction x district dimensions, ADU status, parking minimums, section cites; values from public ordinances, Municode text not shipped) = public-record; (c) intercity GTFS (FlixBus/Greyhound, Megabus, Groome), no licence found = fetch-only (lock only, never shipped). Each text's sha256 goes into manifests._REVIEWED_ROWS at the V11a gate. (team lead) | 2026-11-07 |
 | RTS GTFS licence | KEEP fetch-only: the 2022 portal says Public Domain but go-rts.com terms forbid re-use; the stricter term wins until RTS confirms re-use in writing. Alachua runs use no RTS bus headways in outputs. (team lead) | 2026-11-07 |
 | V07 TIGER districts (A3 exception) | APPROVED: V07 may fetch tl_2025_12_sldl.zip (2,332,116 B) and tl_2025_12_sldu.zip (1,301,645 B) from www2.census.gov TIGER2025 for the parcel-to-district point join only (D-3.7, ARCH-8): through Guard, sha in data.lock, licence class as the geo-cb rows, never drawn, raw zip deleted after build, only GEOID, name and code kept. No other non-Alachua data. (team lead) | 2026-11-07 |
+| V11a zoning values check | CARRYOVER: no zoning value was re-opened in V11a (Municode, CivicPlus and municipalcodeonline block scripts); values rest on the prep reading in the team lead's Chrome (2026-11-05/06) and match it 1,026 of 1,026. Before any page shows tier z/p claims (V29), the team lead spot-checks 20 random zoning-rules rows in a browser. (team lead) | 2026-11-07 |
+| V11a source and lock rows | ACCEPTED: zoning-rules source_url names layers/zoning-rules/rules.yaml plus the jurisdiction list (new lock row); committed Alachua layer rows in data.lock are wanted (the widened V06 lock test stays). (team lead) | 2026-11-07 |

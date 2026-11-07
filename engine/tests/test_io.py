@@ -283,3 +283,32 @@ def test_an_overwrite_with_no_mode_keeps_the_old_file_mode(tmp_path: Path) -> No
     assert stat.S_IMODE(path.stat().st_mode) == 0o640
     b2p_io.atomic_write(path, b"4", mode=0o644)  # an explicit mode still wins
     assert stat.S_IMODE(path.stat().st_mode) == 0o644
+
+
+# Session V04 (ARCH-4 FA2'): a run folder is published by a rename that never takes
+# an existing target, not even an empty folder (os.replace would).
+def test_move_dir_new_moves_a_folder_to_a_free_name(tmp_path: Path) -> None:
+    src = tmp_path / ".tmp-run"
+    src.mkdir()
+    (src / "a").write_text("1")
+    b2p_io.move_dir_new(src, tmp_path / "run")
+    assert not src.exists() and (tmp_path / "run" / "a").read_text() == "1"
+
+
+@pytest.mark.parametrize("kind", ["empty", "full", "file"])
+def test_move_dir_new_never_takes_an_existing_target(tmp_path: Path, kind: str) -> None:
+    src = tmp_path / ".tmp-run"
+    src.mkdir()
+    (src / "a").write_text("1")
+    dst = tmp_path / "run"
+    if kind == "file":
+        dst.write_text("x")
+    else:
+        dst.mkdir()
+        if kind == "full":
+            (dst / "b").write_text("2")
+    with pytest.raises(FileExistsError):
+        b2p_io.move_dir_new(src, dst)
+    assert (src / "a").read_text() == "1"
+    if kind == "empty":
+        assert dst.is_dir() and list(dst.iterdir()) == []

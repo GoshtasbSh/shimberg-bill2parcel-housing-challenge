@@ -23,6 +23,7 @@ from b2p.draws import (
     take_up_group,
 )
 from b2p.histograms import Histograms, Side, feasible_rule, rule_sign
+from b2p.numprint import Ties
 
 Array = npt.NDArray[Any]
 
@@ -102,17 +103,16 @@ def _draws(cost_mult: Array, rent_mult: Array) -> tuple[Array, Array]:
     return c, r
 
 
-def _settled(
+def _extremes(
     bc: Array, br: Array, sign: Array, c: Array, r: Array
-) -> tuple[Array, Array]:
-    """Return per atom (always, never): feasible at every draw, or at none.
+) -> tuple[Array, Array, Array]:
+    """Return per atom the lowest and highest signed g over the four corners of the
+    box spanned by the draws, and the bound M of the size of g's terms there.
 
     For one atom, g of feasible_rule is affine in (cost, rent) (bc - 1 is rounded
-    once per atom, the rest is exact), so over the box spanned by the draws its
-    extremes lie at the four corners. Rounding moves a computed g by at most about
-    6 x 2^-53 x M, M = |rent (bc - 1)| + |cost - 1| + |bc - cost| |br| bounded over the
-    box; an atom whose signed g clears _SETTLE_MARGIN x M at all four corners has the
-    same verdict, as computed, at every draw. Others are evaluated draw by draw.
+    once per atom, the rest is exact), so over the box its extremes lie at the four
+    corners. Rounding moves a computed g by at most about 6 x 2^-53 x M, M = |rent
+    (bc - 1)| + |cost - 1| + |bc - cost| |br| bounded over the box.
     """
     lo_c, hi_c, lo_r, hi_r = c.min(), c.max(), r.min(), r.max()
     bm1 = bc - 1.0
@@ -121,19 +121,32 @@ def _settled(
         + max(abs(lo_c - 1.0), abs(hi_c - 1.0))
         + (np.abs(bc) + max(abs(lo_c), abs(hi_c))) * np.abs(br)
     )
-    margin = _SETTLE_MARGIN * bound
-    always = np.ones(bc.size, dtype=bool)
-    never = np.ones(bc.size, dtype=bool)
+    low = np.full(bc.size, np.inf)
+    high = np.full(bc.size, -np.inf)
     for cc in (lo_c, hi_c):
         for rr in (lo_r, hi_r):
             g = ((rr * bm1 - (cc - 1.0)) - (bc - cc) * br) * sign
-            always &= g > margin
-            never &= g < -margin
-    return always, never
+            np.minimum(low, g, out=low)
+            np.maximum(high, g, out=high)
+    return low, high, bound
+
+
+def _settled(
+    bc: Array, br: Array, sign: Array, c: Array, r: Array
+) -> tuple[Array, Array]:
+    """Return per atom (always, never): feasible at every draw, or at none.
+
+    An atom whose signed g clears _SETTLE_MARGIN x M at all four corners of the box
+    (see _extremes) has the same verdict, as computed, at every draw. Others are
+    evaluated draw by draw.
+    """
+    low, high, bound = _extremes(bc, br, sign, c, r)
+    margin = _SETTLE_MARGIN * bound
+    return low > margin, high < -margin
 
 
 def feasible_units(
-    h: Histograms, cost_mult: Array, rent_mult: Array
+    h: Histograms, cost_mult: Array, rent_mult: Array, ties: Ties | None = None
 ) -> tuple[Array, Array]:
     """Return feasible units and parcels per stratum and draw, each shape (S, n).
 
@@ -143,6 +156,11 @@ def feasible_units(
     or at none (judged over the box spanned by the draws, see _settled) add once; the
     rest are evaluated as draws x atoms in chunks of _ATOM_CHUNK. Units are whole
     numbers, so the float sums are exact.
+
+    ties (a b2p.numprint.Ties, V04 ARCH-5) collects the near ties met on the way: an
+    atom whose |g| at some draw is within the window of 0 relative to M (step
+    "verdict"), and one whose corner extremes over the whole draw box lie within the
+    window of +/- the settle margin (step "settle"). The counts never depend on it.
     """
     c, r = _draws(cost_mult, rent_mult)
     n, s = c.size, len(h.strata)
@@ -159,7 +177,7 @@ def feasible_units(
         raise ValueError(f"atom strata must be sorted and lie within the {s} strata")
     if not (np.isfinite(bc).all() and np.isfinite(br).all()):
         raise ValueError("histogram atoms must hold finite break-even multipliers")
-    return _feasible_sums(st, s, bc, br, wu, wp, c, r)
+    return _feasible_sums(st, s, bc, br, wu, wp, c, r, h, ties)
 
 
 def feasible_by_cell(
@@ -203,19 +221,34 @@ def _feasible_sums(
     wp: Array,
     c: Array,
     r: Array,
+    h: Histograms | None = None,
+    ties: Ties | None = None,
 ) -> tuple[Array, Array]:
-    """Return feasible units and parcels per group st (sorted, 0..s-1) and draw."""
+    """Return feasible units and parcels per group st (sorted, 0..s-1) and draw;
+    with ties and h (feasible_units), near ties are collected as V04 ARCH-5 says."""
     n = c.size
     units = np.zeros((s, n))
     parcels = np.zeros((s, n))
     if st.size == 0 or n == 0:
         return units, parcels.astype(np.int64)
     sign = rule_sign(bc)
-    always, never = _settled(bc, br, sign, c, r)
+    low, high, bound = _extremes(bc, br, sign, c, r)
+    margin = _SETTLE_MARGIN * bound
+    always, never = low > margin, high < -margin
+    near = None if ties is None or h is None else _Near(h, ties, bound)
+    if near is not None:
+        near.settle(low, high)
+        # A settled atom closer to the line than the window at a corner: its draws
+        # are checked one by one (rare); the farther ones cannot be near at any draw.
+        w = near.ties.window * bound
+        close = np.flatnonzero((always & (low <= w)) | (never & (high >= -w)))
+        near.draws(close, bc, br, c, r)
     units += np.bincount(st[always], weights=wu[always], minlength=s)[:, None]
     parcels += np.bincount(st[always], weights=wp[always], minlength=s)[:, None]
     open_ = np.flatnonzero(~(always | never))
     if open_.size == 0:
+        if near is not None:
+            near.done()
         return units, np.rint(parcels).astype(np.int64)
     # The draws in tiles of nearby (cost, rent): within a tile's smaller box most open
     # atoms settle too, so far fewer are evaluated draw by draw.
@@ -224,11 +257,16 @@ def _feasible_sums(
     tile_units = np.zeros((s, n))
     tile_parcels = np.zeros((s, n))
     for lo, hi in _tiles(n):
-        a, nv = _settled(bc[open_], br[open_], sign[open_], cs[lo:hi], rs[lo:hi])
+        tl, th, tb = _extremes(bc[open_], br[open_], sign[open_], cs[lo:hi], rs[lo:hi])
+        a, nv = tl > _SETTLE_MARGIN * tb, th < -_SETTLE_MARGIN * tb
         some = open_[a]
         tile_units[:, lo:hi] += np.bincount(st[some], wu[some], minlength=s)[:, None]
         tile_parcels[:, lo:hi] += np.bincount(st[some], wp[some], minlength=s)[:, None]
         rest = open_[~(a | nv)]
+        if near is not None:
+            w = near.ties.window * bound[open_]
+            close = open_[(a & (tl <= w)) | (nv & (th >= -w))]
+            near.draws(close, bc, br, cs[lo:hi], rs[lo:hi])
         if rest.size:
             _accumulate(
                 tile_units[:, lo:hi],
@@ -237,10 +275,66 @@ def _feasible_sums(
                 (st, bc, br, sign, wu, wp),
                 cs[lo:hi],
                 rs[lo:hi],
+                None if near is None else near.best,
+                None if near is None else near.inv,
             )
     units[:, order] += tile_units
     parcels[:, order] += tile_parcels
+    if near is not None:
+        near.done()
     return units, np.rint(parcels).astype(np.int64)
+
+
+class _Near:
+    """Near-tie bookkeeping of one feasible_units call (ARCH-5): per atom the smallest
+    |g| over the draws relative to M over the whole draw box (verdict step), and the
+    corner margins against the settle threshold (settle step)."""
+
+    def __init__(self, h: Histograms, ties: Ties, bound: Array) -> None:
+        self.h = h
+        self.ties = ties
+        self.inv = 1.0 / bound
+        self.best = np.full(bound.size, np.inf)
+
+    def ids(self, atoms: Array) -> tuple[list[str], list[str], list[str]]:
+        st = np.asarray(self.h.atom_stratum, dtype=np.int64)
+        first = np.searchsorted(st, st[atoms])
+        names, scen, county = [], [], []
+        for i, f in zip(atoms.tolist(), first.tolist(), strict=True):
+            t = self.h.strata[int(st[i])]
+            names.append(
+                f"{t.county_fips}/{t.scenario}/{t.side}/{t.option}/{t.use_class}"
+                f"#{i - f}"
+            )
+            scen.append(t.scenario)
+            county.append(t.county_fips)
+        return names, scen, county
+
+    def settle(self, low: Array, high: Array) -> None:
+        z = _SETTLE_MARGIN
+        m = np.minimum(np.abs(low * self.inv - z), np.abs(high * self.inv + z))
+        hit = np.flatnonzero(m <= self.ties.window)
+        if hit.size:
+            self.ties.add("settle", *self._with(hit, m[hit]))
+
+    def _with(self, hit: Array, m: Array) -> tuple[Any, ...]:
+        names, scen, county = self.ids(hit)
+        return names, m, scen, county
+
+    def draws(self, atoms: Array, bc: Array, br: Array, c: Array, r: Array) -> None:
+        """Lower best by the smallest |g| x inv of these atoms over these draws."""
+        if not atoms.size:
+            return
+        cm1 = (c - 1.0)[:, None]
+        for lo in range(0, atoms.size, _ATOM_CHUNK):
+            a = atoms[lo : lo + _ATOM_CHUNK]
+            g = (r[:, None] * (bc[a] - 1.0) - cm1) - (bc[a] - c[:, None]) * br[a]
+            self.best[a] = np.minimum(self.best[a], np.abs(g).min(axis=0) * self.inv[a])
+
+    def done(self) -> None:
+        hit = np.flatnonzero(self.best <= self.ties.window)
+        if hit.size:
+            self.ties.add("verdict", *self._with(hit, self.best[hit]))
 
 
 def _tiles(n: int) -> list[tuple[int, int]]:
@@ -277,12 +371,15 @@ def _accumulate(
     arrays: tuple[Array, Array, Array, Array, Array, Array],
     c: Array,
     r: Array,
+    best: Array | None = None,
+    inv: Array | None = None,
 ) -> None:
     """Add the feasible units and parcels of these atoms per stratum and draw.
 
     g is computed in the order feasible_rule computes it, so each verdict is the
     one brute_force_feasible gives that parcel. Chunks bound the memory to a few
-    (draws x _ATOM_CHUNK) float arrays.
+    (draws x _ATOM_CHUNK) float arrays. best and inv, when given, track each atom's
+    smallest |g| x inv over these draws (near ties, see _Near).
     """
     st, bc, br, sign, wu, wp = arrays
     n = c.size
@@ -303,6 +400,8 @@ def _accumulate(
         np.multiply(tv, br[a], out=tv)
         np.subtract(gv, tv, out=gv)
         np.multiply(gv, sign[a], out=gv)
+        if best is not None and inv is not None:  # near ties: smallest |g| / M
+            best[a] = np.minimum(best[a], np.abs(gv).min(axis=0) * inv[a])
         np.greater_equal(gv, 0.0, out=okv)
         strata = st[a]
         first = np.flatnonzero(np.r_[True, strata[1:] != strata[:-1]])
@@ -341,8 +440,11 @@ def simulate(
     s: AssumptionSet,
     ceilings: dict[str, float],
     horizon: int,
+    ties: Ties | None = None,
 ) -> Simulated:
     """Return permits, completions and stock per group and draw over horizon years.
+
+    ties (b2p.numprint.Ties) collects the near ties of feasible_units (V04 ARCH-5).
 
     Per group and draw, effective units are the sum over options of feasible units x
     the take-up rate of the option's group (frame.take_up); permits follow take_up
@@ -355,7 +457,7 @@ def simulate(
     if isinstance(horizon, bool) or not isinstance(horizon, int) or horizon < 1:
         raise ValueError(f"horizon must be a whole number of at least 1: {horizon!r}")
     ramp, enabled = _settings(s)
-    units, parcels = feasible_units(h, frame.cost_mult, frame.rent_mult)
+    units, parcels = feasible_units(h, frame.cost_mult, frame.rent_mult, ties)
     n = units.shape[1]
     groups = sorted({Group(t.county_fips, t.scenario, t.side) for t in h.strata})
     where = {g: i for i, g in enumerate(groups)}

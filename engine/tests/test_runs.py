@@ -192,15 +192,16 @@ def test_reproduce_never_overwrites_the_original_run(run: Path, data: Path) -> N
     assert files_of(run.parent) == before
 
 
-def test_existing_run_folder_is_refused(
+def test_existing_run_folder_is_reused_unchanged(
     data: Path, assumptions: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # V04 (ARCH-4 FA2'): the same inputs are the same run; b2p.reuse verifies the
+    # folder and returns it without writing (test_reuse covers the refusals).
     fixed = dt.datetime(2026, 10, 11, 12, 0, 0, tzinfo=dt.UTC)
     monkeypatch.setattr(runs, "_now", lambda: fixed)
     first = simulate_run(tmp_path, data, assumptions)
     before = files_of(first)
-    with pytest.raises(ValueError, match="already exists"):
-        simulate_run(tmp_path, data, assumptions)
+    assert simulate_run(tmp_path, data, assumptions) == first
     assert files_of(first) == before
     assert [p.name for p in tmp_path.iterdir()] == [first.name]
 

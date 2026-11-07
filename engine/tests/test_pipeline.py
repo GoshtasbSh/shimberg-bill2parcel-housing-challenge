@@ -110,9 +110,9 @@ def test_pipeline_writes_options_and_funnel_for_each_scenario_on_the_synthetic_s
 
 
 def test_pipeline_output_is_byte_identical_on_rerun(data: Path, tmp_path: Path) -> None:
-    first = run_deterministic([11], ["missing-middle-benchmark"], tmp_path, data)
-    second = run_deterministic([11], ["missing-middle-benchmark"], tmp_path, data)
-    assert first != second
+    first = run_deterministic([11], ["missing-middle-benchmark"], tmp_path / "a", data)
+    second = run_deterministic([11], ["missing-middle-benchmark"], tmp_path / "b", data)
+    assert first != second and first.name == second.name  # V04: named by run hash
     for name in ("options.parquet", "funnel.json"):
         a = (first / "missing-middle-benchmark" / name).read_bytes()
         b = (second / "missing-middle-benchmark" / name).read_bytes()
@@ -120,6 +120,15 @@ def test_pipeline_output_is_byte_identical_on_rerun(data: Path, tmp_path: Path) 
     assert (first / "today.parquet").read_bytes() == (
         second / "today.parquet"
     ).read_bytes()
+
+
+def test_a_rerun_into_the_same_folder_reuses_it(data: Path, tmp_path: Path) -> None:
+    """V04: the folder is the run hash, so the same run again finds it there and,
+    once verified (b2p.reuse), returns it (ARCH-4 FA2'); nothing is written."""
+    first = run_deterministic([11], ["adu-benchmark"], tmp_path, data)
+    before = sorted(p.name for p in tmp_path.iterdir())
+    assert run_deterministic([11], ["adu-benchmark"], tmp_path, data) == first
+    assert sorted(p.name for p in tmp_path.iterdir()) == before == [first.name]
 
 
 def test_parcel_id_dictionary_has_no_duplicate_ids_when_two_counties_share_an_id(

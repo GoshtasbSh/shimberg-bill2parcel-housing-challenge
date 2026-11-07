@@ -11,7 +11,8 @@ plus the place when a run asks for it, so every rollup is an exact sum of cells.
 """
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, NamedTuple, cast
@@ -608,11 +609,18 @@ def _piece(
     parcels: _Parcels,
     settings: HistogramSettings,
     edges: Array,
+    ties: Any = None,
+    defer: Callable[..., None] | None = None,
 ) -> _Piece:
-    """Return the histograms and atoms of one file's side."""
+    """Return the histograms and atoms of one file's side; ties (b2p.numprint.Ties)
+    collects the parcels whose option choice is a near tie (V04 ARCH-5). defer, when
+    given, runs that bookkeeping (it is called with the function and its arguments,
+    e.g. on a side thread); without it the ties are found here."""
     names = _SIDE_COLUMNS[side]
+    value = "value_today" if side == "today" else "value"
+    extra = [value] if ties is not None else []
     table = pq.read_table(
-        path, columns=["co_no", "parcel_id", "option", *names.values()]
+        path, columns=["co_no", "parcel_id", "option", *names.values(), *extra]
     )
     k, n = len(RUN_OPTIONS), len(parcels.co_no)
     if _blocks(table, k) != n or not _same_parcels(
@@ -626,12 +634,26 @@ def _piece(
     allowed = _array(table, names["allowed"], bool).reshape(k, n)
     units = _array(table, names["units"], np.int64).reshape(k, n)
     computed = _array(table, names["computed"], bool).reshape(k, n)
-    surplus = _array(table, names["residual"], np.float64) - _array(
-        table, names["threshold"], np.float64
-    )
+    residual = _array(table, names["residual"], np.float64)
+    threshold = _array(table, names["threshold"], np.float64)
+    surplus = residual - threshold
     best = _choice(
         allowed, units, computed, surplus.reshape(k, n), settings.max_surplus
     )
+    if ties is not None:
+        (defer or _now)(
+            _option_ties,
+            ties,
+            table,
+            value,
+            parcels,
+            scenario,
+            side,
+            best,
+            (allowed, units, computed, surplus.reshape(k, n)),
+            (residual, threshold),
+            settings,
+        )
 
     parcel = np.flatnonzero(best >= 0)
     option = best[parcel]
@@ -677,6 +699,56 @@ def _piece(
         cells=parcels.cells,
         cell=parcels.cell[parcel][ok],
         place_keyed=parcels.place_keyed,
+    )
+
+
+def _now(fn: Callable[..., None], *args: Any) -> None:
+    fn(*args)
+
+
+def _option_ties(
+    ties: Any,
+    table: pa.Table,
+    value: str,
+    parcels: _Parcels,
+    scenario: str,
+    side: Side,
+    best: Array,
+    choice: tuple[Array, Array, Array, Array],
+    terms: tuple[Array, Array],
+    settings: HistogramSettings,
+) -> None:
+    """Add the parcels whose chosen option is within the window of a rival's."""
+    from b2p.numprint import option_margins
+
+    allowed, units, computed, surplus = choice
+    k, n = units.shape
+    residual, threshold = terms
+    m = option_margins(
+        allowed,
+        units,
+        computed,
+        surplus,
+        (
+            _array(table, value, np.float64).reshape(k, n),
+            residual.reshape(k, n),
+            threshold.reshape(k, n),
+        ),
+        best,
+        settings.max_surplus,
+        ties.window,
+    )
+    near = np.flatnonzero(m <= ties.window)
+    if not near.size:
+        return
+    fips = [parcels.fips[int(parcels.county[i])] for i in near]
+    ids = [str(parcels.ids[int(i)].as_py()) for i in near]
+    ties.add(
+        "option",
+        [f"{scenario}/{side}/{f}/{p}" for f, p in zip(fips, ids, strict=True)],
+        m[near],
+        [scenario] * near.size,
+        fips,
     )
 
 
@@ -770,6 +842,7 @@ def build(
     data: Path | None = None,
     parcels: pa.Table | None = None,
     place_key: bool = False,
+    ties: Any = None,
 ) -> Histograms:
     """Return the histograms of a deterministic run folder's today and scenarios.
 
@@ -780,7 +853,7 @@ def build(
     it gives each parcel's use code. parcels, when given, is the table that run read
     (run_deterministic_with_parcels): it saves a second store read (Session V02b).
     Raise ValueError for a scenario the run lacks or files whose parcels differ from
-    the store's.
+    the store's. ties (b2p.numprint.Ties) collects option-choice near ties (V04).
     """
     run = json.loads((run_folder / "run.json").read_text(encoding="utf-8"))
     known = [str(item["id"]) for item in run["scenarios"]]
@@ -799,15 +872,54 @@ def build(
         store, counties, settings.vacant_use_codes, parcels, place_key
     )
     edges = bin_edges(settings.multiplier_min, settings.multiplier_max, settings.bins)
+    if ties is None:
+        return _assemble(
+            _pieces(run_folder, scenarios, parcels_in, settings, edges), edges
+        )
+    # The option near ties of each file are found on a side thread while the next
+    # file is read (review round 1 speed-up); all are joined before returning.
+    jobs: list[Future[None]] = []
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="b2p-ties") as aside:
+
+        def defer(fn: Callable[..., None], *args: Any) -> None:
+            jobs.append(aside.submit(fn, *args))
+
+        pieces = _pieces(
+            run_folder, scenarios, parcels_in, settings, edges, ties, defer
+        )
+        for job in jobs:
+            job.result()
+    return _assemble(pieces, edges)
+
+
+def _pieces(
+    run_folder: Path,
+    scenarios: list[str],
+    parcels_in: _Parcels,
+    settings: HistogramSettings,
+    edges: Array,
+    ties: Any = None,
+    defer: Callable[..., None] | None = None,
+) -> list[_Piece]:
+    """Return today's piece, then each scenario's, of a deterministic run folder."""
     pieces = [
         _piece(
-            run_folder / "today.parquet", "today", TODAY, parcels_in, settings, edges
+            run_folder / "today.parquet",
+            "today",
+            TODAY,
+            parcels_in,
+            settings,
+            edges,
+            ties,
+            defer,
         )
     ]
     for name in scenarios:
         path = run_folder / name / "options.parquet"
-        pieces.append(_piece(path, "bill", name, parcels_in, settings, edges))
-    return _assemble(pieces, edges)
+        pieces.append(
+            _piece(path, "bill", name, parcels_in, settings, edges, ties, defer)
+        )
+    return pieces
 
 
 def merge(a: Histograms, b: Histograms) -> Histograms:

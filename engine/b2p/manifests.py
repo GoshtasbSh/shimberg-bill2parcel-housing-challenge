@@ -15,7 +15,7 @@ import hashlib
 import re
 import unicodedata
 from pathlib import Path
-from typing import Annotated, Literal, NamedTuple
+from typing import Annotated, Any, Literal, NamedTuple
 
 import pydantic
 from pydantic import (
@@ -572,19 +572,42 @@ _REVIEWED_ROWS: tuple[tuple[str, LicenceClass, tuple[str, ...]], ...] = (
         ("parcels-fgio",),
     ),
     (
-        "ef8d42e1c960a95591efcaac614f8e349056ea0255c87412b0d2d1d377456698",
-        "public-record",
-        ("zoning-proxy",),
-    ),
-    (
         "6f145304c31851c86e974952406c1e9bad6d1f8175002d1bf36295f630c42c89",
         "public-record",
         ("zoning-verified",),
     ),
 )
+# Session V11a (team lead, STATUS Decisions row "V11a licence classes", 2026-11-07):
+# zoning-rules (the hand table of adopted code values), zoning-proxy after A1-4 (the
+# keyless UF GeoPlan MapServer FLU text; its old FeatureServer text, reviewed
+# public-record, is quoted by no layer any more and was removed so a stale text cannot
+# pass) and the lock-only Flix GTFS row (transit-gtfs-flix-us, the lock text in
+# layers/transit-gtfs/licences.yaml). A lock source that is not a layer is listed by
+# its data.lock source id.
+_V11A_NOTE = (
+    'approved by the team lead, STATUS Decisions row "V11a licence classes", 2026-11-07'
+)
+_V11A_ROWS: tuple[tuple[str, LicenceClass, tuple[str, ...]], ...] = (
+    (
+        "80320aace492a827b6927b5eaa0488ef87a556377069f5c704d21395058b3461",
+        "public-record",
+        ("zoning-rules",),
+    ),
+    (
+        "8507b1483cdf61b2da82089c3d63608ea34eca408af5f8164b2ebdadfc5835de",
+        "attribution",
+        ("zoning-proxy",),
+    ),
+    (
+        "b369f12f131395b1325a476c5348c44ae058dd01f38f56e40c208eebd8eeabed",
+        "fetch-only",
+        ("transit-gtfs-flix-us",),
+    ),
+)
 REVIEWED_LICENCES: dict[str, ReviewedLicence] = {
-    sha: ReviewedLicence(licence_class=cls, layers=layers, note=_REVIEW_NOTE)
-    for sha, cls, layers in _REVIEWED_ROWS
+    sha: ReviewedLicence(licence_class=cls, layers=layers, note=note)
+    for rows, note in ((_REVIEWED_ROWS, _REVIEW_NOTE), (_V11A_ROWS, _V11A_NOTE))
+    for sha, cls, layers in rows
 }
 _REVIEWED_CLASS: dict[str, LicenceClass] = {
     sha: entry.licence_class for sha, entry in REVIEWED_LICENCES.items()
@@ -936,6 +959,21 @@ class RunManifest(BaseModel):
     outputs: dict[str, Hex64] = Field(default_factory=dict)
     # The data.lock sha the run's store was built from; None on legacy data.
     lock_sha: Hex64 | None = None
+    # Session V04 (ARCH-4, A2-M2): the run's identity. run_hash names the run folder
+    # (run_id equals it); tree_hash is the engine tree hash; methods is the resolved
+    # {slot: id@version} map. None only in manifests written before V04.
+    run_hash: Hex64 | None = None
+    tree_hash: Hex64 | None = None
+    methods: dict[str, str] | None = None
+    # Session V04 (ARCH-5): the numeric fingerprint of the result files (b2p.numprint:
+    # version, per-output records, sha256), the near ties of the option choice, settle
+    # and per-draw verdict steps (atom, step, margin, scenario, county), the window
+    # they were found with (`estimate`, ARCH-5), and the store fingerprint the reuse
+    # check compares first. None only in manifests written before V04 WP3.
+    fingerprint: dict[str, Any] | None = None
+    near_ties: list[dict[str, Any]] | None = None
+    near_ties_window_rel: float | None = None
+    store_fingerprint: str | None = None
 
 
 def load_run_manifest(path: Path) -> RunManifest:

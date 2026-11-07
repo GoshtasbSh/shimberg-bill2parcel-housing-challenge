@@ -61,3 +61,39 @@ Fetched: 2026-11-07
 Counties: statewide
 Licence text:
 > public domain (US government work)
+
+Source: transit-gtfs
+Licence class: fetch-only (not redistributed)
+URL: https://go-rts.com/wp-content/uploads/2026/08/RTSGTFS_Fall2026-1.zip
+Last edit date: 2026-08-24
+Fetched: 2026-11-07
+Counties: 12001
+Licence text:
+> City of Gainesville Open Data portal (RTS is a City of Gainesville department), dataset "Regional Transit System GTFS Data" (prah-42vc; provenance "official"; attribution "Regional Transit System (RTS)"): license field "Public Domain" (licenseId PUBLIC_DOMAIN). That listing was last modified 2022-03-24 and its download link is the March 2022 feed https://go-rts.com/wp-content/uploads/2022/03/GoogleTransit_UFMarch_14Detours.zip; it does not name the Fall 2026 feed. RTSGTFS_Fall2026-1.zip itself carries no license statement: none of its 11 files contains the words license, copyright or public domain, and feed_info.txt and agency.txt have no license field. go-rts.com/rts-data/ (the official page listing the Fall 2026 zip) carries no license text. The City of Gainesville Disclaimer and Privacy Policy page states no license or copyright terms for data. Transitland f-djm2-regionaltransitsystem gives only "License URL: http://go-rts.com/rts-data/" and no license terms. The "RTSConnect Terms of Use" on go-rts.com cover the RTSConnect app; their copyright clause reads: "RTS retains copyright rights on graphic images and the content of this APP." Checked on 2026-10-04: https://go-rts.com/rts-schedule-disclaimer/, https://go-rts.com/rts-rtsconnect-terms-of-use/, https://go-rts.com/americans-with-disabilities-act/, https://data.cityofgainesville.org/d/prah-42vc, https://www.transit.land/feeds/f-djm2-regionaltransitsystem. Re-checked on 2026-10-05: https://go-rts.com/rts-data/, https://go-rts.com/wp-content/uploads/2026/08/RTSGTFS_Fall2026-1.zip, https://data.cityofgainesville.org/api/views/prah-42vc.json, https://api.us.socrata.com/api/catalog/v1?domains=data.cityofgainesville.org&q=GTFS (the only GTFS listing is prah-42vc), https://data.cityofgainesville.org/, https://www.gainesvillefl.gov/Disclaimer-and-Privacy-Policy.
+
+Source: transit-gtfs-flix-us
+Licence class: fetch-only (not redistributed)
+URL: https://gtfs.gis.flix.tech/gtfs_generic_us.zip
+Last edit date: 2026-11-04
+Fetched: 2026-11-07
+Counties: 12001
+Licence text:
+> Flix North America (FlixBus and Greyhound) GTFS feed https://gtfs.gis.flix.tech/gtfs_generic_us.zip: no licence text found. The feed host index https://gtfs.gis.flix.tech/ answered HTTP 403 and https://www.flixbus.com/legal (HTTP 200) shows no licence text without a browser (checked 2026-11-07). Lock-only under D-2.3 (unlicensed GTFS): data.lock keeps the zip sha256 and the Alachua stop count only, nothing is shipped and bus headway is not computed from it (D-1.37).
+
+Source: zoning-proxy
+Licence class: attribution (redistributed)
+URL: https://cancer.at.geoplan.ufl.edu/arcgis/rest/services/est/Future_Land_Use/MapServer/0
+Last edit date: 2022-04-27
+Fetched: 2026-11-07
+Counties: 12001
+Licence text:
+> FLU_L2 polygons (UF GeoPlan Center, Florida Geographic Data Library (FGDL)), release "Florida Level 2 Future Land Use 2020 - April 2022", served keyless by the UF GeoPlan MapServer https://cancer.at.geoplan.ufl.edu/arcgis/rest/services/est/Future_Land_Use/MapServer/0 (ArcGIS item accf61ffb20e4222b975b1ef0bfcdcaf, owner UF.GeoPlan: licenseInfo and accessInformation are empty; the layer copyrightText is empty). FGDL metadata flu_l2_2020_apr22.xml: Access constraints: "None". Use constraints: "None. Please check sources, scale, accuracy, currentness and other available information. Please confirm that you are using the most recent copy of both data and metadata." Distribution liability (extract): "... Furthermore, the GIS data available in the FGDL are provided 'as is'. The University of Florida GeoPlan Center makes no warranties, guaranties or representations as to the truth, accuracy or completeness of the data provided by the data sources. The University of Florida GeoPlan Center makes no representations or warranties about the quality or suitability of the materials, either expressly or implied, including but not limited to any implied warranties of merchantability, fitness for a particular purpose, or non-infringement. The University of Florida GeoPlan Center shall not be liable for any damages suffered as a result of using, modifying, contributing or distributing the materials." FGDL citation request (https://fgdl.org/info/cite-fgdl/): "We don’t have a preference for the style manual that you use and have one simple ask, which is to include “FGDL” and/or “Florida Geographic Data Library” somewhere in your research." Attribution used: Florida Geographic Data Library (FGDL), UF GeoPlan Center, www.fgdl.org. Checked on 2026-11-07: https://fgdl.org/zips/metadata/xml/flu_l2_2020_apr22.xml, https://fgdl.org/info/cite-fgdl/, https://www.arcgis.com/sharing/rest/content/items/accf61ffb20e4222b975b1ef0bfcdcaf?f=json, https://cancer.at.geoplan.ufl.edu/arcgis/rest/services/est/Future_Land_Use/MapServer/0?f=json. DOR use code descriptions (2026 NAL/SDF/NAP Users Guide): no license stated by publisher (checked https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/User%20Guides/2026%20Users%20guide%20and%20quick%20reference/2026_NAL_SDF_NAP_Users_Guide.pdf, https://floridarevenue.com/Pages/privacy.aspx on 2026-10-04). The Users Guide has no copyright or terms text.
+
+Source: zoning-rules
+Licence class: public-record (not redistributed)
+URL: https://github.com/GoshtasbSh/shimberg-bill2parcel-housing-challenge/blob/main/layers/zoning-rules/rules.yaml
+Last edit date: 2026-11-07
+Fetched: 2026-11-07
+Counties: 12001
+Licence text:
+> Hand table of facts read from the adopted land development codes of Alachua County (unincorporated area) and of the Cities of Alachua, Archer, Gainesville, Hawthorne, High Springs, Newberry and Waldo and the Towns of La Crosse and Micanopy: local law adopted under Chapter 163, Part II, and Chapter 166, Florida Statutes. Each row of layers/zoning-rules/rules.yaml names its ordinance section, URL and access date. No ordinance text is shipped: the table holds values (lot sizes, setbacks, heights, densities, floor area ratios, ADU status, parking minimums) and short research notes, not the codes. Code pages on library.municode.com (CivicPlus) and municipalcodeonline.com are cited and locked only (D-2.3); their site terms are not relied on. Florida public records law, quoted as a fact and not as a license (https://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0100-0199/0119/0119.html read 2026-10-04): s.119.01(1), F.S.: "It is the policy of this state that all state, county, and municipal records are open for personal inspection and copying by any person. Providing access to public records is a duty of each agency." Table checked 2026-11-07.
