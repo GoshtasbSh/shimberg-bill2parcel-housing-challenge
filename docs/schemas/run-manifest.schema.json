@@ -149,6 +149,19 @@
       "title": "Engine Version",
       "type": "string"
     },
+    "fingerprint": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fingerprint"
+    },
     "geography": {
       "title": "Geography",
       "type": "string"
@@ -215,6 +228,34 @@
       "default": null,
       "title": "Methods"
     },
+    "near_ties": {
+      "anyOf": [
+        {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Near Ties"
+    },
+    "near_ties_window_rel": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Near Ties Window Rel"
+    },
     "outcome_metric": {
       "title": "Outcome Metric",
       "type": "string"
@@ -274,6 +315,18 @@
       ],
       "title": "Status",
       "type": "string"
+    },
+    "store_fingerprint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Store Fingerprint"
     },
     "tree_hash": {
       "anyOf": [

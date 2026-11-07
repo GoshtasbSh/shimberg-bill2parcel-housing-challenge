@@ -1638,6 +1638,10 @@ export interface components {
             duration_s: number;
             /** Engine Version */
             engine_version: string;
+            /** Fingerprint */
+            fingerprint?: {
+                [key: string]: unknown;
+            } | null;
             /** Geography */
             geography: string;
             /** Git Commit */
@@ -1657,6 +1661,12 @@ export interface components {
             methods?: {
                 [key: string]: string;
             } | null;
+            /** Near Ties */
+            near_ties?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Near Ties Window Rel */
+            near_ties_window_rel?: number | null;
             /** Outcome Metric */
             outcome_metric: string;
             /** Outputs */
@@ -1682,6 +1692,8 @@ export interface components {
              * @enum {string}
              */
             status: "unpublished" | "published" | "archived";
+            /** Store Fingerprint */
+            store_fingerprint?: string | null;
             /** Tree Hash */
             tree_hash?: string | null;
         };

@@ -15,7 +15,7 @@ import hashlib
 import re
 import unicodedata
 from pathlib import Path
-from typing import Annotated, Literal, NamedTuple
+from typing import Annotated, Any, Literal, NamedTuple
 
 import pydantic
 from pydantic import (
@@ -929,6 +929,15 @@ class RunManifest(BaseModel):
     run_hash: Hex64 | None = None
     tree_hash: Hex64 | None = None
     methods: dict[str, str] | None = None
+    # Session V04 (ARCH-5): the numeric fingerprint of the result files (b2p.numprint:
+    # version, per-output records, sha256), the near ties of the option choice, settle
+    # and per-draw verdict steps (atom, step, margin, scenario, county), the window
+    # they were found with (`estimate`, ARCH-5), and the store fingerprint the reuse
+    # check compares first. None only in manifests written before V04 WP3.
+    fingerprint: dict[str, Any] | None = None
+    near_ties: list[dict[str, Any]] | None = None
+    near_ties_window_rel: float | None = None
+    store_fingerprint: str | None = None
 
 
 def load_run_manifest(path: Path) -> RunManifest:

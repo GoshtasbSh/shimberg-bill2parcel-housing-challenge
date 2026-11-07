@@ -72,6 +72,8 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "load_layer",
         "ships",
     ),
+    # V04 ARCH-5: the cross-machine comparator under the committed rule.
+    "b2p.numprint": ("Comparison", "compare_runs", "load_rule"),
     "b2p.pipeline": ("RUN_OPTIONS",),
     "b2p.rules": (
         "MAX_YAML_BYTES",
@@ -168,6 +170,7 @@ if TYPE_CHECKING:
         load_layer,
         ships,
     )
+    from b2p.numprint import Comparison, compare_runs, load_rule
     from b2p.pipeline import RUN_OPTIONS
     from b2p.rules import (
         MAX_YAML_BYTES,
@@ -232,6 +235,7 @@ __all__ = [
     "CalibrateError",
     "ChangelogEntry",
     "ChatRequest",
+    "Comparison",
     "CompileLog",
     "CountyResult",
     "DrawFrame",
@@ -259,6 +263,7 @@ __all__ = [
     "check_inputs",
     "check_url",
     "classify_licence",
+    "compare_runs",
     "compile_bill",
     "connect_store",
     "download",
@@ -278,6 +283,7 @@ __all__ = [
     "load_config",
     "load_evidence",
     "load_layer",
+    "load_rule",
     "load_rules",
     "move_dir",
     "move_file",

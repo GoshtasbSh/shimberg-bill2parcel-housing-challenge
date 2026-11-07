@@ -20,7 +20,7 @@ import math
 import os
 import shutil
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
@@ -32,7 +32,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
-from b2p import __version__, retention, reuse
+from b2p import __version__, numprint, retention, reuse
 from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
 from b2p.datalock import lock_sha_of, store_lock_sha
 from b2p.download import REPO, data_dir
@@ -248,10 +248,14 @@ def read_parcels(data: Path | None, counties: Sequence[int]) -> pa.Table:
 
 
 def read_parcels_and_lock(
-    data: Path | None, counties: Sequence[int]
+    data: Path | None,
+    counties: Sequence[int],
+    before_read: Callable[[Any], None] | None = None,
 ) -> tuple[pa.Table, str | None]:
     """Return read_parcels' table and the lock sha of the same store file (None for
-    a legacy store), read on one connection (Session V03)."""
+    a legacy store), read on one connection (Session V03). before_read, when given,
+    is called with that connection just before the parcels are read (V04: the store
+    files are listed and stamped there, no second connection)."""
     numbers = checked_counties(counties)
     con = connect(data)
     try:
@@ -272,6 +276,8 @@ def read_parcels_and_lock(
                 f"SELECT {', '.join(PARCEL_COLUMNS)} FROM parcels "  # noqa: S608
                 f"WHERE co_no IN ({', '.join(str(n) for n in numbers)}) ORDER BY ALL"
             )
+        if before_read is not None:
+            before_read(con)
         table = con.sql(sql).to_arrow_table().combine_chunks()
     finally:
         con.close()
@@ -567,6 +573,41 @@ def _write_scenario(
     return {name: _sha256(folder / name) for name in names}
 
 
+def _feasible_ties(
+    ties: numprint.Ties,
+    scenario: str,
+    side: str,
+    side_result: _SideResult,
+    co_no: Array,
+    parcel_id: pa.Array,
+) -> None:
+    """Add the parcels of each option whose feasible flag is within the near-tie
+    window of residual = threshold (V04 ARCH-5)."""
+    for o in RUN_OPTIONS:
+        pf = side_result.pf[o]
+        m = numprint.feasible_margins(pf.residual, pf.threshold, pf.value, ties.window)
+        m[~np.asarray(pf.computed, dtype=bool)] = np.inf
+        numprint.add_feasible_ties(ties, scenario, side, co_no, parcel_id, o, m)
+
+
+def _store_print(snap: Mapping[str, Any], root: Path) -> tuple[str | None, str | None]:
+    """Return (store fingerprint, stamp) of the files listed before the read, or
+    (None, None) when they could not be listed or a write landed meanwhile. A digest
+    an earlier run hashed under the same stamp is taken from data/.store-digest."""
+    files, before = snap.get("files"), snap.get("stamp")
+    if not files or before is None:
+        return None, None
+    digest = reuse.cached_digest(root, before)
+    fresh = digest is None
+    if fresh:
+        digest = reuse.files_digest(files, threads=2)
+    if digest is None or reuse.store_stamp(files) != before:
+        return None, None
+    if fresh:
+        reuse.remember_digest(root, before, digest)
+    return digest, before
+
+
 def _write_today(folder: Path, table: pa.Table) -> dict[str, str]:
     """Write today.parquet and return its SHA-256 by file name."""
     pq.write_table(table, folder / "today.parquet", **PARQUET_OPTIONS)
@@ -744,7 +785,8 @@ def run_deterministic_with_parcels(
     Writes <out>/<run_id>/<scenario>/options.parquet and funnel.json, and run.json.
     assumptions is the assumption set file (default ASSUMPTIONS, fl-2026q3.yaml).
     Raise ValueError for an unknown or unrunnable scenario, or a county without data.
-    The run folder is built in <out>/.tmp-<run_id>, whose run.json is the run's draft
+    The run folder is built in <out>/.tmp-<run_id>-<nonce>, whose run.json is the run's
+    draft
     (b2p.retention) until the final run.json replaces it; draft=False skips the draft
     for a run nested inside another run's .tmp folder (a simulation's chunks).
     The folder name is the run_hash (V04); store_lock is the store's lock sha when the
@@ -800,7 +842,18 @@ def run_deterministic_with_parcels(
     # which no gc lists, so it takes no lock.
     start_sha = retention.start_run(scratch, root, draft=draft, run_id=run_id)
     try:
-        parcels, lock_sha = read_parcels_and_lock(root, numbers)
+        # V04: the store files are listed and stamped just before the read; their
+        # content is hashed later in the main thread's wait and kept only if the
+        # stamp is the same after the hash (no write in between), else a later reuse
+        # check reads the store itself (b2p.reuse.verify_run_folder).
+        snap: dict[str, Any] = {}
+
+        def stamp(con: Any) -> None:
+            files = reuse.store_files(con, root)
+            snap["files"] = files
+            snap["stamp"] = None if files is None else reuse.store_stamp(files)
+
+        parcels, lock_sha = read_parcels_and_lock(root, numbers, stamp)
         if draft:
             retention.note_store_lock(scratch, start_sha, lock_sha, run_id=run_id)
         if lock_sha != lock_up:
@@ -834,16 +887,21 @@ def run_deterministic_with_parcels(
             "today: ",
         )
         columns = _side_columns(side, False)
+        _feasible_ties(ties, "today", "today", side, co_no, parcel_ids)
         own.tick("today: columns")
         return side, columns, own
 
     outputs: dict[str, dict[str, str]] = {}
     scenario_info: list[dict[str, Any]] = []
+    prints: dict[str, dict[str, Any]] = {}
+    ties = numprint.Ties()
+    co_no = np.asarray(parcels.column("co_no").to_numpy(), dtype=np.int64)
+    parcel_ids = parcels.column("parcel_id").combine_chunks()
 
     def one_scenario(
         rf: RulesFile,
         today_job: "Future[tuple[_SideResult, dict[str, pa.Array], _Clock]]",
-    ) -> tuple[dict[str, Any], dict[str, str], _Clock]:
+    ) -> tuple[dict[str, Any], dict[str, str], dict[str, Any], _Clock]:
         """Compute and write one scenario in a worker thread with its own clock."""
         own = _Clock()
         p = f"{rf.id}: "
@@ -853,6 +911,7 @@ def run_deterministic_with_parcels(
         own.tick(f"{p}resolve and scope")
         rf_cfg = elig_settings(rf)
         bill = _run_side(resolved, parcels, "bill", params, cfg, rf_cfg, living, own, p)
+        _feasible_ties(ties, rf.id, "bill", bill, co_no, parcel_ids)
         rules = _parcel_rules(resolved, parcels.num_rows)
         today, today_columns, _ = today_job.result()
         own.tick(f"{p}wait for today")
@@ -863,7 +922,12 @@ def run_deterministic_with_parcels(
         folder.mkdir()
         hashes = _write_scenario(folder, table, content)
         own.tick(f"{p}write")
-        return _scenario_info(rf, resolved), hashes, own
+        fp = {
+            f"{rf.id}/options.parquet": numprint.table_print(table),
+            f"{rf.id}/funnel.json": numprint.json_print(content),
+        }
+        own.tick(f"{p}fingerprint")
+        return _scenario_info(rf, resolved), hashes, fp, own
 
     try:
         # Today depends only on the baseline (no rule, no exemption), so it runs once.
@@ -878,14 +942,17 @@ def run_deterministic_with_parcels(
             jobs = [pool.submit(one_scenario, rf, today_job) for rf in loaded]
             # The main thread would only wait here: hash the parcels meanwhile.
             parcels_hash = table_hash(parcels)
+            store_print, store_stamp = _store_print(snap, root)
             today, today_columns, own_today = today_job.result()
             today_table = _today_table(keys, today, today_columns)
             outputs["today"] = _write_today(scratch, today_table)
+            prints["today.parquet"] = numprint.table_print(today_table)
             clock.timings.update(own_today.timings)
             clock.timings["today"] = round(sum(own_today.timings.values()), 6)
             clock.tick("today: table and write (main thread)")
             for rf, job in zip(loaded, jobs, strict=True):
-                info, outputs[rf.id], own = job.result()
+                info, outputs[rf.id], fp, own = job.result()
+                prints.update(fp)
                 scenario_info.append(info)
                 clock.timings.update(own.timings)
         clock.tick("scenarios (threads, wall)")
@@ -930,6 +997,14 @@ def run_deterministic_with_parcels(
             ),
             "settings": inputs["settings"],
             "outputs": outputs,
+            # V04 ARCH-5: numeric fingerprint, near ties (feasible step) and the
+            # store digest the reuse check compares first (None: store changed
+            # during the read, or a view reads files this cannot list).
+            "fingerprint": numprint.fingerprint(prints),
+            "near_ties": ties.records(),
+            "near_ties_window_rel": ties.window,
+            "store_fingerprint": store_print,
+            "store_stamp": store_stamp,
             "timings_s": clock.timings,
         }
         (scratch / "run.json").write_text(

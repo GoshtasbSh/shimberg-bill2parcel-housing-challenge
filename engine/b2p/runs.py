@@ -25,11 +25,12 @@ import shutil
 import tempfile
 import time
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from b2p import __version__, retention, reuse
+from b2p import __version__, numprint, retention, reuse
 from b2p.aggregate import (
     METRICS,
     CountyFlags,
@@ -323,6 +324,24 @@ def _merged_funnel(
     return [FunnelStage(name=n, count=c) for n, c in zip(names, counts, strict=True)]
 
 
+def _store_print_kept(prints: list[tuple[Any, Any]], root: Path) -> str | None:
+    """Return the chunks' common store fingerprint when every chunk recorded the same
+    one and stamp and the store files still carry that stamp; else None."""
+    if not prints or len(set(prints)) != 1:
+        return None
+    digest, stamp = prints[0]
+    if not isinstance(digest, str) or not isinstance(stamp, str):
+        return None
+    con = connect(root)
+    try:
+        files = reuse.store_files(con, root)
+    finally:
+        con.close()
+    if files is None or reuse.store_stamp(files) != stamp:
+        return None
+    return digest
+
+
 def run_simulation(
     counties: list[int],
     scenarios: list[str],
@@ -424,6 +443,8 @@ def run_simulation(
         funnel_parts: dict[str, list[list[FunnelStage]]] = {sc: [] for sc in ids}
         parcels: list[InputHash] = []
         outputs: dict[str, str] = {}
+        ties = numprint.Ties()  # V04 ARCH-5: option, settle and verdict near ties
+        store_prints: list[Any] = []
         for i, part in enumerate(_chunks(numbers, size)):
             det, read = run_deterministic_with_parcels(
                 part,
@@ -445,10 +466,11 @@ def run_simulation(
                     "run; run it again"
                 )
             parcels.append(_parcels_input(part, str(run["parcels"]["hash"])))
+            store_prints.append((run.get("store_fingerprint"), run.get("store_stamp")))
             for group, names in sorted(run["outputs"].items()):
                 for name, sha in sorted(names.items()):
                     outputs[f"{DETERMINISTIC}/{i}/{group}/{name}"] = str(sha)
-            piece = build(det, ids, hsettings, root, read)
+            piece = build(det, ids, hsettings, root, read, ties)
             h = piece if h is None else merge(h, piece)
             flags.update(read_county_flags(det, ids, share))
             for sc in ids:
@@ -458,8 +480,14 @@ def run_simulation(
             raise ValueError("no county to run")
         fips = [COUNTY_FIPS[n] for n in numbers]
         ceilings = read_ceilings(root, fips)
-        frame = draw_frame(s, n_draws, n_seed)
-        sim = simulate(h, frame, s, ceilings, horizon)
+        # V04: the chunks' store fingerprint holds for this run only when no write
+        # landed in the store files since (same stamp after the ceilings read).
+        # Checked in a thread beside the draws (it opens the store once more).
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            kept = pool.submit(_store_print_kept, store_prints, root)
+            frame = draw_frame(s, n_draws, n_seed)
+            sim = simulate(h, frame, s, ceilings, horizon, ties)
+            store_print = kept.result()
         mark = tick("draws and simulation", mark)
         chosen = cast(Metric, metric)
         county = county_results(sim, h, flags, chosen)
@@ -476,6 +504,7 @@ def run_simulation(
                     for (c, x), f in flags.items()
                     if x == sc and f.no_estimate_reason is not None
                 },
+                ties=ties,
             )
             for sc in ids
         }
@@ -489,10 +518,12 @@ def run_simulation(
                 r.scenario: [f.model_dump(mode="json") for f in r.funnel] for r in state
             },
         }
+        prints: dict[str, Any] = {}
         for name in RESULT_FILES:
             body = canonical_bytes(content[name])
             (scratch / name).write_bytes(body)
             outputs[name] = hashlib.sha256(body).hexdigest()
+            prints[name] = numprint.json_print(json.loads(body))
         tick("write results", mark)
         first = loaded[0]
         manifest = RunManifest(
@@ -520,6 +551,10 @@ def run_simulation(
             run_hash=run_id,
             tree_hash=identity["tree_hash"],
             methods=identity["methods"],
+            fingerprint=numprint.fingerprint(prints),
+            near_ties=ties.records(),
+            near_ties_window_rel=ties.window,
+            store_fingerprint=store_print,
         )
         (scratch / "manifest.json").write_bytes(
             canonical_bytes(manifest.model_dump(mode="json"))

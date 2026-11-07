@@ -184,13 +184,21 @@ def move_dir_new(src: Path, dst: Path) -> None:
 
     Session V04 (ARCH-4 FA2'): two identical runs race to publish one run folder; the
     loser must see the winner, never replace it. Where the system has no exclusive
-    rename, a check for dst runs just before os.replace: callers hold a lock that
-    keeps other publishers of the same folder out (b2p.retention.publish_once).
+    rename, a check for dst runs just before os.replace. That fallback is not atomic:
+    another publisher may fill dst between the two, and os.replace then fails with
+    ENOTEMPTY or EEXIST, raised here as FileExistsError so the loser reuses the
+    winner's folder. (An empty dst made in that gap would still be taken; the shared
+    generation lock of b2p.retention.publish_once does not keep publishers apart.)
     """
     if not _rename_no_replace(src, dst):
         if os.path.lexists(dst):
             raise FileExistsError(errno.EEXIST, "File exists", str(dst))
-        os.replace(src, dst)
+        try:
+            os.replace(src, dst)
+        except OSError as exc:
+            if exc.errno in (errno.ENOTEMPTY, errno.EEXIST):
+                raise FileExistsError(errno.EEXIST, "File exists", str(dst)) from exc
+            raise
     sync_dir(dst.parent)
 
 

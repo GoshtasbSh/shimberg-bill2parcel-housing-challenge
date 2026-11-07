@@ -330,7 +330,9 @@ def publish_once(
 
     Session V04 (ARCH-4 FA2'): two identical runs share one final name; the one that
     renames first wins and the other reuses its folder after verifying it. The check
-    and the rename run under the generation lock held shared, like publish_run (BUG-1).
+    and the rename run under the generation lock held shared, like publish_run (BUG-1);
+    a shared lock keeps gc out but not another publisher, so the exclusive rename of
+    b2p.io.move_dir_new (FileExistsError for the loser) is what decides the race.
     """
     with _run_guard(data):
         if os.path.lexists(final):

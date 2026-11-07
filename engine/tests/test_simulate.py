@@ -22,6 +22,7 @@ from b2p.histograms import (
     build,
     from_points,
 )
+from b2p.numprint import Ties
 from b2p.pipeline import RUN_OPTIONS, read_parcels
 from b2p.proforma import CLIP_FLAGS, ProForma, proforma, residual_at
 from b2p.simulate import (
@@ -415,6 +416,7 @@ def test_no_parcel_level_array_enters_the_draw_loop() -> None:
         AssumptionSet,
         dict[str, float],
         int,
+        Ties | None,  # V04: the near-tie collector, never parcel data
     ]
     assert inspect.signature(simulate).return_annotation is Simulated
     tree = ast.parse(Path(simulate_module.__file__).read_text(encoding="utf-8"))

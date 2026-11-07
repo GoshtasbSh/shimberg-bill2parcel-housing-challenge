@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest
+.PHONY: setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -127,6 +127,15 @@ reproduce-sample:
 		--assumptions "$$tmp/data/illustrative.yaml" && \
 	B2P_DATA_DIR="$$tmp/data" uv run b2p calibrate --run "$$(ls -d "$$tmp"/runs/*/ | head -n 1)" && \
 	B2P_DATA_DIR="$$tmp/data" uv run b2p reproduce "$$(ls -d "$$tmp"/runs/*/ | head -n 1)"
+# Session V04 (ARCH-5): the synthetic sample simulation that CI runs on ubuntu x86_64
+# and macOS arm64, then compares with b2p fingerprint compare under the committed rule
+# bench/cross_machine_rule.yaml. FP_OUT keeps the run folder. Nothing is downloaded.
+FP_OUT ?= workspace/fingerprint-sample
+fingerprint-sample:
+	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
+	uv run python engine/tests/synth_store.py "$$tmp/data" "$$tmp/data/illustrative.yaml" && \
+	B2P_DATA_DIR="$$tmp/data" uv run b2p run simulate --counties 11 --out "$(FP_OUT)" \
+		--assumptions "$$tmp/data/illustrative.yaml"
 # Session 07 recheck: compile every compiler gold fixture offline (fake provider replaying
 # the committed recordings), score it and write evidence/compiler-accuracy.json, which
 # calibrate reads after checking its gold, recordings and sources hashes. Rerun and

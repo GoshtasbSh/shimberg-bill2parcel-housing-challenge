@@ -1008,6 +1008,24 @@ def _reproduce(folder: Path) -> int:
     return 0
 
 
+def _fingerprint_compare(a: Path, b: Path, rule: Path | None) -> int:
+    """Run b2p fingerprint compare (V04 ARCH-5): exit 0 when the runs agree under
+    the committed cross-machine rule, 1 when a value outside near_ties differs, 2
+    when a folder or the rule cannot be read."""
+    from b2p.numprint import compare_runs, load_rule
+
+    try:
+        got = compare_runs(a, b, load_rule(rule))
+    except (ValueError, OSError) as exc:
+        print(f"b2p fingerprint compare: {exc}", file=sys.stderr)
+        return 2
+    lines = got.lines()
+    print(lines[0])
+    for line in lines[1:]:
+        print(line, file=sys.stdout if got.ok else sys.stderr)
+    return 0 if got.ok else 1
+
+
 def _calibrate(folder: Path, data: Path | None) -> int:
     """Run b2p calibrate; print the calibration file path, or one line and exit 1."""
     from b2p.calibrate import calibrate
@@ -1121,6 +1139,16 @@ def main(argv: list[str] | None = None) -> int:
     _run_parser(sub)
     again = sub.add_parser("reproduce", help="re-run a run and compare its hashes")
     again.add_argument("folder", type=Path, help="run folder or its manifest.json")
+    fp = sub.add_parser("fingerprint", help="numeric fingerprint commands (ARCH-5)")
+    fp_sub = fp.add_subparsers(dest="action", required=True)
+    cmp = fp_sub.add_parser(
+        "compare", help="compare two run folders under the cross-machine rule"
+    )
+    cmp.add_argument("a", type=Path, help="run folder A")
+    cmp.add_argument("b", type=Path, help="run folder B")
+    cmp.add_argument(
+        "--rule", type=Path, help="rule file; default bench/cross_machine_rule.yaml"
+    )
     cal = sub.add_parser("calibrate", help="write calibration.json next to a run")
     cal.add_argument("--run", dest="folder", type=Path, required=True)
     cal.add_argument("--data", type=Path, help="data folder; default: B2P_DATA_DIR")
@@ -1145,6 +1173,8 @@ def main(argv: list[str] | None = None) -> int:
         return _reproduce(args.folder)
     if args.command == "calibrate":
         return _calibrate(args.folder, args.data)
+    if args.command == "fingerprint":
+        return _fingerprint_compare(args.a, args.b, args.rule)
     for path in export_schemas(args.dir):
         print(path)
     return 0
