@@ -67,6 +67,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V03b | READY | docs/reports/v2/session-V03b.md | pending (gc re-list fails closed on a new .tmp run folder; CI 42cfe1e pin flake; fix 606073e) | 2026-11-07 |
 | V03b | MERGED | docs/reports/v2/session-V03b.md | 4722971 | 2026-11-07 |
 | V07 | MERGED | docs/reports/v2/session-V07.md | 807200b | 2026-11-07 |
+| V07b | MERGED | docs/reports/v2/session-V07.md | 2e2952e (main data current moved to gen/7500f24a686d, verify ok) | 2026-11-07 |
 
 ## Decisions
 
