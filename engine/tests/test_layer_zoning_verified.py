@@ -13,7 +13,7 @@ import pytest
 import shapely
 from b2p.manifests import load_layer
 from b2p.registry import fetch_function, fetch_layer
-from synth import REAL_LAYERS, Routes, copy_real_layers, local_server
+from synth import REAL_LAYERS, Routes, copy_real_layers, layer_path, local_server
 
 LAYER = "/arcgis/rest/services/ZoningCountyWide/FeatureServer/0"
 CLASSES_YAML = REAL_LAYERS / "zoning-verified" / "classes.yaml"
@@ -273,7 +273,7 @@ def test_a_failed_fetch_keeps_the_old_partition(
     server: str, state: dict[str, Any], layers: Path, data: Path
 ) -> None:
     fetch_layer("zoning-verified", [11], layers)
-    part = data / "zoning-verified" / "co_no=11" / "part.parquet"
+    part = layer_path(data, "zoning-verified") / "co_no=11" / "part.parquet"
     before = part.read_bytes()
     state["raw"] = {"error": {"code": 500, "message": "down"}}
     with pytest.raises(ValueError):

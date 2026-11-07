@@ -2,7 +2,8 @@
 
 It takes each county's latest Final roll zip from the DOR portal, else its Preliminary
 one, else a file in incoming/nal-dor, and writes co_no=NN/part.parquet without any owner
-or fiduciary column. Session 02 made it; b2p data fetch nal-dor runs it.
+or fiduciary column. Session 02 made it; b2p data fetch nal-dor runs it. Session V03
+made it keep earlier partitions from the folder datalock.layer_dir names.
 """
 
 import csv
@@ -26,6 +27,7 @@ import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.csv as pcsv  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p import download as dl
+from b2p.datalock import layer_dir
 from b2p.download import DownloadError, is_loopback_url, safe_child
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
@@ -249,7 +251,8 @@ def _steps(missing: list[int], root: Path) -> str:
 
 def _keep_old(out_dir: Path, root: Path, missing: list[int]) -> list[int]:
     """Copy the earlier good partition of each missing county so it is not lost."""
-    old = {n: safe_child(root, f"nal-dor/co_no={n:02d}/part.parquet") for n in missing}
+    folder = layer_dir("nal-dor", root)
+    old = {n: folder / f"co_no={n:02d}" / "part.parquet" for n in missing}
     kept = [n for n, path in old.items() if path.is_file()]
     for n in kept:
         (out_dir / old[n].parent.name).mkdir()

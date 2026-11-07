@@ -8,7 +8,7 @@ import pyarrow.parquet as pq
 import pytest
 from b2p.manifests import Snapshot, load_layer
 from b2p.registry import fetch_function, fetch_layer
-from synth import REAL_LAYERS, copy_real_layers, local_server
+from synth import REAL_LAYERS, copy_real_layers, layer_path, local_server
 from synth_millage import (
     ALACHUA,
     COUNTY_FILE,
@@ -262,7 +262,7 @@ def test_millage_keeps_tacd_rows_of_counties_fetched_earlier(
     fetch_layer("millage-dor", [46], layers)
     state = fetch_layer("millage-dor", [11], layers)
     assert state.status == "connected"
-    final = Path(str(tmp_path / "data")) / "millage-dor"
+    final = layer_path(tmp_path / "data", "millage-dor")
     assert {co for co, _ in by_code(final)} == {11, 46}
 
 
@@ -274,7 +274,7 @@ def test_millage_fetch_failure_keeps_the_old_data(
     use(portal, county_xlsx(county_rows()[:-1]), STANDARD)
     with pytest.raises(ValueError):
         fetch_layer("millage-dor", [11], layers)
-    final = tmp_path / "data" / "millage-dor"
+    final = layer_path(tmp_path / "data", "millage-dor")
     assert len(rows(final, "county")) == 67
     manifest = load_layer(layers / "millage-dor" / "manifest.yaml")
     assert manifest.status == "connected"

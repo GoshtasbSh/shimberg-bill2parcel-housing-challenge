@@ -13,7 +13,7 @@ import shapely
 import yaml
 from b2p.manifests import load_layer
 from b2p.registry import fetch_layer
-from synth import REAL_LAYERS, copy_real_layers, local_server
+from synth import REAL_LAYERS, copy_real_layers, layer_path, local_server
 from synth_script import load_script
 from test_arcgis import LAYER, ArcgisLike, syn_info
 
@@ -276,14 +276,14 @@ def test_fetch_through_the_registry_records_a_partial_snapshot(
         "partial",
         "1 of 67 counties (11)",
     )
-    assert (data / "zoning-proxy" / "co_no=11" / "part.parquet").is_file()
+    assert (layer_path(data, "zoning-proxy") / "co_no=11" / "part.parquet").is_file()
 
 
 def test_an_arcgis_error_body_keeps_the_old_data(
     server: str, state: dict[str, Any], layers: Path, data: Path
 ) -> None:
     fetch_layer("zoning-proxy", [11], layers)
-    part = data / "zoning-proxy" / "co_no=11" / "part.parquet"
+    part = layer_path(data, "zoning-proxy") / "co_no=11" / "part.parquet"
     before = part.read_bytes()
     state["raw"] = {"error": {"code": 500, "message": "Synthetic failure"}}
     with pytest.raises(ValueError, match="Synthetic failure"):

@@ -9,6 +9,9 @@ Session 05 added run simulate and reproduce. Session 06 added the evidence schem
 calibrate (calibration.json next to a run). The Session 07 recheck added
 compiler-accuracy (the committed compiler gold evaluation that calibrate reads). The
 NaviGator-only change (2026-10-13) renamed the compile provider openai to navigator.
+Session V03 added data verify (data.lock checks) and data adopt (legacy data folders
+into immutable objects), data notice (NOTICE from data.lock), data gc (unpinned data
+generations) and runs sweep (dead .tmp run folders).
 """
 
 import argparse
@@ -630,13 +633,15 @@ def _data_validate() -> int:
 
 
 def _data_remove(layer_id: str) -> int:
-    from b2p.registry import data_dir, remove_layer
+    from b2p.datalock import layer_dir
+    from b2p.registry import remove_layer
 
     deps = remove_layer(layer_id)
+    folder = layer_dir(deps.layer_id)
     print(f"removed layers/{deps.layer_id}/ and its index entry")
     print(f"steps that used it: {', '.join(deps.steps) or 'none'}")
     print(f"assumption keys that cite it: {', '.join(deps.assumption_keys) or 'none'}")
-    print(f"data in {data_dir() / deps.layer_id} is kept; delete it by hand if unused")
+    print(f"data in {folder} is kept; delete it by hand if unused")
     return 0
 
 
@@ -753,6 +758,113 @@ def _proxy_accuracy(co_no: int) -> int:
     return 0
 
 
+def _data_verify(previous: Path | None) -> int:
+    """Print one line per data.lock problem and return 1 when there is any."""
+    from b2p.datalock import head_previous, lock_path, read_lock, verify_lock
+
+    path = lock_path()
+    old = previous if previous is not None else head_previous()
+    problems = verify_lock(path, previous=old)
+    for line in problems:
+        print(line, file=sys.stderr)
+    if problems:
+        return 1
+    rows = len(read_lock(path).entries)
+    print(f"data.lock ok: {rows} rows in {path}")
+    return 0
+
+
+def _data_adopt() -> int:
+    """Move legacy layer folders into immutable objects and print each layer."""
+    from b2p.datalock import adopt, pinned
+
+    adopted = adopt()
+    for layer_id in adopted:
+        print(f"adopted {layer_id}")
+    if not adopted:
+        print("nothing to adopt: every layer with data is in data/current already")
+    print(f"data/current: gen/{pinned().lock_sha or '(none, legacy folders)'}")
+    return 0
+
+
+def _data_notice(check: bool) -> int:
+    """Write NOTICE from data.lock; with check, exit 1 when NOTICE differs."""
+    from b2p.datalock import lock_path, read_lock, write_atomic_bytes
+    from b2p.notice import notice_path, render_notice
+
+    path = lock_path()
+    body = render_notice(read_lock(path))
+    target = notice_path(path)
+    try:
+        same = target.read_bytes() == body
+    except FileNotFoundError:
+        same = False
+    if check:
+        if not same:
+            print(f"{target} is stale; run b2p data notice", file=sys.stderr)
+            return 1
+        print(f"NOTICE ok: {target}")
+        return 0
+    if not same:
+        write_atomic_bytes(target, body)
+    print(f"NOTICE written to {target}")
+    return 0
+
+
+def _data_gc(args: argparse.Namespace) -> int:
+    """Run b2p data gc in the main checkout; one line and exit 1 when refused or
+    when a pin source cannot be read (then nothing is deleted)."""
+    from b2p.download import REPO, data_dir
+    from b2p.retention import gc
+
+    rep = gc(
+        REPO,
+        data_dir(),
+        runs=args.runs or (),
+        worktrees=args.worktrees,
+        dry_run=args.dry_run,
+    )
+    if rep.refused:
+        print(f"b2p data gc: {rep.refused}", file=sys.stderr)
+        return 1
+    for line in rep.skipped:
+        print(f"skipped: {line}")
+    if rep.problems:
+        print("b2p data gc: deleted nothing (fail closed):", file=sys.stderr)
+        for line in rep.problems:
+            print(f"  {line}", file=sys.stderr)
+        return 1
+    for sha, sources in rep.pins.items():
+        print(f"kept gen/{sha[:12]}: {'; '.join(sources)}")
+    verb = "would delete" if rep.dry_run else "deleted"
+    for sha in rep.deleted_gens:
+        print(f"{verb} gen/{sha}")
+    for item in rep.deleted_objects:
+        print(f"{verb} objects/{item}")
+    print(
+        f"gc: {verb} {len(rep.deleted_gens)} generations and "
+        f"{len(rep.deleted_objects)} objects"
+    )
+    return 0
+
+
+def _runs(args: argparse.Namespace) -> int:
+    """Run b2p runs sweep: remove .tmp run folders that are not live."""
+    from b2p.retention import SWEEP_TTL, sweep
+
+    rep = sweep(args.out, dry_run=args.dry_run)
+    verb = "would remove" if args.dry_run else "removed"
+    for name in rep.removed:
+        print(f"{verb} {args.out / name}")
+    for name in rep.live:
+        print(f"kept live {args.out / name}")
+    for name in rep.refused:
+        print(f"refused {args.out / name}: a symbolic link, not followed")
+    hours = SWEEP_TTL.total_seconds() / 3600
+    print(f"sweep: {verb} {len(rep.removed)} (ttl {hours:g} h, an estimate)")
+    return 0
+
+
 def _data(action: str, args: argparse.Namespace) -> int:
     """Run one b2p data action and turn refusals into exit code 1."""
     from b2p.registry import add_layer, error_lines, layers_dir, scan, status_table
@@ -769,6 +881,14 @@ def _data(action: str, args: argparse.Namespace) -> int:
             return _data_fetch(args)
         if action == "proxy-accuracy":
             return _proxy_accuracy(args.county)
+        if action == "verify":
+            return _data_verify(args.previous)
+        if action == "adopt":
+            return _data_adopt()
+        if action == "notice":
+            return _data_notice(args.check)
+        if action == "gc":
+            return _data_gc(args)
         if action == "add":
             state = add_layer(args.form)
             print(f"added {state.id} as {state.status} in {layers_dir() / state.id}")
@@ -965,6 +1085,32 @@ def main(argv: list[str] | None = None) -> int:
     accuracy.add_argument(
         "--county", type=int, required=True, help="DOR number, e.g. 11"
     )
+    verify = data_sub.add_parser("verify", help="check data.lock against local data")
+    verify.add_argument(
+        "--previous", type=Path, help="an older data.lock (default: git HEAD's copy)"
+    )
+    data_sub.add_parser(
+        "adopt", help="move legacy data/<layer> folders into immutable objects"
+    )
+    notice = data_sub.add_parser("notice", help="write NOTICE from data.lock")
+    notice.add_argument(
+        "--check", action="store_true", help="exit 1 when NOTICE is not up to date"
+    )
+    gc = data_sub.add_parser(
+        "gc", help="delete data generations nothing pins (main checkout only)"
+    )
+    gc.add_argument("--dry-run", action="store_true", help="list, delete nothing")
+    gc.add_argument(
+        "--runs", type=Path, action="append", help="another runs folder to pin from"
+    )
+    gc.add_argument(
+        "--worktrees", type=Path, help="worktrees folder; default ../worktrees"
+    )
+    runs = sub.add_parser("runs", help="run folder commands")
+    runs_sub = runs.add_subparsers(dest="action", required=True)
+    sweep = runs_sub.add_parser("sweep", help="remove dead .tmp run folders")
+    sweep.add_argument("--out", type=Path, default=Path("workspace/runs"))
+    sweep.add_argument("--dry-run", action="store_true", help="list, remove nothing")
     _compile_parser(sub)
     _eval_parser(sub)
     _ledger_parser(sub)
@@ -993,6 +1139,8 @@ def main(argv: list[str] | None = None) -> int:
         return _compiler_accuracy(args.out)
     if args.command == "run":
         return _run(args)
+    if args.command == "runs":
+        return _runs(args)
     if args.command == "reproduce":
         return _reproduce(args.folder)
     if args.command == "calibrate":

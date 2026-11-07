@@ -2,6 +2,7 @@
 requested counties, each taxing authority code's parts from its TACD PDF or workbook
 (read by pdf_text.py, pdf_columns.py and xlsx_cells.py next to it). Every row must add
 up; it writes one millage-dor.parquet and deletes the downloads. Session 03 made it.
+Session V03 made it read the earlier file from the folder datalock.layer_dir names.
 """
 
 import datetime as dt
@@ -16,6 +17,7 @@ from urllib.parse import quote, urlsplit
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
+from b2p.datalock import layer_dir
 from b2p.download import (
     Downloaded,
     DownloadError,
@@ -257,7 +259,7 @@ def _tacd(
 
 def _earlier(skip: set[int]) -> list[dict[str, Any]]:
     """Return the tacd rows of other counties from the earlier fetch, if readable."""
-    old = data_dir() / "millage-dor" / "millage-dor.parquet"
+    old = layer_dir("millage-dor", data_dir()) / "millage-dor.parquet"
     try:
         table = pq.read_table(old) if old.is_file() else None
         for field in SCHEMA if table is not None else []:

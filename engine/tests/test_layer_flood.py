@@ -13,7 +13,7 @@ import pytest
 import shapely
 from b2p.manifests import load_layer
 from b2p.registry import fetch_function, fetch_layer
-from synth import Routes, copy_real_layers, local_server
+from synth import Routes, copy_real_layers, layer_path, local_server
 
 SERVICE = "/arcgis/rest/services/public/NFHL/MapServer"
 ZONES, PANELS, LOMRS = SERVICE + "/28", SERVICE + "/3", SERVICE + "/1"
@@ -291,7 +291,7 @@ def test_fetch_layer_keeps_old_data_when_the_service_answers_an_arcgis_error(
     server: str, state: dict[str, Any], layers: Path, data: Path
 ) -> None:
     fetch_layer("flood-nfhl", [11], layers)
-    part = data / "flood-nfhl" / "co_no=11" / "part.parquet"
+    part = layer_path(data, "flood-nfhl") / "co_no=11" / "part.parquet"
     manifest = layers / "flood-nfhl" / "manifest.yaml"
     before = (part.read_bytes(), manifest.read_text(encoding="utf-8"))
     state["layers"][ZONES]["raw"] = {"error": {"code": 500, "message": "boom"}}

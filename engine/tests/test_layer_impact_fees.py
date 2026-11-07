@@ -10,7 +10,7 @@ import pyarrow.parquet as pq
 import pytest
 import yaml
 from b2p.registry import fetch_function, fetch_layer
-from synth import copy_real_layers
+from synth import copy_real_layers, layer_path
 from synth_script import load_script
 
 LAYER = "impact-fees"
@@ -272,4 +272,7 @@ def test_a_broken_table_keeps_the_old_data(layers: Path, data: Path) -> None:
     write_table(layers, [group(status="maybe")])
     with pytest.raises(ValueError):
         fetch_layer(LAYER, [11], layers)
-    assert pq.read_table(data / LAYER / "co_no=11" / "part.parquet").num_rows == 4
+    assert (
+        pq.read_table(layer_path(data, LAYER) / "co_no=11" / "part.parquet").num_rows
+        == 4
+    )

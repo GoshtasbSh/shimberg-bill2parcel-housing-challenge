@@ -21,7 +21,13 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V11a-prep | IN-PROGRESS | docs/reports/v2/session-V11a-prep.md | pending | 2026-11-05 |
 | V11a-prep | READY | docs/reports/v2/session-V11a-prep.md | pending | 2026-11-06 |
 | V11a-prep | MERGED | docs/reports/v2/session-V11a-prep.md | a6443ce (notes aefd930, tables 732d347) | 2026-11-06 |
+| V03 | IN-PROGRESS | docs/reports/v2/session-V03.md | pending | 2026-11-05 |
+| V03 | BLOCKED | docs/reports/v2/session-V03.md | pending | 2026-11-06 |
+| V03 | BLOCKED | docs/reports/v2/session-V03.md | pending | 2026-11-06 |
+| V03 | CARRYOVER | docs/reports/v2/session-V03.md | pending | 2026-11-06 |
+| V03 | READY | docs/reports/v2/session-V03.md | pending | 2026-11-07 |
 | V05a | MERGED | docs/reports/v2/session-V05a.md | 4555415 (b8bdb1e) | 2026-11-07 |
+| V03 | MERGED | docs/reports/v2/session-V03.md | 78fd408 (1c28c8b) | 2026-11-07 |
 | V05a | IN-PROGRESS | docs/reports/v2/session-V05a.md | pending | 2026-11-05 |
 | V05a | READY | docs/reports/v2/session-V05a.md | pending | 2026-11-05 |
 | V05a | READY | docs/reports/v2/session-V05a.md | pending | 2026-11-05 |
@@ -77,3 +83,4 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | F1 final runs | APPROVED +2 final runs (13, 14): run 13 fixes run 12 bugs 1-3 structurally (each border and stroke colour checked against its own Figma node instead of masking edge strips; per-frame tile or edge check with per-frame baselines; seal padding so text dx is 0). Run 14, a different checker, re-plants. Then F1 merges; further LOW holes go to F2 as CARRYOVER, not more F1 runs. (team lead) | 2026-11-07 |
 | F1 run 11 tolerances | ACCEPTED: text dx/dy offsets (`estimate`), tile_baselines margin 1, strip arc rows ceil(abs(delta))+12, overflow allowances, stamp box = Figma PNG size - 0.5 px. Every lead and checker plant must still go red with them. (team lead) | 2026-11-07 |
 | TL3 | YES: the S08 lead was messaged that compiler/provider.py:261 moves onto transport.Guard, host allowlist and recordings unchanged; V05b may move the provider. (team lead) | 2026-11-07 |
+| F1 frame tiles | ACCEPTED: frame tile check baselines 1.38 and 1.51 (`estimate`, margin 1) and the focus-ring corner-arc mask for that check only. Light ring-corner check stays a LOW CARRYOVER to F2. (team lead) | 2026-11-07 |

@@ -11,7 +11,7 @@ import pytest
 from b2p.download import DownloadError
 from b2p.manifests import load_layer
 from b2p.registry import fetch_function, fetch_layer, scan
-from synth import REAL_LAYERS, copy_real_layers, local_server
+from synth import REAL_LAYERS, copy_real_layers, layer_path, local_server
 
 LAYER = "construction-cost-bps"
 YEARS = range(2015, 2026)
@@ -219,7 +219,7 @@ def test_failed_fetch_keeps_the_old_data_and_manifest(
     routes: dict[str, bytes], layers: Path, data: Path
 ) -> None:
     fetch_layer(LAYER, [11], layers)
-    parquet = data / LAYER / f"{LAYER}.parquet"
+    parquet = layer_path(data, LAYER) / f"{LAYER}.parquet"
     manifest = layers / LAYER / "manifest.yaml"
     before = parquet.read_bytes(), manifest.read_text(encoding="utf-8")
     del routes["/County/co2025a.txt"]

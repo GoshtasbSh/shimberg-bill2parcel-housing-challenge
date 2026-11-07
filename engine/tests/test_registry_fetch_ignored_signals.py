@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 import pytest
+from synth import layer_path
 from test_registry_fetch_stop import LAYERS, signals, started, wait_until
 
 __all__ = ["signals"]  # the fixture, imported for the tests below
@@ -57,4 +58,4 @@ def test_a_signal_the_caller_ignores_stops_no_fetch_process(
     assert proc.returncode == 0
     lines = sorted(out.decode().splitlines())
     assert lines == [f"{layer} connected None" for layer in LAYERS]
-    assert all((tmp_path / "data" / layer).is_dir() for layer in LAYERS)
+    assert all(layer_path(tmp_path / "data", layer).is_dir() for layer in LAYERS)

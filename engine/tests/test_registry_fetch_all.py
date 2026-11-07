@@ -8,7 +8,7 @@ from pathlib import Path
 import pyarrow.parquet as pq
 import pytest
 from b2p.registry import MANUAL, fetch_all
-from synth import add_layer_folder, layer_manifest
+from synth import add_layer_folder, layer_manifest, layer_path
 
 SCRIPT = """
 import datetime as dt
@@ -58,7 +58,7 @@ def add(layers: Path, signals: Path, layer: str, *body: str) -> None:
 
 
 def row(data: Path, layer: str) -> dict[str, object]:
-    return pq.read_table(data / layer / f"{layer}.parquet").to_pylist()[0]
+    return pq.read_table(layer_path(data, layer) / f"{layer}.parquet").to_pylist()[0]
 
 
 def test_fetch_all_returns_index_order_when_the_first_layer_finishes_last(
@@ -83,7 +83,7 @@ def test_one_failing_or_crashing_layer_does_not_stop_the_others(
     add(layers, signals, "syn-crashes", "os._exit(3)")
     add(layers, signals, "syn-manual", "raise ManualStepsNeeded('download it by hand')")
     add(layers, signals, "syn-ok-b")
-    kept = data / "syn-raises" / "syn-raises.parquet"
+    kept = layer_path(data, "syn-raises") / "syn-raises.parquet"
     kept.parent.mkdir(parents=True)
     kept.write_bytes(b"the old data")
     states = {s.id: s for s in fetch_all(layers=layers, workers=4)}
@@ -96,7 +96,7 @@ def test_one_failing_or_crashing_layer_does_not_stop_the_others(
     )
     assert states["syn-manual"].problem == MANUAL + "download it by hand"
     assert kept.read_bytes() == b"the old data"
-    assert not (data / "syn-crashes").exists()
+    assert not layer_path(data, "syn-crashes").exists()
     assert [s.status for s in states.values() if s.problem] == ["stale"] * 3
 
 

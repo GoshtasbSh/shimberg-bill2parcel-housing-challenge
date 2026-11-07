@@ -13,7 +13,14 @@ import pyarrow.parquet as pq
 import pytest
 from b2p.manifests import load_layer
 from b2p.registry import fetch_function, fetch_layer
-from synth import REAL_LAYERS, SYN_COUNTIES, Routes, copy_real_layers, local_server
+from synth import (
+    REAL_LAYERS,
+    SYN_COUNTIES,
+    Routes,
+    copy_real_layers,
+    layer_path,
+    local_server,
+)
 
 COUNTY = "/FY27_FMRs.xlsx"
 SAFMR = "/FY27_safmrs.xlsx"
@@ -231,7 +238,7 @@ def test_fetch_refuses_plain_http_to_a_remote_host(
 
 def test_fetch_deletes_the_downloaded_workbooks(layers: Path, data: Path) -> None:
     fetch_layer("rents-hud", [11], layers)
-    assert (data / "rents-hud" / "rents-hud.parquet").is_file()
+    assert (layer_path(data, "rents-hud") / "rents-hud.parquet").is_file()
     assert [p.name for p in data.rglob("*.xlsx*")] == []
 
 
@@ -249,7 +256,7 @@ def test_a_failed_fetch_keeps_the_old_rents_and_manifest(
     routes: Files, layers: Path, data: Path
 ) -> None:
     fetch_layer("rents-hud", None, layers)
-    parquet = data / "rents-hud" / "rents-hud.parquet"
+    parquet = layer_path(data, "rents-hud") / "rents-hud.parquet"
     manifest = layers / "rents-hud" / "manifest.yaml"
     before = (parquet.read_bytes(), manifest.read_text(encoding="utf-8"))
     routes[COUNTY] = b""
