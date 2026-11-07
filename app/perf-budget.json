@@ -24,14 +24,13 @@
   ]
  },
  "measured": {
-  "date": "2026-11-06",
-  "machine": "this machine: the bench Mac (16 GB M2, macOS 26.6.2), F1 resume 2026-11-06, load average about 12 to 16 (V03 and V05a running)",
+  "date": "2026-11-07",
+  "machine": "cloud machine, not the bench machine; re-measure locally before merge",
   "firstRouteJsGzipBytes": 81203,
   "firstRouteJsFiles": [
-   "assets/index-BlnLu1bq.js"
+   "assets/index-C-ey3t-Z.js"
   ],
-  "cssGzipBytes": 20254,
-  "cssGzipBytesNote": "F1 resume 4 (2026-11-06): 20,133 -> 20,254 B gz (+121): the ruling 3a ::after focus ring for buttons and stamps (tokens.css) and the stamp icon quarter-pixel offset (components.css); measured by src/perf-budget.test.ts on the bench Mac. LCP not re-measured (no script change; +121 B CSS).",
+  "cssGzipBytes": 20269,
   "fonts": {
    "preloaded": [
     "assets/inter-latin-wght-normal-Dx4kXJAl.woff2"
@@ -42,28 +41,28 @@
   },
   "lcpGallery": {
    "1440x900": {
-    "medianMs": 1064,
+    "medianMs": 984,
     "runsMs": [
-     1024,
-     1028,
-     1064,
-     1068,
-     1268
+     976,
+     980,
+     984,
+     992,
+     996
     ],
     "element": "p Letting apartments be built by"
    },
    "390x844": {
-    "medianMs": 1088,
+    "medianMs": 984,
     "runsMs": [
-     996,
-     1068,
-     1088,
-     1124,
-     1196
+     976,
+     980,
+     984,
+     988,
+     988
     ],
     "element": "p Every part of the Atlas kit wi"
    }
-  },
-  "cssNote": "2026-11-06 F1 resume: CSS 20049 -> 20133 B gz (+84) for the dashed stamp edge rules; first-route JS 81204 -> 81203 B gz (stampDash.ts ships in the lazy gallery chunk). LCP 1028 -> 1064 ms (1440) and 1028 -> 1088 ms (390) under higher load (12 to 16 vs about 14); no first-route code change."
- }
+  }
+ },
+ "machine": "this machine: the bench Mac (16 GB M2), project lead F1 merge gate 2026-11-07, abm310 paused, Spotlight indexing off, 1-minute load under 3.5 at start, 3.17 at end"
 }
