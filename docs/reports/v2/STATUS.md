@@ -73,6 +73,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V07 | MERGED | docs/reports/v2/session-V07.md | 807200b | 2026-11-07 |
 | V07b | MERGED | docs/reports/v2/session-V07.md | 2e2952e (main data current moved to gen/7500f24a686d, verify ok) | 2026-11-07 |
 | V09 | IN-PROGRESS | docs/reports/v2/session-V09.md | pending | 2026-11-07 |
+| V09 | BLOCKED | docs/reports/v2/session-V09.md | pending (awaiting decisions: later-owners.json owners for 7 design keys, figma-diff stops at fixtures:design; re-plant of 4 hallucination recordings under key v2) | 2026-11-07 |
 
 ## Decisions
 
