@@ -53,8 +53,6 @@ def test_refused_texts_land_in_refused(text: str) -> None:
     [
         "CC-BY-SA 4.0",
         "Creative Commons Attribution-ShareAlike 4.0",
-        "CC BY-SA",
-        "share alike",
         "Open Database License (ODbL) v1.0",
         "ODbL",
     ],
@@ -210,10 +208,28 @@ def test_commercial_restrictions_are_refused_over_permissive_words(text: str) ->
 
 @pytest.mark.parametrize(
     "text",
-    ["creativecommons.org/licenses/by-sa/4.0", "ccbysa", "CC BY 4.0 (SA)"],
+    ["https://creativecommons.org/licenses/by-sa/4.0", "CC-BY-SA-3.0-IGO"],
 )
 def test_share_alike_spellings_are_share_alike(text: str) -> None:
     assert classify_licence(text) == "share-alike"
+
+
+# Run 19: share-alike is exact-match only. These spellings were share-alike by pattern
+# and are now unclassified (accepted only with a free path, by design; none is a real
+# layer licence).
+@pytest.mark.parametrize(
+    "text",
+    [
+        "CC BY-SA", "share alike", "creativecommons.org/licenses/by-sa/4.0", "ccbysa",
+        "CC BY 4.0 (SA)", "CC-BY-SA", "ccbysa40", "Attribution-ShareAlike 4.0",
+        "ShareAlike 4.0", "BY-SA",
+        "Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)",
+    ],
+)  # fmt: skip
+def test_run_19_pattern_share_alike_spellings_are_now_unclassified(text: str) -> None:
+    assert classify_licence(text) == "unclassified"
+    assert license_problem(text, None) is not None
+    assert license_problem(text, "Free at https://example.gov/data") is None
 
 
 @pytest.mark.parametrize(
@@ -423,7 +439,11 @@ def test_near_identifiers_are_unclassified(text: str) -> None:
 
 
 def test_identifier_allowlist_holds_only_shipping_classes() -> None:
-    assert set(LICENCE_IDENTIFIERS.values()) == {"permissive", "attribution"}
+    assert set(LICENCE_IDENTIFIERS.values()) == {
+        "permissive",
+        "attribution",
+        "share-alike",
+    }
 
 
 # The reviewed table: sha256 of the normalised text of each real manifest licence text
@@ -760,10 +780,6 @@ def test_glued_nc_or_nd_is_refused(text: str) -> None:
     "text",
     [
         "CC BY-SA 4.0",
-        "CC-BY-SA",
-        "ccbysa",
-        "ccbysa40",
-        "Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)",
         "ODbL",
         "Open Database License (ODbL) v1.0",
     ],
@@ -1004,10 +1020,7 @@ def test_bug_k_nc_or_nd_with_a_cc_word_is_refused_in_any_order(text: str) -> Non
     [
         "CC BY-SA 4.0",
         "Creative Commons Attribution-ShareAlike 4.0 International",
-        "Attribution-ShareAlike 4.0",
-        "ShareAlike 4.0",
         "ODbL",
-        "BY-SA",
     ],
 )
 def test_bug_k_fix_keeps_share_alike(text: str) -> None:
@@ -1156,3 +1169,185 @@ def test_bug_k_patterns_run_in_linear_time_on_one_megabyte(name: str) -> None:
     classify_licence("cc by nc")  # warm-up
     assert _seconds(classify_licence, text) < 1.0, name
     assert _seconds(license_problem, text, "free path") < 1.0, name
+
+
+# Team lead decision, 2026-11-06 (V03 WP1 run 19): the block-list loop ends. A usable
+# class comes only from an exact match with the reviewed ALLOW_LIST (or a reviewed
+# real-text hash); every other text is unclassified or refused. The tests below pin the
+# table, every spelling of every entry, the extra-token property, and that acceptance
+# never depends on the refused patterns.
+from b2p import manifests as _m  # noqa: E402
+from b2p.manifests import ALLOW_LIST, allow_list_key  # noqa: E402
+
+SHARE_ALIKE_IDS = {
+    "CC-BY-SA-4.0", "CC-BY-SA-3.0", "CC-BY-SA-3.0-IGO", "CC-BY-SA-2.5",
+    "CC-BY-SA-2.0", "ODbL-1.0",
+}  # fmt: skip
+EXPECTED_TABLE = {
+    **dict.fromkeys(
+        ["CC0-1.0", "PDDL-1.0", "Public Domain", "Public Domain Mark 1.0",
+         "U.S. Government Work", "MIT", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0"],
+        "permissive",
+    ),
+    **dict.fromkeys(
+        ["CC-BY-4.0", "CC-BY-3.0", "CC-BY-3.0-US", "CC-BY-2.5", "CC-BY-2.0",
+         "ODC-By-1.0"],
+        "attribution",
+    ),
+    **dict.fromkeys(SHARE_ALIKE_IDS, "share-alike"),
+}  # fmt: skip
+
+
+def test_allow_list_is_exactly_the_reviewed_entries_with_sources() -> None:
+    assert {e.spdx_id: e.licence_class for e in ALLOW_LIST} == EXPECTED_TABLE
+    for e in ALLOW_LIST:
+        assert "https://" in e.source, e.spdx_id
+        assert "accessed 2026-11-06" in e.source, e.spdx_id
+        assert e.spdx_id in e.spellings, e.spdx_id
+        assert len(e.spellings) >= 1, e.spdx_id
+
+
+def _spellings() -> list[tuple[str, str, str]]:
+    return [(e.spdx_id, s, e.licence_class) for e in ALLOW_LIST for s in e.spellings]
+
+
+def test_every_listed_spelling_gets_its_class() -> None:
+    rows = _spellings()
+    assert len(rows) >= 150
+    for spdx, text, cls in rows:
+        assert classify_licence(text) == cls, (spdx, text)
+        assert classify_licence(text.upper()) == cls, (spdx, text)
+        assert classify_licence("  " + text + " \n") == cls, (spdx, text)
+        assert license_problem(text, None) is None, (spdx, text)
+
+
+@pytest.mark.parametrize(
+    ("text", "cls"),
+    [
+        ("CC BY-SA 4.0", "share-alike"),
+        ("Creative Commons Attribution-ShareAlike 4.0 International", "share-alike"),
+        ("https://creativecommons.org/licenses/by-sa/4.0/", "share-alike"),
+        ("http://creativecommons.org/licenses/by-sa/4.0/legalcode", "share-alike"),
+        ("https://creativecommons.org/licenses/by-sa/3.0/igo/deed.en", "share-alike"),
+        ("ODbL", "share-alike"),
+        ("Open Database License (ODbL) v1.0", "share-alike"),
+        ("CC BY 3.0 US", "attribution"),
+        ("CC BY 2.5", "attribution"),
+        ("https://opendatacommons.org/licenses/by/1-0/", "attribution"),
+        ("https://opendatacommons.org/licenses/pddl/1-0/", "permissive"),
+        ("https://creativecommons.org/publicdomain/zero/1.0/", "permissive"),
+        ("https://creativecommons.org/publicdomain/mark/1.0/", "permissive"),
+        ("MIT License", "permissive"),
+        ("Apache License, Version 2.0", "permissive"),
+        ("Creative Commons Zero v1.0 Universal", "permissive"),
+    ],
+)
+def test_named_table_spellings(text: str, cls: str) -> None:
+    assert classify_licence(text) == cls
+
+
+def test_noise_words_are_dropped_exactly_and_nothing_else() -> None:
+    assert allow_list_key("MIT License") == allow_list_key("MIT")
+    assert allow_list_key("MIT Licence") == allow_list_key("mit")
+    assert allow_list_key("CC BY 4.0 International") == allow_list_key("CC BY 4.0")
+    assert allow_list_key("CC0 version 1.0") == allow_list_key("CC0 1.0")
+    assert allow_list_key("CC0 v1.0") == allow_list_key("CC0 1.0")
+    assert allow_list_key("MIT v") != allow_list_key("MIT")  # v not before a number
+    assert allow_list_key("MIT only") != allow_list_key("MIT")
+    assert classify_licence("MIT v") == "unclassified"
+
+
+WORDS = (  # noqa: SIM905
+    "nc nd nonderiv nonresale only government internal not no except sand igo 1 x sa "
+    "by cc commercial non use derivative derivatives noncommercial share alike "
+    "attribution creative commons public domain mark zero universal unported generic "
+    "united states us open data database odbl odc pddl mit bsd apache clause "
+    "simplified "
+    "new revised or and with without for of the this that any all rights reserved "
+    "proprietary restricted limited personal educational research internal private "
+    "confidential permission required request fee paid subscription login free "
+    "modified modifications changes redistribution resale sale sold sell commercially "
+    "profit nonprofit organizations organisations agencies federal state county city "
+    "local municipal licensed licensee licensor terms conditions notice warranty "
+    "disclaimer liability copyright copyrighted owner owned author authors credit "
+    "credited citation cited source sources dataset database tables records archive "
+    "mirror copy copies copying distribute distribution distributed publish published "
+    "publication reproduce reproduced reproduction adapt adaptation adapted remix "
+    "transform build upon material materials content contents work works program "
+    "software code data information service services website web page pages site "
+    "2 3 4 5 0 10 2020 2026 a b c d e f g h i j k l m n p q r s t u w y z "
+    "first second third fourth also but if when then none some"
+).split()
+WORDS = list(dict.fromkeys(WORDS))
+assert len(WORDS) >= 200, len(WORDS)
+
+
+def test_any_extra_token_on_any_table_text_leaves_the_usable_classes() -> None:
+    legit = set(_m.LICENCE_IDENTIFIERS)
+    n = 0
+    for spdx, text, _cls in _spellings():
+        for w in WORDS:
+            for t in (text + " " + w, w + " " + text, text + "-" + w, w + "/" + text):
+                if allow_list_key(t) in legit:
+                    continue  # the extra word made another reviewed spelling
+                n += 1
+                assert classify_licence(t) not in USABLE + ("share-alike",), (spdx, t)
+                assert license_problem(t, None) is not None, (spdx, t)
+    assert n > 100_000
+
+
+def test_extra_token_cases_that_make_another_reviewed_entry_are_few() -> None:
+    assert classify_licence("CC BY 3.0 us") == "attribution"  # CC-BY-3.0-US spelling
+    assert classify_licence("CC BY-SA 3.0 igo") == "share-alike"
+    assert classify_licence("CC BY 3.0 igo") == "unclassified"
+    assert classify_licence("CC BY 4.0 sand") == "refused"  # SA plus ND reading
+
+
+BLOCKLIST_REPRO = [
+    "CCBYNCSA4.0", "CC BY-NCSA 4.0",  # BUG-H
+    "Attribution-NC-SA 4.0",  # BUG-I
+    "cc by " + "nc" * 16000 + "x",  # BUG-J
+    "Attribution-ShareAlike-NC 4.0", "NC-BY 4.0",  # BUG-K
+    "CC BY-SA NonDerivatives 4.0", "CC BY nonderiv",  # BUG-L
+    "Attribution-ShareAlike-NonDeriv 4.0", "NonDerivs CC BY-SA",
+    "CC BY-SA nonresale", "CC BY nonresale",
+    "NChttps://creativecommons.org/licenses/by/4.0/",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("text", BLOCKLIST_REPRO)
+def test_run_19_repro_texts_are_not_usable_and_are_refused(text: str) -> None:
+    assert classify_licence(text) not in USABLE + ("share-alike",)
+    assert license_problem(text, None) is not None
+    if classify_licence(text) == "refused":
+        assert license_problem(text, "Free at https://example.gov/data") is not None
+    assert _seconds(classify_licence, text) < 0.05
+
+
+class _Never:
+    def search(self, *_a: object) -> None:
+        return None
+
+
+def test_acceptance_never_depends_on_the_refused_patterns(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    texts = BLOCKLIST_REPRO + _nc_nd_grid()[::997] + _cc_nc_nd_grid()[::997]
+    texts += [BTS_NC, "CC BY-NC 4.0", "MIT; no modifications", "Public Domain NC"]
+    texts += [t + " nc" for _s, t, _c in _spellings()]
+    texts += ["nc " + t for _s, t, _c in _spellings()]
+    monkeypatch.setattr(_m, "_REFUSED", _Never())
+    monkeypatch.setattr(_m, "_CC_WORD", _Never())
+    monkeypatch.setattr(_m, "_NC_TOKEN", _Never())
+    monkeypatch.setattr(_m, "_NAMES_CC", _Never())
+    monkeypatch.setattr(_m, "_has_restriction_word", lambda _n: False)
+    for t in texts:
+        assert classify_licence(t) == "unclassified", t
+        assert license_problem(t, None) is not None, t
+
+
+def test_share_alike_pattern_fallback_is_gone() -> None:
+    for t in ["Free for all. ShareAlike applies.", "see ODbL notes", "Open Database",
+              "CC BY-SA", "BY-SA 4.0 data", "Attribution-ShareAlike"]:  # fmt: skip
+        assert classify_licence(t) == "unclassified", t
+    assert not hasattr(_m, "_SHARE_ALIKE")
