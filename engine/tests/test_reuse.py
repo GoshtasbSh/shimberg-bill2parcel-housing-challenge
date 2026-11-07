@@ -3,11 +3,13 @@
 # identical runs end with one folder, and a folder that fails the check is a hard
 # error that leaves it untouched. Session V04 made them; every store is synthetic.
 import json
+import logging
 import os
 import shutil
 import subprocess
 import sys
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -747,6 +749,71 @@ def test_a_store_rebuilt_between_chunks_is_refused(
         )
     assert not [p for p in out.iterdir() if not p.name.startswith(".")]
     assert not list(out.glob(".tmp-*"))
+
+
+def test_a_metadata_only_touch_between_chunks_is_not_a_rebuild(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Merge-gate e2e finding: Dropbox and macOS write extended attributes
+    (com.dropbox.attrs, com.apple.provenance) onto a freshly built store, which moves
+    every file's changed time and nothing else. That is no new data generation, so
+    the run must finish; a chmod to the same mode makes the same ctime-only change."""
+    import b2p.runs as runs
+
+    root = build_sample(tmp_path / "data")
+    write_illustrative_assumptions(root / "illustrative.yaml")
+    real = runs.run_deterministic_with_parcels
+    touched: list[Path] = []
+
+    def wrapped(*args: Any, **kwargs: Any) -> Any:
+        got = real(*args, **kwargs)
+        if not touched:
+            for f in [root / "b2p.duckdb", *sorted(root.glob("store/**/*.parquet"))]:
+                before = f.stat()
+                time.sleep(0.002)
+                os.chmod(f, before.st_mode)
+                assert f.stat().st_ctime_ns != before.st_ctime_ns
+                touched.append(f)
+        return got
+
+    monkeypatch.setattr(runs, "run_deterministic_with_parcels", wrapped)
+    final = run_simulation(
+        [11, 12],
+        list(SCENARIOS),
+        tmp_path / "runs",
+        draws=DRAWS,
+        seed=7,
+        data=root,
+        assumptions=root / "illustrative.yaml",
+        chunk=1,
+    )
+    assert touched and final.is_dir()
+
+
+def test_a_refused_store_check_logs_which_file_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """When the store check refuses a run it logs each changed file and field, so a
+    false refusal can be traced (merge-gate e2e finding)."""
+    root = build_sample(tmp_path / "data")
+    write_illustrative_assumptions(root / "illustrative.yaml")
+    _rebuild_after_first_chunk(root, monkeypatch, swap_store=False)
+    with (
+        caplog.at_level(logging.WARNING, logger="b2p.runs"),
+        pytest.raises(ValueError, match="rebuilt"),
+    ):
+        run_simulation(
+            [11, 12],
+            list(SCENARIOS),
+            tmp_path / "runs",
+            draws=DRAWS,
+            seed=7,
+            data=root,
+            assumptions=root / "illustrative.yaml",
+            chunk=1,
+        )
+    text = caplog.text
+    assert "parcel_joins/co_no=12/part.parquet" in text and "inode" in text
 
 
 def test_a_store_without_a_stamp_reads_on_fresh_connections(

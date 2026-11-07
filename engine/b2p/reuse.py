@@ -87,19 +87,36 @@ def store_files(con: Any, data: Path) -> list[Path] | None:
     return files + [Path(p) for p in sorted(paths)]
 
 
-def store_stamp(files: list[Path]) -> str | None:
-    """Return a short digest of the files' inode, size, modified and changed times
-    (None when one is missing). It only bounds a time window: equal stamps before and
-    after a content hash mean no write landed in between (any write moves the changed
-    time); it is never the content check itself."""
+StoreStats = tuple[tuple[str, int, int, int], ...]
+
+
+def store_stats(files: list[Path]) -> StoreStats | None:
+    """Return (path, inode, size, modified time) of each file, or None when one is
+    missing. The changed time is left out on purpose: macOS and Dropbox write extended
+    attributes (com.apple.provenance, com.dropbox.attrs) onto freshly written files,
+    which moves only the changed time, so it would refuse runs over unchanged data (V04
+    merge-gate e2e finding). Any write through write() moves the modified time and a
+    rebuild renames new files in (new inode); only a same-size rewrite in place that
+    resets the modified time escapes, and that is no path the engine ever takes."""
     try:
         stats = [os.stat(f) for f in files]
     except OSError:
         return None
-    body = "\n".join(
-        f"{f}\t{st.st_ino}\t{st.st_size}\t{st.st_mtime_ns}\t{st.st_ctime_ns}"
+    return tuple(
+        (str(f), st.st_ino, st.st_size, st.st_mtime_ns)
         for f, st in zip(files, stats, strict=True)
     )
+
+
+def store_stamp(files: list[Path]) -> str | None:
+    """Return a short digest of the files' store_stats (None when one is missing). It
+    only bounds a time window: equal stamps before and after a content hash mean no
+    write landed in between (any write moves the modified time); it is never the
+    content check itself."""
+    stats = store_stats(files)
+    if stats is None:
+        return None
+    body = "\n".join("\t".join(str(v) for v in row) for row in stats)
     return hashlib.sha256(body.encode()).hexdigest()[:32]
 
 

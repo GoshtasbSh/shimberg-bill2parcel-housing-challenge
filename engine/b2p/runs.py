@@ -349,7 +349,7 @@ def _store_print_kept(
     return digest
 
 
-_Opened = tuple[Any, str | None, list[Path] | None, str | None]
+_Opened = tuple[Any, str | None, list[Path] | None, reuse.StoreStats | None]
 
 
 def _open_store(root: Path) -> _Opened:
@@ -357,10 +357,11 @@ def _open_store(root: Path) -> _Opened:
     stamp of those files); also compute the cached engine tree hash. Runs on a side
     thread (V04 merge gate).
 
-    The stamp (inode, size and times of b2p.duckdb and every Parquet file its views
-    read) is what keeps one connection safe across chunks: views read Parquet by path
-    at query time, so a rebuild that replaces those files would feed this connection
-    new rows under the old lock sha. Each later read is preceded or followed by a
+    The stamp (inode, size and modified time of b2p.duckdb and every Parquet file its
+    views read; reuse.store_stats says why the changed time is left out) is what keeps
+    one connection safe across chunks: views read Parquet by path at query time, so a
+    rebuild that replaces those files would feed this connection new rows under the
+    old lock sha. Each later read is preceded or followed by a
     stamp check (_check_store). b2p.duckdb's inode is taken before the open and again
     after the stamp, so the open file is the one stamped. A store whose files cannot
     be listed gets no stamp (None): the run then opens one connection per read, as
@@ -372,7 +373,7 @@ def _open_store(root: Path) -> _Opened:
     try:
         lock_sha = lock_sha_of(con)
         listed = reuse.store_files(con, root)
-        stamp = None if listed is None else reuse.store_stamp(listed)
+        stamp = None if listed is None else reuse.store_stats(listed)
         if before is None or _inode(db) != before:
             raise ValueError(REBUILT)
         package_tree_hash()
@@ -390,11 +391,31 @@ def _inode(path: Path) -> tuple[int, int] | None:
     return st.st_dev, st.st_ino
 
 
-def _check_store(listed: list[Path] | None, stamp: str | None) -> None:
-    """Raise ValueError(REBUILT) when the store files no longer carry the stamp taken
-    at open (a rebuild or any write landed); a few stat calls."""
-    if stamp is not None and reuse.store_stamp(cast(list[Path], listed)) != stamp:
-        raise ValueError(REBUILT)
+def _check_store(listed: list[Path] | None, stamp: reuse.StoreStats | None) -> None:
+    """Raise ValueError(REBUILT) when the store files no longer carry the stats taken
+    at open (a rebuild or any write landed); a few stat calls. Before raising it logs
+    each changed file and field, so a refusal can be traced."""
+    if stamp is None:
+        return
+    now = reuse.store_stats(cast(list[Path], listed))
+    if now == stamp:
+        return
+    fields = ("inode", "size", "mtime")
+    if now is None:
+        changes = ["a store file is missing"]
+    else:
+        changes = [
+            f"{a[0]}: "
+            + ", ".join(
+                f"{n} {x}->{y}"
+                for n, x, y in zip(fields, a[1:], b[1:], strict=True)
+                if x != y
+            )
+            for a, b in zip(stamp, now, strict=True)
+            if a != b
+        ]
+    log.warning("store changed during the run: %s", "; ".join(changes))
+    raise ValueError(REBUILT)
 
 
 def _discard_store(opening: "Future[_Opened]") -> None:
