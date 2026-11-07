@@ -66,6 +66,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V11a | MERGED | docs/reports/v2/session-V11a.md | 7ad08dd (e9ef64b) | 2026-11-07 |
 | V03b | READY | docs/reports/v2/session-V03b.md | pending (gc re-list fails closed on a new .tmp run folder; CI 42cfe1e pin flake; fix 606073e) | 2026-11-07 |
 | V03b | MERGED | docs/reports/v2/session-V03b.md | 4722971 | 2026-11-07 |
+| V07 | MERGED | docs/reports/v2/session-V07.md | 807200b | 2026-11-07 |
 
 ## Decisions
 
@@ -130,3 +131,4 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V07 TIGER districts (A3 exception) | APPROVED: V07 may fetch tl_2025_12_sldl.zip (2,332,116 B) and tl_2025_12_sldu.zip (1,301,645 B) from www2.census.gov TIGER2025 for the parcel-to-district point join only (D-3.7, ARCH-8): through Guard, sha in data.lock, licence class as the geo-cb rows, never drawn, raw zip deleted after build, only GEOID, name and code kept. No other non-Alachua data. (team lead) | 2026-11-07 |
 | V11a zoning values check | CARRYOVER: no zoning value was re-opened in V11a (Municode, CivicPlus and municipalcodeonline block scripts); values rest on the prep reading in the team lead's Chrome (2026-11-05/06) and match it 1,026 of 1,026. Before any page shows tier z/p claims (V29), the team lead spot-checks 20 random zoning-rules rows in a browser. (team lead) | 2026-11-07 |
 | V11a source and lock rows | ACCEPTED: zoning-rules source_url names layers/zoning-rules/rules.yaml plus the jurisdiction list (new lock row); committed Alachua layer rows in data.lock are wanted (the widened V06 lock test stays). (team lead) | 2026-11-07 |
+| V07 districts | APPROVED: districts use the 2022 plan through TIGER 2025 sldl/sldu (D-3.7 N6). (team lead) | 2026-11-07 |
