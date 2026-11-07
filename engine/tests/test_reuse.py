@@ -652,3 +652,32 @@ def test_a_missing_store_still_fails_the_run(tmp_path: Path, data: Path) -> None
             data=tmp_path,
             assumptions=data / "illustrative.yaml",
         )
+
+
+def test_a_run_freezes_old_objects_out_of_gc_and_gives_them_back(
+    data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """During a simulation the objects alive at its start are frozen out of the cyclic
+    collector (a full collection then scans only the run's objects: merge-gate bench
+    fix on real Alachua); after it, also after an error, nothing stays frozen."""
+    import gc
+
+    import b2p.runs as runs
+
+    seen: list[int] = []
+    real = runs.draw_frame
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        seen.append(gc.get_freeze_count())
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(runs, "draw_frame", spy)
+    assert gc.get_freeze_count() == 0
+    simulate(tmp_path / "runs", data)
+    assert seen and seen[0] > 0
+    assert gc.get_freeze_count() == 0
+    with pytest.raises(FileNotFoundError):
+        run_simulation(
+            [11], list(SCENARIOS), tmp_path / "x", data=tmp_path, assumptions=None
+        )
+    assert gc.get_freeze_count() == 0

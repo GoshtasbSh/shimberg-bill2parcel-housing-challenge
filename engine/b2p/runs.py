@@ -16,6 +16,7 @@ an existing run folder of the same run_hash after b2p.reuse verifies it, builds 
 """
 
 import datetime as dt
+import gc
 import hashlib
 import json
 import logging
@@ -373,6 +374,45 @@ def _discard_store(
 
 
 def run_simulation(
+    counties: list[int],
+    scenarios: list[str],
+    out: Path,
+    draws: int | None = None,
+    seed: int | None = None,
+    metric: str = "permits_authorized",
+    data: Path | None = None,
+    chunk: int | None = None,
+    assumptions: Path | None = None,
+    nonce: str | None = None,
+) -> Path:
+    """Run the simulation and return the run folder <out>/<run_id> (_run_simulation).
+
+    The objects alive at the start (modules, the engine's tables) are frozen out of
+    the cyclic garbage collector for the run and given back after it, so a full
+    collection during the run scans only what the run made: on real Alachua a full
+    collection of everything (15 to 28 ms) otherwise landed inside a timed stage (V04
+    merge gate). Reference counting frees memory as before; freeze and unfreeze are
+    constant time, and concurrent runs only lose the speed-up, never correctness.
+    """
+    gc.freeze()
+    try:
+        return _run_simulation(
+            counties,
+            scenarios,
+            out,
+            draws,
+            seed,
+            metric,
+            data,
+            chunk,
+            assumptions,
+            nonce,
+        )
+    finally:
+        gc.unfreeze()
+
+
+def _run_simulation(
     counties: list[int],
     scenarios: list[str],
     out: Path,
