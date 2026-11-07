@@ -871,7 +871,6 @@ def test_attribution_or_creative_commons_next_to_nc_or_nd_is_refused(
     "text",
     [
         "Attribution: Sand County GIS",
-        "Data for NC by county",
         "Creative Commons Attribution 4.0, NCAA data",
         "CC BY 4.0, sanctioned survey",
         "Creative Commons Attribution 4.0, sand and gravel",
@@ -942,3 +941,218 @@ def test_sampled_nc_nd_grid_is_refused_with_and_without_a_free_path() -> None:
         or license_problem(t, None) is None
     ]
     assert bad == []
+
+
+# Review round 7 (V03 WP1, BUG-K): a text is refused when it has any NC or ND token
+# and any CC-family word (cc, creative commons, attribution, attrib, by, sharealike,
+# share alike, and glued forms), anywhere and in either order. Before the fix the
+# share-alike fallback took "Attribution-ShareAlike-NC 4.0" (so it entered data.lock
+# with no free path) and "NC-BY 4.0" plus a free path was accepted. The team lead
+# accepts that a plain text with "by" and an "nc" or "nd" token ("Data for NC by
+# county") is now refused: it fails closed.
+BUG_K_REFUSED = [
+    "Attribution-ShareAlike-NC 4.0",
+    "Attribution ShareAlike ND 4.0",
+    "ShareAlike NC 4.0",
+    "Attribution ShareAlike, NC",
+    "Attribution Share-Alike NoComm",
+    "Attribution-Non Comm-ShareAlike",
+    "Attribution 4.0 NC",
+    "Attribution 4.0 (NC)",
+    "Attribution 4.0 International NC",
+    "BY 4.0 NC",
+    "CC 4.0 NC",
+    "NC-Attribution 4.0",
+    "ND-Attribution 4.0",
+    "NC-BY 4.0",
+    "ND BY",
+    "NC-SA-BY",
+    "SA-NC-BY 4.0",
+    "Attribution-NonComm 4.0",
+    "Attribution Non-Comm",
+    "CC BY-Non-Comm 4.0",
+    "Attrib-NC 4.0",
+    "Attribution required. NC.",
+    "NC-SA 4.0",
+    "NC-ND 4.0",
+    "Data for NC by county",
+    "attributionnc",
+    "NCAttribution 4.0",
+    "ncby",
+    "ccbync",
+    "ccbyndsa",
+    "creativecommonsnd",
+    "Attribution-ND-ShareAlike",
+    "Share Alike ND",
+    "NC share alike",
+    "sharealike nc",
+    "SA-NC 4.0",
+    "ND SA",
+]
+
+
+@pytest.mark.parametrize("text", BUG_K_REFUSED)
+def test_bug_k_nc_or_nd_with_a_cc_word_is_refused_in_any_order(text: str) -> None:
+    assert classify_licence(text) == "refused"
+    for free_path in ("Anyone can download it from the portal for free.", None):
+        problem = license_problem(text, free_path)
+        assert problem is not None and problem.startswith("refused:"), text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "CC BY-SA 4.0",
+        "Creative Commons Attribution-ShareAlike 4.0 International",
+        "Attribution-ShareAlike 4.0",
+        "ShareAlike 4.0",
+        "ODbL",
+        "BY-SA",
+    ],
+)
+def test_bug_k_fix_keeps_share_alike(text: str) -> None:
+    assert classify_licence(text) == "share-alike"
+    assert license_problem(text, None) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "CC-BY-4.0",
+        "CC BY 4.0",
+        "Creative Commons Attribution 4.0 International",
+        "CC-BY-3.0-US",
+        "https://creativecommons.org/licenses/by/4.0/",
+    ],
+)
+def test_bug_k_fix_keeps_attribution(text: str) -> None:
+    assert classify_licence(text) == "attribution"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "University of Illinois/NCSA Open Source License",
+        "Attribution required, thanks",
+        "Shared by the survey office",
+        "Nearby sand and gravel pits",
+        "NCAA data",
+        "Sanctioned survey, by the county",
+        "cc sand",
+    ],
+)
+def test_bug_k_fix_does_not_refuse_texts_without_both_tokens(text: str) -> None:
+    assert classify_licence(text) == "unclassified"
+
+
+# The run 16 checker grid (V03 WP1 round 6): CC-family words and NC or ND spellings in
+# every order, with share-alike, versions, URLs and fullwidth forms. The full grid has
+# 407,226 variants; a fixed stride keeps a spread sample of about 4,000.
+def _cc_nc_nd_grid() -> list[str]:
+    import random
+
+    nc = [
+        "NonCommercial", "Non-Commercial", "Non Commercial", "NC", "N.C.", "nc",
+        "Noncomm", "NonComm", "Non-Comm", "Non Comm", "NonCom", "Non-Com", "NComm",
+        "N-C", "N/C", "(NC)", "Non-Commerical", "NonCommerical", "Non commercially",
+        "Non-commercial use",
+    ]  # fmt: skip
+    nd = [
+        "NoDerivatives", "NoDerivs", "No-Derivatives", "No Derivatives", "ND", "N.D.",
+        "nd", "No Derivative Works", "NoDeriv", "No-Deriv", "N-D", "(ND)",
+        "NoDerivitives", "No Derivitive",
+    ]  # fmt: skip
+    sa = ["", "ShareAlike", "Share-Alike", "SA", "sa"]
+    names = [
+        "Attribution", "BY", "CC BY", "CC-BY", "Creative Commons Attribution",
+        "Creative Commons", "CC", "by", "Attrib", "Attribution International",
+    ]  # fmt: skip
+    ver = [
+        "", "4.0", "3.0", "2.0", "3.0 IGO", "IGO", "4.0 International",
+        "2.5 Generic", "-4.0", "v4", "4",
+    ]  # fmt: skip
+    sep = ["-", " ", "_", "/", "\u2013", "\u2014", "\u2010", ". ", ", ", "+", ""]
+    rnd = random.Random(3)  # noqa: S311 (fixed seed, a test grid, not crypto)
+    out: list[str] = []
+    for name in names:
+        for parts in (
+            [[x] for x in nc]
+            + [[x] for x in nd]
+            + [[x, y] for x in nc[:8] for y in nd[:6]]
+        ):
+            for share in sa:
+                for order in range(3):
+                    seq = [name, *parts, *([share] if share else [])]
+                    if order == 1:
+                        seq = [name, *([share] if share else []), *parts]
+                    if order == 2:
+                        seq = [*parts, name, *([share] if share else [])]
+                    for version in ver:
+                        joiner = rnd.choice(sep)
+                        text = joiner.join(seq) + (" " + version if version else "")
+                        out.extend((text, text.upper(), text.lower()))
+    for kind in (
+        "by-nc", "by-nd", "by-nc-sa", "by-nc-nd", "by-sa-nc", "by-nd-nc", "bync",
+        "byncsa", "by-ncsa", "nc", "nd", "by_nc",
+    ):  # fmt: skip
+        for tail in (
+            "4.0", "3.0/igo", "3.0/us", "2.0/uk", "3.0/igo/legalcode",
+            "4.0/legalcode", "4.0/legalcode.es", "4.0/deed.en",
+            "4.0/deed.en?ref=chooser-v1", "4.0/?x=1#frag", "3.0/igo/deed.fr#a",
+        ):  # fmt: skip
+            for host in (
+                "https://creativecommons.org/licenses/",
+                "http://creativecommons.org/licenses/",
+                "creativecommons.org/licenses/",
+                "//creativecommons.org/licenses/",
+                "https://www.creativecommons.org/licenses/",
+            ):
+                url = host + kind + "/" + tail
+                out.extend((url, url.upper()))
+    return out
+
+
+def test_sampled_cc_nc_nd_grid_is_refused_with_and_without_a_free_path() -> None:
+    grid = _cc_nc_nd_grid()
+    assert 300_000 < len(grid) < 500_000
+    bad = [
+        t
+        for t in grid[::101]
+        if classify_licence(t) != "refused"
+        or license_problem(t, "free path") is None
+        or license_problem(t, None) is None
+    ]
+    assert bad == []
+
+
+# Review round 7 (BUG-K): the new CC-word and NC-token rules stay linear. Each 1 MB
+# hostile text must finish under 1 s in classify_licence and in license_problem.
+_MB = 1_000_000
+BUG_K_MEGABYTE_SHAPES = {
+    "by spaced": "by " * (_MB // 3),
+    "nc spaced": "nc " * (_MB // 3),
+    "by nc spaced": "by nc " * (_MB // 6),
+    "attrib glued": "attrib" * (_MB // 6) + "x",
+    "attributionby glued": "attributionby" * (_MB // 13) + "x",
+    "sa glued": "sa" * (_MB // 2) + "x",
+    "ccbysa glued": "ccbysa" * (_MB // 6) + "x",
+    "creativecommons glued": "creativecommons" * (_MB // 15) + "x",
+    "nc glued": "nc" * (_MB // 2) + "x",
+    "sand spaced": "sand " * (_MB // 5),
+    "n c spaced": "n c " * (_MB // 4),
+    "non comm spaced": "non comm " * (_MB // 9),
+    "share alike spaced": "share alike " * (_MB // 12),
+    "sa nc pairs": "sa nc " * (_MB // 6),
+    "nc sa pairs": "nc sa " * (_MB // 6),
+    "unit soup": "ccbyscsancndigo" * (_MB // 15) + "x",
+    "sharealike glued": "sharealike" * (_MB // 10) + "x",
+    "by then long token": "by " + "q" * _MB,
+}
+
+
+@pytest.mark.parametrize("name", sorted(BUG_K_MEGABYTE_SHAPES))
+def test_bug_k_patterns_run_in_linear_time_on_one_megabyte(name: str) -> None:
+    text = BUG_K_MEGABYTE_SHAPES[name]
+    classify_licence("cc by nc")  # warm-up
+    assert _seconds(classify_licence, text) < 1.0, name
+    assert _seconds(license_problem, text, "free path") < 1.0, name

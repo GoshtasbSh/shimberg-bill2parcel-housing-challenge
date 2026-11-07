@@ -134,6 +134,54 @@ _CC_RUN = (
     + rf"| (?!{_CC_NAME}))*+n[cd](?:{_CC_UNITS}|nc|nd|igo)*+(?= )"
 )
 
+# Review round 7 (BUG-K, confirmed by the team lead): the rule is order free. A text is
+# refused when it has any NC or ND token AND any CC-family word, anywhere, in either
+# order. Rounds 5 and 6 only looked after a CC name, so "Attribution-ShareAlike-NC 4.0"
+# fell to the share-alike fallback (and entered data.lock with no free path) and
+# "NC-BY 4.0" plus a free path was accepted. Two precompiled searches on the token
+# form, no per-character loop. A "run" is one token read as glued units, where a unit
+# may hold one space of its own spelling ("n c" for N.C., "non comm", "share alike",
+# "creative commons"), so "AttributionN.C.", "NonComm-BY" glued and "ncattribution"
+# all parse:
+#   CC units       creativecommons, creative commons, cc, by, attribution, attrib,
+#                  sharealike, share alike
+#   neutral units  sa, igo, international
+#   NC units       nc, nd, n c, n d, ncomm, nocomm, noncom, noncomm, noncommerical
+#                  (and the spaced forms non com, non comm), noderiv, noderivs,
+#                  noderivative(s), noderivitive(s) (and "no deriv...")
+#   _NC_TOKEN finds a run with an NC unit; _CC_WORD finds a run with a CC unit. The
+#   text is refused when both match, so "bync", "ccbyndsa", "attributionnc",
+#   "ncattribution", "sanc" are refused on their own, while "ncsa" alone (no CC unit)
+#   is not: "University of Illinois/NCSA Open Source License" stays unclassified.
+# A lone "sand" token right before a digit or at the end reads as SA plus ND ("by
+# sand", "attrib sand 4.0"), except right after cc, attribution or commons, where the
+# round 6 rule keeps it a word ("cc sand"); glued ("ccsand") it parses as units.
+# The units are a prefix-free code (longer spellings first where one is a prefix of
+# another), every loop is possessive and a run must end at a space, so each token is
+# parsed once and a miss costs at most the token plus one split unit: both searches
+# are linear (1 MB cases are in the tests).
+_CC_UNIT = "creative ?commons|cc|by|attribution|attrib|share ?alike"
+_NEUTRAL_UNIT = "sa|igo|international"
+# In "noderivs" the s is part of the unit unless it starts "sa" or "share" ("noderiv" +
+# "sa", "noderiv" + "sharealike"), but "noderivs" + "attribution" keeps its s.
+_NC_UNIT = (
+    "no ?deriv(?:atives?|itives?|ives?|s(?!a(?!ttrib)|hare))?+"
+    "|non ?comm(?:erical)?+|non ?com|nocomm|ncomm|n ?[cd]"
+)
+_ANY_UNIT = f"{_CC_UNIT}|{_NEUTRAL_UNIT}|{_NC_UNIT}"
+# The two-letter lookahead is a cheap guard: every unit starts with one of these pairs,
+# so most words fail at once (the 17 real texts search about 40 percent faster).
+_UNIT_START = "(?=cc|cr|by|at|sh|sa|ig|in|n[ocd ])"
+_NC_TOKEN = re.compile(
+    rf" {_UNIT_START}(?:(?!sand )(?:{_CC_UNIT}|{_NEUTRAL_UNIT})*+(?:{_NC_UNIT})"
+    rf"(?:{_ANY_UNIT})*+(?= )"
+    r"|(?<! cc )(?<! attribution )(?<! commons )sand (?:[0-9]|$))"
+)
+_CC_WORD = re.compile(
+    rf" {_UNIT_START}(?:{_NEUTRAL_UNIT}|{_NC_UNIT})*+(?:{_CC_UNIT})"
+    rf"(?:{_ANY_UNIT})*+(?= )"
+)
+
 # The denylist patterns. Refused comes first (NonCommercial, NoDerivatives,
 # commercial-use limits, closed), then share-alike, so a bare "cc by" never classes
 # CC-BY-SA, CC-BY-NC or CC-BY-ND (D-2.4 and ballot fold-in FI-2). Since review round 3
@@ -154,6 +202,14 @@ _CLASS_SOURCES: tuple[tuple[LicenceClass, tuple[str, ...]], ...] = (
             # word boundary right after nc or nd, so "ncsa" slipped past them. Since
             # review round 6 (BUG-J) the linear _CC_RUN rule above does this check.
             _CC_RUN,
+            # Review round 7 (BUG-K): NC or ND next to SA or to each other as separate
+            # tokens needs no CC word ("NC-SA 4.0", "NC-ND 4.0", "SA-NC", "ND SA"), and
+            # so does a glued token with two NC or ND parts ("ncnd", "ncndsa"). A lone
+            # glued "ncsa" is not refused here, so "University of Illinois/NCSA Open
+            # Source License" stays unclassified.
+            r"n[cd] (?:n[cd]|sa) ",
+            r"sa n[cd] ",
+            r"(?:sa)*+n[cd](?:sa)*+n[cd](?:sa|nc|nd)*+ ",
             r"non ?commercial\b",
             r"no ?deriv(?:ative)?s?\b",
             r"derivative works? (?:are |is )?(?:not permitted|not allowed|prohibited"
@@ -420,6 +476,10 @@ def _classify(normal: str, foreign: bool = False) -> LicenceClass:
     if _has_restriction_word(normal) and _has_restriction_word(
         _ALLOWED.sub(" ", normal)
     ):
+        return "refused"
+    # Review round 7 (BUG-K): any NC or ND token plus any CC-family word is refused,
+    # whatever the order, before the share-alike fallback can take the text.
+    if _CC_WORD.search(normal) and _NC_TOKEN.search(normal):
         return "refused"
     names_cc = _NAMES_CC.search(normal) is not None
     if names_cc and (
