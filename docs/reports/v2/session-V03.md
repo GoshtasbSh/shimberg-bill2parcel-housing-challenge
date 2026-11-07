@@ -5,9 +5,9 @@ Caveman style, per the team lead's STATUS Decisions row "Caveman style" (2026-11
 
 ## DONE
 
-Branch v3/V03, worktrees/V03, rebased onto main 952b0e6 (only STATUS rows came in). All commits local, none pushed or squashed. Head 167fe01 plus the report commit. Author GoshtasbSh, no attribution lines.
+Branch v3/V03, worktrees/V03, rebased onto main 0f9c2b1 (only STATUS rows came in). All commits local, none pushed or squashed. Code: allow-list commit d0656fe, then the Tier 3 fix commit; report commit last. Author GoshtasbSh, no attribution lines.
 
-Runs: 20 total.
+Runs: 20 agent runs, plus Tier 3 fixes by the session lead (no agent run; project lead, 2026-11-07).
 - Runs 1-8: first part.
 - Runs 9-14: 6 extra, team lead.
   - Run 9: WP1 round 3 builder, saved as WIP at the pause.
@@ -28,7 +28,7 @@ WP1 (gate green, run 20):
   - Anything else is unclassified. license_problem accepts unclassified only with a free path (D-2.4).
   - Foreign-character rule kept: non-ASCII outside HARMLESS_NON_ASCII is never usable.
 - `ALLOW_LIST` table, one source per entry:
-  - SPDX License List https://spdx.org/licenses/ plus the CC deed, ODC or OSI page, accessed 2026-11-06.
+  - SPDX License List https://spdx.org/licenses/ (lists every id) plus the CC deed, ODC, OSI or ASF page, accessed 2026-11-06. Every cited page was fetched that day: by run 20, or by the session lead (CC by/4.0, by/3.0, by/2.5, by-sa/4.0, by-sa/3.0, by-sa/2.0; each named its licence, no NC or ND, SA only on by-sa). The per-id spdx.org/licenses/<id>.html pages were never fetched, so they are no longer cited.
   - permissive: CC0-1.0, PDDL-1.0, Public Domain, Public Domain Mark 1.0, U.S. Government Work (17 U.S.C. 105, https://www.law.cornell.edu/uscode/text/17/105), MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0.
   - attribution: CC-BY-4.0, CC-BY-3.0, CC-BY-3.0-US, CC-BY-2.5, CC-BY-2.0, ODC-By-1.0.
   - share-alike: CC-BY-SA-4.0, 3.0, 3.0-IGO, 2.5, 2.0, ODbL-1.0.
@@ -75,7 +75,6 @@ Changed old tests, each for a spec reason:
 ## NOT DONE
 
 - WP3 CI audit, CARRYOVER -> V03c (team lead 2026-11-06, run cap): pip-audit, `pnpm audit --audit-level high`, licence allowlist over sbom/*.cdx.json, pin upgrades for the open alerts (39 on 2026-11-05: 1 critical, 16 high).
-- WP2 F3, CARRYOVER -> V03c or a later session: a live CLI run with `--out` outside known roots is invisible to gc.
 - Bench: not judged. Project lead runs `make bench` at the merge gate at load 4 or below.
 - Real data.lock rows: none (team lead). Each layer's next fetch writes its rows (V06, V11a, V11b, V12).
 - Real data folder migration to generations: not run (team lead). `b2p data adopt` is ready for main.
@@ -87,6 +86,7 @@ Changed old tests, each for a spec reason:
 Format: bug -> cause -> fix -> test.
 
 WP1 classifier:
+- Tier 3 Legal/Reality notes (2026-11-07): `_REVIEW_NOTE` said "pending team lead" -> now cites row "V03 reviewed layer licences"; transit-gtfs permissive -> fetch-only per that row; per-id SPDX pages cited with an access date nobody made -> cite the fetched SPDX list page; test file header described the old patterns -> rewritten. Tests: test_reviewed_table_is_exactly_the_reviewed_real_layers, test_real_layer_manifest_classes_are_pinned, test_allow_list_is_exactly_the_reviewed_entries_with_sources (all red first).
 - BUG-A: "CC-BY-NC4.0", "CC BY (NC)" shipped as attribution -> separators did not split letters from digits -> token form -> test_every_spelling_of_nc_and_nd_is_refused.
 - BUG-B: "public domain except commercial use prohibited" was permissive -> no commercial rule -> restriction-word rule -> test_commercial_restrictions_are_refused_over_permissive_words.
 - BUG-C: CC by-nc/by-nd URLs unclassified, free_path admitted them -> no "by nc" rule -> same tests.
@@ -105,6 +105,7 @@ WP1 classifier:
   - Run 20: 0 bad.
 
 WP2 gc pins:
+- F3, Tier 3 Reality checker (2026-11-07): a run published with `b2p run --out <dir>` outside known runs folders was never pinned, so gc freed its generation and `b2p reproduce` broke -> gc only scanned fixed roots -> `start_run` records the out folder in data/.run-roots (JSON line, O_APPEND, once per folder) under the shared lock; gc reads it under the exclusive lock; a bad line, relative path, torn last line or symlinked registry fails gc closed -> test_a_run_published_outside_known_roots_keeps_its_generation (red first: gc deleted the generation), test_an_unreadable_run_roots_registry_fails_gc_closed. Cost: about 20 us per run start.
 - F1 and BUG-1 (run 11): gc could free a published run's generation when the run was renamed during the listing. APFS readdir missed it under both names: 14 losses in 400 passes.
   - Cause: publish and gc not mutually exclusive.
   - Fix: shared gen_lock around start and publish, plus the re-list belt.
@@ -131,7 +132,11 @@ WP2 gc pins:
 
 ## NUMBERS
 
-- Final at 167fe01 (2026-11-06 23:34-23:40, load 6.35-8.56):
+- Final at a3de93d, Tier 3 fixes (2026-11-06 23:58 to 2026-11-07 00:03, load 6.87-7.61):
+  - `make test` exit 0: pytest "3560 passed, 1 warning in 304.71s", vitest "Tests 128 passed (128)", playwright "29 passed (7.8s)".
+  - `make lint` exit 0: ruff "All checks passed!", "321 files already formatted", mypy "Success: no issues found in 69 source files", "NOTICE ok".
+  - No load flake.
+- Earlier at 167fe01, before rebase to d0656fe (2026-11-06 23:34-23:40, load 6.35-8.56):
   - `make test` exit 0: pytest "3558 passed, 1 warning in 307.87s", vitest "Tests 128 passed (128)", playwright "29 passed (8.0s)".
   - `make lint` exit 0: ruff "All checks passed!", "321 files already formatted", mypy "Success: no issues found in 69 source files", "NOTICE ok".
 - Earlier load flake at c5a01f5: test_a_second_ctrl_c_waits_for_a_commit_in_progress hit its 15 s subprocess timeout. Alone it passed 3/3 at 3.7 s; the full rerun passed. Did not recur at 167fe01.
@@ -148,7 +153,8 @@ WP2 gc pins:
 - Run 20 with patterns disabled: same usable set; 0 usable on the other three grids.
 - data.lock: 0 rows. `b2p data verify`: "data.lock ok: 0 rows".
 - Real layer classes (real texts, unchanged):
-  - permissive 6: construction-cost-bps, counties-census, permits-bps, places-census, rents-hud, transit-gtfs.
+  - permissive 5: construction-cost-bps, counties-census, permits-bps, places-census, rents-hud.
+  - fetch-only 1 more: transit-gtfs (team lead row "V03 reviewed layer licences", 2026-11-07: lock-only, not shipped, until its current licence is confirmed, D-2.3).
   - public-record 5: millage-dor, nal-dor, parcels-fgio, zoning-proxy, zoning-verified.
   - fetch-only 1: bebr-projections.
   - refused 2: impact-fees, income-limits-fhfc.
@@ -186,11 +192,11 @@ WP2 gc pins:
 
 1. Merge path (a), set by the project lead: WP1 and WP2 together after the lead's bench at load 4 or below and CI green. Commit NOTICE, data.lock and app/src/api/types.ts with the code, or CI lint fails.
 2. Squash of the 10 WIP/report commits into one: waits for your OK. Push: waits for your OK.
-3. Real-layer rulings still open. Layers stay fail closed.
+3. Real-layer rulings. Row "V03 reviewed layer licences" (2026-11-07) approved the 11 reviewed texts; `_REVIEW_NOTE` now cites it. Still open, fail closed:
    - impact-fees refused: CivicPlus "non-commercial", "All Rights Reserved"; D-2.3 says lock-only, A1-4 says USE as hand table.
    - income-limits-fhfc refused: A1-4 dropped FHFC; retire the layer?
    - flood-nfhl, acsc-boundaries, property-insurance unclassified: add reviewed hashes once ruled.
-   - transit-gtfs permissive from a 2022 "Public Domain" listing; the Fall 2026 zip has no licence (D-2.3: unlicensed GTFS is lock-only).
+   - transit-gtfs: now fetch-only per the row; confirm the Fall 2026 feed licence to ship it.
 4. TL-5 licence exceptions (MPL-2.0 lightningcss, blank app and Python licences): V03c.
 5. TEAM NOTE (behaviour change): licence spellings that were share-alike by pattern are now unclassified, so they need a free path or a table entry. Examples: 'CC BY-SA', 'CC-BY-SA', 'ShareAlike', 'Open Database License', '© OpenStreetMap contributors, ODbL', 'ODbL-1.0 (OpenStreetMap)'. No real layer is affected. 103 spellings went the other way (unclassified to usable): long Apache and BSD names, CC BY 2.0-4.0 URLs, ODC and PDM URLs.
 6. TEAM NOTE (behaviour change): run start and publish wait for a running gc or fetch (gc about 100 ms on a small repo). A run on a legacy data folder creates data/.gen.lock, as build_store already did.
@@ -202,7 +208,6 @@ WP2 gc pins:
     - Per-id spdx.org pages and the CC deeds by/4.0, by/3.0, by/2.5, by-sa/4.0, by-sa/3.0, by-sa/2.0 were not fetched one by one; all ids are on the SPDX list.
     - Bare 'NC 4.0' is unclassified, accepted only with a free path.
 11. LOW, WP2:
-    - F3.
     - Runs whose data folder differs from gc's are covered only by the re-list belt.
     - note_store_lock rewrites the draft outside the lock (stress: 0 losses).
     - A regular-file current costs about 40 ms of retries before LockError.
@@ -210,7 +215,7 @@ WP2 gc pins:
 
 ## NEXT
 
-V03c: WP3 CI audit and pin upgrades, TL-5, F3. Merge gate (project lead): bench at load 4 or below, new baseline, CI green. Once V03 merges, it unblocks V04, V06, V08, V11a, V11b, V34.
+V03c: WP3 CI audit and pin upgrades, TL-5 (row "V03 WP3 carry", 2026-11-07). Merge gate (project lead): bench at load 4 or below, new baseline, CI green. Once V03 merges, it unblocks V04, V06, V08, V11a, V11b, V34.
 
 SKILLS USED: caveman, find-skills, superpowers:test-driven-development (builders), superpowers:systematic-debugging, superpowers:verification-before-completion
-CARRYOVER: WP3 -> V03c
+READY: unblocks V04, V06, V08, V11a, V11b, V34
