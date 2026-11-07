@@ -297,8 +297,76 @@ def test_manifest_states_the_join_rule_terms_and_the_lookup_sources() -> None:
     assert "lowest objectid" in m.join_key and "use code" in m.join_key
     assert "Use constraints" in m.license
     assert m.source_url == (
-        "https://services.arcgis.com/LBbVDC0hKPAnLRpO/arcgis/rest/services/"
-        "FLU_L2_2020/FeatureServer/0"
+        "https://cancer.at.geoplan.ufl.edu/arcgis/rest/services/est/"
+        "Future_Land_Use/MapServer/0"
     )
+    assert m.source_url == zp.DEFAULT_LAYER
     text = " ".join(m.known_limits)
     assert "12D-8.008" in text and "two_family" in text
+
+
+# V11a (A1-4): the FLU_L2_2020 FeatureServer answers 499 Token Required, so the fetch
+# reads the keyless UF GeoPlan MapServer, which states no last edit date.
+TOKEN_REQUIRED = {
+    "error": {
+        "code": 499,
+        "message": "Token Required",
+        "messageCode": "GWM_0003",
+        "details": ["Token Required"],
+    }
+}
+
+
+def test_a_token_required_body_is_refused_and_not_stored(
+    server: str, state: dict[str, Any], layers: Path, data: Path
+) -> None:
+    fetch_layer("zoning-proxy", [11], layers)
+    part = layer_path(data, "zoning-proxy") / "co_no=11" / "part.parquet"
+    before = part.read_bytes()
+    state["raw"] = TOKEN_REQUIRED
+    with pytest.raises(ValueError, match="Token Required"):
+        fetch_layer("zoning-proxy", [11], layers)
+    assert part.read_bytes() == before
+
+
+def test_a_token_required_body_on_a_first_fetch_writes_nothing(
+    server: str, state: dict[str, Any], layers: Path, data: Path
+) -> None:
+    state["raw"] = TOKEN_REQUIRED
+    with pytest.raises(ValueError, match="Token Required"):
+        fetch_layer("zoning-proxy", [11], layers)
+    assert not (layer_path(data, "zoning-proxy") / "co_no=11").exists()
+
+
+def _statewide(
+    monkeypatch: pytest.MonkeyPatch, state: dict[str, Any], total: int
+) -> list[str]:
+    """Drop the edit date and make the statewide 1=1 count answer total (the
+    synthetic server answers one count for every where clause)."""
+    state["info"] = {k: v for k, v in state["info"].items() if k != "editingInfo"}
+    asked: list[str] = []
+    real = zp.count
+
+    def fake(layer: str, where: str, **kw: Any) -> int:
+        asked.append(where)
+        return total if where == "1=1" else real(layer, where, **kw)
+
+    monkeypatch.setattr(zp, "count", fake)
+    return asked
+
+
+def test_a_layer_without_edit_date_is_dated_by_the_fgdl_release(
+    server: str, state: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = _statewide(monkeypatch, state, zp.RELEASE_COUNT)
+    snap = zp.fetch(tmp_path / "out", [11])
+    assert snap.date == dt.date(2022, 4, 27) == zp.RELEASE_DATE
+    assert asked == ["1=1"]
+
+
+def test_a_layer_without_edit_date_and_another_count_is_refused(
+    server: str, state: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _statewide(monkeypatch, state, zp.RELEASE_COUNT + 1)
+    with pytest.raises(ValueError, match="FGDL April 2022 release"):
+        zp.fetch(tmp_path / "out", [11])

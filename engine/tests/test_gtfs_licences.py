@@ -203,10 +203,15 @@ def test_unreviewed_lock_feed_is_refused_before_download(
     assert not (root / "tmp").exists()
 
 
-def test_real_flix_entry_fails_closed_without_network() -> None:
+def test_real_flix_lock_text_is_reviewed_and_a_changed_text_fails_closed() -> None:
+    # Team lead STATUS Decisions row "V11a licence classes" (2026-11-07): fetch-only.
     (flix,) = [e for e in lock_entries(11) if e.feed_id == "flix-generic-us"]
+    assert flix.lock is not None
+    assert manifests.classify_licence(flix.lock.licence_text) == "fetch-only"
+    text = flix.lock.licence_text.replace("Flix", "Flux", 1)
+    lock = flix.lock.model_copy(update={"licence_text": text})
     with pytest.raises(LockError, match="unclassified"):
-        lock_feed(flix, Path("/nonexistent-b2p-root"))
+        lock_feed(flix.model_copy(update={"lock": lock}), Path("/nonexistent-b2p-root"))
 
 
 def test_reviewed_lock_feed_writes_one_row(

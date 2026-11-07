@@ -3,24 +3,33 @@
 It reads FLU_L2_2020 features of each requested county through the ArcGIS paging helper,
 labels each polygon with its class from lookup.yaml and writes co_no=NN/part.parquet.
 Session 03 made it; b2p data fetch zoning-proxy runs it. V05b moved the lookup read onto
-the guarded YAML loader of b2p.rules.
+the guarded YAML loader of b2p.rules. V11a (A1-4) moved the source to the keyless UF
+GeoPlan MapServer, since the FLU_L2_2020 FeatureServer now answers 499 Token Required.
 """
 
+import datetime as dt
 import os
 from pathlib import Path
 from typing import Any
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
-from b2p.arcgis import KEPT, features_to_table, layer_info, query_features
+from b2p.arcgis import KEPT, count, features_to_table, layer_info, query_features
 from b2p.download import data_dir, is_loopback_url, snapshot_of
 from b2p.manifests import Snapshot
 from b2p.rules import read_yaml
 
 DEFAULT_LAYER = (
-    "https://services.arcgis.com/LBbVDC0hKPAnLRpO/arcgis/rest/services/"
-    "FLU_L2_2020/FeatureServer/0"
+    "https://cancer.at.geoplan.ufl.edu/arcgis/rest/services/est/"
+    "Future_Land_Use/MapServer/0"
 )
+# The MapServer states no editingInfo.lastEditDate. Its features are the FGDL release
+# "Florida Level 2 Future Land Use 2020 - April 2022" (flu_l2_2020_apr22.xml, pubdate
+# 20220427, ptvctcnt 322596; read 2026-11-07), so a layer without an edit date is
+# dated by that pubdate, and only while its statewide count still equals ptvctcnt:
+# a silent change of release is refused, not stored under the old date.
+RELEASE_DATE = dt.date(2022, 4, 27)
+RELEASE_COUNT = 322_596
 LOOKUP = Path(__file__).with_name("lookup.yaml")
 CLASSES = frozenset(
     {
@@ -210,6 +219,18 @@ def _county_table(layer: str, co_no: int, lookup: dict[str, Any], local: bool) -
     return pa.table(columns).sort_by("objectid")
 
 
+def _release_date(layer: str, local: bool) -> dt.date:
+    """Return RELEASE_DATE when the layer still holds the FGDL April 2022 release."""
+    total = count(layer, "1=1", root=data_dir(), allow_local_http=local)
+    if total != RELEASE_COUNT:
+        raise ValueError(
+            f"{layer} states no last edit date and holds {total:,} features, not the "
+            f"{RELEASE_COUNT:,} of the FGDL April 2022 release, so the snapshot cannot "
+            f"be dated{KEPT}"
+        )
+    return RELEASE_DATE
+
+
 def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     """Write out_dir/co_no=NN/part.parquet per county (all 67 when counties is None)."""
     numbers = sorted(set(counties)) if counties else sorted(COUNTY_NAMES)
@@ -221,11 +242,10 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     local = is_loopback_url(layer)
     lookup = load_lookup()
     info = layer_info(layer, root=data_dir(), allow_local_http=local)
-    if info["lastEditDate"] is None:
-        raise ValueError(f"{layer} states no last edit date to date the snapshot{KEPT}")
+    date = info["lastEditDate"] or _release_date(layer, local)
     for n in numbers:  # one county in memory; a failure leaves out_dir for the registry
         part = out_dir / f"co_no={n:02d}" / "part.parquet"
         table = _county_table(layer, n, lookup, local)
         part.parent.mkdir(parents=True, exist_ok=True)
         pq.write_table(table, part)
-    return snapshot_of(out_dir, info["lastEditDate"])
+    return snapshot_of(out_dir, date)
