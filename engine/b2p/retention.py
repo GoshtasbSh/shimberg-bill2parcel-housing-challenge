@@ -1,8 +1,9 @@
 """This module keeps data generations alive while anything still needs them, and frees
 the rest (ARCH-3, FA10, WA-11).
 
-A run writes one draft run.json into its out/.tmp-<run_id>/ folder at start (owner pid,
-process start time, host, start time, the lock sha it reads); b2p runs sweep removes
+A run writes one draft run.json into its out/.tmp-<run_id>-<nonce>/ folder at start
+(owner pid, process start time, host, start time, the lock sha it reads, and since V04
+the run id and the folder's exact path); b2p runs sweep removes
 .tmp run folders whose owner is gone and whose draft is older than SWEEP_TTL; b2p data
 gc deletes data/gen/<sha> folders no pin names, then the objects no remaining
 generation links. Session V03 made it. SWEEP_TTL is an estimate (see SWEEP_TTL_NOTE).
@@ -37,6 +38,7 @@ from b2p.datalock import (
     pinned,
     replace_path,
 )
+from b2p.io import move_dir_new
 
 SWEEP_TTL = dt.timedelta(hours=24)
 SWEEP_TTL_NOTE = (
@@ -46,7 +48,7 @@ SWEEP_TTL_NOTE = (
     "the next day."
 )
 DRAFT = "run.json"  # the draft is replaced by the final run.json (deterministic runs)
-TMP = ".tmp-"  # run folders being built: out/.tmp-<run_id>
+TMP = ".tmp-"  # run folders being built: out/.tmp-<run_id>-<nonce> (V04)
 # A .tmp folder renamed by sweep before it is removed; it keeps the .tmp- prefix so
 # every reader that skips .tmp- folders (the API's run counts) skips it too.
 SWEPT = ".tmp-swept-"
@@ -54,7 +56,9 @@ GC = ".gc-"  # a generation or object renamed by gc before it is removed
 GIT = "git"
 _STORE = "b2p.duckdb"  # b2p.store.STORE; not imported so the run path stays light
 _HEX64 = re.compile(r"[0-9a-f]{64}")
-_RUN_ID = re.compile(r"[0-9]{8}T[0-9]{12}Z-[0-9a-f]{8}")
+# A published run folder's name: its 64 hex run hash (V04, ARCH-4), or the timestamp
+# id runs had before V04. gc reads both, so a run named before V04 keeps its pin.
+_RUN_ID = re.compile(r"[0-9a-f]{64}|[0-9]{8}T[0-9]{12}Z-[0-9a-f]{8}")
 _DRAFT_TMP = ".run.json.draft"
 _GIT_TIMEOUT_S = 60
 
@@ -136,6 +140,9 @@ class Draft:
     pid_start: str | None
     host: str | None
     started_at: dt.datetime | None
+    # V04: the exact absolute scratch path the run built in (None in older drafts);
+    # sweep and cancel use it, never a run id parsed from the folder name.
+    scratch: str | None = None
 
 
 def _sha_or_none(value: object, what: str) -> str | None:
@@ -151,10 +158,14 @@ def write_draft(
     lock_sha: str | None,
     pins: Iterable[str] = (),
     started: dt.datetime | None = None,
+    run_id: str | None = None,
 ) -> None:
     """Write scratch/run.json as this process's run draft, atomically (temp file and
     one rename). No fsync: the draft only has to outlive this process, not the host;
-    a draft lost to a power cut leaves a folder that ages out by its time stamp."""
+    a draft lost to a power cut leaves a folder that ages out by its time stamp.
+    run_id is the run's hash as the caller computed it (V04: never parsed from the
+    scratch name, which also holds a nonce); the draft records scratch's exact
+    absolute path."""
     shas = {s for s in (lock_sha, *pins) if s is not None}
     for s in shas:
         _sha_or_none(s, "pin")
@@ -163,7 +174,8 @@ def write_draft(
     body = json.dumps(
         {
             "draft": True,
-            "run_id": scratch.name.removeprefix(TMP),
+            "run_id": run_id,
+            "scratch": os.path.abspath(scratch),
             "lock_sha": _sha_or_none(lock_sha, "lock_sha"),
             "pins": sorted(shas),
             "pid": pid,
@@ -182,22 +194,26 @@ def write_draft(
     replace_path(tmp, scratch / DRAFT)
 
 
-def begin_run(scratch: Path, data: Path) -> str | None:
+def begin_run(scratch: Path, data: Path, run_id: str | None = None) -> str | None:
     """Write the run's draft pinning the generation data/current names now; return
     that lock sha (None for legacy data or an unreadable data/current)."""
     try:
         start = pinned(data).lock_sha
     except LockError:
         start = None
-    write_draft(scratch, start)
+    write_draft(scratch, start, run_id=run_id)
     return start
 
 
-def note_store_lock(scratch: Path, start: str | None, store: str | None) -> None:
+def note_store_lock(
+    scratch: Path, start: str | None, store: str | None, run_id: str | None = None
+) -> None:
     """Rewrite the draft when the store was built from another generation than the
     one data/current named at start, so both stay pinned (rare: no write otherwise)."""
     if store is not None and store != start:
-        write_draft(scratch, store, pins=[] if start is None else [start])
+        write_draft(
+            scratch, store, pins=[] if start is None else [start], run_id=run_id
+        )
 
 
 # Review round 5 (BUG-1): on APFS a readdir that runs while a folder is renamed in the
@@ -271,8 +287,10 @@ def _note_run_root(data: Path, out: Path) -> None:
         os.close(fd)
 
 
-def start_run(scratch: Path, data: Path | None, draft: bool = True) -> str | None:
-    """Make the run's out/.tmp-<run_id> folder and, with draft, write its draft
+def start_run(
+    scratch: Path, data: Path | None, draft: bool = True, run_id: str | None = None
+) -> str | None:
+    """Make the run's out/.tmp-<run_id>-<nonce> folder and, with draft, write its draft
     pinning the generation data/current names now, all under the data folder's
     generation lock held shared (BUG-1); return that lock sha (None without a draft,
     for legacy data or an unreadable data/current). With draft and an existing data
@@ -283,7 +301,9 @@ def start_run(scratch: Path, data: Path | None, draft: bool = True) -> str | Non
             _note_run_root(data, scratch.parent)
         scratch.mkdir()
         try:
-            return begin_run(scratch, data) if draft and data is not None else None
+            if draft and data is not None:
+                return begin_run(scratch, data, run_id)
+            return None
         except BaseException:
             shutil.rmtree(scratch, ignore_errors=True)  # the folder is this run's own
             raise
@@ -299,6 +319,34 @@ def publish_run(
         if drop_draft:
             (scratch / DRAFT).unlink()  # a published run holds no draft
         replace_path(scratch, final)
+
+
+def publish_once(
+    scratch: Path, final: Path, data: Path | None, drop_draft: bool = True
+) -> bool:
+    """Publish a finished run as publish_run does, but never over an existing final,
+    not even an empty folder; return False (scratch and its draft untouched, for the
+    caller to remove) when final already exists, True when published.
+
+    Session V04 (ARCH-4 FA2'): two identical runs share one final name; the one that
+    renames first wins and the other reuses its folder after verifying it. The check
+    and the rename run under the generation lock held shared, like publish_run (BUG-1);
+    a shared lock keeps gc out but not another publisher, so the exclusive rename of
+    b2p.io.move_dir_new (FileExistsError for the loser) is what decides the race.
+    """
+    with _run_guard(data):
+        if os.path.lexists(final):
+            return False
+        if drop_draft:
+            (scratch / DRAFT).unlink()  # a published run holds no draft
+        try:
+            move_dir_new(scratch, final)
+        except FileExistsError:
+            # Another publisher won between the check and the rename. The draft is
+            # gone; the caller removes scratch at once (a gc meanwhile fails closed
+            # on a young .tmp folder without a draft and retries).
+            return False
+    return True
 
 
 def _read_nofollow(path: Path) -> bytes:
@@ -342,7 +390,7 @@ def read_draft(folder: Path) -> Draft | None:
             raise DraftError(f"{folder / DRAFT}: started_at {started!r}") from None
         if when.tzinfo is None:
             raise DraftError(f"{folder / DRAFT}: started_at has no time zone")
-    texts = {k: data.get(k) for k in ("run_id", "pid_start", "host")}
+    texts = {k: data.get(k) for k in ("run_id", "pid_start", "host", "scratch")}
     for key, value in texts.items():
         if value is not None and not isinstance(value, str):
             raise DraftError(f"{folder / DRAFT}: {key} is not text")
@@ -354,6 +402,7 @@ def read_draft(folder: Path) -> Draft | None:
         pid_start=texts["pid_start"],
         host=texts["host"],
         started_at=when,
+        scratch=texts["scratch"],
     )
 
 
@@ -410,6 +459,18 @@ def _discard(path: Path, parking: Path) -> None:
     shutil.rmtree(parking)
 
 
+def _is_recorded(draft: Draft, path: Path) -> bool:
+    """Return True when the draft records no scratch path (written before V04) or
+    records path itself: the same folder, also when reached through a linked parent
+    such as /tmp and /private/tmp on macOS."""
+    if draft.scratch is None:
+        return True
+    try:
+        return os.path.samefile(draft.scratch, path)
+    except OSError:
+        return False
+
+
 def sweep(
     out: Path,
     now: dt.datetime | None = None,
@@ -439,6 +500,11 @@ def sweep(
                 draft = read_draft(path)
             except DraftError:
                 draft = None  # unreadable: the folder's own age decides
+            if draft is not None and not _is_recorded(draft, path):
+                # V04: the draft names another folder (a copied or moved runs folder):
+                # sweep acts only on the exact path a draft records, so it leaves it.
+                report.refused.append(name)
+                continue
             if is_live(draft, path, now, ttl):
                 report.live.append(name)
                 continue

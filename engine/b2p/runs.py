@@ -7,24 +7,32 @@ re-runs into a temporary folder and compares output hashes. Session 05 made it; 
 final fix keeps data paths relative to the data root and confines reproduce's inputs.
 Session V02b reads each chunk's parcels once and hands the table to the histograms.
 Session V03 records the data.lock sha the store was built from (lock_sha) in the run
-manifest; it is not part of the run id digest, and writes the run's draft run.json
-(b2p.retention) into its .tmp folder at start, removed again before publish.
+manifest and writes the run's draft run.json (b2p.retention) into its .tmp folder at
+start, removed again before publish. Session V04 names the run folder by its run_hash
+(b2p.runhash: content hashes, settings, the store's lock sha read up front, the engine
+version, the tree hash and the methods map; never a path or a time). Its WP2 reuses
+an existing run folder of the same run_hash after b2p.reuse verifies it, builds in
+.tmp-<run_hash>-<nonce> and publishes without ever replacing a folder.
 """
 
 import datetime as dt
+import gc
 import hashlib
 import json
 import logging
 import math
+import os
 import shutil
 import tempfile
+import threading
 import time
 from collections.abc import Mapping, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from b2p import __version__, retention
+from b2p import __version__, numprint, retention, reuse
 from b2p.aggregate import (
     METRICS,
     CountyFlags,
@@ -37,6 +45,7 @@ from b2p.aggregate import (
     tornado,
 )
 from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
+from b2p.datalock import lock_sha_of
 from b2p.download import REPO, data_dir
 from b2p.draws import check_draws, draw_frame, simulation_settings
 from b2p.histograms import Histograms, HistogramSettings, build, merge
@@ -53,6 +62,7 @@ from b2p.manifests import (
 from b2p.pipeline import (
     ASSUMPTIONS,
     BASELINE,
+    REBUILT,
     checked_counties,
     git_commit,
     load_scenarios,
@@ -64,8 +74,10 @@ from b2p.pipeline import (
 )
 from b2p.registry import layers_dir
 from b2p.rules import content_hash, rules_hash
+from b2p.runhash import resolve_methods, run_hash, run_identity
 from b2p.simulate import simulate
 from b2p.store import COUNTY_FIPS, STORE, connect
+from b2p.treehash import package_tree_hash
 
 log = logging.getLogger("b2p.runs")
 
@@ -188,13 +200,17 @@ def canonical_bytes(value: Any) -> bytes:
     return (text + "\n").encode("utf-8")
 
 
-def read_ceilings(data: Path, fips: Sequence[str]) -> dict[str, float]:
+def read_ceilings(data: Path, fips: Sequence[str], con: Any = None) -> dict[str, float]:
     """Return ceiling_units_per_year per county FIPS from the store's projections.
 
     The parcels view takes the smallest ceiling of a county, so this does too; a
-    county without one (or a store without the layer) is left out.
+    county without one (or a store without the layer) is left out. con is an open
+    store connection the caller owns (a simulation's one connection); None opens
+    and closes one here.
     """
-    con = connect(data)
+    own = con is None
+    if own:
+        con = connect(data)
     try:
         views = {
             str(r[0])
@@ -211,7 +227,8 @@ def read_ceilings(data: Path, fips: Sequence[str]) -> dict[str, float]:
             [list(fips)],
         ).fetchall()
     finally:
-        con.close()
+        if own:
+            con.close()
     return {str(c): float(v) for c, v in rows}
 
 
@@ -316,6 +333,131 @@ def _merged_funnel(
     return [FunnelStage(name=n, count=c) for n, c in zip(names, counts, strict=True)]
 
 
+def _store_print_kept(
+    prints: list[tuple[Any, Any]], files: list[Path] | None
+) -> str | None:
+    """Return the chunks' common store fingerprint when every chunk recorded the same
+    one and stamp and the store files (listed on the run's one connection) still
+    carry that stamp; else None."""
+    if not prints or len(set(prints)) != 1:
+        return None
+    digest, stamp = prints[0]
+    if not isinstance(digest, str) or not isinstance(stamp, str):
+        return None
+    if files is None or reuse.store_stamp(files) != stamp:
+        return None
+    return digest
+
+
+_Opened = tuple[Any, str | None, list[Path] | None, reuse.StoreStats | None]
+
+
+def _open_store(root: Path) -> _Opened:
+    """Open the store read-only and return (connection, lock sha, store file list,
+    stamp of those files); also compute the cached engine tree hash. Runs on a side
+    thread (V04 merge gate).
+
+    The stamp (inode, size and modified time of b2p.duckdb and every Parquet file its
+    views read; reuse.store_stats says why the changed time is left out) is what keeps
+    one connection safe across chunks: views read Parquet by path at query time, so a
+    rebuild that replaces those files would feed this connection new rows under the
+    old lock sha. Each later read is preceded or followed by a
+    stamp check (_check_store). b2p.duckdb's inode is taken before the open and again
+    after the stamp, so the open file is the one stamped. A store whose files cannot
+    be listed gets no stamp (None): the run then opens one connection per read, as
+    before V04, and each chunk compares its own lock sha.
+    """
+    db = root / STORE
+    before = _inode(db)
+    con = connect(root)
+    try:
+        lock_sha = lock_sha_of(con)
+        listed = reuse.store_files(con, root)
+        stamp = None if listed is None else reuse.store_stats(listed)
+        if before is None or _inode(db) != before:
+            raise ValueError(REBUILT)
+        package_tree_hash()
+    except BaseException:
+        con.close()
+        raise
+    return con, lock_sha, listed, stamp
+
+
+def _inode(path: Path) -> tuple[int, int] | None:
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return st.st_dev, st.st_ino
+
+
+def _check_store(listed: list[Path] | None, stamp: reuse.StoreStats | None) -> None:
+    """Raise ValueError(REBUILT) when the store files no longer carry the stats taken
+    at open (a rebuild or any write landed); a few stat calls. Before raising it logs
+    each changed file and field, so a refusal can be traced."""
+    if stamp is None:
+        return
+    now = reuse.store_stats(cast(list[Path], listed))
+    if now == stamp:
+        return
+    fields = ("inode", "size", "mtime")
+    if now is None:
+        changes = ["a store file is missing"]
+    else:
+        changes = [
+            f"{a[0]}: "
+            + ", ".join(
+                f"{n} {x}->{y}"
+                for n, x, y in zip(fields, a[1:], b[1:], strict=True)
+                if x != y
+            )
+            for a, b in zip(stamp, now, strict=True)
+            if a != b
+        ]
+    log.warning("store changed during the run: %s", "; ".join(changes))
+    raise ValueError(REBUILT)
+
+
+def _discard_store(opening: "Future[_Opened]") -> None:
+    """Close the connection a side-thread open made, once it finishes; its own error
+    (if any) is dropped because the caller is already raising another one."""
+    try:
+        con = opening.result()[0]
+    except BaseException:  # noqa: S110 (the caller's error is the one to raise)
+        return
+    con.close()
+
+
+# The interpreter may start with objects already frozen (375 here); a count above
+# that baseline with no run of ours active means a caller froze (checker L2).
+_GC_BASE = gc.get_freeze_count()
+_GC_LOCK = threading.Lock()
+_gc_runs = 0
+
+
+def _gc_freeze() -> bool:
+    """Count this run in; freeze when it is the first active run. Return False (and
+    do nothing) when a caller (a server, a test) froze objects itself: its freeze is
+    kept and never undone here (checker L2). Concurrent runs share one freeze, given
+    back when the last of them ends."""
+    global _gc_runs
+    with _GC_LOCK:
+        if _gc_runs == 0:
+            if gc.get_freeze_count() > _GC_BASE:
+                return False
+            gc.freeze()
+        _gc_runs += 1
+        return True
+
+
+def _gc_thaw() -> None:
+    global _gc_runs
+    with _GC_LOCK:
+        _gc_runs -= 1
+        if _gc_runs == 0:
+            gc.unfreeze()
+
+
 def run_simulation(
     counties: list[int],
     scenarios: list[str],
@@ -326,14 +468,59 @@ def run_simulation(
     data: Path | None = None,
     chunk: int | None = None,
     assumptions: Path | None = None,
+    nonce: str | None = None,
 ) -> Path:
-    """Run the simulation and return the new run folder <out>/<run_id>.
+    """Run the simulation and return the run folder <out>/<run_id> (_run_simulation).
+
+    The objects alive at the start (modules, the engine's tables) are frozen out of
+    the cyclic garbage collector for the run and given back after it, so a full
+    collection during the run scans only what the run made: on real Alachua a full
+    collection of everything (15 to 28 ms) otherwise landed inside a timed stage (V04
+    merge gate). Reference counting frees memory as before; freeze and unfreeze are
+    constant time, and concurrent runs only lose the speed-up, never correctness.
+    """
+    owned = _gc_freeze()
+    try:
+        return _run_simulation(
+            counties,
+            scenarios,
+            out,
+            draws,
+            seed,
+            metric,
+            data,
+            chunk,
+            assumptions,
+            nonce,
+        )
+    finally:
+        if owned:
+            _gc_thaw()
+
+
+def _run_simulation(
+    counties: list[int],
+    scenarios: list[str],
+    out: Path,
+    draws: int | None = None,
+    seed: int | None = None,
+    metric: str = "permits_authorized",
+    data: Path | None = None,
+    chunk: int | None = None,
+    assumptions: Path | None = None,
+    nonce: str | None = None,
+) -> Path:
+    """Run the simulation and return the run folder <out>/<run_id>.
 
     draws, seed and chunk default to simulation_draws, simulation_seed and
     simulation_counties_per_chunk of the assumption set (default fl-2026q3.yaml); the
     outcome metric is a run setting. The folder appears whole or not at all; an
-    existing folder or an output path with a .. part is refused. Results JSON is
-    canonical, so the same inputs give the same bytes.
+    output path with a .. part is refused. Results JSON is canonical, so the same
+    inputs give the same bytes. When <out>/<run_id> already exists (an earlier or a
+    concurrent identical run), it is verified (b2p.reuse.verify_run_folder) and
+    returned; one that does not verify raises ValueError and is never written.
+    nonce names this run's scratch folder .tmp-<run_id>-<nonce>: the API passes its
+    job id, else a fresh uuid4 hex is used.
     """
     started = _now()
     total = time.perf_counter()
@@ -346,54 +533,96 @@ def run_simulation(
         return now
 
     _check_out(out)
+    nonce = reuse.check_nonce(nonce)
     if metric not in METRICS:
         raise ValueError(f"metric must be one of {', '.join(METRICS)}: {metric!r}")
     numbers = checked_counties(counties)
-    assumptions_path = (ASSUMPTIONS if assumptions is None else assumptions).resolve()
-    s = load_assumptions(assumptions_path)
-    yaml_draws, yaml_seed = simulation_settings(s)
-    horizon, yaml_chunk = run_settings(s)
-    n_draws = check_draws(s, _whole(yaml_draws if draws is None else draws, "draws", 1))
-    n_seed = _whole(yaml_seed if seed is None else seed, "seed", 0)
-    size = _whole(yaml_chunk if chunk is None else chunk, "counties per chunk", 1)
-    rule_paths = [rules_path(name).resolve() for name in scenarios]
-    loaded = load_scenarios([str(p) for p in rule_paths])
-    ids = [rf.id for rf in loaded]
     root = (data or data_dir()).resolve()
-    hsettings = HistogramSettings.from_assumptions(s)
-    share = no_estimate_share(s)
-    files = _file_inputs(rule_paths, ids, assumptions_path, root)
-    layers, snapshots = _layer_inputs()
-    lock_sha: str | None = None
-    settings = {
-        "counties": numbers,
-        "draws": n_draws,
-        "seed": n_seed,
-        "metric": metric,
-        "horizon": horizon,
-        "chunk": size,
-        "data": str(root),
-    }
-    digest = content_hash(
-        {"inputs": [i.model_dump() for i in files + layers], **settings}
-    )
-    run_id = f"{started:%Y%m%dT%H%M%S%fZ}-{digest[:8]}"
-    final = out / run_id
-    if final.exists():
-        raise ValueError(f"refused: run folder {final} already exists")
-    out.mkdir(parents=True, exist_ok=True)
-    if final.resolve().parent != out.resolve():
-        raise ValueError(f"refused: run folder {final} would leave {out}")
-    scratch = out / f".tmp-{run_id}"
-    lines.append(
-        f"run {run_id}: counties {_chunk_key(numbers)}, scenarios {', '.join(ids)}, "
-        f"{n_draws:,} draws, seed {n_seed}, metric {metric}, horizon {horizon} years, "
-        f"{size} counties per chunk"
-    )
-    # Raises if another run holds this name; then nothing is removed. The mkdir and
-    # the draft (one small file pinning the data generation while the run reads it)
-    # are made under the generation lock held shared (review round 5, BUG-1).
-    start_sha = retention.start_run(scratch, root)
+    # V04 merge gate: the store open (with the process's first `import duckdb`, about
+    # 30 ms), its lock sha and file list, and the engine tree hash run on a side
+    # thread while this thread loads the inputs; the run is named after both finish.
+    opener = ThreadPoolExecutor(max_workers=1, thread_name_prefix="b2p-open")
+    opening = opener.submit(_open_store, root)
+    opener.shutdown(wait=False)
+    try:
+        assumptions_path = (
+            ASSUMPTIONS if assumptions is None else assumptions
+        ).resolve()
+        s = load_assumptions(assumptions_path)
+        yaml_draws, yaml_seed = simulation_settings(s)
+        horizon, yaml_chunk = run_settings(s)
+        n_draws = check_draws(
+            s, _whole(yaml_draws if draws is None else draws, "draws", 1)
+        )
+        n_seed = _whole(yaml_seed if seed is None else seed, "seed", 0)
+        size = _whole(yaml_chunk if chunk is None else chunk, "counties per chunk", 1)
+        rule_paths = [rules_path(name).resolve() for name in scenarios]
+        loaded = load_scenarios([str(p) for p in rule_paths])
+        ids = [rf.id for rf in loaded]
+        hsettings = HistogramSettings.from_assumptions(s)
+        share = no_estimate_share(s)
+        files = _file_inputs(rule_paths, ids, assumptions_path, root)
+        layers, snapshots = _layer_inputs()
+        methods = resolve_methods(s)
+        con, lock_sha, listed, stamp = opening.result()
+    except BaseException:
+        _discard_store(opening)
+        raise
+    # The store's lock sha names the data generation the run reads; read up front (one
+    # small query) so it is part of the run's name. One read-only connection serves
+    # the lock sha, every chunk's parcels, the ceilings and the store file list (V04
+    # merge gate: each extra open cost about 6 ms). Its views read Parquet by path at
+    # query time, so the open connection alone does not pin a generation: the stamp
+    # of the store files taken at open is checked before each chunk read, after the
+    # ceilings read and before publish, and any change refuses the run (REBUILT).
+    # Without a stamp (unlistable views) each read opens its own connection and each
+    # chunk compares its own lock sha, as before V04.
+    if stamp is None:
+        con.close()
+        con = None
+    try:
+        identity = run_identity(
+            {
+                # Content hashes and ids only: shown paths differ between machines.
+                "files": [[i.role, i.key, i.sha256] for i in files + layers],
+                "settings": {
+                    "counties": numbers,
+                    "draws": n_draws,
+                    "seed": n_seed,
+                    "metric": metric,
+                    "horizon": horizon,
+                    "chunk": size,
+                },
+            },
+            lock_sha,
+            methods,
+        )
+        run_id = run_hash(identity)
+        final = out / run_id
+        if os.path.lexists(final):  # V04 FA2': the same inputs are the same run
+            if con is not None:
+                con.close()
+            reuse.verify_run_folder(final, run_id, root)
+            log.info("run %s reused: %s", run_id, final)
+            return final
+        out.mkdir(parents=True, exist_ok=True)
+        if final.resolve().parent != out.resolve():
+            raise ValueError(f"refused: run folder {final} would leave {out}")
+        scratch = reuse.scratch_path(out, run_id, nonce)
+        lines.append(
+            f"run {run_id}: counties {_chunk_key(numbers)}, "
+            f"scenarios {', '.join(ids)}, {n_draws:,} draws, seed {n_seed}, "
+            f"metric {metric}, horizon {horizon} years, {size} counties per chunk"
+        )
+        # Raises if another run holds this name; then nothing is removed. The mkdir
+        # and the draft (one small file pinning the data generation while the run
+        # reads it) are made under the generation lock held shared (review round 5,
+        # BUG-1).
+        start_sha = retention.start_run(scratch, root, run_id=run_id)
+    except BaseException:
+        if con is not None:
+            con.close()
+        raise
     try:
         mark = time.perf_counter()
         h: Histograms | None = None
@@ -401,7 +630,10 @@ def run_simulation(
         funnel_parts: dict[str, list[list[FunnelStage]]] = {sc: [] for sc in ids}
         parcels: list[InputHash] = []
         outputs: dict[str, str] = {}
+        ties = numprint.Ties()  # V04 ARCH-5: option, settle and verdict near ties
+        store_prints: list[Any] = []
         for i, part in enumerate(_chunks(numbers, size)):
+            _check_store(listed, stamp)  # also covers gc between open and the pin
             det, read = run_deterministic_with_parcels(
                 part,
                 [str(p) for p in rule_paths],
@@ -409,21 +641,22 @@ def run_simulation(
                 root,
                 assumptions=assumptions_path,
                 draft=False,  # this run's own draft covers its chunks
+                store_lock=lock_sha,  # read up front; the chunk refuses another
+                con=con,  # the run's one store connection (None: no stamp)
             )
             run = json.loads((det / "run.json").read_text(encoding="utf-8"))
             if i == 0:
-                lock_sha = run.get("lock_sha")
-                retention.note_store_lock(scratch, start_sha, lock_sha)
-            elif run.get("lock_sha") != lock_sha:
-                raise ValueError(
-                    "the store was rebuilt from another data generation during the "
-                    "run; run it again"
+                retention.note_store_lock(
+                    scratch, start_sha, run.get("lock_sha"), run_id=run_id
                 )
+            if run.get("lock_sha") != lock_sha:
+                raise ValueError(REBUILT)
             parcels.append(_parcels_input(part, str(run["parcels"]["hash"])))
+            store_prints.append((run.get("store_fingerprint"), run.get("store_stamp")))
             for group, names in sorted(run["outputs"].items()):
                 for name, sha in sorted(names.items()):
                     outputs[f"{DETERMINISTIC}/{i}/{group}/{name}"] = str(sha)
-            piece = build(det, ids, hsettings, root, read)
+            piece = build(det, ids, hsettings, root, read, ties)
             h = piece if h is None else merge(h, piece)
             flags.update(read_county_flags(det, ids, share))
             for sc in ids:
@@ -432,9 +665,16 @@ def run_simulation(
         if h is None:  # unreachable: checked_counties never returns an empty list
             raise ValueError("no county to run")
         fips = [COUNTY_FIPS[n] for n in numbers]
-        ceilings = read_ceilings(root, fips)
+        ceilings = read_ceilings(root, fips, con=con)
+        # Every store read is done: the files must still carry the open's stamp, so
+        # all chunks and the ceilings read one generation. The chunks' store
+        # fingerprint holds for this run only when no write landed since either.
+        _check_store(listed, stamp)
+        if con is not None:
+            con.close()
+        store_print = _store_print_kept(store_prints, listed)
         frame = draw_frame(s, n_draws, n_seed)
-        sim = simulate(h, frame, s, ceilings, horizon)
+        sim = simulate(h, frame, s, ceilings, horizon, ties)
         mark = tick("draws and simulation", mark)
         chosen = cast(Metric, metric)
         county = county_results(sim, h, flags, chosen)
@@ -451,6 +691,7 @@ def run_simulation(
                     for (c, x), f in flags.items()
                     if x == sc and f.no_estimate_reason is not None
                 },
+                ties=ties,
             )
             for sc in ids
         }
@@ -464,10 +705,12 @@ def run_simulation(
                 r.scenario: [f.model_dump(mode="json") for f in r.funnel] for r in state
             },
         }
+        prints: dict[str, Any] = {}
         for name in RESULT_FILES:
             body = canonical_bytes(content[name])
             (scratch / name).write_bytes(body)
             outputs[name] = hashlib.sha256(body).hexdigest()
+            prints[name] = numprint.json_print(json.loads(body))
         tick("write results", mark)
         first = loaded[0]
         manifest = RunManifest(
@@ -492,6 +735,13 @@ def run_simulation(
             inputs=[*files, *parcels, _ceiling_input(ceilings), *layers],
             outputs=dict(sorted(outputs.items())),
             lock_sha=lock_sha,
+            run_hash=run_id,
+            tree_hash=identity["tree_hash"],
+            methods=identity["methods"],
+            fingerprint=numprint.fingerprint(prints),
+            near_ties=ties.records(),
+            near_ties_window_rel=ties.window,
+            store_fingerprint=store_print,
         )
         (scratch / "manifest.json").write_bytes(
             canonical_bytes(manifest.model_dump(mode="json"))
@@ -499,12 +749,28 @@ def run_simulation(
         lines.append(f"total: {manifest.duration_s:.3f} s")
         lines.append(footer_line(manifest))
         (scratch / "run.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
-        if final.exists():
-            raise ValueError(f"refused: run folder {final} already exists")
         # A published run holds no draft; the draft removal and the rename run under
-        # the generation lock held shared, so gc never lists them (BUG-1).
-        retention.publish_run(scratch, final, root)
+        # the generation lock held shared, so gc never lists them (BUG-1). When an
+        # identical run published first, its folder is verified against the store
+        # hashes this run computed and returned instead (V04 FA2').
+        store_now: dict[tuple[str, str | None], str] = {
+            (i.role, i.key): i.sha256 for i in parcels
+        }
+        ceiling = _ceiling_input(ceilings)
+        store_now[(ceiling.role, ceiling.key)] = ceiling.sha256
+        _check_store(listed, stamp)
+        reuse.publish_or_reuse(
+            scratch,
+            final,
+            run_id,
+            root,
+            lock_data=root,
+            drop_draft=True,
+            store=store_now,
+        )
     finally:
+        if con is not None:  # closed once the ceilings are read; again is a no-op
+            con.close()
         shutil.rmtree(scratch, ignore_errors=True)
     log.info("run %s written to %s", run_id, final)
     return final
@@ -544,6 +810,24 @@ def _current(m: RunManifest, data: Path) -> dict[tuple[str, str | None], InputHa
         now.append(ceiling.model_copy(update={"path": by_role["ceilings"][0].path}))
     now.extend(_layer_inputs()[0])
     return {(i.role, i.key): i for i in now}
+
+
+def current_store_hashes(
+    m: RunManifest, data: Path
+) -> dict[tuple[str, str | None], str]:
+    """Return the store content hashes a run recorded, as the store is now: the
+    parcels table hash per chunk and the demand ceilings hash, by (role, key)."""
+    now: dict[tuple[str, str | None], str] = {}
+    for item in m.inputs:
+        if item.role == "parcels":
+            chunk = _chunk_numbers(item.key)
+            now[(item.role, item.key)] = table_hash(read_parcels(data, chunk))
+        elif item.role == "ceilings":
+            fips = [COUNTY_FIPS[n] for n in m.counties]
+            now[(item.role, item.key)] = _ceiling_input(
+                read_ceilings(data, fips)
+            ).sha256
+    return now
 
 
 def check_inputs(m: RunManifest, data: Path) -> list[str]:
@@ -643,9 +927,14 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     keys = sorted(set(m.outputs) | set(new.outputs))
+    mismatched = [k for k in keys if m.outputs.get(k) != new.outputs.get(k)]
+    if m.run_hash is not None:  # V04: the re-run must name itself the same
+        keys.append("run_hash")
+        if new.run_hash != m.run_hash:
+            mismatched.append("run_hash")
     return ReproduceReport(
         run_id=m.run_id,
         rerun_id=new.run_id,
         compared=keys,
-        mismatched=[k for k in keys if m.outputs.get(k) != new.outputs.get(k)],
+        mismatched=mismatched,
     )

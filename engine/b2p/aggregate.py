@@ -345,6 +345,7 @@ def tornado(
     horizon: int,
     scenario: str,
     exclude: Collection[str] = (),
+    ties: Any = None,
 ) -> list[TornadoBar]:
     """Return one bar per stochastic key, sorted by width (widest first, then key).
 
@@ -352,7 +353,8 @@ def tornado(
     at its median; each end is one deterministic evaluation, and the outcome is the
     state metric over the horizon (counties in exclude left out). All ends run as one
     simulation of 2 x keys draws. A stochastic key the simulation does not read gets a
-    zero-width bar at the all-median outcome.
+    zero-width bar at the all-median outcome. ties (b2p.numprint.Ties) collects the
+    near ties of these draws too (V04 ARCH-5).
     """
     _metric(metric)
     keys = stochastic_keys(s)
@@ -362,7 +364,7 @@ def tornado(
     for key in moved:
         for q in (LOW_Q, HIGH_Q):
             frames.append(frame_at(s, {key: percentile_value(by_key[key], q)}))
-    sim = simulate(h, _stack(frames, keys), s, ceilings, horizon)
+    sim = simulate(h, _stack(frames, keys), s, ceilings, horizon, ties)
     counties = sorted({g.county_fips for g in sim.groups} - set(exclude))
     parts = outcome(sim, metric, counties, [scenario])
     state = _state(parts, counties, scenario) if counties else np.zeros(len(frames))

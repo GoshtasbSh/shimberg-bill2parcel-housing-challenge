@@ -7,17 +7,20 @@ Session 05 added the optional assumption set path (ruling R3). Session V02b read
 counties through the county-first SQL (parcels_view.county_parcels_sql) and lets a
 caller take the parcels table the run read (run_deterministic_with_parcels). Session
 V03 writes the store's data.lock sha (lock_sha) into run.json, and a draft run.json
-(b2p.retention) into the .tmp run folder before any data is read.
+(b2p.retention) into the .tmp run folder before any data is read. Session V04 names the
+run folder by its run_hash (b2p.runhash), with the store's lock sha read up front.
 """
 
 import datetime as dt
+import enum
 import hashlib
 import json
 import logging
 import math
+import os
 import shutil
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
@@ -29,7 +32,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
-from b2p import __version__, retention, states
+from b2p import __version__, numprint, retention, reuse, states
 from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
 from b2p.datalock import lock_sha_of
 from b2p.download import REPO, data_dir
@@ -58,6 +61,7 @@ from b2p.proforma import (
     proforma,
 )
 from b2p.rules import RulesFile, content_hash, load_rules, rules_hash, runnable_problems
+from b2p.runhash import resolve_methods, run_hash, run_identity
 from b2p.runnames import DEFAULT_SCENARIOS as DEFAULT_SCENARIOS
 from b2p.scenario import Resolved, load_baseline, pro_forma_params, resolve
 from b2p.store import COUNTY_FIPS, connect
@@ -245,12 +249,21 @@ def read_parcels(data: Path | None, counties: Sequence[int]) -> pa.Table:
 
 
 def read_parcels_and_lock(
-    data: Path | None, counties: Sequence[int]
+    data: Path | None,
+    counties: Sequence[int],
+    before_read: Callable[[Any], None] | None = None,
+    con: Any = None,
 ) -> tuple[pa.Table, str | None]:
     """Return read_parcels' table and the lock sha of the same store file (None for
-    a legacy store), read on one connection (Session V03)."""
+    a legacy store), read on one connection (Session V03). before_read, when given,
+    is called with that connection just before the parcels are read (V04: the store
+    files are listed and stamped there, no second connection). con is an open store
+    connection the caller owns and closes (V04 merge gate: one open per run); None
+    opens and closes one here."""
     numbers = checked_counties(counties)
-    con = connect(data)
+    own = con is None
+    if own:
+        con = connect(data)
     try:
         lock_sha = lock_sha_of(con)
         views = {
@@ -269,9 +282,12 @@ def read_parcels_and_lock(
                 f"SELECT {', '.join(PARCEL_COLUMNS)} FROM parcels "  # noqa: S608
                 f"WHERE co_no IN ({', '.join(str(n) for n in numbers)}) ORDER BY ALL"
             )
+        if before_read is not None:
+            before_read(con)
         table = con.sql(sql).to_arrow_table().combine_chunks()
     finally:
-        con.close()
+        if own:
+            con.close()
     present = set(table.column("co_no").to_pylist()) if table.num_rows else set()
     empty = [n for n in numbers if n not in present]
     if empty:
@@ -564,6 +580,42 @@ def _write_scenario(
     return {name: _sha256(folder / name) for name in names}
 
 
+def _feasible_ties(
+    ties: numprint.Ties,
+    scenario: str,
+    side: str,
+    side_result: _SideResult,
+    co_no: Array,
+    parcel_id: pa.Array,
+) -> None:
+    """Add the parcels of each option whose feasible flag is within the near-tie
+    window of residual = threshold (V04 ARCH-5)."""
+    for o in RUN_OPTIONS:
+        pf = side_result.pf[o]
+        m = numprint.feasible_margins(
+            pf.residual, pf.threshold, pf.value, ties.window, mask=pf.computed
+        )
+        numprint.add_feasible_ties(ties, scenario, side, co_no, parcel_id, o, m)
+
+
+def _store_print(snap: Mapping[str, Any], root: Path) -> tuple[str | None, str | None]:
+    """Return (store fingerprint, stamp) of the files listed before the read, or
+    (None, None) when they could not be listed or a write landed meanwhile. A digest
+    an earlier run hashed under the same stamp is taken from data/.store-digest."""
+    files, before = snap.get("files"), snap.get("stamp")
+    if not files or before is None:
+        return None, None
+    digest = reuse.cached_digest(root, before)
+    fresh = digest is None
+    if fresh:
+        digest = reuse.files_digest(files, threads=2)
+    if digest is None or reuse.store_stamp(files) != before:
+        return None, None
+    if fresh:
+        reuse.remember_digest(root, before, digest)
+    return digest, before
+
+
 def _write_today(folder: Path, table: pa.Table) -> dict[str, str]:
     """Write today.parquet and return its SHA-256 by file name."""
     pq.write_table(table, folder / "today.parquet", **PARQUET_OPTIONS)
@@ -699,6 +751,15 @@ def shown_path(path: Path) -> str:
         return str(path)
 
 
+class _Lock(enum.Enum):
+    UNREAD = 0  # the store's lock sha was not read by the caller
+
+
+REBUILT = (
+    "the store was rebuilt from another data generation during the run; run it again"
+)
+
+
 def run_deterministic(
     counties: list[int],
     scenarios: list[str],
@@ -721,6 +782,9 @@ def run_deterministic_with_parcels(
     settings: RunSettings | None = None,
     assumptions: Path | None = None,
     draft: bool = True,
+    store_lock: str | None | _Lock = _Lock.UNREAD,
+    nonce: str | None = None,
+    con: Any = None,
 ) -> tuple[Path, pa.Table]:
     """Run as run_deterministic; also return the parcels table the run read once.
 
@@ -730,13 +794,24 @@ def run_deterministic_with_parcels(
     Writes <out>/<run_id>/<scenario>/options.parquet and funnel.json, and run.json.
     assumptions is the assumption set file (default ASSUMPTIONS, fl-2026q3.yaml).
     Raise ValueError for an unknown or unrunnable scenario, or a county without data.
-    The run folder is built in <out>/.tmp-<run_id>, whose run.json is the run's draft
+    The run folder is built in <out>/.tmp-<run_id>-<nonce>, whose run.json is the run's
+    draft
     (b2p.retention) until the final run.json replaces it; draft=False skips the draft
     for a run nested inside another run's .tmp folder (a simulation's chunks).
+    The folder name is the run_hash (V04); store_lock is the store's lock sha when the
+    caller already read it (else it is read here, before naming the run). A store
+    whose lock sha differs when the parcels are read is refused.
+    V04 FA2': an existing <out>/<run_id> is verified (b2p.reuse) and returned with
+    the parcels read for the check; the run builds in .tmp-<run_id>-<nonce> (nonce
+    default: a fresh uuid4 hex) and never replaces a folder when it publishes.
+    con is an open store connection the caller owns (a simulation passes its own);
+    None opens one here for the lock sha and the parcels and closes it after the read
+    (V04 merge gate: each extra store open cost about 6 ms).
     """
     started = dt.datetime.now(dt.UTC)
     clock = _Clock()
     total = time.perf_counter()
+    nonce = reuse.check_nonce(nonce)
     numbers = checked_counties(counties)
     loaded = load_scenarios(scenarios)
     assumptions_path = ASSUMPTIONS if assumptions is None else assumptions
@@ -755,23 +830,57 @@ def run_deterministic_with_parcels(
         "scenarios": [rules_hash(rf) for rf in loaded],
         "settings": _settings_json(cfg),
     }
-    run_id = f"{started:%Y%m%dT%H%M%S%fZ}-{content_hash(inputs)[:8]}"
-    out.mkdir(parents=True, exist_ok=True)
-    scratch = out / f".tmp-{run_id}"
-    final = out / run_id
-    # Raises if another run holds this name; then nothing is removed. With draft, the
-    # mkdir and the draft (one small file pinning the data generation while the run
-    # reads it) are made under the generation lock held shared (review round 5,
-    # BUG-1); a nested chunk run (draft=False) lives inside another run's .tmp folder,
-    # which no gc lists, so it takes no lock.
-    start_sha = retention.start_run(scratch, root, draft=draft)
+    methods = resolve_methods(assumption_set)
+    # One store connection names the run (lock sha) and reads the parcels; it is
+    # closed after the read unless the caller owns it (V04 merge gate).
+    shared = con
+    con = connect(root) if shared is None else shared
     try:
-        parcels, lock_sha = read_parcels_and_lock(root, numbers)
-        if draft:
-            retention.note_store_lock(scratch, start_sha, lock_sha)
-    except BaseException:
-        shutil.rmtree(scratch, ignore_errors=True)
-        raise
+        lock_up = lock_sha_of(con) if store_lock is _Lock.UNREAD else store_lock
+        identity = run_identity(inputs, lock_up, methods)
+        run_id = run_hash(identity)
+        final = out / run_id
+        if os.path.lexists(final):  # V04 FA2': the same inputs are the same run
+            parcels, lock_sha = read_parcels_and_lock(root, numbers, con=con)
+            if lock_sha != lock_up:
+                raise ValueError(REBUILT)
+            now: dict[tuple[str, str | None], str] = {
+                ("parcels", None): table_hash(parcels)
+            }
+            reuse.verify_run_folder(final, run_id, root, store=now)
+            log.info("run %s reused: %s", run_id, final)
+            return final, parcels
+        out.mkdir(parents=True, exist_ok=True)
+        scratch = reuse.scratch_path(out, run_id, nonce)
+        # Raises if another run holds this name; then nothing is removed. With draft,
+        # the mkdir and the draft (one small file pinning the data generation while
+        # the run reads it) are made under the generation lock held shared (review
+        # round 5, BUG-1); a nested chunk run (draft=False) lives inside another run's
+        # .tmp folder, which no gc lists, so it takes no lock.
+        start_sha = retention.start_run(scratch, root, draft=draft, run_id=run_id)
+        try:
+            # V04: the store files are listed and stamped just before the read; their
+            # content is hashed later in the main thread's wait and kept only if the
+            # stamp is the same after the hash (no write in between), else a later reuse
+            # check reads the store itself (b2p.reuse.verify_run_folder).
+            snap: dict[str, Any] = {}
+
+            def stamp(con: Any) -> None:
+                files = reuse.store_files(con, root)
+                snap["files"] = files
+                snap["stamp"] = None if files is None else reuse.store_stamp(files)
+
+            parcels, lock_sha = read_parcels_and_lock(root, numbers, stamp, con=con)
+            if draft:
+                retention.note_store_lock(scratch, start_sha, lock_sha, run_id=run_id)
+            if lock_sha != lock_up:
+                raise ValueError(REBUILT)
+        except BaseException:
+            shutil.rmtree(scratch, ignore_errors=True)
+            raise
+    finally:
+        if shared is None:
+            con.close()
     clock.tick("read parcels")
 
     def elig_settings(rf: RulesFile | None) -> EligibilitySettings:
@@ -798,17 +907,33 @@ def run_deterministic_with_parcels(
             "today: ",
         )
         columns = _side_columns(side, False)
+        # V04 near ties off the critical path: the side worker (review round 1).
+        side_jobs.append(
+            aside.submit(
+                _feasible_ties, ties, "today", "today", side, co_no, parcel_ids
+            )
+        )
         own.tick("today: columns")
         return side, columns, own
 
     outputs: dict[str, dict[str, str]] = {}
     scenario_info: list[dict[str, Any]] = []
+    prints: dict[str, Any] = {}  # a scenario table's print is a Future until joined
+    ties = numprint.Ties()
+    co_no = np.asarray(parcels.column("co_no").to_numpy(), dtype=np.int64)
+    parcel_ids = parcels.column("parcel_id").combine_chunks()
+    # V04 ARCH-5 bookkeeping (feasible near ties, table fingerprints) runs on one side
+    # worker beside the scenario threads, so it never lengthens a scenario's path;
+    # every job is joined before run.json is written (review round 1 speed-up).
+    aside = ThreadPoolExecutor(max_workers=1, thread_name_prefix="b2p-numprint")
+    side_jobs: list[Future[Any]] = []
 
     def one_scenario(
         rf: RulesFile,
         today_job: "Future[tuple[_SideResult, dict[str, pa.Array], _Clock]]",
-    ) -> tuple[dict[str, Any], dict[str, str], _Clock]:
-        """Compute and write one scenario in a worker thread with its own clock."""
+    ) -> tuple[dict[str, Any], dict[str, str], dict[str, Any], _Clock]:
+        """Compute and write one scenario in a worker thread with its own clock; the
+        options table's fingerprint comes back as a side-worker future."""
         own = _Clock()
         p = f"{rf.id}: "
         resolved = resolve(rf, baseline, parcels)
@@ -817,17 +942,26 @@ def run_deterministic_with_parcels(
         own.tick(f"{p}resolve and scope")
         rf_cfg = elig_settings(rf)
         bill = _run_side(resolved, parcels, "bill", params, cfg, rf_cfg, living, own, p)
+        side_jobs.append(
+            aside.submit(_feasible_ties, ties, rf.id, "bill", bill, co_no, parcel_ids)
+        )
         rules = _parcel_rules(resolved, parcels.num_rows)
         today, today_columns, _ = today_job.result()
         own.tick(f"{p}wait for today")
         table = _options_table(keys, scope, today, today_columns, bill, rules)
         content = {"scenario": rf.id, **_funnel_json(scope, today, bill)}
         own.tick(f"{p}funnel and table")
+        table_fp = aside.submit(numprint.table_print, table)  # beside the write
         folder = scratch / rf.id
         folder.mkdir()
         hashes = _write_scenario(folder, table, content)
         own.tick(f"{p}write")
-        return _scenario_info(rf, resolved), hashes, own
+        fp = {
+            f"{rf.id}/options.parquet": table_fp,
+            f"{rf.id}/funnel.json": numprint.json_print(content),
+        }
+        own.tick(f"{p}fingerprint")
+        return _scenario_info(rf, resolved), hashes, fp, own
 
     try:
         # Today depends only on the baseline (no rule, no exemption), so it runs once.
@@ -837,25 +971,36 @@ def run_deterministic_with_parcels(
         # Today and the scenarios run in threads: numpy, Arrow compute and Parquet
         # encoding release the GIL. Today is submitted first, so it never waits on a
         # scenario that waits on it.
-        with ThreadPoolExecutor(max_workers=SCENARIO_THREADS + 1) as pool:
+        with aside, ThreadPoolExecutor(max_workers=SCENARIO_THREADS + 1) as pool:
             today_job = pool.submit(today_side)
             jobs = [pool.submit(one_scenario, rf, today_job) for rf in loaded]
             # The main thread would only wait here: hash the parcels meanwhile.
             parcels_hash = table_hash(parcels)
+            store_print, store_stamp = _store_print(snap, root)
             today, today_columns, own_today = today_job.result()
             today_table = _today_table(keys, today, today_columns)
             outputs["today"] = _write_today(scratch, today_table)
+            prints["today.parquet"] = numprint.table_print(today_table)
             clock.timings.update(own_today.timings)
             clock.timings["today"] = round(sum(own_today.timings.values()), 6)
             clock.tick("today: table and write (main thread)")
             for rf, job in zip(loaded, jobs, strict=True):
-                info, outputs[rf.id], own = job.result()
+                info, outputs[rf.id], fp, own = job.result()
+                prints.update(fp)
                 scenario_info.append(info)
                 clock.timings.update(own.timings)
+            for job in side_jobs:  # every near tie is in before ties.records()
+                job.result()
+            for name, value in prints.items():
+                if isinstance(value, Future):
+                    prints[name] = value.result()
         clock.tick("scenarios (threads, wall)")
         clock.timings["total"] = round(time.perf_counter() - total, 6)
         manifest = {
             "run_id": run_id,
+            "run_hash": run_id,
+            "tree_hash": identity["tree_hash"],
+            "methods": identity["methods"],
             "kind": "deterministic",
             "engine_version": __version__,
             "git_commit": git_commit(),
@@ -891,14 +1036,31 @@ def run_deterministic_with_parcels(
             ),
             "settings": inputs["settings"],
             "outputs": outputs,
+            # V04 ARCH-5: numeric fingerprint, near ties (feasible step) and the
+            # store digest the reuse check compares first (None: store changed
+            # during the read, or a view reads files this cannot list).
+            "fingerprint": numprint.fingerprint(prints),
+            "near_ties": ties.records(),
+            "near_ties_window_rel": ties.window,
+            "store_fingerprint": store_print,
+            "store_stamp": store_stamp,
             "timings_s": clock.timings,
         }
         (scratch / "run.json").write_text(
             json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
         )
         # The final run.json replaced the draft. The rename runs under the generation
-        # lock held shared (BUG-1), except for a nested chunk run (draft=False).
-        retention.publish_run(scratch, final, root if draft else None, drop_draft=False)
+        # lock held shared (BUG-1), except for a nested chunk run (draft=False). An
+        # identical run that published first is verified and returned (V04 FA2').
+        reuse.publish_or_reuse(
+            scratch,
+            final,
+            run_id,
+            root,
+            lock_data=root if draft else None,
+            drop_draft=False,
+            store={("parcels", None): parcels_hash},
+        )
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     log.info("run %s written to %s", run_id, final)

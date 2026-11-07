@@ -57,7 +57,9 @@ from b2p_api.layers import layer_blockers
 from b2p_api.review import SEMVER_RE, committed_path
 from b2p_api.store import Project, RulesVersion
 
-RUN_ID_RE = re.compile(r"^\d{8}T\d{12}Z-[0-9a-f]{8}$")
+# Session V04 (ARCH-4): a run id is its run hash, 64 lowercase hex characters, checked
+# with fullmatch (no trailing newline) before any path is built.
+RUN_ID_RE = re.compile(r"[0-9a-f]{64}")
 BLOCKED = "This run cannot start yet."
 NOT_ALLOWED = "Only the sample counties can be run."
 MAX_SEED = 2**32 - 1
@@ -265,7 +267,7 @@ def stale_reasons(
 
 
 def _no_run(run_id: str) -> Refusal:
-    shown = run_id if RUN_ID_RE.match(run_id) else "with that id"
+    shown = run_id if RUN_ID_RE.fullmatch(run_id) else "with that id"
     return Refusal(404, "no_run", f"There is no run {shown}.")
 
 
@@ -274,7 +276,7 @@ def run_dir(s: Settings, project: Project, run_id: str) -> Path:
 
     The id pattern is checked before any path is built.
     """
-    if not RUN_ID_RE.match(run_id):
+    if not RUN_ID_RE.fullmatch(run_id):
         raise _no_run(run_id)
     root = (store.project_dir(s, project.id) / "runs").resolve()
     path = root / run_id
@@ -432,6 +434,9 @@ def _run_work(
                 metric=req.metric,
                 data=s.data_dir,
                 assumptions=s.assumptions,
+                # V04: the scratch folder is .tmp-<run_hash>-<job id>, so an identical
+                # job (or a killed one's leftover) never collides with this one.
+                nonce=ctx.job_id,
             )
         except (OSError, ValueError) as exc:
             ctx.fail("run_failed", sentence(str(exc)))
@@ -483,7 +488,7 @@ def _run_folders(s: Settings, project_id: str) -> list[Path]:
     return [
         root / e.name
         for e in entries
-        if RUN_ID_RE.match(e.name) and e.is_dir(follow_symlinks=False)
+        if RUN_ID_RE.fullmatch(e.name) and e.is_dir(follow_symlinks=False)
     ]
 
 

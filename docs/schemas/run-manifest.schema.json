@@ -149,6 +149,19 @@
       "title": "Engine Version",
       "type": "string"
     },
+    "fingerprint": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fingerprint"
+    },
     "geography": {
       "title": "Geography",
       "type": "string"
@@ -200,6 +213,49 @@
       "default": null,
       "title": "Lock Sha"
     },
+    "methods": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Methods"
+    },
+    "near_ties": {
+      "anyOf": [
+        {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Near Ties"
+    },
+    "near_ties_window_rel": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Near Ties Window Rel"
+    },
     "outcome_metric": {
       "title": "Outcome Metric",
       "type": "string"
@@ -214,6 +270,19 @@
     },
     "rules": {
       "$ref": "#/$defs/InputRef"
+    },
+    "run_hash": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Hash"
     },
     "run_id": {
       "pattern": "^[A-Za-z0-9_-]+$",
@@ -246,6 +315,31 @@
       ],
       "title": "Status",
       "type": "string"
+    },
+    "store_fingerprint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Store Fingerprint"
+    },
+    "tree_hash": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Tree Hash"
     }
   },
   "required": [
