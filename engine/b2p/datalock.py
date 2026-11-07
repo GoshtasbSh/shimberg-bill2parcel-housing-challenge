@@ -207,12 +207,15 @@ def _same(a: LockRow | None, b: LockRow) -> bool:
     return a is not None and a.model_copy(update={"fetched_at": b.fetched_at}) == b
 
 
-def _appended(path: Path, rows: Sequence[LockRow]) -> tuple[DataLock | None, str]:
+def _appended(
+    path: Path, rows: Sequence[LockRow], force: bool = False
+) -> tuple[DataLock | None, str]:
     """Return the lock with rows appended (None when every row is unchanged) and the
-    sha256 it will have; nothing is written."""
+    sha256 it will have; nothing is written. force appends every row, changed or not
+    (a re-fetch that needs a new generation, see commit_fetch)."""
     lock = read_lock(path)
     now = current_rows(lock)
-    new = [r for r in rows if not _same(now.get((r.source, r.county_fips)), r)]
+    new = [r for r in rows if force or not _same(now.get((r.source, r.county_fips)), r)]
     for row in new:
         if problems := row_problems(row):
             raise LockError(f"data.lock row {_label(row)}: {'; '.join(problems)}")
@@ -538,6 +541,17 @@ def commit_fetch(
         )
         rows = _lock_rows(layer_id, manifest, date, scopes, prints)
         grown, lock_sha = _appended(path, rows)
+        final = root / GEN / lock_sha
+        if (
+            grown is None
+            and final.is_dir()
+            and gen_entries(final).get(layer_id) != snap.sha256
+        ):
+            # The rows are unchanged but gen/<lock_sha> maps another object for this
+            # layer (an adopt of stale legacy data) or none (pinned readers then read
+            # the legacy folder). A generation never changes, so record the re-fetch
+            # as new rows: the lock sha and the generation are new (V11a-fix).
+            grown, lock_sha = _appended(path, rows, force=True)
         entries = gen_entries(pin.gen) | {layer_id: snap.sha256}
         obj = _publish_object(root, layer_id, scratch, snap.sha256)
         _make_gen(root, lock_sha, entries)
@@ -567,11 +581,19 @@ def append_lock_only(rows: Sequence[LockRow], data: Path | None = None) -> str:
     return lock_sha
 
 
-def adopt(data: Path | None = None, layers: Path | None = None) -> list[str]:
+def adopt(
+    data: Path | None = None,
+    layers: Path | None = None,
+    skipped: list[str] | None = None,
+) -> list[str]:
     """Move every known layer's legacy data/<layer> folder into an object by hard
     links (no copy, legacy folder kept) and point data/current at a generation that
     holds them; data.lock gets no row (rows come from fetches). Return the adopted
-    layer ids; a layer already in the current generation is left alone."""
+    layer ids; a layer already in the current generation is left alone. A legacy
+    folder whose data disagrees with the layer's current data.lock rows (other
+    sha256 or row count, or a county missing) is not adopted, since the generation
+    is named for that lock; it stays legacy, `b2p data verify` keeps reporting it,
+    and a line "<layer>: <problems>; ..." is appended to skipped (V11a-fix)."""
     from b2p.registry import scan  # registry imports this module
     from b2p.store import scratch_folder
 
@@ -579,6 +601,7 @@ def adopt(data: Path | None = None, layers: Path | None = None) -> list[str]:
     with gen_lock(root):
         pin = pinned(root)
         entries = gen_entries(pin.gen)
+        current = current_rows(read_lock(lock_path())).values()
         adopted = []
         for state in scan(layers):
             legacy = root / state.id
@@ -590,10 +613,30 @@ def adopt(data: Path | None = None, layers: Path | None = None) -> list[str]:
             try:
                 copy = work / state.id
                 shutil.copytree(legacy, copy, copy_function=os.link, symlinks=True)
-                sha = snapshot_of(copy, dt.date.today()).sha256
-                _publish_object(root, state.id, copy, sha)
+                # One read: the object sha and every county print together.
+                scopes = _county_scopes(copy, state.id)
+                snap, prints = _fingerprint(
+                    copy, [s for _, s in scopes], dt.date.today()
+                )
+                by_fips = {fips: prints[scope] for fips, scope in scopes}
+                stale = [
+                    p
+                    for row in current
+                    if row.source == state.id
+                    for p in _print_problems(row, by_fips, legacy)
+                ]
+                if not stale:
+                    _publish_object(root, state.id, copy, snap.sha256)
             finally:
                 shutil.rmtree(work, ignore_errors=True)
+            if stale:
+                if skipped is not None:
+                    skipped.append(
+                        f"{state.id}: {'; '.join(stale)}; not adopted, run "
+                        f"b2p data fetch {state.id}"
+                    )
+                continue
+            sha = snap.sha256
             entries[state.id] = sha
             adopted.append(state.id)
         if adopted:
@@ -601,6 +644,28 @@ def adopt(data: Path | None = None, layers: Path | None = None) -> list[str]:
             _make_gen(root, lock_sha, entries)
             _swap_current(root, lock_sha)
     return adopted
+
+
+def _print_problems(
+    row: LockRow, by_fips: dict[str | None, Snapshot], folder: Path
+) -> list[str]:
+    """Return mismatches between a current row and the print of its scope (None:
+    statewide) taken from folder; a scope with no print is missing."""
+    label = _label(row)
+    snap = by_fips.get(row.county_fips)
+    if snap is None:
+        return [f"{label}: data.lock has a row but {folder} has no data for it"]
+    problems = []
+    if snap.sha256 != row.sha256:
+        problems.append(
+            f"{label}: sha256 {snap.sha256[:12]} on disk but data.lock says "
+            f"{row.sha256[:12]}"
+        )
+    if snap.rows != row.rows:
+        problems.append(
+            f"{label}: rows {snap.rows} on disk but data.lock says {row.rows}"
+        )
+    return problems
 
 
 def lock_sha_of(con: duckdb.DuckDBPyConnection) -> str | None:
@@ -654,6 +719,11 @@ def _local_problems(row: LockRow, root: Path, pin: Pin) -> list[str]:
     folder = layer_dir(row.source, root, pin)
     if not folder.is_dir():
         return []
+    return _folder_problems(row, folder)
+
+
+def _folder_problems(row: LockRow, folder: Path) -> list[str]:
+    """Return mismatches between a current row and the layer data in folder."""
     scope = folder
     if row.county_fips is not None:
         co_no = _county_number(row.county_fips)

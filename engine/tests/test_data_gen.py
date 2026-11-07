@@ -7,6 +7,7 @@
 import datetime as dt
 import hashlib
 import os
+import shutil
 from pathlib import Path
 
 import pyarrow as pa
@@ -15,13 +16,19 @@ import pytest
 from b2p import cli
 from b2p.datalock import (
     DataLock,
+    _make_gen,
+    _publish_object,
+    _swap_current,
     adopt,
     canonical_bytes,
+    gen_entries,
     layer_dir,
     lock_path,
     pinned,
     read_lock,
+    verify_lock,
 )
+from b2p.download import snapshot_of
 from b2p.registry import fetch_layer
 from synth import add_layer_folder, layer_manifest
 
@@ -289,3 +296,126 @@ def test_cli_data_adopt_prints_each_adopted_layer(
     out = capsys.readouterr().out
     assert "adopted syn-a" in out
     assert pinned(data).lock_sha is not None
+
+
+# V11a-fix (2026-11-07): main data was adopted after data.lock already held a newer
+# row for a layer, so adopt made gen/<lock_sha> holding the stale legacy object, and
+# the re-fetch computed the same unchanged lock sha and was refused ("a generation
+# never changes"). Adopt now skips a layer whose legacy data disagrees with its
+# current lock rows, and a fetch whose rows are unchanged but whose object differs
+# from the one gen/<lock_sha> maps (or lacks) appends its rows again, so the lock
+# sha and the generation are new.
+
+
+def _stale_legacy(tmp_path: Path, data: Path, layers: Path) -> Path:
+    """Fetch syn-parts (value 1) so data.lock holds its rows, then return a second
+    data folder whose legacy syn-parts folder holds other bytes (value 2)."""
+    knob = value_file(tmp_path, 1)
+    add_parts(layers, "syn-parts", knob)
+    fetch_layer("syn-parts")
+    other = tmp_path / "other-data"
+    for county in (11, 12):
+        part = other / "syn-parts" / f"co_no={county}" / "part.parquet"
+        part.parent.mkdir(parents=True)
+        ids = [f"{county}-{i}" for i in range(3)] + [f"{county}-0"]
+        rows = {"parcel_id": ids, "co_no": [county] * 4, "value": [2] * 4}
+        pq.write_table(pa.table(rows), part)
+    return other
+
+
+def test_adopt_skips_a_legacy_layer_that_disagrees_with_its_lock_rows(
+    tmp_path: Path, env: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data, layers = env
+    other = _stale_legacy(tmp_path, data, layers)
+    monkeypatch.setenv("B2P_DATA_DIR", str(other))
+    skipped: list[str] = []
+    assert adopt(other, layers, skipped=skipped) == []
+    assert len(skipped) == 1 and skipped[0].startswith("syn-parts: ")
+    assert "data.lock says" in skipped[0]
+    assert layer_dir("syn-parts", other) == other / "syn-parts"  # still legacy
+    assert verify_lock(data=other) != []  # stale data is still reported
+
+
+def test_adopt_still_adopts_a_legacy_layer_that_matches_its_lock_rows(
+    tmp_path: Path, env: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data, layers = env
+    add_parts(layers, "syn-parts", value_file(tmp_path, 1))
+    fetch_layer("syn-parts")
+    other = tmp_path / "other-data"
+    shutil.copytree(layer_dir("syn-parts", data), other / "syn-parts")
+    monkeypatch.setenv("B2P_DATA_DIR", str(other))
+    skipped: list[str] = []
+    assert adopt(other, layers, skipped=skipped) == ["syn-parts"]
+    assert skipped == []
+    assert verify_lock(data=other) == []
+
+
+def test_a_fetch_replaces_a_gen_that_holds_a_stale_object_with_a_new_gen(
+    tmp_path: Path, env: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The state main data was left in: gen/<lock_sha> maps the stale object."""
+    data, layers = env
+    other = _stale_legacy(tmp_path, data, layers)
+    monkeypatch.setenv("B2P_DATA_DIR", str(other))
+    stale_sha = snapshot_of(other / "syn-parts", dt.date.today()).sha256
+    stale = _publish_object(other, "syn-parts", other / "syn-parts", stale_sha)
+    old_lock = lock_sha()
+    _make_gen(other, old_lock, {"syn-parts": stale_sha})
+    _swap_current(other, old_lock)
+    assert verify_lock(data=other) != []
+    before = len(read_lock(lock_path()).entries)
+    fetch_layer("syn-parts")
+    pin = pinned(other)
+    assert pin.lock_sha == lock_sha() != old_lock
+    assert values(layer_dir("syn-parts", other), 11) == [1, 1, 1, 1]
+    assert len(read_lock(lock_path()).entries) == before + 2  # re-fetch recorded
+    assert verify_lock(data=other) == []
+    old_gen = other / "gen" / old_lock
+    assert os.readlink(old_gen / "syn-parts").endswith(stale_sha)  # never changed
+    assert values(stale, 11) == [2, 2, 2, 2]
+
+
+def test_a_fetch_into_a_gen_that_lacks_the_layer_makes_a_new_gen(
+    tmp_path: Path, env: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A gen named for the lock sha but without the layer read the legacy folder;
+    adding the new object to it would change what a pinned reader sees."""
+    data, layers = env
+    other = _stale_legacy(tmp_path, data, layers)
+    monkeypatch.setenv("B2P_DATA_DIR", str(other))
+    old_lock = lock_sha()
+    _make_gen(other, old_lock, {})
+    _swap_current(other, old_lock)
+    fetch_layer("syn-parts")
+    assert pinned(other).lock_sha == lock_sha() != old_lock
+    assert gen_entries(other / "gen" / old_lock) == {}  # never changed
+    assert verify_lock(data=other) == []
+
+
+def test_an_unchanged_refetch_into_its_own_gen_adds_no_row(
+    tmp_path: Path, env: tuple[Path, Path]
+) -> None:
+    data, layers = env
+    add_parts(layers, "syn-parts", value_file(tmp_path, 1))
+    fetch_layer("syn-parts")
+    sha, count = lock_sha(), len(read_lock(lock_path()).entries)
+    fetch_layer("syn-parts")
+    assert (lock_sha(), len(read_lock(lock_path()).entries)) == (sha, count)
+
+
+def test_cli_data_adopt_prints_a_skipped_stale_layer(
+    tmp_path: Path,
+    env: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    data, layers = env
+    other = _stale_legacy(tmp_path, data, layers)
+    monkeypatch.setenv("B2P_DATA_DIR", str(other))
+    capsys.readouterr()
+    assert cli.main(["data", "adopt"]) == 0
+    out = capsys.readouterr().out
+    assert "skipped syn-parts: " in out and "b2p data fetch syn-parts" in out
+    assert "nothing to adopt" not in out

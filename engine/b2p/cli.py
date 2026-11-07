@@ -787,10 +787,13 @@ def _data_adopt() -> int:
     """Move legacy layer folders into immutable objects and print each layer."""
     from b2p.datalock import adopt, pinned
 
-    adopted = adopt()
+    skipped: list[str] = []
+    adopted = adopt(skipped=skipped)
     for layer_id in adopted:
         print(f"adopted {layer_id}")
-    if not adopted:
+    for line in skipped:
+        print(f"skipped {line}")
+    if not adopted and not skipped:
         print("nothing to adopt: every layer with data is in data/current already")
     print(f"data/current: gen/{pinned().lock_sha or '(none, legacy folders)'}")
     return 0
