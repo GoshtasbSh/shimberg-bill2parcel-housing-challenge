@@ -3,6 +3,7 @@
 Branch v3/V05a from main edc1936. Worktree worktrees/V05a. Date 2026-11-05. Four agent runs (2 builders, 2 checkers), no review round.
 Carried in: V01 LOW 1-3 (import-lint gaps).
 Resumed 2026-11-05 evening to commit, rebase onto main 44b6c63 (V02b) and re-check: one more agent run (Reality Checker), five in total.
+Resumed 2026-11-06 after a laptop restart: rebased onto main 25107f3, `make test lint` green, judged bench tried three times and refused by the load guard each time (see BENCH). No agent runs.
 
 ## DONE
 
@@ -67,6 +68,17 @@ Resume 2026-11-05 (rebase onto main 44b6c63):
 - No confirmed bug from either checker.
 
 ## BENCH
+Resume 2026-11-06 (rebased head 1f9a37c, parent 25107f3; since 5d072da main changed only docs, STATUS.md and the V11a-prep CSV guard, no engine code):
+- Machine: Apple M2 (8 cores, 16 GB), the fixed bench machine. The abm310 job (4 Python workers at about 90% CPU) was paused with SIGSTOP for each attempt and resumed afterwards. The project folder was added to Spotlight's privacy list by the team lead.
+- Attempt 1, 19:09: `make bench` started at uptime `3.49 2.88 2.78` and ended at `12.97 5.05 3.56`. Verdict: "bench: load 12.97 above cap 4.0: not judged (exit 7)". Spotlight mdworker processes rose while the bench wrote its files.
+- For information only (not judged), `python -m bench compare bench/baseline.json bench/results/20261107T001036Z.json`:
+  - every simulate and reproduce stage is within its allowed limit: alachua_simulate_1024 total +3.8%, process wall +6.1% (allowed +10%); alachua_reproduce process wall +2.5%; sample_simulate total -2.3%; arch_store_bench pq +0.7%, ipc +0.9%, build +9.6% (allowed +24.8%);
+  - three stages printed REGRESSION: arch_ar1_falsepass script +48.1%, arch_qa_store rd_ipc +55.6%, rd_pq +63.0%. They ran last, while the load climbed, with spreads of 41% to 77%. These scripts (bench/cases/arch/qa/ar1_falsepass.py, mk.py, rd.py) import only numpy and pyarrow, no b2p code, and V05a changes none of them, so the flags are load noise, not a V05a effect.
+- Attempt 2, 19:11 to 19:41: waited for a 1-minute load of 3.0 or below; never reached (19:41: `16.06 13.40 10.20`, mediaanalysisd at 155% and Spotlight).
+- Attempt 3, 21:38 to 22:08: waited for 3.8 or below with abm310 paused; never reached (22:08: `21.57 21.34 19.33`, Spotlight mdworker 228%, spotlightknowledged 56%, Dropbox about 40%).
+- Verdict: not judged; no baseline written. The load cap stays 4.0 (raising it would store slow, noisy numbers in bench/baseline.json and mislead later sessions). Later sessions keep comparing against main's baseline from V02b, which this branch does not change, so the waves are not blocked.
+- CARRYOVER -> server or a quiet laptop: run `make bench` and, if judged and green, `make bench-baseline SESSION=V05a` (keep the "scale" rows) at or after the V05a merge.
+
 Resume 2026-11-05 (rebased head ac59cf2, parent 44b6c63, baseline bench/baseline.json from V02b on 3.12.15):
 - `make bench` 21:55, uptime `6.44 6.36 7.43`: "bench: load 6.44 above cap 4.0: not judged (exit 7)".
 - Polled every 45 s from 21:55 to 22:25 and from 22:31 to 23:30 for a 1-minute load of 3.9 or below: never reached. Last uptime 23:30: `37.83 64.20 66.75`.
@@ -104,6 +116,14 @@ Earlier session (before the rebase):
 - write_once race (synthetic): 16 threads, exactly 1 winner.
 
 ## CHECKS
+Resume 2026-11-06 (rebased onto 25107f3, clean rebase, no conflicts): `make test lint` exit 0, Node v22.22.3 through make. Tails:
+- pytest: `3047 passed, 1 warning in 246.75s (0:04:06)`
+- app tests: `Tests  128 passed (128)`
+- e2e: `29 passed (7.7s)`
+- ruff: `All checks passed!` and `315 files already formatted`
+- mypy: `Success: no issues found in 68 source files`
+- import_lint and call_lint: silent.
+
 Resume 2026-11-05 (rebased head):
 - Reality Checker on the rebase: PASS, no confirmed bug.
   - Conflict resolutions kept both sides (bench/cli.py, Makefile, pipeline.py, runs.py, STATUS.md, bench/scale.py, bench/scale_store.py): PASS.
@@ -176,12 +196,19 @@ LOW notes (no review round):
 ## FOR THE TEAM LEAD
 1. TEAM NOTE (behaviour change): bill-URL ingest no longer honours HTTPS_PROXY or other env proxies, because transport has no ProxyHandler.
 2. TEAM NOTE (behaviour change): ingest now allows at most 5 redirects (urllib allowed 10) and no longer follows a `URI`-only redirect header.
-3. Before merge: the branch is rebased onto 44b6c63, but `make bench` and `make bench-baseline SESSION=V05a` still need a quiet machine (load 4 or below); tonight the load stayed at 6 to 66. A Cursor extension host for Shimberg_Competition has used 100% CPU for 2 days; restarting it may help. The report and STATUS edits from the resume are not committed yet.
+3. Bench (updated 2026-11-06): the branch is rebased onto 25107f3 and `make test lint` is green. A judged `make bench` was refused three times by the load guard (Spotlight and Dropbox indexing kept the load at 12 to 22 even with abm310 paused). The information-only compare shows every simulate and reproduce stage within limits; the three flagged arch_* scripts are numpy/pyarrow only and untouched by V05a. Recommendation: merge without the baseline refresh; run `make bench` and `make bench-baseline SESSION=V05a` later on the server or a quiet laptop. Main's V02b baseline stays valid for later sessions.
 4. TEAM NOTE for V05b: remove the `provider-navigator` http-lint key when provider.py:261 moves. The unused-key rule turns the lint red if the call goes but the key stays. Consider LOW 3 (urlretrieve) at the same time.
 5. Commit and merge wait for your OK.
 
 ## NEXT
 V05b (provider move onto the Guard, after the S08 lead OK; the YAML loader; DuckDB config). V09, V10 and V12 can use the Guard.
+
+## LEAD GATE (project lead, 2026-11-07)
+- Bench judged: `make bench SESSION=V05a` exit 0 at 1f9a37c (engine tree clean; docs dirty only). Load 1m 3.33 start, 3.76 end (cap 4.0); abm310 paused, Spotlight indexing off. Record bench/results/20261107T044932Z.json, total wall 52.7 s.
+- vs V02b baseline: alachua_simulate_1024 total +6.4%, process wall +6.9%; alachua_reproduce +7.3%; sample_simulate total +1.7%; arch_* +1.2% to +9.1%; all within allowed limits. Uniform +5-9% on numpy-only arch scripts V05a never touches = machine drift, not V05a.
+- No `make bench-baseline`: drift would bake noise into baseline.json; V02b baseline stays.
+- Checkers (independent, no report read): Reality Checker code PASS (lint exit 0, 351 targeted tests); AI-code security auditor PASS (SSRF, redirect, size, slowloris, writer probes held).
+- CARRYOVER -> V05b (LOW/MEDIUM): call_lint ban urlretrieve + shutil.move; transport.py:364 raise on empty read when guard.fired; transport.py:354 check_url at hop 0; io.py:67 keep old mode on overwrite; cli.py:135 export_schemas and pipeline.py:541 _write_funnel plain write_text; layers/*/fetch.py allow_local_http from loopback host.
 
 SKILLS USED: caveman, find-skills, security-and-hardening, python-patterns, superpowers:test-driven-development, superpowers:verification-before-completion
 READY: unblocks V05b, V11b, V12
