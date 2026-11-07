@@ -35,12 +35,14 @@
 
 /* Seal (run check): the 1.5 px Figma ink edge is an SVG rect (Chromium floors CSS border widths; the PNG blends the inner edge pixel 50%),
    dotted 40 px disc, overline + status + detail (F1 resume, B2). */
-.seal{position:relative;isolation:isolate;display:flex;align-items:center;gap:14px;max-width:100%;padding:13.5px 19px 13.5px 15px;border:0;border-radius:10px;background:none;color:var(--text-primary)}
+.seal{position:relative;isolation:isolate;display:flex;align-items:center;gap:14px;max-width:100%;padding:13.5px 19.5px 13.5px 15.5px;border:0;border-radius:10px;background:none;color:var(--text-primary)}
 .seal .edge rect{x:.75px;y:.75px;width:calc(100% - 1.5px);height:calc(100% - 1.5px);rx:9.25px;fill:var(--stamp-bg);stroke:var(--text-primary);stroke-width:1.5px}
-/* The disc sits at the Figma offset 15.5, 23.5 (REST page_11-2 Seal 38:25, frame at 15.5, 23.5; dark instance 74:2732). The layout gives 15, 23.5 and Chromium snaps the disc and icon
-   SVGs to whole pixels (painted at 15, 24: icon ink centroid -0.51, +0.41 px, F1 resume 3); a transform is not snapped, so the half pixel
-   is moved here. Measured: seal-run-check diff 0.435 -> 0.261 % light, 0.408 -> 0.253 % dark, icon box clean under the icon guard. */
-.seal-disc{flex:none;width:40px;height:40px;color:var(--text-primary);transform:translate(.5px,-.5px)}
+/* The disc sits at the Figma offset 15.5, 23.5 (REST page_11-2 Seal 38:25, frame at 15.5, 23.5; dark instance 74:2732). The padding is the
+   Figma one (L14, T12, R18, B12 plus the 1.5 px INSIDE stroke: 15.5 / 13.5 / 19.5 / 13.5), so the text sits at Figma x 69.5. The layout gives
+   15.5, 23.5 and Chromium snaps the disc and icon SVGs to whole pixels (painted at 16, 24: icon ink centroid +0.49, +0.41 px); a transform
+   is not snapped, so the half pixel is moved back here. Measured (F1 run 13): seal-run-check diff 0.248 % both themes, icon box clean
+   under the icon guard, text dx 0. */
+.seal-disc{flex:none;width:40px;height:40px;color:var(--text-primary);transform:translate(-.5px,-.5px)}
 .seal-disc circle{fill:var(--bg-surface);stroke:currentColor}
 .seal-text{display:flex;flex-direction:column;gap:2px;min-width:0}
 .seal-over{font-size:var(--type-label-overline-size);line-height:var(--type-label-overline-line);font-weight:var(--type-label-overline-weight);letter-spacing:var(--type-label-overline-tracking);text-transform:uppercase;color:var(--text-secondary)}

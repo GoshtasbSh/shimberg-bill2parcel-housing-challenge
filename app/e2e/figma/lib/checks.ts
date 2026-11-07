@@ -561,10 +561,12 @@ export function componentVerdict(name: string, expected: Buffer, actual: Buffer,
 /** Ruling 2 (team lead 2026-11-06): measured run tolerance around the recorded delta (`estimate`), and the most a record may set. */
 export const TEXT_TOL_PX = 0.25;
 export const TEXT_TOL_MAX = 0.5;
-/** F1 run 11 position bounds. dx: the summed width deltas of the entry plus a half-pixel layout snap (measured: the seal text sits 0.5 px
- *  left at a 0.08 delta; the spec-frame labels follow the earlier labels' deltas, -1.62 and -1.36). dy: the centre offset, measured -0.52
- *  to 0.00 on all 117 runs (a 17 px content area in a 20 px line box is placed on whole pixels, 0.5 px high). */
-export const TEXT_DX_SNAP = 0.5;
+/** F1 run 11 position bounds (run 13 corrected). dx: only the summed width deltas of the entry (the spec-frame labels follow the earlier
+ *  labels' deltas, -1.62 and -1.36). There is no layout-snap allowance: run 11 had added 0.5 px for the seal text, which sat 0.5 px
+ *  left of Figma because its padding (13.5 19 13.5 15) missed the Figma insets (L14 + 1.5 inside stroke = 15.5); run 13 set the padding to
+ *  Figma's and the six seal runs to dx 0. dy: the centre offset, measured -0.52 to 0.00 on all 117 runs (a 17 px content area in a
+ *  20 px line box is placed on whole pixels, 0.5 px high). */
+export const TEXT_DX_SNAP = 0;
 export const TEXT_DY_MAX = 0.75;
 /** F1 run 11: the text mask's side margin. Measured 2026-11-06: with 0 every case of the gate stays green (178 passed, both spec frames
  *  green), so no anti-aliasing margin is added; the mask is the Figma box and the recorded shift only. */
@@ -777,7 +779,12 @@ export function inkSpan(png: Buffer, rect: Rect): [number, number] | null {
 export type BuildPaint = { el: string; prop: string; value: string; opacity: number };
 /** The paint colours Figma uses inside one component case (visible SOLID fills and strokes of every node, drop and inner shadow colours,
  *  text fills excluded: BUG T gates those per run), each resolved through tokens.json in the theme, alpha times every opacity. */
-export type ComponentPaints = { target: string; theme: "light" | "dark"; src: string; paints: Array<{ rgba: Rgba; token: string | null; nodes: string[] }> };
+export type ComponentPaints = { target: string; theme: "light" | "dark"; src: string; paints: Array<{ rgba: Rgba; token: string | null; nodes: string[] }>;
+  /** F1 run 13 (bug 1): which Figma node each build element is held to. A component row names the element (`el`: tag and classes, matched
+   *  as a prefix of the dot-separated build name, the longest row wins) and the nodes whose stroke it draws (`nodes`: ids that appear as
+   *  "stroke <id>" in paints; empty = the element has no stroke and any border must be transparent), plus the Figma corner radius of the
+   *  element (`radius`, REST cornerRadius of `radius_node`). A frame row names the Figma node (`node`) of a keyed element. */
+  strokes?: Array<{ el?: string; node?: string; nodes?: string[]; radius?: number; radius_node?: string }> };
 
 /** Paint tolerance (BUG 7d): one 8-bit step per channel as for text (TEXT_COLOUR_TOL); alpha 0.02, because an element opacity and the
  *  paint alpha round separately. Measured 2026-11-06 on all 130 component cases: 364 build paints, every one within 0/0 of a Figma paint. */
@@ -795,8 +802,125 @@ export function validateComponentPaints(file: unknown): string[] {
     if (typeof e.src !== "string" || !e.src.trim()) errors.push(`${at}: src empty (where the Figma paints come from)`);
     if (!Array.isArray(e.paints) || !(e.paints as Array<Record<string, unknown>>).every((p) => Array.isArray(p.rgba) && p.rgba.length === 4 && (p.rgba as unknown[]).every((n) => typeof n === "number") && (p.token === null || typeof p.token === "string") && Array.isArray(p.nodes)))
       errors.push(`${at}: paints must be [{rgba, token, nodes}]`);
+    // F1 run 13: the strokes rows (own-node border and stroke colours, corner radii).
+    if (e.strokes !== undefined) {
+      const known = new Set(Array.isArray(e.paints) ? (e.paints as Array<{ nodes?: string[] }>).flatMap((p) => (p.nodes ?? []).filter((n) => n.startsWith("stroke ")).map((n) => n.slice(7))) : []);
+      if (!Array.isArray(e.strokes)) errors.push(`${at}: strokes must be an array`);
+      else (e.strokes as Array<Record<string, unknown>>).forEach((s, j) => {
+        if ((typeof s.el === "string" && s.el ? 1 : 0) + (typeof s.node === "string" && s.node ? 1 : 0) !== 1) errors.push(`${at}: strokes[${j}] needs exactly one of el or node`);
+        if (s.nodes !== undefined) {
+          if (!Array.isArray(s.nodes)) errors.push(`${at}: strokes[${j}] nodes must be an array`);
+          else for (const n of s.nodes as unknown[]) if (typeof n !== "string" || !known.has(n)) errors.push(`${at}: strokes[${j}] node ${String(n)} is not a "stroke <id>" node of this entry's paints`);
+        }
+        if (s.radius !== undefined && !(typeof s.radius === "number" && s.radius >= 0 && typeof s.radius_node !== "number")) errors.push(`${at}: strokes[${j}] radius must be a number >= 0 (Figma cornerRadius of radius_node)`);
+      });
+    }
   });
   return errors;
+}
+
+const SIDES = ["top", "right", "bottom", "left"] as const;
+const CORNERS = ["top-left", "top-right", "bottom-right", "bottom-left"] as const;
+const near = (g: Rgba, f: Rgba) => [0, 1, 2].every((k) => Math.abs(g[k] - f[k]) <= PAINT_TOL.rgb) && Math.abs(g[3] - f[3]) <= PAINT_TOL.alpha;
+/** The stroke colours Figma gives the nodes `ids`: the paints of the entry that list "stroke <id>" for one of them. */
+function strokeColours(entry: ComponentPaints, ids: string[]): Array<{ rgba: Rgba; token: string | null }> {
+  return entry.paints.filter((p) => p.nodes.some((n) => ids.some((id) => n === `stroke ${id}`)));
+}
+const label = (f: Array<{ rgba: Rgba; token: string | null }>) => (f.length ? f.map((x) => x.token ?? fmt(x.rgba)).join(" or ") : "no stroke");
+/** The row of an element name: the longest `el` equal to the name or a dot-separated prefix of it ("button.btn.secondary" holds for
+ *  "button.btn.secondary.m"). */
+function rowFor(entry: ComponentPaints, name: string): NonNullable<ComponentPaints["strokes"]>[number] | undefined {
+  return (entry.strokes ?? []).filter((r) => r.el !== undefined && (name === r.el || name.startsWith(`${r.el}.`))).sort((a, b) => b.el!.length - a.el!.length)[0];
+}
+
+/** F1 run 13, bug 1 (checker run 12): the edge strips mask the edge they move, and the set check of paintMisses accepts any Figma paint of
+ *  the case on any side, so `.tierchip.t-3{border-right-color:var(--bg-surface)}` passed. Here each element is held to the stroke of ITS OWN
+ *  Figma node (the strokes rows): every border side (all four present, uniform as Figma's uniform stroke) and every SVG stroke must equal
+ *  the stroke colour of the row's nodes, a transparent side where Figma strokes fails, a visible border on an element with no row (or a
+ *  row with no stroke) fails, and a row whose element draws no stroke at all fails. Alpha is folded with the element opacity. */
+export function strokeMisses(entry: ComponentPaints, build: BuildPaint[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<NonNullable<ComponentPaints["strokes"]>[number]>();
+  const byEl = new Map<string, BuildPaint[]>();
+  for (const b of build) if (/^border-(top|right|bottom|left)-color$/.test(b.prop) || b.prop === "stroke") byEl.set(b.el, [...(byEl.get(b.el) ?? []), b]);
+  for (const [el, paints] of byEl) {
+    const row = rowFor(entry, el);
+    const want = row ? strokeColours(entry, row.nodes ?? []) : [];
+    if (row && want.length) seen.add(row);
+    for (const b of paints) for (const c of parseColours(b.value)) {
+      const g: Rgba = [c[0], c[1], c[2], Math.round(c[3] * b.opacity * 1e4) / 1e4];
+      if (g[3] === 0 && !want.length) continue;
+      if (want.some((f) => near(g, f.rgba))) continue;
+      out.push(`${el} ${b.prop} ${fmt(g)} is not the stroke of its Figma node (${row ? `${row.el}: ${label(want)}` : "no strokes row for this element"})`);
+    }
+    if (want.length && paints.some((b) => b.prop.startsWith("border-"))) {
+      const n = SIDES.map((s) => paints.filter((b) => b.prop === `border-${s}-color`).length);
+      if (n.some((v) => v !== n[0]) || n[0] === 0) out.push(`${el}: border sides drawn ${SIDES.map((s, i) => `${s} ${n[i]}`).join(", ")}, Figma strokes all 4 sides`);
+    }
+  }
+  for (const row of entry.strokes ?? []) if (row.el !== undefined && (row.nodes ?? []).length && !seen.has(row)) out.push(`${row.el}: no stroke drawn, Figma node ${row.nodes!.join(", ")} has one (${label(strokeColours(entry, row.nodes!))})`);
+  return [...new Set(out)];
+}
+
+/** A corner-radius reading of the build (capture.ts): css = the four computed border radii of an element (px; percentages resolved),
+ *  svg = rx + half the stroke width of a solid-stroked <rect> (the radius of its outer edge), clip = the round radius of a clip-path. */
+export type BuildRadius = { el: string; kind: "css" | "svg" | "clip"; r: number[]; w: number; h: number };
+const RADIUS_TOL = 0.05;
+/** F1 run 13, bug 1: the corner radius of every element with a strokes row is the Figma cornerRadius of its node on all four corners
+ *  (both clamped to half the shorter side, as Figma and CSS clamp), wherever the corner lies; a clip-path radius must be a row radius. */
+export function radiusMisses(entry: ComponentPaints, radii: BuildRadius[]): string[] {
+  const out: string[] = [];
+  const all = new Set((entry.strokes ?? []).flatMap((r) => (r.radius === undefined ? [] : [r.radius])));
+  for (const b of radii) {
+    const half = Math.min(b.w, b.h) / 2;
+    if (b.kind === "clip") {
+      const bad = b.r.findIndex((v) => ![...all].some((a) => Math.abs(Math.min(v, half) - Math.min(a, half)) <= RADIUS_TOL));
+      if (bad >= 0) out.push(`${b.el} clip-path radius ${b.r[bad]} is no corner radius of this component (${[...all].join(", ")})`);
+      continue;
+    }
+    const row = rowFor(entry, b.el);
+    if (!row || row.radius === undefined) continue;
+    const want = Math.min(row.radius, half);
+    b.r.forEach((v, i) => { if (Math.abs(Math.min(v, half) - want) > RADIUS_TOL) out.push(`${b.el} ${CORNERS[i]} radius ${v} != Figma ${row.radius} (${row.el})`); });
+  }
+  return [...new Set(out)];
+}
+
+/** A keyed element of a frame render (collectDom): its colours (border sides, svg strokes), computed corner radii and box. */
+export type FrameStrokeItem = { key: string; colours: Array<{ prop: string; value: string }>; radii?: number[]; box: Rect };
+/** F1 run 13, bug 1 and 2 on the frame gate: a keyed element is held to the stroke of its own Figma node (`idOf`: keys/ id in the theme;
+ *  the strokes rows of the frame entry name the nodes that carry a stroke and a radius). With a Figma stroke the four border sides
+ *  equal it, or (a stamp draws its edge as an SVG rect) an SVG stroke does and no visible border exists; without one any border is
+ *  transparent. SVG strokes must be the node's own or a descendant's (`below`: ids of the keys under it). Ring keys are left to their
+ *  ring mask (check 5c). A row with a radius holds all four corners. */
+export function frameStrokeMisses(entry: ComponentPaints, items: FrameStrokeItem[], idOf: (key: string) => string | undefined, below: (key: string) => string[], ring: Set<string>): string[] {
+  const out: string[] = [];
+  const rows = new Map((entry.strokes ?? []).filter((r) => r.node !== undefined).map((r) => [r.node!, r]));
+  for (const it of items) {
+    const id = idOf(it.key);
+    if (!id || ring.has(it.key)) continue;
+    const own = strokeColours(entry, [id]);
+    const sides = it.colours.filter((c) => /^border-(top|right|bottom|left)-color$/.test(c.prop));
+    const svg = it.colours.filter((c) => c.prop === "stroke").flatMap((c) => parseColours(c.value));
+    const visible = sides.flatMap((c) => parseColours(c.value).map((v) => [c.prop, v] as const)).filter(([, v]) => v[3] > 0);
+    const hasBorder = visible.length > 0;
+    if (own.length) {
+      const sideCount = SIDES.map((s) => sides.filter((c) => c.prop === `border-${s}-color`).length);
+      if (hasBorder || sides.length) {
+        for (const [prop, v] of sides.flatMap((c) => parseColours(c.value).map((x) => [c.prop, x] as const))) if (!own.some((f) => near(v, f.rgba))) out.push(`${it.key} ${prop} ${fmt(v)} is not the stroke of its Figma node ${id} (${label(own)})`);
+        if (sideCount.some((n) => n !== sideCount[0])) out.push(`${it.key}: border sides drawn ${SIDES.map((s, i) => `${s} ${sideCount[i]}`).join(", ")}, Figma node ${id} strokes all 4 sides`);
+      }
+      if (!hasBorder && !svg.some((v) => own.some((f) => near(v, f.rgba)))) out.push(`${it.key}: no stroke drawn, Figma node ${id} has one (${label(own)})`);
+    } else for (const [prop, v] of visible) out.push(`${it.key} ${prop} ${fmt(v)} is drawn but Figma node ${id} has no stroke`);
+    const allowed = [...own, ...strokeColours(entry, below(it.key))];
+    for (const v of svg) if (!allowed.some((f) => near(v, f.rgba))) out.push(`${it.key} stroke ${fmt(v)} is no stroke of its Figma node ${id} or the nodes below it (${label(allowed)})`);
+    const row = rows.get(id);
+    if (row?.radius !== undefined && it.radii) {
+      const half = Math.min(it.box[2], it.box[3]) / 2, want = Math.min(row.radius, half);
+      it.radii.forEach((v, i) => { if (Math.abs(Math.min(v, half) - want) > RADIUS_TOL) out.push(`${it.key} ${CORNERS[i]} radius ${v} != Figma ${row.radius} (node ${id})`); });
+    }
+  }
+  return [...new Set(out)];
 }
 
 /** BUG 7d: every non-transparent paint the build draws in a component is one of the colours Figma paints in it (rgb within one step, alpha
@@ -863,8 +987,34 @@ export function tileDiffWorst(expected: Buffer, actual: Buffer, masks: Rect[]): 
 export function validateTileBaselines(file: unknown): string[] {
   const t = (file as { tile_baselines?: unknown }).tile_baselines;
   if (!t || typeof t !== "object" || Array.isArray(t)) return ["allowances.json: no tile_baselines object"];
-  return Object.entries(t as Record<string, unknown>).flatMap(([k, v]) =>
-    /^component:[a-z0-9-]+\/(light|dark)$/.test(k) && typeof v === "number" && v >= 0 && v <= TILE_BASELINE_MAX ? [] : [`tile_baselines ${k}: must be component:<name>/<theme> with a value 0 to ${TILE_BASELINE_MAX}`]);
+  return Object.entries(t as Record<string, unknown>).flatMap(([k, v]) => {
+    const max = TILE_BASELINE_MAX;
+    return /^(component|frame):[a-z0-9-]+\/(light|dark)$/.test(k) && typeof v === "number" && v >= 0 && v <= max ? [] : [`tile_baselines ${k}: must be component:<name>/<theme> or frame:<slug>/<theme> with a value 0 to ${max}`];
+  });
+}
+
+/** F1 run 13 (bug 2): the Spec draws each focus ring in accent and the build in --mark-core, so the ring band is a masks.json mask; its four
+ *  straight bands leave the rounded corners in the diff, where the ring mismatch (up to 4.6 of a tile's coverage sum) would dominate the
+ *  single tile baseline of the frame and hide a stamp edge or button corner change elsewhere. The tile check also masks the corner arcs:
+ *  the pixels of each corner quadrant whose distance from the corner circle centre lies from `inner` inside to `outer` outside the ring
+ *  radius, as one rect per row run. The control inside lies further in (the 2 px gap and the 3 px padding), so its corner is not masked. */
+export function ringCornerRects([x, y, w, h]: number[], R: number, inner = 3, outer = 3.5): Rect[] {
+  const out: Rect[] = [];
+  const lo = (R - inner) ** 2, hi = (R + outer) ** 2, ext = Math.ceil(R + outer);
+  for (const [cx, cy, sx, sy] of [[x + R, y + R, -1, -1], [x + w - R, y + R, 1, -1], [x + R, y + h - R, -1, 1], [x + w - R, y + h - R, 1, 1]] as const) {
+    for (let k = 0; k < ext; k++) {
+      const py = sy < 0 ? Math.floor(cy) - 1 - k : Math.floor(cy) + k;
+      let run: number | null = null;
+      for (let j = 0; j <= ext; j++) {
+        const px = sx < 0 ? Math.floor(cx) - 1 - j : Math.floor(cx) + j;
+        const d = (px + 0.5 - cx) ** 2 + (py + 0.5 - cy) ** 2;
+        const on = j < ext && d >= lo && d <= hi;
+        if (on && run === null) run = px;
+        else if (!on && run !== null) { const a = Math.min(run, px - sx), b = Math.max(run, px - sx); out.push([a, py, b - a + 1, 1]); run = null; }
+      }
+    }
+  }
+  return out;
 }
 
 /** F1 run 11 (items 1 and 2): the painted ARCH-21 FA4 ring. Along the straight part of each edge of the ring box (the corners, radius + 2,

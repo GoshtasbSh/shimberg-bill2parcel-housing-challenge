@@ -8,7 +8,7 @@ import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
 type Rgba4 = [number, number, number, number];
 import { focusAllSelector } from "../../../src/figma/install";
-import { allowedOverflow, overflowMisses, rootSizeMisses, PASS, ringPaintMisses, TEXT_MASK_AA_PX, tileDiffMisses, tileDiffWorst, validateTileBaselines, type TextWidthRun } from "./checks";
+import { allowedOverflow, frameStrokeMisses, ringCornerRects, radiusMisses, strokeMisses, type BuildRadius, overflowMisses, rootSizeMisses, PASS, ringPaintMisses, TEXT_MASK_AA_PX, tileDiffMisses, tileDiffWorst, validateTileBaselines, type TextWidthRun } from "./checks";
 import { iconBoxMisses, inkSpan, maskRects, paintMisses, validateComponentPaints, type ComponentPaints, segColours, TEXT_COLOUR_TOL, textColourMisses, textMaskRects, textRunMisses, validateComponentIcons, validateTextWidths, type ComponentIcon, type TextRun, type TextWidthEntry } from "./checks";
 import { aaOnlyMisses, allowanceFor, colourMatches, componentVerdict, diffImages, validateAllowancesFile, type AaAllowance, geometryCheck, maskKeyErrors, normaliseGlyphs, opszMisses, skipAxes, gradientMisses, maskArea, maskGateErrors, parseColours, parseShadows, regionsFromMeta, requiredNodes, shadowMisses, validateMasksFile, withinBox, type EffectStyle, type FigmaNode, type MaskEntry, type Rect } from "./checks";
 
@@ -651,6 +651,15 @@ describe("gate tightening (F1 run 11)", () => {
     expect(validateTextWidths({ text_widths: [entry([run({ dx: 2 })])] }).join()).toMatch(/dx 2/);
     expect(validateTextWidths({ text_widths: [entry([run({ dy: 1 })])] }).join()).toMatch(/dy 1/);
   });
+  it("run 13 (bug 3): no half-pixel layout snap in the dx bound; the seal runs sit at the Figma x (dx 0)", () => {
+    // delta_w -1.16: the old bound was 1.16 + 0.5 = 1.66, so a dx of 1.5 (a text 1.5 px off) passed the schema.
+    expect(validateTextWidths({ text_widths: [entry([run({ dx: 1.5 })])] }).join()).toMatch(/dx 1\.5/);
+    expect(validateTextWidths({ text_widths: [entry([run({ dx: -0.5, delta_w: 0.08 })])] }).join()).toMatch(/dx -0\.5/);
+    const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8"));
+    const seal = file.text_widths.filter((e: TextWidthEntry) => e.target === "component:seal-run-check");
+    expect(seal).toHaveLength(2);
+    expect(seal.flatMap((e: TextWidthEntry) => e.runs.map((r) => r.dx))).toEqual([0, 0, 0, 0, 0, 0]);
+  });
   it("the mask is the Figma box plus the recorded shift only (not the union with a moved build box)", () => {
     const e = entry([run()]);
     const want = textMaskRects(e, dom());
@@ -699,7 +708,16 @@ describe("gate tightening (F1 run 11)", () => {
   it("the committed tile_baselines pass the schema and cover the 48 gated non-icon component cases", () => {
     const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8"));
     expect(validateTileBaselines(file)).toEqual([]);
-    expect(Object.keys(file.tile_baselines)).toHaveLength(48);
+    expect(Object.keys(file.tile_baselines).filter((k) => k.startsWith("component:"))).toHaveLength(48);
+    // F1 run 13 (bug 2): and the two spec-frame cases (the frame gate runs the tile check too).
+    expect(Object.keys(file.tile_baselines).filter((k) => k.startsWith("frame:")).sort()).toEqual(["frame:spec-focus-states/dark", "frame:spec-focus-states/light"]);
+  });
+  it("run 13 (bug 2): frame baselines are keyed frame:<slug>/<theme>, 0 to 6", () => {
+    expect(validateTileBaselines({ tile_baselines: { "frame:spec-focus-states/dark": 1.51 } })).toEqual([]);
+    expect(validateTileBaselines({ tile_baselines: { "frame:spec-focus-states/dark": 9 } }).join()).toMatch(/0 to 6/);
+    expect(validateTileBaselines({ tile_baselines: { "spec-focus-states/dark": 1 } }).join()).toMatch(/tile_baselines/);
+    // A frame-sized image: a 13 px bottom radius on a 10 px one (a button corner of the spec frame) is over baseline 1.51 + 1.
+    expect(tileDiffMisses(rounded(10, 40, 30), rounded(13, 40, 30), [], 1.51).join()).toMatch(/tile/);
   });
   it("schema: tile baselines are keyed component:<name>/<theme>, 0 to 6", () => {
     expect(validateTileBaselines({ tile_baselines: { "component:clause-quote/light": 2.41 } })).toEqual([]);
@@ -749,5 +767,118 @@ describe("gate tightening (F1 run 11)", () => {
     expect(focusAllSelector(":is(.btn,.stamp):focus-visible::after")).toBe('[data-figma-state="focus-all"] :is(.btn,.stamp)[data-focus-specimen]::after');
     expect(focusAllSelector(".a:hover, .b:focus-visible")).toBe('[data-figma-state="focus-all"] .b[data-focus-specimen]');
     expect(focusAllSelector(".a:hover")).toBeNull();
+  });
+});
+
+// F1 run 13 (bug 1): the edge strips hide the edge they move, so a border colour or corner radius error there passed. Each element's border
+// sides and SVG strokes are now checked against its own Figma node (allowances.json component_paints strokes), and its corner radii
+// against the Figma cornerRadius of that node.
+describe("own-node strokes and radii (F1 run 13, bug 1)", () => {
+  const entry: ComponentPaints = { target: "component:tier-chip--tier-3", theme: "light", src: "t", paints: [
+    { rgba: [255, 255, 255, 1], token: "bg/surface", nodes: ["fill 13:51"] }, { rgba: [201, 211, 216, 1], token: "line/strong", nodes: ["stroke 13:51"] },
+    { rgba: [174, 187, 195, 1], token: "tier/3", nodes: ["fill 13:52"] }, { rgba: [128, 143, 151, 1], token: "line/control", nodes: ["stroke 13:52"] }],
+  strokes: [{ el: "span.tierchip", nodes: ["13:51"], radius: 6 }, { el: "i", nodes: ["13:52"], radius: 3 }] };
+  const sides = (el: string, c: string, over: Record<string, string> = {}) => ["top", "right", "bottom", "left"].map((s) => ({ el, prop: `border-${s}-color`, value: over[s] ?? c, opacity: 1 }));
+  const good = [...sides("span.tierchip.t-3", "rgb(201, 211, 216)"), ...sides("i", "rgb(128, 143, 151)")];
+  it("the approved build passes; a transparent border on a row-less element is fine, a visible one is not", () => {
+    expect(strokeMisses(entry, good)).toEqual([]);
+    expect(strokeMisses(entry, [...good, ...sides("button.btn.ghost", "rgba(0, 0, 0, 0)")])).toEqual([]);
+    expect(strokeMisses(entry, [...good, ...sides("button.btn.ghost", "rgb(1, 2, 3)")]).join()).toMatch(/button\.btn\.ghost/);
+  });
+  it("plant: .tierchip.t-3{border-right-color: bg-surface} fails (a Figma paint of the case, but not the stroke of its node)", () => {
+    const planted = [...sides("span.tierchip.t-3", "rgb(201, 211, 216)", { right: "rgb(255, 255, 255)" }), ...sides("i", "rgb(128, 143, 151)")];
+    expect(strokeMisses(entry, planted).join()).toMatch(/span\.tierchip\.t-3 border-right-color/);
+  });
+  it("plant: the same with line-control (the stroke of the swatch, not of the chip) fails", () => {
+    const planted = [...sides("span.tierchip.t-3", "rgb(201, 211, 216)", { right: "rgb(128, 143, 151)" }), ...sides("i", "rgb(128, 143, 151)")];
+    expect(strokeMisses(entry, planted).join()).toMatch(/span\.tierchip\.t-3 border-right-color/);
+  });
+  it("plant: a transparent side, a missing side, or a missing stroke fails", () => {
+    expect(strokeMisses(entry, [...sides("span.tierchip.t-3", "rgb(201, 211, 216)", { left: "rgba(0, 0, 0, 0)" }), ...sides("i", "rgb(128, 143, 151)")]).join()).toMatch(/border-left-color/);
+    expect(strokeMisses(entry, [...sides("span.tierchip.t-3", "rgb(201, 211, 216)").slice(0, 3), ...sides("i", "rgb(128, 143, 151)")]).join()).toMatch(/4 sides|sides/);
+    expect(strokeMisses(entry, sides("i", "rgb(128, 143, 151)")).join()).toMatch(/span\.tierchip/);
+  });
+  it("the longest row wins (trace-step.end has its own stroke)", () => {
+    const e: ComponentPaints = { ...entry, paints: [...entry.paints, { rgba: [0, 92, 83, 1], token: "accent/text", nodes: ["stroke 14:91"] }], strokes: [{ el: "div.trace-step", nodes: ["13:51"], radius: 10 }, { el: "div.trace-step.end", nodes: ["14:91"], radius: 10 }] };
+    const step = sides("div.trace-step", "rgb(201, 211, 216)");
+    expect(strokeMisses(e, [...step, ...sides("div.trace-step.end", "rgb(0, 92, 83)")])).toEqual([]);
+    expect(strokeMisses(e, [...step, ...sides("div.trace-step.end", "rgb(201, 211, 216)")]).join()).toMatch(/trace-step\.end/);
+    expect(strokeMisses(e, [...sides("div.trace-step", "rgb(0, 92, 83)"), ...sides("div.trace-step.end", "rgb(0, 92, 83)")]).join()).toMatch(/trace-step border/);
+  });
+  it("SVG strokes are checked per element name too (the stamp edge rect against its own node)", () => {
+    const e: ComponentPaints = { target: "component:stamp--kind-passed", theme: "light", src: "t", paints: [{ rgba: [23, 102, 63, 1], token: "status/good-text", nodes: ["stroke 13:7"] }, { rgba: [142, 162, 173, 1], token: "stamp/line", nodes: ["stroke 13:2"] }], strokes: [{ el: "rect", nodes: ["13:7"], radius: 6 }] };
+    expect(strokeMisses(e, [{ el: "rect", prop: "stroke", value: "rgb(23, 102, 63)", opacity: 1 }])).toEqual([]);
+    expect(strokeMisses(e, [{ el: "rect", prop: "stroke", value: "rgb(142, 162, 173)", opacity: 1 }]).join()).toMatch(/rect stroke/);
+    expect(strokeMisses(e, []).join()).toMatch(/no stroke/);
+  });
+  const r = (el: string, v: number[], w = 100, h = 28, kind: BuildRadius["kind"] = "css"): BuildRadius => ({ el, kind, r: v, w, h });
+  it("radii: all four corners must be the Figma cornerRadius (clamped to half the box)", () => {
+    expect(radiusMisses(entry, [r("span.tierchip.t-3", [6, 6, 6, 6]), r("i", [3, 3, 3, 3], 12, 12)])).toEqual([]);
+    expect(radiusMisses(entry, [r("span.tierchip.t-3", [999, 999, 999, 999])]).join()).toMatch(/radius/);
+    expect(radiusMisses({ ...entry, strokes: [{ el: "span.srcmark", nodes: [], radius: 9 }] }, [r("span.srcmark", [9, 9, 9, 9], 18, 18)])).toEqual([]);
+    expect(radiusMisses({ ...entry, strokes: [{ el: "span.srcmark", nodes: [], radius: 9 }] }, [r("span.srcmark", [100, 100, 100, 100], 18, 18)])).toEqual([]);
+  });
+  it("plant: .btn.secondary.m right radii 12 (Figma 10) fails; one corner of 13 fails; an element with no row is not constrained", () => {
+    const e: ComponentPaints = { ...entry, strokes: [{ el: "button.btn.secondary", nodes: [], radius: 10 }] };
+    expect(radiusMisses(e, [r("button.btn.secondary.m", [10, 12, 12, 10], 100, 36)]).join()).toMatch(/top-right.*12/);
+    expect(radiusMisses(e, [r("button.btn.secondary.m", [10, 10, 13, 10], 100, 36)]).join()).toMatch(/bottom-right.*13/);
+    expect(radiusMisses(e, [r("button.btn.secondary.m", [10, 10, 10, 10], 100, 36), r("span", [0, 0, 0, 0])])).toEqual([]);
+  });
+  it("radii: a clip-path round radius and an SVG rect radius (rx + half the stroke) are held to the Figma radius too", () => {
+    const e: ComponentPaints = { ...entry, strokes: [{ el: "rect", nodes: ["13:51"], radius: 6 }] };
+    expect(radiusMisses(e, [r("rect", [6, 6, 6, 6], 50, 30, "svg")])).toEqual([]);
+    expect(radiusMisses(e, [r("rect", [8, 8, 8, 8], 50, 30, "svg")]).join()).toMatch(/radius/);
+    expect(radiusMisses(e, [r("svg", [6, 6, 6, 6], 50, 30, "clip")])).toEqual([]);
+    expect(radiusMisses(e, [r("svg", [3, 3, 3, 3], 50, 30, "clip")]).join()).toMatch(/clip/);
+  });
+  it("schema: a strokes row names an el, lists only stroke nodes of the entry, and gives a numeric radius", () => {
+    const f = (strokes: unknown) => validateComponentPaints({ component_paints: [{ ...entry, strokes }] }).join();
+    expect(f(entry.strokes)).toBe("");
+    expect(f([{ el: "i", nodes: ["99:9"], radius: 3 }])).toMatch(/99:9/);
+    expect(f([{ nodes: ["13:51"] }])).toMatch(/el or node/);
+    expect(f([{ el: "i", nodes: [], radius: "3" }])).toMatch(/radius/);
+  });
+  it("the committed allowances.json: every gated non-icon case has strokes rows that pass the schema", () => {
+    const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8"));
+    expect(validateComponentPaints(file)).toEqual([]);
+    for (const e of file.component_paints as ComponentPaints[]) expect(Array.isArray(e.strokes), `${e.target} ${e.theme}`).toBe(true);
+  });
+  // The frame gate: a keyed element is held to the stroke of its own Figma node (keys/ id), not to any paint of the frame.
+  const fe: ComponentPaints = { target: "frame:spec-focus-states", theme: "light", src: "t", paints: [
+    { rgba: [0, 117, 106, 1], token: "accent/default", nodes: ["stroke 62:2879"] }, { rgba: [255, 255, 255, 1], token: "bg/surface", nodes: ["fill 62:2883"] },
+    { rgba: [128, 143, 151, 1], token: "line/control", nodes: ["stroke 62:2883"] }, { rgba: [142, 162, 173, 1], token: "stamp/line", nodes: ["stroke 62:2890"] },
+    { rgba: [62, 76, 85, 1], token: "stamp/text", nodes: ["stroke I62:2890;13:3;12:66"] }],
+  strokes: [{ node: "62:2883", radius: 10 }, { node: "62:2890", radius: 6 }] };
+  const ids: Record<string, string> = { "f/btn": "62:2883", "f/stamp": "62:2890", "f/ghost": "62:2886" };
+  const colours = (c: string, over: Record<string, string> = {}) => ["top", "right", "bottom", "left"].map((s) => ({ prop: `border-${s}-color`, value: over[s] ?? c }));
+  const item = (key: string, cols: Array<{ prop: string; value: string }>, radii?: number[]) => ({ key, colours: cols, radii, box: [0, 0, 100, 44] as Rect });
+  const run13 = (items: ReturnType<typeof item>[], ring = new Set<string>()) => frameStrokeMisses(fe, items, (k) => ids[k], (k) => (k === "f/stamp" ? ["I62:2890;13:3;12:66"] : []), ring);
+  it("frame: the keyed button passes with its own stroke; plant: right border bg-surface fails; a transparent border where Figma strokes fails", () => {
+    expect(run13([item("f/btn", colours("rgb(128, 143, 151)"), [10, 10, 10, 10])])).toEqual([]);
+    expect(run13([item("f/btn", colours("rgb(128, 143, 151)", { right: "rgb(255, 255, 255)" }))]).join()).toMatch(/f\/btn border-right-color/);
+    expect(run13([item("f/btn", colours("rgba(0, 0, 0, 0)"))]).join()).toMatch(/f\/btn/);
+    expect(run13([item("f/ghost", colours("rgba(0, 0, 0, 0)"))])).toEqual([]);
+    expect(run13([item("f/ghost", colours("rgb(128, 143, 151)"))]).join()).toMatch(/f\/ghost/);
+  });
+  it("frame: plant: button bottom radii 13 fails; a stamp whose edge stroke is removed fails; a ring key is left to its mask", () => {
+    expect(run13([item("f/btn", colours("rgb(128, 143, 151)"), [10, 10, 13, 13])]).join()).toMatch(/bottom-right.*13/);
+    const stamp = [{ prop: "stroke", value: "rgb(142, 162, 173)" }, { prop: "stroke", value: "rgb(62, 76, 85)" }];
+    expect(run13([item("f/stamp", stamp, [6, 6, 6, 6])])).toEqual([]);
+    expect(run13([item("f/stamp", stamp.slice(1), [6, 6, 6, 6])]).join()).toMatch(/f\/stamp.*no stroke/);
+    expect(run13([item("f/stamp", [{ prop: "stroke", value: "rgb(23, 102, 63)" }, ...stamp])]).join()).toMatch(/f\/stamp stroke/);
+    expect(run13([item("f/btn", colours("rgb(1, 2, 3)"))], new Set(["f/btn"]))).toEqual([]);
+  });
+});
+
+describe("frame tile check: ring corners and drawn strokes (F1 run 13, bug 2)", () => {
+  it("ringCornerRects: the four corner arcs of a ring box of radius 13 (band 3 px inside to 3.5 px outside), nothing on the straight edges or the control", () => {
+    const rects = ringCornerRects([32, 72, 251, 54], 13);
+    expect(rects.length).toBeGreaterThan(40);
+    const covered = (px: number, py: number) => rects.some(([x, y, w, h]) => px >= x && px < x + w && py >= y && py < y + h);
+    expect(covered(33, 73)).toBe(true);
+    expect(covered(281, 124)).toBe(true);
+    expect(covered(150, 72)).toBe(false);
+    expect(covered(37 + 10, 77 + 10)).toBe(false);
+    expect(covered(37 + 3, 77 + 3)).toBe(false);
   });
 });

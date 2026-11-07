@@ -1,5 +1,5 @@
 {
- "_about": "FIGMA PIXEL GATE allowances for the component gate (components.spec.ts reads this file through lib/checks.ts componentVerdict). An allowance raises the 0.5% diff cap for the component names it matches, only up to cap_pct, and only when the anti-aliasing guard holds: every differing pixel lies on an ink edge, the ink colour of every pixel inked in both images is within max_ink_diff per channel, the ink total is within ink_ratio of Figma, and the ink centroid moves at most max_centroid_px. Every entry needs a reason and the team lead's approved_by and approved_date; a PENDING entry is a schema error. Ruling 1 of the team lead (2026-11-06): the guard runs on every icon-* case, lost or added ink fails (a pixel at alpha 160+ against 32 or less, or an ink shape with peak 96+ over empty pixels, which catches the 2 x 2 px alpha 144 info dot), ink_ratio 0.97..1.03, match exactly icon-*. text_widths holds the ruling 2 text-width records (per component or frame and theme: runs with the Figma box, the wght-only build width and delta, label estimate; edge strips). Session F1 made it (resume 3, 2026-11-06; resume 4 rulings 1 and 2). Run 9 (BUG T, team lead 2026-11-06): every text_widths run carries its Figma fill (fill: per colour segment the rgba255 with alpha times every opacity, and the token; fill_src: where it comes from) and the gate fails a run whose painted colour differs (TEXT_COLOUR_TOL in lib/checks.ts). component_icons (ruling 2b) lists icon boxes inside non-icon components: the box leaves the component diff and passes only under the icon guard of icon-aa. component_paints (F1 resume 3, BUG 7d): per gated non-icon component case and theme, the paint colours Figma uses in it; every non-transparent paint the build draws there must be one of them (PAINT_TOL). F1 run 11 (gate tightening, team lead 2026-11-06): every text_widths run carries dx and dy, its measured build offset (left edge; centre y) from the Figma box, label estimate, held within tol_px by textRunMisses; the text mask is the Figma box joined with that recorded build box (no longer the build's own box), so a moved run shows in the pixel diff. Ruling 2 narrowed: each strip is re-measured as the per-row pixels that differ (pixelmatch threshold 0.1, anti-aliased pixels included) inside the old radius-wide strip, outside the text and component masks, 1,069 rects in place of 104 strips (stripWidthError bounds them). tile_baselines (F1 run 11): per gated non-icon component case, the worst 8 x 8 tile of the signed coverage diff (lib/checks.ts tileDiffWorst) measured on the approved build of 2026-11-06 (label estimate; Figma and Chromium corner coverage differ by a fixed amount per shape); the gate fails a case above its baseline + TILE_MARGIN 1.",
+ "_about": "FIGMA PIXEL GATE allowances for the component gate (components.spec.ts reads this file through lib/checks.ts componentVerdict). An allowance raises the 0.5% diff cap for the component names it matches, only up to cap_pct, and only when the anti-aliasing guard holds: every differing pixel lies on an ink edge, the ink colour of every pixel inked in both images is within max_ink_diff per channel, the ink total is within ink_ratio of Figma, and the ink centroid moves at most max_centroid_px. Every entry needs a reason and the team lead's approved_by and approved_date; a PENDING entry is a schema error. Ruling 1 of the team lead (2026-11-06): the guard runs on every icon-* case, lost or added ink fails (a pixel at alpha 160+ against 32 or less, or an ink shape with peak 96+ over empty pixels, which catches the 2 x 2 px alpha 144 info dot), ink_ratio 0.97..1.03, match exactly icon-*. text_widths holds the ruling 2 text-width records (per component or frame and theme: runs with the Figma box, the wght-only build width and delta, label estimate; edge strips). Session F1 made it (resume 3, 2026-11-06; resume 4 rulings 1 and 2). Run 9 (BUG T, team lead 2026-11-06): every text_widths run carries its Figma fill (fill: per colour segment the rgba255 with alpha times every opacity, and the token; fill_src: where it comes from) and the gate fails a run whose painted colour differs (TEXT_COLOUR_TOL in lib/checks.ts). component_icons (ruling 2b) lists icon boxes inside non-icon components: the box leaves the component diff and passes only under the icon guard of icon-aa. component_paints (F1 resume 3, BUG 7d): per gated non-icon component case and theme, the paint colours Figma uses in it; every non-transparent paint the build draws there must be one of them (PAINT_TOL). F1 run 11 (gate tightening, team lead 2026-11-06): every text_widths run carries dx and dy, its measured build offset (left edge; centre y) from the Figma box, label estimate, held within tol_px by textRunMisses; the text mask is the Figma box joined with that recorded build box (no longer the build's own box), so a moved run shows in the pixel diff. Ruling 2 narrowed: each strip is re-measured as the per-row pixels that differ (pixelmatch threshold 0.1, anti-aliased pixels included) inside the old radius-wide strip, outside the text and component masks, 1,069 rects in place of 104 strips (stripWidthError bounds them). tile_baselines (F1 run 11): per gated non-icon component case, the worst 8 x 8 tile of the signed coverage diff (lib/checks.ts tileDiffWorst) measured on the approved build of 2026-11-06 (label estimate; Figma and Chromium corner coverage differ by a fixed amount per shape); the gate fails a case above its baseline + TILE_MARGIN 1. F1 run 13 (team lead 2026-11-07, F1 final runs): bug 1, the edge strips mask the edge they move, so every component_paints entry carries strokes rows (lib/checks.ts strokeMisses, radiusMisses, frameStrokeMisses): a component row names a build element (el, tag and classes, prefix match, longest wins) and the Figma nodes whose stroke it draws (nodes, ids that appear as 'stroke <id>' in paints; empty = no stroke, a border must be transparent) and the Figma corner radius (radius, REST cornerRadius of radius_node, extracted from the F0b raw REST pages page_11-2, page_45-2716, page_16-2 and the INDEX.json root ids); every border side (all four, uniform like Figma's uniform stroke) and SVG stroke of that element must equal the stroke colour of its own nodes and all four corners its radius. A frame row names the Figma node (node, keys/ id of a keyed element) and its radius; ring nodes carry ring: true (their radius places the corner arcs masked from the frame tile check). Bug 2: the frame gate runs the tile check (tile_baselines frame:<slug>/<theme>, tile_baselines_frames). Bug 3: the six seal text runs are dx 0 (no half-pixel layout snap).",
  "allowances": [
   {
    "id": "icon-aa",
@@ -10045,7 +10045,7 @@
       }
      ],
      "fill_src": "REST page_11-2.json TEXT 38:31 in 38:25 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)",
-     "dx": -0.5,
+     "dx": 0,
      "dy": 0
     },
     {
@@ -10076,7 +10076,7 @@
       }
      ],
      "fill_src": "REST page_11-2.json TEXT 38:32 in 38:25 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)",
-     "dx": -0.5,
+     "dx": 0,
      "dy": 0
     },
     {
@@ -10107,7 +10107,7 @@
       }
      ],
      "fill_src": "REST page_11-2.json TEXT 38:33 in 38:25 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)",
-     "dx": -0.5,
+     "dx": 0,
      "dy": -0.5
     }
    ],
@@ -10594,7 +10594,7 @@
       }
      ],
      "fill_src": "REST page_45-2716.json TEXT I74:2732;38:31 in 74:2732 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)",
-     "dx": -0.5,
+     "dx": 0,
      "dy": 0
     },
     {
@@ -10625,7 +10625,7 @@
       }
      ],
      "fill_src": "REST page_45-2716.json TEXT I74:2732;38:32 in 74:2732 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)",
-     "dx": -0.5,
+     "dx": 0,
      "dy": 0
     },
     {
@@ -10656,7 +10656,7 @@
       }
      ],
      "fill_src": "REST page_45-2716.json TEXT I74:2732;38:33 in 74:2732 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)",
-     "dx": -0.5,
+     "dx": 0,
      "dy": -0.5
     }
    ],
@@ -15795,7 +15795,8 @@
       "fill 13:64"
      ]
     }
-   ]
+   ],
+   "strokes": []
   },
   {
    "target": "component:brand",
@@ -15827,7 +15828,8 @@
       "fill I74:2771;13:64"
      ]
     }
-   ]
+   ],
+   "strokes": []
   },
   {
    "target": "component:button",
@@ -15873,31 +15875,86 @@
       "stroke 13:38"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "button.btn.primary",
+     "nodes": [],
+     "radius": 10.0,
+     "radius_node": "13:32"
+    },
+    {
+     "el": "button.btn.ghost",
+     "nodes": [],
+     "radius": 10.0,
+     "radius_node": "13:40"
+    },
+    {
+     "el": "button.btn.secondary",
+     "nodes": [
+      "13:36",
+      "13:38"
+     ],
+     "radius": 10.0,
+     "radius_node": "13:36"
+    }
    ]
   },
   {
    "target": "component:button--kind-ghost-size-l",
    "theme": "light",
    "src": "REST page_11-2.json node 13:40 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
-   "paints": []
+   "paints": [],
+   "strokes": [
+    {
+     "el": "button.btn.ghost",
+     "nodes": [],
+     "radius": 10.0,
+     "radius_node": "13:40"
+    }
+   ]
   },
   {
    "target": "component:button--kind-ghost-size-l",
    "theme": "dark",
    "src": "REST page_45-2716.json node 74:5483 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
-   "paints": []
+   "paints": [],
+   "strokes": [
+    {
+     "el": "button.btn.ghost",
+     "nodes": [],
+     "radius": 10.0,
+     "radius_node": "74:5483"
+    }
+   ]
   },
   {
    "target": "component:button--kind-ghost-size-m",
    "theme": "light",
    "src": "REST page_11-2.json node 13:42 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
-   "paints": []
+   "paints": [],
+   "strokes": [
+    {
+     "el": "button.btn.ghost",
+     "nodes": [],
+     "radius": 10.0,
+     "radius_node": "13:42"
+    }
+   ]
   },
   {
    "target": "component:button--kind-ghost-size-m",
    "theme": "dark",
    "src": "REST page_45-2716.json node 74:4382 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
-   "paints": []
+   "paints": [],
+   "strokes": [
+    {
+     "el": "button.btn.ghost",
+     "nodes": [],
+     "radius": 10.0,
+     "radius_node": "74:4382"
+    }
+   ]
   },
   {
    "target": "component:button--kind-primary-size-l",
@@ -15915,6 +15972,14 @@
      "nodes": [
       "fill 13:32"
      ]
+    }
+   ],
+   "strokes": [
+    {
+     "el": "button.btn.primary",
+     "nodes": [],
+     "radius": 10.0,
+     "radius_node": "13:32"
     }
    ]
   },
@@ -15935,6 +16000,14 @@
       "fill 74:2725"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "button.btn.primary",
+     "nodes": [],
+     "radius": 10.0,
+     "radius_node": "74:2725"
+    }
    ]
   },
   {
@@ -15954,6 +16027,14 @@
       "fill 13:34"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "button.btn.primary",
+     "nodes": [],
+     "radius": 10.0,
+     "radius_node": "13:34"
+    }
    ]
   },
   {
@@ -15972,6 +16053,14 @@
      "nodes": [
       "fill 74:4256"
      ]
+    }
+   ],
+   "strokes": [
+    {
+     "el": "button.btn.primary",
+     "nodes": [],
+     "radius": 10.0,
+     "radius_node": "74:4256"
     }
    ]
   },
@@ -16004,6 +16093,16 @@
       "stroke 13:36"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "button.btn.secondary",
+     "nodes": [
+      "13:36"
+     ],
+     "radius": 10.0,
+     "radius_node": "13:36"
+    }
    ]
   },
   {
@@ -16034,6 +16133,16 @@
      "nodes": [
       "stroke 74:2726"
      ]
+    }
+   ],
+   "strokes": [
+    {
+     "el": "button.btn.secondary",
+     "nodes": [
+      "74:2726"
+     ],
+     "radius": 10.0,
+     "radius_node": "74:2726"
     }
    ]
   },
@@ -16066,6 +16175,16 @@
       "stroke 13:38"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "button.btn.secondary",
+     "nodes": [
+      "13:38"
+     ],
+     "radius": 10.0,
+     "radius_node": "13:38"
+    }
    ]
   },
   {
@@ -16096,6 +16215,16 @@
      "nodes": [
       "stroke 74:2975"
      ]
+    }
+   ],
+   "strokes": [
+    {
+     "el": "button.btn.secondary",
+     "nodes": [
+      "74:2975"
+     ],
+     "radius": 10.0,
+     "radius_node": "74:2975"
     }
    ]
   },
@@ -16165,6 +16294,23 @@
       "stroke I14:53;12:154"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "figure.clause",
+     "nodes": [
+      "14:44"
+     ],
+     "radius": 12.0,
+     "radius_node": "14:44"
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I14:53;12:153",
+      "I14:53;12:154"
+     ]
+    }
    ]
   },
   {
@@ -16231,6 +16377,23 @@
      "nodes": [
       "stroke I74:3121;14:53;12:153",
       "stroke I74:3121;14:53;12:154"
+     ]
+    }
+   ],
+   "strokes": [
+    {
+     "el": "figure.clause",
+     "nodes": [
+      "74:3121"
+     ],
+     "radius": 12.0,
+     "radius_node": "74:3121"
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I74:3121;14:53;12:153",
+      "I74:3121;14:53;12:154"
      ]
     }
    ]
@@ -16311,6 +16474,15 @@
       "fill 14:34"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "circle",
+     "nodes": [
+      "14:15",
+      "14:16"
+     ]
+    }
    ]
   },
   {
@@ -16389,6 +16561,15 @@
       "fill I74:2697;14:34"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "circle",
+     "nodes": [
+      "I74:2697;14:15",
+      "I74:2697;14:16"
+     ]
+    }
    ]
   },
   {
@@ -16432,7 +16613,8 @@
       "fill 14:43"
      ]
     }
-   ]
+   ],
+   "strokes": []
   },
   {
    "target": "component:range-bar",
@@ -16475,7 +16657,8 @@
       "fill I74:2991;14:43"
      ]
     }
-   ]
+   ],
+   "strokes": []
   },
   {
    "target": "component:seal-run-check",
@@ -16519,6 +16702,29 @@
      "token": "bg/surface",
      "nodes": [
       "fill 38:26"
+     ]
+    }
+   ],
+   "strokes": [
+    {
+     "el": "rect",
+     "nodes": [
+      "38:25"
+     ],
+     "radius": 10.0,
+     "radius_node": "38:25"
+    },
+    {
+     "el": "circle",
+     "nodes": [
+      "38:26"
+     ]
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I38:27;12:66",
+      "I38:27;12:67"
      ]
     }
    ]
@@ -16567,6 +16773,29 @@
       "fill I74:2732;38:26"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "rect",
+     "nodes": [
+      "74:2732"
+     ],
+     "radius": 10.0,
+     "radius_node": "74:2732"
+    },
+    {
+     "el": "circle",
+     "nodes": [
+      "I74:2732;38:26"
+     ]
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I74:2732;38:27;12:66",
+      "I74:2732;38:27;12:67"
+     ]
+    }
    ]
   },
   {
@@ -16598,6 +16827,16 @@
       "stroke 13:58"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "span.srcmark",
+     "nodes": [
+      "13:58"
+     ],
+     "radius": 9.0,
+     "radius_node": "13:58"
+    }
    ]
   },
   {
@@ -16628,6 +16867,16 @@
      "nodes": [
       "stroke 74:2695"
      ]
+    }
+   ],
+   "strokes": [
+    {
+     "el": "span.srcmark",
+     "nodes": [
+      "74:2695"
+     ],
+     "radius": 9.0,
+     "radius_node": "74:2695"
     }
    ]
   },
@@ -16747,6 +16996,43 @@
       "stroke I13:27;12:43"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "span.stamp",
+     "nodes": [],
+     "radius": 6.0,
+     "radius_node": "13:2"
+    },
+    {
+     "el": "rect",
+     "nodes": [
+      "13:2",
+      "13:12",
+      "13:21",
+      "13:7",
+      "13:16",
+      "13:26"
+     ],
+     "radius": 6.0,
+     "radius_node": "13:2"
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I13:3;12:66",
+      "I13:3;12:67",
+      "I13:13;12:150",
+      "I13:22;12:32",
+      "I13:22;12:33",
+      "I13:8;12:153",
+      "I13:8;12:154",
+      "I13:17;12:24",
+      "I13:17;12:25",
+      "I13:27;12:42",
+      "I13:27;12:43"
+     ]
+    }
    ]
   },
   {
@@ -16778,6 +17064,29 @@
       "stroke 13:16",
       "stroke I13:17;12:24",
       "stroke I13:17;12:25"
+     ]
+    }
+   ],
+   "strokes": [
+    {
+     "el": "span.stamp",
+     "nodes": [],
+     "radius": 6.0,
+     "radius_node": "13:16"
+    },
+    {
+     "el": "rect",
+     "nodes": [
+      "13:16"
+     ],
+     "radius": 6.0,
+     "radius_node": "13:16"
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I13:17;12:24",
+      "I13:17;12:25"
      ]
     }
    ]
@@ -16813,6 +17122,29 @@
       "stroke I74:2887;13:17;12:25"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "span.stamp",
+     "nodes": [],
+     "radius": 6.0,
+     "radius_node": "74:2887"
+    },
+    {
+     "el": "rect",
+     "nodes": [
+      "74:2887"
+     ],
+     "radius": 6.0,
+     "radius_node": "74:2887"
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I74:2887;13:17;12:24",
+      "I74:2887;13:17;12:25"
+     ]
+    }
    ]
   },
   {
@@ -16846,6 +17178,29 @@
       "stroke I13:27;12:43"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "span.stamp",
+     "nodes": [],
+     "radius": 6.0,
+     "radius_node": "13:26"
+    },
+    {
+     "el": "rect",
+     "nodes": [
+      "13:26"
+     ],
+     "radius": 6.0,
+     "radius_node": "13:26"
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I13:27;12:42",
+      "I13:27;12:43"
+     ]
+    }
    ]
   },
   {
@@ -16877,6 +17232,29 @@
       "stroke 74:2686",
       "stroke I74:2686;13:27;12:42",
       "stroke I74:2686;13:27;12:43"
+     ]
+    }
+   ],
+   "strokes": [
+    {
+     "el": "span.stamp",
+     "nodes": [],
+     "radius": 6.0,
+     "radius_node": "74:2686"
+    },
+    {
+     "el": "rect",
+     "nodes": [
+      "74:2686"
+     ],
+     "radius": 6.0,
+     "radius_node": "74:2686"
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I74:2686;13:27;12:42",
+      "I74:2686;13:27;12:43"
      ]
     }
    ]
@@ -16922,6 +17300,28 @@
       "stroke I13:13;12:150"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "span.stamp",
+     "nodes": [],
+     "radius": 6.0,
+     "radius_node": "13:12"
+    },
+    {
+     "el": "rect",
+     "nodes": [
+      "13:12"
+     ],
+     "radius": 6.0,
+     "radius_node": "13:12"
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I13:13;12:150"
+     ]
+    }
    ]
   },
   {
@@ -16963,6 +17363,28 @@
      "token": "stamp/text",
      "nodes": [
       "stroke I74:2692;13:13;12:150"
+     ]
+    }
+   ],
+   "strokes": [
+    {
+     "el": "span.stamp",
+     "nodes": [],
+     "radius": 6.0,
+     "radius_node": "74:2692"
+    },
+    {
+     "el": "rect",
+     "nodes": [
+      "74:2692"
+     ],
+     "radius": 6.0,
+     "radius_node": "74:2692"
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I74:2692;13:13;12:150"
      ]
     }
    ]
@@ -17009,6 +17431,29 @@
       "stroke I13:3;12:67"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "span.stamp",
+     "nodes": [],
+     "radius": 6.0,
+     "radius_node": "13:2"
+    },
+    {
+     "el": "rect",
+     "nodes": [
+      "13:2"
+     ],
+     "radius": 6.0,
+     "radius_node": "13:2"
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I13:3;12:66",
+      "I13:3;12:67"
+     ]
+    }
    ]
   },
   {
@@ -17053,6 +17498,29 @@
       "stroke I74:2802;13:3;12:67"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "span.stamp",
+     "nodes": [],
+     "radius": 6.0,
+     "radius_node": "74:2802"
+    },
+    {
+     "el": "rect",
+     "nodes": [
+      "74:2802"
+     ],
+     "radius": 6.0,
+     "radius_node": "74:2802"
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I74:2802;13:3;12:66",
+      "I74:2802;13:3;12:67"
+     ]
+    }
    ]
   },
   {
@@ -17086,6 +17554,29 @@
       "stroke I13:8;12:154"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "span.stamp",
+     "nodes": [],
+     "radius": 6.0,
+     "radius_node": "13:7"
+    },
+    {
+     "el": "rect",
+     "nodes": [
+      "13:7"
+     ],
+     "radius": 6.0,
+     "radius_node": "13:7"
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I13:8;12:153",
+      "I13:8;12:154"
+     ]
+    }
    ]
   },
   {
@@ -17117,6 +17608,29 @@
       "stroke 74:3043",
       "stroke I74:3043;13:8;12:153",
       "stroke I74:3043;13:8;12:154"
+     ]
+    }
+   ],
+   "strokes": [
+    {
+     "el": "span.stamp",
+     "nodes": [],
+     "radius": 6.0,
+     "radius_node": "74:3043"
+    },
+    {
+     "el": "rect",
+     "nodes": [
+      "74:3043"
+     ],
+     "radius": 6.0,
+     "radius_node": "74:3043"
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I74:3043;13:8;12:153",
+      "I74:3043;13:8;12:154"
      ]
     }
    ]
@@ -17163,6 +17677,29 @@
       "stroke I13:22;12:33"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "span.stamp",
+     "nodes": [],
+     "radius": 6.0,
+     "radius_node": "13:21"
+    },
+    {
+     "el": "rect",
+     "nodes": [
+      "13:21"
+     ],
+     "radius": 6.0,
+     "radius_node": "13:21"
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I13:22;12:32",
+      "I13:22;12:33"
+     ]
+    }
    ]
   },
   {
@@ -17205,6 +17742,29 @@
      "nodes": [
       "stroke I74:5305;13:22;12:32",
       "stroke I74:5305;13:22;12:33"
+     ]
+    }
+   ],
+   "strokes": [
+    {
+     "el": "span.stamp",
+     "nodes": [],
+     "radius": 6.0,
+     "radius_node": "74:5305"
+    },
+    {
+     "el": "rect",
+     "nodes": [
+      "74:5305"
+     ],
+     "radius": 6.0,
+     "radius_node": "74:5305"
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I74:5305;13:22;12:32",
+      "I74:5305;13:22;12:33"
      ]
     }
    ]
@@ -17307,6 +17867,30 @@
       "fill 13:55"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "span.tierchip",
+     "nodes": [
+      "13:45",
+      "13:48",
+      "13:51",
+      "13:54"
+     ],
+     "radius": 6.0,
+     "radius_node": "13:45"
+    },
+    {
+     "el": "i",
+     "nodes": [
+      "13:46",
+      "13:49",
+      "13:52",
+      "13:55"
+     ],
+     "radius": 3.0,
+     "radius_node": "13:46"
+    }
    ]
   },
   {
@@ -17361,6 +17945,24 @@
      "nodes": [
       "stroke 13:46"
      ]
+    }
+   ],
+   "strokes": [
+    {
+     "el": "span.tierchip",
+     "nodes": [
+      "13:45"
+     ],
+     "radius": 6.0,
+     "radius_node": "13:45"
+    },
+    {
+     "el": "i",
+     "nodes": [
+      "13:46"
+     ],
+     "radius": 3.0,
+     "radius_node": "13:46"
     }
    ]
   },
@@ -17417,6 +18019,24 @@
       "stroke I74:2742;13:46"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "span.tierchip",
+     "nodes": [
+      "74:2742"
+     ],
+     "radius": 6.0,
+     "radius_node": "74:2742"
+    },
+    {
+     "el": "i",
+     "nodes": [
+      "I74:2742;13:46"
+     ],
+     "radius": 3.0,
+     "radius_node": "I74:2742;13:46"
+    }
    ]
   },
   {
@@ -17471,6 +18091,24 @@
      "nodes": [
       "stroke 13:49"
      ]
+    }
+   ],
+   "strokes": [
+    {
+     "el": "span.tierchip",
+     "nodes": [
+      "13:48"
+     ],
+     "radius": 6.0,
+     "radius_node": "13:48"
+    },
+    {
+     "el": "i",
+     "nodes": [
+      "13:49"
+     ],
+     "radius": 3.0,
+     "radius_node": "13:49"
     }
    ]
   },
@@ -17527,6 +18165,24 @@
       "stroke I74:2743;13:49"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "span.tierchip",
+     "nodes": [
+      "74:2743"
+     ],
+     "radius": 6.0,
+     "radius_node": "74:2743"
+    },
+    {
+     "el": "i",
+     "nodes": [
+      "I74:2743;13:49"
+     ],
+     "radius": 3.0,
+     "radius_node": "I74:2743;13:49"
+    }
    ]
   },
   {
@@ -17581,6 +18237,24 @@
      "nodes": [
       "stroke 13:52"
      ]
+    }
+   ],
+   "strokes": [
+    {
+     "el": "span.tierchip",
+     "nodes": [
+      "13:51"
+     ],
+     "radius": 6.0,
+     "radius_node": "13:51"
+    },
+    {
+     "el": "i",
+     "nodes": [
+      "13:52"
+     ],
+     "radius": 3.0,
+     "radius_node": "13:52"
     }
    ]
   },
@@ -17637,6 +18311,24 @@
       "stroke I74:2744;13:52"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "span.tierchip",
+     "nodes": [
+      "74:2744"
+     ],
+     "radius": 6.0,
+     "radius_node": "74:2744"
+    },
+    {
+     "el": "i",
+     "nodes": [
+      "I74:2744;13:52"
+     ],
+     "radius": 3.0,
+     "radius_node": "I74:2744;13:52"
+    }
    ]
   },
   {
@@ -17692,6 +18384,24 @@
       "stroke 13:55"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "el": "span.tierchip",
+     "nodes": [
+      "13:54"
+     ],
+     "radius": 6.0,
+     "radius_node": "13:54"
+    },
+    {
+     "el": "i",
+     "nodes": [
+      "13:55"
+     ],
+     "radius": 3.0,
+     "radius_node": "13:55"
+    }
    ]
   },
   {
@@ -17746,6 +18456,24 @@
      "nodes": [
       "stroke I74:2745;13:55"
      ]
+    }
+   ],
+   "strokes": [
+    {
+     "el": "span.tierchip",
+     "nodes": [
+      "74:2745"
+     ],
+     "radius": 6.0,
+     "radius_node": "74:2745"
+    },
+    {
+     "el": "i",
+     "nodes": [
+      "I74:2745;13:55"
+     ],
+     "radius": 3.0,
+     "radius_node": "I74:2745;13:55"
     }
    ]
   },
@@ -17839,6 +18567,41 @@
      "nodes": [
       "stroke 14:91",
       "stroke I14:92;12:83"
+     ]
+    }
+   ],
+   "strokes": [
+    {
+     "el": "div.trace-step",
+     "nodes": [
+      "14:58",
+      "14:68",
+      "14:79"
+     ],
+     "radius": 10.0,
+     "radius_node": "14:58"
+    },
+    {
+     "el": "div.trace-step.end",
+     "nodes": [
+      "14:91"
+     ],
+     "radius": 10.0,
+     "radius_node": "14:91"
+    },
+    {
+     "el": "path",
+     "nodes": [
+      "I14:59;12:147",
+      "I14:69;12:28",
+      "I14:69;12:29",
+      "I14:80;12:128",
+      "I14:80;12:129",
+      "I14:80;12:130",
+      "I14:66;12:15",
+      "I14:77;12:15",
+      "I14:89;12:15",
+      "I14:92;12:83"
      ]
     }
    ]
@@ -17938,6 +18701,49 @@
       "stroke I62:2890;13:3;12:67"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "node": "62:2879",
+     "radius": 13.0,
+     "ring": true
+    },
+    {
+     "node": "62:2880",
+     "radius": 10.0
+    },
+    {
+     "node": "62:2882",
+     "radius": 13.0,
+     "ring": true
+    },
+    {
+     "node": "62:2883",
+     "radius": 10.0
+    },
+    {
+     "node": "62:2885",
+     "radius": 13.0,
+     "ring": true
+    },
+    {
+     "node": "62:2886",
+     "radius": 10.0
+    },
+    {
+     "node": "62:2889",
+     "radius": 9.0,
+     "ring": true
+    },
+    {
+     "node": "62:2890",
+     "radius": 6.0
+    },
+    {
+     "node": "62:2895",
+     "radius": 8.0,
+     "ring": true
+    }
    ]
   },
   {
@@ -18035,6 +18841,49 @@
       "stroke I74:8268;13:3;12:67"
      ]
     }
+   ],
+   "strokes": [
+    {
+     "node": "74:8260",
+     "radius": 13.0,
+     "ring": true
+    },
+    {
+     "node": "74:8261",
+     "radius": 10.0
+    },
+    {
+     "node": "74:8262",
+     "radius": 13.0,
+     "ring": true
+    },
+    {
+     "node": "74:8263",
+     "radius": 10.0
+    },
+    {
+     "node": "74:8264",
+     "radius": 13.0,
+     "ring": true
+    },
+    {
+     "node": "74:8265",
+     "radius": 10.0
+    },
+    {
+     "node": "74:8267",
+     "radius": 9.0,
+     "ring": true
+    },
+    {
+     "node": "74:8268",
+     "radius": 6.0
+    },
+    {
+     "node": "74:8269",
+     "radius": 8.0,
+     "ring": true
+    }
    ]
   }
  ],
@@ -18086,6 +18935,9 @@
   "component:tier-chip--tier-excluded/dark": 1.09,
   "component:tier-chip--tier-excluded/light": 1.03,
   "component:tier-chip/light": 1.86,
-  "component:trace-chain/light": 2.49
- }
+  "component:trace-chain/light": 2.49,
+  "frame:spec-focus-states/dark": 1.51,
+  "frame:spec-focus-states/light": 1.38
+ },
+ "tile_baselines_frames": "F1 run 13 (bug 2, label estimate): the frame gate runs the same per-tile coverage check as the components (lib/checks.ts tileDiffMisses), with the pixel-diff masks (masks.json rects and ring bands, text boxes and strips) and the rounded corner arcs of each ring box (ringCornerRects: the Spec draws the ring in accent, the build in --mark-core, and the straight ring bands leave the arcs in the diff; measured before the arcs were masked: light 4.97, dark 6.61, ring corners). Baseline = the worst 8 x 8 tile of the signed coverage diff on the approved build of 2026-11-07 (tileDiffWorst): spec-focus-states light 1.38 at (36,76), dark 1.51 at (276,88); the gate fails above baseline + TILE_MARGIN 1."
 }

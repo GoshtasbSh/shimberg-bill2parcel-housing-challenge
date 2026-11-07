@@ -6,18 +6,20 @@
 // F1 resume 4 (team lead ruling 2, 2026-11-06): a frame with a text_widths record in allowances.json gates its text by geometry (each run
 // within its recorded delta, Figma size and weight; keyed boxes within their recorded x and width deltas) and masks the text boxes and
 // the edge strips that follow the text width from the pixel diff (reported apart from the masks.json cap).
+// F1 run 13: check 1b is the component gate's tile check per frame (tile_baselines frame:<slug>/<theme>, ring corner arcs masked too) and check 5d
+// holds each keyed element's border sides, SVG strokes and corner radii to its own Figma node (the strips hide the edge they move).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { FIGMA_FONTS, type FigmaFamily } from "./fonts.ts";
-import { ringPaintMisses, colourMatches, paintMisses, type ComponentPaints, diffImages, geometryCheck, gradientMisses, maskArea, maskGateErrors, maskKeyErrors, normaliseGlyphs, opszMisses, PASS, parseColours, regionsFromMeta, segColours, shadowMisses, textMaskRects, textRunMisses, validateTextWidths, type MaskEntry, type Rect, type Rgba, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
+import { frameStrokeMisses, ringCornerRects, ringPaintMisses, colourMatches, tileDiffMisses, tileDiffWorst, validateTileBaselines, paintMisses, type ComponentPaints, diffImages, geometryCheck, gradientMisses, maskArea, maskGateErrors, maskKeyErrors, normaliseGlyphs, opszMisses, PASS, parseColours, regionsFromMeta, segColours, shadowMisses, textMaskRects, textRunMisses, validateTextWidths, type MaskEntry, type Rect, type Rgba, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
 import { FIGMA_DIR, loadEffects, loadFrameRows, loadKeys, loadMasks, loadMeta, loadNodes, loadRoutes, loadScope, loadStrings, packPresent, pngPath, REPORT, THEMES, tokenNames, type RouteSpec, type Theme } from "./lib/pack.ts";
 import { resolveRoute } from "./lib/scope.ts";
 import { cdpFor, collectDom, loadFonts, openFrame, platformFonts, resolveTokens, runActions } from "./lib/render.ts";
 
 const RESULTS = join(REPORT, "results");
-const allow = JSON.parse(readFileSync(join(FIGMA_DIR, "allowances.json"), "utf8")) as { text_widths: TextWidthEntry[]; component_paints?: ComponentPaints[] };
-const textWidthErrors = validateTextWidths(allow);
+const allow = JSON.parse(readFileSync(join(FIGMA_DIR, "allowances.json"), "utf8")) as { text_widths: TextWidthEntry[]; component_paints?: ComponentPaints[]; tile_baselines?: Record<string, number> };
+const textWidthErrors = [...validateTextWidths(allow), ...validateTileBaselines(allow)];
 const present = packPresent();
 const scope = present ? loadScope() : null;
 const frames = scope ? scope.entries.filter((e) => e.state === "check") : [];
@@ -35,6 +37,7 @@ type Result = {
   typeMisses: string[]; colourMisses: string[]; fontErrors: string[]; maskErrors: string[]; sizeError: string | null;
   masks: Array<{ id: string; rect: Rect; area_pct: number }>; frameSize: [number, number];
   textWidth: string | null; textMisses: string[]; textMaskPct: number; texts: TextRun[];
+  tileMisses: string[]; tileWorst: { x: number; y: number; sum: number } | null;
 };
 
 function px(v: string): number | null {
@@ -85,8 +88,9 @@ for (const entry of frames) {
       const res: Result = {
         slug: entry.slug, theme, pass: false, diffPct: null, worstRegion: null, coverage: { matched: 0, required: 0 }, geometryMisses: [], unmatched: [],
         unknownKeys: [], typeMisses: [], colourMisses: [], fontErrors: [], maskErrors: [], sizeError: null, masks: [], frameSize: [route.screenshot.width, route.screenshot.height],
-        textWidth: null, textMisses: [], textMaskPct: 0, texts: [],
+        textWidth: null, textMisses: [], textMaskPct: 0, texts: [], tileMisses: [], tileWorst: null,
       };
+      const fpEntry = allow.component_paints?.find((e) => e.target === `frame:${entry.slug}` && e.theme === theme);
       const tw = allow.text_widths.find((e) => e.target === `frame:${entry.slug}` && e.theme === theme);
       try {
         if (!override) await runActions(page, route);
@@ -139,6 +143,18 @@ for (const entry of frames) {
         if (!diff.sizeError) {
           res.diffPct = diff.pct;
           res.worstRegion = diff.regions.reduce<{ name: string; pct: number } | null>((w, x) => (!w || x.pct > w.pct ? x : w), null);
+        }
+        // F1 run 13 (bug 2): the tile check of the component gate, per frame with the same masks as the pixel diff (pixelmatch with includeAA
+        // false cannot see a corner radius or an edge change), against the frame's measured baseline (allowances.json tile_baselines).
+        if (!diff.sizeError) {
+          const baseline = allow.tile_baselines?.[`frame:${entry.slug}/${theme}`];
+          // The ring masks leave the rounded ring corners in the diff: the tile check masks those arcs too (ringCornerRects).
+          const ringNodes = new Set((fpEntry?.strokes ?? []).filter((r) => (r as { ring?: boolean }).ring).map((r) => r.node));
+          const arcs = Object.keys(keys).filter((k) => ringNodes.has(theme === "light" ? keys[k].light_id : keys[k].dark_id))
+            .flatMap((k) => ringCornerRects(boxOf(k) as number[], (fpEntry?.strokes ?? []).find((r) => r.node === (theme === "light" ? keys[k].light_id : keys[k].dark_id))?.radius ?? 0));
+          const tileMasks = [...pixelMasks, ...textMasks, ...arcs];
+          res.tileWorst = tileDiffWorst(expected, actual, tileMasks);
+          res.tileMisses = baseline === undefined ? [`no tile_baselines entry for frame:${entry.slug}/${theme}`] : tileDiffMisses(expected, actual, tileMasks, baseline);
         }
         writeFileSync(join(RESULTS, `${entry.slug}-${theme}.actual.png`), actual);
         writeFileSync(join(RESULTS, `${entry.slug}-${theme}.expected.png`), expected);
@@ -205,6 +221,14 @@ for (const entry of frames) {
           const own = it.colours.filter((c) => c.prop !== "color" && !(ring && (c.prop === "box-shadow" || c.prop === "outline-color")));
           res.colourMisses.push(...paintMisses(fp, own.map((c) => ({ el: it.key, prop: c.prop, value: c.value, opacity: 1 }))).map((m) => `check 5b: ${m}`));
         }
+        // Check 5d (F1 run 13, bug 1): the edge strips hide the edge they move, so each keyed element is held to the stroke of its own Figma
+        // node (keys/ id in this theme; allowances.json component_paints strokes) and each corner radius to that node's cornerRadius.
+        if (fp?.strokes) {
+          const ringKeys = new Set(frameMasks.filter((m) => (m.exempt ?? []).some((e) => e.startsWith("colour (ring"))).flatMap((m) => [...(m.keys ?? []), ...(m.key ? [m.key] : [])]));
+          const idOf = (k: string) => (theme === "light" ? keys[k]?.light_id : keys[k]?.dark_id) as string | undefined;
+          const below = (k: string) => Object.keys(keys).filter((j) => j.startsWith(`${k}/`)).flatMap((j) => idOf(j) ?? []);
+          res.colourMisses.push(...frameStrokeMisses(fp, dom.items.map((it) => ({ key: it.key, colours: it.colours, radii: it.radii, box: it.box })), idOf, below, ringKeys).map((m) => `check 5d: ${m}`));
+        } else if (fp) res.colourMisses.push(`check 5d: no strokes record for frame:${entry.slug} ${theme}`);
         // Check 5c (F1 run 11, gate tightening): the ring band is masked from the pixel diff (the Spec draws an accent ring), so the
         // painted FA4 ring is checked on the render itself: the 2 px --mark-core core inside each ring box (Figma box moved by the recorded
         // text delta of its key) and the 2 px white halo outside it. The focus-all rules come from the production :focus-visible rules
@@ -222,7 +246,7 @@ for (const entry of frames) {
         }
       } finally {
         res.pass = !res.sizeError && res.diffPct !== null && res.diffPct <= PASS.framePct && (res.worstRegion?.pct ?? 0) <= PASS.regionPct
-          && res.unmatched.length + res.geometryMisses.length + res.unknownKeys.length + res.typeMisses.length + res.colourMisses.length + res.fontErrors.length + res.maskErrors.length + res.textMisses.length === 0;
+          && res.tileMisses.length === 0 && res.unmatched.length + res.geometryMisses.length + res.unknownKeys.length + res.typeMisses.length + res.colourMisses.length + res.fontErrors.length + res.maskErrors.length + res.textMisses.length === 0;
         writeFileSync(join(RESULTS, `${entry.slug}-${theme}.json`), JSON.stringify(res, null, 1));
         await ctx.close();
       }
@@ -231,6 +255,7 @@ for (const entry of frames) {
       expect.soft(res.maskErrors, "masks").toEqual([]);
       expect.soft(res.diffPct ?? 100, "check 1: differing pixels % of frame").toBeLessThanOrEqual(PASS.framePct);
       expect.soft(res.worstRegion?.pct ?? 0, `check 2: worst region ${res.worstRegion?.name}`).toBeLessThanOrEqual(PASS.regionPct);
+      expect.soft(res.tileMisses, "check 1b: per-tile raw diff (corner and edge changes, run 13)").toEqual([]);
       expect.soft(res.unknownKeys, "check 3: data-figma-key not in keys/").toEqual([]);
       expect.soft(res.unmatched, "check 3: coverage").toEqual([]);
       expect.soft(res.geometryMisses, "check 3: geometry +-1 px").toEqual([]);

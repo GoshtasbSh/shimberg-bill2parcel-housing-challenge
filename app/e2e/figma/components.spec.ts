@@ -8,10 +8,12 @@
 // F1 resume 3 (checker run 10): every icon inside a component has such a box (BUG 5), and every non-text paint must be one of the paints
 // Figma uses in that component (allowances.json component_paints, BUG 7d). F1 run 11 (gate tightening): a per-tile raw diff that counts
 // anti-aliased pixels (corner radius and edge changes), and growth past the Figma-size specimen box (overflow) fail as well.
+// F1 run 13 (bug 1): the edge strips hide the edge they move, so each border side and SVG stroke is checked against the stroke of its own Figma
+// node and each corner radius against that node's cornerRadius (allowances.json component_paints strokes), not by masked pixels.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { allowedOverflow, overflowMisses, rootSizeMisses, tileDiffMisses, tileDiffWorst, validateTileBaselines, componentVerdict, inkSpan, paintMisses, validateComponentPaints, type ComponentPaints, validateComponentIcons, type ComponentIcon, maskArea, maskGateErrors, maskRects, textMaskRects, textRunMisses, validateAllowancesFile, validateMasksFile, validateTextWidths, type AaAllowance, type Rect, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
+import { allowedOverflow, overflowMisses, rootSizeMisses, tileDiffMisses, tileDiffWorst, validateTileBaselines, componentVerdict, inkSpan, paintMisses, radiusMisses, strokeMisses, validateComponentPaints, type ComponentPaints, validateComponentIcons, type ComponentIcon, maskArea, maskGateErrors, maskRects, textMaskRects, textRunMisses, validateAllowancesFile, validateMasksFile, validateTextWidths, type AaAllowance, type Rect, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
 import { captureSpecimen, type Comp } from "./lib/capture.ts";
 import { FIGMA_DIR, loadMasks, PACK, packPresent, REPORT, THEMES } from "./lib/pack.ts";
 
@@ -37,7 +39,7 @@ for (const c of reg.components) for (const theme of THEMES) {
     test.skip(!packPresent(), "figma-diff: docs/design/figma-v2/ absent; component gate skipped");
     test.skip(!c.selector, `component ${c.name}: selector pending (WP2 builds it); not a pass`);
     test.skip(!existsSync(png), `component ${c.name}: no ${theme} PNG in the pack`);
-    const { actual, pre, at, runs: raw, paints } = await captureSpecimen(browser, c, theme);
+    const { actual, pre, at, runs: raw, paints, radii } = await captureSpecimen(browser, c, theme);
     expect(allowErrors, "allowances.json schema").toEqual([]);
     expect(maskErrors, "masks.json schema").toEqual([]);
     const tw = allow.text_widths.find((e) => e.target === `component:${c.name}` && e.theme === theme);
@@ -50,6 +52,9 @@ for (const c of reg.components) for (const theme of THEMES) {
     // BUG 7d (checker run 10): every non-text paint of a non-icon component is a Figma paint of it (icon cases: the icon guard checks ink).
     const pe = allow.component_paints.find((e) => e.target === `component:${c.name}` && e.theme === theme);
     const paintErrors = c.name.startsWith("icon-") ? [] : pe ? paintMisses(pe, paints) : [`no component_paints record for component:${c.name} ${theme}`];
+    // F1 run 13 (bug 1): the edge strips mask the edge they move, so each border side and SVG stroke is held to the stroke of its own Figma
+    // node and each corner radius to that node's cornerRadius (allowances.json component_paints strokes), wherever the edge lies.
+    const strokeErrors = c.name.startsWith("icon-") ? [] : pe?.strokes ? [...strokeMisses(pe, paints), ...radiusMisses(pe, radii)] : [`no strokes record for component:${c.name} ${theme}`];
     const expected = readFileSync(png);
     const d = componentVerdict(c.name, expected, actual, allow.allowances, [...textMasks, ...compRects], theme, icons);
     // F1 run 11: the tile check on every non-icon case (icon cases: the icon guard reads every pixel already), with the same masks and
@@ -67,8 +72,8 @@ for (const c of reg.components) for (const theme of THEMES) {
     const [w, h] = [Math.round(pre.w), Math.round(pre.h)];
     const compMaskErrors = maskGateErrors(compMasks, w, h, maskRects);
     writeFileSync(join(out, `${c.name}-${theme}.json`), JSON.stringify({
-      name: c.name, theme, pct: d.pct, icons: icons.map((ci) => ci.id), sizeError: d.sizeError, pass: d.pass && textMisses.length === 0 && compMaskErrors.length === 0 && paintErrors.length === 0 && tileErrors.length === 0 && growthErrors.length === 0, tileErrors, tileWorst, growthErrors, overflow: pre.overflow, root: pre.root, allowance: d.allowance, guard: d.guard, textMisses, runs: raw,
-      paints, paintMisses: paintErrors, textWidth: tw?.id ?? null, textMaskPct: maskArea(textMasks, w, h), masks: compMasks.map((m) => ({ id: m.id, rects: maskRects(m), area_pct: maskArea(maskRects(m), w, h) })), compMaskErrors,
+      name: c.name, theme, pct: d.pct, icons: icons.map((ci) => ci.id), sizeError: d.sizeError, pass: d.pass && textMisses.length === 0 && compMaskErrors.length === 0 && paintErrors.length === 0 && strokeErrors.length === 0 && tileErrors.length === 0 && growthErrors.length === 0, tileErrors, tileWorst, growthErrors, overflow: pre.overflow, root: pre.root, allowance: d.allowance, guard: d.guard, textMisses, runs: raw,
+      paints, paintMisses: paintErrors, strokeErrors, radii, textWidth: tw?.id ?? null, textMaskPct: maskArea(textMasks, w, h), masks: compMasks.map((m) => ({ id: m.id, rects: maskRects(m), area_pct: maskArea(maskRects(m), w, h) })), compMaskErrors,
     }));
     expect({ x: at.x, y: at.y, transform: at.transform }, `component ${c.name} ${theme}: whole-pixel layout position at capture`).toEqual({ x: Math.round(at.x), y: Math.round(at.y), transform: "none" });
     expect({ w: at.w, h: at.h }, `component ${c.name} ${theme}: specimen size unchanged by the pin`).toEqual({ w: pre.w, h: pre.h });
@@ -76,6 +81,7 @@ for (const c of reg.components) for (const theme of THEMES) {
     expect(d.sizeError, `component ${c.name} ${theme}`).toBeNull();
     expect.soft(textMisses, `component ${c.name} ${theme}: text runs (ruling 2)`).toEqual([]);
     expect.soft(paintErrors, `component ${c.name} ${theme}: non-text paints are Figma paints (BUG 7d)`).toEqual([]);
+    expect.soft(strokeErrors, `component ${c.name} ${theme}: border and stroke colours and corner radii against the own Figma node (run 13, bug 1)`).toEqual([]);
     expect.soft(tileErrors, `component ${c.name} ${theme}: per-tile raw diff (corner and edge changes, run 11)`).toEqual([]);
     expect.soft(growthErrors, `component ${c.name} ${theme}: content past the Figma-size box (run 11)`).toEqual([]);
     expect.soft(compMaskErrors, `component ${c.name} ${theme}: masks.json component entries`).toEqual([]);

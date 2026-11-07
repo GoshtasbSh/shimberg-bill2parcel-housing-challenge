@@ -107,6 +107,8 @@ export type DomItem = {
   text: string;
   style: Record<string, string>;
   colours: Array<{ prop: string; value: string }>;
+  /** F1 run 13: the four computed border radii in px (a percentage resolved against the box), top-left first. */
+  radii: number[];
   /** BUG T: per text node the painted colour (-webkit-text-fill-color) and the opacity product up to the document. */
   segs: Array<{ text: string; fill: string; opacity: number; fx?: string[] }>;
 };
@@ -142,7 +144,8 @@ export async function collectDom(page: Page, slug: string): Promise<{ root: [num
       for (const s of [el, ...el.querySelectorAll("svg *")]) {
         const ss = getComputedStyle(s);
         if (s instanceof SVGElement && ss.fill !== "none") colours.push({ prop: "fill", value: ss.fill });
-        if (s instanceof SVGElement && ss.stroke !== "none") colours.push({ prop: "stroke", value: ss.stroke });
+        // F1 run 13: a stroke counts only when it paints (width, opacity, display and visibility), so a stamp edge set to width 0 is no stroke.
+        if (s instanceof SVGElement && ss.stroke !== "none" && parseFloat(ss.strokeWidth) > 0 && Number(ss.strokeOpacity) > 0 && Number(ss.opacity) > 0 && ss.display !== "none" && ss.visibility !== "hidden") colours.push({ prop: "stroke", value: ss.stroke });
       }
       const segs: Array<{ text: string; fill: string; opacity: number; fx?: string[] }> = [];
       if (textBox) {
@@ -171,9 +174,14 @@ export async function collectDom(page: Page, slug: string): Promise<{ root: [num
           segs.push({ text: t.textContent ?? "", fill: getComputedStyle(host).webkitTextFillColor, opacity, ...(fx.length ? { fx } : {}) });
         }
       }
+      const bb = el.getBoundingClientRect();
+      const radii = ["top-left", "top-right", "bottom-right", "bottom-left"].map((c) => {
+        const tok = cs.getPropertyValue(`border-${c}-radius`).trim().split(/\s+/)[0] ?? "0";
+        return tok.endsWith("%") ? (parseFloat(tok) / 100) * bb.width : parseFloat(tok) || 0;
+      });
       const style: Record<string, string> = {};
       for (const p of ["font-family", "font-size", "font-weight", "line-height", "letter-spacing", "font-feature-settings", "font-variation-settings", "font-optical-sizing"]) style[p] = cs.getPropertyValue(p);
-      return { key: el.dataset.figmaKey ?? "", box: rel(el.getBoundingClientRect()), textBox, lines, text: (el.innerText ?? el.textContent ?? "").trim(), style, colours, segs };
+      return { key: el.dataset.figmaKey ?? "", box: rel(el.getBoundingClientRect()), textBox, lines, text: (el.innerText ?? el.textContent ?? "").trim(), style, colours, radii, segs };
     });
     return { root: rel(r0), items };
   }, slug);

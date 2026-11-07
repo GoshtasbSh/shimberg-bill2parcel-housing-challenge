@@ -406,5 +406,38 @@ Lead Tier 3 on 7e77e85: NEEDS WORK (lead UI checker: 14 plants, 7 passed). Team 
 3. Commit is local only.
 
 SKILLS USED: caveman, verification-before-completion
-BLOCKED: run 12 FAIL: edge strips mask the edges they move (border colour and right-corner radius plants pass), no tile or edge check on frames, seal text 0.5 px off hidden by a recorded dx; run 11 tolerances await OK; no runs left
+Status at the end of RESUME RUN 4: BLOCKED (run 12 bugs 1 to 3); run 11 tolerances accepted (STATUS "F1 run 11 tolerances"); superseded by RESUME RUN 5 below.
+
+# RESUME RUN 5 (macOS, 2026-11-07, final runs 13 and 14)
+
+Team lead rulings: STATUS Decisions "F1 final runs" (+2 final runs) and "F1 run 11 tolerances" (accepted), main 7682370. Branch rebased onto 7682370 (V05a merged 4555415; tree equal plus main). Run 13 builder (test-automator, a new role), run 14 checker (Reality Checker; not the roles of runs 8, 10, 12, 13). F1 runs end here; LOW findings go to F2 as CARRYOVER.
+
+## DONE (run 13, failing test first per bug)
+- Bug 1 (edge strips hid the edge they move): every element's border sides (all four present and equal) and SVG strokes must equal the stroke of its own Figma node (strokeMisses), and every corner (computed radius, SVG rx plus half the stroke, clip-path round) must equal the node's REST cornerRadius (radiusMisses). All 50 component_paints entries carry `strokes` rows from REST page_11-2, page_45-2716 and page_16-2. Frame gate check 5d applies the same per keyed element. Measured radii: buttons 10, stamps 6, tier chip 6 and swatch 3, source marker 9, seal 10, clause 12, trace step 10.
+- Bug 2 (no frame tile check): frame check 1b runs tileDiffMisses per frame with the same masks; baselines frame:spec-focus-states light 1.38 (tile 36,76) and dark 1.51 (tile 276,88), `estimate`, margin 1. The Spec accent ring corner arcs are masked for the frame tile check only (light 4.97 / dark 6.61 unmasked). collectDom counts a stroke only if it paints.
+- Bug 3 (seal): `.seal` padding 13.5px 19.5px 13.5px 15.5px (Figma 38:25 L14/T12/R18/B12 plus the 1.5 INSIDE stroke); disc translate re-measured to (-.5px,-.5px) (Chromium rounds 15.5 up); 6 seal runs dx 0; TEXT_DX_SNAP 0 with the comment corrected. Seal diff 0.248 % both themes. Exact insets make the 0.7 px wider detail line wrap in the 431 px gallery box, so app/src/gallery/Page04.tsx has a gallery-only `[data-spec="seal-run-check"] .seal-detail{white-space:nowrap}` at min-width 600px; the production seal still wraps.
+- Gate time 1:17.14 -> 1:14.87 (no slowdown).
+
+## CHECKS
+- Run 14 verdict PASS, no HIGH. Diff sha 67a6702d equal at start and end; every plant restored and sha-checked.
+- All 14 lead plants red; run 12's slipped plants red (tier-3 right border bg-surface and line-control: 3 cases each; secondary right border: 7 cases incl. both spec frames and the button sheet; secondary M right radii 12: 3; spec button bottom radii 13: both frames, check 1b tile 10.46 / 7.64 and check 5d; spec stamp edge removed: both frames; seal old padding: 2). Run 14's own plants: 39 red in the main batch. Regression classes red (text colour, ::first-letter, text-shadow, icon in component, check 5b, icon-guard, stamp-dash and stamp-icon plant specs 28 passed).
+- Run 14 spot-checked 18 stroke rows against raw REST in both themes: colour, strokeAlign and cornerRadius all match; frame tile baselines re-measured equal.
+- Lead run at the final commit: see the last lines of this section.
+
+## CARRYOVER -> F2 (run 14 LOW findings)
+1. Light focus-ring corners are not checked: the ring masks and ringCornerRects (checks.ts ~995) cover the arcs and check 5c reads straight edges only; ring radius 0 passes in light, radius 11 to 14 passes in both themes (dark catches large errors). Fix: sample core and halo along each corner arc at the Figma radius in check 5c. Run 14 rated it LOW; the team lead may promote it.
+2. Border and stroke width not checked (a one-side 2 px border passes in dark on tier-3 and secondary M). Fix: compare border-*-width and stroke-width with the REST strokeWeight.
+3. Sheets use one worst-tile baseline (stamp sheet 4.09 hides a dasharray change on the sheet; the per-kind cases catch it). Fix: per-row baselines or per-stamp boxes.
+4. Gallery-only seal nowrap: at its Figma width the seal wraps its detail line (87 -> 103 px); recorded as a fixture divergence from production CSS (Seal not used outside the gallery today).
+5. Stroke rows match generic SVG tags (path, rect, circle) by set membership within a case.
+6. From run 12: gate at DPR 1 only; root-size check blind under the max-width clamp; light halo check vacuous (#F5F7F8 within RING_TOL 16 of white); install.ts does not walk nested rules, @layer or @container; sheets without box records; one tile baseline per case.
+7. Dark trace-chain, stamp sheet and tier-chip sheet have no PNG (12 skipped): light only.
+
+## FOR THE TEAM LEAD
+1. New measured tolerances (`estimate`) from run 13: frame tile baselines 1.38 / 1.51 (margin 1) and the ring-corner-arc mask for the frame tile check (see CARRYOVER 1).
+2. LCP: the lead measures it on an idle machine.
+3. Commits are local only; merge and push are the lead's.
+
+SKILLS USED: caveman, verification-before-completion
+READY: unblocks V09, F2, F5
 

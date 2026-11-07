@@ -3,12 +3,12 @@
 // of components.spec.ts, so the icon guard plants (icon-guard.spec.ts) capture exactly as the gate does, with one planted change. Run 9
 // (BUG T) adds each run's painted colour per text node, so a wrong text colour under the text masks fails the gate.
 import type { Browser } from "@playwright/test";
-import { segColours, type BuildPaint, type Overflow, type Rect, type TextRun } from "./checks.ts";
+import { segColours, type BuildPaint, type BuildRadius, type Overflow, type Rect, type TextRun } from "./checks.ts";
 import { markHtml } from "./render.ts";
 
 export type Comp = { name: string; png: string; selector: string; route: string };
 export type Probe = { x: number; y: number; w: number; h: number; transform: string; paint: string[]; overflow: Overflow; root: { w: number; h: number; display: string } | null };
-export type Capture = { actual: Buffer; pre: Probe; at: Probe; runs: TextRun[]; paints: BuildPaint[]; clip: { x: number; y: number; width: number; height: number } };
+export type Capture = { actual: Buffer; pre: Probe; at: Probe; runs: TextRun[]; paints: BuildPaint[]; radii: BuildRadius[]; clip: { x: number; y: number; width: number; height: number } };
 
 /** Browser side (BUG 7d, checker run 10): every non-text paint the specimen draws: backgrounds, borders, outlines and box shadows of every
  *  element and its ::before and ::after, and the fill and stroke of every SVG shape. Text colour is gated per run (BUG T). */
@@ -40,6 +40,37 @@ function paints(node: Element): BuildPaint[] {
       if (st.outlineStyle !== "none" && parseFloat(st.outlineWidth) > 0) out.push({ el: at, prop: "outline-color", value: st.outlineColor, opacity });
       if (st.boxShadow !== "none") out.push({ el: at, prop: "box-shadow", value: st.boxShadow, opacity });
     }
+  }
+  return out;
+}
+
+/** Browser side (F1 run 13, bug 1): the corner radii of the specimen's elements, held to the Figma cornerRadius of their node. css: the four
+ *  computed border radii in px (a percentage resolved against the box); svg: a solid-stroked <rect>'s rx plus half its stroke width (the
+ *  radius of its outer edge; a dashed rect lies on the clip, which is read below); clip: the round radii of a clip-path inset(). */
+function radii(node: Element): BuildRadius[] {
+  const out: BuildRadius[] = [];
+  const name = (el: Element) => `${el.tagName.toLowerCase()}${typeof el.className === "string" && el.className ? `.${el.className.trim().split(/\s+/).join(".")}` : ""}`;
+  for (const el of [node, ...node.querySelectorAll("*")]) {
+    const st = getComputedStyle(el);
+    if (st.display === "none") continue;
+    const b = el.getBoundingClientRect();
+    const clip = /round\s+([^)]*)\)/.exec(st.clipPath);
+    if (clip) {
+      const v = clip[1].split(/\s+/).map(parseFloat).filter(Number.isFinite);
+      if (v.length) out.push({ el: name(el), kind: "clip", r: [v[0], v[1] ?? v[0], v[2] ?? v[0], v[3] ?? v[1] ?? v[0]], w: b.width, h: b.height });
+    }
+    if (el instanceof SVGElement) {
+      if (el.closest("defs, clipPath, mask") || el.tagName.toLowerCase() !== "rect") continue;
+      if (st.stroke === "none" || !(parseFloat(st.strokeWidth) > 0) || st.strokeDasharray !== "none") continue;
+      const r = (parseFloat(st.rx) || 0) + parseFloat(st.strokeWidth) / 2;
+      out.push({ el: name(el), kind: "svg", r: [r, r, r, r], w: b.width, h: b.height });
+      continue;
+    }
+    const px = (prop: string): number => {
+      const tok = st.getPropertyValue(prop).trim().split(/\s+/)[0] ?? "0";
+      return tok.endsWith("%") ? (parseFloat(tok) / 100) * b.width : parseFloat(tok) || 0;
+    };
+    out.push({ el: name(el), kind: "css", r: ["top-left", "top-right", "bottom-right", "bottom-left"].map((c) => px(`border-${c}-radius`)), w: b.width, h: b.height });
   }
   return out;
 }
@@ -156,11 +187,12 @@ export async function captureSpecimen(browser: Browser, c: Comp, theme: "light" 
     const actual = await page.screenshot({ clip, animations: "disabled", caret: "hide", omitBackground: true });
     const runs = (await el.evaluate(textRuns)).map(({ segs, ...r }) => ({ ...r, box: r.box as Rect, colours: segColours(segs) }));
     const painted = await el.evaluate(paints);
+    const corner = await el.evaluate(radii);
     await el.evaluate((node: HTMLElement, prior) => {
       document.body.style.visibility = prior.body;
       for (const [k, v, pr] of prior.node) node.style.setProperty(k, v, pr);
     }, saved);
-    return { actual, pre, at, runs, paints: painted, clip };
+    return { actual, pre, at, runs, paints: painted, radii: corner, clip };
   } finally {
     await ctx.close();
   }

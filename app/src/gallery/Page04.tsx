@@ -25,7 +25,11 @@ const CSS = `.p4{display:flex;flex-direction:column;gap:24px}
 .p4-icons .p4-fig{width:96px}
 .p4-icons .p4-spec{display:flex;color:var(--text-primary)}
 .p4-scroll{overflow-x:auto;max-width:100%}
-.p4-scroll:focus-visible{border-radius:4px}`;
+.p4-scroll:focus-visible{border-radius:4px}
+@media (min-width:600px){[data-spec="seal-run-check"] .seal-detail{white-space:nowrap}}`;
+/* The seal specimen holds the Figma insets exactly (15.5 / 19.5), so the detail line (Inter wght-only, 0.7 px wider than Figma's 342)
+   would wrap in the 431 px box; here it stays on one line and overhangs into the right inset (wide viewports only: at 320 px it would scroll the page, WCAG 1.4.10).
+   The component itself still wraps. */
 
 /** A gated specimen box: exactly the PNG size (width, min-height), named for components.json. */
 function Spec({ name, theme, w, h, children, style }: { name: string; theme: Theme; w: number; h: number; children: React.ReactNode; style?: React.CSSProperties }): React.JSX.Element {
