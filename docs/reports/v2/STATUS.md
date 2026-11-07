@@ -62,6 +62,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V11a | READY | docs/reports/v2/session-V11a.md | pending (merge step: re-fetch zoning-proxy, zoning-rules, Flix lock into main data, report FOR THE TEAM LEAD 1) | 2026-11-07 |
 | V11a | READY | docs/reports/v2/session-V11a.md | pending (project-lead round done: source_url, stale texts, quoted keys, Flix polygon check; merge step in report FOR THE TEAM LEAD 1) | 2026-11-07 |
 | V11a | MERGED | docs/reports/v2/session-V11a.md | 7ad08dd (e9ef64b) | 2026-11-07 |
+| V08 | IN-PROGRESS | docs/reports/v2/session-V08.md | pending | 2026-11-07 |
 
 ## Decisions
 

@@ -17,7 +17,6 @@ import os
 import re
 import shutil
 import socket
-import subprocess
 import sys
 import time
 from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
@@ -37,6 +36,8 @@ from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from b2p_api import supervisor
 
 if TYPE_CHECKING:
     from b2p_api.jobs import Job, JobRunner
@@ -213,22 +214,35 @@ def _check_sample(s: Settings, sample_root: Path) -> None:
             )
 
 
-def _build_store(s: Settings) -> None:
-    """Build the synthetic store and illustrative assumptions in a subprocess.
+# Session V08: runs the script named by argv[1] as __main__ with the rest of argv.
+# Isolated mode (-I) never puts the script's folder on sys.path, so this puts it
+# there, as `python script.py` does, for the script's sibling modules.
+SCRIPT_CHILD = """\
+import os, runpy, sys
+script = sys.argv[1]
+sys.argv = sys.argv[1:]
+sys.path.insert(0, os.path.dirname(script))
+runpy.run_path(script, run_name="__main__")
+"""
 
-    close_fds=False with an absolute interpreter and no cwd makes subprocess use
-    posix_spawn: fork after pyarrow or DuckDB threads started can crash the child on
-    macOS. Python opens its own descriptors non-inheritable, so none leak.
+
+def _build_store(s: Settings) -> None:
+    """Build the synthetic store and illustrative assumptions in a child process.
+
+    Session V08 (ARCH-16): the child starts on the supervisor (posix_spawn, never
+    fork: fork after pyarrow or DuckDB threads started can crash the child on macOS),
+    in its own process group, with the base environment only and the engine folders
+    from s. Python opens its own descriptors non-inheritable, so none leak.
     """
     s.assumptions.parent.mkdir(parents=True, exist_ok=True)
-    command = [sys.executable, str(SYNTH_STORE), str(s.data_dir), str(s.assumptions)]
-    try:
-        # A fixed argv (this Python, a repo script, settings paths), no shell.
-        subprocess.run(  # noqa: S603
-            command, check=True, capture_output=True, text=True, close_fds=False
-        )
-    except subprocess.CalledProcessError as exc:
-        tail = (exc.stderr or "").strip().splitlines()[-5:]
+    code = supervisor.child_code(SCRIPT_CHILD)
+    done = supervisor.run_capture(
+        ["-I", "-c", code, str(SYNTH_STORE), str(s.data_dir), str(s.assumptions)],
+        env=supervisor.child_env(s.data_dir, s.layers_dir),
+    )
+    if done.returncode != 0:
+        text = done.stderr.decode("utf-8", "replace")
+        tail = text.strip().splitlines()[-5:]
         raise ValueError(
             "The synthetic store could not be built: " + " | ".join(tail)
         ) from None
@@ -237,13 +251,15 @@ def _build_store(s: Settings) -> None:
 def _wait(runner: JobRunner, job: Job, timeout_s: float = SEED_JOB_TIMEOUT_S) -> Job:
     """Wait for a job to end within timeout_s; refuse with its reason when it failed."""
     end = time.monotonic() + timeout_s
-    while job.state not in ("done", "failed"):
+    while job.state not in ("done", "failed", "cancelled"):
         if time.monotonic() > end:
             raise ValueError(
                 f"The seed {job.kind} job did not finish within {timeout_s:g} seconds."
             )
         time.sleep(0.02)
         job = runner.get(job.id)
+    if job.state == "cancelled":
+        raise ValueError(f"The seed {job.kind} job was cancelled.")
     if job.error is not None:
         raise ValueError(f"The seed {job.kind} job failed: {job.error.reason}")
     return job

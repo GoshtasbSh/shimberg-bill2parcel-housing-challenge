@@ -76,6 +76,14 @@ _NAMES: dict[str, tuple[str, ...]] = {
     # V04 ARCH-5: the cross-machine comparator under the committed rule.
     "b2p.numprint": ("Comparison", "compare_runs", "load_rule"),
     "b2p.pipeline": ("RUN_OPTIONS",),
+    # V08 (ARCH-16): the supervisor records a child's start time; cancel reads drafts,
+    # removes a killed run's scratch and the API sweeps unowned scratch at start.
+    "b2p.retention": (
+        "DraftError",
+        "discard_scratch",
+        "process_start",
+        "read_draft",
+    ),
     "b2p.rules": (
         "MAX_YAML_BYTES",
         "ChangelogEntry",
@@ -102,6 +110,7 @@ _OTHER: dict[str, tuple[str, str | None]] = {
     "ingest": ("b2p.compiler.ingest", None),
     "pdf": ("b2p.compiler.pdf", None),
     "connect_store": ("b2p.store", "connect"),
+    "sweep_runs": ("b2p.retention", "sweep"),  # V08: the API's startup sweep
 }
 # Every exported name: (module, attribute or None for the module itself).
 LAZY: dict[str, tuple[str, str | None]] = {
@@ -174,6 +183,13 @@ if TYPE_CHECKING:
     from b2p.neighbours import BoxIndex
     from b2p.numprint import Comparison, compare_runs, load_rule
     from b2p.pipeline import RUN_OPTIONS
+    from b2p.retention import (
+        DraftError,
+        discard_scratch,
+        process_start,
+        read_draft,
+    )
+    from b2p.retention import sweep as sweep_runs
     from b2p.rules import (
         MAX_YAML_BYTES,
         ChangelogEntry,
@@ -215,6 +231,11 @@ def __dir__() -> list[str]:
 
 
 __all__ = [
+    "DraftError",
+    "discard_scratch",
+    "process_start",
+    "read_draft",
+    "sweep_runs",
     "ARTIFACT",
     "BoxIndex",
     "COUNTY_FIPS",

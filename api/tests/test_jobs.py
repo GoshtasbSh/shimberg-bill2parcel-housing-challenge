@@ -596,3 +596,50 @@ def test_the_seed_wait_for_a_job_that_never_starts_gives_up_at_its_deadline(
     with pytest.raises(ValueError, match="did not finish within"):
         app._wait(r, job, timeout_s=0.2)
     assert time.monotonic() - start < 2
+
+
+# Session V08 (ARCH-16, D-4.2(c)): a job can be cancelled while queued (it never runs)
+# or, for a run, while running; a job that ended, or a running job of another kind,
+# answers 409.
+def test_a_queued_job_cancelled_never_runs_and_is_saved_cancelled(
+    runner: JobRunner, settings: Settings
+) -> None:
+    gate = threading.Event()
+    first = runner.submit("calibrate", None, blocked(gate))
+    ran: list[str] = []
+    second = runner.submit("calibrate", None, lambda _: ran.append("x") or {})
+    wait_state(runner, first.id, "running")
+    assert runner.cancel(second.id).state == "cancelled"
+    gate.set()
+    wait_state(runner, first.id, "done")
+    third = runner.submit("calibrate", None, done_work)
+    wait_state(runner, third.id, "done")
+    assert ran == []
+    saved = Job.model_validate_json(
+        (settings.workspace / "jobs" / f"{second.id}.json").read_bytes()
+    )
+    assert saved.state == "cancelled" and saved.finished_at is not None
+
+
+def test_cancel_refuses_an_ended_job_and_a_running_job_that_is_not_a_run(
+    runner: JobRunner,
+) -> None:
+    done = runner.submit("calibrate", None, done_work)
+    wait_state(runner, done.id, "done")
+    with pytest.raises(Refusal) as ended:
+        runner.cancel(done.id)
+    assert (ended.value.status, ended.value.error.code) == (409, "job_ended")
+    gate = threading.Event()
+    busy = runner.submit("compile", None, blocked(gate))
+    wait_state(runner, busy.id, "running")
+    with pytest.raises(Refusal) as running:
+        runner.cancel(busy.id)
+    assert (running.value.status, running.value.error.code) == (409, "not_cancellable")
+    gate.set()
+    wait_state(runner, busy.id, "done")
+
+
+def test_the_cancel_route_answers_404_for_an_unknown_job(client: TestClient) -> None:
+    response = client.post(f"/api/jobs/{'0' * 32}/cancel")
+    assert response.status_code == 404
+    assert response.json()["code"] == "no_job"

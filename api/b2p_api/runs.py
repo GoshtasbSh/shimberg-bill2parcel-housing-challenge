@@ -4,19 +4,23 @@ runs, the full input check, publish and archive.
 Session 08 made it. A run is refused up front with every blocking reason at once and
 checked again when the job starts; run folders are written by the engine and never
 changed afterwards, so publish and archive live in project.json only. The parcel search
-and inspector live in parcels.py.
+and inspector live in parcels.py. Session V08 (ARCH-16) moved the engine run of a run
+job into a supervised child process that can be cancelled.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import functools
+import json
+import logging
 import os
 import re
+import stat
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import duckdb
 from b2p.public import (
@@ -38,7 +42,6 @@ from b2p.public import (
     load_layer,
     load_rules,
     rules_hash,
-    run_simulation,
     runnable_problems,
 )
 from fastapi import APIRouter, Depends
@@ -50,9 +53,9 @@ from pydantic import (
     field_validator,
 )
 
-from b2p_api import store
+from b2p_api import store, supervisor
 from b2p_api.app import ApiError, Refusal, Settings, settings_of
-from b2p_api.jobs import LOGGERS, Job, JobContext, RunnerDep, log_capture
+from b2p_api.jobs import TIMING, Job, JobCancelled, JobContext, RunnerDep
 from b2p_api.layers import layer_blockers
 from b2p_api.review import SEMVER_RE, committed_path
 from b2p_api.store import Project, RulesVersion
@@ -64,7 +67,54 @@ BLOCKED = "This run cannot start yet."
 NOT_ALLOWED = "Only the sample counties can be run."
 MAX_SEED = 2**32 - 1
 CACHE_MAX = 512
-__all__ = ["run_simulation"]  # tests patch it here
+RUN_STDERR_TAIL = 1 << 16  # bytes of a run child's log kept for a crash report
+log = logging.getLogger("b2p_api.runs")
+# Session V08 (ARCH-16): the -c code of a run child, behind the supervisor's SIGTERM
+# prelude. It reads the run arguments as JSON on stdin, runs the engine and writes
+# JSON lines on its stdout: {"step", "elapsed_s"} for each engine timing line logged
+# on its main thread on b2p.runs or b2p.pipeline (as log_capture did in process),
+# then {"result": run folder name} or {"error": text} for an OSError or ValueError.
+# Anything else the engine prints goes to stderr. Tests swap it for a planted child.
+RUN_CHILD = f"""\
+import json, logging, os, sys, threading
+events = os.fdopen(os.dup(1), "w", encoding="utf-8")
+os.dup2(2, 1)
+def send(event):
+    events.write(json.dumps(event) + "\\n")
+    events.flush()
+main = threading.get_ident()
+class Steps(logging.Handler):
+    def emit(self, record):
+        args = record.args
+        if record.thread != main or record.msg != {TIMING!r}:
+            return
+        if isinstance(args, tuple) and len(args) == 2:
+            send({{"step": str(args[0]), "elapsed_s": round(float(args[1]), 6)}})
+steps = Steps(logging.INFO)
+for name in ("b2p.runs", "b2p.pipeline"):
+    logger = logging.getLogger(name)
+    logger.addHandler(steps)
+    logger.setLevel(logging.INFO)
+args = json.loads(sys.stdin.buffer.read())
+from pathlib import Path
+from b2p.public import run_simulation
+try:
+    folder = run_simulation(
+        args["counties"],
+        args["scenarios"],
+        Path(args["out"]),
+        draws=args["draws"],
+        seed=args["seed"],
+        metric=args["metric"],
+        data=Path(args["data"]),
+        assumptions=Path(args["assumptions"]),
+        nonce=args["nonce"],
+    )
+except (OSError, ValueError) as exc:
+    send({{"error": str(exc)}})
+    sys.exit(3)
+send({{"result": folder.name}})
+"""
 
 router = APIRouter(
     responses={
@@ -413,6 +463,99 @@ def blocking_reasons(s: Settings, project: Project, req: RunRequest) -> list[str
     return reasons
 
 
+def _checked_run_id(out: Path, run_id: str) -> str:
+    """Return run_id when it is a run folder name (64 lowercase hex) naming a real
+    folder (not a symbolic link) directly under out; else raise RuntimeError (the
+    job ends failed internal): the child's word alone is not trusted."""
+    if not RUN_ID_RE.fullmatch(run_id):
+        raise RuntimeError("the run child sent a result that is not a run id")
+    try:
+        st = os.lstat(out / run_id)
+    except OSError:
+        raise RuntimeError("the run child sent a run id with no run folder") from None
+    if not stat.S_ISDIR(st.st_mode):
+        raise RuntimeError("the run child sent a run id that is not a real folder")
+    return run_id
+
+
+def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
+    """Run the engine with args in a supervised child and return the run folder name.
+
+    The child (RUN_CHILD) starts with posix_spawn in its own process group, with the
+    base environment only and the job id token on its argv; it is recorded on the job
+    so cancel can kill its group. Its timing lines become finished job steps as they
+    arrive. A result line wins (the run is published, the job ends done even when
+    cancelled after it); its run id must name a real folder directly under out. An
+    engine OSError or ValueError fails the job run_failed with its first line; a
+    cancelled job raises JobCancelled; any other end is a crash (logged). A child
+    that ends without a result has its scratch removed once its group is empty.
+    """
+    if ctx.cancelled:
+        raise JobCancelled
+    child = supervisor.spawn(
+        ["-I", "-c", supervisor.child_code(RUN_CHILD)],
+        env=supervisor.child_env(s.data_dir, s.layers_dir),
+        stdin=True,
+        job=ctx.job_id,
+    )
+    result: str | None = None
+    error: str | None = None
+
+    def on_line(line: bytes) -> None:
+        nonlocal result, error
+        try:
+            event = json.loads(line)
+        except ValueError:
+            log.warning("run child %d: not an event line", child.pid)
+            return
+        if not isinstance(event, dict):
+            return
+        if "step" in event:
+            ctx.add_step(str(event["step"]), round(float(event["elapsed_s"]), 6))
+            ctx.note_scratch()
+        elif "result" in event:
+            result = str(event["result"])
+        elif "error" in event:
+            error = str(event["error"])
+
+    out = Path(args["out"])
+    try:
+        ctx.attach(child, out)
+        done = supervisor.communicate(
+            child,
+            json.dumps(args).encode("utf-8"),
+            on_line=on_line,
+            stderr_tail=RUN_STDERR_TAIL,
+        )
+    except BaseException:
+        if supervisor.kill_group(child.pgid):
+            ctx.drop_scratch()
+        child.close()
+        raise
+    if result is not None:
+        # The result line comes only after the engine published the run folder: the
+        # job ends done with it even when a cancel came later (WP1 checker bug B).
+        return _checked_run_id(out, result)
+    # No result: the child stopped early (cancel, crash, SIGKILL). Once its group is
+    # empty the supervisor removes the scratch, since SIGKILL skips its finally.
+    if supervisor.kill_group(child.pgid):
+        ctx.drop_scratch()
+    if ctx.cancelled:
+        raise JobCancelled
+    if error is not None:
+        ctx.fail("run_failed", sentence(error))
+    if done.returncode != 0 or result is None:
+        tail = done.stderr.decode("utf-8", "replace").strip().splitlines()[-5:]
+        log.error(
+            "run child %d ended with status %d: %s",
+            child.pid,
+            done.returncode,
+            " | ".join(tail),
+        )
+        raise RuntimeError(f"the run child ended with status {done.returncode}")
+    return result
+
+
 def _run_work(
     ctx: JobContext, s: Settings, project_id: str, req: RunRequest, record: RulesVersion
 ) -> dict[str, str]:
@@ -423,25 +566,25 @@ def _run_work(
         ctx.fail("run_blocked", BLOCKED, reasons)
     rules = committed_path(s, project, record.version)
     out = store.project_dir(s, project_id) / "runs"
-    with log_capture(ctx, LOGGERS):
-        try:
-            folder = run_simulation(
-                list(req.counties or s.counties),
-                [str(rules), *req.benchmarks],
-                out,
-                draws=req.draws,
-                seed=req.seed,
-                metric=req.metric,
-                data=s.data_dir,
-                assumptions=s.assumptions,
-                # V04: the scratch folder is .tmp-<run_hash>-<job id>, so an identical
-                # job (or a killed one's leftover) never collides with this one.
-                nonce=ctx.job_id,
-            )
-        except (OSError, ValueError) as exc:
-            ctx.fail("run_failed", sentence(str(exc)))
+    run_id = simulate(
+        ctx,
+        s,
+        {
+            "counties": list(req.counties or s.counties),
+            "scenarios": [str(rules), *req.benchmarks],
+            "out": str(out),
+            "draws": req.draws,
+            "seed": req.seed,
+            "metric": req.metric,
+            "data": str(s.data_dir),
+            "assumptions": str(s.assumptions),
+            # V04: the scratch folder is .tmp-<run_hash>-<job id>, so an identical
+            # job (or a killed one's leftover) never collides with this one.
+            "nonce": ctx.job_id,
+        },
+    )
     return {
-        "run_id": folder.name,
+        "run_id": run_id,
         "rules_version": record.version,
         "rules_hash": record.hash,
     }

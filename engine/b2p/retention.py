@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import socket
+import stat
 import struct
 import subprocess
 import sys
@@ -471,16 +472,32 @@ def _is_recorded(draft: Draft, path: Path) -> bool:
         return False
 
 
+def _dead_here(draft: Draft) -> bool:
+    """Return True when the draft's owner ran on this host and is gone now (its pid
+    is free or carries another start time)."""
+    return draft.pid is not None and draft.host == _host() and not owner_alive(draft)
+
+
 def sweep(
     out: Path,
     now: dt.datetime | None = None,
     ttl: dt.timedelta = SWEEP_TTL,
     dry_run: bool = False,
+    *,
+    dead_now: bool = False,
+    owned: Iterable[str] = (),
 ) -> SweepReport:
     """Remove out/.tmp-* run folders that are not live, and leftovers of an earlier
-    sweep. Published runs are never touched; a symbolic link is refused."""
+    sweep. Published runs are never touched; a symbolic link is refused.
+
+    Session V08 (ARCH-16) added the API's startup sweep: owned holds the exact scratch
+    paths live jobs record (kept, never a prefix match), and dead_now removes a folder
+    whose draft names it and whose owner ran on this host and is gone, whatever its
+    age. A folder without a readable draft still follows the TTL rule (it may be a run
+    between its mkdir and its draft)."""
     report = SweepReport()
     now = now or dt.datetime.now(dt.UTC)
+    keep = {os.path.realpath(p) for p in owned}
     try:
         entries = sorted(os.scandir(out), key=lambda e: e.name)
     except FileNotFoundError:
@@ -505,7 +522,11 @@ def sweep(
                 # sweep acts only on the exact path a draft records, so it leaves it.
                 report.refused.append(name)
                 continue
-            if is_live(draft, path, now, ttl):
+            if keep and os.path.realpath(path) in keep:
+                report.live.append(name)
+                continue
+            gone = dead_now and draft is not None and _dead_here(draft)
+            if not gone and is_live(draft, path, now, ttl):
                 report.live.append(name)
                 continue
             if not dry_run:
@@ -515,6 +536,44 @@ def sweep(
             shutil.rmtree(path)
         report.removed.append(name)
     return report
+
+
+def discard_scratch(scratch: str | Path, out: str | Path) -> bool:
+    """Remove the run scratch folder at exactly the path scratch (a path a job or a
+    draft recorded; never a prefix, never a name rebuilt from a run hash). Return True
+    when it was removed, False when it was already gone.
+
+    Session V08 (ARCH-16): the API supervisor calls it once a cancelled or killed
+    run's process group is empty, since SIGKILL skips the run's own finally block.
+    Raise ValueError, touching nothing, when scratch is not directly under out, is not
+    named .tmp-<run hash>-<nonce> or is not a real folder (a symbolic link). The
+    folder is renamed aside first (one step, as sweep does), so of two callers only
+    one removes it and no half folder keeps the name."""
+    path = Path(os.path.abspath(scratch))
+    name = path.name
+    if not name.startswith(TMP) or name.startswith(SWEPT):
+        raise ValueError(f"refused: {name} is not a run scratch folder")
+    try:
+        parent_same = os.path.samefile(path.parent, out)
+    except FileNotFoundError:
+        return False
+    if not parent_same:
+        raise ValueError(f"refused: {path} is not directly under {out}")
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return False
+    if not stat.S_ISDIR(st.st_mode):
+        raise ValueError(f"refused: {path} is not a real folder")
+    parking = (
+        path.parent
+        / f"{SWEPT}{name.removeprefix(TMP)}-{os.getpid()}-{os.urandom(4).hex()}"
+    )
+    try:
+        _discard(path, parking)
+    except FileNotFoundError:
+        return False  # another caller moved it first
+    return True
 
 
 # -- gc ----------------------------------------------------------------------------
