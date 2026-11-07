@@ -1,6 +1,7 @@
 # These tests check the evidence library: its studies, their tags and the limitations.
 # Session 06 made them; each test checks one behavior of b2p.evidence.
 # WP2 added the take-up priors derived from the library and their payload.
+# Session V07 added its three new study ids to GRAPH_TAGS.
 import copy
 import datetime as dt
 import json
@@ -31,6 +32,10 @@ GRAPH_TAGS = {
     "live_local_2023_2026": "verified",
     "fl_missing_middle_certs": "verified",
     "ca_sb35_sb423": "verified",
+    # Session V07 rows: tagged from the source opened on 2026-11-07, not from the graph.
+    "buchler_lutz_2024_zurich": "verified",
+    "freemark_2020_chicago": "verified",
+    "burge_ihlanfeldt_2006": "estimate",
 }
 SPEC_LIMITATIONS = {
     "feasible_not_realized",

@@ -96,6 +96,8 @@ PARCEL_COLUMNS: tuple[str, ...] = (
     "acsc_name",
     "flood_zone",
     "sfha",
+    "sldl",  # Session V07: House and Senate district, the geo cell of the atoms
+    "sldu",
 )
 # Scenarios computed and written at once; numpy and Parquet encoding release the GIL.
 SCENARIO_THREADS = 4

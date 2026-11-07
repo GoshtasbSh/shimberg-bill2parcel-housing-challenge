@@ -194,6 +194,20 @@ class Scope(BaseModel):
     applies_to: Literal["state", "county", "municipality"]
     jurisdictions: list[str] = Field(min_length=1)
     thresholds: dict[str, Scalar] = Field(default_factory=dict)
+    # A1-6 (Session V07): which land of a county scope the file covers. None means
+    # the default of effective_county_area: unincorporated for an ordinance, the
+    # whole county for a bill (a state bill naming counties) or a synthetic file.
+    # The compiler flags it for review. Only a county scope may set it.
+    county_area: Literal["unincorporated", "whole_county"] | None = None
+
+    @model_validator(mode="after")
+    def _county_area_only_for_counties(self) -> "Scope":
+        if self.county_area is not None and self.applies_to != "county":
+            raise ValueError(
+                "scope.county_area applies to a county scope only, not "
+                f"{self.applies_to}"
+            )
+        return self
 
     @field_validator("jurisdictions")
     @classmethod
@@ -335,8 +349,24 @@ def load_rules(path: Path) -> RulesFile:
 
 
 def rules_hash(rf: RulesFile) -> str:
-    """Return the hash of the validated rules, ignoring key order and comments."""
-    return content_hash(rf.model_dump(mode="json"))
+    """Return the hash of the validated rules, ignoring key order and comments.
+
+    An unset scope.county_area (Session V07) is left out, so files without it keep
+    the hash they had before the field existed."""
+    data = rf.model_dump(mode="json")
+    if data["scope"].get("county_area") is None:
+        data["scope"].pop("county_area", None)
+    return content_hash(data)
+
+
+def effective_county_area(rf: RulesFile) -> str:
+    """Return the county land a county scope covers (A1-6): the file's
+    scope.county_area, else unincorporated for an ordinance and whole_county for a
+    bill or synthetic file. Fla. Const. art. VIII is not cited here: verifying it
+    is Session V19's job (TEAM NOTE in the V07 report)."""
+    if rf.scope.county_area is not None:
+        return rf.scope.county_area
+    return "unincorporated" if rf.source.kind == "ordinance" else "whole_county"
 
 
 def unconsumed_fields(rf: RulesFile) -> list[str]:

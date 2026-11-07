@@ -56,6 +56,7 @@ COLUMNS = [
     "lat",
     # Session 03 columns
     *["phy_zipcd", "tax_auth_cd"],
+    *["sldl", "sldu"],  # Session V07 districts
     *[f"rent_{n}br" for n in range(5)],
     *["rent_source", "income_limit_80_p4", "income_limit_120_p4"],
     *[f"rent_limit_{p}_{n}br" for p in (80, 120) for n in range(5)],

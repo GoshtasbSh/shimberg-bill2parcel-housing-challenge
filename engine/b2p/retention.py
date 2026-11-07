@@ -914,7 +914,7 @@ def _runs_pins(
     """Pin every published run's lock sha and every live draft's pins under root;
     record the run ids listed in seen[root] for the re-list check."""
     entries = _list_dir(root)
-    seen[root] = {e.name for e in entries if _RUN_ID.fullmatch(e.name)}
+    seen[root] = {e.name for e in entries if _holds_pin(e.name)}
     for entry in entries:
         path = Path(entry.path)
         if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
@@ -938,12 +938,25 @@ def _runs_pins(
             pins.guard(str(path), functools.partial(_published_pin, path, pins))
 
 
+def _holds_pin(name: str) -> bool:
+    """Return True for a runs-folder entry that can pin a generation: a published run
+    id or a .tmp run folder that sweep is not removing."""
+    if name.startswith(TMP):
+        return not name.startswith(SWEPT)
+    return _RUN_ID.fullmatch(name) is not None
+
+
 def _relist(root: Path, names: set[str]) -> None:
     """Review round 5 (BUG-1 belt): list root again after every pin was read; a run id
     the first listing lacked was published while gc listed (by a publisher without the
     generation lock, such as older code) and readdir may have missed it under both
-    names, so its pin may be lost: fail closed. A later gc reads it."""
-    new = sorted({e.name for e in _list_dir(root) if _RUN_ID.fullmatch(e.name)} - names)
+    names, so its pin may be lost: fail closed. A later gc reads it.
+
+    V03b (main CI 42cfe1e): new .tmp run folders count too. Such a publisher can be
+    missed under both names, then start its next run (a new .tmp draft pinning the
+    same generation) and remove the published folder before this re-list, which then
+    shows no new run id at all; the pin lives only in the new draft."""
+    new = sorted({e.name for e in _list_dir(root) if _holds_pin(e.name)} - names)
     if new:
         raise PinError(
             f"run folder {root / new[0]} appeared while gc read {root}; run gc again"

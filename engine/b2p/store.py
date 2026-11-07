@@ -403,9 +403,17 @@ def _build_sources(root: Path, pin: Pin) -> dict[str, list[Path]]:
     sources = {
         v: f for v, i in LAYER_VIEWS.items() if (f := _layer_files(root, i, pin))
     }
+    from b2p import districts
+
     place = "parcel_polygons" in sources and "places" in sources
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    district = "parcel_polygons" in sources and districts.ready(root)
+    with ThreadPoolExecutor(max_workers=3) as pool:
         lookup = pool.submit(build_place_lookup, root) if place else None
+        # Session V07 (B13): the House and Senate district lookup, beside the place
+        # lookup; it reads only parcel points and the data/geo point join files.
+        joined_districts = (
+            pool.submit(districts.build_district_lookup, root) if district else None
+        )
 
         def ready() -> object:
             return lookup.result() if lookup is not None else None
@@ -418,6 +426,11 @@ def _build_sources(root: Path, pin: Pin) -> dict[str, list[Path]]:
             shutil.rmtree(safe_child(root, LOOKUP), ignore_errors=True)
         if (joined := joins.result()) is not None:
             sources["parcel_joins"] = joined
+        if joined_districts is not None:
+            joined_districts.result()
+            sources["parcel_districts"] = partitions(safe_child(root, districts.LOOKUP))
+        else:
+            shutil.rmtree(safe_child(root, districts.LOOKUP), ignore_errors=True)
     return sources
 
 

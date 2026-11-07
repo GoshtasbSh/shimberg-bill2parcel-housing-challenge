@@ -17,6 +17,7 @@ from b2p.rules import (
 from pydantic import ValidationError
 
 FIXTURE = Path(__file__).parent / "fixtures" / "minimal-rules.yaml"
+REPO = Path(__file__).resolve().parents[2]
 
 
 def fixture_data() -> dict[str, Any]:
@@ -364,3 +365,56 @@ def test_value_problems_is_public_and_matches_the_old_private_name(
     assert rules.value_problems(rule) == [
         f"rule {rule.id} value 2.5 is not a int for mm_max_units"
     ]
+
+
+# ---------------------------------------------------------------- A1-6 (Session V07)
+
+
+def test_county_area_is_refused_outside_a_county_scope() -> None:
+    from b2p.rules import Scope
+
+    with pytest.raises(ValueError, match="county_area"):
+        Scope(applies_to="state", jurisdictions=["12"], county_area="whole_county")
+    with pytest.raises(ValueError):
+        Scope(applies_to="county", jurisdictions=["12001"], county_area="cities")  # type: ignore[arg-type]
+
+
+def test_an_unset_county_area_keeps_the_rules_hash() -> None:
+    from b2p.rules import content_hash, load_rules, rules_hash
+
+    rf = load_rules(REPO / "rules" / "missing-middle-benchmark.yaml")
+    old = rf.model_dump(mode="json")
+    old["scope"].pop("county_area")
+    assert rules_hash(rf) == content_hash(old)  # the pre-V07 hash
+    county = rf.model_copy(
+        update={
+            "scope": rf.scope.model_copy(
+                update={"applies_to": "county", "jurisdictions": ["12001"]}
+            )
+        }
+    )
+    set_area = county.model_copy(
+        update={
+            "scope": county.scope.model_copy(update={"county_area": "whole_county"})
+        }
+    )
+    assert rules_hash(set_area) != rules_hash(county)
+
+
+def test_effective_county_area_defaults_by_source_kind() -> None:
+    from b2p.rules import effective_county_area, load_rules
+
+    rf = load_rules(REPO / "rules" / "missing-middle-benchmark.yaml")
+    for kind, want in (
+        ("ordinance", "unincorporated"),
+        ("bill", "whole_county"),
+        ("synthetic", "whole_county"),
+    ):
+        src = rf.source.model_copy(update={"kind": kind})
+        assert effective_county_area(rf.model_copy(update={"source": src})) == want
+    scope = rf.scope.model_copy(update={"county_area": "whole_county"})
+    src = rf.source.model_copy(update={"kind": "ordinance"})
+    assert (
+        effective_county_area(rf.model_copy(update={"source": src, "scope": scope}))
+        == "whole_county"
+    )

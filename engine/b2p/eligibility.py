@@ -19,7 +19,7 @@ import pyarrow.compute as pc  # type: ignore[import-untyped]
 
 from b2p import states
 from b2p.assumptions import AssumptionSet
-from b2p.rules import RulesFile
+from b2p.rules import RulesFile, effective_county_area
 from b2p.scenario import (
     BASELINE_FIELD,
     BASELINE_KEYS,
@@ -211,8 +211,10 @@ def in_scope(rf: RulesFile | None, parcels: pa.Table) -> Array:
     """Return True for each parcel inside the rules file's jurisdictions.
 
     No rules file reaches every parcel. A state scope matches county FIPS codes of
-    the active state pack (Florida 12...), a county scope county_fips, a
-    municipality scope place_geoid.
+    the active state pack (Florida 12...), a municipality scope place_geoid. A county
+    scope matches county_fips and, unless its effective county_area is whole_county
+    (A1-6, Session V07), only unincorporated parcels: place_geoid '' or NULL (no
+    place, so unincorporated). Before V07 a county scope also took city parcels.
     """
     n = parcels.num_rows
     if rf is None:
@@ -224,6 +226,9 @@ def in_scope(rf: RulesFile | None, parcels: pa.Table) -> Array:
     else:
         column = "county_fips" if level == "county" else "place_geoid"
         hit = pc.is_in(parcels.column(column), value_set=pa.array(codes, pa.string()))
+        if level == "county" and effective_county_area(rf) == "unincorporated":
+            place = pc.fill_null(parcels.column("place_geoid"), "")
+            hit = pc.and_(hit, pc.equal(place, ""))
     return np.asarray(pc.fill_null(hit, False).to_numpy(zero_copy_only=False), bool)
 
 

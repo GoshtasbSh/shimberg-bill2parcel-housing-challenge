@@ -4,9 +4,12 @@ The library lives in evidence/studies.yaml so a housing reviewer can edit it wit
 code; the loader refuses an entry that breaks a rule (an implied rate with no eligible
 base, an estimate tagged verified, a plain http link). Session 06 made it; WP2 added
 derive_prior and priors_payload, which tie the take-up keys to the studies they cite.
+Session V07 added the builder-response (beta) evidence row, its loader refusals and
+screen_reforms, the D-1.4 reform screen (06-DESIGN D-1.4, D-1.33).
 """
 
 import datetime as dt
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -16,6 +19,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    field_validator,
     model_validator,
 )
 
@@ -40,6 +44,7 @@ ReformType = Literal[
     "broad_upzoning",
     "lot_size",
     "process",
+    "impact_fees",
 ]
 Prior = Literal["adu", "missing_middle", "multifamily"]
 
@@ -56,6 +61,92 @@ Years = Annotated[
     BeforeValidator(_year_as_text),
     StringConstraints(pattern=r"^\d{4}(-\d{4})?$"),
 ]
+
+# --- V07: builder-response (beta) evidence rows (06-DESIGN D-1.4) ---
+
+NOT_FOUND = "NOT FOUND"
+# Placeholder words compared on letters and digits only, so "N/A", "n.a.", "NOT_FOUND",
+# "not-found", "-", "?" and empty text all match; each is read as NOT FOUND.
+_PLACEHOLDERS = frozenset(
+    {"", "notfound", "na", "none", "nil", "null", "nan", "unknown", "tbd", "tba"}
+)
+
+
+def _is_placeholder(text: str) -> bool:
+    return "".join(ch for ch in text.lower() if ch.isalnum()) in _PLACEHOLDERS
+
+
+NotFound = Literal["NOT FOUND"]
+StrictPositive = Annotated[float, Field(strict=True, gt=0)]
+StrictReal = Annotated[float, Field(strict=True)]
+# D-1.33: the Florida Housing Middle Market certificates count units already built.
+EXISTING_UNITS_LABEL = "existing units, not new supply"
+# A row that is not a mixture candidate is a check, never counted (D-1.4(b)).
+CHECK_ONLY = "check only (not a mixture candidate)"
+CASE_ESTIMATE = "c: estimate sweep"
+CASE_MIXTURE = "d: mixture"
+# The horizon (years after the reform) the prior needs: years 1 to 5 (D-1.4(b)).
+PRIOR_HORIZON_YEARS = 5.0
+
+
+class BetaRow(BaseModel):
+    """What one study says about the builder response (D-1.4(a)); a field the opened
+    source does not show is the text NOT FOUND, never a guess."""
+
+    model_config = _STRICT
+
+    reform_id: EvidenceId | NotFound
+    # True when the row is put forward for the beta prior; the loader then refuses
+    # it unless every field the prior needs is present (D-1.4(b)).
+    mixture_candidate: bool
+    # capacity = an allowed-capacity (upzoning) study; cost_side_check = a fee or
+    # parking study, a check on the cost channel only (D-1.4 identification limit).
+    role: Literal["capacity", "cost_side_check"]
+    # Tier for the case (d) weights: RD/DiD > PSM > descriptive.
+    design_tier: Literal["rd_did", "psm", "descriptive"] | NotFound
+    numerator: Text
+    numerator_type: Literal["stock", "flow"] | NotFound
+    denominator: Text
+    elasticity: StrictReal | NotFound
+    se: StrictPositive | NotFound
+    se_tag: Literal["stated", "estimate"] = "stated"
+    se_formula: Text | None = None
+    horizon_years: StrictPositive | NotFound
+    # True when the study reports a time path; elasticity then holds its years 1-5
+    # cumulative value (D-1.4(b)).
+    time_path: bool = False
+    page: Text
+    journal_version_opened: Text
+    note: str | None = None
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _canonical_not_found(cls, value: object) -> object:
+        """Read any spelling of NOT FOUND (case, spaces, tabs) and any placeholder word
+        (n/a, none, -, empty, unknown, tbd, ...) as the canonical text, so a placeholder
+        can never pass as a real denominator, reform_id or value (V07 fix round)."""
+        if isinstance(value, str) and _is_placeholder(value):
+            return NOT_FOUND
+        return value
+
+    @model_validator(mode="after")
+    def _se_estimate_has_formula(self) -> "BetaRow":
+        if self.se_tag == "estimate" and self.se_formula is None:
+            raise ValueError("an se tagged estimate needs its se_formula")
+        return self
+
+    def missing_for_prior(self) -> list[str]:
+        """Names of the fields the prior needs that are NOT FOUND."""
+        fields = {
+            "se": self.se,
+            "reform_id": self.reform_id,
+            "denominator": self.denominator,
+            "horizon_years": self.horizon_years,
+            "numerator_type": self.numerator_type,
+            "elasticity": self.elasticity,
+            "design_tier": self.design_tier,
+        }
+        return [name for name, value in fields.items() if value == NOT_FOUND]
 
 
 class Study(BaseModel):
@@ -80,6 +171,10 @@ class Study(BaseModel):
     tag: Literal["verified", "estimate"]
     research_ref: Text
     note: str | None = None
+    # V07 (D-1.33): a plain label shown with the study (today only existing units).
+    label: Literal["existing units, not new supply"] | None = None
+    # V07 (D-1.4): the builder-response evidence row; None = not screened for beta.
+    beta_row: BetaRow | None = None
 
     @model_validator(mode="after")
     def _study_is_honest(self) -> "Study":
@@ -98,6 +193,25 @@ class Study(BaseModel):
             raise ValueError(f"{self.id}: our own derived rate must be tagged estimate")
         if self.tag == "estimate" and self.confidence != "low":
             raise ValueError(f"{self.id}: an estimate must have confidence low")
+        row = self.beta_row
+        if row is not None and row.mixture_candidate:
+            missing = row.missing_for_prior()
+            if missing:
+                raise ValueError(
+                    f"{self.id}: a mixture candidate lacks {', '.join(missing)} "
+                    "(D-1.4(b): set them from the opened source or set "
+                    "mixture_candidate false)"
+                )
+            if self.derived:
+                raise ValueError(
+                    f"{self.id}: a derived row cannot be a mixture candidate "
+                    "(our own arithmetic is a check only, D-1.4(b))"
+                )
+            if row.role == "cost_side_check":
+                raise ValueError(
+                    f"{self.id}: a cost-side check study cannot be a mixture "
+                    "candidate (beta is identified from capacity studies, D-1.4)"
+                )
         return self
 
 
@@ -127,6 +241,18 @@ class EvidenceLibrary(BaseModel):
                 if item_id in seen:
                     raise ValueError(f"duplicate {kind} id: {item_id}")
                 seen.add(item_id)
+        owner: dict[str, str] = {}
+        for s in self.studies:
+            row = s.beta_row
+            if row is None or not row.mixture_candidate:
+                continue
+            if row.reform_id in owner:
+                raise ValueError(
+                    f"reform {row.reform_id} counted twice: mixture candidates "
+                    f"{owner[row.reform_id]} and {s.id}; keep one row per reform_id "
+                    "(D-1.4(b))"
+                )
+            owner[row.reform_id] = s.id
         return self
 
 
@@ -206,3 +332,83 @@ def priors_payload(lib: EvidenceLibrary, s: AssumptionSet) -> list[dict[str, Any
             }
         )
     return out
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenRow:
+    """One study's D-1.4(b) screen result: qualifies, and every reason it does not."""
+
+    study_id: str
+    reform_id: str | None
+    qualifies: bool
+    reasons: tuple[str, ...]
+    warnings: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ReformScreen:
+    rows: tuple[ScreenRow, ...]
+    qualifying_reforms: int
+    # CASE_ESTIMATE (fewer than 2 reforms, D-1.4(c)) or CASE_MIXTURE (D-1.4(d)).
+    case: str
+
+
+def _row_reasons(s: Study, row: BetaRow) -> list[str]:
+    """Every D-1.4(b) reason a row cannot enter the prior, in a fixed order."""
+    reasons: list[str] = []
+    if not row.mixture_candidate:
+        reasons.append(CHECK_ONLY)
+    if s.derived:
+        reasons.append("derived")
+    if row.role == "cost_side_check":
+        reasons.append("cost-side check only")
+    if row.denominator == NOT_FOUND:
+        reasons.append("no capacity denominator")
+    if row.se == NOT_FOUND:
+        reasons.append("no SE")
+    h = row.horizon_years
+    if isinstance(h, str):
+        reasons.append("horizon NOT FOUND")
+    elif h < PRIOR_HORIZON_YEARS:
+        reasons.append("horizon misses years 1-5")
+    elif h > PRIOR_HORIZON_YEARS and not row.time_path:
+        reasons.append("horizon longer than 5 years with no years 1-5 value")
+    other = [
+        name
+        for name in row.missing_for_prior()
+        if name not in ("se", "denominator", "horizon_years")
+    ]
+    if other:
+        reasons.append(f"NOT FOUND fields: {', '.join(other)}")
+    return reasons
+
+
+def screen_reforms(lib: EvidenceLibrary) -> ReformScreen:
+    """Screen every study against D-1.4(b) and count independent qualifying reforms.
+
+    Only a mixture candidate can qualify: a row qualifies when it has no reason against
+    it and its reform is not already counted by an earlier qualifying row (library
+    order). Pure: reads lib only."""
+    rows: list[ScreenRow] = []
+    counted: dict[str, str] = {}
+    for s in lib.studies:
+        row = s.beta_row
+        if row is None:
+            rows.append(ScreenRow(s.id, None, False, ("no evidence row",), ()))
+            continue
+        reasons = _row_reasons(s, row)
+        reform = None if row.reform_id == NOT_FOUND else row.reform_id
+        if not reasons and reform is not None and reform in counted:
+            reasons.append(f"duplicate reform ({reform} counted by {counted[reform]})")
+        warnings: list[str] = []
+        if row.journal_version_opened.lower().startswith(("no", NOT_FOUND.lower())):
+            warnings.append(f"journal version not opened: {row.journal_version_opened}")
+        if row.se_tag == "estimate":
+            warnings.append(f"SE is an estimate: {row.se_formula}")
+        qualifies = False
+        if not reasons and reform is not None:
+            qualifies = True
+            counted[reform] = s.id
+        rows.append(ScreenRow(s.id, reform, qualifies, tuple(reasons), tuple(warnings)))
+    n = len(counted)
+    return ReformScreen(tuple(rows), n, CASE_MIXTURE if n >= 2 else CASE_ESTIMATE)

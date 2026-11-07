@@ -986,6 +986,37 @@ def test_a_run_missed_by_the_listing_fails_gc_closed(
     assert rep.deleted_gens == [] and (world.data / "gen" / run_sha).is_dir()
 
 
+def test_a_missed_run_that_moved_on_to_a_new_draft_fails_gc_closed(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # V03b (main CI 42cfe1e, 1 of 255 passes): readdir misses an unlocked publisher's
+    # run under both names, then before the re-list the publisher starts its next run
+    # (a new .tmp draft pinning the same generation) and removes the published one.
+    # The re-list sees no new run id, only a new .tmp folder, so it must fail closed
+    # on that too or the generation is freed while the new draft pins it.
+    run_sha = sha("9")
+    world.gen(run_sha, {"syn-b": "5"})
+    published(world.runs, run_sha)
+    real = retention._list_dir
+    calls: list[Path] = []
+
+    def missing_then_moved_on(root: Path) -> list[os.DirEntry[str]]:
+        got = real(root)
+        calls.append(root)
+        if root == world.runs and calls.count(root) == 1:
+            shutil.rmtree(root / RUN_ID)
+            nxt = root / f".tmp-{'cd' * 32}-00000001"
+            nxt.mkdir()
+            write_draft(nxt, run_sha)
+            return [e for e in got if e.name != RUN_ID]
+        return got
+
+    monkeypatch.setattr(retention, "_list_dir", missing_then_moved_on)
+    rep = world.gc()
+    assert any("appeared" in p for p in rep.problems), rep.problems
+    assert rep.deleted_gens == [] and (world.data / "gen" / run_sha).is_dir()
+
+
 def test_locked_publishers_never_lose_a_pin_under_gc(world: World) -> None:
     # BUG-1 with a real child process and a big runs folder (2000 entries, where the
     # checkers saw APFS readdir miss a renamed folder): the child loops start_run and

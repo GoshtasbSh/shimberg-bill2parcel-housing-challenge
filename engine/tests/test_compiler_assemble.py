@@ -6,6 +6,7 @@ from typing import Any
 
 import yaml
 from b2p.compiler.assemble import (
+    COUNTY_AREA_REVIEW,
     assemble_draft,
     rejected_entries,
     text_hash,
@@ -221,3 +222,10 @@ def test_a_threshold_whose_value_is_not_in_its_quote_is_not_copied_into_scope() 
 def test_a_model_note_loses_bidi_overrides_and_control_characters() -> None:
     rf = draft(prop(note="safe‮ txet\x1b[31m\nred​"))
     assert rf.rules[0].note == "model note: safe txet[31m red"
+
+
+def test_the_draft_flags_scope_county_area_for_review() -> None:
+    """A1-6 (Session V07): the field stays unset and its review is in the note."""
+    rf = draft(prop())
+    assert rf.scope.county_area is None
+    assert COUNTY_AREA_REVIEW in rf.changelog[-1].note

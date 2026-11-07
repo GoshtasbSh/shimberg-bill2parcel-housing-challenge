@@ -44,6 +44,24 @@ Counties: statewide
 Licence text:
 > public domain (US government work)
 
+Source: geo-tl-sldl
+Licence class: permissive (redistributed)
+URL: https://www2.census.gov/geo/tiger/TIGER2025/SLDL/tl_2025_12_sldl.zip
+Last edit date: 2025-09-22
+Fetched: 2026-11-07
+Counties: statewide
+Licence text:
+> public domain (US government work)
+
+Source: geo-tl-sldu
+Licence class: permissive (redistributed)
+URL: https://www2.census.gov/geo/tiger/TIGER2025/SLDU/tl_2025_12_sldu.zip
+Last edit date: 2025-09-22
+Fetched: 2026-11-07
+Counties: statewide
+Licence text:
+> public domain (US government work)
+
 Source: transit-gtfs
 Licence class: fetch-only (not redistributed)
 URL: https://go-rts.com/wp-content/uploads/2026/08/RTSGTFS_Fall2026-1.zip
