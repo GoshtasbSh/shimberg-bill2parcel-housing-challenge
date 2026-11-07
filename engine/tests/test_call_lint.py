@@ -186,18 +186,61 @@ def test_transport_itself_is_green() -> None:
     assert http_problems(source, Path("engine/b2p/transport.py")) == []
 
 
-def test_the_provider_marker_is_green_and_forged_elsewhere_is_red() -> None:
+def test_the_provider_marker_is_gone_so_a_planted_opener_in_provider_is_red() -> None:
+    # V05b moved the NaviGator call onto transport.open_url and removed the dated
+    # provider-navigator exception; a marked opener in provider.py is now red.
+    assert "provider-navigator" not in lint.HTTP.allow
     marked = (
         "import urllib.request\n"
         "o = urllib.request.build_opener(  # http-lint: allow provider-navigator\n"
         "    h\n)\n"
     )
-    assert http_problems(marked, PROVIDER) == []
-    assert any(":2:" in p for p in http_problems(marked, ENGINE))
-    assert any(":2:" in p for p in http_problems(marked, INGEST))
+    problems = http_problems(marked, PROVIDER)
+    assert any(":2:" in p and "not allowlisted" in p for p in problems)
+    assert any(":2:" in p and "build_opener" in p for p in problems)
 
 
-def test_the_provider_exception_is_dated_and_names_v05b() -> None:
-    file, why = lint.HTTP.allow["provider-navigator"]
-    assert file == PROVIDER.as_posix()
-    assert "V05b" in why and "2026-11-05" in why
+def test_a_planted_urlopen_or_build_opener_in_the_real_provider_is_red() -> None:
+    lines = (ROOT / PROVIDER).read_text(encoding="utf-8").splitlines()
+    assert http_problems("\n".join(lines) + "\n", PROVIDER) == []
+    planted = [*lines, "", "import urllib.request"]
+    planted.append("_o = urllib.request.build_opener()")
+    planted.append("_r = urllib.request.urlopen('https://api.ai.it.ufl.edu/v1')")
+    problems = http_problems("\n".join(planted) + "\n", PROVIDER)
+    n = len(planted)
+    assert [p.split(" ")[0] for p in problems] == [
+        f"{PROVIDER.as_posix()}:{n - 1}:",
+        f"{PROVIDER.as_posix()}:{n}:",
+    ]
+
+
+def test_urlretrieve_is_red_in_every_form() -> None:
+    cases = [
+        "import urllib.request\nurllib.request.urlretrieve(u, f)\n",
+        "from urllib.request import urlretrieve\n",
+        "from urllib import request as r\nr.urlretrieve(u)\n",
+    ]
+    for source in cases:
+        assert any("urlretrieve" in p for p in http_problems(source)), source
+
+
+def io_problems(source: str, rel: Path = ENGINE) -> list[str]:
+    return [p for p in check(source, rel) if "urllib" not in p]
+
+
+def test_shutil_move_is_red_in_every_form() -> None:
+    cases = [
+        "import shutil\nshutil.move(a, b)\n",
+        "import shutil as sh\nsh.move(a, b)\n",
+        "from shutil import move\n",
+        "from shutil import move as mv\n",
+    ]
+    for source in cases:
+        problems = io_problems(source)
+        assert any("shutil.move" in p for p in problems), source
+    assert io_problems("import shutil\nshutil.copyfile(a, b)\n") == []
+    assert io_problems("x.move(a, b)\n") == []
+
+
+def test_shutil_move_is_green_in_b2p_io() -> None:
+    assert check("import shutil\nshutil.move(a, b)\n", Path("engine/b2p/io.py")) == []

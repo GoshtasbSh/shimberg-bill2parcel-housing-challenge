@@ -3,7 +3,8 @@ deadline and a cap on every byte read, with a watchdog that shuts the socket whe
 deadline passes. check_url and vet_peer refuse a URL or a connected socket that is not
 public https before any byte is sent, and a caller's host policy runs on the first URL
 and every redirect target before any connect. Session 03 made it from download.py;
-session V05a added the host policy and moved the bill fetch of ingest.py onto it.
+session V05a added the host policy and moved the bill fetch of ingest.py onto it;
+session V05b added request bodies and follow_redirects=False for the NaviGator call.
 """
 
 import functools
@@ -25,8 +26,10 @@ __all__ = [
     "DownloadError",
     "Guard",
     "HostPolicy",
+    "RedirectRefused",
     "TooLarge",
     "check_url",
+    "is_loopback_url",
     "open_url",
 ]
 
@@ -43,6 +46,16 @@ _NAT64 = ipaddress.IPv6Network("64:ff9b::/96")  # RFC 6052 well-known prefix
 _IPV4_COMPAT = ipaddress.IPv6Network("::/96")  # RFC 4291 deprecated IPv4-compatible
 _IPV4_TRANSLATED = ipaddress.IPv6Network("::ffff:0:0:0/96")  # RFC 2765 s2 (SIIT)
 _HTTPS_PORT = 443
+
+
+def is_loopback_url(url: str) -> bool:
+    """True when url's host is 127.0.0.1 or localhost: the only bases (test servers)
+    for which a caller should pass allow_local_http. A malformed url is not one."""
+    try:
+        host = urlsplit(url).hostname
+    except ValueError:
+        return False
+    return (host or "").lower() in _LOCAL_HOSTS
 
 
 def check_url(url: str, allow_local_http: bool) -> None:
@@ -116,6 +129,11 @@ class DeadlinePassed(DownloadError):
 
 class BadRedirect(DownloadError):
     """A redirect whose Location cannot be parsed as a URL; nothing was sent to it."""
+
+
+class RedirectRefused(DownloadError):
+    """A redirect answered to a request opened with follow_redirects=False; nothing
+    was sent to its target."""
 
 
 def wire_budget(max_bytes: int) -> int:
@@ -212,21 +230,46 @@ class _Counted:
     def __init__(self, fp: Any, guard: Guard) -> None:
         self._fp, self._guard = fp, guard
 
+    def _cut(self, err: OSError | None = None) -> DeadlinePassed:
+        """The error for a read the deadline ended: the watchdog shut the socket (an
+        empty read that would look like a clean end of body) or the socket timeout,
+        which is the time left, beat the watchdog to it."""
+        exc = DeadlinePassed(f"{self._guard.url} did not finish before its deadline")
+        exc.__cause__ = err
+        return exc
+
+    def _passed(self) -> bool:
+        guard = self._guard
+        return guard.fired or (
+            guard.deadline is not None and time.monotonic() >= guard.deadline
+        )
+
+    def _call(self, read: Callable[..., Any], arg: Any, wanted: bool) -> Any:
+        try:
+            got = read(arg)
+        except OSError as err:
+            if self._passed():
+                raise self._cut(err) from err
+            raise
+        if wanted and not got and self._guard.fired:
+            raise self._cut()
+        return got
+
     def _seen(self, data: bytes) -> bytes:
         self._guard.count(len(data))
         return data
 
     def read(self, n: int | None = -1) -> bytes:
-        return self._seen(self._fp.read(n))
+        return self._seen(self._call(self._fp.read, n, n != 0))
 
     def read1(self, n: int = -1) -> bytes:
-        return self._seen(self._fp.read1(n))
+        return self._seen(self._call(self._fp.read1, n, n != 0))
 
     def readline(self, limit: int = -1) -> bytes:
-        return self._seen(self._fp.readline(limit))
+        return self._seen(self._call(self._fp.readline, limit, limit != 0))
 
     def readinto(self, buffer: Any) -> int:
-        n = cast(int, self._fp.readinto(buffer) or 0)
+        n = cast(int, self._call(self._fp.readinto, buffer, len(buffer) > 0) or 0)
         self._guard.count(n)
         return n
 
@@ -342,20 +385,32 @@ def open_url(
     policy: HostPolicy | None = None,
     handlers: Sequence[urllib.request.BaseHandler] = (),
     first_hop_headers: Mapping[str, str] | None = None,
+    data: bytes | None = None,
+    method: str | None = None,
+    follow_redirects: bool = True,
 ) -> HTTPResponse:
     """Open url, following at most five redirects and checking each target first;
     each hop's socket timeout is timeout_s or the time left, whichever is less.
 
     policy (when given) runs on url and on every redirect target before any socket
-    opens; check_url runs on every redirect target; vet_peer runs on every socket.
-    first_hop_headers go on the first request only, never across a redirect.
+    opens; check_url runs on url and every redirect target; vet_peer runs on every
+    socket. first_hop_headers go on the first request only, never across a redirect.
+    data is a request body (method defaults to POST with it, else GET); a body needs
+    follow_redirects=False, so it is never sent twice or to a second host. With
+    follow_redirects=False a redirect raises RedirectRefused and is not followed.
     handlers is the test seam described in _opener.
     """
+    if data is not None and follow_redirects:
+        raise ValueError("a request body needs follow_redirects=False")
     opener = _opener(guard, handlers)
     for hop in range(_MAX_REDIRECTS + 1):
         if policy is not None:
             policy(url)
-        request = urllib.request.Request(url, headers=dict(headers))  # noqa: S310 (checked)
+        if hop == 0:
+            check_url(url, allow_local)
+        request = urllib.request.Request(  # noqa: S310 (checked)
+            url, data=data, headers=dict(headers), method=method
+        )
         if hop == 0 and first_hop_headers:
             for key, value in first_hop_headers.items():
                 request.add_unredirected_header(key, value)
@@ -369,6 +424,9 @@ def open_url(
             if location is None:
                 raise
             err.close()
+            if not follow_redirects:
+                refused = f"{url} redirected; redirects are refused"
+                raise RedirectRefused(refused) from None
             try:
                 url = urljoin(url, location)
             except ValueError as exc:

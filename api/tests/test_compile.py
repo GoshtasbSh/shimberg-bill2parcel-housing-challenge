@@ -421,7 +421,12 @@ def test_the_model_key_never_appears_in_logs_responses_or_job_files(
     ):
         bodies.append(client.get(path).text)
     pid2 = new_project(client, OTHER)
-    bodies.append(client.post(f"/api/projects/{pid2}/compile", json={}).text)
+    second = client.post(f"/api/projects/{pid2}/compile", json={})
+    bodies.append(second.text)
+    # Wait for the second job too: its .tmp-* files are renamed away while it runs,
+    # so the rglob below would race it (V05b flaky-test fix).
+    assert second.status_code == 202, second.text
+    bodies.append(json.dumps(wait(client, second.json()["id"])))
     assert real_model and real_model[0]["auth"] == f"Bearer {SENTINEL}"
     assert all(SENTINEL not in body for body in bodies)
     assert SENTINEL not in caplog.text

@@ -12,7 +12,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pyogrio  # type: ignore[import-untyped]
 import pyproj
-from b2p.download import check_zip, download, safe_child, snapshot_of
+from b2p.download import check_zip, download, is_loopback_url, safe_child, snapshot_of
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
 
@@ -34,7 +34,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
         safe_child(root, f"tmp/{ZIP_NAME}"),
         root=root,
         max_bytes=MAX_ZIP_BYTES,
-        allow_local_http=base != DEFAULT_BASE,
+        allow_local_http=is_loopback_url(base),
     )
     try:
         check_zip(got.path, MAX_UNZIPPED_BYTES)

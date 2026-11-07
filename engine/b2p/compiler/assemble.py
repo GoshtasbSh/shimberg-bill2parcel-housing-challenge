@@ -49,6 +49,7 @@ from b2p.rules import (
     Scalar,
     Scope,
     Source,
+    parse_yaml,
 )
 
 DRAFT_VERSION = "0.1.0"
@@ -284,10 +285,10 @@ def statute_year(bill: BillText) -> int:
     return (bill.metadata.session_year or dt.date.today().year) - 1
 
 
-# libyaml dumps and re-reads the draft about 5 to 9 times faster than pure Python with
-# the same bytes and data (Session 07 recheck PERF-2); pure Python only without libyaml.
+# libyaml dumps the draft about 5 to 9 times faster than pure Python with the same bytes
+# and data (Session 07 recheck PERF-2); pure Python only without libyaml. The re-read
+# goes through b2p.rules.parse_yaml, which also uses libyaml when it is built.
 _DUMPER: type = yaml.CSafeDumper if yaml.__with_libyaml__ else yaml.SafeDumper
-_LOADER: type = yaml.CSafeLoader if yaml.__with_libyaml__ else yaml.SafeLoader
 
 
 def serialize_draft(rf: RulesFile) -> str:
@@ -295,6 +296,12 @@ def serialize_draft(rf: RulesFile) -> str:
     return yaml.dump(
         rf.model_dump(mode="json"), Dumper=_DUMPER, sort_keys=False, allow_unicode=True
     )
+
+
+def validate_draft_text(text: str) -> RulesFile:
+    """Re-read the serialized draft through the one guarded loader (b2p.rules, libyaml
+    when built) and validate it, so the text written is the text that was checked."""
+    return RulesFile.model_validate(parse_yaml(text, "draft"))
 
 
 def write_atomic(path: Path, text: str) -> None:
@@ -458,7 +465,7 @@ def compile_bill(
         logged = logged_clauses(clauses, draft, result.rejected)
         result.clauses = [c.model_dump() for c in logged]
         text = serialize_draft(draft)
-        RulesFile.model_validate(yaml.load(text, Loader=_LOADER))  # noqa: S506 (safe)
+        validate_draft_text(text)
         result.status = "ok"
         result.json_modes = dict(modes)
         _write_log(log, result, start)  # the log first: a log failure leaves no draft

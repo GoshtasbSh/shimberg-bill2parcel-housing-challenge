@@ -12,7 +12,7 @@ from typing import Any
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p.arcgis import features_to_table, layer_info, query_features
-from b2p.download import data_dir, snapshot_of
+from b2p.download import data_dir, is_loopback_url, snapshot_of
 from b2p.manifests import Snapshot
 from b2p.rules import read_yaml
 
@@ -206,7 +206,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     """Write out_dir/co_no=11/part.parquet for a request that includes Alachua."""
     _check_counties(counties)
     url = os.environ.get("B2P_ZONING_VERIFIED_BASE_URL", "").strip() or ALACHUA_URL
-    local, root = url != ALACHUA_URL, data_dir()
+    local, root = is_loopback_url(url), data_dir()
     classes = load_classes()
     info = layer_info(url, root=root, allow_local_http=local)
     if info["lastEditDate"] is None:

@@ -26,6 +26,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V05a | READY | docs/reports/v2/session-V05a.md | pending | 2026-11-05 |
 | V05a | READY | docs/reports/v2/session-V05a.md | pending | 2026-11-05 |
 | V05a | READY | docs/reports/v2/session-V05a.md | pending (rebased on 25107f3; judged bench carried over, load) | 2026-11-06 |
+| V05b | IN-PROGRESS | docs/reports/v2/session-V05b.md | pending | 2026-11-07 |
 
 ## Decisions
 

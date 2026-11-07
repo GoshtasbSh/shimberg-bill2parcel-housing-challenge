@@ -45,7 +45,7 @@ from b2p.eligibility import (
 )
 from b2p.envelope import LIMITS, EnvelopeSettings, Fit, fit
 from b2p.funnel import OptionStages, funnel, funnel_by_option, stages_of
-from b2p.io import move_dir
+from b2p.io import atomic_write, move_dir
 from b2p.parcels_view import county_parcels_sql
 from b2p.proforma import (
     CLIP_FLAGS,
@@ -538,7 +538,7 @@ def _funnel_json(scope: Array, today: _SideResult, bill: _SideResult) -> dict[st
 
 
 def _write_funnel(path: Path, content: dict[str, Any]) -> None:
-    path.write_text(json.dumps(content, indent=2) + "\n", encoding="utf-8")
+    atomic_write(path, json.dumps(content, indent=2) + "\n")
 
 
 def _write_scenario(

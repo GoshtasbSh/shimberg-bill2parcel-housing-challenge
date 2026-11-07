@@ -20,6 +20,7 @@ from b2p.download import (
     Downloaded,
     DownloadError,
     download,
+    is_loopback_url,
     safe_child,
     snapshot_of,
     source_date,
@@ -121,7 +122,7 @@ def _get(base: str, path: str, name: str, accept: str = "") -> Downloaded:
     root = data_dir()
     dest = safe_child(root, f"tmp/{name}")
     dest.with_name(dest.name + ".part").unlink(missing_ok=True)  # no stale resume
-    local = urlsplit(base).hostname in {"127.0.0.1", "localhost"}  # test servers only
+    local = is_loopback_url(base)  # test servers only
     url = base + quote(path, safe="/'()")
     return download(url, dest, root=root, max_bytes=MAX_BYTES, allow_local_http=local,
                     accept=accept)  # fmt: skip

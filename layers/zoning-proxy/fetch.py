@@ -2,7 +2,8 @@
 
 It reads FLU_L2_2020 features of each requested county through the ArcGIS paging helper,
 labels each polygon with its class from lookup.yaml and writes co_no=NN/part.parquet.
-Session 03 made it; b2p data fetch zoning-proxy runs it.
+Session 03 made it; b2p data fetch zoning-proxy runs it. V05b moved the lookup read onto
+the guarded YAML loader of b2p.rules.
 """
 
 import os
@@ -11,10 +12,10 @@ from typing import Any
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
-import yaml
 from b2p.arcgis import KEPT, features_to_table, layer_info, query_features
-from b2p.download import data_dir, snapshot_of
+from b2p.download import data_dir, is_loopback_url, snapshot_of
 from b2p.manifests import Snapshot
+from b2p.rules import read_yaml
 
 DEFAULT_LAYER = (
     "https://services.arcgis.com/LBbVDC0hKPAnLRpO/arcgis/rest/services/"
@@ -130,7 +131,7 @@ def _check_row(key: str, row: Any, extra: tuple[str, ...]) -> None:
 
 def load_lookup(path: Path = LOOKUP) -> dict[str, Any]:
     """Read lookup.yaml; raise ValueError on a missing use code or a bad row."""
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data = read_yaml(path)  # the one guarded loader: size, alias, depth, mapping
     uses, flu = data.get("use_codes") or {}, data.get("flu_l2") or {}
     missing = sorted({f"{n:03d}" for n in range(100)} - set(uses))
     if missing or len(uses) != 100:
@@ -216,7 +217,8 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     if bad:
         raise ValueError(f"county numbers {bad} are not DOR numbers 11 to 77")
     override = os.environ.get("B2P_ZONING_PROXY_BASE_URL", "").strip()
-    layer, local = override or DEFAULT_LAYER, bool(override)
+    layer = override or DEFAULT_LAYER
+    local = is_loopback_url(layer)
     lookup = load_lookup()
     info = layer_info(layer, root=data_dir(), allow_local_http=local)
     if info["lastEditDate"] is None:

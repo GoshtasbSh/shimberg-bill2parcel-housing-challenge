@@ -14,6 +14,7 @@ import errno
 import os
 import secrets
 import shutil
+import stat
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -58,10 +59,16 @@ def atomic_write(
 ) -> None:
     """Write data (str is encoded) to path whole, or leave path as it was.
 
-    mode None gives a new file's usual mode (0o666 less the umask, as open() does);
-    an int sets it exactly.
+    mode None keeps the mode of the file it overwrites (V05b: a private file stays
+    private), else gives a new file's usual mode (0o666 less the umask, as open()
+    does); an int sets it exactly.
     """
     body = data.encode(encoding) if isinstance(data, str) else data
+    if mode is None:
+        with contextlib.suppress(OSError):
+            old = os.stat(path)
+            if stat.S_ISREG(old.st_mode):
+                mode = stat.S_IMODE(old.st_mode)
     temp = _temp_name(path)
     fd = os.open(
         temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666 if mode is None else mode

@@ -138,17 +138,35 @@ def read_yaml(path: Path) -> dict[str, object]:
         raise YamlError(f"{path.name} is {size} bytes; files over 1 MB are refused")
     try:
         text = path.read_text(encoding="utf-8")
-        _scan_guards(text)
-        data = yaml.load(text, Loader=_NoAliasLoader)  # noqa: S506 (SafeLoader subclass)
     except UnicodeDecodeError as exc:
         raise YamlError(f"{path.name} is not UTF-8 text: {exc}") from exc
+    return _load_mapping(text, path.name)
+
+
+def parse_yaml(text: str, name: str) -> dict[str, object]:
+    """Parse YAML text with the same guards as read_yaml (name labels the errors):
+    over 1 MB of UTF-8, empty, aliased, too deep, duplicate keys or not a mapping is
+    refused. Session V05b added it for text that is not read from a file."""
+    # A character is at most 4 UTF-8 bytes, so most text skips the encode.
+    if len(text) * 4 > MAX_YAML_BYTES:
+        size = len(text.encode("utf-8", "surrogatepass"))
+        if size > MAX_YAML_BYTES:
+            raise YamlError(f"{name} is {size} bytes; files over 1 MB are refused")
+    return _load_mapping(text, name)
+
+
+def _load_mapping(text: str, name: str) -> dict[str, object]:
+    """The one guarded load: libyaml event scan, then the safe no-alias loader."""
+    try:
+        _scan_guards(text)
+        data = yaml.load(text, Loader=_NoAliasLoader)  # noqa: S506 (SafeLoader subclass)
     except yaml.YAMLError as exc:
-        raise YamlError(f"{path.name} is not valid YAML: {exc}") from exc
+        raise YamlError(f"{name} is not valid YAML: {exc}") from exc
     if data is None:
-        raise YamlError(f"{path.name} is empty")
+        raise YamlError(f"{name} is empty")
     if not isinstance(data, dict):
         kind = type(data).__name__
-        raise YamlError(f"{path.name} must hold a mapping at the top level, not {kind}")
+        raise YamlError(f"{name} must hold a mapping at the top level, not {kind}")
     return data
 
 

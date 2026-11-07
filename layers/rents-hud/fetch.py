@@ -17,6 +17,7 @@ from b2p.download import (
     Downloaded,
     check_zip,
     download,
+    is_loopback_url,
     safe_child,
     snapshot_of,
     source_date,
@@ -81,7 +82,7 @@ def _get(base: str, name: str) -> Downloaded:
         dest,
         root=root,
         max_bytes=MAX_XLSX_BYTES,
-        allow_local_http=base != DEFAULT_BASE,
+        allow_local_http=is_loopback_url(base),
         user_agent=USER_AGENT,
     )
     if got.bytes == 0:

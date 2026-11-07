@@ -13,7 +13,14 @@ from pathlib import Path
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
-from b2p.download import data_dir, download, safe_child, snapshot_of, source_date
+from b2p.download import (
+    data_dir,
+    download,
+    is_loopback_url,
+    safe_child,
+    snapshot_of,
+    source_date,
+)
 from b2p.manifests import Snapshot
 
 DEFAULT_BASE = "https://www2.census.gov/econ/bps/County"
@@ -107,7 +114,7 @@ def _read(base: str, name: str, root: Path) -> tuple[str, dt.date]:
             dest,
             root=root,
             max_bytes=MAX_FILE_BYTES,
-            allow_local_http=base != DEFAULT_BASE,
+            allow_local_http=is_loopback_url(base),
         )
         date = source_date(got, name)
         return got.path.read_text(encoding="ascii"), date

@@ -4,6 +4,7 @@ It talks only to UF NaviGator (https://api.ai.it.ufl.edu/v1, OpenAI-compatible c
 replays recorded answers for tests and writes new recordings; the api key never
 reaches a message, repr or file. Session 07 made it, the provider stage of the bill
 compiler; the NaviGator-only change (2026-10-13) made NaviGator the only endpoint.
+Session V05b moved the call onto the one HTTP guard, b2p.transport.open_url (ARCH-6).
 """
 
 import datetime as dt
@@ -26,6 +27,15 @@ from typing import Any
 from pydantic import BaseModel, SecretStr
 
 from b2p.io import atomic_write
+from b2p.transport import (
+    DeadlinePassed,
+    DownloadError,
+    Guard,
+    RedirectRefused,
+    TooLarge,
+    open_url,
+    wire_budget,
+)
 
 ENV_NAMES = ("B2P_LLM_BASE_URL", "B2P_LLM_API_KEY", "B2P_LLM_MODEL")
 # Project decision (user, 2026-10-13): every language model call goes to UF NaviGator.
@@ -177,14 +187,6 @@ class _SchemaRefused(ProviderError):
     """NaviGator refused a json_schema response_format by name (a 4xx)."""
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """Refuse every redirect, so the key never travels to another url."""
-
-    def redirect_request(self, req: urllib.request.Request, *_: object) -> None:
-        host = _host(req.full_url)
-        raise ProviderError(f"provider at {host} redirected; redirects are refused")
-
-
 def _names_response_format(error: urllib.error.HTTPError) -> bool:
     """True when a 4xx error body names response_format; the body is read bounded
     and never kept, so no message or traceback can show it."""
@@ -202,6 +204,12 @@ def _failure(error: Exception, host: str, timeout_s: float) -> str:
     if isinstance(error, urllib.error.HTTPError):
         error.close()
         return f"provider at {host} returned HTTP {error.code}"
+    if isinstance(error, RedirectRefused):
+        return f"provider at {host} redirected; redirects are refused"
+    if isinstance(error, DeadlinePassed):
+        return f"provider at {host} timed out after {timeout_s} s"
+    if isinstance(error, TooLarge):
+        return f"response from {host} is larger than the limit"
     cause = error.reason if isinstance(error, urllib.error.URLError) else error
     if isinstance(cause, TimeoutError):
         return f"provider at {host} timed out after {timeout_s} s"
@@ -259,9 +267,6 @@ def navigator_provider(
     check_base_url(config.base_url)
     url = config.base_url.rstrip("/") + "/chat/completions"
     host = _host(url)
-    opener = urllib.request.build_opener(  # http-lint: allow provider-navigator
-        _NoRedirect(), *handlers
-    )
     schema_refused = False
 
     def post(request: ChatRequest, response_format: dict[str, Any] | None) -> bytes:
@@ -276,28 +281,44 @@ def navigator_provider(
         }
         if response_format is not None:
             body["response_format"] = response_format
-        req = urllib.request.Request(  # noqa: S310 (scheme checked by check_base_url)
-            url,
-            data=json.dumps(body).encode("utf-8"),
-            method="POST",
-            headers={"Content-Type": "application/json"},
-        )
-        # No local name holds the key, so a traceback with locals cannot show it.
-        req.add_unredirected_header(
-            "Authorization", "Bearer " + config.api_key.get_secret_value()
-        )
         deadline = time.monotonic() + timeout_s
+        # One HTTP guard (ARCH-6): the watchdog shuts the socket at the deadline,
+        # every byte read counts against the cap, and vet_peer checks the address.
+        guard = Guard(url, deadline, wire_budget(MAX_RESPONSE_BYTES))
         failure, refused = None, False
         try:
-            with opener.open(req, timeout=timeout_s) as resp:
+            # The key goes only in the first-hop header map built in the call, so no
+            # local name holds it and a traceback with locals cannot show it; a
+            # redirect is refused, so the key and body never reach a second url.
+            with open_url(
+                url,
+                {"Content-Type": "application/json"},
+                False,
+                timeout_s,
+                guard,
+                handlers=handlers,
+                first_hop_headers={
+                    "Authorization": "Bearer " + config.api_key.get_secret_value()
+                },
+                data=json.dumps(body).encode("utf-8"),
+                method="POST",
+                follow_redirects=False,
+            ) as resp:
                 return _read_body(resp, host, deadline)
-        except (OSError, http.client.HTTPException, ValueError) as error:
+        except (
+            OSError,
+            http.client.HTTPException,
+            ValueError,
+            DownloadError,
+        ) as error:
             refused = (
                 _mode(response_format) == "json_schema"
                 and isinstance(error, urllib.error.HTTPError)
                 and _names_response_format(error)
             )
             failure = _failure(error, host, timeout_s)
+        finally:
+            guard.close()
         if refused:  # raised here so no exception context holds headers
             raise _SchemaRefused(failure)
         raise ProviderError(failure)

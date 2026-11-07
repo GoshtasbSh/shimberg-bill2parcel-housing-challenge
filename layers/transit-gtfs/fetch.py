@@ -23,6 +23,7 @@ from b2p.download import (
     DownloadError,
     check_zip,
     download,
+    is_loopback_url,
     safe_child,
     snapshot_of,
     source_date,
@@ -174,7 +175,7 @@ def _source(url: str) -> tuple[str, bool]:
     base = os.environ.get(BASE_ENV, "").strip()
     if not base:
         return url, False
-    return base.rstrip("/") + urlsplit(url).path, True
+    return base.rstrip("/") + urlsplit(url).path, is_loopback_url(base)
 
 
 def _one_feed(

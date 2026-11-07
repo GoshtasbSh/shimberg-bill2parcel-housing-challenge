@@ -269,3 +269,17 @@ def test_temp_names_start_with_tmp_dash_so_api_listings_skip_them(
         temp.write_bytes(b"1")
     assert seen[0].startswith(".tmp-out.yaml.") and seen[0].endswith(".tmp")
     assert temp.parent.name.startswith(".tmp-x.parquet.")
+
+
+def test_an_overwrite_with_no_mode_keeps_the_old_file_mode(tmp_path: Path) -> None:
+    # V05b: a private file (0o600) stays private when rewritten without a mode.
+    path = tmp_path / "secret.json"
+    b2p_io.atomic_write(path, b"1", mode=0o600)
+    b2p_io.atomic_write(path, b"2")
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert path.read_bytes() == b"2"
+    os.chmod(path, 0o640)
+    b2p_io.atomic_write(path, "3")
+    assert stat.S_IMODE(path.stat().st_mode) == 0o640
+    b2p_io.atomic_write(path, b"4", mode=0o644)  # an explicit mode still wins
+    assert stat.S_IMODE(path.stat().st_mode) == 0o644
