@@ -252,6 +252,34 @@ def test_build_writes_one_lock_row_per_file_with_the_file_sha(
     assert '"name":"Synthetic A"' in ts and "Not Florida" not in ts
 
 
+def test_build_moves_data_current_to_the_new_lock_generation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """V07b: the geo build rows are lock-only rows, so data/current moves to the
+    generation of the new lock sha and `b2p data verify` still agrees."""
+    from b2p.datalock import (
+        _make_gen,
+        _swap_current,
+        current_lock_sha,
+        pinned,
+        verify_lock,
+    )
+
+    out = _outputs(tmp_path)
+    out["data"].mkdir(parents=True, exist_ok=True)
+    old = current_lock_sha(geo.lock_path())
+    _make_gen(out["data"], old, {})
+    _swap_current(out["data"], old)
+    with local_server(_synthetic_routes()) as base:
+        monkeypatch.setenv(geo.BASE_URL_ENV, base)
+        pack = _pack(tmp_path, "EPSG:6439")
+        geo.build(pack, topo_path=out["topo"], ts_path=out["ts"], data=out["data"])
+    new = current_lock_sha(geo.lock_path())
+    assert new != old
+    assert pinned(out["data"]).lock_sha == new
+    assert verify_lock(geo.lock_path(), out["data"]) == []
+
+
 def test_a_planted_crs_changes_the_display_output(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

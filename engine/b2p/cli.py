@@ -788,11 +788,15 @@ def _data_adopt() -> int:
     from b2p.datalock import adopt, pinned
 
     skipped: list[str] = []
+    before = pinned().lock_sha
     adopted = adopt(skipped=skipped)
+    moved = pinned().lock_sha != before
     for layer_id in adopted:
         print(f"adopted {layer_id}")
     for line in skipped:
         print(f"skipped {line}")
+    if moved and not adopted:
+        print("data/current moved to the generation of the current data.lock")
     if not adopted and not skipped:
         print("nothing to adopt: every layer with data is in data/current already")
     print(f"data/current: gen/{pinned().lock_sha or '(none, legacy folders)'}")

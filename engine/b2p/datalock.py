@@ -572,6 +572,12 @@ def append_lock_only(rows: Sequence[LockRow], data: Path | None = None) -> str:
         pin = pinned(root)
         grown, lock_sha = _appended(path, rows)
         if grown is None:
+            # The rows are in data.lock already. If data/current still names an
+            # older lock (rows once appended without a generation, V07b), make the
+            # generation of this lock with the same objects and move current to it.
+            if pin.gen is not None and pin.lock_sha != lock_sha:
+                _make_gen(root, lock_sha, gen_entries(pin.gen))
+                _swap_current(root, lock_sha)
             return lock_sha
         if pin.gen is not None:
             _make_gen(root, lock_sha, gen_entries(pin.gen))
@@ -593,7 +599,10 @@ def adopt(
     folder whose data disagrees with the layer's current data.lock rows (other
     sha256 or row count, or a county missing) is not adopted, since the generation
     is named for that lock; it stays legacy, `b2p data verify` keeps reporting it,
-    and a line "<layer>: <problems>; ..." is appended to skipped (V11a-fix)."""
+    and a line "<layer>: <problems>; ..." is appended to skipped (V11a-fix). When
+    data/current names an older lock than data.lock (lock-only rows appended without
+    a generation), the generation of the current lock is made with the same objects
+    and data/current moved to it, even if no layer is adopted (V07b)."""
     from b2p.registry import scan  # registry imports this module
     from b2p.store import scratch_folder
 
@@ -639,8 +648,11 @@ def adopt(
             sha = snap.sha256
             entries[state.id] = sha
             adopted.append(state.id)
-        if adopted:
-            lock_sha = current_lock_sha(lock_path())
+        lock_sha = current_lock_sha(lock_path())
+        # Also when nothing is adopted: data/current may name an older lock because
+        # lock-only rows were appended without a generation (V07b, the V06/V07 geo
+        # rows); the generation of the current lock then gets the same objects.
+        if adopted or (pin.gen is not None and pin.lock_sha != lock_sha):
             _make_gen(root, lock_sha, entries)
             _swap_current(root, lock_sha)
     return adopted
