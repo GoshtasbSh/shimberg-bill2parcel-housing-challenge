@@ -35,6 +35,20 @@ log = logging.getLogger("b2p_api.supervisor")
 # The only variables a child gets (each only when the parent has it); proxies, CA
 # bundles and model keys stay in the API process, which alone fetches from the web.
 BASE_ENV = ("PATH", "HOME", "LANG", "TMPDIR", "B2P_DATA_DIR", "B2P_LAYERS_DIR")
+# Team lead 2026-11-07 (ARCH-16 amended): the run child, the seed-store child and the
+# live worker also get these non-secret engine settings when the API has them, so a
+# run reads the same state pack, data.lock, DuckDB limits, chunk size and workspace as
+# the API (engine/b2p/states.py, datalock.py, store.py, retention.py read them). The
+# ingest child stays at BASE_ENV. Never B2P_LLM_*, proxy or CA variables, keys or
+# tokens; never B2P_STATEWIDE (a CLI-only A3 gate the run path does not read).
+ENGINE_ENV = (
+    "B2P_STATE",
+    "B2P_DATA_LOCK",
+    "B2P_DUCKDB_MEMORY_LIMIT",
+    "B2P_DUCKDB_THREADS",
+    "B2P_PARCELS_PER_CHUNK",
+    "B2P_WORKSPACE",
+)
 JOB_FLAG = "--b2p-job="  # the last argv item of a job's child: --b2p-job=<job id>
 TERM_EXIT = 143  # the exit status child_code gives a child stopped by SIGTERM
 # First lines of every child's -c code: SIGTERM raises SystemExit, so finally blocks
@@ -149,11 +163,15 @@ def child_env(
     data_dir: Path | None = None,
     layers_dir: Path | None = None,
     source: Mapping[str, str] | None = None,
+    *,
+    engine: bool = False,
 ) -> dict[str, str]:
-    """Return the base environment of a child: BASE_ENV names present in source
-    (default os.environ), with the engine folders from the settings when given."""
+    """Return the environment of a child: BASE_ENV names present in source (default
+    os.environ), plus the ENGINE_ENV names present there when engine is True (run,
+    seed-store and live children), with the engine folders from the settings."""
     source = os.environ if source is None else source
-    env = {k: source[k] for k in BASE_ENV if source.get(k)}
+    names = BASE_ENV + ENGINE_ENV if engine else BASE_ENV
+    env = {k: source[k] for k in names if source.get(k)}
     if data_dir is not None:
         env["B2P_DATA_DIR"] = str(data_dir)
     if layers_dir is not None:
@@ -390,6 +408,20 @@ def kill_group(
         return True
     log.error("process group %d still has members after SIGKILL", pgid)
     return False
+
+
+def stop_child(child: Child, grace_s: float = KILL_GRACE_S) -> bool:
+    """kill_group for a child's group, skipped when it cannot be ours any more.
+
+    Once the reaper has seen the leader exit, its pid (the pgid) may be reused. The
+    group is then signalled only when members are left and none of them leads the group
+    (a member with pid == pgid is a new process that reused the id: never ours). An
+    empty group is already gone (V08 checker LOW: pgid reuse window)."""
+    if child.returncode is not None:
+        members = group_pids(child.pgid)
+        if not members or child.pgid in members:
+            return True
+    return kill_group(child.pgid, grace_s)
 
 
 # -- finding a stopped server's children (ARCH-16 restore) --------------------------

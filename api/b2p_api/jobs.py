@@ -450,7 +450,7 @@ class JobRunner:
             return
         self.note_scratch(job_id)
         grace = supervisor.KILL_GRACE_S if grace_s is None else grace_s
-        if supervisor.kill_group(child.pgid, grace):
+        if supervisor.stop_child(child, grace):
             self.drop_scratch(job_id)
         if self._thread is not None:
             self._thread.join(STOP_FINISH_S)
@@ -556,7 +556,7 @@ class JobRunner:
         if child is not None:
             self.note_scratch(job_id)  # recorded before the group is killed
             grace = supervisor.KILL_GRACE_S if grace_s is None else grace_s
-            if supervisor.kill_group(child.pgid, grace):
+            if supervisor.stop_child(child, grace):
                 self.drop_scratch(job_id)
         with self._ended:
 
@@ -718,7 +718,7 @@ class JobContext:
         # server that dies before the save closes that pipe and the child ends.
         runner._change(self.job_id, change)
         if self.cancelled:
-            supervisor.kill_group(child.pgid)
+            supervisor.stop_child(child)
 
     def note_scratch(self) -> None:
         """Record the run's scratch path once its draft exists (cheap when known)."""

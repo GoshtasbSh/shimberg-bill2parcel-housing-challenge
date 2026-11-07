@@ -215,10 +215,40 @@ def test_lines_are_streamed_while_the_child_runs() -> None:
 
 
 BASE_SIX = {"PATH", "HOME", "LANG", "TMPDIR", "B2P_DATA_DIR", "B2P_LAYERS_DIR"}
+# Team lead 2026-11-07 (ARCH-16 amended): run and seed-store children also get the
+# non-secret engine settings the API has; the ingest child stays at the base six.
+ENGINE_SETTINGS = {
+    "B2P_STATE": "fl",
+    "B2P_DATA_LOCK": "/planted/data.lock",
+    "B2P_DUCKDB_MEMORY_LIMIT": "1GB",
+    "B2P_DUCKDB_THREADS": "2",
+    "B2P_PARCELS_PER_CHUNK": "50000",
+    "B2P_WORKSPACE": "/planted/workspace",
+}
+
+
+@pytest.fixture
+def engine_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in ENGINE_SETTINGS.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    monkeypatch.setenv("B2P_GEO_BASE_URL", "https://planted.example")
+
+
+def test_the_engine_child_env_adds_exactly_the_named_engine_settings(
+    planted_env: None, engine_settings: None, settings: Settings
+) -> None:
+    env = supervisor.child_env(settings.data_dir, settings.layers_dir, engine=True)
+    assert set(env) == BASE_SIX | set(ENGINE_SETTINGS)
+    assert {k: env[k] for k in ENGINE_SETTINGS} == ENGINE_SETTINGS
+    assert not set(env) & set(PARENT_EXTRA)
 
 
 def test_the_ingest_child_sees_exactly_the_base_six(
-    planted_env: None, settings: Settings, monkeypatch: pytest.MonkeyPatch
+    planted_env: None,
+    engine_settings: None,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from b2p_api import projects
 
@@ -235,8 +265,9 @@ def test_the_ingest_child_sees_exactly_the_base_six(
     assert set(caught.value.message.split(",")) == BASE_SIX
 
 
-def test_the_seed_store_child_sees_exactly_the_base_six(
+def test_the_seed_store_child_sees_the_base_six_and_the_engine_settings(
     planted_env: None,
+    engine_settings: None,
     settings: Settings,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -255,7 +286,7 @@ def test_the_seed_store_child_sees_exactly_the_base_six(
     with pytest.raises(ValueError, match="could not be built") as caught:
         app_module._build_store(settings)
     keys = str(caught.value).rsplit(": ", 1)[1]
-    assert set(keys.split(",")) == BASE_SIX
+    assert set(keys.split(",")) == BASE_SIX | set(ENGINE_SETTINGS)
 
 
 # Session V08 WP2 (ARCH-16): a group whose members all exited but are not reaped yet
@@ -329,3 +360,39 @@ def test_stop_orphan_never_signals_a_reused_pid_and_kills_its_own_group() -> Non
     finally:
         supervisor.kill_group(innocent.pgid, grace_s=1)
         innocent.close()
+
+
+# V08 lead gate LOW: once the leader is reaped, an empty group is never signalled
+# (its pgid may be reused); left members of our own group still are.
+def test_stop_child_skips_a_reaped_empty_group_without_signalling(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    child = supervisor.spawn(["-I", "-c", "pass"], env=supervisor.child_env())
+    try:
+        assert child.wait(30) == 0
+    finally:
+        child.close()
+    called: list[int] = []
+    monkeypatch.setattr(supervisor, "kill_group", lambda pgid, *a: called.append(pgid))
+    assert supervisor.stop_child(child) is True
+    assert called == []
+
+
+def test_stop_child_still_kills_members_left_after_the_leader_was_reaped() -> None:
+    code = (
+        "import os, sys\n"
+        "pid = os.posix_spawn(sys.executable, [sys.executable, '-I', '-c',\n"
+        "    'import time; time.sleep(60)'], {}, file_actions=[\n"
+        "    (os.POSIX_SPAWN_OPEN, fd, os.devnull, os.O_WRONLY, 0) for fd in (1, 2)])\n"
+        "sys.stdout.write(f'{pid}\\n'); sys.stdout.flush()\n"
+    )
+    child = supervisor.spawn(["-I", "-c", code], env=supervisor.child_env())
+    try:
+        out = supervisor.communicate(child, None, timeout_s=30)
+    finally:
+        child.close()
+    grandchild = int(out.stdout.split()[0])
+    assert child.returncode == 0 and grandchild in supervisor.group_pids(child.pgid)
+    assert supervisor.stop_child(child, 0.5) is True
+    assert pid_gone(grandchild)
+    assert group_gone(child.pgid)

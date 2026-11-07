@@ -308,7 +308,7 @@ def _build_store(s: Settings) -> None:
     try:
         done = supervisor.run_capture(
             ["-I", "-c", code, str(SYNTH_STORE), str(s.data_dir), str(s.assumptions)],
-            env=supervisor.child_env(s.data_dir, s.layers_dir),
+            env=supervisor.child_env(s.data_dir, s.layers_dir, engine=True),
             mem_cap_mb=s.seed_mem_mb,
         )
     except supervisor.ChildOverMemory as over:

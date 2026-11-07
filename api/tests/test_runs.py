@@ -834,17 +834,29 @@ def test_a_run_job_in_a_child_process_gives_the_same_run_and_steps_as_in_process
     assert proc["scratch"] == str(out / f".tmp-{run_id}-{job['id']}")
 
 
-def test_a_run_child_sees_exactly_the_base_env(
+def test_a_run_child_sees_the_base_env_and_the_engine_settings(
     client: TestClient, run_project: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     for name in ("HTTPS_PROXY", "NO_PROXY", "SSL_CERT_FILE", "B2P_LLM_API_KEY"):
         monkeypatch.setenv(name, "planted")
+    monkeypatch.setenv("B2P_STATEWIDE", "1")  # CLI-only A3 gate, never passed on
+    engine = {
+        "B2P_STATE": "fl",
+        "B2P_DATA_LOCK": "/planted/data.lock",
+        "B2P_DUCKDB_MEMORY_LIMIT": "1GB",
+        "B2P_DUCKDB_THREADS": "2",
+        "B2P_PARCELS_PER_CHUNK": "50000",
+    }
+    for name, value in engine.items():
+        monkeypatch.setenv(name, value)
     monkeypatch.setenv("LANG", "en_US.UTF-8")
     monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_ENV)
     done = wait_job(client, start_run(client, run_project)["id"])
     assert done["state"] == "failed", done
     keys = set(done["steps"][0]["name"].split(","))
-    assert keys == {"PATH", "HOME", "LANG", "TMPDIR", "B2P_DATA_DIR", "B2P_LAYERS_DIR"}
+    base = {"PATH", "HOME", "LANG", "TMPDIR", "B2P_DATA_DIR", "B2P_LAYERS_DIR"}
+    # B2P_WORKSPACE reaches the child only when the API process has it set.
+    assert keys - {"B2P_WORKSPACE"} == base | set(engine)
 
 
 def test_a_run_child_error_line_fails_the_job_as_run_failed(

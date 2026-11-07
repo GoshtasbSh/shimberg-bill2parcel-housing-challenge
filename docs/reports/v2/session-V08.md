@@ -13,7 +13,7 @@ Every API child now starts through one spawn path: `os.posix_spawn(sys.executabl
     - `communicate`: one selector loop writes stdin and drains stdout and stderr (TALLY-R2 A02).
     - `run_capture`: rebuilds `subprocess.run(input=, capture_output=, timeout=)`.
     - `kill_group`: SIGTERM, grace, SIGKILL, wait until the group is empty. EPERM on a zombie group is handled.
-    - `child_env`: base 6.
+    - `child_env`: base 6 for the ingest child. Run and seed-store children (`engine=True`) also get `ENGINE_ENV` when the API has them: B2P_STATE, B2P_DATA_LOCK, B2P_DUCKDB_MEMORY_LIMIT, B2P_DUCKDB_THREADS, B2P_PARCELS_PER_CHUNK, B2P_WORKSPACE (team lead 2026-11-07, ARCH-16 amended). Never B2P_LLM_*, proxy or CA variables, keys, tokens or B2P_STATEWIDE.
     - SIGTERM prelude: raises SystemExit.
     - Job token `--b2p-job=<id>` on argv.
   - Ingest child (`projects.read_bill`) and seed store build (`app._build_store`) run on the supervisor. Errors and messages are unchanged.
@@ -64,6 +64,8 @@ Every API child now starts through one spawn path: `os.posix_spawn(sys.executabl
 ## NOT DONE
 
 - Live worker (D-4.2 live lane, D-4.5): not built here. No live worker exists yet. The supervisor has the hooks (spawn with token, watchdog-only cap). CARRYOVER -> V25 (RUNBOOK-v2 V25 WP1 "live worker + evaluate"; V08 unblocks it).
+- Pre-imported standby run child (removes the +0.6 s run-lane import cost; team lead 2026-11-07 accepted the cost for now). CARRYOVER -> V25.
+- D-2.5 sum over 8 GB (FOR THE TEAM LEAD 2): chunk sizing kept; decide after the B10 footprint measure on a full 434k chunk. CARRYOVER -> V25 (or Phase S).
 - Linux RLIMIT_AS and /proc group listing were not run on Linux here (Mac only). The Linux tests skip on Darwin with a reason; CI (ubuntu) runs them. Owner: project lead at the merge gate (CI).
 - Compile, refresh and calibrate jobs still run in-process on the worker thread, so a cancel of one of them answers 409 `not_cancellable`. ARCH-16 names run, live, ingest and seed children only.
 
@@ -78,6 +80,8 @@ Every API child now starts through one spawn path: `os.posix_spawn(sys.executabl
 - WP3 checker HIGH-2: Linux RLIMIT_AS at the RSS cap would kill runs on many-core servers. Fix: RLIMIT_AS is a backstop (4x, at least 16 GiB) and the watchdog is the cap. A plain exit 86 is no longer memory_cap. Tests: test_the_linux_backstop_is_a_generous_multiple_of_the_cap, test_a_capped_child_exiting_86_on_its_own_is_not_over_memory, test_the_preludes_memory_error_handler_is_over_memory.
 - WP3 checker HIGH-3: the 0.25 s sample let a 256 MB cap reach 1.8 GB, and pti_resident_size misses compressed pages. Fix: phys_footprint, 0.05 s. Tests: test_the_macos_footprint_struct_matches_the_sdk_header, test_the_watchdog_stops_a_fast_allocator_close_to_its_cap.
 - WP3 checker LOW, fixed: env caps above physical RAM are refused (test_a_memory_cap_above_physical_memory_is_refused). A cancel or wait on a pruned job gave KeyError 500 and now answers 404 (test_cancel_of_a_job_pruned_after_its_lookup_answers_404, test_cancel_of_a_run_pruned_while_cancel_waits_answers_404).
+- Lead-gate checker (project lead, on 3855170): run and seed children got only the base 6, so B2P_STATE (silent wrong state pack), B2P_DATA_LOCK, the DuckDB limits and B2P_PARCELS_PER_CHUNK set on the API never reached a run. Cause: ARCH-16 env allowlist too narrow. Fix: `ENGINE_ENV` passed to run and seed children (team lead decision 1, 2026-11-07); ingest stays base 6. Tests (red first, 3 failed): test_the_engine_child_env_adds_exactly_the_named_engine_settings, test_the_seed_store_child_sees_the_base_six_and_the_engine_settings, test_a_run_child_sees_the_base_env_and_the_engine_settings; test_the_ingest_child_sees_exactly_the_base_six now plants the engine settings too.
+- Lead-gate LOW, fixed: cancel and simulate signalled the stored pgid even after the leader was reaped and the group was empty (pid-reuse window). Fix: `supervisor.stop_child` skips an empty group, or one that a reused pid now leads, once the leader is reaped; it still kills members left behind. Tests: test_stop_child_skips_a_reaped_empty_group_without_signalling, test_stop_child_still_kills_members_left_after_the_leader_was_reaped.
 - WP2 builder: the restore stand-in test's child work returned {} on kill. Changed to raise, as simulate does.
 
 ## BENCH
@@ -126,7 +130,7 @@ All synthetic unless labelled otherwise.
 
 - Gate, ARCH-16 gate cells (final Reality Checker, run 8: PASS):
   - no-fork: os.fork, _posixsubprocess.fork_exec and subprocess._fork_exec raise for every API test (autouse conftest); full API suite green. PASS.
-  - env: each child (ingest, seed, run) sees exactly the base 6, even with HTTPS_PROXY, NO_PROXY, SSL_CERT_FILE, B2P_LLM_* and LD/DYLD/PYTHON* set. Ingest gets 6, not 9. PASS.
+  - env: the ingest child sees exactly the base 6; run and seed children see the base 6 plus exactly the named ENGINE_ENV settings. All this holds even with HTTPS_PROXY, NO_PROXY, SSL_CERT_FILE, B2P_LLM_*, B2P_STATEWIDE, B2P_GEO_BASE_URL and LD/DYLD/PYTHON* set, which no child gets. PASS (re-run after the lead-gate fix).
   - ingest parity: stdin delivered (>1 MB), stdout and stderr captured, timeout kills the whole group including a grandchild. PASS.
   - memory: a planted over-cap child is killed on macOS. The Linux test skips on Darwin ("RLIMIT_AS is a Linux path (CI)"). PASS on Mac; Linux by CI.
   - restart: SIGKILL the API mid-run, then restart. Zero old-pgid members, job failed, scratch gone, resubmit has one child per job. Also passes with a child that ignores SIGTERM and with a grandchild. PASS.
@@ -142,6 +146,7 @@ All synthetic unless labelled otherwise.
   - vitest: 25 files, 354 passed, 9 skipped
   - e2e: 31 passed
   - ruff: all checks passed; format: 374 files formatted; mypy: no issues in 86 files
+  - After the lead-gate env fix (15:09, load 2.7): pytest 4157 passed, 2 skipped; vitest 25 files, 354 passed, 9 skipped; e2e 31 passed; ruff clean; 375 files formatted; mypy no issues in 86 files. No engine code changed in this round, so no bench (project lead: judged bench on 3855170 exit 0, bench/results/20261107T200553Z.json).
   - After merging 32f2a5d: pytest 4154 passed, 2 skipped; vitest 25 files, 354 passed, 9 skipped; e2e 31 passed; ruff clean; 375 files formatted; mypy no issues in 86 files.
 - Agent runs: 8 of 8.
   - 1 WP1 builder (Workflow Architect)
@@ -152,17 +157,14 @@ All synthetic unless labelled otherwise.
   - 6 WP3 checker (Reality Checker): FAIL, stop race plus HIGH-1 to HIGH-3
   - 7 round 1 builder (Software Architect)
   - 8 round 1 checker (Reality Checker): PASS
+  - Lead-gate round (after 8/8): the session lead made the env fix and the stop_child LOW directly, tests first, on the team lead's decision 1. No agent run was left, so no separate checker ran on this fix; the project lead's gate re-checks it.
   - Deviation: to fit the 8-run cap, the WP1 and WP2 confirmed fixes were folded into the next WP's builder and re-checked by that WP's checker. These were not separate review rounds with the same checker type.
 
 ## FOR THE TEAM LEAD
 
-1. DECISION (bench): run-job wall now carries about 0.6 s of child engine import (synthetic 0.11 s to 0.81 s). D-4.2 and ARCH-16 require the child lane, so the cost belongs to the feature. No budget was written before the change (session miss). On real Alachua runs (seconds to minutes), it is a small share. Options:
-   - (a) accept it as the lane cost
-   - (b) a later session builds a pre-imported standby child: spawned with a fresh token, it imports the engine while idle and takes args on stdin
-   - (c) revert the run lane (loses ARCH-16).
-   Recommend (a) now, (b) with the live worker.
-2. TEAM NOTE (D-2.5 sum): store.py reserves no live-worker or ingest share. Largest chunk + API + margin = 8.27e9 B, already over the 8 GB sum, and a live worker or ingest child adds more. Engine chunk sizing is unchanged here, because changing it would change chunk outputs. Needs your decision and the B10 measurement.
-3. TEAM NOTE: child_env passes only the base 6. B2P_PARCELS_PER_CHUNK, DuckDB memory and thread variables, MALLOC_ARENA_MAX and OPENBLAS_NUM_THREADS never reach API run children, so a raised chunk setting does not raise the run cap. To pass them, the ARCH-16 allowlist must grow (design change).
+1. DECIDED by team lead 2026-11-07: the run-job +0.6 s import cost is accepted as the ARCH-16 lane cost; a pre-imported standby child goes to V25 (CARRYOVER). Was: run-job wall now carries about 0.6 s of child engine import (synthetic 0.11 s to 0.81 s).
+2. DECIDED by team lead 2026-11-07: keep chunk sizing; decide after the B10 footprint measure on a full 434k chunk (CARRYOVER -> V25 or Phase S). Was: store.py reserves no live-worker or ingest share; largest chunk + API + margin = 8.27e9 B, already over the 8 GB D-2.5 sum.
+3. RESOLVED (team lead 2026-11-07, ARCH-16 amended): run and seed children now get the named non-secret engine settings (ENGINE_ENV). Still not passed: MALLOC_ARENA_MAX and OPENBLAS_NUM_THREADS (not B2P settings; ask if wanted).
 4. TEAM NOTE (behaviour change):
    - Job state `cancelled` and route POST /jobs/{id}/cancel are new.
    - Job records now carry `process` (pid, absolute out and scratch paths, token) and `pins`. This is fine for a loopback single-user app; redact for a hosted venue (D-4.12 static site is unaffected).
@@ -176,7 +178,6 @@ LOW (not fixed):
 - A grandchild that calls setsid escapes the group kill and the watchdog sum.
 - With no timeout (the run lane), a daemon holding the pipes outside the group would hang communicate.
 - Restore stops orphans one by one, worst case about 15 s per stuck record.
-- cancel kills the stored pgid even when the leader is already reaped (tiny pid-reuse window).
 - `stop()` can block for grace + 30 s + 5 s.
 - `stop()` during the run job's pre-spawn or spawn-to-attach window finds no child, so a child can start after stop returns; the next start's restore covers it.
 - `run_capture` children (ingest, seed) have no job record. After an API SIGKILL they end by BrokenPipe or their time limit.

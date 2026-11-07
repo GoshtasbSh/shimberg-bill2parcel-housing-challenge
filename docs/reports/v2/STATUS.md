@@ -66,6 +66,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V11a | MERGED | docs/reports/v2/session-V11a.md | 7ad08dd (e9ef64b) | 2026-11-07 |
 | V08 | IN-PROGRESS | docs/reports/v2/session-V08.md | pending | 2026-11-07 |
 | V08 | READY | docs/reports/v2/session-V08.md | pending (8/8 runs, final checker PASS; bench not judged load 4.71; lead decision FOR THE TEAM LEAD 1 run-lane import cost) | 2026-11-07 |
+| V08 | READY | docs/reports/v2/session-V08.md | pending (lead-gate fix: run and seed children get ENGINE_ENV per team lead decision 1, stop_child LOW; make test lint green) | 2026-11-07 |
 | V03b | READY | docs/reports/v2/session-V03b.md | pending (gc re-list fails closed on a new .tmp run folder; CI 42cfe1e pin flake; fix 606073e) | 2026-11-07 |
 | V03b | MERGED | docs/reports/v2/session-V03b.md | 4722971 | 2026-11-07 |
 | V07 | MERGED | docs/reports/v2/session-V07.md | 807200b | 2026-11-07 |

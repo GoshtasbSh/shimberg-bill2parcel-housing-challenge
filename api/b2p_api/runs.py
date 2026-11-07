@@ -498,7 +498,7 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
         raise JobCancelled
     child = supervisor.spawn(
         ["-I", "-c", supervisor.child_code(RUN_CHILD, s.run_mem_mb)],
-        env=supervisor.child_env(s.data_dir, s.layers_dir),
+        env=supervisor.child_env(s.data_dir, s.layers_dir, engine=True),
         stdin=True,
         job=ctx.job_id,
         mem_cap_mb=s.run_mem_mb,
@@ -534,7 +534,7 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
         )
     except supervisor.ChildOverMemory as over:
         # D-2.5: the group is already killed; once it is empty the scratch goes.
-        if supervisor.kill_group(child.pgid):
+        if supervisor.stop_child(child):
             ctx.drop_scratch()
         if result is not None:  # published before the kill: the result wins
             return _checked_run_id(out, result)
@@ -542,7 +542,7 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
             raise JobCancelled from None
         ctx.fail("memory_cap", OVER_MEMORY.format(cap=over.cap_mb))
     except BaseException:
-        if supervisor.kill_group(child.pgid):
+        if supervisor.stop_child(child):
             ctx.drop_scratch()
         child.close()
         raise
@@ -552,7 +552,7 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
         return _checked_run_id(out, result)
     # No result: the child stopped early (cancel, crash, SIGKILL). Once its group is
     # empty the supervisor removes the scratch, since SIGKILL skips its finally.
-    if supervisor.kill_group(child.pgid):
+    if supervisor.stop_child(child):
         ctx.drop_scratch()
     if ctx.cancelled:
         raise JobCancelled
