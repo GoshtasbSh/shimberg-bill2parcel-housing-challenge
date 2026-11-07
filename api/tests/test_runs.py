@@ -1196,9 +1196,13 @@ def test_cancelling_one_of_two_identical_concurrent_runs_leaves_the_other_to_pub
             time.sleep(0.001)
         a_scratch, b_scratch = scratch_of(main, a.id), scratch_of(other, b.id)
         assert a_scratch and b_scratch and a_scratch != b_scratch
+        # B's run folder once it publishes: .tmp-<run_hash>-<nonce> becomes <run_hash>.
+        b_final = out / Path(b_scratch).name[len(".tmp-") :].rsplit("-", 1)[0]
         cancelled = main.cancel(a.id)
-        # B keeps its scratch until it publishes (moved into place, then gone).
-        assert os.path.isdir(b_scratch) or other.get(b.id).state == "done"
+        # B keeps its scratch until it publishes (renamed into place). The rename
+        # comes before B's state turns done (V08c: CI caught that window), so the
+        # real condition is "still building or already published", never "done".
+        assert os.path.isdir(b_scratch) or b_final.is_dir()
         assert cancelled.state == "cancelled", cancelled
         assert not os.path.exists(a_scratch)
         end = time.monotonic() + 120
