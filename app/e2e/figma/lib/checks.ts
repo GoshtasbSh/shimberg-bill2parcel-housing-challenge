@@ -2,7 +2,8 @@
 // meta region parsing, geometry coverage and token colour matching. Pure functions over buffers and plain objects, so vitest covers them.
 // Session F1 made it (WP3); gate.spec.ts runs them on each rendered frame. The F1 resume run added the D1 opsz rule, geometry on every
 // keyed element (B5), both-axis exemptions, mask keys checked against keys/ and the D5 glyph normalising of type strings. F1 resume 3 added
-// the component verdict with the icon-only anti-aliasing allowance of allowances.json (team lead, 2026-11-06) and its guard.
+// the component verdict with the icon-only anti-aliasing allowance of allowances.json (team lead, 2026-11-06) and its guard. F1 resume
+// run 9 (BUG T) added the per-run text colour against the recorded Figma fill, and the icon guard on icon boxes inside components (2b).
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
 import { normaliseGlyphs } from "../../../src/kit/glyphIcons.ts";
@@ -436,16 +437,102 @@ export function aaOnlyMisses(expected: Buffer, actual: Buffer, a: AaAllowance, k
 
 export type Verdict = DiffResult & { pass: boolean; allowance: string | null; guard: string[] };
 
+/** An icon inside a component (ruling 2b, team lead 2026-11-06): the whole-pixel box of the icon in the specimen, the icon's Figma ink
+ *  colour (token resolved in the theme), its source and approval. The box is masked from the component diff and gated by the icon guard. */
+export type ComponentIcon = {
+  id: string; target: string; theme: "light" | "dark"; icon: string; box: Rect; ink: Rgba; ink_token: string; src: string;
+  measured: string; reason: string; approved_by: string; approved_date: string | null;
+};
+
+/** Schema check of the component_icons list of allowances.json. */
+export function validateComponentIcons(file: unknown): string[] {
+  const list = (file as { component_icons?: unknown }).component_icons;
+  if (!Array.isArray(list)) return ["allowances.json: no component_icons array"];
+  const errors: string[] = [];
+  list.forEach((c: Record<string, unknown>, i) => {
+    const at = `component_icons[${i}]${typeof c.id === "string" ? ` (${c.id})` : ""}`;
+    if (typeof c.id !== "string" || !c.id) errors.push(`${at}: id missing`);
+    if (typeof c.target !== "string" || !/^component:[a-z0-9-]+$/.test(c.target) || c.target.startsWith("component:icon-")) errors.push(`${at}: target must be component:<name> of a non-icon component`);
+    if (c.theme !== "light" && c.theme !== "dark") errors.push(`${at}: theme must be light or dark`);
+    if (typeof c.icon !== "string" || !/^icon-[a-z0-9-]+$/.test(c.icon)) errors.push(`${at}: icon must be icon-<name>`);
+    if (!isRect(c.box) || !(c.box as number[]).every(Number.isInteger) || !((c.box as number[])[2] > 0 && (c.box as number[])[3] > 0)) errors.push(`${at}: box must be whole pixels [x, y, w, h]`);
+    const ink = c.ink as number[];
+    if (!Array.isArray(ink) || ink.length !== 4 || !ink.every((n) => typeof n === "number")) errors.push(`${at}: ink must be rgba`);
+    for (const f of ["ink_token", "src", "measured", "reason"]) if (typeof c[f] !== "string" || !(c[f] as string).trim()) errors.push(`${at}: ${f} empty`);
+    if (typeof c.approved_by !== "string" || !c.approved_by.trim()) errors.push(`${at}: approved_by empty`);
+    else if (c.approved_by === "PENDING") errors.push(`${at}: approved_by PENDING (needs the team lead's OK)`);
+    if (!(typeof c.approved_date === "string" && DATE.test(c.approved_date))) errors.push(`${at}: approved_date must be YYYY-MM-DD`);
+  });
+  return errors;
+}
+
+/** The most common rgb of an opaque crop (the component fill under the icon). */
+function commonRgb(p: PNG): [number, number, number] {
+  const count = new Map<number, number>();
+  let best = 0, bestN = 0;
+  for (let i = 0; i < p.data.length; i += 4) {
+    const k = (p.data[i] << 16) | (p.data[i + 1] << 8) | p.data[i + 2];
+    const n = (count.get(k) ?? 0) + 1;
+    count.set(k, n);
+    if (n > bestN) { bestN = n; best = k; }
+  }
+  return [best >> 16, (best >> 8) & 255, best & 255];
+}
+
+/** The icon box of an opaque render as a straight-alpha icon render: per pixel the coverage of the ink over the component fill
+ *  (projection of pixel - fill on ink - fill), and the colour that coverage implies (fill + (pixel - fill) / coverage). */
+function unmix(p: PNG, [bx, by, bw, bh]: Rect, bg: [number, number, number], ink: Rgba): { png: Buffer; opaque: boolean } {
+  const out = new PNG({ width: bw, height: bh });
+  const v = [ink[0] - bg[0], ink[1] - bg[1], ink[2] - bg[2]];
+  const vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2] || 1;
+  let opaque = true;
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+    const i = ((by + y) * p.width + bx + x) * 4, o = (y * bw + x) * 4;
+    if (p.data[i + 3] !== 255) opaque = false;
+    const d = [p.data[i] - bg[0], p.data[i + 1] - bg[1], p.data[i + 2] - bg[2]];
+    const a = Math.max(0, Math.min(1, (d[0] * v[0] + d[1] * v[1] + d[2] * v[2]) / vv));
+    for (let c = 0; c < 3; c++) out.data[o + c] = a > 0 ? Math.max(0, Math.min(255, Math.round(bg[c] + d[c] / a))) : ink[c];
+    out.data[o + 3] = Math.round(a * 255);
+  }
+  return { png: PNG.sync.write(out), opaque };
+}
+
+/** Ruling 2b: the icon guard (aaOnlyMisses with the icon allowance and the icon's recorded baseline) on an icon box inside a component.
+ *  Both renders must be opaque there with the same component fill (within 1 per channel); the box is turned into straight-alpha icon
+ *  renders over that fill with the Figma ink, so a wrong icon, a moved icon or a wrong ink colour fails as it does on a standalone icon. */
+export function iconBoxMisses(expected: Buffer, actual: Buffer, ci: ComponentIcon, allowances: AaAllowance[]): string[] {
+  const e = PNG.sync.read(expected), g = PNG.sync.read(actual);
+  const [bx, by, bw, bh] = ci.box;
+  const at = `${ci.icon} box ${ci.box.join(",")}`;
+  if (e.width !== g.width || e.height !== g.height) return [`${at}: size ${g.width}x${g.height} vs ${e.width}x${e.height}`];
+  if (bx < 0 || by < 0 || bx + bw > e.width || by + bh > e.height) return [`${at}: outside the ${e.width}x${e.height} specimen`];
+  const a = allowanceFor(ci.icon, allowances);
+  if (!a) return [`${at}: no approved icon allowance matches ${ci.icon}`];
+  const crop = (p: PNG) => { const c = new PNG({ width: bw, height: bh }); PNG.bitblt(p, c, bx, by, bw, bh, 0, 0); return c; };
+  const ce = crop(e), cg = crop(g);
+  const bgE = commonRgb(ce), bgG = commonRgb(cg);
+  const out: string[] = [];
+  if (bgE.some((v, i) => Math.abs(v - bgG[i]) > 1)) out.push(`${at}: component background rgb(${bgG.join(",")}) under the icon, Figma rgb(${bgE.join(",")})`);
+  const ue = unmix(e, ci.box, bgE, ci.ink), ug = unmix(g, ci.box, bgE, ci.ink);
+  if (!ue.opaque || !ug.opaque) out.push(`${at}: the icon box is not opaque in ${!ue.opaque ? "Figma" : "the build"} (the guard needs the component fill under the icon)`);
+  out.push(...aaOnlyMisses(ue.png, ug.png, a, `${ci.icon}/${ci.theme}`).map((m) => `${at}: ${m}`));
+  return out;
+}
+
 /**
  * Component gate verdict. Masked rects (masks.json component entries, text boxes of ruling 2) are copied from the truth first. A name the
  * icon allowance matches runs the guard on EVERY case (ruling 1: a removed dot can stay under 0.5%) and passes only with a clean guard,
- * at or under the 0.5% cap or up to the allowance cap; any other name passes at the 0.5% cap.
+ * at or under the 0.5% cap or up to the allowance cap; any other name passes at the 0.5% cap, with every recorded icon box inside it
+ * (ruling 2b) taken out of the diff and passing the icon guard instead.
  */
-export function componentVerdict(name: string, expected: Buffer, actual: Buffer, allowances: AaAllowance[], masks: Rect[] = [], theme = ""): Verdict {
-  const d = diffImages(expected, actual, masks, []);
-  if (d.sizeError) return { ...d, pass: false, allowance: null, guard: [] };
+export function componentVerdict(name: string, expected: Buffer, actual: Buffer, allowances: AaAllowance[], masks: Rect[] = [], theme = "", icons: ComponentIcon[] = []): Verdict {
   const a = allowanceFor(name, allowances);
-  if (!a) return { ...d, pass: d.pct <= PASS.framePct, allowance: null, guard: [] };
+  const d = diffImages(expected, actual, a ? masks : [...masks, ...icons.map((c) => c.box)], []);
+  if (d.sizeError) return { ...d, pass: false, allowance: null, guard: [] };
+  if (!a) {
+    const guard = icons.flatMap((c) => iconBoxMisses(expected, masks.length ? applyMasks(expected, actual, masks) : actual, c, allowances));
+    return { ...d, pass: d.pct <= PASS.framePct && guard.length === 0, allowance: icons.length ? (allowanceFor(icons[0].icon, allowances)?.id ?? null) : null, guard };
+  }
   const guard = [...(d.pct > a.cap_pct ? [`diff ${d.pct.toFixed(2)}% is over the ${a.cap_pct}% allowance cap`] : []), ...aaOnlyMisses(expected, masks.length ? applyMasks(expected, actual, masks) : actual, a, `${name}/${theme}`)];
   return { ...d, pass: guard.length === 0, allowance: a.id, guard };
 }
@@ -454,11 +541,16 @@ export function componentVerdict(name: string, expected: Buffer, actual: Buffer,
 export const TEXT_TOL_PX = 0.25;
 export const TEXT_TOL_MAX = 0.5;
 
-/** A text run of the build: its text, line index, box (relative to the specimen or frame), computed font size and weight. */
-export type TextRun = { text: string; line: number; box: Rect; size: number; weight: number };
+/** A Figma text fill segment: characters drawn in one colour (rgba255 with alpha = paint alpha x paint opacity x node opacities), its token. */
+export type TextFill = { text: string; rgba: Rgba; token: string | null };
+/** A computed colour segment of the build: the text of one text node and the colour it paints (-webkit-text-fill-color, alpha times every
+ *  opacity from the text's element up to the specimen or frame root). */
+export type ColourSeg = { text: string; rgba: Rgba };
+/** A text run of the build: its text, line index, box (relative to the specimen or frame), computed font size and weight, colours. */
+export type TextRun = { text: string; line: number; box: Rect; size: number; weight: number; colours?: ColourSeg[] };
 /** A recorded run: the Figma box (method box: REST text box; method ink: the line's ink span on the Figma PNG), the build width
  *  measured with the wght-only Inter (decision D1) and their delta, the Figma size and weight. Always labelled estimate. */
-export type TextWidthRun = { text: string; line: number; figma: Rect; build_w: number; delta_w: number; size: number; weight: number; method: "box" | "ink"; label: "estimate" };
+export type TextWidthRun = { text: string; line: number; figma: Rect; build_w: number; delta_w: number; size: number; weight: number; method: "box" | "ink"; label: "estimate"; fill: TextFill[]; fill_src: string };
 /** A text-width record for one component ("component:<name>") or frame ("frame:<slug>") and theme: runs, edge strips (the columns whose
  *  position follows the text width, masked with the text boxes), frame geometry deltas per key, and the approval. */
 export type TextWidthEntry = {
@@ -486,6 +578,10 @@ export function validateTextWidths(file: unknown): string[] {
     else (e.runs as Array<Record<string, unknown>>).forEach((r, j) => {
       if (typeof r.text !== "string" || !r.text || typeof r.line !== "number" || !isRect(r.figma) || typeof r.build_w !== "number" || typeof r.delta_w !== "number" || typeof r.size !== "number" || typeof r.weight !== "number" || (r.method !== "box" && r.method !== "ink")) errors.push(`${at}: runs[${j}] needs text, line, figma box, build_w, delta_w, size, weight, method`);
       if (r.label !== "estimate") errors.push(`${at}: runs[${j}] label must be estimate`);
+      const fill = r.fill as Array<Record<string, unknown>> | undefined;
+      if (!Array.isArray(fill) || !fill.length || !fill.every((f) => typeof f.text === "string" && f.text && Array.isArray(f.rgba) && f.rgba.length === 4 && (f.rgba as unknown[]).every((n) => typeof n === "number") && (f.token === null || typeof f.token === "string")))
+        errors.push(`${at}: runs[${j}] needs the Figma fill: [{text, rgba, token}] per colour segment (BUG T)`);
+      if (typeof r.fill_src !== "string" || !r.fill_src.trim()) errors.push(`${at}: runs[${j}] fill_src empty (where the Figma fill comes from)`);
     });
     if (!Array.isArray(e.strips) || !(e.strips as Array<Record<string, unknown>>).every((s) => isRect(s.rect) && typeof s.delta === "number" && typeof s.why === "string" && s.why)) errors.push(`${at}: strips must be {rect, delta, why}`);
     if (e.geometry !== undefined && !(Array.isArray(e.geometry) && (e.geometry as Array<Record<string, unknown>>).every((g) => typeof g.key === "string" && typeof g.dx === "number" && typeof g.dw === "number"))) errors.push(`${at}: geometry must be {key, dx, dw}`);
@@ -514,8 +610,42 @@ function pairRuns(entry: TextWidthEntry, dom: TextRun[]): { pairs: Array<[TextWi
   return { pairs, extra, missing: [...want.values()].flat() };
 }
 
+/** Text colour tolerance (BUG T): per channel one 8-bit step, alpha 0.01. Measured 2026-11-06 on every recorded run of the gate (89
+ *  component and 14 spec-frame runs, 3688 characters): the painted colours equal the Figma fills exactly (0 per channel, alpha 0). The
+ *  step covers the float to 8-bit rounding of a Figma paint and still tells apart every pair of distinct colour tokens (closest pair:
+ *  bg/inset and stamp/bg dark, 2 apart in one channel). */
+export const TEXT_COLOUR_TOL = { rgb: 1, alpha: 0.01 } as const;
+
+const colourChars = (segs: Array<{ text: string; rgba: Rgba }>) =>
+  segs.flatMap((s) => [...normaliseGlyphs(s.text).toLowerCase()].filter((ch) => !/\s/.test(ch)).map((ch) => ({ ch, rgba: s.rgba })));
+const fmt = (c: Rgba) => `rgba(${c.map((v, i) => (i === 3 ? Number(v.toFixed(3)) : v)).join(",")})`;
+
+/** Painted colour segments of a run: the fill colour with its alpha multiplied by the opacity product (BUG T). */
+export function segColours(segs: Array<{ text: string; fill: string; opacity: number }>): Array<{ text: string; rgba: Rgba }> {
+  return segs.map((s) => {
+    const c = parseColours(s.fill)[0] ?? [0, 0, 0, 0];
+    return { text: s.text, rgba: [c[0], c[1], c[2], Math.round(c[3] * s.opacity * 1e4) / 1e4] as Rgba };
+  });
+}
+
+/** BUG T: every character of a run paints the colour Figma fills it with (pairing by character, white space and case ignored). */
+export function textColourMisses(at: string, fill: TextFill[], build: ColourSeg[] | undefined): string[] {
+  if (!build?.length) return [`${at}: no computed colour captured for the run`];
+  const want = colourChars(fill), got = colourChars(build);
+  if (want.length !== got.length) return [`${at}: colour pairing failed, ${got.length} characters built, ${want.length} in the Figma fill`];
+  const bad = want.flatMap((w, i) => {
+    const g = got[i].rgba;
+    const off = [0, 1, 2].some((c) => Math.abs(g[c] - w.rgba[c]) > TEXT_COLOUR_TOL.rgb) || Math.abs(g[3] - w.rgba[3]) > TEXT_COLOUR_TOL.alpha;
+    return off ? [{ i, w, g }] : [];
+  });
+  if (!bad.length) return [];
+  const f = bad[0];
+  const token = fill.find((s) => s.rgba === f.w.rgba)?.token;
+  return [`${at}: colour ${fmt(f.g)} at "${f.w.ch}" (${bad.length} of ${want.length} characters), Figma ${fmt(f.w.rgba)}${token ? ` (${token})` : ""}`];
+}
+
 /** Ruling 2 check: every build run is recorded and every recorded run is built; size and weight equal Figma's; the width lies between
- *  the Figma width and Figma + recorded delta, widened by tol_px. */
+ *  the Figma width and Figma + recorded delta, widened by tol_px; every character paints its Figma fill colour (BUG T). */
 export function textRunMisses(entry: TextWidthEntry, dom: TextRun[]): string[] {
   const out: string[] = [];
   const { pairs, extra, missing } = pairRuns(entry, dom);
@@ -529,6 +659,7 @@ export function textRunMisses(entry: TextWidthEntry, dom: TextRun[]): string[] {
     const w = d.box[2];
     if (!(w >= fw + Math.min(0, r.delta_w) - entry.tol_px && w <= fw + Math.max(0, r.delta_w) + entry.tol_px))
       out.push(`${at}: width ${w.toFixed(2)} outside Figma ${fw} with the recorded delta ${r.delta_w} (+-${entry.tol_px})`);
+    out.push(...textColourMisses(at, r.fill ?? [], d.colours));
   }
   return out;
 }

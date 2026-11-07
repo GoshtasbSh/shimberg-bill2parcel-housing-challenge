@@ -1,5 +1,5 @@
 {
- "_about": "FIGMA PIXEL GATE allowances for the component gate (components.spec.ts reads this file through lib/checks.ts componentVerdict). An allowance raises the 0.5% diff cap for the component names it matches, only up to cap_pct, and only when the anti-aliasing guard holds: every differing pixel lies on an ink edge, the ink colour of every pixel inked in both images is within max_ink_diff per channel, the ink total is within ink_ratio of Figma, and the ink centroid moves at most max_centroid_px. Every entry needs a reason and the team lead's approved_by and approved_date; a PENDING entry is a schema error. Ruling 1 of the team lead (2026-11-06): the guard runs on every icon-* case, lost or added ink fails (a pixel at alpha 160+ against 32 or less, or an ink shape with peak 96+ over empty pixels, which catches the 2 x 2 px alpha 144 info dot), ink_ratio 0.97..1.03, match exactly icon-*. text_widths holds the ruling 2 text-width records (per component or frame and theme: runs with the Figma box, the wght-only build width and delta, label estimate; edge strips). Session F1 made it (resume 3, 2026-11-06; resume 4 rulings 1 and 2).",
+ "_about": "FIGMA PIXEL GATE allowances for the component gate (components.spec.ts reads this file through lib/checks.ts componentVerdict). An allowance raises the 0.5% diff cap for the component names it matches, only up to cap_pct, and only when the anti-aliasing guard holds: every differing pixel lies on an ink edge, the ink colour of every pixel inked in both images is within max_ink_diff per channel, the ink total is within ink_ratio of Figma, and the ink centroid moves at most max_centroid_px. Every entry needs a reason and the team lead's approved_by and approved_date; a PENDING entry is a schema error. Ruling 1 of the team lead (2026-11-06): the guard runs on every icon-* case, lost or added ink fails (a pixel at alpha 160+ against 32 or less, or an ink shape with peak 96+ over empty pixels, which catches the 2 x 2 px alpha 144 info dot), ink_ratio 0.97..1.03, match exactly icon-*. text_widths holds the ruling 2 text-width records (per component or frame and theme: runs with the Figma box, the wght-only build width and delta, label estimate; edge strips). Session F1 made it (resume 3, 2026-11-06; resume 4 rulings 1 and 2). Run 9 (BUG T, team lead 2026-11-06): every text_widths run carries its Figma fill (fill: per colour segment the rgba255 with alpha times every opacity, and the token; fill_src: where it comes from) and the gate fails a run whose painted colour differs (TEXT_COLOUR_TOL in lib/checks.ts). component_icons (ruling 2b) lists icon boxes inside non-icon components: the box leaves the component diff and passes only under the icon guard of icon-aa.",
  "allowances": [
   {
    "id": "icon-aa",
@@ -54,7 +54,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Baseline: backtest not passed (6 origins)",
+       "rgba": [
+        62,
+        76,
+        85,
+        1.0
+       ],
+       "token": "stamp/text"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:6 in 13:31 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "Baseline: backtest not passed (6 origins)",
@@ -70,7 +83,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Baseline: backtest not passed (6 origins)",
+       "rgba": [
+        23,
+        102,
+        63,
+        1.0
+       ],
+       "token": "status/good-text"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:11 in 13:31 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "Baseline: backtest not passed (6 origins)",
@@ -86,7 +112,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Baseline: backtest not passed (6 origins)",
+       "rgba": [
+        62,
+        76,
+        85,
+        1.0
+       ],
+       "token": "stamp/text"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:15 in 13:31 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "Baseline: backtest not passed (6 origins)",
@@ -102,7 +141,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Baseline: backtest not passed (6 origins)",
+       "rgba": [
+        138,
+        83,
+        0,
+        1.0
+       ],
+       "token": "status/warn-text"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:20 in 13:31 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "Baseline: backtest not passed (6 origins)",
@@ -118,7 +170,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Baseline: backtest not passed (6 origins)",
+       "rgba": [
+        62,
+        76,
+        85,
+        1.0
+       ],
+       "token": "stamp/text"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:25 in 13:31 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "Baseline: backtest not passed (6 origins)",
@@ -134,7 +199,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Baseline: backtest not passed (6 origins)",
+       "rgba": [
+        138,
+        83,
+        0,
+        1.0
+       ],
+       "token": "status/warn-text"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:30 in 13:31 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -226,7 +304,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Baseline: backtest not passed (6 origins)",
+       "rgba": [
+        62,
+        76,
+        85,
+        1.0
+       ],
+       "token": "stamp/text"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:6 in 13:2 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -268,7 +359,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Baseline: backtest not passed (6 origins)",
+       "rgba": [
+        201,
+        211,
+        216,
+        1.0
+       ],
+       "token": "stamp/text"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2802;13:6 in 74:2802 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [
@@ -310,7 +414,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Baseline: backtest not passed (6 origins)",
+       "rgba": [
+        23,
+        102,
+        63,
+        1.0
+       ],
+       "token": "status/good-text"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:11 in 13:7 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -352,7 +469,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "found",
+       "rgba": [
+        111,
+        211,
+        155,
+        1.0
+       ],
+       "token": "status/good-text"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:3043;13:11 in 74:3043 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [
@@ -394,7 +524,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Baseline: backtest not passed (6 origins)",
+       "rgba": [
+        62,
+        76,
+        85,
+        1.0
+       ],
+       "token": "stamp/text"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:15 in 13:12 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -436,7 +579,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Builder response from studies, not backtested",
+       "rgba": [
+        201,
+        211,
+        216,
+        1.0
+       ],
+       "token": "stamp/text"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2692;13:15 in 74:2692 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [
@@ -478,7 +634,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Baseline: backtest not passed (6 origins)",
+       "rgba": [
+        138,
+        83,
+        0,
+        1.0
+       ],
+       "token": "status/warn-text"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:20 in 13:16 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -520,7 +689,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "District numbers pending",
+       "rgba": [
+        240,
+        180,
+        90,
+        1.0
+       ],
+       "token": "status/warn-text"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2887;13:20 in 74:2887 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [
@@ -562,7 +744,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Baseline: backtest not passed (6 origins)",
+       "rgba": [
+        62,
+        76,
+        85,
+        1.0
+       ],
+       "token": "stamp/text"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:25 in 13:21 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -604,7 +799,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "PROXY",
+       "rgba": [
+        201,
+        211,
+        216,
+        1.0
+       ],
+       "token": "stamp/text"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:5305;13:25 in 74:5305 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [
@@ -646,7 +854,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Baseline: backtest not passed (6 origins)",
+       "rgba": [
+        138,
+        83,
+        0,
+        1.0
+       ],
+       "token": "status/warn-text"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:30 in 13:26 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -688,7 +909,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Illustrative numbers for design review",
+       "rgba": [
+        240,
+        180,
+        90,
+        1.0
+       ],
+       "token": "status/warn-text"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2686;13:30 in 74:2686 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [
@@ -730,7 +964,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Button",
+       "rgba": [
+        255,
+        255,
+        255,
+        1.0
+       ],
+       "token": "accent/on"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:35 in 13:44 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "Button",
@@ -746,7 +993,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Button",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:39 in 13:44 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "Button",
@@ -762,7 +1022,20 @@
      "size": 14,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Button",
+       "rgba": [
+        255,
+        255,
+        255,
+        1.0
+       ],
+       "token": "accent/on"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:33 in 13:44 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "Button",
@@ -778,7 +1051,20 @@
      "size": 14,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Button",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:37 in 13:44 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "Button",
@@ -794,7 +1080,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Button",
+       "rgba": [
+        0,
+        92,
+        83,
+        1.0
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:43 in 13:44 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "Button",
@@ -810,7 +1109,20 @@
      "size": 14,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Button",
+       "rgba": [
+        0,
+        92,
+        83,
+        1.0
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:41 in 13:44 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -912,7 +1224,20 @@
      "size": 14,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Button",
+       "rgba": [
+        255,
+        255,
+        255,
+        1.0
+       ],
+       "token": "accent/on"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:33 in 13:32 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -954,7 +1279,20 @@
      "size": 14,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Read the Housing Impact Note",
+       "rgba": [
+        11,
+        18,
+        21,
+        1.0
+       ],
+       "token": "accent/on"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2725;13:33 in 74:2725 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [
@@ -996,7 +1334,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Button",
+       "rgba": [
+        255,
+        255,
+        255,
+        1.0
+       ],
+       "token": "accent/on"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:35 in 13:34 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -1038,7 +1389,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Commit rules v1.3.0",
+       "rgba": [
+        11,
+        18,
+        21,
+        0.5
+       ],
+       "token": "accent/on"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:4256;13:35 in 74:4256 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [
@@ -1080,7 +1444,20 @@
      "size": 14,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Button",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:37 in 13:36 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -1122,7 +1499,20 @@
      "size": 14,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Compare scenarios",
+       "rgba": [
+        232,
+        238,
+        241,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2726;13:37 in 74:2726 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [
@@ -1164,7 +1554,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Button",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:39 in 13:38 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -1206,7 +1609,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Download county CSV",
+       "rgba": [
+        232,
+        238,
+        241,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2975;13:39 in 74:2975 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [
@@ -1248,7 +1664,20 @@
      "size": 14,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Button",
+       "rgba": [
+        0,
+        92,
+        83,
+        1.0
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:41 in 13:40 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [],
@@ -1279,7 +1708,20 @@
      "size": 14,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Save as draft",
+       "rgba": [
+        111,
+        211,
+        194,
+        1.0
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:5483;13:41 in 74:5483 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [],
@@ -1310,7 +1752,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Button",
+       "rgba": [
+        0,
+        92,
+        83,
+        1.0
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:43 in 13:42 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [],
@@ -1341,7 +1796,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Open lookup table",
+       "rgba": [
+        111,
+        211,
+        194,
+        1.0
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:4382;13:43 in 74:4382 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [],
@@ -1372,7 +1840,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Tier 1 · local rules",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:47 in 13:57 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "Tier 2 · partly local",
@@ -1388,7 +1869,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Tier 2 · partly local",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:50 in 13:57 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "Tier 3 · state proxy",
@@ -1404,7 +1898,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Tier 3 · state proxy",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:53 in 13:57 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "Excluded",
@@ -1420,7 +1927,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Excluded",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:56 in 13:57 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -1492,7 +2012,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Tier 1 · local rules",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:47 in 13:45 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -1534,7 +2067,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Tier 1 · local rules",
+       "rgba": [
+        232,
+        238,
+        241,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2742;13:47 in 74:2742 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [
@@ -1576,7 +2122,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Tier 2 · partly local",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:50 in 13:48 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -1618,7 +2177,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Tier 2 · partly local",
+       "rgba": [
+        232,
+        238,
+        241,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2743;13:50 in 74:2743 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [
@@ -1660,7 +2232,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Tier 3 · state proxy",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:53 in 13:51 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -1702,7 +2287,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Tier 3 · state proxy",
+       "rgba": [
+        232,
+        238,
+        241,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2744;13:53 in 74:2744 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [
@@ -1744,7 +2342,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Excluded",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:56 in 13:54 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -1786,7 +2397,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Excluded",
+       "rgba": [
+        232,
+        238,
+        241,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2745;13:56 in 74:2745 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [
@@ -1828,7 +2452,20 @@
      "size": 10,
      "weight": 700,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "1",
+       "rgba": [
+        0,
+        92,
+        83,
+        1.0
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:59 in 13:58 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [],
@@ -1859,7 +2496,20 @@
      "size": 10,
      "weight": 700,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "1",
+       "rgba": [
+        111,
+        211,
+        194,
+        1.0
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2695;13:59 in 74:2695 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [],
@@ -1890,7 +2540,40 @@
      "size": 18,
      "weight": 600,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Bill",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      },
+      {
+       "text": "2",
+       "rgba": [
+        0,
+        92,
+        83,
+        1.0
+       ],
+       "token": "accent/text"
+      },
+      {
+       "text": "Parcel",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 13:65 in 13:60 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [],
@@ -1921,7 +2604,40 @@
      "size": 18,
      "weight": 600,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Bill",
+       "rgba": [
+        232,
+        238,
+        241,
+        1.0
+       ],
+       "token": "text/primary"
+      },
+      {
+       "text": "2",
+       "rgba": [
+        111,
+        211,
+        194,
+        1.0
+       ],
+       "token": "accent/text"
+      },
+      {
+       "text": "Parcel",
+       "rgba": [
+        232,
+        238,
+        241,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2771;13:65 in 74:2771 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [],
@@ -1952,7 +2668,20 @@
      "size": 12,
      "weight": 400,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "8 in 10 futures",
+       "rgba": [
+        79,
+        95,
+        103,
+        1.0
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:39 in 14:13 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "0",
@@ -1968,7 +2697,20 @@
      "size": 12,
      "weight": 400,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "0",
+       "rgba": [
+        94,
+        109,
+        117,
+        1.0
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:36 in 14:13 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "T",
@@ -1984,7 +2726,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "T",
+       "rgba": [
+        79,
+        95,
+        103,
+        1.0
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:37 in 14:13 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [],
@@ -2015,7 +2770,20 @@
      "size": 12,
      "weight": 400,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "8 in 10 futures",
+       "rgba": [
+        169,
+        183,
+        190,
+        1.0
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2697;14:39 in 74:2697 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     },
     {
      "text": "0",
@@ -2031,7 +2799,20 @@
      "size": 12,
      "weight": 400,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "0",
+       "rgba": [
+        135,
+        150,
+        160,
+        1.0
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2697;14:36 in 74:2697 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     },
     {
      "text": "T",
@@ -2047,7 +2828,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "T",
+       "rgba": [
+        169,
+        183,
+        190,
+        1.0
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2697;14:37 in 74:2697 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [],
@@ -2078,7 +2872,20 @@
      "size": 12,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "§ 166.04151(7)(a)",
+       "rgba": [
+        255,
+        255,
+        255,
+        1.0
+       ],
+       "token": "text/inverse"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:47 in 14:44 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "HB 1389 (2026), sample text, lines 112 to 114",
@@ -2094,7 +2901,20 @@
      "size": 12,
      "weight": 400,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "HB 1389 (2026), sample text, lines 112 to 114",
+       "rgba": [
+        79,
+        95,
+        103,
+        1.0
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:48 in 14:44 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "“A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use if at least 40 percent of the residential units are affordable for a period of at least 30 years.”",
@@ -2110,7 +2930,20 @@
      "size": 18,
      "weight": 400,
      "method": "ink",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "“A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use if at least 40 percent of the residential units are affordable for a period of at least 30 years.”",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:51 in 14:44 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "“A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use if at least 40 percent of the residential units are affordable for a period of at least 30 years.”",
@@ -2126,7 +2959,20 @@
      "size": 18,
      "weight": 400,
      "method": "ink",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "“A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use if at least 40 percent of the residential units are affordable for a period of at least 30 years.”",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:51 in 14:44 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "“A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use if at least 40 percent of the residential units are affordable for a period of at least 30 years.”",
@@ -2142,7 +2988,20 @@
      "size": 18,
      "weight": 400,
      "method": "ink",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "“A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use if at least 40 percent of the residential units are affordable for a period of at least 30 years.”",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:51 in 14:44 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "“A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use if at least 40 percent of the residential units are affordable for a period of at least 30 years.”",
@@ -2158,7 +3017,20 @@
      "size": 18,
      "weight": 400,
      "method": "ink",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "“A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use if at least 40 percent of the residential units are affordable for a period of at least 30 years.”",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:51 in 14:44 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "“A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use if at least 40 percent of the residential units are affordable for a period of at least 30 years.”",
@@ -2174,7 +3046,20 @@
      "size": 18,
      "weight": 400,
      "method": "ink",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "“A municipality must authorize multifamily and mixed-use residential as allowable uses in any area zoned for commercial, industrial, or mixed use if at least 40 percent of the residential units are affordable for a period of at least 30 years.”",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:51 in 14:44 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "Verbatim quote found in bill text · approved by a person · Illustrative",
@@ -2190,7 +3075,20 @@
      "size": 12,
      "weight": 400,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Verbatim quote found in bill text · approved by a person · Illustrative",
+       "rgba": [
+        79,
+        95,
+        103,
+        1.0
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:56 in 14:44 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -2232,7 +3130,20 @@
      "size": 12,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "§ 166.04151(7)(e)",
+       "rgba": [
+        11,
+        18,
+        21,
+        1.0
+       ],
+       "token": "text/inverse"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:3121;14:47 in 74:3121 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     },
     {
      "text": "HB 1389, lines 125 to 126",
@@ -2248,7 +3159,20 @@
      "size": 12,
      "weight": 400,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "HB 1389, lines 125 to 126",
+       "rgba": [
+        169,
+        183,
+        190,
+        1.0
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:3121;14:48 in 74:3121 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     },
     {
      "text": "“(e) A municipality must reduce parking requirements by at least 15 percent if the development is located within one-half mile of a major transit stop.”",
@@ -2264,7 +3188,20 @@
      "size": 18,
      "weight": 400,
      "method": "ink",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "“(e) A municipality must reduce parking requirements by at least 15 percent if the development is located within one-half mile of a major transit stop.”",
+       "rgba": [
+        232,
+        238,
+        241,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:3121;14:51 in 74:3121 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     },
     {
      "text": "“(e) A municipality must reduce parking requirements by at least 15 percent if the development is located within one-half mile of a major transit stop.”",
@@ -2280,7 +3217,20 @@
      "size": 18,
      "weight": 400,
      "method": "ink",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "“(e) A municipality must reduce parking requirements by at least 15 percent if the development is located within one-half mile of a major transit stop.”",
+       "rgba": [
+        232,
+        238,
+        241,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:3121;14:51 in 74:3121 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     },
     {
      "text": "“(e) A municipality must reduce parking requirements by at least 15 percent if the development is located within one-half mile of a major transit stop.”",
@@ -2296,7 +3246,20 @@
      "size": 18,
      "weight": 400,
      "method": "ink",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "“(e) A municipality must reduce parking requirements by at least 15 percent if the development is located within one-half mile of a major transit stop.”",
+       "rgba": [
+        232,
+        238,
+        241,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:3121;14:51 in 74:3121 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     },
     {
      "text": "“(e) A municipality must reduce parking requirements by at least 15 percent if the development is located within one-half mile of a major transit stop.”",
@@ -2312,7 +3275,20 @@
      "size": 18,
      "weight": 400,
      "method": "ink",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "“(e) A municipality must reduce parking requirements by at least 15 percent if the development is located within one-half mile of a major transit stop.”",
+       "rgba": [
+        232,
+        238,
+        241,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:3121;14:51 in 74:3121 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     },
     {
      "text": "“(e) A municipality must reduce parking requirements by at least 15 percent if the development is located within one-half mile of a major transit stop.”",
@@ -2328,7 +3304,20 @@
      "size": 18,
      "weight": 400,
      "method": "ink",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "“(e) A municipality must reduce parking requirements by at least 15 percent if the development is located within one-half mile of a major transit stop.”",
+       "rgba": [
+        232,
+        238,
+        241,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:3121;14:51 in 74:3121 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     },
     {
      "text": "Verbatim quote found in bill text · approved by a person · Illustrative",
@@ -2344,7 +3333,20 @@
      "size": 12,
      "weight": 400,
      "method": "ink",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Verbatim quote found in bill text · approved by a person · Illustrative",
+       "rgba": [
+        169,
+        183,
+        190,
+        1.0
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:3121;14:56 in 74:3121 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     },
     {
      "text": "Verbatim quote found in bill text · approved by a person · Illustrative",
@@ -2360,7 +3362,20 @@
      "size": 12,
      "weight": 400,
      "method": "ink",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Verbatim quote found in bill text · approved by a person · Illustrative",
+       "rgba": [
+        169,
+        183,
+        190,
+        1.0
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:3121;14:56 in 74:3121 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [
@@ -2402,7 +3417,20 @@
      "size": 11,
      "weight": 600,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "CLAUSE",
+       "rgba": [
+        94,
+        109,
+        117,
+        1.0
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:62 in 14:57 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "RULE",
@@ -2418,7 +3446,20 @@
      "size": 11,
      "weight": 600,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "RULE",
+       "rgba": [
+        94,
+        109,
+        117,
+        1.0
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:73 in 14:57 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "ENGINE",
@@ -2434,7 +3475,20 @@
      "size": 11,
      "weight": 600,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "ENGINE",
+       "rgba": [
+        94,
+        109,
+        117,
+        1.0
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:85 in 14:57 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "FIGURE",
@@ -2450,7 +3504,20 @@
      "size": 11,
      "weight": 600,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "FIGURE",
+       "rgba": [
+        94,
+        109,
+        117,
+        1.0
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:95 in 14:57 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "§ 166.04151(7)(a)",
@@ -2466,7 +3533,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "§ 166.04151(7)(a)",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:63 in 14:57 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "R-07 · multifamily allowed",
@@ -2482,7 +3562,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "R-07 · multifamily allowed",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:74 in 14:57 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "Feasibility, then hazard",
@@ -2498,7 +3591,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Feasibility, then hazard",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:86 in 14:57 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "Change in homes",
@@ -2514,7 +3620,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Change in homes",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 14:96 in 14:57 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -2856,7 +3975,20 @@
      "size": 11,
      "weight": 600,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Bill2Parcel check · run 0418 · 29 Oct 2026",
+       "rgba": [
+        79,
+        95,
+        103,
+        1.0
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 38:31 in 38:25 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "Baseline: backtest not passed (6 origins)",
@@ -2872,7 +4004,20 @@
      "size": 16,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Baseline: backtest not passed (6 origins)",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 38:32 in 38:25 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     },
     {
      "text": "0 of 67 counties passed · pass rule written before we looked",
@@ -2888,7 +4033,20 @@
      "size": 12,
      "weight": 400,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "0 of 67 counties passed · pass rule written before we looked",
+       "rgba": [
+        79,
+        95,
+        103,
+        1.0
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "REST page_11-2.json TEXT 38:33 in 38:25 (fills, characterStyleOverrides; bound variables resolved in the Light mode of tokens.json)"
     }
    ],
    "strips": [
@@ -2930,7 +4088,20 @@
      "size": 11,
      "weight": 600,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Bill2Parcel check · run 0418 · 29 Oct 2026",
+       "rgba": [
+        169,
+        183,
+        190,
+        1.0
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2732;38:31 in 74:2732 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     },
     {
      "text": "Baseline: backtest not passed (6 origins)",
@@ -2946,7 +4117,20 @@
      "size": 16,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Baseline: backtest not passed (6 origins)",
+       "rgba": [
+        232,
+        238,
+        241,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2732;38:32 in 74:2732 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     },
     {
      "text": "0 of 67 counties passed · pass rule written before we looked",
@@ -2962,7 +4146,20 @@
      "size": 12,
      "weight": 400,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "0 of 67 counties passed · pass rule written before we looked",
+       "rgba": [
+        169,
+        183,
+        190,
+        1.0
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "REST page_45-2716.json TEXT I74:2732;38:33 in 74:2732 (fills, characterStyleOverrides; bound variables resolved in the Dark mode of tokens.json)"
     }
    ],
    "strips": [
@@ -3004,7 +4201,20 @@
      "size": 18,
      "weight": 600,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Focus states: 2 px accent ring, 2 px offset, never hidden under sticky bars or sheets",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/spec-focus-states.json node 62:2877 fills (pack, light mode)"
     },
     {
      "text": "Read the Housing Impact Note",
@@ -3020,7 +4230,20 @@
      "size": 14,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Read the Housing Impact Note",
+       "rgba": [
+        255,
+        255,
+        255,
+        1.0
+       ],
+       "token": "accent/on"
+      }
+     ],
+     "fill_src": "strings/light/spec-focus-states.json node I62:2880;13:33 fills (pack, light mode)"
     },
     {
      "text": "Compare scenarios",
@@ -3036,7 +4259,20 @@
      "size": 14,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Compare scenarios",
+       "rgba": [
+        18,
+        28,
+        34,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/spec-focus-states.json node I62:2883;13:37 fills (pack, light mode)"
     },
     {
      "text": "Why this number",
@@ -3052,7 +4288,20 @@
      "size": 14,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Why this number",
+       "rgba": [
+        0,
+        92,
+        83,
+        1.0
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/light/spec-focus-states.json node I62:2886;13:41 fills (pack, light mode)"
     },
     {
      "text": "Baseline: backtest not passed",
@@ -3068,7 +4317,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Baseline: backtest not passed",
+       "rgba": [
+        62,
+        76,
+        85,
+        1.0
+       ],
+       "token": "stamp/text"
+      }
+     ],
+     "fill_src": "strings/light/spec-focus-states.json node I62:2890;13:6 fills (pack, light mode)"
     },
     {
      "text": "Florida results",
@@ -3084,7 +4346,20 @@
      "size": 14,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Florida results",
+       "rgba": [
+        0,
+        92,
+        83,
+        1.0
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/light/spec-focus-states.json node 62:2896 fills (pack, light mode)"
     },
     {
      "text": "Badges open their gloss on Enter; Escape closes; focus returns to the badge.",
@@ -3100,7 +4375,20 @@
      "size": 12,
      "weight": 400,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Badges open their gloss on Enter; Escape closes; focus returns to the badge.",
+       "rgba": [
+        94,
+        109,
+        117,
+        1.0
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/spec-focus-states.json node 62:2897 fills (pack, light mode)"
     }
    ],
    "strips": [
@@ -3334,7 +4622,20 @@
      "size": 18,
      "weight": 600,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Focus states: 2 px accent ring, 2 px offset, never hidden under sticky bars or sheets",
+       "rgba": [
+        232,
+        238,
+        241,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/spec-focus-states.json node 74:8258 fills (pack, dark mode)"
     },
     {
      "text": "Read the Housing Impact Note",
@@ -3350,7 +4651,20 @@
      "size": 14,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Read the Housing Impact Note",
+       "rgba": [
+        11,
+        18,
+        21,
+        1.0
+       ],
+       "token": "accent/on"
+      }
+     ],
+     "fill_src": "strings/dark/spec-focus-states.json node I74:8261;13:33 fills (pack, dark mode)"
     },
     {
      "text": "Compare scenarios",
@@ -3366,7 +4680,20 @@
      "size": 14,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Compare scenarios",
+       "rgba": [
+        232,
+        238,
+        241,
+        1.0
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/spec-focus-states.json node I74:8263;13:37 fills (pack, dark mode)"
     },
     {
      "text": "Why this number",
@@ -3382,7 +4709,20 @@
      "size": 14,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Why this number",
+       "rgba": [
+        111,
+        211,
+        194,
+        1.0
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/dark/spec-focus-states.json node I74:8265;13:41 fills (pack, dark mode)"
     },
     {
      "text": "Baseline: backtest not passed",
@@ -3398,7 +4738,20 @@
      "size": 13,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Baseline: backtest not passed",
+       "rgba": [
+        201,
+        211,
+        216,
+        1.0
+       ],
+       "token": "stamp/text"
+      }
+     ],
+     "fill_src": "strings/dark/spec-focus-states.json node I74:8268;13:6 fills (pack, dark mode)"
     },
     {
      "text": "Florida results",
@@ -3414,7 +4767,20 @@
      "size": 14,
      "weight": 500,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Florida results",
+       "rgba": [
+        111,
+        211,
+        194,
+        1.0
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/dark/spec-focus-states.json node 74:8270 fills (pack, dark mode)"
     },
     {
      "text": "Badges open their gloss on Enter; Escape closes; focus returns to the badge.",
@@ -3430,7 +4796,20 @@
      "size": 12,
      "weight": 400,
      "method": "box",
-     "label": "estimate"
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Badges open their gloss on Enter; Escape closes; focus returns to the badge.",
+       "rgba": [
+        135,
+        150,
+        160,
+        1.0
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/spec-focus-states.json node 74:8271 fills (pack, dark mode)"
     }
    ],
    "strips": [
@@ -3639,6 +5018,32 @@
    ],
    "measured": "\"Focus states: 2 px accen\" 722.42 vs Figma 722 (+0.42); \"Read the Housing Impact \" 203.38 vs Figma 205 (-1.62); \"Compare scenarios\" 130.27 vs Figma 130 (+0.27); \"Why this number\" 113.61 vs Figma 114 (-0.39); \"Baseline: backtest not p\" 185.89 vs Figma 187 (-1.11); \"Florida results\" 94.88 vs Figma 95 (-0.12); \"Badges open their gloss \" 437.13 vs Figma 437 (+0.13); keyed boxes: Frame[0] dx 0 dw -1.7; Frame[0]/Frame[0] dx 0 dw -1.6; Frame[0]/Frame[0]/Button[0] dx 0 dw -1.6; Frame[0]/Frame[0]/Button[0]/Label[0] dx 0 dw -1.6; Frame[0]/Frame[1] dx -1.6 dw 0.3; Frame[0]/Frame[1]/Button[0] dx -1.6 dw 0.3; Frame[0]/Frame[1]/Button[0]/Label[0] dx -1.6 dw 0.3; Frame[0]/Frame[2] dx -1.4 dw -0.4; Frame[0]/Frame[2]/Button[0] dx -1.4 dw -0.4; Frame[0]/Frame[2]/Button[0]/Label[0] dx -1.4 dw -0.4; Frame[1] dx 0 dw -1.2; Frame[1]/Frame[0] dx 0 dw -1.1; Frame[1]/Frame[0]/Stamp[0] dx 0 dw -1.1; Frame[1]/Frame[0]/Stamp[0]/Label[0] dx 0 dw -1.1; Frame[1]/Frame[1] dx -1.1 dw -0.1; Frame[1]/Frame[1]/Florida results[0] dx -1.1 dw -0.1",
    "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06): the 16 geometry misses are the label widths and the boxes that follow them; text boxes and the edge strips that follow the text width are masked from the pixel diff",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  }
+ ],
+ "component_icons": [
+  {
+   "id": "CI-2b-stamp--kind-proxy-dark",
+   "target": "component:stamp--kind-proxy",
+   "theme": "dark",
+   "icon": "icon-layers",
+   "box": [
+    8,
+    7,
+    17,
+    17
+   ],
+   "ink": [
+    201,
+    211,
+    216,
+    1
+   ],
+   "ink_token": "stamp/text",
+   "src": "REST page_45-2716.json instance 74:5305 (Stamp, Kind=Proxy): INSTANCE I74:5305;13:22 Icon/layers at 9.25,8.25 size 14 x 14; VECTOR strokes bound to VariableID:11:27 stamp/text, Dark mode rgba255 201,211,216 (tokens.json); box = icon box on whole pixels with 1 px for the 1.75 px stroke and its anti-aliasing",
+   "measured": "17 px differ (0.65% of 85x31 after the text masks); 14 lie in the icon box (12..21, 12..19, up to 74 per channel); under the icon guard the box gives raw ink total 0.943 of Figma = 0.974 of the recorded icon-layers/dark baseline 0.9682 (band 0.97..1.03), centroid -0.11,-0.09 px (cap 0.25), ink colour 2/255 (cap 8), no lost or added ink; 3 px (0.11%) remain outside the box at the stamp corners",
+   "reason": "Chromium stroke anti-aliasing of the 1.75 px layers icon inside the proxy stamp (the icon allowance covers standalone icons only); the icon box is taken out of the component diff and gated by the icon guard (lost and added ink, ink shapes, ink colour, ink total within 0.97..1.03 of the recorded icon-layers/dark baseline, centroid) instead (team lead ruling 2b, 2026-11-06)",
    "approved_by": "team lead",
    "approved_date": "2026-11-06"
   }

@@ -1,7 +1,7 @@
 // Unit tests for the Figma page-04 components and the frame-level pieces (RUNBOOK-v3 F1 WP2): figmaKey -> data-figma-key, the
 // Figma kinds and sizes, token-only styling and accessible names. Session F1 made it; the pixel match itself is the component gate (e2e/figma).
 // The F1 resume run added the fractional stroke (B1 stamp, B2 seal) and trace-step radius (B3) cases; F1 resume 3 the Figma REST
-// corner radii of every page-04 component (R1) and the trace end-step border token (R2).
+// corner radii of every page-04 component (R1) and the trace end-step border token (R2); resume run 9 the trace label token (U1).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render, screen } from "@testing-library/react";
@@ -181,6 +181,9 @@ describe("fractional Figma strokes and radii (B1, B2, B3)", () => {
   });
   it("R2: the trace-chain end step border binds accent/text, as the Figma node does", () => {
     expect(rule(".trace-step.end")).toMatch(/border-color:var\(--accent-text\)/);
+  });
+  it("U1: the trace-chain step labels (CLAUSE, RULE, ENGINE, FIGURE) bind text/tertiary, as the Figma TEXT nodes do (found by the BUG T colour check)", () => {
+    expect(rule(".trace-lab")).toMatch(/color:var\(--text-tertiary\)/);
   });
   it("source marker digits use Inter's default figures: the Figma text style has no tnum feature (F1 resume 4, +1.47 px advance)", () => {
     expect(rule(".srcmark")).not.toMatch(/tabular-nums|font-feature-settings/);

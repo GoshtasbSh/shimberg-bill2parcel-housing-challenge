@@ -3,17 +3,18 @@
 // F1 resume 3: icon-* cases use the approved anti-aliasing allowance of allowances.json (2% cap, guarded; checks.ts componentVerdict).
 // F1 resume 4 (team lead rulings of 2026-11-06): the icon guard runs on every icon case (1); text is gated by geometry, each run within its
 // recorded delta and at its Figma size and weight, and the pixel diff masks the text boxes and edge strips (2); masks.json component
-// entries (frame "component:<name>") mask the measured Figma export and raster rows (3).
+// entries (frame "component:<name>") mask the measured Figma export and raster rows (3). Run 9: each text run must paint its recorded Figma
+// fill (BUG T), and an icon box of allowances.json component_icons inside a component is gated by the icon guard instead of the diff (2b).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { componentVerdict, inkSpan, maskArea, maskGateErrors, maskRects, textMaskRects, textRunMisses, validateAllowancesFile, validateMasksFile, validateTextWidths, type AaAllowance, type Rect, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
+import { componentVerdict, inkSpan, validateComponentIcons, type ComponentIcon, maskArea, maskGateErrors, maskRects, textMaskRects, textRunMisses, validateAllowancesFile, validateMasksFile, validateTextWidths, type AaAllowance, type Rect, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
 import { captureSpecimen, type Comp } from "./lib/capture.ts";
 import { FIGMA_DIR, loadMasks, PACK, packPresent, REPORT, THEMES } from "./lib/pack.ts";
 
 const reg = JSON.parse(readFileSync(join(FIGMA_DIR, "components.json"), "utf8")) as { components: Comp[] };
-const allow = JSON.parse(readFileSync(join(FIGMA_DIR, "allowances.json"), "utf8")) as { allowances: AaAllowance[]; text_widths: TextWidthEntry[] };
-const allowErrors = [...validateAllowancesFile(allow), ...validateTextWidths(allow)];
+const allow = JSON.parse(readFileSync(join(FIGMA_DIR, "allowances.json"), "utf8")) as { allowances: AaAllowance[]; text_widths: TextWidthEntry[]; component_icons: ComponentIcon[] };
+const allowErrors = [...validateAllowancesFile(allow), ...validateTextWidths(allow), ...validateComponentIcons(allow)];
 const masksFile = JSON.parse(readFileSync(join(FIGMA_DIR, "masks.json"), "utf8"));
 const maskErrors = validateMasksFile(masksFile);
 
@@ -42,7 +43,8 @@ for (const c of reg.components) for (const theme of THEMES) {
     const textMasks = tw ? textMaskRects(tw, runs) : [];
     const textMisses = tw ? textRunMisses(tw, runs) : runs.map((r) => `text "${r.text.slice(0, 40)}" line ${r.line}: no text-width record for component:${c.name} ${theme}`);
     const compRects = compMasks.flatMap(maskRects);
-    const d = componentVerdict(c.name, readFileSync(png), actual, allow.allowances, [...textMasks, ...compRects], theme);
+    const icons = allow.component_icons.filter((ci) => ci.target === `component:${c.name}` && ci.theme === theme);
+    const d = componentVerdict(c.name, readFileSync(png), actual, allow.allowances, [...textMasks, ...compRects], theme, icons);
     // Evidence for the component gate table: the render, the diff and a one-line JSON result per component and theme (WP2).
     const out = join(REPORT, "components");
     mkdirSync(out, { recursive: true });
@@ -51,7 +53,7 @@ for (const c of reg.components) for (const theme of THEMES) {
     const [w, h] = [Math.round(pre.w), Math.round(pre.h)];
     const compMaskErrors = maskGateErrors(compMasks, w, h, maskRects);
     writeFileSync(join(out, `${c.name}-${theme}.json`), JSON.stringify({
-      name: c.name, theme, pct: d.pct, sizeError: d.sizeError, pass: d.pass && textMisses.length === 0 && compMaskErrors.length === 0, allowance: d.allowance, guard: d.guard, textMisses, runs: raw,
+      name: c.name, theme, pct: d.pct, icons: icons.map((ci) => ci.id), sizeError: d.sizeError, pass: d.pass && textMisses.length === 0 && compMaskErrors.length === 0, allowance: d.allowance, guard: d.guard, textMisses, runs: raw,
       textWidth: tw?.id ?? null, textMaskPct: maskArea(textMasks, w, h), masks: compMasks.map((m) => ({ id: m.id, rects: maskRects(m), area_pct: maskArea(maskRects(m), w, h) })), compMaskErrors,
     }));
     expect({ x: at.x, y: at.y, transform: at.transform }, `component ${c.name} ${theme}: whole-pixel layout position at capture`).toEqual({ x: Math.round(at.x), y: Math.round(at.y), transform: "none" });

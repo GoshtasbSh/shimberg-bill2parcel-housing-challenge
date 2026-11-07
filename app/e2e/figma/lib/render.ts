@@ -107,6 +107,8 @@ export type DomItem = {
   text: string;
   style: Record<string, string>;
   colours: Array<{ prop: string; value: string }>;
+  /** BUG T: per text node the painted colour (-webkit-text-fill-color) and the opacity product up to the document. */
+  segs: Array<{ text: string; fill: string; opacity: number }>;
 };
 
 /** Every data-figma-key element, boxes relative to the root element (data-figma-key = slug). */
@@ -142,9 +144,20 @@ export async function collectDom(page: Page, slug: string): Promise<{ root: [num
         if (s instanceof SVGElement && ss.fill !== "none") colours.push({ prop: "fill", value: ss.fill });
         if (s instanceof SVGElement && ss.stroke !== "none") colours.push({ prop: "stroke", value: ss.stroke });
       }
+      const segs: Array<{ text: string; fill: string; opacity: number }> = [];
+      if (textBox) {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+          const host = t.parentElement;
+          if (!host || host.closest("svg") || !(t.textContent ?? "").trim()) continue;
+          let opacity = 1;
+          for (let p: Element | null = host; p; p = p.parentElement) opacity *= Number(getComputedStyle(p).opacity);
+          segs.push({ text: t.textContent ?? "", fill: getComputedStyle(host).webkitTextFillColor, opacity });
+        }
+      }
       const style: Record<string, string> = {};
       for (const p of ["font-family", "font-size", "font-weight", "line-height", "letter-spacing", "font-feature-settings", "font-variation-settings", "font-optical-sizing"]) style[p] = cs.getPropertyValue(p);
-      return { key: el.dataset.figmaKey ?? "", box: rel(el.getBoundingClientRect()), textBox, lines, text: (el.innerText ?? el.textContent ?? "").trim(), style, colours };
+      return { key: el.dataset.figmaKey ?? "", box: rel(el.getBoundingClientRect()), textBox, lines, text: (el.innerText ?? el.textContent ?? "").trim(), style, colours, segs };
     });
     return { root: rel(r0), items };
   }, slug);

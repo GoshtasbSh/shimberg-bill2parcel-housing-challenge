@@ -761,6 +761,70 @@
    "approved_date": "2026-11-06",
    "area_pct": 0.4,
    "large_area": false
+  },
+  {
+   "id": "C-3b-stamp-light-sheet",
+   "frame": "component:stamp",
+   "theme": "light",
+   "rects": [
+    [
+     16,
+     59,
+     295,
+     1
+    ],
+    [
+     16,
+     88,
+     295,
+     1
+    ],
+    [
+     16,
+     144,
+     295,
+     1
+    ],
+    [
+     16,
+     173,
+     295,
+     1
+    ]
+   ],
+   "kind": "pixel",
+   "reason": "Figma export half-row: the solid 30.5 px Passed (y 58.5) and Estimate (y 143.5) stamps of the light set sheet start and end on half pixels; the REST PNG writes those rows at partial alpha, Chromium's half rows differ in coverage. Masked only within the stamps' x span 16..310.5 (team lead ruling 2a, 3b extended to the light sheet, 2026-11-06)",
+   "measured": "rows 59, 88 (Passed): 282, 279 px; rows 144, 173 (Estimate): 281, 279 px differ (1121 px, 1.25% of 327x275; 46 px, 0.05%, remain outside the masks)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06",
+   "area_pct": 1.31,
+   "large_area": false
+  },
+  {
+   "id": "C-2c-source-marker-light",
+   "frame": "component:source-marker",
+   "theme": "light",
+   "rects": [
+    [
+     16,
+     12,
+     1,
+     1
+    ],
+    [
+     16,
+     13,
+     1,
+     1
+    ]
+   ],
+   "kind": "pixel",
+   "reason": "Source marker light: anti-aliasing at 2 pixels of the circle edge (team lead ruling 2c, 2026-11-06)",
+   "measured": "2 px: (16,12) Figma rgba 28,111,103,255 vs build 54,127,121,222; (16,13) 0,92,85,223 vs 14,101,93,142 (0.62% of 18x18)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06",
+   "area_pct": 0.62,
+   "large_area": false
   }
  ]
 }

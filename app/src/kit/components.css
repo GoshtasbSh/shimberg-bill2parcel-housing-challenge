@@ -81,7 +81,7 @@
 .trace-step svg{flex:none;color:var(--text-secondary)}
 .trace-step.end{border-color:var(--accent-text);background:var(--accent-soft)}
 .trace-step.end svg{color:var(--accent-text)}
-.trace-lab{display:block;font-size:var(--type-label-overline-size);line-height:var(--type-label-overline-line);font-weight:var(--type-label-overline-weight);letter-spacing:var(--type-label-overline-tracking);text-transform:uppercase;color:var(--text-secondary)}
+.trace-lab{display:block;font-size:var(--type-label-overline-size);line-height:var(--type-label-overline-line);font-weight:var(--type-label-overline-weight);letter-spacing:var(--type-label-overline-tracking);text-transform:uppercase;color:var(--text-tertiary)}
 .trace-val{display:block;font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500;color:var(--text-primary)}
 .trace-join{display:inline-flex;align-items:center;flex:none;color:var(--line-control)}
 .trace-join i{width:18px;height:1.5px;background:var(--line-control)}

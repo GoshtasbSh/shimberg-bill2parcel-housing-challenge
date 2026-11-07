@@ -1,8 +1,9 @@
 // Specimen capture for the component gate: renders one /gallery specimen pinned at a whole-pixel fixed position, screenshots it on a
 // transparent background and reads its text runs (ruling 2 of 2026-11-06: text is gated by geometry). Session F1 made it (resume 4), out
-// of components.spec.ts, so the icon guard plants (icon-guard.spec.ts) capture exactly as the gate does, with one planted change.
+// of components.spec.ts, so the icon guard plants (icon-guard.spec.ts) capture exactly as the gate does, with one planted change. Run 9
+// (BUG T) adds each run's painted colour per text node, so a wrong text colour under the text masks fails the gate.
 import type { Browser } from "@playwright/test";
-import type { Rect, TextRun } from "./checks.ts";
+import { segColours, type Rect, type TextRun } from "./checks.ts";
 import { markHtml } from "./render.ts";
 
 export type Comp = { name: string; png: string; selector: string; route: string };
@@ -21,7 +22,8 @@ function probe(node: Element): Probe {
 
 /** Browser side: every text run of the specimen, one per rendered line, relative to the specimen origin. A run is the outermost element
  *  holding a non-empty text node (inline children such as the Brand's accent "2" belong to it); its text is innerText (text-transform). */
-function textRuns(node: Element): Array<{ text: string; line: number; box: [number, number, number, number]; size: number; weight: number }> {
+type RawRun = { text: string; line: number; box: [number, number, number, number]; size: number; weight: number; segs: Array<{ text: string; fill: string; opacity: number }> };
+function textRuns(node: Element): RawRun[] {
   const o = node.getBoundingClientRect();
   const holders = [node, ...node.querySelectorAll("*")].filter((el) => !(el instanceof SVGElement) && [...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? "").trim()));
   const set = new Set(holders);
@@ -37,7 +39,17 @@ function textRuns(node: Element): Array<{ text: string; line: number; box: [numb
     }
     const cs = getComputedStyle(el);
     const text = (el as HTMLElement).innerText.replace(/\s+/g, " ").trim();
-    return lines.map((l, line) => ({ text, line, box: [l[0] - o.x, l[1] - o.y, l[2], l[3]] as [number, number, number, number], size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight) }));
+    // BUG T: the colour each text node paints (-webkit-text-fill-color, which is color unless set) and the opacity product up to the specimen.
+    const segs: RawRun["segs"] = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+      const host = t.parentElement;
+      if (!host || host.closest("svg") || !(t.textContent ?? "").trim()) continue;
+      let opacity = 1;
+      for (let p: Element | null = host; p; p = p === node ? null : p.parentElement) opacity *= Number(getComputedStyle(p).opacity);
+      segs.push({ text: t.textContent ?? "", fill: getComputedStyle(host).webkitTextFillColor, opacity });
+    }
+    return lines.map((l, line) => ({ text, line, box: [l[0] - o.x, l[1] - o.y, l[2], l[3]] as [number, number, number, number], size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight), segs }));
   });
 }
 
@@ -74,7 +86,7 @@ export async function captureSpecimen(browser: Browser, c: Comp, theme: "light" 
     if (!b) throw new Error(`component ${c.name}: specimen not rendered`);
     const clip = { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) };
     const actual = await page.screenshot({ clip, animations: "disabled", caret: "hide", omitBackground: true });
-    const runs = (await el.evaluate(textRuns)).map((r) => ({ ...r, box: r.box as Rect }));
+    const runs = (await el.evaluate(textRuns)).map(({ segs, ...r }) => ({ ...r, box: r.box as Rect, colours: segColours(segs) }));
     await el.evaluate((node: HTMLElement, prior) => {
       document.body.style.visibility = prior.body;
       for (const [k, v, pr] of prior.node) node.style.setProperty(k, v, pr);

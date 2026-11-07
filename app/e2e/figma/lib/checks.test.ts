@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
-import { inkSpan, maskRects, textMaskRects, textRunMisses, validateTextWidths, type TextRun, type TextWidthEntry } from "./checks";
+type Rgba4 = [number, number, number, number];
+import { iconBoxMisses, inkSpan, maskRects, TEXT_COLOUR_TOL, textColourMisses, textMaskRects, textRunMisses, validateComponentIcons, validateTextWidths, type ComponentIcon, type TextRun, type TextWidthEntry } from "./checks";
 import { aaOnlyMisses, allowanceFor, colourMatches, componentVerdict, diffImages, validateAllowancesFile, type AaAllowance, geometryCheck, maskKeyErrors, normaliseGlyphs, opszMisses, skipAxes, gradientMisses, maskArea, maskGateErrors, parseColours, parseShadows, regionsFromMeta, requiredNodes, shadowMisses, validateMasksFile, withinBox, type EffectStyle, type FigmaNode, type MaskEntry, type Rect } from "./checks";
 
 function png(w: number, h: number, fill: [number, number, number], paint?: { x: number; y: number; w: number; h: number; c: [number, number, number] }): Buffer {
@@ -325,15 +326,15 @@ describe("text-width tolerance (ruling 2, team lead 2026-11-06)", () => {
   const entry: TextWidthEntry = {
     id: "TW-button-light", kind: "text-width", target: "component:button", theme: "light", tol_px: 0.25, label: "estimate",
     runs: [
-      { text: "Button", line: 0, figma: [18, 12, 45, 20], build_w: 43.84, delta_w: -1.16, size: 14, weight: 500, method: "box", label: "estimate" },
-      { text: "Button", line: 0, figma: [18, 72, 45, 20], build_w: 43.84, delta_w: -1.16, size: 14, weight: 500, method: "box", label: "estimate" },
+      { text: "Button", line: 0, figma: [18, 12, 45, 20], build_w: 43.84, delta_w: -1.16, size: 14, weight: 500, method: "box", label: "estimate", fill: [{ text: "Button", rgba: [255, 255, 255, 1], token: "accent/on" }], fill_src: "test" },
+      { text: "Button", line: 0, figma: [18, 72, 45, 20], build_w: 43.84, delta_w: -1.16, size: 14, weight: 500, method: "box", label: "estimate", fill: [{ text: "Button", rgba: [18, 28, 34, 1], token: "text/primary" }], fill_src: "test" },
     ],
     strips: [{ rect: [70, 0, 6, 44], delta: -1.16, why: "right edge of the auto-width button" }],
     measured: "Button label 43.84 px against Figma 45 (-1.16)", reason: "wght-only Inter advance widths (decision D1)", approved_by: "team lead", approved_date: "2026-11-06",
   };
   const dom = (w: number, over: Partial<TextRun> = {}): TextRun[] => [
-    { text: "Button", line: 0, box: [18, 12, 43.84, 20], size: 14, weight: 500 },
-    { text: "Button", line: 0, box: [18, 72, w, 20], size: 14, weight: 500, ...over },
+    { text: "Button", line: 0, box: [18, 12, 43.84, 20], size: 14, weight: 500, colours: [{ text: "Button", rgba: [255, 255, 255, 1] }] },
+    { text: "Button", line: 0, box: [18, 72, w, 20], size: 14, weight: 500, colours: [{ text: "Button", rgba: [18, 28, 34, 1] }], ...over },
   ];
   it("the committed allowances.json text-width entries pass the schema check", () => {
     const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8"));
@@ -460,3 +461,98 @@ describe("lost or added ink shapes (ruling 1: the Figma info dot is 2 x 2 px at 
   });
 });
 
+
+describe("text colour per run (BUG T, team lead 2026-11-06: the text masks hid a wrong colour)", () => {
+  const run = { text: "Bill2Parcel", line: 0, figma: [42, 0, 91, 24] as Rect, build_w: 91, delta_w: 0, size: 20, weight: 600, method: "box" as const, label: "estimate" as const,
+    fill: [{ text: "Bill", rgba: [18, 28, 34, 1] as Rgba4, token: "text/primary" }, { text: "2", rgba: [0, 92, 83, 1] as Rgba4, token: "accent/text" }, { text: "Parcel", rgba: [18, 28, 34, 1] as Rgba4, token: "text/primary" }], fill_src: "test" };
+  const entry: TextWidthEntry = { id: "TW-brand-light", kind: "text-width", target: "component:brand", theme: "light", tol_px: 0.25, label: "estimate", runs: [run], strips: [], measured: "m", reason: "r", approved_by: "team lead", approved_date: "2026-11-06" };
+  const build = (two: Rgba4 = [0, 92, 83, 1], rest: Rgba4 = [18, 28, 34, 1]): TextRun[] => [{ text: "Bill2Parcel", line: 0, box: [42, 0, 91, 24], size: 20, weight: 600, colours: [{ text: "Bill", rgba: rest }, { text: "2", rgba: two }, { text: "Parcel", rgba: rest }] }];
+  it("the Figma fill of every run is recorded with its source (schema)", () => {
+    expect(validateTextWidths({ text_widths: [entry] })).toEqual([]);
+    const { fill: _f, ...noFill } = run;
+    expect(validateTextWidths({ text_widths: [{ ...entry, runs: [noFill] }] }).join()).toMatch(/fill/);
+    expect(validateTextWidths({ text_widths: [{ ...entry, runs: [{ ...run, fill_src: "" }] }] }).join()).toMatch(/fill_src/);
+    const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8"));
+    expect(file.text_widths.flatMap((e: TextWidthEntry) => e.runs).every((r: { fill?: unknown[] }) => Array.isArray(r.fill) && r.fill.length > 0)).toBe(true);
+  });
+  it("the right colours pass, per character (the accent 2 of the Brand)", () => {
+    expect(textRunMisses(entry, build())).toEqual([]);
+    expect(textColourMisses("t", run.fill, build()[0].colours)).toEqual([]);
+  });
+  it("plant: a wrong colour on the whole run fails (srcmark text/primary for accent/text)", () => {
+    expect(textRunMisses(entry, build([18, 28, 34, 1])).join()).toMatch(/colour/);
+    expect(textRunMisses(entry, build(undefined, [0, 92, 83, 1])).join()).toMatch(/colour/);
+  });
+  it("plant: an opacity change fails (alpha is colour alpha times every opacity up the tree)", () => {
+    expect(textRunMisses(entry, build([0, 92, 83, 0.5], [18, 28, 34, 0.5])).join()).toMatch(/colour/);
+  });
+  it("tolerance: one 8-bit step and 0.01 alpha pass, two steps fail", () => {
+    expect(TEXT_COLOUR_TOL).toEqual({ rgb: 1, alpha: 0.01 });
+    expect(textRunMisses(entry, build([1, 93, 82, 1]))).toEqual([]);
+    expect(textRunMisses(entry, build([2, 92, 83, 1])).join()).toMatch(/colour/);
+  });
+  it("a run with no captured colour, or with other characters, fails", () => {
+    expect(textRunMisses(entry, [{ ...build()[0], colours: undefined }]).join()).toMatch(/no computed colour/);
+    expect(textColourMisses("t", run.fill, [{ text: "Bill2Parce", rgba: [18, 28, 34, 1] }]).join()).toMatch(/characters/);
+  });
+  it("case and white space do not shift the pairing (text-transform uppercase labels)", () => {
+    expect(textColourMisses("t", [{ text: "Bill2Parcel check", rgba: [79, 95, 103, 1], token: null }], [{ text: "BILL2PARCEL  CHECK", rgba: [79, 95, 103, 1] }])).toEqual([]);
+  });
+});
+
+/** A component specimen: an opaque bg with a transparent icon render composited at (ox, oy) and a text block at x 40. */
+function composite(icon: Buffer, ox: number, oy: number, bg: [number, number, number] = [30, 42, 48], text: [number, number, number] = [201, 211, 216]): Buffer {
+  const ic = PNG.sync.read(icon);
+  const p = new PNG({ width: 60, height: 30 });
+  for (let y = 0; y < 30; y++) for (let x = 0; x < 60; x++) {
+    const i = (y * 60 + x) * 4;
+    let c = [...bg];
+    if (x >= 40 && x < 56 && y >= 10 && y < 20) c = [...text];
+    const ix = x - ox, iy = y - oy;
+    if (ix >= 0 && iy >= 0 && ix < ic.width && iy < ic.height) {
+      const j = (iy * ic.width + ix) * 4, a = ic.data[j + 3] / 255;
+      c = c.map((v, k) => Math.round(v * (1 - a) + ic.data[j + k] * a));
+    }
+    p.data[i] = c[0]; p.data[i + 1] = c[1]; p.data[i + 2] = c[2]; p.data[i + 3] = 255;
+  }
+  return PNG.sync.write(p);
+}
+
+describe("icons inside components (ruling 2b, team lead 2026-11-06: stamp--kind-proxy dark)", () => {
+  const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8")) as { allowances: AaAllowance[]; component_icons: ComponentIcon[] };
+  const ink: [number, number, number] = [201, 211, 216];
+  const ci: ComponentIcon = { id: "CI-test", target: "component:stamp--kind-proxy", theme: "dark", icon: "icon-menu", box: [3, 2, 26, 26], ink: [...ink, 1], ink_token: "stamp/text", src: "test", measured: "m", reason: "r", approved_by: "team lead", approved_date: "2026-11-06" };
+  const figma = composite(bars([5, 11, 17], 200, 200, 144, 144, ink), 4, 3);
+  const chromium = composite(bars([5, 11, 17], 140, 255, 119, 167, ink), 4, 3);
+  it("schema: the committed component_icons pass; an entry needs a whole-pixel box, the ink, its source and the approval", () => {
+    expect(validateComponentIcons(file)).toEqual([]);
+    expect(file.component_icons.length).toBeGreaterThan(0);
+    expect(validateComponentIcons({ component_icons: [ci] })).toEqual([]);
+    for (const [k, v, re] of [["icon", "stamp", /icon/], ["box", [3.5, 2, 26, 26], /box/], ["src", "", /src/], ["approved_by", "PENDING", /PENDING/], ["target", "frame:d1", /target/]] as const)
+      expect(validateComponentIcons({ component_icons: [{ ...ci, [k]: v }] }).join(), k).toMatch(re);
+  });
+  it("stroke anti-aliasing of the icon inside an opaque component fails the plain 0.5% cap and passes under the icon guard", () => {
+    // Figma rows 200/200 against Chromium 140/255 (same ink total), as the layers icon of the proxy stamp differs by up to 74 per channel.
+    expect(componentVerdict("stamp--kind-proxy", figma, chromium, file.allowances, [], "dark").pass).toBe(false);
+    expect(iconBoxMisses(figma, chromium, ci, file.allowances)).toEqual([]);
+    expect(componentVerdict("stamp--kind-proxy", figma, chromium, file.allowances, [], "dark", [ci])).toMatchObject({ pass: true, guard: [], allowance: "icon-aa" });
+  });
+  it("plant: a wrong icon inside the component (one bar missing) fails", () => {
+    const wrong = composite(bars([5, 11], 140, 255, 119, 167, ink), 4, 3);
+    const v = componentVerdict("stamp--kind-proxy", figma, wrong, file.allowances, [], "dark", [ci]);
+    expect(v.pass).toBe(false);
+    expect(v.guard.join()).toMatch(/lost ink|ink total/);
+  });
+  it("plant: the icon in a wrong colour fails (accent/text for stamp/text)", () => {
+    const v = componentVerdict("stamp--kind-proxy", figma, composite(bars([5, 11, 17], 140, 255, 119, 167, [111, 211, 194]), 4, 3), file.allowances, [], "dark", [ci]);
+    expect(v.pass).toBe(false);
+    expect(v.guard.join()).toMatch(/ink colour|ink total/);
+  });
+  it("plant: a shifted icon fails; a change outside the icon box is still diffed", () => {
+    expect(componentVerdict("stamp--kind-proxy", figma, composite(bars([5, 11, 17], 140, 255, 119, 167, ink), 5, 3), file.allowances, [], "dark", [ci]).pass).toBe(false);
+    expect(componentVerdict("stamp--kind-proxy", figma, composite(bars([5, 11, 17], 200, 200, 144, 144, ink), 4, 3, undefined, [111, 211, 194]), file.allowances, [], "dark", [ci]).pass).toBe(false);
+  });
+  it("plant: a wrong component background under the icon fails", () => {
+    expect(iconBoxMisses(figma, composite(bars([5, 11, 17], 140, 255, 119, 167, ink), 4, 3, [40, 52, 58]), ci, file.allowances).join()).toMatch(/background/);
+  });
+});

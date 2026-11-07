@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { FIGMA_FONTS, type FigmaFamily } from "./fonts.ts";
-import { colourMatches, diffImages, geometryCheck, gradientMisses, maskArea, maskGateErrors, maskKeyErrors, normaliseGlyphs, opszMisses, PASS, parseColours, regionsFromMeta, shadowMisses, textMaskRects, textRunMisses, validateTextWidths, type MaskEntry, type Rect, type Rgba, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
+import { colourMatches, diffImages, geometryCheck, gradientMisses, maskArea, maskGateErrors, maskKeyErrors, normaliseGlyphs, opszMisses, PASS, parseColours, regionsFromMeta, segColours, shadowMisses, textMaskRects, textRunMisses, validateTextWidths, type MaskEntry, type Rect, type Rgba, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
 import { FIGMA_DIR, loadEffects, loadFrameRows, loadKeys, loadMasks, loadMeta, loadNodes, loadRoutes, loadScope, loadStrings, packPresent, pngPath, REPORT, THEMES, tokenNames, type RouteSpec, type Theme } from "./lib/pack.ts";
 import { resolveRoute } from "./lib/scope.ts";
 import { cdpFor, collectDom, loadFonts, openFrame, platformFonts, resolveTokens, runActions } from "./lib/render.ts";
@@ -126,7 +126,7 @@ for (const entry of frames) {
         const domByKey = new Map(dom.items.map((it) => [it.key, it]));
         res.texts = texts.flatMap((t): TextRun[] => {
           const el = domByKey.get(t.key);
-          return el?.textBox ? [{ text: el.text.replace(/\s+/g, " ").trim(), line: 0, box: el.textBox, size: px(el.style["font-size"]) ?? 0, weight: Number(el.style["font-weight"]) }] : [];
+          return el?.textBox ? [{ text: el.text.replace(/\s+/g, " ").trim(), line: 0, box: el.textBox, size: px(el.style["font-size"]) ?? 0, weight: Number(el.style["font-weight"]), colours: segColours(el.segs) }] : [];
         });
         const textMasks = tw ? textMaskRects(tw, res.texts) : [];
         res.textWidth = tw?.id ?? null;
