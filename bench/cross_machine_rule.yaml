@@ -1,0 +1,31 @@
+# This file is the per-output fallback rule for the cross-machine numeric fingerprint
+# check (ARCH-5, held item 3 carried from V02). Session V04 wrote and committed it
+# before the cross-machine test first ran, so no tolerance is chosen after seeing a result.
+#
+# Rule (never loosened silently):
+# 1. Default: every numeric output must agree within 1e-12 relative between machines
+#    (CI ubuntu x86_64 vs macOS arm64). The 1e-12 value is `estimate` (ARCH-5 design
+#    choice, no published source).
+# 2. Atoms listed in run.json near_ties (margin within 1e-9 relative of a switch point,
+#    `estimate`, ARCH-5) may differ; each difference is reported with count and size,
+#    never silently passed.
+# 3. Only an output produced by an iterative solver or a fit (Newton stop, settle,
+#    calibration fit) may get a wider tolerance: measured cross-machine spread x 10.
+#    Such an entry must name the output, the solver, the measured spread, the machines,
+#    the date and the session that measured it, and a reason. A wider entry is added only
+#    in a session report under BENCH or NUMBERS, never edited in place without one.
+# 4. Any output not listed under overrides uses the default. An empty overrides list
+#    means no output is widened.
+
+default_rel_tol: 1.0e-12  # estimate (ARCH-5)
+near_ties_window_rel: 1.0e-9  # estimate (ARCH-5)
+machines: [ubuntu-latest x86_64, macos arm64 (M-series)]
+overrides: []
+# Entry shape (example only, not active):
+# - output: state.json:<field>
+#   solver: newton | settle | fit
+#   measured_spread_rel: <number>
+#   tolerance_rel: <measured_spread_rel x 10>
+#   machines: [...]
+#   measured: <YYYY-MM-DD> by <session id>
+#   reason: <one sentence>
