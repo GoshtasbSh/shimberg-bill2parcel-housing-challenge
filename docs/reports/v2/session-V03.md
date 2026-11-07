@@ -5,7 +5,7 @@ Caveman style, per the team lead's STATUS Decisions row "Caveman style" (2026-11
 
 ## DONE
 
-Branch v3/V03, worktrees/V03, rebased onto main 0f9c2b1 (only STATUS rows came in). All commits local, none pushed or squashed. Code: allow-list commit d0656fe, then the Tier 3 fix commit; report commit last. Author GoshtasbSh, no attribution lines.
+Branch v3/V03, worktrees/V03, rebased onto main 0f9c2b1 (only STATUS rows came in), then merged origin/main 6ae44a8 (V05a) in merge commit b09c3ac. All commits local, none pushed or squashed. Code: allow-list commit d0656fe, then the Tier 3 fix commit; report commit last. Author GoshtasbSh, no attribution lines.
 
 Runs: 20 agent runs, plus Tier 3 fixes by the session lead (no agent run; project lead, 2026-11-07).
 - Runs 1-8: first part.
@@ -182,6 +182,11 @@ WP2 gc pins:
   - gc from a worktree refused;
   - F1/BUG-1 0 losses; F2, F4, F5; BUG-2, BUG-3; NOTICE == data.lock; speed.
 - WP3: not started (CARRYOVER).
+- V05a merge (2026-11-07, project lead request, session-lead edit, no agent run): `git merge origin/main` (6ae44a8, V05a 4555415) into v3/V03, merge commit b09c3ac. Conflicts in Makefile, pipeline.py, public.py, registry.py, runs.py and store.py were resolved keeping both sides. Lint runs `tools/call_lint.py` and `b2p data notice --check`.
+  - Failing lint first: call_lint "engine/b2p/datalock.py:180: calls os.replace; use b2p.io".
+  - Port: every V03 rename already went through `datalock.replace_path`, which is now `b2p.io.move_dir` (renames plus a folder fsync). `write_atomic_bytes` is now `b2p.io.atomic_write`, and `_fsync_folder` was dropped (move_dir syncs). The store swap uses `move_file`. publish/start runs keep `retention.publish_run`/`start_run`, which go through the same path.
+  - `.run-roots` uses an O_APPEND write, not a rename, so call_lint does not flag it. No allowlist entry was added.
+  - At b09c3ac (load 3.49-7.57): `make test` exit 0, pytest "3617 passed, 1 warning in 303.54s", vitest "Tests 128 passed (128)", playwright "29 passed (8.4s)". `make lint` exit 0: ruff "All checks passed!", "327 files already formatted", mypy "Success: no issues found in 71 source files", call_lint ok, "NOTICE ok". No bench (the lead runs it).
 - Real data folder: checkers confirmed top-level names unchanged. No gc or sweep on real data.
 - Agent roles:
   - WP1 builders: Spatial Data Engineer, Workflow Architect (run 12), python-pro (runs 17, 19).
