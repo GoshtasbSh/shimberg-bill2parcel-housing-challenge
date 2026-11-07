@@ -709,3 +709,254 @@ def test_git_children_never_see_git_variables(
     assert rep.refused is None and rep.problems == [], rep
     assert kept in rep.pins
     assert rep.deleted_gens == []
+
+
+# -- review round 5: broken refs (BUG-2) and publish races (BUG-1) ------------------
+
+
+def _side_branch(world: World) -> str:
+    """Commit a branch-only data.lock on branch side; return its generation sha."""
+    body = lock_bytes("side only")
+    kept = lock_sha(body)
+    world.gen(kept, {"syn-z": "4"})
+    git(world.repo, "checkout", "-q", "-b", "side")
+    (world.repo / "data.lock").write_bytes(body)
+    git(world.repo, "commit", "-q", "-am", "side lock")
+    git(world.repo, "checkout", "-q", "main")
+    rep = world.gc(dry_run=True)
+    assert rep.problems == [] and kept in rep.pins
+    return kept
+
+
+@pytest.mark.parametrize("mode", ["chmod", "badref", "missingobj"])
+def test_broken_refs_fail_gc_closed(world: World, mode: str) -> None:
+    # Review round 5, BUG-2: an unreadable refs/heads folder (for-each-ref answers rc
+    # 0 with no refs), a garbage ref file (rc 0, "warning: ignoring broken ref" on
+    # stderr) and a deleted data.lock blob (cat-file answers "missing") each dropped
+    # the branch pin silently, so gc deleted the branch-only generation.
+    kept = _side_branch(world)
+    heads = world.repo / ".git" / "refs" / "heads"
+    if mode == "chmod":
+        heads.chmod(0)
+    elif mode == "badref":
+        (heads / "side").write_text("garbage\n")
+    else:
+        blob = git(world.repo, "rev-parse", "side:data.lock").strip()
+        path = world.repo / ".git" / "objects" / blob[:2] / blob[2:]
+        path.chmod(0o644)
+        path.unlink()
+    try:
+        rep = world.gc()
+    finally:
+        heads.chmod(0o755)
+    assert rep.problems, mode
+    assert rep.deleted_gens == [] and rep.deleted_objects == []
+    assert (world.data / "gen" / kept).is_dir()
+
+
+def test_packed_refs_still_pin_and_pass_the_cross_check(world: World) -> None:
+    # The BUG-2 cross-check reads packed-refs too: a packed branch is no difference.
+    kept = _side_branch(world)
+    git(world.repo, "pack-refs", "--all")
+    assert not (world.repo / ".git" / "refs" / "heads" / "side").exists()
+    git(world.repo, "branch", "-q", "nested/deep", "side")
+    rep = world.gc(dry_run=True)
+    assert rep.problems == [], rep.problems
+    assert "refs/heads/side:data.lock" in rep.pins[kept]
+    assert "refs/heads/nested/deep:data.lock" in rep.pins[kept]
+
+
+def test_a_ref_git_does_not_list_fails_gc_closed(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # BUG-2: a ref file on disk that for-each-ref leaves out is a difference.
+    kept = _side_branch(world)
+    real = retention._git
+
+    def hiding(repo: Path, *args: str, **kw: object) -> bytes:
+        out = real(repo, *args, **kw)  # type: ignore[arg-type]
+        if args[:1] == ("for-each-ref",):
+            out = b"\n".join(r for r in out.split() if not r.endswith(b"/side"))
+        return out
+
+    monkeypatch.setattr(retention, "_git", hiding)
+    rep = world.gc()
+    assert rep.problems
+    assert (world.data / "gen" / kept).is_dir()
+
+
+def _scratch_run(runs: Path, run_id: str, lsha: str) -> Path:
+    scratch = runs / f".tmp-{run_id}"
+    scratch.mkdir()
+    write_draft(scratch, lsha, started=NOW)
+    return scratch
+
+
+def test_publish_waits_for_gc(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Review round 5, BUG-1: on APFS readdir can miss a folder renamed during the
+    # listing under both names, so gc must never list a runs folder while a run
+    # publishes. publish_run holds data/.gen.lock shared; gc holds it exclusive from
+    # its pin collection to its last delete, so a publish started during gc waits.
+    import threading
+
+    run_sha = sha("9")
+    world.gen(run_sha, {"syn-b": "5"})
+    scratch = _scratch_run(world.runs, RUN_ID, run_sha)
+    final = world.runs / RUN_ID
+    real = retention.read_draft
+    state: dict[str, object] = {}
+
+    def publisher() -> None:
+        (scratch / "out.txt").write_text("x")
+        retention.publish_run(scratch, final, world.data)
+        state["done"] = True
+
+    def slow_read(folder: Path) -> Draft | None:
+        if "thread" not in state:
+            t = threading.Thread(target=publisher)
+            state["thread"] = t
+            t.start()
+            t.join(0.5)
+            state["blocked"] = t.is_alive() and final.exists() is False
+        return real(folder)
+
+    monkeypatch.setattr(retention, "read_draft", slow_read)
+    rep = world.gc()
+    t = state["thread"]
+    assert isinstance(t, threading.Thread)
+    t.join(10)
+    assert state.get("blocked") is True, "publish did not wait for gc"
+    assert state.get("done") is True and final.is_dir() and not scratch.exists()
+    assert not (final / retention.DRAFT).exists()
+    assert rep.problems == [] and run_sha in rep.pins
+    assert (world.data / "gen" / run_sha).is_dir()
+
+
+def test_start_run_makes_the_folder_and_draft_under_the_shared_lock(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from b2p import datalock
+
+    held: list[bool] = []
+    real = retention.write_draft
+
+    def watching(scratch: Path, *a: object, **kw: object) -> None:
+        held.append(_lock_is_held(world.data))
+        real(scratch, *a, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(retention, "write_draft", watching)
+    scratch = world.runs / f".tmp-{RUN_ID}"
+    start = retention.start_run(scratch, world.data)
+    assert start == lock_sha(lock_bytes("main"))
+    assert scratch.is_dir() and read_draft(scratch) is not None
+    assert held == [True]
+    assert not _lock_is_held(world.data)  # released right after the draft write
+    with pytest.raises(FileExistsError):
+        retention.start_run(scratch, world.data)
+    # Legacy data with no data folder: no lock, the run still starts.
+    legacy = world.base / "no-data"
+    other = world.runs / ".tmp-20261106T120000000001Z-abcdef02"
+    assert retention.start_run(other, legacy) is None
+    assert not legacy.exists()
+    assert datalock.gen_lock  # the lock gc takes exclusive
+
+
+def _lock_is_held(data: Path) -> bool:
+    """Return True when another open of data/.gen.lock cannot take it exclusive."""
+    import fcntl
+
+    fd = os.open(data / ".gen.lock", os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    finally:
+        os.close(fd)
+    return False
+
+
+def test_a_run_missed_by_the_listing_fails_gc_closed(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # BUG-1 belt: an unlocked publisher (older code) renames .tmp-<id> to <id> while
+    # gc lists the runs folder and readdir misses it under both names. gc re-lists
+    # every runs folder after collecting pins and fails closed on a new run id.
+    run_sha = sha("9")
+    world.gen(run_sha, {"syn-b": "5"})
+    published(world.runs, run_sha)
+    real = retention._list_dir
+    calls: list[Path] = []
+
+    def missing_first(root: Path) -> list[os.DirEntry[str]]:
+        got = real(root)
+        calls.append(root)
+        if calls.count(root) == 1:
+            return [e for e in got if e.name != RUN_ID]
+        return got
+
+    monkeypatch.setattr(retention, "_list_dir", missing_first)
+    rep = world.gc()
+    assert any("appeared" in p for p in rep.problems), rep.problems
+    assert rep.deleted_gens == [] and (world.data / "gen" / run_sha).is_dir()
+
+
+def test_locked_publishers_never_lose_a_pin_under_gc(world: World) -> None:
+    # BUG-1 with a real child process and a big runs folder (2000 entries, where the
+    # checkers saw APFS readdir miss a renamed folder): the child loops start_run and
+    # publish_run; no gc pass without problems may list the run's generation.
+    run_sha = sha("9")
+    world.gen(run_sha, {"syn-b": "5"})
+    for i in range(2000):
+        (world.runs / f"filler-{i:05d}").mkdir()
+    stop = world.base / "stop"
+    code = (
+        "import json, shutil, sys\n"
+        "from pathlib import Path\n"
+        "from b2p import retention\n"
+        "runs, data, sha, stop = (Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3],"
+        " Path(sys.argv[4]))\n"
+        "name = lambda i: f'20261106T12{i:010d}Z-66666666'\n"
+        "i = 0\n"
+        "print('ready', flush=True)\n"
+        "while not stop.exists():\n"
+        "    s = runs / ('.tmp-' + name(i))\n"
+        "    retention.start_run(s, data)\n"
+        "    retention.note_store_lock(s, None, sha)\n"
+        "    if i: shutil.rmtree(runs / name(i - 1))\n"
+        "    (s / 'run.json').write_text(json.dumps({'lock_sha': sha}))\n"
+        "    retention.publish_run(s, runs / name(i), data, drop_draft=False)\n"
+        "    i += 1\n"
+        "print(i, flush=True)\n"
+    )
+    child = subprocess.Popen(  # noqa: S603 (fixed argument list)
+        [
+            sys.executable,
+            "-c",
+            code,
+            str(world.runs),
+            str(world.data),
+            run_sha,
+            str(stop),
+        ],
+        stdout=subprocess.PIPE,
+        text=True,
+        env=dict(os.environ),
+        close_fds=False,  # posix_spawn: no fork of this big test process
+    )
+    assert child.stdout is not None
+    assert child.stdout.readline().strip() == "ready"
+    passes = misses = clean = 0
+    try:
+        deadline = dt.datetime.now(dt.UTC) + dt.timedelta(seconds=4)
+        while dt.datetime.now(dt.UTC) < deadline:
+            rep = world.gc(dry_run=True, now=None)
+            passes += 1
+            clean += not rep.problems
+            if not rep.problems and run_sha in rep.deleted_gens:
+                misses += 1
+    finally:
+        stop.touch()
+        out, _ = child.communicate(timeout=30)
+    assert passes > 5 and int(out.strip()) > 5
+    assert clean > 0  # the lock makes gc and publish take turns: most passes are clean
+    assert misses == 0, f"{misses} of {passes} passes dropped a live run's pin"

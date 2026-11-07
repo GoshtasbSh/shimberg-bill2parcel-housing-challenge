@@ -162,3 +162,49 @@ def test_an_unchanged_source_adds_no_row(tmp_path: Path) -> None:
 def test_the_write_leaves_no_temp_file(tmp_path: Path) -> None:
     append_rows(tmp_path / "data.lock", [row()])
     assert sorted(p.name for p in tmp_path.iterdir()) == ["data.lock"]
+
+
+def test_pinned_survives_a_concurrent_swap_of_current(tmp_path: Path) -> None:
+    # Review round 5, BUG-3: os.readlink(data/current) can fail with EINVAL on APFS
+    # while _swap_current renames a new link over it; pinned() turned that into a
+    # LockError, so a store build or begin_run could crash during a fetch.
+    import threading
+
+    from b2p.datalock import _swap_current, pinned
+
+    a, b = "a" * 64, "b" * 64
+    (tmp_path / "gen" / a).mkdir(parents=True)
+    (tmp_path / "gen" / b).mkdir(parents=True)
+    _swap_current(tmp_path, a)
+    stop = threading.Event()
+
+    def swapper() -> None:
+        i = 0
+        while not stop.is_set():
+            _swap_current(tmp_path, (a, b)[i % 2])
+            i += 1
+
+    t = threading.Thread(target=swapper)
+    t.start()
+    bad: list[str] = []
+    try:
+        for _ in range(100_000):
+            try:
+                got = pinned(tmp_path).lock_sha
+            except LockError as exc:
+                bad.append(str(exc))
+                continue
+            if got not in (a, b):
+                bad.append(repr(got))
+    finally:
+        stop.set()
+        t.join()
+    assert bad == [], f"{len(bad)} reads failed, first {bad[:1]}"
+
+
+def test_pinned_still_refuses_a_current_that_is_not_a_link(tmp_path: Path) -> None:
+    from b2p.datalock import pinned
+
+    (tmp_path / "current").mkdir()
+    with pytest.raises(LockError, match="not a symbolic link"):
+        pinned(tmp_path)

@@ -31,7 +31,7 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
 from b2p import __version__, retention
 from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
-from b2p.datalock import lock_sha_of, replace_path
+from b2p.datalock import lock_sha_of
 from b2p.download import REPO, data_dir
 from b2p.eligibility import (
     OPTIONS,
@@ -757,10 +757,13 @@ def run_deterministic_with_parcels(
     out.mkdir(parents=True, exist_ok=True)
     scratch = out / f".tmp-{run_id}"
     final = out / run_id
-    scratch.mkdir()  # raises if another run holds this name; then nothing is removed
+    # Raises if another run holds this name; then nothing is removed. With draft, the
+    # mkdir and the draft (one small file pinning the data generation while the run
+    # reads it) are made under the generation lock held shared (review round 5,
+    # BUG-1); a nested chunk run (draft=False) lives inside another run's .tmp folder,
+    # which no gc lists, so it takes no lock.
+    start_sha = retention.start_run(scratch, root, draft=draft)
     try:
-        # One small file: the draft pins the data generation while the run reads it.
-        start_sha = retention.begin_run(scratch, root) if draft else None
         parcels, lock_sha = read_parcels_and_lock(root, numbers)
         if draft:
             retention.note_store_lock(scratch, start_sha, lock_sha)
@@ -891,7 +894,9 @@ def run_deterministic_with_parcels(
         (scratch / "run.json").write_text(
             json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
         )
-        replace_path(scratch, final)
+        # The final run.json replaced the draft. The rename runs under the generation
+        # lock held shared (BUG-1), except for a nested chunk run (draft=False).
+        retention.publish_run(scratch, final, root if draft else None, drop_draft=False)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     log.info("run %s written to %s", run_id, final)

@@ -37,7 +37,6 @@ from b2p.aggregate import (
     tornado,
 )
 from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
-from b2p.datalock import replace_path
 from b2p.download import REPO, data_dir
 from b2p.draws import check_draws, draw_frame, simulation_settings
 from b2p.histograms import Histograms, HistogramSettings, build, merge
@@ -391,10 +390,11 @@ def run_simulation(
         f"{n_draws:,} draws, seed {n_seed}, metric {metric}, horizon {horizon} years, "
         f"{size} counties per chunk"
     )
-    scratch.mkdir()  # raises if another run holds this name; then nothing is removed
+    # Raises if another run holds this name; then nothing is removed. The mkdir and
+    # the draft (one small file pinning the data generation while the run reads it)
+    # are made under the generation lock held shared (review round 5, BUG-1).
+    start_sha = retention.start_run(scratch, root)
     try:
-        # One small file: the draft pins the data generation while the run reads it.
-        start_sha = retention.begin_run(scratch, root)
         mark = time.perf_counter()
         h: Histograms | None = None
         flags: dict[tuple[str, str], CountyFlags] = {}
@@ -501,8 +501,9 @@ def run_simulation(
         (scratch / "run.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
         if final.exists():
             raise ValueError(f"refused: run folder {final} already exists")
-        (scratch / retention.DRAFT).unlink()  # a published run holds no draft
-        replace_path(scratch, final)
+        # A published run holds no draft; the draft removal and the rename run under
+        # the generation lock held shared, so gc never lists them (BUG-1).
+        retention.publish_run(scratch, final, root)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     log.info("run %s written to %s", run_id, final)

@@ -718,3 +718,70 @@ def test_foreign_check_is_every_non_allowlisted_non_ascii_code_point() -> None:
     assert _has_foreign("mit \ud800 x") is True  # a lone surrogate is foreign
     assert _has_foreign("mit é") is True
     assert _has_foreign("mit — “x” ©") is False
+
+
+# Review round 5 (V03 WP1, BUG-H): NC or ND glued to SA (or to each other, or to a
+# "cc" or "by" prefix) was not refused, because the refused patterns needed a word
+# boundary right after "nc" or "nd" and the CC token check only saw a lone " nc " or
+# " nd ". Every one of these must be refused, even with a free path (D-2.4).
+BUG_H_REFUSED = [
+    "CCBYNCSA4.0",
+    "ccbyncsa",
+    "CCBYNDSA",
+    "ccbyncsa40",
+    "CC BYNCSA 4.0",
+    "CC-BYNCSA-4.0",
+    "CC BY-NCSA 4.0",
+    "cc by ncsa",
+    "https://creativecommons.org/licenses/byncsa/4.0/",
+    "CC BY-NDSA 4.0",
+    "CC BY-SANC 4.0",
+    "CC BY-NCND 4.0",
+    "CC BY-NDNC 4.0",
+    "ccbysanc",
+    "ccbyncnd40",
+    "ccncsa",
+    "BY-NCSA 4.0",
+    "byncsa",
+    "Creative Commons Attribution NCSA 4.0",
+    "CC BY 4.0 NDSA",
+    "CC BY 4.0 (ncnd)",
+]
+
+
+@pytest.mark.parametrize("text", BUG_H_REFUSED)
+def test_glued_nc_or_nd_is_refused(text: str) -> None:
+    assert classify_licence(text) == "refused"
+    assert license_problem(text, "free path here") is not None
+    assert license_problem(text, None) is not None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "CC BY-SA 4.0",
+        "CC-BY-SA",
+        "ccbysa",
+        "ccbysa40",
+        "Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)",
+        "ODbL",
+        "Open Database License (ODbL) v1.0",
+    ],
+)
+def test_bug_h_fix_keeps_share_alike(text: str) -> None:
+    assert classify_licence(text) == "share-alike"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Data provided by Rhode Island and Sand County",
+        "University of Illinois/NCSA Open Source License",
+        "NCSA survey of sand and nand gate counts in NC",
+        "CC BY 4.0, sand and gravel pits",
+        "Creative Commons Attribution 4.0, sandpit survey",
+    ],
+)
+def test_bug_h_fix_does_not_refuse_plain_words(text: str) -> None:
+    assert classify_licence(text) == "unclassified"
+    assert license_problem(text, "free path here") is None

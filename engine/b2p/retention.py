@@ -23,7 +23,7 @@ import socket
 import struct
 import subprocess
 import sys
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -200,6 +200,54 @@ def note_store_lock(scratch: Path, start: str | None, store: str | None) -> None
         write_draft(scratch, store, pins=[] if start is None else [start])
 
 
+# Review round 5 (BUG-1): on APFS a readdir that runs while a folder is renamed in the
+# same folder can miss that folder under both its old and its new name, so gc could
+# list a runs folder, see neither .tmp-<id> nor <id> and free the generation the run
+# pins. Every step that creates, drafts or publishes a run folder (the .tmp mkdir and
+# first draft, then the draft removal and the rename to <id>) therefore holds the
+# run's data folder generation lock shared, and gc holds it exclusive from its first
+# pin read to its last delete, so the two never overlap. The lock is the one of the
+# data folder whose generations the run pins, wherever the runs folder is. It is held
+# only for those few file operations, never across the run's reads of the store (which
+# take the same lock shared in build_store: one process never nests the two, so a
+# waiting fetch or gc cannot deadlock it). A data folder that does not exist has no
+# generation to free (legacy data), so then no lock is taken and none is made.
+@contextlib.contextmanager
+def _run_guard(data: Path | None) -> Iterator[None]:
+    if data is None or not data.is_dir():
+        yield
+        return
+    with gen_lock(data, shared=True):
+        yield
+
+
+def start_run(scratch: Path, data: Path | None, draft: bool = True) -> str | None:
+    """Make the run's out/.tmp-<run_id> folder and, with draft, write its draft
+    pinning the generation data/current names now, all under the data folder's
+    generation lock held shared (BUG-1); return that lock sha (None without a draft,
+    for legacy data or an unreadable data/current). Raise FileExistsError when the
+    folder exists (another run holds the name)."""
+    with _run_guard(data if draft else None):
+        scratch.mkdir()
+        try:
+            return begin_run(scratch, data) if draft and data is not None else None
+        except BaseException:
+            shutil.rmtree(scratch, ignore_errors=True)  # the folder is this run's own
+            raise
+
+
+def publish_run(
+    scratch: Path, final: Path, data: Path | None, drop_draft: bool = True
+) -> None:
+    """Publish a finished run: remove its draft (with drop_draft) and rename
+    out/.tmp-<run_id> to out/<run_id>, under the data folder's generation lock held
+    shared, so gc never lists the runs folder during the rename (BUG-1)."""
+    with _run_guard(data):
+        if drop_draft:
+            (scratch / DRAFT).unlink()  # a published run holds no draft
+        replace_path(scratch, final)
+
+
 def _read_nofollow(path: Path) -> bytes:
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
     try:
@@ -374,7 +422,12 @@ def _git_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
 
-def _git(repo: Path, *args: str, stdin: bytes | None = None) -> bytes:
+def _git(
+    repo: Path, *args: str, stdin: bytes | None = None, strict: bool = False
+) -> bytes:
+    """Return git's stdout; raise PinError when it fails or, with strict, when it
+    writes anything to stderr (a warning such as "ignoring broken ref" means the
+    answer left something out: review round 5, BUG-2)."""
     exe = shutil.which(GIT)
     if exe is None:
         raise PinError(f"git ({GIT}) is not on PATH")
@@ -398,6 +451,9 @@ def _git(repo: Path, *args: str, stdin: bytes | None = None) -> bytes:
     if got.returncode != 0:
         err = got.stderr.decode("utf-8", "replace").strip().splitlines()
         raise PinError(f"git {args[0]} failed in {repo}: {err[-1] if err else ''}")
+    if strict and got.stderr.strip():
+        err = got.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise PinError(f"git {args[0]} warned in {repo}: {err[0]}")
     return got.stdout
 
 
@@ -476,9 +532,57 @@ def _working_tree_pins(checkouts: Sequence[Path], pins: _Pins) -> None:
         pins.add(hashlib.sha256(body).hexdigest(), f"working tree {path}")
 
 
+def _raise(exc: OSError) -> None:
+    raise exc
+
+
+def _disk_branches(common: Path) -> set[bytes]:
+    """Return every local branch ref name on disk: each loose file under
+    <git-common-dir>/refs/heads (a folder that cannot be read raises) plus each
+    refs/heads line of packed-refs. A name ending in .lock is git's own lock file
+    while it updates a ref; git never allows it as a branch name."""
+    heads = os.fsencode(common / "refs" / "heads")
+    found: set[bytes] = set()
+    for folder, _, files in os.walk(heads, onerror=_raise):
+        rel = os.path.relpath(folder, heads)
+        for name in files:
+            if not name.endswith(b".lock"):
+                ref = name if rel == b"." else rel + b"/" + name
+                found.add(b"refs/heads/" + ref.replace(os.sep.encode(), b"/"))
+    try:
+        packed = (common / "packed-refs").read_bytes()
+    except FileNotFoundError:
+        packed = b""
+    for line in packed.splitlines():
+        if line[:1] in (b"#", b"^") or not line.strip():
+            continue
+        parts = line.split()
+        if len(parts) != 2:
+            raise PinError(f"{common / 'packed-refs'} has an odd line {line[:80]!r}")
+        if parts[1].startswith(b"refs/heads/"):
+            found.add(parts[1])
+    return found
+
+
 def _branch_pins(repo: Path, pins: _Pins) -> None:
-    """Pin the data.lock of every local branch: one git cat-file call for all."""
-    refs = _git(repo, "for-each-ref", "--format=%(refname)", "refs/heads").split()
+    """Pin the data.lock of every local branch: one git cat-file call for all.
+
+    Review round 5 (BUG-2): git hid broken refs from gc. An unreadable refs/heads
+    folder gave for-each-ref rc 0 and no refs, a garbage ref file gave rc 0 and a
+    stderr warning, and a deleted data.lock blob gave cat-file "missing" (read as
+    "no data.lock"), so the branch pin dropped silently. Now any for-each-ref stderr
+    fails closed, the ref list must equal the refs found on disk (loose files and
+    packed-refs), and a "missing" answer is checked with git ls-tree: a data.lock path
+    in the branch tree whose blob cannot be read fails closed."""
+    refs = _git(
+        repo, "for-each-ref", "--format=%(refname)", "refs/heads", strict=True
+    ).split()
+    common = _git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    disk = _disk_branches(Path(os.fsdecode(common.strip())))
+    if disk != set(refs):
+        odd = sorted(disk.symmetric_difference(refs))
+        shown = ", ".join(r.decode("utf-8", "replace") for r in odd[:5])
+        raise PinError(f"git lists other local branches than {repo} holds: {shown}")
     if not refs:
         return
     asks = b"".join(ref + b":data.lock\n" for ref in refs)
@@ -490,7 +594,11 @@ def _branch_pins(repo: Path, pins: _Pins) -> None:
         head = out[pos:end].decode("utf-8", "replace").split()
         pos = end + 1
         if head[-1:] == ["missing"]:
-            continue  # the branch has no data.lock: no pin
+            # The branch has no data.lock (no pin), unless its tree names one whose
+            # blob is gone (BUG-2).
+            if _git(repo, "ls-tree", "--name-only", ref.decode(), "--", "data.lock"):
+                raise PinError(f"{label} is in the branch tree but cannot be read")
+            continue
         if len(head) != 3 or head[1] != "blob":
             raise PinError(f"git cat-file answered {' '.join(head)!r} for {label}")
         size = int(head[2])
@@ -560,12 +668,25 @@ def _published_pin(path: Path, pins: _Pins) -> None:
     raise PinError(f"{path} is a run folder with neither manifest.json nor run.json")
 
 
-def _runs_pins(root: Path, pins: _Pins, now: dt.datetime, ttl: dt.timedelta) -> None:
-    """Pin every published run's lock sha and every live draft's pins under root."""
+def _list_dir(root: Path) -> list[os.DirEntry[str]]:
+    """Return root's entries sorted by name ([] when root does not exist)."""
     try:
-        entries = sorted(os.scandir(root), key=lambda e: e.name)
+        return sorted(os.scandir(root), key=lambda e: e.name)
     except FileNotFoundError:
-        return
+        return []
+
+
+def _runs_pins(
+    root: Path,
+    pins: _Pins,
+    now: dt.datetime,
+    ttl: dt.timedelta,
+    seen: dict[Path, set[str]],
+) -> None:
+    """Pin every published run's lock sha and every live draft's pins under root;
+    record the run ids listed in seen[root] for the re-list check."""
+    entries = _list_dir(root)
+    seen[root] = {e.name for e in entries if _RUN_ID.fullmatch(e.name)}
     for entry in entries:
         path = Path(entry.path)
         if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
@@ -587,6 +708,18 @@ def _runs_pins(root: Path, pins: _Pins, now: dt.datetime, ttl: dt.timedelta) -> 
                     pins.add(sha, f"live run {path}")
         elif _RUN_ID.fullmatch(entry.name):
             pins.guard(str(path), functools.partial(_published_pin, path, pins))
+
+
+def _relist(root: Path, names: set[str]) -> None:
+    """Review round 5 (BUG-1 belt): list root again after every pin was read; a run id
+    the first listing lacked was published while gc listed (by a publisher without the
+    generation lock, such as older code) and readdir may have missed it under both
+    names, so its pin may be lost: fail closed. A later gc reads it."""
+    new = sorted({e.name for e in _list_dir(root) if _RUN_ID.fullmatch(e.name)} - names)
+    if new:
+        raise PinError(
+            f"run folder {root / new[0]} appeared while gc read {root}; run gc again"
+        )
 
 
 def api_workspaces(repo: Path) -> list[Path]:
@@ -629,8 +762,11 @@ def collect_pins(
         roots[:] = _run_roots(repo, checkouts, spaces, runs)
 
     pins.guard("runs folders", list_roots)
+    seen: dict[Path, set[str]] = {}
     for root in roots:
-        pins.guard(str(root), functools.partial(_runs_pins, root, pins, now, ttl))
+        pins.guard(str(root), functools.partial(_runs_pins, root, pins, now, ttl, seen))
+    for root, names in seen.items():
+        pins.guard(str(root), functools.partial(_relist, root, names))
     for sha in job_record_pins():
         pins.add(sha, "job record")
     return pins

@@ -85,6 +85,11 @@ _CC_TOKENS: dict[str, tuple[str, ...]] = {
     "refused": (" nc ", " nd "),
     "share-alike": (" sa ",),
 }
+# Review round 5 (BUG-H): in a text that names a CC licence, a token glued from the CC
+# parts sa, nc and nd that holds nc or nd ("ncsa", "ndsa", "sanc", "ncnd") is refused
+# like a lone " nc " or " nd " ("Creative Commons Attribution NCSA 4.0"). "sand" is a
+# word, not a CC name, so it is left alone.
+_CC_GLUED_REFUSED = re.compile(r" (?!sand )(?:sa|nc|nd)*n[cd](?:sa|nc|nd)* ")
 # The denylist patterns. Refused comes first (NonCommercial, NoDerivatives,
 # commercial-use limits, closed), then share-alike, so a bare "cc by" never classes
 # CC-BY-SA, CC-BY-NC or CC-BY-ND (D-2.4 and ballot fold-in FI-2). Since review round 3
@@ -99,6 +104,16 @@ _CLASS_SOURCES: tuple[tuple[LicenceClass, tuple[str, ...]], ...] = (
             # "by sa nc", the URL path "licenses by nc 4 0") or glued ("ccbync").
             r"(?:cc ?)?by ?(?:sa ?)?n[cd]\b",
             r"ccby[a-z]*n[cd]\b",
+            # Review round 5 (BUG-H): NC or ND glued to SA, to each other or after
+            # "cc" or "by" ("ccbyncsa", "cc byncsa", "by ncsa", "byndsa", "ccncsa",
+            # "cc by ncnd", the URL path "licenses byncsa 4 0"). The rules above need a
+            # word boundary right after nc or nd, so "ncsa" slipped past them. A token
+            # made only of the CC parts by, sa, nc and nd that holds nc or nd is refused
+            # after "by" or "cc". The lone token "sand" after a space is left alone:
+            # "by sand" is already refused by the first rule, "cc sand" is not a CC
+            # name.
+            r"(?:cc ?)?by ?(?!sand\b)(?:sa|nc|nd)*n[cd](?:sa|nc|nd)*\b",
+            r"cc ?(?!sand\b)(?:(?:by|sa|nc|nd) ?)*?n[cd](?:by|sa|nc|nd)*\b",
             r"non ?commercial\b",
             r"no ?deriv(?:ative)?s?\b",
             r"derivative works? (?:are |is )?(?:not permitted|not allowed|prohibited"
@@ -367,7 +382,10 @@ def _classify(normal: str, foreign: bool = False) -> LicenceClass:
     ):
         return "refused"
     names_cc = _NAMES_CC.search(normal) is not None
-    if names_cc and any(tok in normal for tok in _CC_TOKENS["refused"]):
+    if names_cc and (
+        any(tok in normal for tok in _CC_TOKENS["refused"])
+        or _CC_GLUED_REFUSED.search(normal) is not None
+    ):
         return "refused"
     # A text with characters the token form cannot see is unclassified (BUG-F, BUG-G).
     if foreign:

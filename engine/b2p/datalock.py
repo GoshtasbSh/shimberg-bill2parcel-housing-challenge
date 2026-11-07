@@ -10,6 +10,7 @@ verify and b2p data adopt; b2p.retention uses replace_path and gen_lock for gc.
 from __future__ import annotations
 
 import datetime as dt
+import errno
 import fcntl
 import hashlib
 import json
@@ -18,6 +19,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import uuid
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager, suppress
@@ -250,15 +252,37 @@ class Pin:
     gen: Path | None
 
 
+# Review round 5 (BUG-3): on APFS os.readlink(data/current) fails with EINVAL now and
+# then while _swap_current renames a new link over it (the checkers saw 7840 of
+# 886765 reads fail; one retry always read the new link in V03's probe). The rename
+# is atomic, so ENOENT never shows a gap and is not retried: no data/current means
+# legacy data. A link that still reads EINVAL after these tries is not a link.
+_READLINK_TRIES = 50
+_READLINK_SPIN = 10  # tries before each retry also sleeps _READLINK_SLEEP_S
+_READLINK_SLEEP_S = 0.001
+
+
+def _read_current(link: Path) -> str | None:
+    """Return data/current's target, None when it does not exist; retry EINVAL."""
+    for attempt in range(_READLINK_TRIES):
+        try:
+            return os.readlink(link)
+        except FileNotFoundError:
+            return None
+        except OSError as exc:
+            if exc.errno != errno.EINVAL or attempt == _READLINK_TRIES - 1:
+                raise LockError(f"{link} is not a symbolic link: {exc}") from None
+            if attempt >= _READLINK_SPIN:
+                time.sleep(_READLINK_SLEEP_S)
+    raise AssertionError("unreachable")  # the loop returns or raises
+
+
 def pinned(data: Path | None = None) -> Pin:
     """Read data/current once; a reader resolves every layer through this pin."""
     root = data or data_dir()
-    try:
-        target = os.readlink(root / CURRENT)
-    except FileNotFoundError:
+    target = _read_current(root / CURRENT)
+    if target is None:
         return Pin(None, None)
-    except OSError as exc:
-        raise LockError(f"{root / CURRENT} is not a symbolic link: {exc}") from None
     match = _CURRENT_TARGET.fullmatch(target)
     if match is None:
         raise LockError(f"data/current points at {target!r}, not gen/<lock sha>")
