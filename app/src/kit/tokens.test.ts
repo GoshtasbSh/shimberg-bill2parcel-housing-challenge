@@ -198,10 +198,17 @@ describe("alias block (old names -> Figma names)", () => {
     .filter((p) => !p.endsWith("tokens.css") && !p.endsWith("tokens.gen.css") && /\.(ts|tsx|css|svg)$/.test(p))
     .map((p) => [relative(APP, p), readFileSync(p, "utf8")] as const);
   const genNames = new Set([...gen.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
-  const mainNames = (() => {
-    const main = mainTokensCss();
-    return main === null ? null : new Set([...main.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
-  })();
+  // The old (pre-F1) token names, frozen from tokens.css at main 80180b9, the last main before the F1 merge. Reading them
+  // from the live main ref broke once F1 merged: main then held F1's own new names (--ctl-r, --ctl-bw, --focus-gap).
+  // Project lead fix-forward, 2026-11-07. Stored without the leading dashes so this list never counts as a use in app/src.
+  const mainNames = new Set(
+    [
+      "accent", "accent-dark", "accent-soft", "accent-text", "amber", "bad", "bad-soft", "bg", "coral",
+      "font", "good", "line", "line-2", "mono", "proxy", "radius", "radius-sm", "ramp-1", "ramp-2",
+      "ramp-3", "ramp-4", "ramp-5", "ramp-6", "scrim", "shadow", "surface", "surface-2", "text",
+      "text-2", "text-3", "warn", "warn-soft", "water",
+    ].map((n) => `--${n}`),
+  );
   const used = (name: string): string[] => {
     const re = new RegExp(`${name}(?![a-z0-9-])`);
     return source.filter(([, text]) => re.test(text)).map(([p]) => p);
@@ -216,7 +223,6 @@ describe("alias block (old names -> Figma names)", () => {
 
   it("holds exactly the old names still used in app/src (no unused alias, no used old name missing)", () => {
     for (const [from] of aliases) expect(used(from), `${from} is aliased but unused`).not.toEqual([]);
-    if (mainNames === null) return;
     const aliased = new Set(aliases.map(([f]) => f));
     const nonFigma = topBlocks(block(2)).flatMap(([, b]) => [...b.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
     const missing = [...mainNames].filter((n) => !genNames.has(n) && !aliased.has(n) && !nonFigma.includes(n) && used(n).length > 0);
