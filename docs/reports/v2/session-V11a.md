@@ -2,7 +2,7 @@ This report closes Bill2Parcel session V11a (DT-2 GTFS licences, DT-3 today's zo
 
 # Session V11a report
 
-Branch `v3/V11a` from main 5524f3b, worktree `worktrees/V11a`. Commits: 5fe2689 (STATUS IN-PROGRESS), 26a85ab (WP1), c771857 (WP2), plus this report commit. Local only, not pushed, main not merged (project lead: wait).
+Branch `v3/V11a` from main 5524f3b, worktree `worktrees/V11a`. Commits: 5fe2689 (STATUS IN-PROGRESS), 26a85ab (WP1), c771857 (WP2), d16d109 (report), plus the project-lead round commit (below). Local only, not pushed, main not merged (project lead: wait).
 Step 0: V03 MERGED 78fd408, V11a-prep MERGED a6443ce. Decisions used: "V03 reviewed layer licences", "V11a licence classes", "RTS GTFS licence" (main 56d7074, read via project lead message).
 Data dir: `worktrees/V11a-data` (outside the repo, Dropbox-ignored). Main `bill2parcel/data` untouched.
 Agent runs: 4 of 8. No review round.
@@ -32,12 +32,13 @@ WP2 DT-3 zoning, ADU and parking, plus A1-4 (builder Research Synthesist, checke
 - `engine/b2p/manifests.py`: 3 reviewed rows `_V11A_ROWS` (note cites Decisions "V11a licence classes"). The old zoning-proxy hash ef8d42e1 is removed because no layer quotes it now.
 - Also changed: NOTICE regenerated; docs/data.md (18 layers); tests test_layer_zoning_rules (25), test_layer_zoning_proxy (+4), test_licence_classes, test_manifests, test_status_s03.
 
-data.lock: +4 rows (append-only, the 4 old geo rows are a byte-identical prefix).
+data.lock: +5 rows (append-only, the 4 old geo rows are a byte-identical prefix). The 5th row is zoning-rules again with the new source_url (project-lead round); the first zoning-rules row stays as history.
 
 | source | county | class | rows | sha256 | last edit |
 |---|---|---|---|---|---|
 | transit-gtfs (RTS Fall 2026) | 12001 | fetch-only | 972 | b4653de3d01e...8c74 | 2026-08-24 |
-| zoning-rules | 12001 | public-record | 1,677 | 0091615b2c2b...1fc6 | 2026-11-07 |
+| zoning-rules (url Municode page, superseded) | 12001 | public-record | 1,677 | 0091615b2c2b...1fc6 | 2026-11-07 |
+| zoning-rules (url rules.yaml, current) | 12001 | public-record | 1,677 | 0091615b2c2b...1fc6 | 2026-11-07 |
 | zoning-proxy (GeoPlan MapServer) | 12001 | attribution | 4,370 | b49e41df9037...22ab | 2022-04-27 |
 | transit-gtfs-flix-us (lock-only) | 12001 | fetch-only | 3 stops | 8c37fe07f1dd...924b (zip) | 2026-11-04 |
 
@@ -49,7 +50,7 @@ Files (22 changed): NOTICE, data.lock, docs/data.md, docs/reports/v2/STATUS.md, 
   - the 6 rows the prep lead corrected (prep csv lines 713, 714, 886 to 889);
   - 17 of the 18 CANDIDATE rows (they stay NOT FOUND);
   - all 25 rows of the checker's seeded sample.
-  CARRYOVER -> V11b, or the team lead in a browser.
+  Team lead ruling 2026-11-07: spot-check 20 random rows in his Chrome before any page shows tier z/p claims. CARRYOVER -> team lead, before V29 (ARCH-20, D-3.18 coverage tiers) shows tiers.
 - Micanopy CivicPlus PDF (403) and Waldo municipalcodeonline (JS shell, 500): not re-opened. CARRYOVER -> V11b.
 - Comprehensive plans of High Springs, Newberry, Archer, Hawthorne and Micanopy (density): not read. CARRYOVER -> V11b.
 - Commercial, industrial and public districts have no rules rows: 65 of 169 zoning-verified codes are unjoined. 441 of the 586 NOT FOUND fields have no prep research row. These feed D-3.18 tiers z and p. CARRYOVER -> V11b.
@@ -141,11 +142,13 @@ Gate: every new source has a data.lock row with licence class; `b2p data verify`
 - WP2 checker: items 1, 3, 4 (checkable part), 5, 6, 7 and 8 PASS; item 2 red on main data only (above). Hostile loader inputs (16 kinds) refused.
 - Final `make test lint` at the WP2 head, rc=0: pytest "3828 passed, 1 skipped, 1 warning in 347.88s"; vitest "Tests 354 passed | 9 skipped (363)"; e2e "31 passed (15.8s)" (1440 and 390); ruff "All checks passed!"; mypy "Success: no issues found in 76 source files"; import_lint, call_lint ok; "NOTICE ok"; typecheck and lint-hex ok. Load during the run 8.37 (other sessions).
 - `b2p data verify` (V11a-data) after the run: "data.lock ok: 8 rows".
+- Project-lead round (source_url, stale texts, quoted keys 0108 and 0109, Flix polygon check), 2026-11-07: targeted tests "571 passed in 10.91s"; `make test lint` rc=0 (pytest "3828 passed, 1 skipped, 1 warning in 325.72s"; vitest 354 passed; e2e "31 passed (15.7s)"; ruff "All checks passed!"; mypy "Success: no issues found in 76 source files"; "NOTICE ok"); `b2p data verify` "data.lock ok: 9 rows". This make run started at load 4.28 and overlapped the V04 judged bench (told the project lead). Quoting keys 0108 and 0109 left the zoning-rules Parquet sha unchanged (0091615b...1fc6).
 - graphify: `graphify update .` run after the last code commit.
 - Skills: caveman, find-skills (not run: run cap and context), superpowers:test-driven-development (builders; WP1 builder drafted the module before its tests, so those did not fail first), superpowers:verification-before-completion. deep-research, efficient-web-research, citation-management: not used by name; the builders used plain guarded fetches.
 
 LOW (no round):
 - WP1:
+  - Flix stop count: the code counts by the county box, an upper bound. A one-off polygon check on 2026-11-07 (same zip sha256 8c37fe07...924b) against the TIGER 2025 Alachua polygon (geo/fl/tl_2025_county.parquet, GEOID 12001) found all 3 box stops inside (High Springs; Gainesville; Gainesville Bus Stop), so 3 is exact; noted in the transit-gtfs manifest. A polygon test in code is left for V22;
   - L1 a register entry for another FL county loads (lock fails closed via COUNTY_BOX);
   - L2 no host allowlist for register feed urls (transport vetting only);
   - L4 NaN lat/lon is counted, never in box;
@@ -153,7 +156,6 @@ LOW (no round):
   - L6 a same-size, same-mtime register edit reads stale;
   - L7 the widened test allows any layer id.
 - WP2:
-  - the zoning-rules lock url is one Gainesville Municode page though rows cite many sources (each Parquet row has its own url);
   - unit not checked per field; access_date 2099 accepted;
   - Gainesville U1 to DT min_lot_size holds a lot width (labelled);
   - two U8 notes say "team should check which governs";
@@ -172,11 +174,11 @@ LOW (no round):
    uv run b2p data verify
    ```
    Each fetch appends a new lock row only when the data differs. The RTS row already matches main's legacy folder. If main has no data/current yet, run `uv run b2p data adopt` first so legacy layers get objects.
-2. TEAM NOTE: the zoning-rules source_url names one Gainesville Municode page. Better: name the rules.yaml or a jurisdiction list. Changing it makes a new lock row; this was left for a ruling.
-3. TEAM NOTE: Municode, CivicPlus (Micanopy) and municipalcodeonline (Waldo) block scripts. No zoning value was re-opened in V11a. Every cited value rests on the prep reading (your Chrome, 2026-11-05/06) and matches it 1,026 of 1,026. Decide whether a browser re-check is needed before the tier z/p claims.
+2. DONE (team lead ruling): zoning-rules source_url now names rules.yaml (GitHub path in the repo) and a known_limits line lists the ten jurisdictions 0100 to 0109 and their code hosts; licence text unchanged (same review hash); new lock row written.
+3. RULED (team lead): Municode, CivicPlus (Micanopy) and municipalcodeonline (Waldo) block scripts, so no zoning value was re-opened in V11a; every cited value rests on the prep reading and matches it 1,026 of 1,026. The team lead spot-checks 20 random rows in his Chrome before V29 shows tier z/p claims (CARRYOVER).
 4. TEAM NOTE: Megabus site terms ("informational, personal, non-commercial purposes") may or may not cover its GTFS. There are 0 Alachua stops, so no effect today.
 5. TEAM NOTE: County and Newberry parking_adu "none required" rests on quoted "if provided" text. That is an interpretation, flagged in the row.
-6. TEAM NOTE: the V06 test test_committed_data_lock_rows_are_geo_build_rows_and_canonical was widened to allow layer and register rows (Alachua FIPS only). Confirm committed layer rows in data.lock are wanted.
+6. RULED (team lead): committed Alachua layer rows in data.lock are wanted; the widened V06 test stays.
 7. TEAM NOTE A55 (Alachua mobility fee), research in docs/reports/v2/V11a-prep/team-notes.md:
    - ordinance and district definitions are cited;
    - fee rates (Appendix P) as text and a district GIS layer are NOT FOUND;
@@ -187,7 +189,8 @@ LOW (no round):
    - 006 reads "Retirement Homes not eligible for exemption"; 008 reads "Multi-family - fewer than 10 units";
    - Rule 12D-8.008 F.A.C. on flrules.org gave 403, so it was not checked against the guide;
    - class public-record.
-9. RTS: fetch-only kept (Decisions "RTS GTFS licence"). Alachua outputs: "major stops: rail only, bus headway not licensed".
+9. RTS: fetch-only kept (Decisions "RTS GTFS licence"). Alachua outputs: "major stops: rail only, bus headway not licensed". Stale "pending ruling" text fixed in layers/transit-gtfs/manifest.yaml known_limits and licences.yaml (header line 3, RTS decisive_clause).
+10. TEAM NOTE (headway): the future headway session V22 (B12, D-1.29/D-1.37 major stops) must call b2p.gtfs_licences.headway_allowed(county, feed_id) before computing any bus headway from GTFS stop_times, and must print rail_only_label (licences.yaml) on the Figure when licensed_feeds(county) is empty. Nothing calls them yet.
 
 ## NEXT
 

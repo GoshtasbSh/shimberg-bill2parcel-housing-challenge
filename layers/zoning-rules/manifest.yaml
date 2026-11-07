@@ -2,7 +2,7 @@
 # Session V11a made it; status stays stale until b2p data fetch zoning-rules --counties 11 writes a snapshot.
 id: zoning-rules
 name: Today's zoning, ADU and parking rules per jurisdiction and district, hand table (Alachua)
-source_url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO
+source_url: https://github.com/GoshtasbSh/shimberg-bill2parcel-housing-challenge/blob/main/layers/zoning-rules/rules.yaml
 license: 'Hand table of facts read from the adopted land development codes of Alachua County (unincorporated area) and of the Cities of Alachua, Archer, Gainesville, Hawthorne, High Springs, Newberry and Waldo and the Towns of La Crosse and Micanopy: local law adopted under Chapter 163, Part II, and Chapter 166, Florida Statutes. Each row of layers/zoning-rules/rules.yaml names its ordinance section, URL and access date. No ordinance text is shipped: the table holds values (lot sizes, setbacks, heights, densities, floor area ratios, ADU status, parking minimums) and short research notes, not the codes. Code pages on library.municode.com (CivicPlus) and municipalcodeonline.com are cited and locked only (D-2.3); their site terms are not relied on. Florida public records law, quoted as a fact and not as a license (https://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0100-0199/0119/0119.html read 2026-10-04): s.119.01(1), F.S.: "It is the policy of this state that all
   state, county, and municipal records are open for personal inspection and copying by any person. Providing access to public records is a duty of each agency." Table checked 2026-11-07.'
 fetch_command: b2p data fetch zoning-rules
@@ -40,6 +40,7 @@ snapshot:
   sha256: 4cc21218cdedda25ffa6f848f8db8cfa440a5e2e84d8ee016ff491904cd9ef41
   rows: 1677
 known_limits:
+- 'source_url names the hand table layers/zoning-rules/rules.yaml itself (team lead, 2026-11-07), because the layer is read from ten jurisdictions'' codes, not one page. Jurisdictions and their code hosts: 0100 Alachua County (unincorporated), 0101 City of Alachua, 0102 Archer, 0103 Gainesville, 0104 Hawthorne, 0105 High Springs, 0106 La Crosse, 0107 Micanopy, 0108 Newberry, 0109 Waldo; codes on library.municode.com, Micanopy on its CivicPlus site and Waldo on municipalcodeonline.com. Every rules row keeps its own ordinance section, URL and access date.'
 - 'Alachua only (CO_NO 11): the county and its nine cities, 124 districts x 13 fields from the V11a-prep research (2026-11-05, prep_line is the CSV line of docs/reports/v2/V11a-prep/zoning-adu-parking.csv). A request for any other county is refused.'
 - 'Status rules (D-1.40): cited has value, ordinance section, URL and access date; NOT FOUND has no value and a reason. A NOT FOUND value falls back to the FLU_L2-band PROXY, labelled estimate ("today''s zoning NOT FOUND for <jurisdiction>: PROXY"). A NOT FOUND adu_status reads as unknown and runs as the two-arm switch of D-1.40.'
 - ADU status is one of allowed, allowed with limits, not allowed, unknown, and only from a found ordinance. La Crosse has no code online, so its adu_status is NOT FOUND (unknown).

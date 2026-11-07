@@ -70,7 +70,7 @@ jurisdictions:
     access_date: '2026-11-05'
     licence_class: unknown
     note: 'County ArcGIS REST service: FeatureServer copyrightText "" and info/itemInfo returned {"summary":"","accessinformation":"","description":"","tags":[""]}; no licence or terms text found. Class: unknown lock-only. County-hosted layer; LDC Sec. 2.01.03 zoning map.'
-- key: 0108
+- key: '0108'
   name: Newberry
   zoning_map:
     url: https://maps.alachuacounty.us/server/rest/services/Hosted/ZoningNewberry/FeatureServer
@@ -78,7 +78,7 @@ jurisdictions:
     access_date: '2026-11-05'
     licence_class: unknown
     note: 'County ArcGIS REST service: FeatureServer copyrightText "" and info/itemInfo returned {"summary":"","accessinformation":"","description":"","tags":[""]}; no licence or terms text found. Class: unknown lock-only. County-hosted layer.'
-- key: 0109
+- key: '0109'
   name: Waldo
   zoning_map:
     url: https://maps.alachuacounty.us/server/rest/services/Hosted/ZoningWaldo/FeatureServer
