@@ -24,6 +24,8 @@ from pathlib import Path
 from types import FrameType
 from typing import Any, NoReturn
 
+from b2p.io import atomic_write
+
 from bench import scale
 from bench.cases import default_cases
 from bench.gate import compare, record_problem
@@ -192,11 +194,7 @@ def _select(spec: str) -> list[Case]:
 
 def _write(path: Path, record: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(
-        json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
-    os.replace(tmp, path)
+    atomic_write(path, json.dumps(record, indent=2, sort_keys=True) + "\n")
 
 
 def _existing_scale(path: Path) -> Any:

@@ -40,6 +40,7 @@ from b2p.compiler.ledger import (
 from b2p.compiler.provider import Ask, ProviderError
 from b2p.compiler.split import Clause, fetch_statute, split
 from b2p.compiler.verify import Verdict, normalize_ws, verify_all
+from b2p.io import atomic_write, move_dir
 from b2p.rules import (
     ChangelogEntry,
     Citation,
@@ -297,16 +298,8 @@ def serialize_draft(rf: RulesFile) -> str:
 
 
 def write_atomic(path: Path, text: str) -> None:
-    """Write through a .b2p-*.tmp file in the target folder, renamed only on success."""
-    handle, temp = tempfile.mkstemp(prefix=".b2p-", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8") as out:
-            out.write(text)
-        os.chmod(temp, 0o644)
-        os.replace(temp, path)
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
+    """Write text to path whole, mode 0644 (b2p.io.atomic_write)."""
+    atomic_write(path, text, mode=0o644)
 
 
 def _step(
@@ -524,7 +517,7 @@ def dump_requests(
             text = request.model_dump_json(indent=2) + "\n"
             (temp / f"{request.key}.json").write_text(text, encoding="utf-8")
         os.chmod(temp, 0o755)  # noqa: S103 - shared with a subagent, like 0644 files
-        os.rename(temp, out_dir)
+        move_dir(temp, out_dir)
     except OSError as exc:
         shutil.rmtree(temp, ignore_errors=True)
         raise JobError(f"unwritable: {out_dir.name} ({type(exc).__name__})") from None

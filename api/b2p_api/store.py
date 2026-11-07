@@ -7,19 +7,17 @@ opened once per data folder.
 
 from __future__ import annotations
 
-import contextlib
 import datetime as dt
 import json
 import os
 import re
 import secrets
-import tempfile
 import threading
 import unicodedata
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from b2p.public import BillMetadata
+from b2p.public import BillMetadata, atomic_write
 from pydantic import BaseModel, ConfigDict
 
 from b2p_api.app import Refusal, Settings
@@ -128,21 +126,11 @@ def project_dir(s: Settings, project_id: str) -> Path:
 
 
 def _atomic(path: Path, data: bytes) -> None:
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".tmp-{path.name}.")
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp, path)
-    except BaseException:
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(tmp)
-        raise
+    atomic_write(path, data, mode=0o600)  # project files stay owner-only
 
 
 def write_json(path: Path, model_or_dict: BaseModel | dict[str, Any]) -> None:
-    """Write JSON atomically (temp file in the same folder, then os.replace)."""
+    """Write JSON atomically (b2p.io.atomic_write through the facade)."""
     if isinstance(model_or_dict, BaseModel):
         text = model_or_dict.model_dump_json(indent=2)
     else:

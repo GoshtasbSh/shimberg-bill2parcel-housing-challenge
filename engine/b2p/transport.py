@@ -1,7 +1,9 @@
-"""This module opens one HTTP exchange for download.py under a hard deadline and a cap
-on every byte read, with a watchdog that shuts the socket when the deadline passes.
-check_url and vet_peer refuse a URL or a connected socket that is not public https
-before any byte is sent. Session 03 made it from download.py.
+"""This module is the one HTTP guard (ARCH-6): it opens every HTTP exchange under a hard
+deadline and a cap on every byte read, with a watchdog that shuts the socket when the
+deadline passes. check_url and vet_peer refuse a URL or a connected socket that is not
+public https before any byte is sent, and a caller's host policy runs on the first URL
+and every redirect target before any connect. Session 03 made it from download.py;
+session V05a added the host policy and moved the bill fetch of ingest.py onto it.
 """
 
 import functools
@@ -12,11 +14,24 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable, Mapping, Sequence
 from http.client import HTTPConnection, HTTPResponse, HTTPSConnection
 from typing import Any, cast
 from urllib.parse import urljoin, urlsplit
 
-__all__ = ["DeadlinePassed", "DownloadError", "Guard", "TooLarge", "check_url"]
+__all__ = [
+    "BadRedirect",
+    "DeadlinePassed",
+    "DownloadError",
+    "Guard",
+    "HostPolicy",
+    "TooLarge",
+    "check_url",
+    "open_url",
+]
+
+# A caller's host check: it raises to refuse a URL and returns None to allow it.
+HostPolicy = Callable[[str], None]
 
 _MAX_REDIRECTS = 5
 _REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
@@ -97,6 +112,10 @@ class TooLarge(DownloadError):
 
 class DeadlinePassed(DownloadError):
     """A download stopped because the deadline it was given passed."""
+
+
+class BadRedirect(DownloadError):
+    """A redirect whose Location cannot be parsed as a URL; nothing was sent to it."""
 
 
 def wire_budget(max_bytes: int) -> int:
@@ -271,29 +290,75 @@ class _HttpsHandler(urllib.request.HTTPSHandler):
         return self.do_open(make, req, context=self.ctx)
 
 
-def _opener(guard: Guard) -> urllib.request.OpenerDirector:
-    """Return an opener for http and https only, with no automatic redirect or proxy."""
+class _StopRedirect(urllib.request.BaseHandler):
+    """Turns every redirect into an HTTPError for open_url's checked loop, so no
+    supplied handler (the test seam) can follow a redirect on its own."""
+
+    def http_error_302(
+        self, req: urllib.request.Request, fp: Any, code: int, msg: str, hdrs: Any
+    ) -> None:
+        raise urllib.error.HTTPError(req.full_url, code, msg, hdrs, fp)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
+def _opener(
+    guard: Guard, extra: Sequence[urllib.request.BaseHandler] = ()
+) -> urllib.request.OpenerDirector:
+    """Return an opener for http and https only, with no automatic redirect or proxy.
+
+    extra is the test seam: a handler with an http_open or https_open replaces the
+    guarded socket layer for that scheme only; redirects and host checks stay in
+    open_url, and a redirect stopper ordered before every extra handler runs first.
+    """
     opener = urllib.request.OpenerDirector()
     handlers: list[urllib.request.BaseHandler] = [
-        _HttpHandler(guard),
-        _HttpsHandler(guard),
         urllib.request.HTTPDefaultErrorHandler(),
         urllib.request.HTTPErrorProcessor(),
         urllib.request.UnknownHandler(),
     ]
+    if not any(hasattr(h, "http_open") for h in extra):
+        handlers.append(_HttpHandler(guard))
+    if not any(hasattr(h, "https_open") for h in extra):
+        handlers.append(_HttpsHandler(guard))
+    if extra:
+        order = min(h.handler_order for h in extra) - 1
+        handlers.append(
+            type("_StopFirst", (_StopRedirect,), {"handler_order": order})()
+        )
+        handlers.extend(extra)
     for handler in handlers:
         opener.add_handler(handler)
     return opener
 
 
 def open_url(
-    url: str, headers: dict[str, str], allow_local: bool, timeout_s: float, guard: Guard
+    url: str,
+    headers: Mapping[str, str],
+    allow_local: bool,
+    timeout_s: float,
+    guard: Guard,
+    *,
+    policy: HostPolicy | None = None,
+    handlers: Sequence[urllib.request.BaseHandler] = (),
+    first_hop_headers: Mapping[str, str] | None = None,
 ) -> HTTPResponse:
     """Open url, following at most five redirects and checking each target first;
-    each hop's socket timeout is timeout_s or the time left, whichever is less."""
-    opener = _opener(guard)
-    for _ in range(_MAX_REDIRECTS + 1):
-        request = urllib.request.Request(url, headers=headers)  # noqa: S310 (check_url ran)
+    each hop's socket timeout is timeout_s or the time left, whichever is less.
+
+    policy (when given) runs on url and on every redirect target before any socket
+    opens; check_url runs on every redirect target; vet_peer runs on every socket.
+    first_hop_headers go on the first request only, never across a redirect.
+    handlers is the test seam described in _opener.
+    """
+    opener = _opener(guard, handlers)
+    for hop in range(_MAX_REDIRECTS + 1):
+        if policy is not None:
+            policy(url)
+        request = urllib.request.Request(url, headers=dict(headers))  # noqa: S310 (checked)
+        if hop == 0 and first_hop_headers:
+            for key, value in first_hop_headers.items():
+                request.add_unredirected_header(key, value)
         try:
             hop_s = guard.time_left(timeout_s)
             return cast(HTTPResponse, opener.open(request, timeout=hop_s))
@@ -304,6 +369,11 @@ def open_url(
             if location is None:
                 raise
             err.close()
-            url = urljoin(url, location)
+            try:
+                url = urljoin(url, location)
+            except ValueError as exc:
+                raise BadRedirect(f"{url} sent a malformed redirect URL") from exc
+            if policy is not None:
+                policy(url)
             check_url(url, allow_local)
     raise DownloadError(f"more than {_MAX_REDIRECTS} redirects")

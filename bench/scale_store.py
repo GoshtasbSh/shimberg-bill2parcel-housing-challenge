@@ -21,6 +21,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p import store
+from b2p.io import atomic_write, move_dir
 
 REPO = Path(__file__).resolve().parents[1]
 # Change this number whenever the builder would write a different replica, so cached
@@ -243,7 +244,7 @@ def _build(
             )
             list(done)  # raises the first write error
         shutil.rmtree(final, ignore_errors=True)
-        os.replace(scratch, final)
+        move_dir(scratch, final)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     # The store file names absolute paths, so it is made after the folder is in place.
@@ -265,9 +266,7 @@ def _build(
         "build_s": time.perf_counter() - start,
     }
     # Last and atomic: a folder without a finished meta.json is never reused.
-    tmp = final / f"{META}.tmp"
-    tmp.write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(tmp, final / META)
+    atomic_write(final / META, json.dumps(meta, indent=2, sort_keys=True) + "\n")
     return meta
 
 

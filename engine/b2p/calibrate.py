@@ -11,8 +11,6 @@ hash-checked evaluation (evidence/compiler-accuracy.json) without compiling anyt
 
 import hashlib
 import json
-import os
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +20,7 @@ from b2p.compiler.evaluation import ARTIFACT, FIXTURES, fixture_hashes
 from b2p.compiler.extract import PROMPT_VERSION
 from b2p.download import REPO, data_dir
 from b2p.evidence import EVIDENCE, load_evidence, priors_payload
+from b2p.io import atomic_write
 from b2p.manifests import CountyResult, Level, RunManifest
 from b2p.parcels_view import proxy_accuracy
 from b2p.runs import canonical_bytes, resolve_input
@@ -205,16 +204,9 @@ def read_compiler_accuracy(
 
 
 def _write(run_dir: Path, body: bytes) -> Path:
-    """Write body to run_dir/OUT by a temporary file and a rename."""
+    """Write body to run_dir/OUT whole (b2p.io.atomic_write)."""
     final = run_dir / OUT
-    fd, tmp = tempfile.mkstemp(prefix=".calibration-", suffix=".tmp", dir=run_dir)
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(body)
-        os.replace(tmp, final)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    atomic_write(final, body)
     return final
 
 

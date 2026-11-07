@@ -35,6 +35,7 @@ from pydantic import ValidationError
 from b2p import transient
 from b2p.assumptions import keys_citing
 from b2p.download import REPO, ManualStepsNeeded, data_dir, safe_child, snapshot_of
+from b2p.io import atomic_write
 from b2p.manifests import (
     IndexEntry,
     LayerForm,
@@ -157,9 +158,7 @@ def _write_yaml(path: Path, data: object, header: str) -> None:
     lines = takewhile(lambda ln: ln.startswith("#"), old.splitlines(keepends=True))
     kept = "".join(ln.rstrip("\r\n") + "\n" for ln in lines)
     body = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=1000)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text((kept or header) + body, encoding="utf-8")
-    os.replace(tmp, path)
+    atomic_write(path, (kept or header) + body)
 
 
 def write_manifest(path: Path, manifest: LayerManifest) -> None:
