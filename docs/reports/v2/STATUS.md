@@ -21,6 +21,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V11a-prep | IN-PROGRESS | docs/reports/v2/session-V11a-prep.md | pending | 2026-11-05 |
 | V11a-prep | READY | docs/reports/v2/session-V11a-prep.md | pending | 2026-11-06 |
 | V11a-prep | MERGED | docs/reports/v2/session-V11a-prep.md | a6443ce (notes aefd930, tables 732d347) | 2026-11-06 |
+| V05a | MERGED | docs/reports/v2/session-V05a.md | 4555415 (b8bdb1e) | 2026-11-07 |
 | V05a | IN-PROGRESS | docs/reports/v2/session-V05a.md | pending | 2026-11-05 |
 | V05a | READY | docs/reports/v2/session-V05a.md | pending | 2026-11-05 |
 | V05a | READY | docs/reports/v2/session-V05a.md | pending | 2026-11-05 |
