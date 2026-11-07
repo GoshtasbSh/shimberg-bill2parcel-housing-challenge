@@ -24,6 +24,7 @@ import math
 import os
 import shutil
 import tempfile
+import threading
 import time
 from collections.abc import Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -61,6 +62,7 @@ from b2p.manifests import (
 from b2p.pipeline import (
     ASSUMPTIONS,
     BASELINE,
+    REBUILT,
     checked_counties,
     git_commit,
     load_scenarios,
@@ -347,23 +349,55 @@ def _store_print_kept(
     return digest
 
 
-def _open_store(root: Path) -> tuple[Any, str | None, list[Path] | None]:
-    """Open the store read-only and return (connection, lock sha, store file list);
-    also compute the cached engine tree hash. Runs on a side thread (V04 merge gate)."""
+_Opened = tuple[Any, str | None, list[Path] | None, str | None]
+
+
+def _open_store(root: Path) -> _Opened:
+    """Open the store read-only and return (connection, lock sha, store file list,
+    stamp of those files); also compute the cached engine tree hash. Runs on a side
+    thread (V04 merge gate).
+
+    The stamp (inode, size and times of b2p.duckdb and every Parquet file its views
+    read) is what keeps one connection safe across chunks: views read Parquet by path
+    at query time, so a rebuild that replaces those files would feed this connection
+    new rows under the old lock sha. Each later read is preceded or followed by a
+    stamp check (_check_store). b2p.duckdb's inode is taken before the open and again
+    after the stamp, so the open file is the one stamped. A store whose files cannot
+    be listed gets no stamp (None): the run then opens one connection per read, as
+    before V04, and each chunk compares its own lock sha.
+    """
+    db = root / STORE
+    before = _inode(db)
     con = connect(root)
     try:
         lock_sha = lock_sha_of(con)
         listed = reuse.store_files(con, root)
+        stamp = None if listed is None else reuse.store_stamp(listed)
+        if before is None or _inode(db) != before:
+            raise ValueError(REBUILT)
         package_tree_hash()
     except BaseException:
         con.close()
         raise
-    return con, lock_sha, listed
+    return con, lock_sha, listed, stamp
 
 
-def _discard_store(
-    opening: "Future[tuple[Any, str | None, list[Path] | None]]",
-) -> None:
+def _inode(path: Path) -> tuple[int, int] | None:
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return st.st_dev, st.st_ino
+
+
+def _check_store(listed: list[Path] | None, stamp: str | None) -> None:
+    """Raise ValueError(REBUILT) when the store files no longer carry the stamp taken
+    at open (a rebuild or any write landed); a few stat calls."""
+    if stamp is not None and reuse.store_stamp(cast(list[Path], listed)) != stamp:
+        raise ValueError(REBUILT)
+
+
+def _discard_store(opening: "Future[_Opened]") -> None:
     """Close the connection a side-thread open made, once it finishes; its own error
     (if any) is dropped because the caller is already raising another one."""
     try:
@@ -371,6 +405,36 @@ def _discard_store(
     except BaseException:  # noqa: S110 (the caller's error is the one to raise)
         return
     con.close()
+
+
+# The interpreter may start with objects already frozen (375 here); a count above
+# that baseline with no run of ours active means a caller froze (checker L2).
+_GC_BASE = gc.get_freeze_count()
+_GC_LOCK = threading.Lock()
+_gc_runs = 0
+
+
+def _gc_freeze() -> bool:
+    """Count this run in; freeze when it is the first active run. Return False (and
+    do nothing) when a caller (a server, a test) froze objects itself: its freeze is
+    kept and never undone here (checker L2). Concurrent runs share one freeze, given
+    back when the last of them ends."""
+    global _gc_runs
+    with _GC_LOCK:
+        if _gc_runs == 0:
+            if gc.get_freeze_count() > _GC_BASE:
+                return False
+            gc.freeze()
+        _gc_runs += 1
+        return True
+
+
+def _gc_thaw() -> None:
+    global _gc_runs
+    with _GC_LOCK:
+        _gc_runs -= 1
+        if _gc_runs == 0:
+            gc.unfreeze()
 
 
 def run_simulation(
@@ -394,7 +458,7 @@ def run_simulation(
     merge gate). Reference counting frees memory as before; freeze and unfreeze are
     constant time, and concurrent runs only lose the speed-up, never correctness.
     """
-    gc.freeze()
+    owned = _gc_freeze()
     try:
         return _run_simulation(
             counties,
@@ -409,7 +473,8 @@ def run_simulation(
             nonce,
         )
     finally:
-        gc.unfreeze()
+        if owned:
+            _gc_thaw()
 
 
 def _run_simulation(
@@ -478,16 +543,22 @@ def _run_simulation(
         files = _file_inputs(rule_paths, ids, assumptions_path, root)
         layers, snapshots = _layer_inputs()
         methods = resolve_methods(s)
-        con, lock_sha, listed = opening.result()
+        con, lock_sha, listed, stamp = opening.result()
     except BaseException:
         _discard_store(opening)
         raise
     # The store's lock sha names the data generation the run reads; read up front (one
-    # small query) so it is part of the run's name. A store rebuilt from another
-    # generation before or during the run is refused by each chunk and below. One
-    # read-only connection serves the lock sha, every chunk's parcels, the ceilings
-    # and the store file list (V04 merge gate: each extra open cost about 6 ms);
-    # the store is rebuilt by rename, so the open file is one generation throughout.
+    # small query) so it is part of the run's name. One read-only connection serves
+    # the lock sha, every chunk's parcels, the ceilings and the store file list (V04
+    # merge gate: each extra open cost about 6 ms). Its views read Parquet by path at
+    # query time, so the open connection alone does not pin a generation: the stamp
+    # of the store files taken at open is checked before each chunk read, after the
+    # ceilings read and before publish, and any change refuses the run (REBUILT).
+    # Without a stamp (unlistable views) each read opens its own connection and each
+    # chunk compares its own lock sha, as before V04.
+    if stamp is None:
+        con.close()
+        con = None
     try:
         identity = run_identity(
             {
@@ -508,7 +579,8 @@ def _run_simulation(
         run_id = run_hash(identity)
         final = out / run_id
         if os.path.lexists(final):  # V04 FA2': the same inputs are the same run
-            con.close()
+            if con is not None:
+                con.close()
             reuse.verify_run_folder(final, run_id, root)
             log.info("run %s reused: %s", run_id, final)
             return final
@@ -527,7 +599,8 @@ def _run_simulation(
         # BUG-1).
         start_sha = retention.start_run(scratch, root, run_id=run_id)
     except BaseException:
-        con.close()
+        if con is not None:
+            con.close()
         raise
     try:
         mark = time.perf_counter()
@@ -539,6 +612,7 @@ def _run_simulation(
         ties = numprint.Ties()  # V04 ARCH-5: option, settle and verdict near ties
         store_prints: list[Any] = []
         for i, part in enumerate(_chunks(numbers, size)):
+            _check_store(listed, stamp)  # also covers gc between open and the pin
             det, read = run_deterministic_with_parcels(
                 part,
                 [str(p) for p in rule_paths],
@@ -547,7 +621,7 @@ def _run_simulation(
                 assumptions=assumptions_path,
                 draft=False,  # this run's own draft covers its chunks
                 store_lock=lock_sha,  # read up front; the chunk refuses another
-                con=con,  # the run's one store connection
+                con=con,  # the run's one store connection (None: no stamp)
             )
             run = json.loads((det / "run.json").read_text(encoding="utf-8"))
             if i == 0:
@@ -555,10 +629,7 @@ def _run_simulation(
                     scratch, start_sha, run.get("lock_sha"), run_id=run_id
                 )
             if run.get("lock_sha") != lock_sha:
-                raise ValueError(
-                    "the store was rebuilt from another data generation during the "
-                    "run; run it again"
-                )
+                raise ValueError(REBUILT)
             parcels.append(_parcels_input(part, str(run["parcels"]["hash"])))
             store_prints.append((run.get("store_fingerprint"), run.get("store_stamp")))
             for group, names in sorted(run["outputs"].items()):
@@ -574,11 +645,12 @@ def _run_simulation(
             raise ValueError("no county to run")
         fips = [COUNTY_FIPS[n] for n in numbers]
         ceilings = read_ceilings(root, fips, con=con)
-        # V04: the chunks' store fingerprint holds for this run only when no write
-        # landed in the store files since (same stamp after the ceilings read). The
-        # file list comes from the run's connection, then the store is closed; the
-        # stamp check is a few stat calls.
-        con.close()
+        # Every store read is done: the files must still carry the open's stamp, so
+        # all chunks and the ceilings read one generation. The chunks' store
+        # fingerprint holds for this run only when no write landed since either.
+        _check_store(listed, stamp)
+        if con is not None:
+            con.close()
         store_print = _store_print_kept(store_prints, listed)
         frame = draw_frame(s, n_draws, n_seed)
         sim = simulate(h, frame, s, ceilings, horizon, ties)
@@ -665,6 +737,7 @@ def _run_simulation(
         }
         ceiling = _ceiling_input(ceilings)
         store_now[(ceiling.role, ceiling.key)] = ceiling.sha256
+        _check_store(listed, stamp)
         reuse.publish_or_reuse(
             scratch,
             final,
@@ -675,7 +748,8 @@ def _run_simulation(
             store=store_now,
         )
     finally:
-        con.close()  # closed once the ceilings are read; a second close is a no-op
+        if con is not None:  # closed once the ceilings are read; again is a no-op
+            con.close()
         shutil.rmtree(scratch, ignore_errors=True)
     log.info("run %s written to %s", run_id, final)
     return final

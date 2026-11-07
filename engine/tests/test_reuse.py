@@ -672,12 +672,120 @@ def test_a_run_freezes_old_objects_out_of_gc_and_gives_them_back(
         return real(*args, **kwargs)
 
     monkeypatch.setattr(runs, "draw_frame", spy)
-    assert gc.get_freeze_count() == 0
+    base = runs._GC_BASE  # the interpreter may start with some objects frozen
+    assert gc.get_freeze_count() <= base
     simulate(tmp_path / "runs", data)
-    assert seen and seen[0] > 0
-    assert gc.get_freeze_count() == 0
+    assert seen and seen[0] > base
+    assert gc.get_freeze_count() <= base
     with pytest.raises(FileNotFoundError):
         run_simulation(
             [11], list(SCENARIOS), tmp_path / "x", data=tmp_path, assumptions=None
         )
-    assert gc.get_freeze_count() == 0
+    assert gc.get_freeze_count() <= base
+
+
+def _rebuild_after_first_chunk(
+    root: Path, monkeypatch: pytest.MonkeyPatch, swap_store: bool = True
+) -> None:
+    """After chunk 0 of a run, emulate a store rebuild: a new b2p.duckdb (other lock
+    sha) renamed over the store and county 12's parcel_joins file replaced in place."""
+    import b2p.runs as runs
+    import duckdb
+    import pyarrow.compute as pc
+    from b2p.store import STORE
+
+    real = runs.run_deterministic_with_parcels
+    calls: list[object] = []
+
+    def swap() -> None:
+        if swap_store:
+            tmp = root / "new.duckdb"
+            shutil.copy(root / STORE, tmp)
+            con = duckdb.connect(str(tmp))
+            con.execute("UPDATE b2p_lock SET lock_sha = repeat('f', 64)")
+            con.close()
+            os.replace(tmp, root / STORE)
+        part = root / "store/parcel_joins/co_no=12/part.parquet"
+        table = pq.read_table(part)
+        i = table.column_names.index("transit_dist_m")
+        moved = pc.add(pc.fill_null(table.column(i), 0.0), 5000.0)
+        pq.write_table(table.set_column(i, "transit_dist_m", moved), f"{part}.new")
+        os.replace(f"{part}.new", part)
+
+    def wrapped(*args: Any, **kwargs: Any) -> Any:
+        got = real(*args, **kwargs)
+        calls.append(args[0])
+        if len(calls) == 1:
+            swap()
+        return got
+
+    monkeypatch.setattr(runs, "run_deterministic_with_parcels", wrapped)
+
+
+@pytest.mark.parametrize("swap_store", [True, False])
+def test_a_store_rebuilt_between_chunks_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, swap_store: bool
+) -> None:
+    """Merge-gate checker BLOCK: one connection serves every chunk, and its views read
+    Parquet by path at query time, so a rebuild between chunks would give chunk 12 new
+    data under the old lock sha. The store files' stamp taken at open is re-checked
+    before each chunk read, after the ceilings and before publish."""
+    root = build_sample(tmp_path / "data")
+    write_illustrative_assumptions(root / "illustrative.yaml")
+    _rebuild_after_first_chunk(root, monkeypatch, swap_store)
+    out = tmp_path / "runs"
+    with pytest.raises(ValueError, match="rebuilt"):
+        run_simulation(
+            [11, 12],
+            list(SCENARIOS),
+            out,
+            draws=DRAWS,
+            seed=7,
+            data=root,
+            assumptions=root / "illustrative.yaml",
+            chunk=1,
+        )
+    assert not [p for p in out.iterdir() if not p.name.startswith(".")]
+    assert not list(out.glob(".tmp-*"))
+
+
+def test_a_store_without_a_stamp_reads_on_fresh_connections(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When the store files cannot be listed there is no stamp: each read opens its
+    own connection and each chunk compares its own lock sha, as before V04, so a
+    rebuild with a new lock sha between chunks is still refused."""
+    root = build_sample(tmp_path / "data")
+    write_illustrative_assumptions(root / "illustrative.yaml")
+    monkeypatch.setattr(reuse, "store_files", lambda con, data: None)
+    kw: dict[str, Any] = {
+        "draws": DRAWS,
+        "seed": 7,
+        "data": root,
+        "assumptions": root / "illustrative.yaml",
+        "chunk": 1,
+    }
+    opened = _count_opens(monkeypatch)
+    final = run_simulation([11, 12], list(SCENARIOS), tmp_path / "ok", **kw)
+    assert (final / "manifest.json").is_file()
+    assert len(opened) == 4  # the first open, one per chunk, the ceilings
+    _rebuild_after_first_chunk(root, monkeypatch)
+    with pytest.raises(ValueError, match="rebuilt"):
+        run_simulation([11, 12], list(SCENARIOS), tmp_path / "bad", **kw)
+
+
+def test_a_run_keeps_a_callers_gc_freeze(data: Path, tmp_path: Path) -> None:
+    """Checker L2: a caller that froze before the run keeps its freeze after it."""
+    import gc
+
+    import b2p.runs as runs
+
+    gc.freeze()
+    try:
+        frozen = gc.get_freeze_count()
+        simulate(tmp_path / "runs", data)
+        # Frozen objects that die are freed and leave the count; an unfreeze by the
+        # run would drop it to the interpreter's start baseline.
+        assert gc.get_freeze_count() > max(runs._GC_BASE, frozen // 2)
+    finally:
+        gc.unfreeze()
