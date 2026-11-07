@@ -1,0 +1,31 @@
+{
+  "request_sha256": "74f5d4d8483f149409cb3b438dcd254ce1221e9a6b59a684e16305c9f4d029b3",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(m)",
+  "clause_sha256": "4e96d1ed8c30fd622deb64ebbda15e6f160f64654ed35c02512e540c9d9e0370",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "attorney_fees_max_usd",
+        "value": 250000,
+        "unit": "USD",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "may not exceed $250,000",
+        "confidence": 1,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

@@ -1,0 +1,45 @@
+# This is a hand-written rules file for a synthetic bill that was never compiled or recorded, for the free path (D-4.11).
+# Session V09 made it; the bill, its clause and its quote are synthetic and state no real bill. Its rule starts pending.
+id: synthetic-hand-written-adu
+title: "Synthetic hand-written bill: accessory dwelling units by right"
+version: "0.1.0"
+changelog:
+  - version: "0.1.0"
+    date: "2026-11-07"
+    note: "Written by hand against the published rules schema; no language model was used."
+source:
+  kind: bill
+  authoring: hand_written
+  bill_number: "SYNTHETIC-HW-1"
+  session_year: 2026
+  status: filed
+  effective_date: null
+  sunset_date: null
+  text_hash: null
+scope:
+  applies_to: state
+  jurisdictions: ["12"]
+  thresholds: {}
+scenario_type: bill
+baseline: local_zoning
+rules:
+  - id: hw-adu-by-right
+    kind: parameter
+    field: adu_allowed_by_right
+    value: true
+    unit: "none"
+    narrowing:
+      use_codes: []
+      zoning_classes: [single_family]
+    citation:
+      clause: "Synthetic Section 1(a)"
+      line_start: null
+      line_end: null
+    evidence_quote: "A local government shall allow one accessory dwelling unit by right on each single-family lot (synthetic)."
+    confidence: 1.0
+    status: pending
+    reviewer: null
+    reviewed_at: null
+    lookup_table: null
+    basis: source
+    note: "Hand-written synthetic rule for the free path test."

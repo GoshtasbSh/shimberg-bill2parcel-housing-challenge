@@ -1,0 +1,43 @@
+{
+  "request_sha256": "a92d1dc4a972318807b397f3eccea363ec062491b141c9ac93415494e225ddf6",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(h)",
+  "clause_sha256": "e77b2a58e6b8bfd2993345793880e8294f776ac887e92ccb01fedb95a5d9c756",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "scope",
+        "field": "transit_oriented_development",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "located within a transit-oriented development or area",
+        "confidence": 1,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "land_use",
+        "value": "mixed-use residential",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "must be mixed-use residential",
+        "confidence": 1,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

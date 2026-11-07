@@ -392,26 +392,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{project_id}/draft/approve-high-confidence": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Approve High Confidence
-         * @description Approve pending rules above 0.9 confidence with a quote and no value problem.
-         */
-        post: operations["approve_high_confidence_api_projects__project_id__draft_approve_high_confidence_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/projects/{project_id}/draft/rules/{rule_id}": {
         parameters: {
             query?: never;
@@ -939,27 +919,6 @@ export interface components {
             /** File */
             file: string;
         };
-        /**
-         * BulkApprove
-         * @description The body of POST /draft/approve-high-confidence.
-         */
-        BulkApprove: {
-            /** Base Hash */
-            base_hash: string;
-            /** Reviewer */
-            reviewer: string;
-        };
-        /**
-         * BulkApproveResult
-         * @description Which rules a bulk approve took, which it left and why, and the new draft.
-         */
-        BulkApproveResult: {
-            /** Approved */
-            approved: string[];
-            draft: components["schemas"]["DraftView"];
-            /** Skipped */
-            skipped: string[];
-        };
         /** ChangelogEntry */
         ChangelogEntry: {
             /**
@@ -1007,6 +966,8 @@ export interface components {
             elapsed_s: number;
             /** Error */
             error?: string | null;
+            /** Host */
+            host?: string | null;
             /**
              * Input Sha256
              * @default []
@@ -1021,6 +982,8 @@ export interface components {
             };
             /** Model */
             model: string;
+            /** Model Id */
+            model_id?: string | null;
             /**
              * Prompt Version
              * @default extract-v2
@@ -2041,6 +2004,12 @@ export interface components {
         };
         /** Source */
         Source: {
+            /**
+             * Authoring
+             * @default compiled
+             * @enum {string}
+             */
+            authoring: "compiled" | "hand_written";
             /** Bill Number */
             bill_number?: string | null;
             /** Effective Date */
@@ -2050,6 +2019,10 @@ export interface components {
              * @enum {string}
              */
             kind: "synthetic" | "bill" | "ordinance";
+            /** Provider Host */
+            provider_host?: string | null;
+            /** Provider Model */
+            provider_model?: string | null;
             /** Session Year */
             session_year?: number | null;
             /**
@@ -3489,77 +3462,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DraftView"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Request Entity Too Large */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    approve_high_confidence_api_projects__project_id__draft_approve_high_confidence_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BulkApprove"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BulkApproveResult"];
                 };
             };
             /** @description Bad Request */

@@ -1,0 +1,31 @@
+{
+  "request_sha256": "cd7df3e270d9994e747860795c7e0123687e6d9de4905b86b92c085c4766243a",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(o)6.",
+  "clause_sha256": "774593a3945fb9a49303698a22142fb3cd1ccf2380ae34e3c9a15ef7ec5f32e8",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "exemption",
+        "field": "exempt_critical_state_concern",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "Any area of critical state concern",
+        "confidence": 1,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

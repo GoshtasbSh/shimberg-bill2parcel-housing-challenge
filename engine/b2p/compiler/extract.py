@@ -19,6 +19,7 @@ from b2p.compiler.provider import (
     AnswerError,
     Ask,
     ChatRequest,
+    Target,
     canonical_json,
     recording_key,
 )
@@ -214,8 +215,9 @@ class Proposal(BaseModel):
     note: str | None = None
 
 
-def build_request(clause: Clause) -> ChatRequest:
-    """Build the chat request for one clause, keyed for its recording."""
+def build_request(clause: Clause, target: Target) -> ChatRequest:
+    """Build the chat request for one clause to target, keyed for its recording
+    (key v2: host, model and sampling are in the key, D-4.3)."""
     user = (
         f"Clause id: {clause.id}\n"
         f"Parent context: {clause.parent_context or '(none)'}\n"
@@ -223,6 +225,7 @@ def build_request(clause: Clause) -> ChatRequest:
     )
     system = build_system_prompt()
     key = recording_key(
+        target,
         PROMPT_VERSION,
         clause.id,
         clause.text,
@@ -238,6 +241,9 @@ def build_request(clause: Clause) -> ChatRequest:
         clause_id=clause.id,
         clause_sha256=hashlib.sha256(clause.text.encode("utf-8")).hexdigest(),
         response_format=RESPONSE_FORMAT,
+        host=target.host,
+        model=target.model,
+        sampling=dict(target.sampling),
     )
 
 
@@ -392,14 +398,16 @@ def parse_answer(
     return proposals, errors
 
 
-def extract_all(clauses: list[Clause], ask: Ask) -> tuple[list[Proposal], list[str]]:
+def extract_all(
+    clauses: list[Clause], ask: Ask, target: Target
+) -> tuple[list[Proposal], list[str]]:
     """Ask about every clause; a bad answer is logged and the job goes on, while a
     ProviderError (endpoint down, recording missing) propagates and stops it."""
     proposals: list[Proposal] = []
     errors: list[str] = []
     for clause in clauses:
         try:
-            answer = ask(build_request(clause))
+            answer = ask(build_request(clause, target))
         except AnswerError as bad:
             errors.append(f"{clause.id}: {str(bad)[:200]}")
             continue

@@ -49,8 +49,11 @@ from b2p.compiler.ledger import (
     ledger_paths,
 )
 from b2p.compiler.provider import (
+    NAVIGATOR_SAMPLING,
+    RECORDED_TARGET,
     Ask,
     ProviderError,
+    Target,
     fake_provider,
     load_config,
     navigator_provider,
@@ -157,6 +160,8 @@ def _report(kind: Kind, data: dict[str, object]) -> list[str]:
     if kind == "rules":
         rf = RulesFile.model_validate(data)
         lines = [f"OK rules {rf.id} {rf.version} hash {rules_hash(rf)[:12]}"]
+        # D-4.11 G257 (Session V09): the note names how the rules were written.
+        lines.append(f"authoring: {rf.source.authoring}")
         problems = runnable_problems(rf)
         lines.append("runnable: no" if problems else "runnable: yes")
         lines.extend(f"  {p}" for p in problems)
@@ -239,21 +244,24 @@ def _summary(log: CompileLog) -> list[str]:
     return lines
 
 
-def _ask(args: argparse.Namespace, modes: Counter[str]) -> tuple[Ask, str]:
-    """Build the ask function and the model name the log records; the NaviGator ask
-    counts the json mode of each answer in modes."""
+def _ask(args: argparse.Namespace, modes: Counter[str]) -> tuple[Ask, str, Target]:
+    """Build the ask function, the model name the log records and the target the
+    request keys are built for (key v2); the NaviGator ask counts the json mode of
+    each answer in modes. A replay keys for RECORDED_TARGET and never calls a model."""
     if args.provider == "fake":
-        return fake_provider(args.recordings), "fake provider replaying recordings"
+        label = "fake provider replaying recordings"
+        return fake_provider(args.recordings), label, RECORDED_TARGET
     config = load_config(env_file=Path(".env"))
     key = config.api_key.get_secret_value()
     if key in config.model or key in config.base_url:
         raise ProviderError("B2P_LLM_MODEL or B2P_LLM_BASE_URL holds the API key")
     ask = navigator_provider(config, modes=modes)
+    host = urllib.parse.urlsplit(config.base_url).hostname or ""
+    target = Target(host=host, model=config.model, sampling=dict(NAVIGATOR_SAMPLING))
     if args.record is not None:
-        host = urllib.parse.urlsplit(config.base_url).hostname
         label = f"UF NaviGator {config.model} ({host}), prompt {PROMPT_VERSION}"
         ask = recording_provider(ask, args.record, produced_by=label, modes=modes)
-    return ask, config.model
+    return ask, config.model, target
 
 
 def _is_file(path: Path) -> bool:
@@ -299,7 +307,9 @@ def _clash(
     return None
 
 
-def _ask_or_log(args: argparse.Namespace, modes: Counter[str]) -> tuple[Ask, str]:
+def _ask_or_log(
+    args: argparse.Namespace, modes: Counter[str]
+) -> tuple[Ask, str, Target]:
     """Build the ask; a config error still leaves a failed log at --log."""
     try:
         return _ask(args, modes)
@@ -342,16 +352,18 @@ def _compile(args: argparse.Namespace, subsection: str | None) -> int:
             args.dump_requests,
             subsection=subsection,
             statute_cache=args.statute_cache,
+            target=RECORDED_TARGET,
         )
         print(f"wrote {count} request files to {args.dump_requests}")
         return 0
     modes: Counter[str] = Counter()
-    ask, model = _ask_or_log(args, modes)
+    ask, model, target = _ask_or_log(args, modes)
     log = compile_bill(
         args.inputs,
         ask,
         provider=args.provider,
         model=model,
+        target=target,
         rules_id=rules_id,
         title=args.title or f"Draft compiled from {stem}",
         out=out,

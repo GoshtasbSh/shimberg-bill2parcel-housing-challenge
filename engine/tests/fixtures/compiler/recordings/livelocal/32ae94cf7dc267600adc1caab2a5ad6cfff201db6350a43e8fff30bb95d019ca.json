@@ -1,0 +1,48 @@
+{
+  "request_sha256": "32ae94cf7dc267600adc1caab2a5ad6cfff201db6350a43e8fff30bb95d019ca",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(e)1.",
+  "clause_sha256": "e3c77dd02d22fea5a3131ecf603061ff96db79d490055f16e3927ce19f435bed",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "approval_by_right",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [
+            "multifamily developments"
+          ],
+          "zoning_classes": []
+        },
+        "lookup_table": null,
+        "evidence_quote": "must be administratively approved without further action by the board of county commissioners or any quasi-judicial or administrative board or reviewing body",
+        "confidence": 0.9,
+        "note": "Applies if development satisfies land development regulations and is consistent with the comprehensive plan, except for density, FAR, height, and land use."
+      },
+      {
+        "kind": "exemption",
+        "field": "exempt_military_installation_buffer",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "A proposed development located within one-quarter mile of a military installation identified in s. 163.3175(2) may not be administratively approved",
+        "confidence": 0.9,
+        "note": "Exempts developments within 0.25 miles of specific military installations from administrative approval."
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

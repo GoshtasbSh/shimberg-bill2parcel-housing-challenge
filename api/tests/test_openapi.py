@@ -20,9 +20,10 @@ import pytest
 from b2p_api.app import Settings, create_app
 from pydantic import BaseModel
 
-# Master plan section 4: projects; bill upload or URL; compile job; draft patch, bulk
-# approve, commit; layers list, add, remove, refresh; runs create, status, list, get,
-# counties, diff, publish; parcel search and inspector; exports; evidence, calibration.
+# Master plan section 4: projects; bill upload or URL; compile job; draft patch,
+# commit (Session V09 removed the bulk approval, A2-4); layers list, add, remove,
+# refresh; runs create, status, list, get, counties, diff, publish; parcel search and
+# inspector; exports; evidence, calibration.
 P = "/api/projects/{project_id}"
 R = P + "/runs/{run_id}"
 SECTION_4 = {
@@ -36,7 +37,6 @@ SECTION_4 = {
     ("get", P + "/compile/log"),
     ("get", P + "/draft"),
     ("patch", P + "/draft/rules/{rule_id}"),
-    ("post", P + "/draft/approve-high-confidence"),
     ("post", P + "/rules/commit"),
     ("get", "/api/layers"),
     ("post", "/api/layers"),

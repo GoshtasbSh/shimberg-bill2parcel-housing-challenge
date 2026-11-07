@@ -12,7 +12,7 @@ from b2p.cli import main
 from b2p.compiler import assemble, pdf
 from b2p.compiler.extract import build_request
 from b2p.compiler.ingest import IngestError, ingest
-from b2p.compiler.provider import ChatRequest
+from b2p.compiler.provider import RECORDED_TARGET, ChatRequest
 from b2p.compiler.split import split
 
 FIXTURES = Path(__file__).parent / "fixtures" / "compiler"
@@ -38,9 +38,10 @@ def record_all(source: Path, folder: Path) -> Path:
     """Write a test recording per clause that quotes the clause's first words."""
     folder.mkdir(parents=True, exist_ok=True)
     for clause in split(ingest(source)):
-        request = build_request(clause)
+        request = build_request(clause, RECORDED_TARGET)
         data = request.model_dump(exclude={"system", "user", "key"})
         data["request_sha256"] = request.key
+        data["key_version"] = "2"  # Session V09: recording key v2
         data |= {
             "produced_by": "test recording written by test_cli_compile",
             "recorded_on": "2026-10-04",

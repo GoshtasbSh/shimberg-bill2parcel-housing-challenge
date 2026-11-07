@@ -61,6 +61,10 @@ SAMPLE_BILL = (
 )
 SYNTH_STORE = REPO / "engine" / "tests" / "synth_store.py"
 SEED_REVIEWER = "seed-sample"
+# Session V09 (A2-4): the sample rules the seed approves, one PATCH each, by id and
+# never by a confidence threshold. They are the ids the removed bulk approval took
+# (recorded by running the seed before the removal); every other rule is rejected.
+SEED_APPROVE = ("r002", "r003", "r004", "r005")
 SEED_REJECT = "seed: left out of the sample"
 SEED_MARKER = Path("state") / "seeded.json"
 SEED_DRAWS, SEED_SEED = 16, 3
@@ -388,17 +392,21 @@ def seed_sample(
             project = store.read_project(s, project.id)
             _wait(runner, projects.submit_compile(s, runner, project, fake))
             draft = review.get_draft(project.id, s)
-            body = review.BulkApprove(base_hash=draft.hash, reviewer=SEED_REVIEWER)
-            draft = review.approve_high_confidence(project.id, body, s).draft
             for rule in draft.rules_file.rules:
-                if rule.status == "pending":
+                if rule.status != "pending":
+                    continue
+                if rule.id in SEED_APPROVE:
+                    patch = review.RulePatch(
+                        action="approve", base_hash=draft.hash, reviewer=SEED_REVIEWER
+                    )
+                else:
                     patch = review.RulePatch(
                         action="reject",
                         base_hash=draft.hash,
                         reason=SEED_REJECT,
                         reviewer=SEED_REVIEWER,
                     )
-                    draft = review.patch_rule(project.id, rule.id, patch, s)
+                draft = review.patch_rule(project.id, rule.id, patch, s)
             commit = review.CommitRequest(
                 version="1.0.0",
                 note="seed: the synthetic sample's reviewed rules",

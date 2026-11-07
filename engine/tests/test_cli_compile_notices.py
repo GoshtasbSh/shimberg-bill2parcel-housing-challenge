@@ -10,6 +10,7 @@ from b2p.cli import main
 from b2p.compiler import assemble
 from b2p.compiler.extract import build_request
 from b2p.compiler.ingest import IngestError, ingest
+from b2p.compiler.provider import RECORDED_TARGET
 from b2p.compiler.split import split
 
 FIXTURES = Path(__file__).parent / "fixtures" / "compiler"
@@ -27,7 +28,7 @@ def recordings(source: Path, folder: Path) -> Path:
     """Answer clauses (2) and (4) of the contradiction bill; other clauses empty."""
     folder.mkdir()
     for clause in split(ingest(source)):
-        request = build_request(clause)
+        request = build_request(clause, RECORDED_TARGET)
         rules = []
         for end, (value, quote) in QUOTES.items():
             if clause.id.endswith(end):
@@ -36,6 +37,7 @@ def recordings(source: Path, folder: Path) -> Path:
                 rules.append(rule | {"confidence": 0.8})
         data = request.model_dump(exclude={"system", "user", "key"})
         data["request_sha256"] = request.key
+        data["key_version"] = "2"  # Session V09: recording key v2
         data |= {
             "produced_by": "test recording written by test_cli_compile_notices",
             "recorded_on": "2026-10-04",

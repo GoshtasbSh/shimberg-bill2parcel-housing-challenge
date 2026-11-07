@@ -1,0 +1,48 @@
+{
+  "request_sha256": "f57d75e53b5dc26103a834528dab8708cd5fc38a3a3656ac8cda775c093178da",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(e)1.",
+  "clause_sha256": "28014f8638c37bd180c1a6cfdfdde45a70d2b37c3cd18459e35b3d444e4daa94",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "approval_by_right",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [
+            "multifamily developments"
+          ],
+          "zoning_classes": []
+        },
+        "lookup_table": null,
+        "evidence_quote": "must be administratively approved without further action by the governing body of the municipality or any quasi-judicial or administrative board or reviewing body",
+        "confidence": 0.9,
+        "note": "Conditional on satisfying land development regulations and comprehensive plan consistency, excluding density, FAR, height, and land use."
+      },
+      {
+        "kind": "scope",
+        "field": "transit_distance_m",
+        "value": 402.336,
+        "unit": "m",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "within one-quarter mile of a military installation",
+        "confidence": 0.6,
+        "note": "One-quarter mile converted to meters; rule prohibits administrative approval for developments in this area."
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

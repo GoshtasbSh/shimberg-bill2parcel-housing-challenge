@@ -14,11 +14,15 @@ from b2p.compiler.evaluation import (
     fixture_hashes,
 )
 
+from conftest import AWAITS_RERECORD
 
+
+@AWAITS_RERECORD
 def test_the_compiler_evaluation_artifact_is_reproducible_byte_for_byte() -> None:
     assert evaluation_bytes(FIXTURES) == ARTIFACT.read_bytes()
 
 
+@AWAITS_RERECORD
 def test_the_evaluation_holds_the_navigator_numbers_table() -> None:
     got = json.loads(evaluation_bytes(FIXTURES))
     rows = {r["id"]: r for r in got["inputs"]}
@@ -39,6 +43,7 @@ def test_the_evaluation_holds_the_navigator_numbers_table() -> None:
     assert syn["rejected_hallucinations"] == 1
 
 
+@AWAITS_RERECORD
 def test_the_evaluation_names_the_provider_prompt_and_recording_producers() -> None:
     got = json.loads(ARTIFACT.read_bytes())
     assert got["provider"].startswith("fake provider replaying")
@@ -69,6 +74,7 @@ def test_a_changed_gold_file_changes_the_gold_hash_only(tmp_path: Path) -> None:
     )
 
 
+@AWAITS_RERECORD
 def test_b2p_compiler_accuracy_writes_the_committed_bytes(tmp_path: Path) -> None:
     out = tmp_path / "compiler-accuracy.json"
     assert main(["compiler-accuracy", "--out", str(out)]) == 0

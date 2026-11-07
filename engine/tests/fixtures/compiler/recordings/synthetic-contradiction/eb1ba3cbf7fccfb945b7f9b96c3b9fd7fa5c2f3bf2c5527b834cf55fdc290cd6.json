@@ -1,0 +1,18 @@
+{
+  "request_sha256": "eb1ba3cbf7fccfb945b7f9b96c3b9fd7fa5c2f3bf2c5527b834cf55fdc290cd6",
+  "prompt_version": "extract-v2",
+  "clause_id": "Section 1, 163.9906(1)",
+  "clause_sha256": "1366d0aaf8746fff39cb352104152f00c685a2bafd99c62ce6f9d3b944299392",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": []
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

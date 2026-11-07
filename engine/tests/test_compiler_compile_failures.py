@@ -7,7 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from b2p.compiler.assemble import CompileLog, compile_bill, dump_requests
-from b2p.compiler.provider import ChatRequest
+from b2p.compiler.provider import RECORDED_TARGET, ChatRequest
 from b2p.rules import load_rules
 
 FIXTURES = Path(__file__).parent / "fixtures" / "compiler"
@@ -42,6 +42,7 @@ def run(
         ask,
         provider="fake",
         model="test-model",
+        target=RECORDED_TARGET,
         rules_id="test-draft",
         title="Test draft",
         out=tmp_path / "draft.yaml",
@@ -144,7 +145,12 @@ def test_a_dumped_request_folder_is_readable_by_group_and_others(
     tmp_path: Path,
 ) -> None:
     out = tmp_path / "requests"
-    dump_requests([CONTRADICTION], out, statute_cache=tmp_path / "cache")
+    dump_requests(
+        [CONTRADICTION],
+        out,
+        statute_cache=tmp_path / "cache",
+        target=RECORDED_TARGET,
+    )
     assert stat.S_IMODE(out.stat().st_mode) == 0o755
     shutil.rmtree(out)
 

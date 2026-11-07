@@ -18,7 +18,7 @@ from b2p.compiler.assemble import (
     write_atomic,
 )
 from b2p.compiler.ingest import ingest_text
-from b2p.compiler.provider import ChatRequest, ProviderError
+from b2p.compiler.provider import RECORDED_TARGET, ChatRequest, ProviderError
 from b2p.rules import load_rules
 
 FIXTURES = Path(__file__).parent / "fixtures" / "compiler"
@@ -104,6 +104,7 @@ def run(
         ask,
         provider="fake",
         model="test-model",
+        target=RECORDED_TARGET,
         rules_id="test-draft",
         title="Test draft",
         out=tmp_path / "draft.yaml",

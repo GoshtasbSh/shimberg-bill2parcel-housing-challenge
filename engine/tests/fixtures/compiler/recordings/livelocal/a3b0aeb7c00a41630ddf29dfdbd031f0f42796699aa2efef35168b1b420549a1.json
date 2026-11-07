@@ -1,0 +1,31 @@
+{
+  "request_sha256": "a3b0aeb7c00a41630ddf29dfdbd031f0f42796699aa2efef35168b1b420549a1",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(e)3.",
+  "clause_sha256": "aa9123b0fcf4497f7756c18d206b762a866b0f9e0a9b32fd19f6bb46fdbc88e3",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "exemption",
+        "field": "exempt_historic",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "on a parcel with a contributing structure or building within a historic district which was listed in the National Register of Historic Places before January 1, 2000, or is on a parcel with a structure or building individually listed in the National Register of Historic Places",
+        "confidence": 0.9,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "request_sha256": "956ef0d3cdfdb53a5fb7cb0d6b6ef6cbf4cb444dfcba96252d520257770b78ef",
+  "prompt_version": "extract-v2",
+  "clause_id": "Section 1, 163.9906(4)",
+  "clause_sha256": "3a20231fbe55a72f0bf41c192f7c3abd8f8735596006329d1faf1743ad47bf29",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "adu_min_size_sqft",
+        "value": 750,
+        "unit": "sqft",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "minimum floor area of an accessory dwelling unit allowed under this section is 750 square feet",
+        "confidence": 1,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

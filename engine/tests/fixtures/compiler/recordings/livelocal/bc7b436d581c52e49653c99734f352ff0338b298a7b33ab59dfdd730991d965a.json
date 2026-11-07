@@ -1,0 +1,31 @@
+{
+  "request_sha256": "bc7b436d581c52e49653c99734f352ff0338b298a7b33ab59dfdd730991d965a",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(b)",
+  "clause_sha256": "e5cdd8016fc260bb10a959992e8c210b13ec1723446aa6ff0dfa80533d19ab36",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "principle",
+        "field": "max_density_du_per_acre",
+        "value": null,
+        "unit": "du per acre",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": "max-density",
+        "evidence_quote": "highest currently allowed, or allowed on July 1, 2023, density on any land in the municipality where residential development is allowed",
+        "confidence": 0.9,
+        "note": "The rule refers to the least restrictive density between the current and July 1, 2023 values."
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

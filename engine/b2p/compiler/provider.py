@@ -5,6 +5,7 @@ replays recorded answers for tests and writes new recordings; the api key never
 reaches a message, repr or file. Session 07 made it, the provider stage of the bill
 compiler; the NaviGator-only change (2026-10-13) made NaviGator the only endpoint.
 Session V05b moved the call onto the one HTTP guard, b2p.transport.open_url (ARCH-6).
+Session V09 made recording key v2 (D-4.3): the key names host, model and sampling.
 """
 
 import datetime as dt
@@ -24,7 +25,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, ConfigDict, SecretStr, field_validator
 
 from b2p.io import atomic_write
 from b2p.transport import (
@@ -43,6 +44,14 @@ NAVIGATOR_HOST = "api.ai.it.ufl.edu"
 NAVIGATOR_ONLY = (
     f"only UF NaviGator (https://{NAVIGATOR_HOST}/v1) is allowed by project decision"
 )
+# Recording key v2 (D-4.3, Session V09): the key hashes the key version, provider host,
+# model id and the sampling parameters the request sends, with the prompt and clause.
+KEY_VERSION = "2"
+# The only sampling parameters a request may send; each is hashed into the key.
+SAMPLING_NAMES = frozenset({"temperature", "top_p", "max_tokens", "seed"})
+# What every NaviGator call sends. Every provider.py version since Session 07
+# (362e1e4, 2026-10-04) sent exactly this; the committed recordings were made with it.
+NAVIGATOR_SAMPLING: dict[str, int | float] = {"temperature": 0}
 # The fallback when NaviGator refuses a json_schema response_format for a model.
 JSON_OBJECT: dict[str, Any] = {"type": "json_object"}
 FALLBACK_MODE = "json_object (json_schema refused)"
@@ -69,9 +78,37 @@ class ProviderConfig(BaseModel):
     api_key: SecretStr
 
 
+class Target(BaseModel):
+    """Where a request goes and how it samples: the host, the model id and the
+    sampling parameters, all three hashed into recording key v2 (D-4.3)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    host: str
+    model: str
+    sampling: dict[str, int | float]
+
+    @field_validator("sampling")
+    @classmethod
+    def _named_sampling(cls, value: dict[str, int | float]) -> dict[str, int | float]:
+        unknown = sorted(set(value) - SAMPLING_NAMES)
+        if unknown:
+            raise ValueError(f"sampling parameters {unknown} are not allowed")
+        return value
+
+
+# The target the committed clause recordings were made with (NaviGator, model
+# gemma-4-31b-it, NAVIGATOR_SAMPLING); a replay of them builds its keys for it.
+RECORDED_TARGET = Target(
+    host=NAVIGATOR_HOST, model="gemma-4-31b-it", sampling=dict(NAVIGATOR_SAMPLING)
+)
+
+
 class ChatRequest(BaseModel):
     """One clause question; key names its recording. response_format is sent as is,
-    or left out when None."""
+    or left out when None. host and model name the target the key was built for
+    (None for a request that is never recorded, such as a parcel summary); sampling
+    is sent as is in the body."""
 
     key: str
     prompt_version: str
@@ -80,6 +117,9 @@ class ChatRequest(BaseModel):
     clause_id: str
     clause_sha256: str
     response_format: dict[str, Any] | None = None
+    host: str | None = None
+    model: str | None = None
+    sampling: dict[str, int | float] = dict(NAVIGATOR_SAMPLING)
 
 
 Ask = Callable[[ChatRequest], dict[str, object]]
@@ -277,7 +317,7 @@ def navigator_provider(
                 {"role": "system", "content": request.system},
                 {"role": "user", "content": request.user},
             ],
-            "temperature": 0,
+            **request.sampling,
         }
         if response_format is not None:
             body["response_format"] = response_format
@@ -325,6 +365,17 @@ def navigator_provider(
 
     def ask(request: ChatRequest) -> dict[str, object]:
         nonlocal schema_refused
+        # A key built for another host or model must never be sent here (D-4.3).
+        named = (request.host, request.model)
+        if named != (None, None) and named != (host, config.model):
+            raise ProviderError(
+                f"request for clause {request.clause_id} was keyed for another host "
+                "or model"
+            )
+        if set(request.sampling) - SAMPLING_NAMES:
+            raise ProviderError(
+                "request sends sampling parameters that are not allowed"
+            )
         response_format = request.response_format
         mode = _mode(response_format)
         if mode == "json_schema" and schema_refused:
@@ -364,6 +415,7 @@ def canonical_json(response_format: dict[str, Any] | None) -> str:
 
 
 def recording_key(
+    target: Target,
     prompt_version: str,
     clause_id: str,
     clause_text: str,
@@ -371,21 +423,25 @@ def recording_key(
     user: str,
     response_format_json: str,
 ) -> str:
-    """Name a recording by everything the model saw: the prompt version, clause id
-    and text, and the sha256 of the system prompt, the user message and the
-    response_format (its canonical_json), so a changed prompt text or answer schema
-    can never replay an old answer."""
-    joined = "\n".join(
-        (
-            prompt_version,
-            clause_id,
-            clause_text,
-            _fixed_sha(system),
-            _sha(user),
-            _fixed_sha(response_format_json),
-        )
-    )
-    return _sha(joined)
+    """Name a recording by everything that shaped the answer (key v2, D-4.3): in this
+    order the key version, host, model id, sampling parameters (canonical_json),
+    prompt version, clause id and text, and the sha256 of the system prompt, the user
+    message and the response_format (its canonical_json). The fields are hashed as
+    one compact JSON array, so no field can run into the next; a changed model,
+    sampling, prompt text or answer schema can never replay an old answer."""
+    fields = [
+        KEY_VERSION,
+        target.host,
+        target.model,
+        canonical_json(target.sampling),
+        prompt_version,
+        clause_id,
+        clause_text,
+        _fixed_sha(system),
+        _sha(user),
+        _fixed_sha(response_format_json),
+    ]
+    return _sha(json.dumps(fields, ensure_ascii=False, separators=(",", ":")))
 
 
 # Recording field -> request attribute. The hash is stored as request_sha256, not
@@ -395,8 +451,11 @@ _MATCHED_KEYS = {
     "prompt_version": "prompt_version",
     "clause_id": "clause_id",
     "clause_sha256": "clause_sha256",
+    "host": "host",
+    "model": "model",
+    "sampling": "sampling",
 }
-_RECORDING_KEYS = (*_MATCHED_KEYS, "recorded_on", "answer")
+_RECORDING_KEYS = (*_MATCHED_KEYS, "key_version", "recorded_on", "answer")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 
 
@@ -422,7 +481,11 @@ def recording_provider(
         except AnswerError as bad:
             error = str(bad)
         data = {name: getattr(request, attr) for name, attr in _MATCHED_KEYS.items()}
-        data |= {"produced_by": produced_by, "answer": answer}
+        data |= {
+            "key_version": KEY_VERSION,
+            "produced_by": produced_by,
+            "answer": answer,
+        }
         data["recorded_on"] = dt.date.today().isoformat()
         used = [m for m, n in (modes or {}).items() if n > before[m]]
         if used:
@@ -441,6 +504,10 @@ def recording_provider(
 def _check_key(request: ChatRequest) -> None:
     if not _HEX64.fullmatch(request.key):
         raise ProviderError(f"request key for clause {request.clause_id} is invalid")
+    if not (request.host and request.model):
+        raise ProviderError(
+            f"request for clause {request.clause_id} names no host and model (key v2)"
+        )
 
 
 def _load_recording(path: Path, request: ChatRequest) -> dict[str, object]:
@@ -459,6 +526,8 @@ def _load_recording(path: Path, request: ChatRequest) -> dict[str, object]:
     missing = [name for name in _RECORDING_KEYS if name not in data]
     if missing or not (isinstance(label, str) and label.strip()):
         raise ProviderError(f"{where} lacks {', '.join(missing) or 'produced_by'}")
+    if data["key_version"] != KEY_VERSION:
+        raise ProviderError(f"{where} is not a key v{KEY_VERSION} recording")
     for name, attr in _MATCHED_KEYS.items():
         if data[name] != getattr(request, attr):
             raise ProviderError(f"{where} does not match its key ({name} differs)")
@@ -466,7 +535,8 @@ def _load_recording(path: Path, request: ChatRequest) -> dict[str, object]:
 
 
 def fake_provider(recordings_dir: Path) -> Ask:
-    """Return an ask function that replays recordings named <key>.json."""
+    """Return an ask function that replays recordings named <key>.json. A missing
+    recording raises ProviderError; a replay never falls through to a live call."""
 
     def ask(request: ChatRequest) -> dict[str, object]:
         _check_key(request)

@@ -385,6 +385,8 @@ def test_an_unset_county_area_keeps_the_rules_hash() -> None:
     rf = load_rules(REPO / "rules" / "missing-middle-benchmark.yaml")
     old = rf.model_dump(mode="json")
     old["scope"].pop("county_area")
+    for name in ("authoring", "provider_host", "provider_model"):  # V09 fields
+        old["source"].pop(name)
     assert rules_hash(rf) == content_hash(old)  # the pre-V07 hash
     county = rf.model_copy(
         update={

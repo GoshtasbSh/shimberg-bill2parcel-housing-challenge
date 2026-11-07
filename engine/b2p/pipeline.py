@@ -669,6 +669,13 @@ def _scenario_info(rf: RulesFile, resolved: Resolved) -> dict[str, Any]:
         "lookup_rules": resolved.lookup_rules,
         "unknown_classes": resolved.unknown_classes,
         "rules_simulated": _rules_simulated(rf, resolved),
+        # A1-2 (Session V09): who wrote the rules and the provider host and model
+        # id a compiled draft came from; never a key.
+        "provider": {
+            "authoring": rf.source.authoring,
+            "host": rf.source.provider_host,
+            "model": rf.source.provider_model,
+        },
     }
 
 

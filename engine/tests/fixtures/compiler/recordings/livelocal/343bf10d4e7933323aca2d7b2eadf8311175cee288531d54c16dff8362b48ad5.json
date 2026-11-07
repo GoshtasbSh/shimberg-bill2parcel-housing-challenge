@@ -1,0 +1,31 @@
+{
+  "request_sha256": "343bf10d4e7933323aca2d7b2eadf8311175cee288531d54c16dff8362b48ad5",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(o)1.",
+  "clause_sha256": "947f335a996c6b34f8d6389a1497ed70d9940dcd09db7aee664c587ae6fbed38",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "exemption",
+        "field": "exempt_airport_zone",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "Airport-impacted areas",
+        "confidence": 1.0,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

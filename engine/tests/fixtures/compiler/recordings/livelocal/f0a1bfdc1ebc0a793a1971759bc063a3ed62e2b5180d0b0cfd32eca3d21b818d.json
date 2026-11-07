@@ -1,0 +1,31 @@
+{
+  "request_sha256": "f0a1bfdc1ebc0a793a1971759bc063a3ed62e2b5180d0b0cfd32eca3d21b818d",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(f)1.a.",
+  "clause_sha256": "5e5d48d9d013cbc75a37e5eb95fe72bdf466ae7a865825bffd9c2042259fa20d",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "transit_distance_m",
+        "value": 402.336,
+        "unit": "m",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "one-quarter mile",
+        "confidence": 0.6,
+        "note": "Converted one-quarter mile to meters; the text states one-quarter mile."
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

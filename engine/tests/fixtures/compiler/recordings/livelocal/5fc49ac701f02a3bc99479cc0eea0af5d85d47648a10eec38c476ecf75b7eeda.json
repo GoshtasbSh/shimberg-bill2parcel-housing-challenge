@@ -1,0 +1,31 @@
+{
+  "request_sha256": "5fc49ac701f02a3bc99479cc0eea0af5d85d47648a10eec38c476ecf75b7eeda",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(f)1.",
+  "clause_sha256": "80e928942c9265ba821f42e710eaf520bd921a62d5b7c150403b33d84733d7c6",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "parking_min_per_unit",
+        "value": 0.85,
+        "unit": "ratio",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "reduce parking requirements for a proposed development authorized under this subsection by 15 percent",
+        "confidence": 0.9,
+        "note": "Reduction of 15 percent is expressed as a multiplier of 0.85"
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

@@ -38,7 +38,7 @@ from b2p.compiler.ledger import (
     ledger_md,
     logged_clauses,
 )
-from b2p.compiler.provider import Ask, ProviderError
+from b2p.compiler.provider import Ask, ProviderError, Target
 from b2p.compiler.split import Clause, fetch_statute, split
 from b2p.compiler.verify import Verdict, normalize_ws, verify_all
 from b2p.io import atomic_write, move_dir
@@ -211,9 +211,11 @@ def assemble_draft(
     rules_id: str,
     title: str,
     model: str,
+    target: Target,
     prompt_version: str = PROMPT_VERSION,
 ) -> RulesFile:
-    """Build the draft rules file; nothing in it is ever approved or edited."""
+    """Build the draft rules file; nothing in it is ever approved or edited. The
+    source records the provider host and model id the answers came from (A1-2)."""
     by_id = {clause.id: clause for clause in clauses}
     ordered = _ordered(verdicts)
     rules = [
@@ -224,7 +226,9 @@ def assemble_draft(
         f"Draft compiled by b2p compile with prompt {prompt_version} and model "
         f"{model}; every rule is pending review."
     )
-    source = _source(bills)
+    source = _source(bills).model_copy(
+        update={"provider_host": target.host, "provider_model": target.model}
+    )
     if source.status == "filed" and not any(b.metadata.status for b in bills):
         note += " Source status not found in the input; filed assumed."
     note += " " + COUNTY_AREA_REVIEW
@@ -274,6 +278,10 @@ class CompileLog(BaseModel):
     error: str | None = None
     provider: str
     model: str
+    # The host and model id every request was keyed for and the answers came from
+    # (A1-2, Session V09); never a key. None for a log that asked no model.
+    host: str | None = None
+    model_id: str | None = None
     prompt_version: str = PROMPT_VERSION
     input_sha256: list[str] = []
     warnings: list[str] = []
@@ -441,6 +449,7 @@ def compile_bill(
     *,
     provider: str,
     model: str,
+    target: Target,
     rules_id: str,
     title: str,
     out: Path,
@@ -456,14 +465,16 @@ def compile_bill(
     ledger names the clause ledger CSV and Markdown, written after the log and
     before the draft, so a draft never stands without its ledger."""
     start = time.monotonic()
-    result = CompileLog(provider=provider, model=model)
+    result = CompileLog(
+        provider=provider, model=model, host=target.host, model_id=target.model
+    )
     modes: Counter[str] = Counter() if json_modes is None else json_modes
     try:
         bills, clauses, struck = _prepare(
             inputs, result, subsection, statute_cache, handlers
         )
         begin = time.monotonic()
-        proposals, errors = extract_all(clauses, ask)
+        proposals, errors = extract_all(clauses, ask, target)
         detail = f"{len(proposals)} proposals from {len(clauses)} clauses"
         result.steps.append(_step("extract", len(proposals), detail, begin, errors))
         begin = time.monotonic()
@@ -474,7 +485,13 @@ def compile_bill(
         if not any(v.accepted for v in verdicts):
             raise JobError("no_rules: no rule survived verification")
         draft = assemble_draft(
-            verdicts, clauses, bills, rules_id=rules_id, title=title, model=model
+            verdicts,
+            clauses,
+            bills,
+            rules_id=rules_id,
+            title=title,
+            model=model,
+            target=target,
         )
         logged = logged_clauses(clauses, draft, result.rejected)
         result.clauses = [c.model_dump() for c in logged]
@@ -524,8 +541,10 @@ def dump_requests(
     subsection: str | None = None,
     statute_cache: Path | None = None,
     handlers: Handlers = (),
+    target: Target,
 ) -> int:
-    """Write one request JSON per clause into out_dir, all at once or not at all."""
+    """Write one request JSON per clause into out_dir, all at once or not at all;
+    each is keyed for target (key v2)."""
     log = CompileLog(provider="none", model="none")
     _, clauses, _ = _prepare(inputs, log, subsection, statute_cache, handlers)
     try:
@@ -534,7 +553,7 @@ def dump_requests(
         raise JobError(f"unwritable: {out_dir.name} ({type(exc).__name__})") from None
     try:
         for clause in clauses:
-            request = build_request(clause)
+            request = build_request(clause, target)
             text = request.model_dump_json(indent=2) + "\n"
             (temp / f"{request.key}.json").write_text(text, encoding="utf-8")
         os.chmod(temp, 0o755)  # noqa: S103 - shared with a subagent, like 0644 files

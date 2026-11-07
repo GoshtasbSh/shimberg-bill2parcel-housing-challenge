@@ -1,0 +1,31 @@
+{
+  "request_sha256": "b140b1b42933ca5f38dfea8c5bbedd354bff8d4ddc5de0760580e67c29549d8b",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(f)1.c.",
+  "clause_sha256": "7282996a9264db6a5e935b76214a6a7e10257f253dba4027d15060803285f0f2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "transit_distance_m",
+        "value": 600,
+        "unit": "feet",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "within 600 feet",
+        "confidence": 1,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

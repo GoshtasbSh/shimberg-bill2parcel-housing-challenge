@@ -1,6 +1,7 @@
 # Runs the same setup, tests and lint (including the forbidden-path guard) as `make setup test lint`, plus a gitleaks scan of full history.
 # Session 00 made it. gitleaks stands in for GitHub secret scanning while the repo is private.
 # Session 05 added the reproduce job: a run on the synthetic sample county, then reproduce.
+# Session V09 added the no-llm job: replay, free-path and zero-provider-call tests with no LLM environment and no secrets.
 name: ci
 
 on:
@@ -44,6 +45,37 @@ jobs:
         with:
           package_json_file: app/package.json
       - run: make setup reproduce-sample
+
+  # Session V09 (ARCH-23, D-4.3, D-4.11): the demo and test paths never need a language
+  # model. No B2P_LLM_* variable and no secret reaches this job; the tests patch the
+  # provider and transport so any model or network call fails, and assert zero calls.
+  no-llm:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.12.23"
+      - run: uv sync --frozen
+      - name: refuse any LLM environment
+        run: |
+          if env | grep -q '^B2P_LLM_'; then echo "a B2P_LLM_ variable is set" >&2; exit 1; fi
+      - name: replay, free-path and zero-provider-call tests
+        run: |
+          start=$(date +%s)
+          env -u B2P_LLM_BASE_URL -u B2P_LLM_API_KEY -u B2P_LLM_MODEL uv run pytest -q \
+            engine/tests/test_recording_key_v2.py \
+            engine/tests/test_rekey_recordings_v2.py \
+            engine/tests/test_no_llm.py \
+            engine/tests/test_free_path.py \
+            engine/tests/test_compiler_fake_provider.py \
+            engine/tests/test_compiler_recordings.py \
+            engine/tests/test_cli_compile_eval.py
+          echo "no-llm job wall: $(( $(date +%s) - start )) s"
 
   # Session V04 (ARCH-5): the synthetic sample run on ubuntu x86_64 and macOS arm64;
   # each run folder (outputs, run.json and manifest.json fingerprints, near_ties) is

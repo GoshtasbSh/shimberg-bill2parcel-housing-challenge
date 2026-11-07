@@ -26,7 +26,10 @@ from typing import Annotated, NoReturn
 from b2p.public import (
     EVAL_INPUTS,
     HTML_START,
+    NAVIGATOR_HOST,
+    NAVIGATOR_SAMPLING,
     PASTE_CODES,
+    RECORDED_TARGET,
     Ask,
     BillText,
     ChatRequest,
@@ -34,6 +37,7 @@ from b2p.public import (
     IngestError,
     ProviderError,
     RulesFile,
+    Target,
     check_url,
     compile_bill,
     fake_provider,
@@ -542,6 +546,15 @@ def _failure(error: str | None) -> tuple[str, str]:
     return code, reason
 
 
+def compile_target(provider: str, model: str) -> Target:
+    """The target the compile keys its requests for (key v2, D-4.3): NaviGator with
+    the configured model (load_config allows only the NaviGator host), or the target
+    the fixture recordings were made with for a replay."""
+    if provider == "navigator":
+        return Target(host=NAVIGATOR_HOST, model=model, sampling=NAVIGATOR_SAMPLING)
+    return RECORDED_TARGET
+
+
 def _bill_matches(s: Settings, project_id: str, sha256: str) -> bool:
     bill = store.read_project(s, project_id).bill
     return bill is not None and bill.sha256 == sha256
@@ -581,6 +594,7 @@ def _compile_work(
                 counted,
                 provider=provider,
                 model=model,
+                target=compile_target(provider, model),
                 rules_id=pid,
                 title=project.title,
                 out=tmp_out,

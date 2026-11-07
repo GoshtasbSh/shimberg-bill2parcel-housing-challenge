@@ -1,0 +1,31 @@
+{
+  "request_sha256": "ae2a1cfde6d9b530de13d36ff4ae46431f2dc8faba6dce262c4014da2f765cd6",
+  "prompt_version": "extract-v2",
+  "clause_id": "Section 1, 163.9902(2)",
+  "clause_sha256": "6f9d27f2d2c264e3c64ffc17a00ffb70970dc335615fe072bb505ba170e0d6f2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "scope",
+        "field": "zoning_classes",
+        "value": "single-family use",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "parcels zoned for single-family use",
+        "confidence": 1.0,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

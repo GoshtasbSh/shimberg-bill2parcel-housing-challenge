@@ -314,6 +314,15 @@
     "Source": {
       "additionalProperties": false,
       "properties": {
+        "authoring": {
+          "default": "compiled",
+          "enum": [
+            "compiled",
+            "hand_written"
+          ],
+          "title": "Authoring",
+          "type": "string"
+        },
         "bill_number": {
           "anyOf": [
             {
@@ -347,6 +356,30 @@
           ],
           "title": "Kind",
           "type": "string"
+        },
+        "provider_host": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider Host"
+        },
+        "provider_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider Model"
         },
         "session_year": {
           "anyOf": [

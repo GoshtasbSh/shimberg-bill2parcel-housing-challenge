@@ -32,6 +32,8 @@ from b2p.compiler.provider import (
 )
 from b2p.compiler.split import Clause
 
+from conftest import TEST_TARGET
+
 BILL = Path(__file__).parent / "fixtures" / "compiler" / "bills"
 CONTRADICTION = BILL / "synthetic-contradiction.txt"
 ONLY = "only UF NaviGator (https://api.ai.it.ufl.edu/v1) is allowed by project decision"
@@ -62,7 +64,7 @@ def clause() -> Clause:
 
 
 def schema_request() -> ChatRequest:
-    return build_request(clause())
+    return build_request(clause(), TEST_TARGET)
 
 
 Reply = Callable[[dict[str, Any]], tuple[int, bytes]]
@@ -185,6 +187,7 @@ def test_the_prompt_version_is_extract_v2() -> None:
 def test_the_recording_key_changes_with_the_system_prompt() -> None:
     req = schema_request()
     other = recording_key(
+        TEST_TARGET,
         req.prompt_version,
         req.clause_id,
         clause().text,
@@ -198,7 +201,13 @@ def test_the_recording_key_changes_with_the_system_prompt() -> None:
 def test_the_recording_key_changes_with_the_response_format() -> None:
     req = schema_request()
     other = recording_key(
-        req.prompt_version, req.clause_id, clause().text, req.system, req.user, "null"
+        TEST_TARGET,
+        req.prompt_version,
+        req.clause_id,
+        clause().text,
+        req.system,
+        req.user,
+        "null",
     )
     assert other != req.key
 
@@ -206,6 +215,7 @@ def test_the_recording_key_changes_with_the_response_format() -> None:
 def test_the_recording_key_changes_with_the_user_message() -> None:
     req = schema_request()
     other = recording_key(
+        TEST_TARGET,
         req.prompt_version,
         req.clause_id,
         clause().text,
@@ -320,6 +330,7 @@ def test_the_compile_log_records_the_json_modes_used(tmp_path: Path) -> None:
         ask,
         provider="navigator",
         model="m",
+        target=TEST_TARGET,
         rules_id="t",
         title="t",
         out=tmp_path / "d.yaml",

@@ -48,7 +48,6 @@ from b2p_api.store import DraftInfo, Project, RulesVersion
 # does not import a private engine name at run time.
 QUOTE_REASONS = frozenset({"empty_quote", "quote_not_found", "clause_not_found"})
 STATUSES = ("pending", "approved", "edited", "rejected")
-BULK_MIN_CONFIDENCE = 0.9
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")  # the engine's Semver pattern
 # New versions take no leading zeros and at most 9 digits a part, so a version string
 # names one number and one file.
@@ -107,20 +106,6 @@ class RulePatch(BaseModel):
         return self
 
 
-class BulkApprove(BaseModel):
-    """The body of POST /draft/approve-high-confidence."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    base_hash: str = Field(max_length=128)
-    reviewer: str
-
-    @field_validator("reviewer")
-    @classmethod
-    def _reviewer(cls, value: str) -> str:
-        return _plain(value, 80)
-
-
 class CommitRequest(BaseModel):
     """The body of POST /rules/commit."""
 
@@ -151,14 +136,6 @@ class DraftView(BaseModel):
     problems: list[str]
     not_consumed: list[str]
     counts: dict[str, int]
-
-
-class BulkApproveResult(BaseModel):
-    """Which rules a bulk approve took, which it left and why, and the new draft."""
-
-    approved: list[str]
-    skipped: list[str]
-    draft: DraftView
 
 
 def _now() -> dt.datetime:
@@ -349,41 +326,6 @@ def patch_rule(
         new = _replace(rf, rules)
         save_draft(s, project, new)
     return view(new)
-
-
-@router.post("/projects/{project_id}/draft/approve-high-confidence")
-def approve_high_confidence(
-    project_id: str, body: BulkApprove, s: SettingsDep
-) -> BulkApproveResult:
-    """Approve pending rules above 0.9 confidence with a quote and no value problem."""
-    store.project_dir(s, project_id)
-    approved: list[str] = []
-    skipped: list[str] = []
-    with store.project_lock(project_id):
-        project, rf = _checked(s, project_id, body.base_hash)
-        rules = list(rf.rules)
-        now = _now()
-        for i, rule in enumerate(rules):
-            if rule.status != "pending":
-                continue
-            problems = value_problems(rule)
-            if rule.confidence <= BULK_MIN_CONFIDENCE:
-                why = f"confidence {rule.confidence} is not above {BULK_MIN_CONFIDENCE}"
-            elif not (rule.evidence_quote or "").strip():
-                why = "no evidence quote"
-            elif problems:
-                why = "value problem: " + "; ".join(problems)
-            else:
-                data = rule.model_dump()
-                data.update(status="approved", reviewer=body.reviewer, reviewed_at=now)
-                rules[i] = Rule.model_validate(data)
-                approved.append(rule.id)
-                continue
-            skipped.append(f"rule {rule.id}: {why}")
-        new = _replace(rf, rules) if approved else rf
-        if approved:
-            save_draft(s, project, new)
-    return BulkApproveResult(approved=approved, skipped=skipped, draft=view(new))
 
 
 def _create_once(path: Path, text: str) -> None:
