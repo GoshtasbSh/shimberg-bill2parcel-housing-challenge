@@ -31,7 +31,7 @@ setup:
 	@command -v gitleaks >/dev/null 2>&1 || echo "setup: WARNING gitleaks is not installed; the pre-commit hook will refuse commits until you install it (brew install gitleaks) or set SKIP_GITLEAKS=1." >&2
 
 test: guard-tests
-	uv run pytest -q
+	uv run pytest -q -rs
 	pnpm -C app test
 	pnpm -C app e2e
 

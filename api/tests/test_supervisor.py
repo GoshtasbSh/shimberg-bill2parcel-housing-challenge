@@ -11,6 +11,7 @@ import json
 import os
 import signal
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -60,7 +61,11 @@ def pid_gone(pid: int, timeout_s: float = 5.0) -> bool:
 def planted_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value in PARENT_EXTRA.items():
         monkeypatch.setenv(name, value)
+    # Every base name gets a value: CI runners (ubuntu) have no TMPDIR or LANG, and
+    # child_env passes only names present, so an "exactly the base six" test needs all.
     monkeypatch.setenv("LANG", "en_US.UTF-8")
+    monkeypatch.setenv("TMPDIR", tempfile.gettempdir())
+    monkeypatch.setenv("HOME", os.environ.get("HOME") or tempfile.gettempdir())
 
 
 def test_child_env_keeps_exactly_the_base_six_and_drops_proxies_and_model_keys(
