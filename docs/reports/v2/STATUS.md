@@ -27,6 +27,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V03 | CARRYOVER | docs/reports/v2/session-V03.md | pending | 2026-11-06 |
 | V03 | READY | docs/reports/v2/session-V03.md | pending | 2026-11-07 |
 | V05a | MERGED | docs/reports/v2/session-V05a.md | 4555415 (b8bdb1e) | 2026-11-07 |
+| V03 | MERGED | docs/reports/v2/session-V03.md | 78fd408 (1c28c8b) | 2026-11-07 |
 | V05a | IN-PROGRESS | docs/reports/v2/session-V05a.md | pending | 2026-11-05 |
 | V05a | READY | docs/reports/v2/session-V05a.md | pending | 2026-11-05 |
 | V05a | READY | docs/reports/v2/session-V05a.md | pending | 2026-11-05 |
