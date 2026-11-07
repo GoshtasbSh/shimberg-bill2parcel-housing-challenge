@@ -572,7 +572,7 @@ def test_runs_write_one_draft_per_run_and_publish_without_it(
 
     monkeypatch.setattr(retention, "write_draft", spy)
     det = run_deterministic([11], ["fees-benchmark"], tmp_path / "det", data)
-    assert len(calls) == 1 and calls[0][0] == f".tmp-{det.name}"
+    assert len(calls) == 1 and calls[0][0].startswith(f".tmp-{det.name}-")  # V04 nonce
     assert calls[0][1] is not None and calls[0][1].pid == os.getpid()
     assert "pid" not in json.loads((det / "run.json").read_text())
     run = run_simulation(
@@ -585,7 +585,7 @@ def test_runs_write_one_draft_per_run_and_publish_without_it(
         assumptions=assumptions,
         chunk=1,
     )
-    assert len(calls) == 2 and calls[1][0] == f".tmp-{run.name}"
+    assert len(calls) == 2 and calls[1][0].startswith(f".tmp-{run.name}-")
     assert not (run / "run.json").exists()
     assert [p.name for p in (tmp_path / "runs").iterdir()] == [run.name]
 
@@ -1031,3 +1031,50 @@ def test_an_unreadable_run_roots_registry_fails_gc_closed(world: World) -> None:
     rep = world.gc()
     assert rep.problems and rep.deleted_gens == []
     assert (world.data / "gen" / sha("e")).is_dir()
+
+
+# Session V04 (ARCH-4 FA2'): publish_once never takes an existing run folder (an empty
+# one included) and renames under the generation lock held shared, like publish_run.
+def test_publish_once_publishes_under_the_shared_lock_or_finds_the_winner(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from b2p import io as b2p_io
+
+    held: list[bool] = []
+    real = b2p_io.move_dir_new
+
+    def watching(src: Path, dst: Path) -> None:
+        held.append(_lock_is_held(world.data))
+        real(src, dst)
+
+    monkeypatch.setattr(retention, "move_dir_new", watching)
+    scratch = world.runs / f".tmp-{RUN_ID}-{'1' * 32}"
+    retention.start_run(scratch, world.data, run_id=RUN_ID)
+    final = world.runs / RUN_ID
+    assert retention.publish_once(scratch, final, world.data) is True
+    assert held == [True] and not scratch.exists()
+    assert not (final / retention.DRAFT).exists()
+    loser = world.runs / f".tmp-{RUN_ID}-{'2' * 32}"
+    retention.start_run(loser, world.data, run_id=RUN_ID)
+    assert retention.publish_once(loser, final, world.data) is False
+    assert read_draft(loser) is not None  # untouched: the caller removes it
+    empty = world.runs / ("cd" * 32)
+    empty.mkdir()
+    third = world.runs / f".tmp-{'cd' * 32}-{'3' * 32}"
+    retention.start_run(third, world.data, run_id="cd" * 32)
+    assert retention.publish_once(third, empty, world.data) is False
+    assert list(empty.iterdir()) == []
+
+
+def test_draft_records_the_run_id_and_exact_scratch_path(tmp_path: Path) -> None:
+    scratch = tmp_path / f".tmp-{RUN_ID}-{'4' * 32}"
+    scratch.mkdir()
+    write_draft(scratch, sha("c"), started=NOW, run_id=RUN_ID)
+    d = read_draft(scratch)
+    assert d is not None and d.run_id == RUN_ID
+    assert d.scratch == os.path.abspath(scratch)
+    retention.note_store_lock(scratch, sha("c"), sha("e"), run_id=RUN_ID)
+    d = read_draft(scratch)
+    assert (
+        d is not None and d.run_id == RUN_ID and d.scratch == os.path.abspath(scratch)
+    )

@@ -434,6 +434,9 @@ def _run_work(
                 metric=req.metric,
                 data=s.data_dir,
                 assumptions=s.assumptions,
+                # V04: the scratch folder is .tmp-<run_hash>-<job id>, so an identical
+                # job (or a killed one's leftover) never collides with this one.
+                nonce=ctx.job_id,
             )
         except (OSError, ValueError) as exc:
             ctx.fail("run_failed", sentence(str(exc)))

@@ -122,12 +122,12 @@ def test_pipeline_output_is_byte_identical_on_rerun(data: Path, tmp_path: Path) 
     ).read_bytes()
 
 
-def test_a_rerun_into_the_same_folder_is_refused(data: Path, tmp_path: Path) -> None:
-    """V04: the folder is the run hash, so the same run again finds it there."""
+def test_a_rerun_into_the_same_folder_reuses_it(data: Path, tmp_path: Path) -> None:
+    """V04: the folder is the run hash, so the same run again finds it there and,
+    once verified (b2p.reuse), returns it (ARCH-4 FA2'); nothing is written."""
     first = run_deterministic([11], ["adu-benchmark"], tmp_path, data)
     before = sorted(p.name for p in tmp_path.iterdir())
-    with pytest.raises(ValueError, match="already exists"):
-        run_deterministic([11], ["adu-benchmark"], tmp_path, data)
+    assert run_deterministic([11], ["adu-benchmark"], tmp_path, data) == first
     assert sorted(p.name for p in tmp_path.iterdir()) == before == [first.name]
 
 

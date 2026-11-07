@@ -723,3 +723,31 @@ def test_the_full_check_reports_a_changed_input(
     listed = client.get(f"/api/projects/{pid}/runs").json()[0]
     assert listed["stale"] is True
     assert any("assumptions" in r for r in listed["stale_reasons"])
+
+
+# Session V04 (ARCH-4 FA2', WP1 checker M2): the same inputs are the same run, so a
+# second identical run job completes with the first run's id instead of failing
+# "already exists"; each job builds in a scratch folder named by its job id.
+def test_a_second_identical_run_reuses_the_first_run_folder(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    nonces: list[str | None] = []
+    real = runs.run_simulation
+
+    def watched(*args: Any, **kwargs: Any) -> Path:
+        nonces.append(kwargs.get("nonce"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(runs, "run_simulation", watched)
+    first = start_run(client, run_project)
+    first_done = wait_job(client, first["id"])
+    second = start_run(client, run_project)
+    second_done = wait_job(client, second["id"])
+    assert first_done["state"] == second_done["state"] == "done", second_done
+    assert first_done["result"]["run_id"] == second_done["result"]["run_id"]
+    assert nonces == [first["id"], second["id"]]
+    folder = store.project_dir(settings, run_project) / "runs"
+    assert [p.name for p in folder.iterdir()] == [first_done["result"]["run_id"]]

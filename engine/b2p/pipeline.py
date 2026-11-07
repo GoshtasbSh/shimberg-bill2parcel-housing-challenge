@@ -17,6 +17,7 @@ import hashlib
 import json
 import logging
 import math
+import os
 import shutil
 import time
 from collections.abc import Mapping, Sequence
@@ -31,7 +32,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
-from b2p import __version__, retention
+from b2p import __version__, retention, reuse
 from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
 from b2p.datalock import lock_sha_of, store_lock_sha
 from b2p.download import REPO, data_dir
@@ -733,6 +734,7 @@ def run_deterministic_with_parcels(
     assumptions: Path | None = None,
     draft: bool = True,
     store_lock: str | None | _Lock = _Lock.UNREAD,
+    nonce: str | None = None,
 ) -> tuple[Path, pa.Table]:
     """Run as run_deterministic; also return the parcels table the run read once.
 
@@ -748,10 +750,14 @@ def run_deterministic_with_parcels(
     The folder name is the run_hash (V04); store_lock is the store's lock sha when the
     caller already read it (else it is read here, before naming the run). A store
     whose lock sha differs when the parcels are read is refused.
+    V04 FA2': an existing <out>/<run_id> is verified (b2p.reuse) and returned with
+    the parcels read for the check; the run builds in .tmp-<run_id>-<nonce> (nonce
+    default: a fresh uuid4 hex) and never replaces a folder when it publishes.
     """
     started = dt.datetime.now(dt.UTC)
     clock = _Clock()
     total = time.perf_counter()
+    nonce = reuse.check_nonce(nonce)
     numbers = checked_counties(counties)
     loaded = load_scenarios(scenarios)
     assumptions_path = ASSUMPTIONS if assumptions is None else assumptions
@@ -774,21 +780,29 @@ def run_deterministic_with_parcels(
     lock_up = store_lock_sha(root) if store_lock is _Lock.UNREAD else store_lock
     identity = run_identity(inputs, lock_up, methods)
     run_id = run_hash(identity)
-    out.mkdir(parents=True, exist_ok=True)
-    scratch = out / f".tmp-{run_id}"
     final = out / run_id
-    if final.exists():  # V04: the same run is already there (WP2 reuses it)
-        raise ValueError(f"refused: run folder {final} already exists")
+    if os.path.lexists(final):  # V04 FA2': the same inputs are the same run
+        parcels, lock_sha = read_parcels_and_lock(root, numbers)
+        if lock_sha != lock_up:
+            raise ValueError(REBUILT)
+        now: dict[tuple[str, str | None], str] = {
+            ("parcels", None): table_hash(parcels)
+        }
+        reuse.verify_run_folder(final, run_id, root, store=now)
+        log.info("run %s reused: %s", run_id, final)
+        return final, parcels
+    out.mkdir(parents=True, exist_ok=True)
+    scratch = reuse.scratch_path(out, run_id, nonce)
     # Raises if another run holds this name; then nothing is removed. With draft, the
     # mkdir and the draft (one small file pinning the data generation while the run
     # reads it) are made under the generation lock held shared (review round 5,
     # BUG-1); a nested chunk run (draft=False) lives inside another run's .tmp folder,
     # which no gc lists, so it takes no lock.
-    start_sha = retention.start_run(scratch, root, draft=draft)
+    start_sha = retention.start_run(scratch, root, draft=draft, run_id=run_id)
     try:
         parcels, lock_sha = read_parcels_and_lock(root, numbers)
         if draft:
-            retention.note_store_lock(scratch, start_sha, lock_sha)
+            retention.note_store_lock(scratch, start_sha, lock_sha, run_id=run_id)
         if lock_sha != lock_up:
             raise ValueError(REBUILT)
     except BaseException:
@@ -921,11 +935,18 @@ def run_deterministic_with_parcels(
         (scratch / "run.json").write_text(
             json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
         )
-        if final.exists():
-            raise ValueError(f"refused: run folder {final} already exists")
         # The final run.json replaced the draft. The rename runs under the generation
-        # lock held shared (BUG-1), except for a nested chunk run (draft=False).
-        retention.publish_run(scratch, final, root if draft else None, drop_draft=False)
+        # lock held shared (BUG-1), except for a nested chunk run (draft=False). An
+        # identical run that published first is verified and returned (V04 FA2').
+        reuse.publish_or_reuse(
+            scratch,
+            final,
+            run_id,
+            root,
+            lock_data=root if draft else None,
+            drop_draft=False,
+            store={("parcels", None): parcels_hash},
+        )
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     log.info("run %s written to %s", run_id, final)

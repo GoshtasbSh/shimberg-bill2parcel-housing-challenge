@@ -10,7 +10,9 @@ Session V03 records the data.lock sha the store was built from (lock_sha) in the
 manifest and writes the run's draft run.json (b2p.retention) into its .tmp folder at
 start, removed again before publish. Session V04 names the run folder by its run_hash
 (b2p.runhash: content hashes, settings, the store's lock sha read up front, the engine
-version, the tree hash and the methods map; never a path or a time).
+version, the tree hash and the methods map; never a path or a time). Its WP2 reuses
+an existing run folder of the same run_hash after b2p.reuse verifies it, builds in
+.tmp-<run_hash>-<nonce> and publishes without ever replacing a folder.
 """
 
 import datetime as dt
@@ -18,6 +20,7 @@ import hashlib
 import json
 import logging
 import math
+import os
 import shutil
 import tempfile
 import time
@@ -26,7 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from b2p import __version__, retention
+from b2p import __version__, retention, reuse
 from b2p.aggregate import (
     METRICS,
     CountyFlags,
@@ -330,14 +333,19 @@ def run_simulation(
     data: Path | None = None,
     chunk: int | None = None,
     assumptions: Path | None = None,
+    nonce: str | None = None,
 ) -> Path:
-    """Run the simulation and return the new run folder <out>/<run_id>.
+    """Run the simulation and return the run folder <out>/<run_id>.
 
     draws, seed and chunk default to simulation_draws, simulation_seed and
     simulation_counties_per_chunk of the assumption set (default fl-2026q3.yaml); the
     outcome metric is a run setting. The folder appears whole or not at all; an
-    existing folder or an output path with a .. part is refused. Results JSON is
-    canonical, so the same inputs give the same bytes.
+    output path with a .. part is refused. Results JSON is canonical, so the same
+    inputs give the same bytes. When <out>/<run_id> already exists (an earlier or a
+    concurrent identical run), it is verified (b2p.reuse.verify_run_folder) and
+    returned; one that does not verify raises ValueError and is never written.
+    nonce names this run's scratch folder .tmp-<run_id>-<nonce>: the API passes its
+    job id, else a fresh uuid4 hex is used.
     """
     started = _now()
     total = time.perf_counter()
@@ -350,6 +358,7 @@ def run_simulation(
         return now
 
     _check_out(out)
+    nonce = reuse.check_nonce(nonce)
     if metric not in METRICS:
         raise ValueError(f"metric must be one of {', '.join(METRICS)}: {metric!r}")
     numbers = checked_counties(counties)
@@ -391,12 +400,14 @@ def run_simulation(
     )
     run_id = run_hash(identity)
     final = out / run_id
-    if final.exists():
-        raise ValueError(f"refused: run folder {final} already exists")
+    if os.path.lexists(final):  # V04 FA2': the same inputs are the same run
+        reuse.verify_run_folder(final, run_id, root)
+        log.info("run %s reused: %s", run_id, final)
+        return final
     out.mkdir(parents=True, exist_ok=True)
     if final.resolve().parent != out.resolve():
         raise ValueError(f"refused: run folder {final} would leave {out}")
-    scratch = out / f".tmp-{run_id}"
+    scratch = reuse.scratch_path(out, run_id, nonce)
     lines.append(
         f"run {run_id}: counties {_chunk_key(numbers)}, scenarios {', '.join(ids)}, "
         f"{n_draws:,} draws, seed {n_seed}, metric {metric}, horizon {horizon} years, "
@@ -405,7 +416,7 @@ def run_simulation(
     # Raises if another run holds this name; then nothing is removed. The mkdir and
     # the draft (one small file pinning the data generation while the run reads it)
     # are made under the generation lock held shared (review round 5, BUG-1).
-    start_sha = retention.start_run(scratch, root)
+    start_sha = retention.start_run(scratch, root, run_id=run_id)
     try:
         mark = time.perf_counter()
         h: Histograms | None = None
@@ -425,7 +436,9 @@ def run_simulation(
             )
             run = json.loads((det / "run.json").read_text(encoding="utf-8"))
             if i == 0:
-                retention.note_store_lock(scratch, start_sha, run.get("lock_sha"))
+                retention.note_store_lock(
+                    scratch, start_sha, run.get("lock_sha"), run_id=run_id
+                )
             if run.get("lock_sha") != lock_sha:
                 raise ValueError(
                     "the store was rebuilt from another data generation during the "
@@ -514,11 +527,24 @@ def run_simulation(
         lines.append(f"total: {manifest.duration_s:.3f} s")
         lines.append(footer_line(manifest))
         (scratch / "run.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
-        if final.exists():
-            raise ValueError(f"refused: run folder {final} already exists")
         # A published run holds no draft; the draft removal and the rename run under
-        # the generation lock held shared, so gc never lists them (BUG-1).
-        retention.publish_run(scratch, final, root)
+        # the generation lock held shared, so gc never lists them (BUG-1). When an
+        # identical run published first, its folder is verified against the store
+        # hashes this run computed and returned instead (V04 FA2').
+        store_now: dict[tuple[str, str | None], str] = {
+            (i.role, i.key): i.sha256 for i in parcels
+        }
+        ceiling = _ceiling_input(ceilings)
+        store_now[(ceiling.role, ceiling.key)] = ceiling.sha256
+        reuse.publish_or_reuse(
+            scratch,
+            final,
+            run_id,
+            root,
+            lock_data=root,
+            drop_draft=True,
+            store=store_now,
+        )
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     log.info("run %s written to %s", run_id, final)
@@ -559,6 +585,24 @@ def _current(m: RunManifest, data: Path) -> dict[tuple[str, str | None], InputHa
         now.append(ceiling.model_copy(update={"path": by_role["ceilings"][0].path}))
     now.extend(_layer_inputs()[0])
     return {(i.role, i.key): i for i in now}
+
+
+def current_store_hashes(
+    m: RunManifest, data: Path
+) -> dict[tuple[str, str | None], str]:
+    """Return the store content hashes a run recorded, as the store is now: the
+    parcels table hash per chunk and the demand ceilings hash, by (role, key)."""
+    now: dict[tuple[str, str | None], str] = {}
+    for item in m.inputs:
+        if item.role == "parcels":
+            chunk = _chunk_numbers(item.key)
+            now[(item.role, item.key)] = table_hash(read_parcels(data, chunk))
+        elif item.role == "ceilings":
+            fips = [COUNTY_FIPS[n] for n in m.counties]
+            now[(item.role, item.key)] = _ceiling_input(
+                read_ceilings(data, fips)
+            ).sha256
+    return now
 
 
 def check_inputs(m: RunManifest, data: Path) -> list[str]:

@@ -26,6 +26,12 @@ _DIGEST_HEADER = (
 )
 
 
+def _link_refusal(path: Path) -> str:
+    # Session V04 hardening (WP1 checker L1): a link would make the hash depend on
+    # content outside the package, so it is refused, never followed or skipped.
+    return f"refused: {path} is a symbolic link; the engine tree hash covers no link"
+
+
 def _files(pkg_root: Path) -> list[tuple[bytes, Path]]:
     """Return (POSIX relative path as UTF-8, path) of every hashed file, sorted."""
     out: list[tuple[bytes, Path]] = []
@@ -33,12 +39,17 @@ def _files(pkg_root: Path) -> list[tuple[bytes, Path]]:
         dirs[:] = [d for d in dirs if not d.startswith(".") and d != "__pycache__"]
         base = Path(folder)
         rel = base.relative_to(pkg_root)
+        for name in dirs:  # os.walk lists a linked folder here but never enters it
+            if (base / name).is_symlink():
+                raise ValueError(_link_refusal(base / name))
         for name in names:
             if name.startswith(".") or name.endswith(_SKIP_SUFFIXES):
                 continue
             path = base / name
+            if path.is_symlink():
+                raise ValueError(_link_refusal(path))
             if not path.is_file():
-                continue  # a socket, fifo or broken link is no package file
+                continue  # a socket or fifo is no package file
             out.append(((rel / name).as_posix().encode("utf-8"), path))
     out.sort(key=lambda item: item[0])
     return out

@@ -11,12 +11,18 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import functools
 import os
 import secrets
 import shutil
 import stat
+import sys
 from collections.abc import Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import ctypes
 
 # fsync on a folder fails with these on file systems that cannot flush a folder
 # entry (some network and FUSE mounts); the rename itself has still happened.
@@ -125,6 +131,66 @@ def move_dir(src: Path, dst: Path) -> None:
     with atomic_write first.
     """
     os.replace(src, dst)
+    sync_dir(dst.parent)
+
+
+_RENAME_EXCL = 0x00000004  # macOS sys/stdio.h: renamex_np fails when dst exists
+_RENAME_NOREPLACE = 1  # Linux linux/fs.h: renameat2 fails when dst exists
+_AT_FDCWD = -100  # Linux fcntl.h: paths relative to the working folder
+
+
+@functools.cache
+def _libc() -> ctypes.CDLL | None:
+    import ctypes  # loaded on first publish only: b2p.io stays cheap to import
+
+    try:
+        return ctypes.CDLL(None, use_errno=True)
+    except OSError:
+        return None
+
+
+def _rename_no_replace(src: Path, dst: Path) -> bool:
+    """Rename src to dst in one system call that fails with EEXIST when dst exists
+    (renamex_np RENAME_EXCL on macOS, renameat2 RENAME_NOREPLACE on Linux). Return
+    False when this system or file system has no such call."""
+    import ctypes
+
+    libc = _libc()
+    a, b = os.fsencode(src), os.fsencode(dst)
+    if sys.platform == "darwin" and libc is not None and hasattr(libc, "renamex_np"):
+        result = libc.renamex_np(a, b, ctypes.c_uint(_RENAME_EXCL))
+    elif (
+        sys.platform.startswith("linux")
+        and libc is not None
+        and hasattr(libc, "renameat2")
+    ):
+        result = libc.renameat2(
+            _AT_FDCWD, a, _AT_FDCWD, b, ctypes.c_uint(_RENAME_NOREPLACE)
+        )
+    else:
+        return False
+    if result == 0:
+        return True
+    err = ctypes.get_errno()
+    if err in (errno.EINVAL, errno.ENOSYS, errno.ENOTSUP, errno.EOPNOTSUPP):
+        return False  # the file system cannot do it; the caller falls back
+    raise OSError(err, os.strerror(err), str(src), None, str(dst))
+
+
+def move_dir_new(src: Path, dst: Path) -> None:
+    """Rename a finished folder to dst only when nothing is named dst, not even an
+    empty folder (os.replace silently takes an empty one on POSIX), and fsync dst's
+    parent. Raise FileExistsError when dst exists; src is then untouched.
+
+    Session V04 (ARCH-4 FA2'): two identical runs race to publish one run folder; the
+    loser must see the winner, never replace it. Where the system has no exclusive
+    rename, a check for dst runs just before os.replace: callers hold a lock that
+    keeps other publishers of the same folder out (b2p.retention.publish_once).
+    """
+    if not _rename_no_replace(src, dst):
+        if os.path.lexists(dst):
+            raise FileExistsError(errno.EEXIST, "File exists", str(dst))
+        os.replace(src, dst)
     sync_dir(dst.parent)
 
 

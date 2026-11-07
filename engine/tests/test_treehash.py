@@ -3,6 +3,7 @@
 # the same for the built wheel as for the source. Session V04 made them; every package
 # tree they edit is a copy in tmp_path.
 import hashlib
+import os
 import shutil
 import subprocess
 import sys
@@ -222,3 +223,22 @@ def test_tree_hash_does_not_read_git(
     monkeypatch.setattr(subprocess, "run", no_git)
     monkeypatch.setattr(subprocess, "Popen", no_git)
     assert tree_hash(pkg) == treehash.tree_hash(pkg)
+
+
+# Session V04 hardening (WP1 checker L1): a symbolic link inside the package would make
+# the hash depend on content outside it, so the tree hash refuses one.
+def test_a_symlinked_file_in_the_package_is_refused(pkg: Path, tmp_path: Path) -> None:
+    outside = tmp_path / "outside.py"
+    outside.write_text("x = 1\n")
+    os.symlink(outside, pkg / "linked.py")
+    with pytest.raises(ValueError, match="^refused:.*symbolic link"):
+        tree_hash(pkg)
+
+
+def test_a_symlinked_folder_in_the_package_is_refused(
+    pkg: Path, tmp_path: Path
+) -> None:
+    (tmp_path / "elsewhere").mkdir()
+    os.symlink(tmp_path / "elsewhere", pkg / "linked")
+    with pytest.raises(ValueError, match="^refused:.*symbolic link"):
+        tree_hash(pkg)
