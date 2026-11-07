@@ -1,0 +1,286 @@
+"""This script turns the hand table rules.yaml (today's zoning, ADU and parking rules
+per Alachua jurisdiction x zoning district, D-1.40, D-1.22, D-1.28) into Parquet.
+
+It checks every district and field (a cited value needs its ordinance section, URL and
+access date; NOT FOUND has no value and a reason; ADU status is one of four words),
+expands each district to one row per zoning-verified zone code and field and writes
+co_no=11/part.parquet. Session V11a made it; b2p data fetch zoning-rules --counties 11
+runs it, and it downloads nothing.
+"""
+
+import datetime as dt
+from pathlib import Path
+from typing import Annotated, Literal
+
+import pyarrow as pa  # type: ignore[import-untyped]
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
+from b2p.download import snapshot_of
+from b2p.manifests import Snapshot
+from b2p.rules import read_yaml
+from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+
+TABLE = Path(__file__).with_name("rules.yaml")
+CLASSES = Path(__file__).parent.parent / "zoning-verified" / "classes.yaml"
+ALACHUA = 11  # DOR CO_NO; 2026 NAL/SDF/NAP Users Guide, Field 1 county numbers
+ALACHUA_FIPS = "12001"
+# The ZONECODE prefixes of the Alachua ZoningCountyWide layer (layers/zoning-verified),
+# one per jurisdiction: the county (unincorporated, s.125.01055) and the nine cities.
+JURISDICTIONS: dict[str, str] = {
+    "0100": "Alachua County (unincorporated)",
+    "0101": "City of Alachua",
+    "0102": "Archer",
+    "0103": "Gainesville",
+    "0104": "Hawthorne",
+    "0105": "High Springs",
+    "0106": "La Crosse",
+    "0107": "Micanopy",
+    "0108": "Newberry",
+    "0109": "Waldo",
+}
+FieldName = Literal[
+    "min_lot_size",
+    "front_setback",
+    "side_setback",
+    "rear_setback",
+    "max_height",
+    "min_density",
+    "max_density",
+    "max_far",
+    "adu_status",
+    "adu_limits",
+    "parking_sf",
+    "parking_adu",
+    "parking_mf",
+]
+FIELDS: tuple[str, ...] = FieldName.__args__  # type: ignore[attr-defined]
+# D-1.40: ADUs today are one of these four, and only from a found ordinance; a NOT FOUND
+# adu_status reads as unknown.
+ADU_WORDS = frozenset({"allowed", "allowed with limits", "not allowed", "unknown"})
+Text = Annotated[str, StringConstraints(min_length=1)]
+Https = Annotated[str, StringConstraints(pattern=r"^https://\S+$")]
+_STRICT = ConfigDict(extra="forbid", allow_inf_nan=False, frozen=True)
+
+
+class Rule(BaseModel):
+    """One field of one district: a cited value, or NOT FOUND with the reason."""
+
+    model_config = _STRICT
+
+    status: Literal["cited", "NOT FOUND"]
+    value: Text | None = None
+    number: float | None = None
+    unit: Text | None = None
+    section: Text | None = None
+    url: Https | None = None
+    access_date: dt.date | None = None
+    reason: Text | None = None
+    checked_url: Https | None = None
+    note: Text | None = None
+    rechecked: Text | None = None
+    prep_line: int | None = None
+
+    @model_validator(mode="after")
+    def _fits_status(self) -> "Rule":
+        if self.status == "cited":
+            if None in (self.value, self.section, self.url, self.access_date):
+                raise ValueError(
+                    "a cited value needs value, section, url and access_date"
+                )
+            if self.reason is not None:
+                raise ValueError("a cited value has no NOT FOUND reason")
+            if self.number is not None:
+                plain = str(self.value).replace(",", "")
+                try:
+                    same = float(plain) == self.number
+                except ValueError:
+                    same = False
+                if not same:
+                    raise ValueError(
+                        f"number {self.number} is not value {self.value!r}"
+                    )
+        else:
+            given = (self.value, self.number, self.unit, self.section, self.url)
+            if any(v is not None for v in given):
+                raise ValueError("a NOT FOUND field has no value, unit, section or url")
+            if self.reason is None:
+                raise ValueError("a NOT FOUND field needs a reason")
+        return self
+
+
+class District(BaseModel):
+    """One zoning district of one jurisdiction with all thirteen fields."""
+
+    model_config = _STRICT
+
+    jurisdiction: Text
+    district: Text
+    name: Text
+    zone_codes: tuple[Text, ...]
+    code_version: Text
+    fields: dict[FieldName, Rule]
+
+    @model_validator(mode="after")
+    def _complete(self) -> "District":
+        if self.jurisdiction not in JURISDICTIONS:
+            raise ValueError(f"unknown jurisdiction key {self.jurisdiction!r}")
+        missing = [f for f in FIELDS if f not in self.fields]
+        if missing:
+            raise ValueError(f"{self.district}: fields {missing} are missing")
+        adu = self.fields["adu_status"]
+        if adu.status == "cited" and adu.value not in ADU_WORDS:
+            raise ValueError(
+                f"{self.district}: adu_status {adu.value!r} is not one of "
+                f"{sorted(ADU_WORDS)}"
+            )
+        return self
+
+
+class ZoningMap(BaseModel):
+    model_config = _STRICT
+
+    url: Https
+    checked_url: Https
+    access_date: dt.date
+    licence_class: Literal["unknown"]
+    note: Text
+
+
+class Jurisdiction(BaseModel):
+    model_config = _STRICT
+
+    key: Text
+    name: Text
+    zoning_map: ZoningMap
+
+    @model_validator(mode="after")
+    def _known(self) -> "Jurisdiction":
+        if JURISDICTIONS.get(self.key) != self.name:
+            raise ValueError(f"unknown jurisdiction {self.key!r} {self.name!r}")
+        return self
+
+
+class RulesTable(BaseModel):
+    model_config = _STRICT
+
+    researched_on: dt.date
+    checked_on: dt.date
+    jurisdictions: tuple[Jurisdiction, ...]
+    districts: tuple[District, ...]
+
+
+def verified_codes(path: Path = CLASSES) -> set[str]:
+    """Return every ZONECODE that layers/zoning-verified/classes.yaml maps."""
+    codes = read_yaml(path)["codes"]
+    if not isinstance(codes, dict):
+        raise ValueError(f"{path.name} has no codes mapping")
+    return {str(code) for code in codes}
+
+
+def read_table(path: Path = TABLE, classes: Path = CLASSES) -> RulesTable:
+    """Return the checked table; raise ValueError on a duplicate or unknown key."""
+    table = RulesTable.model_validate(read_yaml(path))
+    keys = [j.key for j in table.jurisdictions]
+    if len(keys) != len(set(keys)):
+        raise ValueError(f"a jurisdiction appears twice in {path.name}")
+    known, seen, codes = verified_codes(classes), set(), set()
+    for d in table.districts:
+        if (d.jurisdiction, d.district) in seen:
+            raise ValueError(f"{d.jurisdiction} {d.district} appears twice")
+        seen.add((d.jurisdiction, d.district))
+        for code in d.zone_codes:
+            full = d.jurisdiction + code
+            if full not in known:
+                raise ValueError(f"zone code {full} is not in zoning-verified classes")
+            if full in codes:
+                raise ValueError(f"zone code {full} is joined by two districts")
+            codes.add(full)
+    return table
+
+
+def join_coverage(table: RulesTable, classes: Path = CLASSES) -> tuple[int, int]:
+    """Return (zoning-verified codes with a rules row, all zoning-verified codes)."""
+    joined = {d.jurisdiction + c for d in table.districts for c in d.zone_codes}
+    known = verified_codes(classes)
+    return len(joined & known), len(known)
+
+
+SCHEMA = pa.schema(
+    [
+        ("co_no", pa.int16()),
+        ("county_fips", pa.string()),
+        ("jurisdiction_key", pa.string()),
+        ("jurisdiction", pa.string()),
+        ("district", pa.string()),
+        ("district_name", pa.string()),
+        ("zone_code", pa.string()),
+        ("field", pa.string()),
+        ("status", pa.string()),
+        ("value", pa.string()),
+        ("number", pa.float64()),
+        ("unit", pa.string()),
+        ("ordinance_section", pa.string()),
+        ("url", pa.string()),
+        ("access_date", pa.date32()),
+        ("code_version", pa.string()),
+        ("reason", pa.string()),
+        ("checked_url", pa.string()),
+        ("note", pa.string()),
+        ("rechecked", pa.string()),
+    ]
+)
+
+
+def rule_rows(table: RulesTable) -> pa.Table:
+    """Return one row per district, zone code (NULL when none joins) and field."""
+    records = []
+    for d in table.districts:
+        base = {
+            "co_no": ALACHUA,
+            "county_fips": ALACHUA_FIPS,
+            "jurisdiction_key": d.jurisdiction,
+            "jurisdiction": JURISDICTIONS[d.jurisdiction],
+            "district": d.district,
+            "district_name": d.name,
+            "code_version": d.code_version,
+        }
+        joined: list[str | None] = [d.jurisdiction + c for c in d.zone_codes]
+        for code in joined or [None]:
+            for name in FIELDS:
+                r = d.fields[name]  # type: ignore[index]
+                records.append(
+                    base
+                    | {
+                        "zone_code": code,
+                        "field": name,
+                        "status": r.status,
+                        "value": r.value,
+                        "number": r.number,
+                        "unit": r.unit,
+                        "ordinance_section": r.section,
+                        "url": r.url,
+                        "access_date": r.access_date,
+                        "reason": r.reason,
+                        "checked_url": r.checked_url,
+                        "note": r.note,
+                        "rechecked": r.rechecked,
+                    }
+                )
+    return pa.Table.from_pylist(records, schema=SCHEMA)
+
+
+def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
+    """Write out_dir/co_no=11/part.parquet; any other county is refused."""
+    wanted = [ALACHUA] if counties is None else sorted(set(counties))
+    if wanted != [ALACHUA]:
+        raise ValueError(
+            f"zoning-rules has rows for county {ALACHUA} only (Alachua); counties "
+            f"{wanted} were asked for; the old data is kept"
+        )
+    table = read_table(TABLE)
+    part = out_dir / f"co_no={ALACHUA:02d}" / "part.parquet"
+    try:
+        part.parent.mkdir(parents=True)
+    except FileExistsError as err:
+        raise ValueError(f"{out_dir} already has co_no={ALACHUA:02d}") from err
+    pq.write_table(rule_rows(table), part)
+    return snapshot_of(out_dir, table.checked_on)

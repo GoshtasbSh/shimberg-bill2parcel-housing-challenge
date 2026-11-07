@@ -572,19 +572,42 @@ _REVIEWED_ROWS: tuple[tuple[str, LicenceClass, tuple[str, ...]], ...] = (
         ("parcels-fgio",),
     ),
     (
-        "ef8d42e1c960a95591efcaac614f8e349056ea0255c87412b0d2d1d377456698",
-        "public-record",
-        ("zoning-proxy",),
-    ),
-    (
         "6f145304c31851c86e974952406c1e9bad6d1f8175002d1bf36295f630c42c89",
         "public-record",
         ("zoning-verified",),
     ),
 )
+# Session V11a (team lead, STATUS Decisions row "V11a licence classes", 2026-11-07):
+# zoning-rules (the hand table of adopted code values), zoning-proxy after A1-4 (the
+# keyless UF GeoPlan MapServer FLU text; its old FeatureServer text, reviewed
+# public-record, is quoted by no layer any more and was removed so a stale text cannot
+# pass) and the lock-only Flix GTFS row (transit-gtfs-flix-us, the lock text in
+# layers/transit-gtfs/licences.yaml). A lock source that is not a layer is listed by
+# its data.lock source id.
+_V11A_NOTE = (
+    'approved by the team lead, STATUS Decisions row "V11a licence classes", 2026-11-07'
+)
+_V11A_ROWS: tuple[tuple[str, LicenceClass, tuple[str, ...]], ...] = (
+    (
+        "80320aace492a827b6927b5eaa0488ef87a556377069f5c704d21395058b3461",
+        "public-record",
+        ("zoning-rules",),
+    ),
+    (
+        "8507b1483cdf61b2da82089c3d63608ea34eca408af5f8164b2ebdadfc5835de",
+        "attribution",
+        ("zoning-proxy",),
+    ),
+    (
+        "b369f12f131395b1325a476c5348c44ae058dd01f38f56e40c208eebd8eeabed",
+        "fetch-only",
+        ("transit-gtfs-flix-us",),
+    ),
+)
 REVIEWED_LICENCES: dict[str, ReviewedLicence] = {
-    sha: ReviewedLicence(licence_class=cls, layers=layers, note=_REVIEW_NOTE)
-    for sha, cls, layers in _REVIEWED_ROWS
+    sha: ReviewedLicence(licence_class=cls, layers=layers, note=note)
+    for rows, note in ((_REVIEWED_ROWS, _REVIEW_NOTE), (_V11A_ROWS, _V11A_NOTE))
+    for sha, cls, layers in rows
 }
 _REVIEWED_CLASS: dict[str, LicenceClass] = {
     sha: entry.licence_class for sha, entry in REVIEWED_LICENCES.items()

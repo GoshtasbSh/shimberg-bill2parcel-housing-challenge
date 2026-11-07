@@ -61,8 +61,16 @@ def test_committed_data_lock_rows_are_geo_build_rows_and_canonical() -> None:
         )
         for spec in group.values()
     }
-    # Only the V06 geo build writes the committed lock; layer fetches stay local.
-    assert {r.source for r in lock.entries} <= geo_sources
+    # The V06 geo build wrote the first committed rows. Session V11a WP1 adds the real
+    # Alachua layer fetch rows (D-2.3 ships data.lock) and the lock-only GTFS sources
+    # of layers/transit-gtfs/licences.yaml; any other source is refused here.
+    from b2p.gtfs_licences import load_register
+
+    layer_ids = {p.parent.name for p in (REPO / "layers").glob("*/manifest.yaml")}
+    lock_only = {a.lock.source for a in load_register().agencies if a.lock}
+    allowed = geo_sources | layer_ids | lock_only
+    assert {r.source for r in lock.entries} <= allowed
+    assert all(r.county_fips in (None, "12001") for r in lock.entries)  # Alachua only
     assert all(row_problems(r) == [] for r in lock.entries)
     assert canonical_bytes(lock) == path.read_bytes()
 

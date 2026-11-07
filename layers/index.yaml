@@ -48,6 +48,9 @@ layers:
   - id: zoning-proxy
     name: Proxy zoning from DOR use codes and 2020 future land use (FLU_L2)
     consumer_steps: [eligibility, map]
+  - id: zoning-rules
+    name: Today's zoning, ADU and parking rules per jurisdiction and district, hand table (Alachua)
+    consumer_steps: [envelope, eligibility, pro_forma]
   - id: bebr-projections
     name: BEBR county population projections 2030-2050 and demand ceiling
     consumer_steps: [take_up]

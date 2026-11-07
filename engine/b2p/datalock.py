@@ -547,6 +547,26 @@ def commit_fetch(
     return obj, snap
 
 
+def append_lock_only(rows: Sequence[LockRow], data: Path | None = None) -> str:
+    """Append rows of lock-only sources (D-2.3: no layer object, nothing shipped) and
+    return the lock sha. Session V11a made it. When data/current names a generation,
+    a generation for the new lock sha with the same layer objects is made first and
+    data/current is swapped to it after the write, so verify_lock still agrees."""
+    root = data or data_dir()
+    path = lock_path()
+    with gen_lock(root):
+        pin = pinned(root)
+        grown, lock_sha = _appended(path, rows)
+        if grown is None:
+            return lock_sha
+        if pin.gen is not None:
+            _make_gen(root, lock_sha, gen_entries(pin.gen))
+        write_lock(path, grown)
+        if pin.gen is not None:
+            _swap_current(root, lock_sha)
+    return lock_sha
+
+
 def adopt(data: Path | None = None, layers: Path | None = None) -> list[str]:
     """Move every known layer's legacy data/<layer> folder into an object by hard
     links (no copy, legacy folder kept) and point data/current at a generation that

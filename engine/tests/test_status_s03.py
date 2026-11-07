@@ -20,6 +20,7 @@ NEW = [
     "impact-fees",
     "zoning-verified",
     "zoning-proxy",
+    "zoning-rules",
     "bebr-projections",
     "acsc-boundaries",
 ]
@@ -32,7 +33,7 @@ def real_layers(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("B2P_DATA_DIR", str(tmp_path / "data"))
 
 
-def test_status_lists_seventeen_layers(capsys: pytest.CaptureFixture[str]) -> None:
+def test_status_lists_eighteen_layers(capsys: pytest.CaptureFixture[str]) -> None:
     states = scan()
     assert [s.id for s in states] == [*FIRST, "property-insurance", *NEW]
     assert all(s.problem is None for s in states)
@@ -53,7 +54,10 @@ def test_insurance_stays_proposed() -> None:
 
 
 PARTIAL = {"flood-nfhl", "transit-gtfs", "impact-fees", "zoning-verified"}
-PARTIAL |= {"zoning-proxy"}  # map layers and hand tables of some counties only
+PARTIAL |= {
+    "zoning-proxy",
+    "zoning-rules",
+}  # map layers and hand tables of some counties only
 
 
 def test_partial_layers_name_their_counties_and_the_rest_are_statewide() -> None:
