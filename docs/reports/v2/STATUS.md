@@ -50,6 +50,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V06 | READY | docs/reports/v2/session-V06.md | pending (judged bench not run: load 4.4 to 6.3; lead decisions L-1, L-2 in report) | 2026-11-07 |
 | V06 | READY | docs/reports/v2/session-V06.md | pending (team lead L-1, L-2, point rule applied; judged bench at merge gate) | 2026-11-07 |
 | V06 | MERGED | docs/reports/v2/session-V06.md | 3e1c2fd (a507392) | 2026-11-07 |
+| V11a | IN-PROGRESS | docs/reports/v2/session-V11a.md | pending | 2026-11-07 |
 
 ## Decisions
 
