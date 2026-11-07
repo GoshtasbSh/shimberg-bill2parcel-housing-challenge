@@ -4,7 +4,9 @@ A layer is a folder layers/<id>/ with a manifest.yaml and a fetch.py; index.yaml
 the ids. Session 02 made it so a layer deleted by hand shows as missing with its
 dependents, and so a fetch swaps new data in only when it fully succeeded. The Session
 03 performance pass made fetch_all run several layers at once, each in its own process;
-a review made those processes stop on Ctrl-C or when their parent dies.
+a review made those processes stop on Ctrl-C or when their parent dies. Session V03
+made a fetch commit through datalock.commit_fetch: a new immutable object, data.lock
+rows, a new generation and one pointer swap, so a running reader keeps its old data.
 """
 
 import fcntl
@@ -34,7 +36,8 @@ from pydantic import ValidationError
 
 from b2p import transient
 from b2p.assumptions import keys_citing
-from b2p.download import REPO, ManualStepsNeeded, data_dir, safe_child, snapshot_of
+from b2p.datalock import commit_fetch, layer_dir, refuse_licence
+from b2p.download import REPO, ManualStepsNeeded, data_dir
 from b2p.io import atomic_write
 from b2p.manifests import (
     IndexEntry,
@@ -49,7 +52,7 @@ from b2p.manifests import (
     read_index,
 )
 from b2p.rules import YamlError, read_yaml
-from b2p.store import partitions, scratch_folder, swap_in
+from b2p.store import partitions, scratch_folder
 
 __all__ = ["IndexEntry", "data_dir", "error_lines", "license_problem", "read_index"]
 COUNTY_COUNT = 67  # DOR county numbers run 11 to 77
@@ -98,8 +101,9 @@ def layers_dir() -> Path:
 
 
 def _has_data(layer_id: str) -> bool:
-    folder = data_dir() / layer_id
-    return _SLUG.fullmatch(layer_id) is not None and any(folder.rglob("*.parquet"))
+    if _SLUG.fullmatch(layer_id) is None:
+        return False
+    return any(layer_dir(layer_id, data_dir()).rglob("*.parquet"))
 
 
 def _folder_state(folder: Path, entry: IndexEntry | None) -> LayerState:
@@ -301,21 +305,25 @@ def _layer_lock(folder: Path, layer_id: str) -> Iterator[None]:
 def fetch_layer(
     layer_id: str, counties: list[int] | None = None, layers: Path | None = None
 ) -> LayerState:
-    """Run one layer's fetch into a temp folder, swap it in and record the snapshot.
+    """Run one layer's fetch into a temp folder, commit it and record the snapshot.
 
-    Any failure, ManualStepsNeeded included, leaves the old data and manifest as they
-    were. With counties given, partitions of other counties already present are kept.
-    Two fetches of one layer never run at once: the second is refused.
+    The commit (datalock.commit_fetch) makes the data a new immutable object, appends
+    data.lock rows, makes a new generation and swaps data/current; a refused or
+    unclassified licence or a missing source_url refuses the fetch (fail closed).
+    Any failure, ManualStepsNeeded included, leaves the old data, lock and manifest as
+    they were. With counties given, partitions of other counties already present are
+    kept. Two fetches of one layer never run at once: the second is refused.
     """
     root = layers or layers_dir()
     state = {s.id: s for s in scan(root)}.get(layer_id)
     if state is None or state.manifest is None or state.status == "proposed":
         why = state.status if state else "not a known layer"
         raise ValueError(f"cannot fetch {layer_id!r}: {why}")
+    refuse_licence(layer_id, state.manifest.license)
     with _layer_lock(root / layer_id, layer_id):
         fetch = fetch_function(layer_id, root)
-        final = safe_child(data_dir(), layer_id)
-        new = scratch_folder(data_dir(), f"{layer_id}-")
+        data = data_dir()
+        new = scratch_folder(data, f"{layer_id}-")
         _SCRATCH.add(new)
         try:
             snap = fetch(new, counties)
@@ -326,9 +334,10 @@ def fetch_layer(
             with _COMMIT, _SHARED_COMMIT:
                 if _ABANDONED.is_set():
                     raise FetchStopped(f"the {layer_id} fetch was stopped")
-                swap_in(new, final, merge=counties is not None)
+                final, snapshot = commit_fetch(
+                    layer_id, new, counties, state.manifest, snap.date
+                )
                 status, coverage = _coverage(final, layer_id)
-                snapshot = snapshot_of(final, snap.date)
                 fields = {"status": status, "coverage": coverage, "snapshot": snapshot}
                 manifest = LayerManifest(**(state.manifest.model_dump() | fields))
                 write_manifest(root / layer_id / "manifest.yaml", manifest)

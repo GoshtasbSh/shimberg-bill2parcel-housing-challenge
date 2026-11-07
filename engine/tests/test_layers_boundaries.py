@@ -19,6 +19,7 @@ from synth import (
     copy_real_layers,
     counties_zip,
     layer_manifest,
+    layer_path,
     local_server,
     places_zip,
 )
@@ -105,7 +106,7 @@ def synthetic_layer(layers: Path, layer_id: str, script: str) -> Path:
 
 def saved(data: Path, layers: Path, layer_id: str) -> tuple[bytes, str]:
     """Return the bytes of a statewide layer's Parquet file and its manifest text."""
-    parquet = data / layer_id / f"{layer_id}.parquet"
+    parquet = layer_path(data, layer_id) / f"{layer_id}.parquet"
     manifest = layers / layer_id / "manifest.yaml"
     return parquet.read_bytes(), manifest.read_text(encoding="utf-8")
 
@@ -161,7 +162,7 @@ def test_fetch_layer_keeps_old_data_when_fetch_fails(
     routes: dict[str, bytes], layers: Path, data: Path
 ) -> None:
     fetch_layer("counties-census", layers=layers)
-    parquet = data / "counties-census" / "counties-census.parquet"
+    parquet = layer_path(data, "counties-census") / "counties-census.parquet"
     manifest = layers / "counties-census" / "manifest.yaml"
     before = (parquet.read_bytes(), manifest.read_text(encoding="utf-8"))
     routes[COUNTY] = b"this is not a zip file"
@@ -175,7 +176,7 @@ def test_fetch_deletes_the_downloaded_zip_after_conversion(
     routes: dict[str, bytes], layers: Path, data: Path
 ) -> None:
     fetch_layer("places-census", layers=layers)
-    assert (data / "places-census" / "places-census.parquet").is_file()
+    assert (layer_path(data, "places-census") / "places-census.parquet").is_file()
     assert [p.name for p in data.rglob("*.zip*")] == []
 
 
@@ -217,7 +218,7 @@ def test_fetch_layer_for_some_counties_keeps_the_other_county_partitions(
         "2 of 67 counties (11, 12)",
     )
     assert state.manifest.snapshot.rows == 2
-    assert (data / "syn-county" / "co_no=12" / "part.parquet").is_file()
+    assert (layer_path(data, "syn-county") / "co_no=12" / "part.parquet").is_file()
 
 
 def test_fetch_layer_marks_a_county_layer_connected_when_all_67_are_present(

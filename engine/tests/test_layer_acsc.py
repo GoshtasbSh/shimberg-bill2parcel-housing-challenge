@@ -16,7 +16,7 @@ import shapely.geometry
 from b2p import arcgis
 from b2p.manifests import load_layer
 from b2p.registry import fetch_function, fetch_layer
-from synth import Routes, copy_real_layers, local_server
+from synth import Routes, copy_real_layers, layer_path, local_server
 from test_arcgis_guards import star
 
 LAYER = "/arcgis/rest/services/Map_Direct/Program_Support/MapServer/5"
@@ -287,7 +287,7 @@ def test_b2p_fetch_marks_the_layer_connected_statewide_with_five_rows(
     )
     assert state.manifest and state.manifest.snapshot
     assert state.manifest.snapshot.rows == 5
-    assert (data / "acsc-boundaries" / "acsc-boundaries.parquet").is_file()
+    assert (layer_path(data, "acsc-boundaries") / "acsc-boundaries.parquet").is_file()
 
 
 def test_a_failed_fetch_keeps_the_old_data_and_manifest(
@@ -303,4 +303,6 @@ def test_a_failed_fetch_keeps_the_old_data_and_manifest(
 
 
 def _bytes(data: Path) -> bytes:
-    return (data / "acsc-boundaries" / "acsc-boundaries.parquet").read_bytes()
+    return (
+        layer_path(data, "acsc-boundaries") / "acsc-boundaries.parquet"
+    ).read_bytes()

@@ -3,35 +3,708 @@
 A layer manifest says where one data layer comes from and whether it is usable.
 Session 01 made it; Session 02 added the layer index, the add-layer form and its checks;
 Session 03 added the calibration consumer step; Session 05 added the input and output
-hashes, counties and chunk size a run manifest needs for b2p reproduce.
+hashes, counties and chunk size a run manifest needs for b2p reproduce. Session V03
+added the licence classes (classify_licence, ships), the state FIPS registry behind the
+widened CountyFips and the run manifest's lock_sha, in review round 2 the fail-closed
+restriction rule of classify_licence, and in review round 3 its positive allowlist
+(exact licence identifiers plus a reviewed table of real licence texts).
 """
 
 import datetime as dt
+import hashlib
 import re
+import unicodedata
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 
 import pydantic
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from b2p.fields import Step
 from b2p.rules import Hex64, Semver, Slug, read_yaml
 
 _STRICT = ConfigDict(extra="forbid", allow_inf_nan=False, frozen=True)
 
-CountyFips = Annotated[str, StringConstraints(pattern=r"^12\d{3}$")]
+# State FIPS codes in use, by two digit prefix. Source: U.S. Census Bureau, ANSI/FIPS
+# state codes, https://www.census.gov/library/reference/code-lists/ansi.html, accessed
+# 2026-11-05, "State" table (09 Connecticut, 12 Florida, 49 Utah).
+STATE_FIPS: dict[str, str] = {"09": "Connecticut", "12": "Florida", "49": "Utah"}
+
+
+def _registered_state(code: str) -> str:
+    """Return a five digit county FIPS code whose state prefix is in STATE_FIPS."""
+    if code[:2] not in STATE_FIPS:
+        known = ", ".join(sorted(STATE_FIPS))
+        raise ValueError(f"state prefix {code[:2]} of {code} is not one of {known}")
+    return code
+
+
+CountyFips = Annotated[
+    str, StringConstraints(pattern=r"^[0-9]{5}$"), AfterValidator(_registered_state)
+]
 GitCommit = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{7,40}$")]
 RunId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$")]
 HttpsUrl = Annotated[str, StringConstraints(pattern=r"^https://\S+$")]
 ConsumerStep = Step | Literal["map", "calibration"]
-_PERMISSIVE = re.compile(
-    r"\b(public domain|u\.?s\.? government work|public records?|cc0|cc-by|odbl"
-    r"|apache|mit|bsd|open government)\b",
-    re.IGNORECASE,
+
+# The licence classes of 06-DESIGN D-2.4 and D-4.9, plus fetch-only (used in runs,
+# never shipped) and unclassified (anything else; the data.lock writer refuses it).
+LicenceClass = Literal[
+    "refused",
+    "share-alike",
+    "public-record",
+    "attribution",
+    "permissive",
+    "fetch-only",
+    "unclassified",
+]
+# classify_licence first NFKC-normalises the text, so fullwidth and other compatibility
+# forms (fullwidth "CC BY-NC", U+FF23 and the like) read as their plain letters (review
+# round 2, BUG-D). It then casefolds the text and keeps only its runs of a to z and of
+# 0 to 9 as tokens, joined by one space with a space at each end, so "CC BY-NC 4.0",
+# "CC_BY_NC", "CC.BY/NC", "(NC)" and "CC-BY-NC4.0" all read " cc by nc ... " (review
+# round 1, BUG-A and BUG-C). Every pattern below starts at a token, which the compiled
+# class pattern enforces with one leading literal space; that literal prefix lets the
+# regex engine skip ahead to spaces, about ten times faster than a leading \b.
+_TOKEN = re.compile(r"[a-z]+|[0-9]+")
+_CC = r"(?:cc|creative ?commons)"
+# A text that names a Creative Commons licence (any spelling, glued or a CC URL path).
+# In such a text a lone "nc" or "nd" token is refused and a lone "sa" token is
+# share-alike, wherever it stands ("CC BY 4.0 NC", "Creative Commons Attribution (NC)").
+# Review round 6 (BUG-I): "creative commons" alone (spaced or glued) names a CC
+# licence too ("Creative Commons, see terms. NC").
+_NAMES_CC = re.compile(
+    rf" (?:{_CC} ?(?:by|attribution|licen[cs]es?)|ccby[a-z]*|by ?(?:sa|nc|nd))\b"
+    r"| creative ?commons"
 )
-_RESTRICTED = re.compile(
-    r"\b(proprietary|all rights reserved|non-?commercial|cc-by-nc)", re.IGNORECASE
+_CC_TOKENS: dict[str, tuple[str, ...]] = {"refused": (" nc ", " nd ")}
+# Review round 5 (BUG-H): in a text that names a CC licence, a token glued from the CC
+# parts sa, nc and nd that holds nc or nd ("ncsa", "ndsa", "sanc", "ncnd") is refused
+# like a lone " nc " or " nd " ("Creative Commons Attribution NCSA 4.0"). "sand" is a
+# word, not a CC name, so it is left alone. Review round 6 (BUG-J): the round 5 form
+# (?:sa|nc|nd)*n[cd](?:sa|nc|nd)* tried every split of one long token, quadratic
+# ("CC BY 4.0 " + "nc" * 16000 + "x" took about 3 s). Here only sa may come before the
+# first nc or nd, and every quantifier is possessive, so one start costs at most the
+# length of its token and the whole search stays linear. Review round 6 (BUG-I, LOW
+# edge cases) also lets the glued token end in "igo" (the CC 3.0 IGO port,
+# "ncsaigo") and refuses, in such a text, NC or ND spelt with a dot or dash between
+# the letters ("N.C.", "N-D" read " n c ", " n d ") and NonCommercial cut short and
+# glued ("NoComm", "NonComm"); "no comment" stays apart and is not refused. A lone
+# "sand" token right before a digit or at the end of the text reads as SA plus ND
+# ("CC BY 4.0 SAND", "CC BY 4.0SAND-4.0") and is refused; before a word it stays a
+# word ("CC BY 4.0, sand and gravel pits").
+_CC_GLUED_REFUSED = re.compile(
+    r" (?:(?!sand )(?:sa)*+n[cd](?:sa|nc|nd|igo)*+ |sand (?:[0-9]|$)|n [cd] |non?comm)"
 )
+# Review round 6 (BUG-I and BUG-J): one linear rule for NC or ND next to a CC name,
+# separate or glued. A run starts at a token that begins with a CC name (cc, by,
+# attribution, creative commons or creativecommons) and goes on over the CC units
+# cc, by, sa, attribution, creative and commons, with or without spaces between
+# them. When the first unit that is none of these is nc or nd and the rest of that
+# token is CC units too (or "igo", the CC 3.0 IGO port), the text is refused:
+# "Attribution-NC-SA 4.0", "Creative Commons NC", "creativecommonsbyncsa", "CREATIVE
+# COMMONS ATTRIBUTIONNCSA", "cc by sa nc", "ccncsa", "CC BY-NCIGO", "CCSAND". The
+# units form a prefix-free code, so a run has one reading, and every quantifier is
+# possessive, so nothing backtracks. A run never crosses a space into a token that
+# begins with a CC name: a new run starts there instead, so each token is scanned by
+# one run at most and the rule stays linear however many names a text repeats ("by "
+# * 16000). That loses nothing: the last name before an nc or nd starts a run that
+# reaches it. As before, a lone "sand" token right after cc, attribution or
+# (creative) commons is a word, not "sa nd" ("cc sand", "Attribution: Sand County");
+# after "by" it is still refused ("by sand"). The rule replaces the round 5 patterns
+# (?:cc ?)?by ?(?!sand\b)(?:sa|nc|nd)*n[cd](?:sa|nc|nd)*\b and
+# cc ?(?!sand\b)(?:(?:by|sa|nc|nd) ?)*?n[cd](?:by|sa|nc|nd)*\b, which tried every
+# split of one long token ("cc by " + "nc" * 16000 + "x" took about 13 s). It is one
+# more alternative of the refused pattern, so it adds no extra scan of the text.
+_CC_NAME = "(?:cc|by|attribution|creative ?commons)"
+_CC_UNITS = "cc|by|sa|attribution|creative|commons"
+_CC_RUN = (
+    _CC_NAME
+    + rf"(?:{_CC_UNITS}|(?:(?<= cc)|(?<=attribution)|(?<=commons)) sand(?= )"
+    + rf"| (?!{_CC_NAME}))*+n[cd](?:{_CC_UNITS}|nc|nd|igo)*+(?= )"
+)
+
+# Review round 7 (BUG-K, confirmed by the team lead): the rule is order free. A text is
+# refused when it has any NC or ND token AND any CC-family word, anywhere, in either
+# order. Rounds 5 and 6 only looked after a CC name, so "Attribution-ShareAlike-NC 4.0"
+# fell to the share-alike fallback (and entered data.lock with no free path) and
+# "NC-BY 4.0" plus a free path was accepted. Two precompiled searches on the token
+# form, no per-character loop. A "run" is one token read as glued units, where a unit
+# may hold one space of its own spelling ("n c" for N.C., "non comm", "share alike",
+# "creative commons"), so "AttributionN.C.", "NonComm-BY" glued and "ncattribution"
+# all parse:
+#   CC units       creativecommons, creative commons, cc, by, attribution, attrib,
+#                  sharealike, share alike
+#   neutral units  sa, igo, international
+#   NC units       nc, nd, n c, n d, ncomm, nocomm, noncom, noncomm, noncommerical
+#                  (and the spaced forms non com, non comm), noderiv, noderivs,
+#                  noderivative(s), noderivitive(s) (and "no deriv...")
+#   _NC_TOKEN finds a run with an NC unit; _CC_WORD finds a run with a CC unit. The
+#   text is refused when both match, so "bync", "ccbyndsa", "attributionnc",
+#   "ncattribution", "sanc" are refused on their own, while "ncsa" alone (no CC unit)
+#   is not: "University of Illinois/NCSA Open Source License" stays unclassified.
+# A lone "sand" token right before a digit or at the end reads as SA plus ND ("by
+# sand", "attrib sand 4.0"), except right after cc, attribution or commons, where the
+# round 6 rule keeps it a word ("cc sand"); glued ("ccsand") it parses as units.
+# The units are a prefix-free code (longer spellings first where one is a prefix of
+# another), every loop is possessive and a run must end at a space, so each token is
+# parsed once and a miss costs at most the token plus one split unit: both searches
+# are linear (1 MB cases are in the tests).
+_CC_UNIT = "creative ?commons|cc|by|attribution|attrib|share ?alike"
+_NEUTRAL_UNIT = "sa|igo|international"
+# In "noderivs" the s is part of the unit unless it starts "sa" or "share" ("noderiv" +
+# "sa", "noderiv" + "sharealike"), but "noderivs" + "attribution" keeps its s.
+_NC_UNIT = (
+    "no ?deriv(?:atives?|itives?|ives?|s(?!a(?!ttrib)|hare))?+"
+    "|non ?comm(?:erical)?+|non ?com|nocomm|ncomm|n ?[cd]"
+)
+_ANY_UNIT = f"{_CC_UNIT}|{_NEUTRAL_UNIT}|{_NC_UNIT}"
+# The two-letter lookahead is a cheap guard: every unit starts with one of these pairs,
+# so most words fail at once (the 17 real texts search about 40 percent faster).
+_UNIT_START = "(?=cc|cr|by|at|sh|sa|ig|in|n[ocd ])"
+_NC_TOKEN = re.compile(
+    rf" {_UNIT_START}(?:(?!sand )(?:{_CC_UNIT}|{_NEUTRAL_UNIT})*+(?:{_NC_UNIT})"
+    rf"(?:{_ANY_UNIT})*+(?= )"
+    r"|(?<! cc )(?<! attribution )(?<! commons )sand (?:[0-9]|$))"
+)
+_CC_WORD = re.compile(
+    rf" {_UNIT_START}(?:{_NEUTRAL_UNIT}|{_NC_UNIT})*+(?:{_CC_UNIT})"
+    rf"(?:{_ANY_UNIT})*+(?= )"
+)
+
+# The refused patterns (NonCommercial, NoDerivatives, commercial-use limits, closed).
+# Since run 19 (team lead decision, 2026-11-06) they only choose the message: refused
+# instead of unclassified. Every usable class, share-alike included, comes from the
+# reviewed ALLOW_LIST below by exact match, so removing every pattern here cannot let a
+# restricted text reach a usable class. Each entry starts at a token; the leading
+# space is added when the class compiles.
+_CLASS_SOURCES: tuple[tuple[LicenceClass, tuple[str, ...]], ...] = (
+    (
+        "refused",
+        (
+            # NonCommercial or NoDerivatives next to "by" ("cc by nc", "by nc nd",
+            # "by sa nc", the URL path "licenses by nc 4 0") or glued ("ccbync").
+            r"(?:cc ?)?by ?(?:sa ?)?n[cd]\b",
+            r"ccby[a-z]*n[cd]\b",
+            # Review round 5 (BUG-H): NC or ND glued to SA, to each other or after
+            # "cc" or "by" ("ccbyncsa", "cc byncsa", "by ncsa", "byndsa", "ccncsa",
+            # "cc by ncnd", the URL path "licenses byncsa 4 0"). The rules above need a
+            # word boundary right after nc or nd, so "ncsa" slipped past them. Since
+            # review round 6 (BUG-J) the linear _CC_RUN rule above does this check.
+            _CC_RUN,
+            # Review round 7 (BUG-K): NC or ND next to SA or to each other as separate
+            # tokens needs no CC word ("NC-SA 4.0", "NC-ND 4.0", "SA-NC", "ND SA"), and
+            # so does a glued token with two NC or ND parts ("ncnd", "ncndsa"). A lone
+            # glued "ncsa" is not refused here, so "University of Illinois/NCSA Open
+            # Source License" stays unclassified.
+            r"n[cd] (?:n[cd]|sa) ",
+            r"sa n[cd] ",
+            r"(?:sa)*+n[cd](?:sa)*+n[cd](?:sa|nc|nd)*+ ",
+            r"non ?commercial\b",
+            r"no ?deriv(?:ative)?s?\b",
+            r"derivative works? (?:are |is )?(?:not permitted|not allowed|prohibited"
+            r"|forbidden)\b",
+            r"(?:may|must|shall|can|do) ?not (?:[a-z0-9]+ ){0,15}?(?:create|make"
+            r"|produce|prepare) derivative works?\b",
+            # Commercial-use limits (review round 1, BUG-B).
+            r"commercial use (?:is |are )?(?:prohibited|forbidden|not permitted"
+            r"|not allowed)\b",
+            r"no commercial\b",
+            r"not for commercial\b",
+            r"except (?:for )?commercial\b",
+            r"personal use only\b",
+            r"not for resale\b",
+            r"educational use only\b",
+            r"non ?profit use only\b",
+            r"proprietary\b",
+            r"all rights reserved\b",
+            r"log ?in required\b",
+            r"requires? (?:a )?(?:log ?in|sign ?in|paid account)\b",
+            r"paid (?:access|subscription|licen[cs]e)\b",
+            r"subscription required\b",
+            r"(?:by|upon|on) request only\b",
+        ),
+    ),
+)
+_CLASS_PATTERNS: tuple[tuple[LicenceClass, re.Pattern[str]], ...] = tuple(
+    (name, re.compile(" (?:" + "|".join(parts) + ")")) for name, parts in _CLASS_SOURCES
+)
+_REFUSED = dict(_CLASS_PATTERNS)["refused"]
+SHIPPED_CLASSES: frozenset[LicenceClass] = frozenset({"permissive", "attribution"})
+
+# Review round 2 (BUG-B2): the fail-closed restriction rule. A restriction word is any
+# word containing "commerc" (commercial, commercially, noncommercial, ecommerce), the
+# words "profit", "nonprofit" and "nonprofits" ("non-profit" and "for-profit" read
+# "non profit" and "for profit"), or any word starting with "resal", "resell" or
+# "deriv" (resale, reselling, derivative, derivatives, derivs, derived), or "resold".
+# "profits" is not one: "loss of anticipated profits" in the acsc-boundaries liability
+# disclaimer limits no use. A text with a restriction word outside every allow phrase
+# is refused, whatever permissive, attribution, public-record or fetch-only words it
+# also has. The tests in test_licence_classes.py pin the rule. A plain substring test
+# finds "commerc" anywhere; one regex, anchored on the leading space every token has
+# in the token form, finds the other words. Together they run faster than one regex
+# or eight substring tests.
+_RESTRICTION = re.compile(r" (?:profit |nonprofits? |res(?:old |al|ell)|deriv)")
+# The only phrases that lift a restriction word. A phrase does not count right after a
+# negation (no, not, non, nor, never, cannot, without, or the t of don't, can't) or
+# right before a word that adds a condition (only, with, upon, if, subject, ...); the
+# possessive ?+ stops "including commercial use only" from matching without its "use".
+_ALLOW_PHRASES: tuple[str, ...] = (
+    r"commercial use (?:is |are )?(?:permitted|allowed)",
+    r"(?:for any purpose )?including commercial(?: uses?| purposes?)?+",
+    r"derivative works? (?:are |is )?(?:permitted|allowed)",
+    r"may create derivative works?",
+)
+# The lookbehinds sit after the phrase's leading literal space, so the regex engine
+# can skip ahead to spaces; each one checks the word before that space.
+_NEGATED = "".join(
+    f"(?<! {word} )"
+    for word in ("no", "not", "non", "nor", "never", "cannot", "without", "t")
+)
+_CONDITION = (
+    r"(?! (?:only|with|upon|if|when|where|subject|provided|unless|except|after|by"
+    r"|under|but|on|for|to|at|via|pending|following|per)\b)"
+)
+_ALLOWED = re.compile(
+    " " + _NEGATED + "(?:" + "|".join(_ALLOW_PHRASES) + ")" + _CONDITION + r"\b"
+)
+
+
+# Run 19 (team lead decision, 2026-11-06): the reviewed ALLOW_LIST. A text gets a usable
+# class (permissive, attribution, share-alike) only when its normalised key EXACTLY
+# equals the key of one spelling of one entry below, or its token form hashes to a
+# reviewed real licence text (REVIEWED_LICENCES). There is no "contains" matching:
+# "MIT; no modifications" is not "MIT". The key is the token form (NFKC, casefold, runs
+# of a to z and 0 to 9) minus exactly these noise tokens: "version", "international",
+# "license", "licence", and "v" when a number follows it. Nothing else is dropped.
+# Each entry cites the SPDX License List (https://spdx.org/licenses/, which lists every
+# id below) and the licence's own page: the Creative Commons deed
+# (https://creativecommons.org/...), the Open Data Commons page
+# (https://opendatacommons.org/licenses/...), the OSI or ASF page, or 17 U.S.C. 105.
+# Every cited page was fetched on 2026-11-06: by the V03 run 20 checker (the SPDX list,
+# CC by/2.0, by/3.0/us, by-sa/2.5, by-sa/3.0/igo, zero/1.0, mark/1.0, the three ODC
+# pages, OSI mit, bsd-2-clause, bsd-3-clause, ASF LICENSE-2.0, Cornell 17 U.S.C. 105)
+# or by the V03 session lead (CC by/4.0, by/3.0, by/2.5, by-sa/4.0, by-sa/3.0,
+# by-sa/2.0). Per-id spdx.org/licenses/<id>.html pages were not fetched, so they are not
+# cited. Spellings per entry are generated from
+# the small rows below: SPDX id, short CC name ("CC BY-SA 4.0"), full deed name, SPDX
+# name, and the deed URLs (http and https, with and without a trailing slash, with
+# /legalcode and /deed.en). The trailing slash needs no variant: the token form drops
+# it.
+NOISE_TOKENS = frozenset({"version", "international", "license", "licence"})
+_ACCESSED = "accessed 2026-11-06"
+
+
+class AllowedLicence(NamedTuple):
+    """One reviewed licence: SPDX id or plain name, class, source, spellings."""
+
+    spdx_id: str
+    licence_class: LicenceClass
+    source: str
+    spellings: tuple[str, ...]
+
+
+def _urls(*bases: str) -> tuple[str, ...]:
+    return tuple(
+        f"{scheme}://{base}{suffix}"
+        for base in bases
+        for scheme in ("https", "http")
+        for suffix in ("", "/", "/legalcode", "/deed.en")
+    )
+
+
+def _spdx_source(spdx_id: str, page: str) -> str:
+    return (
+        f"SPDX License List https://spdx.org/licenses/ (lists {spdx_id}); {page}, "
+        f"{_ACCESSED}"
+    )
+
+
+def _cc_entry(kind: str, ver: str, tail: str, region: str = "") -> AllowedLicence:
+    """Return the CC BY or CC BY-SA entry for one version (region: "us" or "igo")."""
+    sa = kind == "BY-SA"
+    cls: LicenceClass = "share-alike" if sa else "attribution"
+    spdx = f"CC-{kind}-{ver}" + (f"-{region.upper()}" if region else "")
+    short = f"CC {kind} {ver}" + (f" {region.upper()}" if region else "")
+    name = "Attribution-ShareAlike" if sa else "Attribution"
+    spdx_name = "Attribution Share Alike" if sa else "Attribution"
+    path = f"creativecommons.org/licenses/{kind.lower()}/{ver}" + (
+        f"/{region}" if region else ""
+    )
+    return AllowedLicence(
+        spdx,
+        cls,
+        _spdx_source(spdx, f"CC deed https://{path}/"),
+        (
+            spdx,
+            short,
+            f"Creative Commons {name} {ver} {tail}",
+            f"Creative Commons {spdx_name} {ver} {tail}",
+            *_urls(path),
+        ),
+    )
+
+
+ALLOW_LIST: tuple[AllowedLicence, ...] = (
+    AllowedLicence(
+        "CC0-1.0",
+        "permissive",
+        _spdx_source(
+            "CC0-1.0", "CC deed https://creativecommons.org/publicdomain/zero/1.0/"
+        ),
+        (
+            "CC0-1.0",
+            "CC0 1.0",
+            "CC0 1.0 Universal",
+            "Creative Commons Zero v1.0 Universal",
+            *_urls("creativecommons.org/publicdomain/zero/1.0"),
+        ),
+    ),
+    AllowedLicence(
+        "PDDL-1.0",
+        "permissive",
+        _spdx_source(
+            "PDDL-1.0", "ODC page https://opendatacommons.org/licenses/pddl/1-0/"
+        ),
+        (
+            "PDDL-1.0",
+            "PDDL 1.0",
+            "Open Data Commons Public Domain Dedication & License 1.0",
+            "Open Data Commons Public Domain Dedication and License v1.0",
+            *_urls("opendatacommons.org/licenses/pddl/1-0"),
+        ),
+    ),
+    AllowedLicence(
+        "Public Domain",
+        "permissive",
+        "Plain name, existing V03 allow-list entry; CC Public Domain Mark deed "
+        f"https://creativecommons.org/publicdomain/mark/1.0/, {_ACCESSED}",
+        ("Public Domain", "Public-Domain"),
+    ),
+    AllowedLicence(
+        "Public Domain Mark 1.0",
+        "permissive",
+        "CC Public Domain Mark 1.0 deed "
+        f"https://creativecommons.org/publicdomain/mark/1.0/, {_ACCESSED}",
+        (
+            "Public Domain Mark 1.0",
+            "PDM 1.0",
+            *_urls("creativecommons.org/publicdomain/mark/1.0"),
+        ),
+    ),
+    AllowedLicence(
+        "U.S. Government Work",
+        "permissive",
+        "Plain name, existing V03 allow-list entry; 17 U.S.C. 105 "
+        f"https://www.law.cornell.edu/uscode/text/17/105, {_ACCESSED}",
+        ("U.S. Government Work", "US Government Work"),
+    ),
+    AllowedLicence(
+        "MIT",
+        "permissive",
+        _spdx_source("MIT", "OSI https://opensource.org/license/mit"),
+        ("MIT", "MIT License"),
+    ),
+    AllowedLicence(
+        "BSD-2-Clause",
+        "permissive",
+        _spdx_source("BSD-2-Clause", "OSI https://opensource.org/license/bsd-2-clause"),
+        (
+            "BSD-2-Clause",
+            "BSD 2-Clause",
+            'BSD 2-Clause "Simplified" License',
+        ),
+    ),
+    AllowedLicence(
+        "BSD-3-Clause",
+        "permissive",
+        _spdx_source("BSD-3-Clause", "OSI https://opensource.org/license/bsd-3-clause"),
+        (
+            "BSD-3-Clause",
+            "BSD 3-Clause",
+            'BSD 3-Clause "New" or "Revised" License',
+        ),
+    ),
+    AllowedLicence(
+        "Apache-2.0",
+        "permissive",
+        _spdx_source("Apache-2.0", "ASF https://www.apache.org/licenses/LICENSE-2.0"),
+        (
+            "Apache-2.0",
+            "Apache 2.0",
+            "Apache License 2.0",
+            "Apache License, Version 2.0",
+            *_urls("www.apache.org/licenses/LICENSE-2.0"),
+        ),
+    ),
+    _cc_entry("BY", "4.0", "International"),
+    _cc_entry("BY", "3.0", "Unported"),
+    _cc_entry("BY", "3.0", "United States", "us"),
+    _cc_entry("BY", "2.5", "Generic"),
+    _cc_entry("BY", "2.0", "Generic"),
+    AllowedLicence(
+        "ODC-By-1.0",
+        "attribution",
+        _spdx_source(
+            "ODC-By-1.0", "ODC page https://opendatacommons.org/licenses/by/1-0/"
+        ),
+        (
+            "ODC-By-1.0",
+            "ODC-By 1.0",
+            "Open Data Commons Attribution License v1.0",
+            *_urls("opendatacommons.org/licenses/by/1-0"),
+        ),
+    ),
+    _cc_entry("BY-SA", "4.0", "International"),
+    _cc_entry("BY-SA", "3.0", "Unported"),
+    _cc_entry("BY-SA", "3.0", "IGO", "igo"),
+    _cc_entry("BY-SA", "2.5", "Generic"),
+    _cc_entry("BY-SA", "2.0", "Generic"),
+    AllowedLicence(
+        "ODbL-1.0",
+        "share-alike",
+        _spdx_source(
+            "ODbL-1.0", "ODC page https://opendatacommons.org/licenses/odbl/1-0/"
+        ),
+        (
+            "ODbL-1.0",
+            "ODbL",
+            "ODbL 1.0",
+            "Open Database License (ODbL) v1.0",
+            "Open Data Commons Open Database License v1.0",
+            *_urls(
+                "opendatacommons.org/licenses/odbl/1-0",
+                "opendatacommons.org/licenses/odbl",
+            ),
+        ),
+    ),
+)
+
+
+class ReviewedLicence(BaseModel):
+    """One reviewed real licence text: its class, the layers that quote it, a note."""
+
+    model_config = _STRICT
+
+    licence_class: LicenceClass
+    layers: tuple[str, ...]
+    note: str
+
+
+_REVIEW_NOTE = (
+    "approved by the team lead, STATUS Decisions row "
+    '"V03 reviewed layer licences", 2026-11-07'
+)
+# transit-gtfs is fetch-only (lock-only, not shipped) until its current licence is
+# confirmed: the 2022 "Public Domain" listing is quoted, but the Fall 2026 feed zip has
+# no licence (D-2.3; same Decisions row).
+# The reviewed table: sha256 of the token form (see _normalise) of each real
+# layers/<id>/manifest.yaml licence text whose class is usable today. Changing any
+# letter or digit of a reviewed text changes its hash, so the text drops to
+# unclassified until a reviewer adds the new hash here. impact-fees and
+# income-limits-fhfc are refused by the patterns; acsc-boundaries, flood-nfhl and
+# property-insurance wait for team lead rulings and are not listed. A dict lookup on a
+# hash is faster than scanning the old class patterns over a two-kilobyte text.
+_REVIEWED_ROWS: tuple[tuple[str, LicenceClass, tuple[str, ...]], ...] = (
+    (
+        "3276804fbc0db7795e15ace0003f47621d833797df2a1a38f47ee5b742832714",
+        "fetch-only",
+        ("bebr-projections",),
+    ),
+    (
+        "dc59962bcbb09863f53132a0f520937fdd0eae0304fd3bf02af13afabab437f1",
+        "permissive",
+        ("construction-cost-bps",),
+    ),
+    (
+        "c7a0b4bde923dffe93960ee6cefde3d15a5d0af62792a1d3eeacf042c80c26c7",
+        "permissive",
+        ("counties-census", "places-census"),
+    ),
+    (
+        "57f6b4ec6a2baa6f088a6ca65e2c9b39026b1390751ab1e447aa3dc420e211a1",
+        "permissive",
+        ("permits-bps",),
+    ),
+    (
+        "d4c4a104e877e51a34eb14bd09cd6780fe1f7926effa10e8be521c8e5b6bd6f6",
+        "permissive",
+        ("rents-hud",),
+    ),
+    (
+        "4b799d48e2cb1efe2a46ede279e50001da0d3b2585b5e1c8bea1985a4b2a7c4b",
+        "fetch-only",
+        ("transit-gtfs",),
+    ),
+    (
+        "cae108cdf8d2d1d4bd671e21e044433154a75f55d20868424d2e505be425adb2",
+        "public-record",
+        ("millage-dor",),
+    ),
+    (
+        "e0585804783e6b5b864c0b7c0a623b12ddef2f16fb5fe9781686d98e9fd4aaa4",
+        "public-record",
+        ("nal-dor",),
+    ),
+    (
+        "9a2bff6f3283900996f9967d370c27b004d9f0152802e130d1666529d16cc495",
+        "public-record",
+        ("parcels-fgio",),
+    ),
+    (
+        "ef8d42e1c960a95591efcaac614f8e349056ea0255c87412b0d2d1d377456698",
+        "public-record",
+        ("zoning-proxy",),
+    ),
+    (
+        "6f145304c31851c86e974952406c1e9bad6d1f8175002d1bf36295f630c42c89",
+        "public-record",
+        ("zoning-verified",),
+    ),
+)
+REVIEWED_LICENCES: dict[str, ReviewedLicence] = {
+    sha: ReviewedLicence(licence_class=cls, layers=layers, note=_REVIEW_NOTE)
+    for sha, cls, layers in _REVIEWED_ROWS
+}
+_REVIEWED_CLASS: dict[str, LicenceClass] = {
+    sha: entry.licence_class for sha, entry in REVIEWED_LICENCES.items()
+}
+
+
+def _fold(text: str) -> str:
+    return unicodedata.normalize("NFKC", text).casefold()
+
+
+def _tokens(folded: str) -> str:
+    return " " + " ".join(_TOKEN.findall(folded)) + " "
+
+
+def _normalise(text: str) -> str:
+    """Return the token form classify_licence matches against (see _TOKEN)."""
+    return _tokens(_fold(text))
+
+
+# Review round 4, BUG-F and BUG-G: the token form keeps only a to z and 0 to 9, so
+# anything else drops out of it. A restriction written in another script (Chinese "no
+# commercial use" after "MIT") or with symbols that have no NFKC decomposition
+# (negative squared letters, Braille, regional indicators, tag characters, emoji) used
+# to vanish and the text kept the class of its ASCII part. The rule fails closed:
+# after NFKC and casefold, a text is foreign when it has any non-ASCII character
+# outside HARMLESS_NON_ASCII, a fixed allowlist of punctuation and spaces seen in real
+# licence texts (no-break space, copyright and registered signs, hyphens and dashes
+# U+2010 to U+2015, curly quotes, bullet, ellipsis). Letters, digits, symbols,
+# combining marks, format characters (zero-width space, byte order mark, tags),
+# private use, surrogates and unassigned code points are all foreign. A foreign text
+# never takes the identifier or reviewed path. Deleting the ASCII bytes first leaves
+# only the few non-ASCII characters to test, so the check stays a short set test, not
+# a scan of the whole text.
+HARMLESS_NON_ASCII = frozenset(
+    "\u00a0\u00a9\u00ae\u2010\u2011\u2012\u2013\u2014\u2015"
+    "\u2018\u2019\u201c\u201d\u2022\u2026"
+)
+_ASCII = bytes(range(128))
+
+
+def _has_foreign(folded: str) -> bool:
+    if folded.isascii():
+        return False
+    rest = folded.encode("utf-8", "surrogatepass").translate(None, _ASCII)
+    return not HARMLESS_NON_ASCII.issuperset(rest.decode("utf-8", "surrogatepass"))
+
+
+def _allow_key(normal: str) -> str:
+    """Return the allow-list key of a token form: NOISE_TOKENS dropped, and "v" when a
+    number follows it. Everything else must match exactly."""
+    words = normal.split()
+    kept = [
+        w
+        for i, w in enumerate(words)
+        if w not in NOISE_TOKENS
+        and not (w == "v" and i + 1 < len(words) and words[i + 1].isdigit())
+    ]
+    return " " + " ".join(kept) + " "
+
+
+def allow_list_key(text: str) -> str:
+    """Return the key the ALLOW_LIST is matched on (public for tests)."""
+    return _allow_key(_normalise(text))
+
+
+def _build_identifiers() -> dict[str, LicenceClass]:
+    table: dict[str, LicenceClass] = {}
+    for entry in ALLOW_LIST:
+        for spelling in entry.spellings:
+            key = allow_list_key(spelling)
+            if table.setdefault(key, entry.licence_class) != entry.licence_class:
+                raise ValueError(f"allow-list spelling {spelling!r} has two classes")
+    return table
+
+
+# The key of every reviewed spelling, built once at import.
+LICENCE_IDENTIFIERS: dict[str, LicenceClass] = _build_identifiers()
+# No spelling key is longer than this; a longer text skips the key step (it can only
+# match by its reviewed hash), which keeps long and hostile texts linear and fast.
+_MAX_KEY = 2 * max(len(k) for k in LICENCE_IDENTIFIERS) + 64
+
+
+def _has_restriction_word(normal: str) -> bool:
+    return "commerc" in normal or _RESTRICTION.search(normal) is not None
+
+
+def _classify(normal: str, foreign: bool = False) -> LicenceClass:
+    # Usable classes come only from here: an exact ALLOW_LIST key or a reviewed real
+    # text hash. A text with characters the token form cannot see never takes this
+    # path (BUG-F, BUG-G).
+    if not foreign:
+        if len(normal) <= _MAX_KEY:
+            exact = LICENCE_IDENTIFIERS.get(_allow_key(normal))
+            if exact is not None:
+                return exact
+        reviewed = _REVIEWED_CLASS.get(hashlib.sha256(normal.encode()).hexdigest())
+        if reviewed is not None:
+            return reviewed
+    # From here the result is refused or unclassified, never usable. The patterns only
+    # choose the clearer message; with every one removed the result is unclassified.
+    if _REFUSED.search(normal):
+        return "refused"
+    if _has_restriction_word(normal) and _has_restriction_word(
+        _ALLOWED.sub(" ", normal)
+    ):
+        return "refused"
+    # Review round 7 (BUG-K): any NC or ND token plus any CC-family word.
+    if _CC_WORD.search(normal) and _NC_TOKEN.search(normal):
+        return "refused"
+    if _NAMES_CC.search(normal) is not None and (
+        any(tok in normal for tok in _CC_TOKENS["refused"])
+        or _CC_GLUED_REFUSED.search(normal) is not None
+    ):
+        return "refused"
+    return "unclassified"
+
+
+def classify_licence(text: str) -> LicenceClass:
+    """Return the licence class of a licence text. A usable class (permissive,
+    attribution, share-alike, public-record, fetch-only) only when the normalised text
+    exactly matches a reviewed ALLOW_LIST spelling (noise words aside, see
+    NOISE_TOKENS) or hashes to a reviewed real text in REVIEWED_LICENCES. Otherwise
+    refused when a refused pattern or restriction rule matches (message only), else
+    unclassified (fail closed). A text with any non-ASCII character outside
+    HARMLESS_NON_ASCII after NFKC and casefold is never usable (review round 4)."""
+    folded = _fold(text)
+    return _classify(_tokens(folded), _has_foreign(folded))
+
+
+def ships(licence_class: str) -> bool:
+    """Return True when data of this class may ship as a release asset (D-4.9):
+    permissive and attribution only; share-alike is a note, never a shipped asset."""
+    return licence_class in SHIPPED_CLASSES
 
 
 def _check_interval(p10: float, median: float, p90: float) -> None:
@@ -115,14 +788,40 @@ class LayerForm(BaseModel):
 
 
 def license_problem(license: str, free_path: str | None) -> str | None:
-    """Return why a license is refused, or None if permissive or with a free path."""
-    restricted = _RESTRICTED.search(license)
-    if (free_path or "").strip() or (_PERMISSIVE.search(license) and not restricted):
+    """Return why a license is refused, or None when it may be added.
+
+    A refused class (NonCommercial, NoDerivatives, a commercial, profit, resale or
+    derivative-use limit, closed) is refused even with a free path (D-2.4), and so is
+    an unclassified text with any restriction word, even inside an allow phrase; any
+    other unclassified text needs a free_path sentence, except a text with any
+    non-ASCII character outside HARMLESS_NON_ASCII, which cannot be checked and is
+    refused even with a free path (review round 4, BUG-F and BUG-G); every other
+    class is accepted."""
+    folded = _fold(license)
+    normal = _tokens(folded)
+    foreign = _has_foreign(folded)
+    licence_class = _classify(normal, foreign)
+    if licence_class == "refused" or (
+        licence_class == "unclassified" and _has_restriction_word(normal)
+    ):
+        return (
+            f"refused: license {license!r} is restricted (NonCommercial, "
+            "NoDerivatives, a commercial, profit, resale or derivative-use limit, "
+            "proprietary or closed access); a free_path does not lift this refusal"
+        )
+    if foreign:
+        return (
+            f"refused: license {license!r} has characters other than plain ASCII "
+            "and common punctuation, so its terms cannot be checked; a free_path "
+            "does not lift this refusal (add the licence text in plain English or as "
+            "a standard identifier)"
+        )
+    if (free_path or "").strip() or licence_class != "unclassified":
         return None
-    why = "restricted" if restricted else "not a known permissive license"
     return (
-        f"refused: license {license!r} is {why} and the form has no free_path; "
-        "add free_path with one sentence saying how anyone can get this data for free"
+        f"refused: license {license!r} is not a known licence class and the form has "
+        "no free_path; add free_path with one sentence saying how anyone can get this "
+        "data for free"
     )
 
 
@@ -222,6 +921,8 @@ class RunManifest(BaseModel):
     counties_per_chunk: int | None = Field(default=None, gt=0)
     inputs: list[InputHash] = Field(default_factory=list)
     outputs: dict[str, Hex64] = Field(default_factory=dict)
+    # The data.lock sha the run's store was built from; None on legacy data.
+    lock_sha: Hex64 | None = None
 
 
 def load_run_manifest(path: Path) -> RunManifest:

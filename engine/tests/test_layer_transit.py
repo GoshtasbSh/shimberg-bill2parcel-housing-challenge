@@ -12,7 +12,7 @@ import pyarrow.parquet as pq
 import pytest
 from b2p.manifests import load_layer
 from b2p.registry import fetch_layer
-from synth import REAL_LAYERS, copy_real_layers, local_server
+from synth import REAL_LAYERS, copy_real_layers, layer_path, local_server
 from synth_script import load_script
 
 RTS = "/wp-content/uploads/2026/08/RTSGTFS_Fall2026-1.zip"
@@ -231,7 +231,7 @@ def test_failed_fetch_keeps_the_old_data_and_manifest(
     layers = copy_real_layers(tmp_path / "layers")
     monkeypatch.setenv("B2P_LAYERS_DIR", str(layers))
     fetch_layer("transit-gtfs", [11], layers)
-    files = [data / "transit-gtfs" / "co_no=11" / "part.parquet"]
+    files = [layer_path(data, "transit-gtfs") / "co_no=11" / "part.parquet"]
     files.append(layers / "transit-gtfs" / "manifest.yaml")
     old = [f.read_bytes() for f in files]
     routes[RTS] = b"<html>Synthetic outage</html>"

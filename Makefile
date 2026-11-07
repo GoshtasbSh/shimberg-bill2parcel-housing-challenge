@@ -48,6 +48,8 @@ lint: guard
 	uv run mypy engine api tools bench
 	uv run python -I tools/import_lint.py
 	uv run python -I tools/call_lint.py
+	# NOTICE must equal its render from data.lock (V03; about 0.45 s warm).
+	uv run b2p data notice --check
 	@$(MAKE) --no-print-directory types
 	@git diff --exit-code --stat app/src/api/types.ts \
 		|| { echo "types.ts is stale; run make types and commit it." >&2; exit 1; }

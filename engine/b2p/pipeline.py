@@ -5,7 +5,9 @@ scenario (rules file) under the bill, and writes options.parquet, funnel.json an
 run.json into one run folder that appears whole or not at all. Session 04 made it;
 Session 05 added the optional assumption set path (ruling R3). Session V02b reads the
 counties through the county-first SQL (parcels_view.county_parcels_sql) and lets a
-caller take the parcels table the run read (run_deterministic_with_parcels).
+caller take the parcels table the run read (run_deterministic_with_parcels). Session
+V03 writes the store's data.lock sha (lock_sha) into run.json, and a draft run.json
+(b2p.retention) into the .tmp run folder before any data is read.
 """
 
 import datetime as dt
@@ -27,8 +29,9 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
-from b2p import __version__
+from b2p import __version__, retention
 from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
+from b2p.datalock import lock_sha_of
 from b2p.download import REPO, data_dir
 from b2p.eligibility import (
     OPTIONS,
@@ -45,7 +48,6 @@ from b2p.eligibility import (
 )
 from b2p.envelope import LIMITS, EnvelopeSettings, Fit, fit
 from b2p.funnel import OptionStages, funnel, funnel_by_option, stages_of
-from b2p.io import move_dir
 from b2p.parcels_view import county_parcels_sql
 from b2p.proforma import (
     CLIP_FLAGS,
@@ -237,9 +239,18 @@ def read_parcels(data: Path | None, counties: Sequence[int]) -> pa.Table:
 
     Raise ValueError when a county has no parcels, FileNotFoundError without a store.
     """
+    return read_parcels_and_lock(data, counties)[0]
+
+
+def read_parcels_and_lock(
+    data: Path | None, counties: Sequence[int]
+) -> tuple[pa.Table, str | None]:
+    """Return read_parcels' table and the lock sha of the same store file (None for
+    a legacy store), read on one connection (Session V03)."""
     numbers = checked_counties(counties)
     con = connect(data)
     try:
+        lock_sha = lock_sha_of(con)
         views = {
             str(r[0])
             for r in con.sql(
@@ -263,7 +274,7 @@ def read_parcels(data: Path | None, counties: Sequence[int]) -> pa.Table:
     empty = [n for n in numbers if n not in present]
     if empty:
         raise ValueError(f"no parcels for county {empty} in the store")
-    return table
+    return table, lock_sha
 
 
 def rules_path(name: str) -> Path:
@@ -707,6 +718,7 @@ def run_deterministic_with_parcels(
     data: Path | None = None,
     settings: RunSettings | None = None,
     assumptions: Path | None = None,
+    draft: bool = True,
 ) -> tuple[Path, pa.Table]:
     """Run as run_deterministic; also return the parcels table the run read once.
 
@@ -716,6 +728,9 @@ def run_deterministic_with_parcels(
     Writes <out>/<run_id>/<scenario>/options.parquet and funnel.json, and run.json.
     assumptions is the assumption set file (default ASSUMPTIONS, fl-2026q3.yaml).
     Raise ValueError for an unknown or unrunnable scenario, or a county without data.
+    The run folder is built in <out>/.tmp-<run_id>, whose run.json is the run's draft
+    (b2p.retention) until the final run.json replaces it; draft=False skips the draft
+    for a run nested inside another run's .tmp folder (a simulation's chunks).
     """
     started = dt.datetime.now(dt.UTC)
     clock = _Clock()
@@ -731,7 +746,30 @@ def run_deterministic_with_parcels(
         baseline = baseline.with_overrides(cfg.baseline_overrides)
     clock.tick("load inputs")
     root = (data or data_dir()).resolve()
-    parcels = read_parcels(root, numbers)
+    inputs = {
+        "counties": numbers,
+        "assumptions": assumptions_hash(assumption_set),
+        "baseline": content_hash(baseline.model_dump(mode="json")),
+        "scenarios": [rules_hash(rf) for rf in loaded],
+        "settings": _settings_json(cfg),
+    }
+    run_id = f"{started:%Y%m%dT%H%M%S%fZ}-{content_hash(inputs)[:8]}"
+    out.mkdir(parents=True, exist_ok=True)
+    scratch = out / f".tmp-{run_id}"
+    final = out / run_id
+    # Raises if another run holds this name; then nothing is removed. With draft, the
+    # mkdir and the draft (one small file pinning the data generation while the run
+    # reads it) are made under the generation lock held shared (review round 5,
+    # BUG-1); a nested chunk run (draft=False) lives inside another run's .tmp folder,
+    # which no gc lists, so it takes no lock.
+    start_sha = retention.start_run(scratch, root, draft=draft)
+    try:
+        parcels, lock_sha = read_parcels_and_lock(root, numbers)
+        if draft:
+            retention.note_store_lock(scratch, start_sha, lock_sha)
+    except BaseException:
+        shutil.rmtree(scratch, ignore_errors=True)
+        raise
     clock.tick("read parcels")
 
     def elig_settings(rf: RulesFile | None) -> EligibilitySettings:
@@ -740,11 +778,6 @@ def run_deterministic_with_parcels(
             rooms = {**(made.rent_bedrooms or {}), **cfg.proforma.rent_bedrooms}
             made = replace(made, rent_bedrooms=rooms)
         return made
-
-    # Today depends only on the baseline (no rule, no exemption), so it runs once.
-    base_cfg = elig_settings(None)
-    living = existing_living_area(parcels, base_cfg)
-    keys = _keys(parcels)
 
     def today_side() -> _TodayResult:
         """Compute today once, in a worker thread beside the scenarios' bill sides."""
@@ -766,17 +799,6 @@ def run_deterministic_with_parcels(
         own.tick("today: columns")
         return side, columns, own
 
-    inputs = {
-        "counties": numbers,
-        "assumptions": assumptions_hash(assumption_set),
-        "baseline": content_hash(baseline.model_dump(mode="json")),
-        "scenarios": [rules_hash(rf) for rf in loaded],
-        "settings": _settings_json(cfg),
-    }
-    run_id = f"{started:%Y%m%dT%H%M%S%fZ}-{content_hash(inputs)[:8]}"
-    out.mkdir(parents=True, exist_ok=True)
-    scratch = out / f".tmp-{run_id}"
-    final = out / run_id
     outputs: dict[str, dict[str, str]] = {}
     scenario_info: list[dict[str, Any]] = []
 
@@ -806,7 +828,10 @@ def run_deterministic_with_parcels(
         return _scenario_info(rf, resolved), hashes, own
 
     try:
-        scratch.mkdir()
+        # Today depends only on the baseline (no rule, no exemption), so it runs once.
+        base_cfg = elig_settings(None)
+        living = existing_living_area(parcels, base_cfg)
+        keys = _keys(parcels)
         # Today and the scenarios run in threads: numpy, Arrow compute and Parquet
         # encoding release the GIL. Today is submitted first, so it never waits on a
         # scenario that waits on it.
@@ -853,6 +878,7 @@ def run_deterministic_with_parcels(
                 "hash": parcels_hash,
                 "store": str(root / "b2p.duckdb"),
             },
+            "lock_sha": lock_sha,
             "options": list(RUN_OPTIONS),
             "rent_columns": {o: today.pf[o].rent_column for o in RUN_OPTIONS},
             "insurance_source": INSURANCE_SOURCE,
@@ -868,7 +894,9 @@ def run_deterministic_with_parcels(
         (scratch / "run.json").write_text(
             json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
         )
-        move_dir(scratch, final)
+        # The final run.json replaced the draft. The rename runs under the generation
+        # lock held shared (BUG-1), except for a nested chunk run (draft=False).
+        retention.publish_run(scratch, final, root if draft else None, drop_draft=False)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     log.info("run %s written to %s", run_id, final)

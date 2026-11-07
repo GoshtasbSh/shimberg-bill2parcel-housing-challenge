@@ -3,7 +3,8 @@
 Session 08 made it. The settings never point at the repo .env, the model variables are
 removed, and the engine folder variables are set through monkeypatch, so they are
 restored after each test. The synthetic parcel store is built once per session and is
-only read; run_project gives a project with a committed rules version 1.0.0.
+only read; run_project gives a project with a committed rules version 1.0.0. Session
+V03 gave the fake layer a source URL, which every data.lock row needs.
 """
 
 import json
@@ -26,8 +27,8 @@ FAKE_MANIFEST = """\
 # A fake layer for the API tests; its fetch.py writes three rows locally.
 id: fake-points
 name: Fake points for tests
-source_url: null
-license: public domain (synthetic test data)
+source_url: https://example.org/fake-points
+license: Public Domain
 fetch_command: b2p data fetch fake-points
 join_key: parcel_id
 fields: [parcel_id, value]
