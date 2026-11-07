@@ -64,6 +64,8 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V11a | READY | docs/reports/v2/session-V11a.md | pending (merge step: re-fetch zoning-proxy, zoning-rules, Flix lock into main data, report FOR THE TEAM LEAD 1) | 2026-11-07 |
 | V11a | READY | docs/reports/v2/session-V11a.md | pending (project-lead round done: source_url, stale texts, quoted keys, Flix polygon check; merge step in report FOR THE TEAM LEAD 1) | 2026-11-07 |
 | V11a | MERGED | docs/reports/v2/session-V11a.md | 7ad08dd (e9ef64b) | 2026-11-07 |
+| V03b | READY | docs/reports/v2/session-V03b.md | pending (gc re-list fails closed on a new .tmp run folder; CI 42cfe1e pin flake; fix 606073e) | 2026-11-07 |
+| V03b | MERGED | docs/reports/v2/session-V03b.md | 4722971 | 2026-11-07 |
 
 ## Decisions
 
