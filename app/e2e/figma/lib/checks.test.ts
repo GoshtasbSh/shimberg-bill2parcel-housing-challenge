@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
 type Rgba4 = [number, number, number, number];
-import { iconBoxMisses, inkSpan, maskRects, TEXT_COLOUR_TOL, textColourMisses, textMaskRects, textRunMisses, validateComponentIcons, validateTextWidths, type ComponentIcon, type TextRun, type TextWidthEntry } from "./checks";
+import { iconBoxMisses, inkSpan, maskRects, paintMisses, validateComponentPaints, type ComponentPaints, segColours, TEXT_COLOUR_TOL, textColourMisses, textMaskRects, textRunMisses, validateComponentIcons, validateTextWidths, type ComponentIcon, type TextRun, type TextWidthEntry } from "./checks";
 import { aaOnlyMisses, allowanceFor, colourMatches, componentVerdict, diffImages, validateAllowancesFile, type AaAllowance, geometryCheck, maskKeyErrors, normaliseGlyphs, opszMisses, skipAxes, gradientMisses, maskArea, maskGateErrors, parseColours, parseShadows, regionsFromMeta, requiredNodes, shadowMisses, validateMasksFile, withinBox, type EffectStyle, type FigmaNode, type MaskEntry, type Rect } from "./checks";
 
 function png(w: number, h: number, fill: [number, number, number], paint?: { x: number; y: number; w: number; h: number; c: [number, number, number] }): Buffer {
@@ -500,6 +500,26 @@ describe("text colour per run (BUG T, team lead 2026-11-06: the text masks hid a
   });
 });
 
+describe("text paint effects (checker run 10, BUG 2a and 7b: ::first-letter colour, underline, shadow, stroke, filter passed)", () => {
+  const fill = [{ text: "Passed", rgba: [23, 102, 63, 1] as Rgba4, token: "status/good-text" }];
+  const seg = (fx?: string[]) => [{ text: "Passed", rgba: [23, 102, 63, 1] as Rgba4, ...(fx ? { fx } : {}) }];
+  it("no effect passes (no gated Figma text has a decoration or an effect)", () => {
+    expect(textColourMisses("t", fill, seg())).toEqual([]);
+    expect(textColourMisses("t", fill, seg([]))).toEqual([]);
+  });
+  it("plant: a ::first-letter colour fails", () => {
+    expect(textColourMisses("t", fill, seg(["::first-letter color rgb(0, 92, 83)"])).join()).toMatch(/first-letter/);
+  });
+  it("plant: underline, text-shadow, text stroke, filter and blend each fail", () => {
+    for (const fx of ["text-decoration-line underline", "text-shadow rgb(0, 92, 83) 0px 0px 2px", "-webkit-text-stroke-width 0.6px", "filter brightness(1.8)", "mix-blend-mode multiply"])
+      expect(textColourMisses("t", fill, seg([fx])).join(), fx).toMatch(/text effect/);
+  });
+  it("segColours keeps the effects of each segment", () => {
+    expect(segColours([{ text: "a", fill: "rgb(1, 2, 3)", opacity: 1, fx: ["filter blur(1px)"] }])[0].fx).toEqual(["filter blur(1px)"]);
+    expect(segColours([{ text: "a", fill: "rgb(1, 2, 3)", opacity: 1 }])[0].fx).toBeUndefined();
+  });
+});
+
 /** A component specimen: an opaque bg with a transparent icon render composited at (ox, oy) and a text block at x 40. */
 function composite(icon: Buffer, ox: number, oy: number, bg: [number, number, number] = [30, 42, 48], text: [number, number, number] = [201, 211, 216]): Buffer {
   const ic = PNG.sync.read(icon);
@@ -554,5 +574,54 @@ describe("icons inside components (ruling 2b, team lead 2026-11-06: stamp--kind-
   });
   it("plant: a wrong component background under the icon fails", () => {
     expect(iconBoxMisses(figma, composite(bars([5, 11, 17], 140, 255, 119, 167, ink), 4, 3, [40, 52, 58]), ci, file.allowances).join()).toMatch(/background/);
+  });  it("BUG 5 (checker run 10): every icon inside a gated component case has an entry (stamps, seal, clause quote, trace chain)", () => {
+    const has = (t: string, th: string, icon: string) => file.component_icons.some((c) => c.target === t && c.theme === th && c.icon === icon);
+    for (const [k, icon] of [["not-passed", "icon-circle-slash"], ["passed", "icon-check-circle"], ["not-backtested", "icon-circle-dashed"], ["estimate", "icon-info"], ["proxy", "icon-layers"], ["illustrative", "icon-sparkles"]] as const)
+      for (const th of ["light", "dark"]) expect(has(`component:stamp--kind-${k}`, th, icon), `${k} ${th}`).toBe(true);
+    for (const th of ["light", "dark"]) expect(has("component:seal-run-check", th, "icon-circle-slash"), `seal ${th}`).toBe(true);
+    for (const th of ["light", "dark"]) expect(has("component:clause-quote", th, "icon-check-circle"), `clause ${th}`).toBe(true);
+    expect(file.component_icons.filter((c) => c.target === "component:trace-chain" && c.theme === "light").length).toBe(7);
+  });
+  it("an entry's measured ink_baseline replaces the standalone icon baseline (opaque unmix reads less ink than a transparent render)", () => {
+    const thin = composite(bars([5, 11, 17], 120, 230, 100, 150, ink), 4, 3);
+    expect(iconBoxMisses(figma, thin, ci, file.allowances).join()).toMatch(/ink total/);
+    expect(iconBoxMisses(figma, thin, { ...ci, ink_baseline: 0.9 }, file.allowances).join()).not.toMatch(/ink total/);
+    expect(validateComponentIcons({ component_icons: [{ ...ci, ink_baseline: 0.5 }] }).join()).toMatch(/ink_baseline/);
+  });
+  it("an icon on a transparent part of the component (trace-chain chevrons) is gated on the straight-alpha crop", () => {
+    const icon = bars([5, 11, 17], 200, 200, 144, 144, ink), clear = (b: Buffer) => { const p = PNG.sync.read(b); const o = new PNG({ width: 40, height: 30 }); PNG.bitblt(p, o, 0, 0, p.width, p.height, 4, 3); return PNG.sync.write(o); };
+    const t = { ...ci, box: [3, 2, 26, 26] as Rect };
+    expect(iconBoxMisses(clear(icon), clear(bars([5, 11, 17], 140, 255, 119, 167, ink)), t, file.allowances)).toEqual([]);
+    expect(iconBoxMisses(clear(icon), clear(bars([5, 11, 17], 140, 255, 119, 167, [111, 211, 194])), t, file.allowances).join()).toMatch(/ink colour/);
+    expect(iconBoxMisses(clear(icon), clear(bars([5, 11], 140, 255, 119, 167, ink)), t, file.allowances).join()).toMatch(/lost ink|ink total/);
+  });
+});
+
+describe("component paints (checker run 10, BUG 7d: a close token swap on a border or fill passed the pixel diff)", () => {
+  const entry: ComponentPaints = { target: "component:stamp--kind-passed", theme: "light", src: "REST page_11-2.json 13:40", paints: [
+    { rgba: [23, 102, 63, 1], token: "status/good-text", nodes: ["stroke 13:40"] }, { rgba: [232, 245, 238, 1], token: "status/good-bg", nodes: ["fill 13:40"] }, { rgba: [76, 195, 177, 0.5], token: "accent/default", nodes: ["fill 1:2"] }] };
+  const p = (value: string, opacity = 1, prop = "stroke") => ({ el: "rect", prop, value, opacity });
+  it("schema: the committed list passes and covers every gated non-icon case", () => {
+    const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8"));
+    expect(validateComponentPaints(file)).toEqual([]);
+    expect(file.component_paints.filter((e: ComponentPaints) => e.target.startsWith("component:")).length).toBe(48);
+    expect(file.component_paints.filter((e: ComponentPaints) => e.target === "frame:spec-focus-states").length).toBe(2);
+    expect(validateComponentPaints({ component_paints: [{ ...entry, src: "" }] }).join()).toMatch(/src/);
+    expect(validateComponentPaints({ component_paints: [{ ...entry, paints: [{ rgba: [1, 2], token: null, nodes: [] }] }] }).join()).toMatch(/rgba/);
+  });
+  it("every build paint that Figma uses passes; transparent paints are ignored", () => {
+    expect(paintMisses(entry, [p("rgb(23, 102, 63)"), p("rgb(232, 245, 238)", 1, "fill"), p("rgba(0, 0, 0, 0)", 1, "background-color"), p("rgb(1, 2, 3)", 0, "fill")])).toEqual([]);
+  });
+  it("element opacity folds into the alpha (the disabled Size M button at 0.5)", () => {
+    expect(paintMisses(entry, [p("rgb(76, 195, 177)", 0.5, "background-color")])).toEqual([]);
+    expect(paintMisses(entry, [p("rgb(76, 195, 177)", 1, "background-color")]).join()).toMatch(/not a Figma paint/);
+  });
+  it("plant: the passed stamp edge in accent/text for status/good-text fails; one 8-bit step passes, two fail", () => {
+    expect(paintMisses(entry, [p("rgb(0, 92, 83)")]).join()).toMatch(/rect stroke rgba\(0,92,83,1\)/);
+    expect(paintMisses(entry, [p("rgb(24, 101, 63)")])).toEqual([]);
+    expect(paintMisses(entry, [p("rgb(25, 102, 63)")]).join()).toMatch(/not a Figma paint/);
+  });
+  it("box-shadow colours are each checked", () => {
+    expect(paintMisses(entry, [p("rgb(23, 102, 63) 0px 0px 0px 1px, rgb(9, 9, 9) 0px 1px 2px 0px", 1, "box-shadow")]).join()).toMatch(/rgba\(9,9,9,1\)/);
   });
 });

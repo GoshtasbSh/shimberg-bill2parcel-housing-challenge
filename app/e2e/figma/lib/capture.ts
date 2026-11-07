@@ -3,12 +3,46 @@
 // of components.spec.ts, so the icon guard plants (icon-guard.spec.ts) capture exactly as the gate does, with one planted change. Run 9
 // (BUG T) adds each run's painted colour per text node, so a wrong text colour under the text masks fails the gate.
 import type { Browser } from "@playwright/test";
-import { segColours, type Rect, type TextRun } from "./checks.ts";
+import { segColours, type BuildPaint, type Rect, type TextRun } from "./checks.ts";
 import { markHtml } from "./render.ts";
 
 export type Comp = { name: string; png: string; selector: string; route: string };
 export type Probe = { x: number; y: number; w: number; h: number; transform: string; paint: string[] };
-export type Capture = { actual: Buffer; pre: Probe; at: Probe; runs: TextRun[]; clip: { x: number; y: number; width: number; height: number } };
+export type Capture = { actual: Buffer; pre: Probe; at: Probe; runs: TextRun[]; paints: BuildPaint[]; clip: { x: number; y: number; width: number; height: number } };
+
+/** Browser side (BUG 7d, checker run 10): every non-text paint the specimen draws: backgrounds, borders, outlines and box shadows of every
+ *  element and its ::before and ::after, and the fill and stroke of every SVG shape. Text colour is gated per run (BUG T). */
+function paints(node: Element): BuildPaint[] {
+  const out: BuildPaint[] = [];
+  const name = (el: Element) => `${el.tagName.toLowerCase()}${typeof el.className === "string" && el.className ? `.${el.className.trim().split(/\s+/).join(".")}` : ""}`;
+  for (const el of [node, ...node.querySelectorAll("*")]) {
+    // The opacity product from the element up to the specimen (Figma folds node opacity into the paint alpha, as for text).
+    let opacity = 1;
+    for (let p: Element | null = el; p; p = p === node ? null : p.parentElement) opacity *= Number(getComputedStyle(p).opacity);
+    if (el instanceof SVGElement && !(el instanceof SVGSVGElement)) {
+      if (el.closest("defs, clipPath, mask")) continue;
+      const st = getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden") continue;
+      if (!["path", "circle", "rect", "line", "polyline", "polygon", "ellipse"].includes(el.tagName.toLowerCase())) continue;
+      if (st.fill !== "none" && !st.fill.startsWith("url(") && Number(st.fillOpacity) > 0) out.push({ el: name(el), prop: "fill", value: st.fill, opacity: opacity * Number(st.fillOpacity) });
+      if (st.stroke !== "none" && !st.stroke.startsWith("url(") && parseFloat(st.strokeWidth) > 0 && Number(st.strokeOpacity) > 0) out.push({ el: name(el), prop: "stroke", value: st.stroke, opacity: opacity * Number(st.strokeOpacity) });
+      continue;
+    }
+    if (el instanceof SVGElement) continue;
+    for (const pe of ["", "::before", "::after"]) {
+      const st = getComputedStyle(el, pe || null);
+      if (pe && (st.content === "none" || st.content === "normal")) continue;
+      if (st.display === "none" || st.visibility === "hidden") continue;
+      const at = `${name(el)}${pe}`;
+      out.push({ el: at, prop: "background-color", value: st.backgroundColor, opacity });
+      for (const side of ["top", "right", "bottom", "left"])
+        if (parseFloat(st.getPropertyValue(`border-${side}-width`)) > 0 && st.getPropertyValue(`border-${side}-style`) !== "none") out.push({ el: at, prop: `border-${side}-color`, value: st.getPropertyValue(`border-${side}-color`), opacity });
+      if (st.outlineStyle !== "none" && parseFloat(st.outlineWidth) > 0) out.push({ el: at, prop: "outline-color", value: st.outlineColor, opacity });
+      if (st.boxShadow !== "none") out.push({ el: at, prop: "box-shadow", value: st.boxShadow, opacity });
+    }
+  }
+  return out;
+}
 
 /** Browser side: the specimen's box, its own transform, and the computed paint (colours, opacity) of it and every descendant. */
 function probe(node: Element): Probe {
@@ -22,7 +56,7 @@ function probe(node: Element): Probe {
 
 /** Browser side: every text run of the specimen, one per rendered line, relative to the specimen origin. A run is the outermost element
  *  holding a non-empty text node (inline children such as the Brand's accent "2" belong to it); its text is innerText (text-transform). */
-type RawRun = { text: string; line: number; box: [number, number, number, number]; size: number; weight: number; segs: Array<{ text: string; fill: string; opacity: number }> };
+type RawRun = { text: string; line: number; box: [number, number, number, number]; size: number; weight: number; segs: Array<{ text: string; fill: string; opacity: number; fx?: string[] }> };
 function textRuns(node: Element): RawRun[] {
   const o = node.getBoundingClientRect();
   const holders = [node, ...node.querySelectorAll("*")].filter((el) => !(el instanceof SVGElement) && [...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? "").trim()));
@@ -47,7 +81,23 @@ function textRuns(node: Element): RawRun[] {
       if (!host || host.closest("svg") || !(t.textContent ?? "").trim()) continue;
       let opacity = 1;
       for (let p: Element | null = host; p; p = p === node ? null : p.parentElement) opacity *= Number(getComputedStyle(p).opacity);
-      segs.push({ text: t.textContent ?? "", fill: getComputedStyle(host).webkitTextFillColor, opacity });
+      // Checker run 10 (BUG 2a, 7b): pseudo-element colours and text paint other than colour, from the text's element up to the root.
+      const fx: string[] = [];
+      const hs = getComputedStyle(host);
+      for (let p: Element | null = host; p; p = p === node ? null : p.parentElement) {
+        const ps = getComputedStyle(p);
+        for (const pe of ["::first-letter", "::first-line"]) {
+          const q = getComputedStyle(p, pe);
+          for (const k of ["color", "webkitTextFillColor", "textShadow", "textDecorationLine", "webkitTextStrokeWidth", "backgroundColor"] as const)
+            if (q[k] !== (k === "backgroundColor" ? "rgba(0, 0, 0, 0)" : ps[k])) fx.push(`${pe} ${k} ${q[k]}`);
+        }
+        if (ps.textDecorationLine !== "none") fx.push(`text-decoration-line ${ps.textDecorationLine}`);
+        if (ps.filter !== "none") fx.push(`filter ${ps.filter}`);
+        if (ps.mixBlendMode !== "normal") fx.push(`mix-blend-mode ${ps.mixBlendMode}`);
+      }
+      if (hs.textShadow !== "none") fx.push(`text-shadow ${hs.textShadow}`);
+      if (parseFloat(hs.webkitTextStrokeWidth) > 0) fx.push(`-webkit-text-stroke-width ${hs.webkitTextStrokeWidth}`);
+      segs.push({ text: t.textContent ?? "", fill: getComputedStyle(host).webkitTextFillColor, opacity, ...(fx.length ? { fx } : {}) });
     }
     return lines.map((l, line) => ({ text, line, box: [l[0] - o.x, l[1] - o.y, l[2], l[3]] as [number, number, number, number], size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight), segs }));
   });
@@ -87,11 +137,12 @@ export async function captureSpecimen(browser: Browser, c: Comp, theme: "light" 
     const clip = { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) };
     const actual = await page.screenshot({ clip, animations: "disabled", caret: "hide", omitBackground: true });
     const runs = (await el.evaluate(textRuns)).map(({ segs, ...r }) => ({ ...r, box: r.box as Rect, colours: segColours(segs) }));
+    const painted = await el.evaluate(paints);
     await el.evaluate((node: HTMLElement, prior) => {
       document.body.style.visibility = prior.body;
       for (const [k, v, pr] of prior.node) node.style.setProperty(k, v, pr);
     }, saved);
-    return { actual, pre, at, runs, clip };
+    return { actual, pre, at, runs, paints: painted, clip };
   } finally {
     await ctx.close();
   }

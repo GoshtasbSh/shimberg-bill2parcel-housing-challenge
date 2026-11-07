@@ -389,7 +389,7 @@ function orphanShapes(a: Buffer, b: Buffer, w: number, h: number): { n: number; 
  * ink shape (peak SHAPE_PEAK+) of one image lies on empty pixels of the other.
  * A wrong fill token fails 2, a missing path 3 and 5, a shifted icon 4 and 5, a removed dot 5. Returns the misses; empty means anti-aliasing only.
  */
-export function aaOnlyMisses(expected: Buffer, actual: Buffer, a: AaAllowance, key = ""): string[] {
+export function aaOnlyMisses(expected: Buffer, actual: Buffer, a: AaAllowance, key = "", baseline?: number): string[] {
   const e = PNG.sync.read(expected);
   const g = PNG.sync.read(actual);
   if (e.width !== g.width || e.height !== g.height) return [`size ${g.width}x${g.height} vs ${e.width}x${e.height}`];
@@ -425,7 +425,7 @@ export function aaOnlyMisses(expected: Buffer, actual: Buffer, a: AaAllowance, k
   if (interior) misses.push(`${interior} differing pixels off the ink edges`);
   if (!both) misses.push("ink colour: no pixel inked in both images");
   else if (worst > a.max_ink_diff) misses.push(`ink colour differs by ${worst}/255 (allowed ${a.max_ink_diff})`);
-  const base = a.ink_baseline?.[key] ?? 1;
+  const base = baseline ?? a.ink_baseline?.[key] ?? 1;
   const ratio = inkE ? inkG / inkE / base : 0;
   if (!(ratio >= a.ink_ratio[0] && ratio <= a.ink_ratio[1])) misses.push(`ink total ${ratio.toFixed(3)} of Figma${base !== 1 ? ` over the recorded baseline ${base}` : ""} (allowed ${a.ink_ratio.join("..")})`);
   if (inkE && inkG) {
@@ -441,6 +441,9 @@ export type Verdict = DiffResult & { pass: boolean; allowance: string | null; gu
  *  colour (token resolved in the theme), its source and approval. The box is masked from the component diff and gated by the icon guard. */
 export type ComponentIcon = {
   id: string; target: string; theme: "light" | "dark"; icon: string; box: Rect; ink: Rgba; ink_token: string; src: string;
+  /** Measured ink total of this box over Figma's (`estimate`, F1 resume 3): replaces the standalone icon baseline, because the unmix of an
+   *  icon over an opaque fill reads a different ink total than a straight-alpha render of the icon alone. */
+  ink_baseline?: number;
   measured: string; reason: string; approved_by: string; approved_date: string | null;
 };
 
@@ -458,12 +461,20 @@ export function validateComponentIcons(file: unknown): string[] {
     if (!isRect(c.box) || !(c.box as number[]).every(Number.isInteger) || !((c.box as number[])[2] > 0 && (c.box as number[])[3] > 0)) errors.push(`${at}: box must be whole pixels [x, y, w, h]`);
     const ink = c.ink as number[];
     if (!Array.isArray(ink) || ink.length !== 4 || !ink.every((n) => typeof n === "number")) errors.push(`${at}: ink must be rgba`);
+    if (c.ink_baseline !== undefined && !(typeof c.ink_baseline === "number" && c.ink_baseline >= 0.85 && c.ink_baseline <= 1.15)) errors.push(`${at}: ink_baseline must be a measured ratio within 0.85..1.15`);
     for (const f of ["ink_token", "src", "measured", "reason"]) if (typeof c[f] !== "string" || !(c[f] as string).trim()) errors.push(`${at}: ${f} empty`);
     if (typeof c.approved_by !== "string" || !c.approved_by.trim()) errors.push(`${at}: approved_by empty`);
     else if (c.approved_by === "PENDING") errors.push(`${at}: approved_by PENDING (needs the team lead's OK)`);
     if (!(typeof c.approved_date === "string" && DATE.test(c.approved_date))) errors.push(`${at}: approved_date must be YYYY-MM-DD`);
   });
   return errors;
+}
+
+/** The most common alpha of a crop (0: the icon sits on a transparent part of the component). */
+function commonAlpha(p: PNG): number {
+  const count = new Array<number>(256).fill(0);
+  for (let i = 3; i < p.data.length; i += 4) count[p.data[i]]++;
+  return count.indexOf(Math.max(...count));
 }
 
 /** The most common rgb of an opaque crop (the component fill under the icon). */
@@ -510,12 +521,20 @@ export function iconBoxMisses(expected: Buffer, actual: Buffer, ci: ComponentIco
   if (!a) return [`${at}: no approved icon allowance matches ${ci.icon}`];
   const crop = (p: PNG) => { const c = new PNG({ width: bw, height: bh }); PNG.bitblt(p, c, bx, by, bw, bh, 0, 0); return c; };
   const ce = crop(e), cg = crop(g);
+  const key = `${ci.icon}/${ci.theme}`;
+  // F1 resume 3 (BUG 5): an icon on a transparent part of the component (the trace-chain chevrons between steps) is already a
+  // straight-alpha icon render; both crops must be transparent there, then the guard runs on them directly.
+  const clearE = commonAlpha(ce) === 0, clearG = commonAlpha(cg) === 0;
+  if (clearE || clearG) {
+    if (clearE !== clearG) return [`${at}: the icon box background is ${clearG ? "transparent" : "opaque"} in the build, ${clearE ? "transparent" : "opaque"} in Figma`];
+    return aaOnlyMisses(PNG.sync.write(ce), PNG.sync.write(cg), a, key, ci.ink_baseline).map((m) => `${at}: ${m}`);
+  }
   const bgE = commonRgb(ce), bgG = commonRgb(cg);
   const out: string[] = [];
   if (bgE.some((v, i) => Math.abs(v - bgG[i]) > 1)) out.push(`${at}: component background rgb(${bgG.join(",")}) under the icon, Figma rgb(${bgE.join(",")})`);
   const ue = unmix(e, ci.box, bgE, ci.ink), ug = unmix(g, ci.box, bgE, ci.ink);
   if (!ue.opaque || !ug.opaque) out.push(`${at}: the icon box is not opaque in ${!ue.opaque ? "Figma" : "the build"} (the guard needs the component fill under the icon)`);
-  out.push(...aaOnlyMisses(ue.png, ug.png, a, `${ci.icon}/${ci.theme}`).map((m) => `${at}: ${m}`));
+  out.push(...aaOnlyMisses(ue.png, ug.png, a, key, ci.ink_baseline).map((m) => `${at}: ${m}`));
   return out;
 }
 
@@ -530,7 +549,9 @@ export function componentVerdict(name: string, expected: Buffer, actual: Buffer,
   const d = diffImages(expected, actual, a ? masks : [...masks, ...icons.map((c) => c.box)], []);
   if (d.sizeError) return { ...d, pass: false, allowance: null, guard: [] };
   if (!a) {
-    const guard = icons.flatMap((c) => iconBoxMisses(expected, masks.length ? applyMasks(expected, actual, masks) : actual, c, allowances));
+    // F1 resume 3 (BUG 5): the icon guard reads the build render without the masks. The ruling-2 edge strips cover the trace-chain chevrons
+    // (their x follows the label widths), and a masked box would compare Figma with Figma there.
+    const guard = icons.flatMap((c) => iconBoxMisses(expected, actual, c, allowances));
     return { ...d, pass: d.pct <= PASS.framePct && guard.length === 0, allowance: icons.length ? (allowanceFor(icons[0].icon, allowances)?.id ?? null) : null, guard };
   }
   const guard = [...(d.pct > a.cap_pct ? [`diff ${d.pct.toFixed(2)}% is over the ${a.cap_pct}% allowance cap`] : []), ...aaOnlyMisses(expected, masks.length ? applyMasks(expected, actual, masks) : actual, a, `${name}/${theme}`)];
@@ -545,7 +566,7 @@ export const TEXT_TOL_MAX = 0.5;
 export type TextFill = { text: string; rgba: Rgba; token: string | null };
 /** A computed colour segment of the build: the text of one text node and the colour it paints (-webkit-text-fill-color, alpha times every
  *  opacity from the text's element up to the specimen or frame root). */
-export type ColourSeg = { text: string; rgba: Rgba };
+export type ColourSeg = { text: string; rgba: Rgba; fx?: string[] };
 /** A text run of the build: its text, line index, box (relative to the specimen or frame), computed font size and weight, colours. */
 export type TextRun = { text: string; line: number; box: Rect; size: number; weight: number; colours?: ColourSeg[] };
 /** A recorded run: the Figma box (method box: REST text box; method ink: the line's ink span on the Figma PNG), the build width
@@ -621,16 +642,21 @@ const colourChars = (segs: Array<{ text: string; rgba: Rgba }>) =>
 const fmt = (c: Rgba) => `rgba(${c.map((v, i) => (i === 3 ? Number(v.toFixed(3)) : v)).join(",")})`;
 
 /** Painted colour segments of a run: the fill colour with its alpha multiplied by the opacity product (BUG T). */
-export function segColours(segs: Array<{ text: string; fill: string; opacity: number }>): Array<{ text: string; rgba: Rgba }> {
+export function segColours(segs: Array<{ text: string; fill: string; opacity: number; fx?: string[] }>): ColourSeg[] {
   return segs.map((s) => {
     const c = parseColours(s.fill)[0] ?? [0, 0, 0, 0];
-    return { text: s.text, rgba: [c[0], c[1], c[2], Math.round(c[3] * s.opacity * 1e4) / 1e4] as Rgba };
+    return { text: s.text, rgba: [c[0], c[1], c[2], Math.round(c[3] * s.opacity * 1e4) / 1e4] as Rgba, ...(s.fx ? { fx: s.fx } : {}) };
   });
 }
 
 /** BUG T: every character of a run paints the colour Figma fills it with (pairing by character, white space and case ignored). */
 export function textColourMisses(at: string, fill: TextFill[], build: ColourSeg[] | undefined): string[] {
   if (!build?.length) return [`${at}: no computed colour captured for the run`];
+  // Checker run 10 (BUG 2a, 7b): the text masks also hid a ::first-letter or ::first-line colour and text paint other than colour. No gated
+  // Figma text has a decoration, a text effect or a per-line style (REST page_11-2, page_45-2716 instances and Spec frames 62:2876 and
+  // 74:8257 read 2026-11-06), so any such effect in the build fails.
+  const fx = [...new Set(build.flatMap((b) => b.fx ?? []))];
+  if (fx.length) return [`${at}: text effect ${fx.join("; ")} (Figma draws this text with none)`];
   const want = colourChars(fill), got = colourChars(build);
   if (want.length !== got.length) return [`${at}: colour pairing failed, ${got.length} characters built, ${want.length} in the Figma fill`];
   const bad = want.flatMap((w, i) => {
@@ -700,3 +726,42 @@ export function inkSpan(png: Buffer, rect: Rect): [number, number] | null {
   return [x0 + first + 1 - cov[first], x0 + last + cov[last]];
 }
 
+/** A computed non-text paint of a component specimen (BUG 7d): the element, the property, its computed value and the opacity product
+ *  from the element up to the specimen. */
+export type BuildPaint = { el: string; prop: string; value: string; opacity: number };
+/** The paint colours Figma uses inside one component case (visible SOLID fills and strokes of every node, drop and inner shadow colours,
+ *  text fills excluded: BUG T gates those per run), each resolved through tokens.json in the theme, alpha times every opacity. */
+export type ComponentPaints = { target: string; theme: "light" | "dark"; src: string; paints: Array<{ rgba: Rgba; token: string | null; nodes: string[] }> };
+
+/** Paint tolerance (BUG 7d): one 8-bit step per channel as for text (TEXT_COLOUR_TOL); alpha 0.02, because an element opacity and the
+ *  paint alpha round separately. Measured 2026-11-06 on all 130 component cases: 364 build paints, every one within 0/0 of a Figma paint. */
+export const PAINT_TOL = { rgb: 1, alpha: 0.02 } as const;
+
+/** Schema check of the component_paints list of allowances.json. */
+export function validateComponentPaints(file: unknown): string[] {
+  const list = (file as { component_paints?: unknown }).component_paints;
+  if (!Array.isArray(list)) return ["allowances.json: no component_paints array"];
+  const errors: string[] = [];
+  list.forEach((e: Record<string, unknown>, i) => {
+    const at = `component_paints[${i}]${typeof e.target === "string" ? ` (${e.target} ${String(e.theme)})` : ""}`;
+    if (typeof e.target !== "string" || !/^(component|frame):[a-z0-9-]+$/.test(e.target)) errors.push(`${at}: target must be component:<name> or frame:<slug>`);
+    if (e.theme !== "light" && e.theme !== "dark") errors.push(`${at}: theme must be light or dark`);
+    if (typeof e.src !== "string" || !e.src.trim()) errors.push(`${at}: src empty (where the Figma paints come from)`);
+    if (!Array.isArray(e.paints) || !(e.paints as Array<Record<string, unknown>>).every((p) => Array.isArray(p.rgba) && p.rgba.length === 4 && (p.rgba as unknown[]).every((n) => typeof n === "number") && (p.token === null || typeof p.token === "string") && Array.isArray(p.nodes)))
+      errors.push(`${at}: paints must be [{rgba, token, nodes}]`);
+  });
+  return errors;
+}
+
+/** BUG 7d: every non-transparent paint the build draws in a component is one of the colours Figma paints in it (rgb within one step, alpha
+ *  times the element opacity within 0.02). A token swapped for one the component does not use fails even when the pixel diff is small. */
+export function paintMisses(entry: ComponentPaints, build: BuildPaint[]): string[] {
+  const out: string[] = [];
+  for (const b of build) for (const c of parseColours(b.value)) {
+    const g: Rgba = [c[0], c[1], c[2], Math.round(c[3] * b.opacity * 1e4) / 1e4];
+    if (g[3] === 0) continue;
+    if (entry.paints.some((f) => [0, 1, 2].every((k) => Math.abs(g[k] - f.rgba[k]) <= PAINT_TOL.rgb) && Math.abs(g[3] - f.rgba[3]) <= PAINT_TOL.alpha)) continue;
+    out.push(`${b.el} ${b.prop} ${fmt(g)} is not a Figma paint of ${entry.target} ${entry.theme} (${entry.paints.map((f) => f.token ?? fmt(f.rgba)).join(", ")})`);
+  }
+  return [...new Set(out)];
+}

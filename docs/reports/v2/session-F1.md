@@ -316,4 +316,62 @@ No engine/, api/ or bench/ change; `make bench` not run. Front end: LCP not re-m
 Team lead rulings on items 1 to 3, then 2 runs (builder fixes BUG T and applies the rulings, a different checker re-plants: text colour, ring, icon set, text width), then `make figma-diff` and LCP on a quiet machine.
 
 SKILLS USED: caveman, systematic-debugging, verification-before-completion
-BLOCKED: BUG T (text colour unchecked under the text masks), 3 red component cases (stamp light sheet, stamp--kind-proxy dark, source-marker light), run 7's four extensions await OK, no checker verdict (run 8 killed), LCP not measured (machine never quiet)
+Status at the end of RESUME RUN 3: BLOCKED (BUG T, 3 reds, run 7 extensions awaiting OK, no checker verdict, LCP not measured); superseded by RESUME RUN 3b below.
+
+# RESUME RUN 3b (macOS, 2026-11-06, runs 9 and 10 plus lead fixes)
+
+Team lead rulings (STATUS Decisions "F1 run 7 extensions", "F1 remaining reds", "F1 extra runs", 2026-11-06, recorded on main cd5089b by the project lead): run 7's four extensions accepted; 3b extended to the light stamp sheet, the icon allowance extended to icons inside components, the 2 source-marker light pixels masked; +2 agent runs. Run 9 builder (Frontend Developer) and run 10 checker (Evidence Collector, a different role) used them; the cap is reached. The project lead then allowed session-lead edits (no new agent run) to close the holes run 10 found.
+
+## DONE
+- Run 9 (builder): BUG T fixed, failing tests first. Each text run records its painted colour per character (-webkit-text-fill-color times every opacity up to the root; app/e2e/figma/lib/capture.ts, render.ts) and must equal the Figma fill recorded in allowances.json text_widths (103 runs, fill and fill_src from the REST pages, bound variables resolved per theme). TEXT_COLOUR_TOL rgb 1, alpha 0.01; measured 0/0 on all 3,688 characters.
+- Run 9 found and fixed Bug U: the trace-chain step labels used --text-secondary; Figma binds text/tertiary (REST 14:62, 14:73, 14:85, 14:95). app/src/kit/components.css `.trace-lab`; contrast 5.36 light / 5.73 dark on bg/surface, 4.63 / 4.52 on accent/soft.
+- Run 9 masks (approved_by team lead, 2026-11-06, reason and measured value each): C-3b-stamp-light-sheet rows 59, 88, 144, 173 within x 16..310 (1,121 px; 1.298 -> 0.047 %); C-2c-source-marker-light pixels (16,12) and (16,13) (0.617 -> 0 %); CI-2b-stamp--kind-proxy-dark icon box under the full icon guard (0.645 -> 0.114 %).
+- Checker run 10: FAIL. BUG T fix, masks, .trace-lab and every earlier regression PASS; four holes found (2a, 5, 7b, 7d below). No plant left in the tree (diff sha d8035548... equal at start and end).
+- Lead fixes after run 10 (each with failing tests first; unit tests in app/e2e/figma/lib/checks.test.ts):
+  - BUG 2a and 7b (text paint under the text masks): each text segment records its effects from the text's element up to the root: a ::first-letter or ::first-line colour, fill or shadow, text-decoration-line, filter, mix-blend-mode, text-shadow and -webkit-text-stroke-width. textColourMisses fails any effect, because no gated Figma text has a decoration or an effect (REST page_11-2, the page_45-2716 instances and Spec frames 62:2876 and 74:8257 read 2026-11-06).
+  - BUG 5 (icons inside components): allowances.json component_icons now has 26 entries, one per Figma icon instance inside every gated component case and theme: the 6 stamp kinds in both themes, the 3 whole-row icons of the light stamp sheet, seal-run-check, clause-quote and 7 trace-chain icons. Boxes and ink come from the REST instance box and the bound vector paint, as for proxy dark. New: an entry may carry a measured ink_baseline (`estimate`, 10 entries, 0.946 to 0.978), because the unmix of an icon over an opaque fill reads less ink than the standalone baseline; an icon on a transparent part (the trace-chain chevrons) is gated on its straight-alpha crop; the guard reads the build without the masks (the ruling-2 edge strips covered the chevrons). The light sheet's three half-row icons (Passed, Estimate, Illustrative at Figma y .75) are not boxed in the sheet: Chromium's whole-pixel SVG snap puts them 0.5 px off on those half rows (the ruling-3b geometry); the same icons are guarded in their stamp--kind cases in both themes.
+  - Seal fix found by BUG 5: the seal disc and icon sat at 15, 24 against Figma's 15.5, 23.5 (REST 38:25; icon centroid -0.51, +0.41 px). components.css `.seal-disc{transform:translate(.5px,-.5px)}`, the same mechanism as run 7's stamp icon nudge: seal-run-check 0.435 -> 0.261 % light, 0.408 -> 0.253 % dark. This product CSS change needs the team lead's OK.
+  - BUG 7d (close token swaps on non-text paints): allowances.json component_paints records the paint colours Figma uses in each of the 48 gated non-icon component cases and in the Spec frame per theme (visible SOLID fills and strokes, shadow colours; text fills excluded). The component gate fails any non-transparent build paint (background, border, outline and box-shadow of each element and its ::before and ::after, fill and stroke of each SVG shape, alpha times the opacity chain) that is not one of them (PAINT_TOL rgb 1, alpha 0.02; 364 build paints matched 0/0). The frame gate gains check 5b with the same rule per keyed element (ring colours stay under the approved SPEC-RING exemption).
+
+## NOT DONE
+- LCP budget: not measured, load 10.11 (1-minute load average at 22:18; cap 4).
+- No checker run on the lead fixes (cap reached); lead plants only (CHECKS).
+
+## BUGS
+- All four run-10 holes are closed by the lead fixes (plants in CHECKS).
+- LOW: component_paints is a set per component, so a swap to a colour the same component already paints elsewhere still passes (for example a stamp edge in the stamp's own text colour).
+- LOW (run 10 notes, unchanged): the "diff over the cap" failure prints only pass:false; dark trace-chain, stamp sheet and tier-chip sheet have no PNG and are never gated; text-tertiary on accent-soft is not in contrast-pairs.json; the 2 px corner-radius change is invisible to the pixel diff (held by the R1 unit tests).
+
+## BENCH
+No engine/, api/ or bench/ change. Front end: dist-figma index CSS 20,284 B gzip -9 (run 9 reported 20,275; +9 for the seal rule). Gate time unchanged (Playwright 1.2 m). LCP not measured (load 10.11).
+
+## CHECKS
+- Rebased onto origin/main cd5089b (no conflicts; tree equal to the pre-rebase branch plus main's changes).
+- `make test lint`: exit 0. pytest "2990 passed, 1 warning in 255.43s"; vitest "Tests 334 passed (334)"; Playwright e2e "34 passed"; ruff "All checks passed!"; "lint-hex: ok".
+- `FIGMA_REQUIRED=1 B2P_SESSION=F1 make figma-diff`: exit 0; 178 passed, 12 skipped (no dark PNG or not built yet). Components 130 of 130.
+
+| frame | theme | diff % | worst region % | geometry misses | coverage matched/required | result |
+|---|---|---|---|---|---|---|
+| spec-focus-states | dark | 0.01 | 0.06 (Frame[74:8259]) | 0 | 17/17 | green |
+| spec-focus-states | light | 0.01 | 0.05 (Frame[62:2878]) | 0 | 17/17 | green |
+
+- Lead plants (appended to components.css, restored with a trap, sha checked after each batch; all red unless noted):
+  - 2a/7b: `.stamp>span::first-letter` colour 13 cases red; `.btn::first-line` colour 11 red (the 4 ghost cases already paint that colour, so nothing changes there); underline on .btn 15 red incl. spec frame; text-shadow, filter brightness 13 red each; -webkit-text-stroke on ghost 5 red; mix-blend-mode on srcmark 2 red.
+  - 5: wrong icon colour on every stamp (accent/text, text/primary) 13 red each; a removed icon part 13 red; a 0.5 px icon shift 13 red; seal icon colour 2 red; clause-quote icon colour 2 red; trace-step icon colour and chevron colour 1 red each.
+  - 7d: passed stamp edge accent/text 3 red; stamp edge line/control red where the rule applies; secondary button border line-strong 5 red; clause rule accent/text 2 red; trace end border accent/default 1 red; seal edge text/secondary 2 red; trace join line-strong 1 red; source-marker fill bg/inset 2 red. Spec frame (check 5b): stamp icon colour, secondary border, primary background each red in both themes.
+  - Regression batch after the final gate: srcmark colour, ::first-letter, button weight 600, ring radius control + 5 (FA4), icon-menu colour, stamp icon colour, stamp edge swap, text-shadow: all red.
+- Unit tests added: text effects (4), component icons (3: every icon has an entry, per-entry ink_baseline, transparent crop), component paints (5).
+- No em dashes, no raw hex added; graphify update run (exit 0).
+
+## FOR THE TEAM LEAD
+1. OK or revert the seal disc translate(.5px,-.5px) (product CSS, fidelity fix found by the new icon guard).
+2. OK the per-entry ink_baseline on 10 component icons (`estimate`, same method as run 7's accepted icon baselines) and leaving the 3 light-sheet half-row icons to their stamp--kind cases.
+3. LCP still owed on a quiet machine (load <= 4).
+4. Commit is local only; merge and push are the lead's.
+
+## NEXT
+Team lead OK on items 1 and 2 and the LCP measure, then merge. After F1: V09, then F2 and F5.
+
+SKILLS USED: caveman, systematic-debugging, test-driven-development, verification-before-completion
+BLOCKED: LCP budget not measured (load 10.11, cap 4); seal disc nudge and 10 component-icon ink baselines await the team lead's OK
+

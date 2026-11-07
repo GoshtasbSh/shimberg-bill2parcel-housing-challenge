@@ -10,13 +10,13 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { FIGMA_FONTS, type FigmaFamily } from "./fonts.ts";
-import { colourMatches, diffImages, geometryCheck, gradientMisses, maskArea, maskGateErrors, maskKeyErrors, normaliseGlyphs, opszMisses, PASS, parseColours, regionsFromMeta, segColours, shadowMisses, textMaskRects, textRunMisses, validateTextWidths, type MaskEntry, type Rect, type Rgba, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
+import { colourMatches, paintMisses, type ComponentPaints, diffImages, geometryCheck, gradientMisses, maskArea, maskGateErrors, maskKeyErrors, normaliseGlyphs, opszMisses, PASS, parseColours, regionsFromMeta, segColours, shadowMisses, textMaskRects, textRunMisses, validateTextWidths, type MaskEntry, type Rect, type Rgba, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
 import { FIGMA_DIR, loadEffects, loadFrameRows, loadKeys, loadMasks, loadMeta, loadNodes, loadRoutes, loadScope, loadStrings, packPresent, pngPath, REPORT, THEMES, tokenNames, type RouteSpec, type Theme } from "./lib/pack.ts";
 import { resolveRoute } from "./lib/scope.ts";
 import { cdpFor, collectDom, loadFonts, openFrame, platformFonts, resolveTokens, runActions } from "./lib/render.ts";
 
 const RESULTS = join(REPORT, "results");
-const allow = JSON.parse(readFileSync(join(FIGMA_DIR, "allowances.json"), "utf8")) as { text_widths: TextWidthEntry[] };
+const allow = JSON.parse(readFileSync(join(FIGMA_DIR, "allowances.json"), "utf8")) as { text_widths: TextWidthEntry[]; component_paints?: ComponentPaints[] };
 const textWidthErrors = validateTextWidths(allow);
 const present = packPresent();
 const scope = present ? loadScope() : null;
@@ -194,6 +194,16 @@ for (const entry of frames) {
             if (!colourMatches(rgba, tokens)) res.colourMisses.push(`${it.key}: ${c.prop} rgba(${rgba.join(",")}) is no token`);
             }
           }
+        }
+        // Check 5b (F1 resume 3, BUG 7d): every non-text colour of a keyed element is one of the paints Figma uses in this frame
+        // (allowances.json component_paints "frame:<slug>"), so a token swapped for another token fails. Text colour: BUG T, per run. The
+        // ring colours of keys under an approved "colour (ring ...)" exemption are left to that mask (the Spec draws the ring in accent).
+        const fp = allow.component_paints?.find((e) => e.target === `frame:${entry.slug}` && e.theme === theme);
+        if (fp) for (const it of dom.items) {
+          if (exempt.get(it.key)?.has("colour") || exempt.get(it.key)?.has("all")) continue;
+          const ring = [...(exempt.get(it.key) ?? [])].some((e) => e.startsWith("colour (ring"));
+          const own = it.colours.filter((c) => c.prop !== "color" && !(ring && (c.prop === "box-shadow" || c.prop === "outline-color")));
+          res.colourMisses.push(...paintMisses(fp, own.map((c) => ({ el: it.key, prop: c.prop, value: c.value, opacity: 1 }))).map((m) => `check 5b: ${m}`));
         }
       } finally {
         res.pass = !res.sizeError && res.diffPct !== null && res.diffPct <= PASS.framePct && (res.worstRegion?.pct ?? 0) <= PASS.regionPct

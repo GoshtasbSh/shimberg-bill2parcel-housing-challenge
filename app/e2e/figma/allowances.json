@@ -1,5 +1,5 @@
 {
- "_about": "FIGMA PIXEL GATE allowances for the component gate (components.spec.ts reads this file through lib/checks.ts componentVerdict). An allowance raises the 0.5% diff cap for the component names it matches, only up to cap_pct, and only when the anti-aliasing guard holds: every differing pixel lies on an ink edge, the ink colour of every pixel inked in both images is within max_ink_diff per channel, the ink total is within ink_ratio of Figma, and the ink centroid moves at most max_centroid_px. Every entry needs a reason and the team lead's approved_by and approved_date; a PENDING entry is a schema error. Ruling 1 of the team lead (2026-11-06): the guard runs on every icon-* case, lost or added ink fails (a pixel at alpha 160+ against 32 or less, or an ink shape with peak 96+ over empty pixels, which catches the 2 x 2 px alpha 144 info dot), ink_ratio 0.97..1.03, match exactly icon-*. text_widths holds the ruling 2 text-width records (per component or frame and theme: runs with the Figma box, the wght-only build width and delta, label estimate; edge strips). Session F1 made it (resume 3, 2026-11-06; resume 4 rulings 1 and 2). Run 9 (BUG T, team lead 2026-11-06): every text_widths run carries its Figma fill (fill: per colour segment the rgba255 with alpha times every opacity, and the token; fill_src: where it comes from) and the gate fails a run whose painted colour differs (TEXT_COLOUR_TOL in lib/checks.ts). component_icons (ruling 2b) lists icon boxes inside non-icon components: the box leaves the component diff and passes only under the icon guard of icon-aa.",
+ "_about": "FIGMA PIXEL GATE allowances for the component gate (components.spec.ts reads this file through lib/checks.ts componentVerdict). An allowance raises the 0.5% diff cap for the component names it matches, only up to cap_pct, and only when the anti-aliasing guard holds: every differing pixel lies on an ink edge, the ink colour of every pixel inked in both images is within max_ink_diff per channel, the ink total is within ink_ratio of Figma, and the ink centroid moves at most max_centroid_px. Every entry needs a reason and the team lead's approved_by and approved_date; a PENDING entry is a schema error. Ruling 1 of the team lead (2026-11-06): the guard runs on every icon-* case, lost or added ink fails (a pixel at alpha 160+ against 32 or less, or an ink shape with peak 96+ over empty pixels, which catches the 2 x 2 px alpha 144 info dot), ink_ratio 0.97..1.03, match exactly icon-*. text_widths holds the ruling 2 text-width records (per component or frame and theme: runs with the Figma box, the wght-only build width and delta, label estimate; edge strips). Session F1 made it (resume 3, 2026-11-06; resume 4 rulings 1 and 2). Run 9 (BUG T, team lead 2026-11-06): every text_widths run carries its Figma fill (fill: per colour segment the rgba255 with alpha times every opacity, and the token; fill_src: where it comes from) and the gate fails a run whose painted colour differs (TEXT_COLOUR_TOL in lib/checks.ts). component_icons (ruling 2b) lists icon boxes inside non-icon components: the box leaves the component diff and passes only under the icon guard of icon-aa. component_paints (F1 resume 3, BUG 7d): per gated non-icon component case and theme, the paint colours Figma uses in it; every non-transparent paint the build draws there must be one of them (PAINT_TOL).",
  "allowances": [
   {
    "id": "icon-aa",
@@ -5046,6 +5046,2890 @@
    "reason": "Chromium stroke anti-aliasing of the 1.75 px layers icon inside the proxy stamp (the icon allowance covers standalone icons only); the icon box is taken out of the component diff and gated by the icon guard (lost and added ink, ink shapes, ink colour, ink total within 0.97..1.03 of the recorded icon-layers/dark baseline, centroid) instead (team lead ruling 2b, 2026-11-06)",
    "approved_by": "team lead",
    "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-clause-quote-light-icon-check-circle",
+   "target": "component:clause-quote",
+   "theme": "light",
+   "icon": "icon-check-circle",
+   "box": [
+    20,
+    205,
+    16,
+    16
+   ],
+   "ink": [
+    23,
+    102,
+    63,
+    1
+   ],
+   "ink_token": "status/good-text",
+   "src": "REST page_11-2.json component 14:44 (Clause quote): INSTANCE 14:53 Icon/check-circle at 21.0,206.0 size 14.0 x 14.0; strokes of I14:53;12:153 bound to VariableID:11:25 status/good-text, Light mode rgba255 23,102,63 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "ink_baseline": 0.9783,
+   "measured": "17 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; raw ink total 0.9783 of Figma, recorded as ink_baseline (estimate: the unmix of an icon over the opaque component fill, or the straight-alpha crop on a transparent part, reads less ink than Figma's 1/16 coverage), band 0.97..1.03 around it",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-clause-quote-dark-icon-check-circle",
+   "target": "component:clause-quote",
+   "theme": "dark",
+   "icon": "icon-check-circle",
+   "box": [
+    20,
+    213,
+    16,
+    16
+   ],
+   "ink": [
+    111,
+    211,
+    155,
+    1
+   ],
+   "ink_token": "status/good-text",
+   "src": "REST page_45-2716.json instance 74:3121 (Clause quote): INSTANCE I74:3121;14:53 Icon/check-circle at 21.0,214.0 size 14.0 x 14.0; strokes of I74:3121;14:53;12:153 bound to VariableID:11:25 status/good-text, Dark mode rgba255 111,211,155 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "ink_baseline": 0.969,
+   "measured": "14 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; raw ink total 0.969 of Figma, recorded as ink_baseline (estimate: the unmix of an icon over the opaque component fill, or the straight-alpha crop on a transparent part, reads less ink than Figma's 1/16 coverage), band 0.97..1.03 around it",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-seal-run-check-light-icon-circle-slash",
+   "target": "component:seal-run-check",
+   "theme": "light",
+   "icon": "icon-circle-slash",
+   "box": [
+    24,
+    32,
+    23,
+    23
+   ],
+   "ink": [
+    18,
+    28,
+    34,
+    1
+   ],
+   "ink_token": "text/primary",
+   "src": "REST page_11-2.json component 38:25 (Seal (run check)): INSTANCE 38:27 Icon/circle-slash at 25.5,33.5 size 20.0 x 20.0; strokes of I38:27;12:66 bound to VariableID:11:12 text/primary, Light mode rgba255 18,28,34 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "measured": "39 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; ink total within 0.97..1.03 of Figma",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-seal-run-check-dark-icon-circle-slash",
+   "target": "component:seal-run-check",
+   "theme": "dark",
+   "icon": "icon-circle-slash",
+   "box": [
+    24,
+    32,
+    23,
+    23
+   ],
+   "ink": [
+    232,
+    238,
+    241,
+    1
+   ],
+   "ink_token": "text/primary",
+   "src": "REST page_45-2716.json instance 74:2732 (Seal (run check)): INSTANCE I74:2732;38:27 Icon/circle-slash at 25.5,33.5 size 20.0 x 20.0; strokes of I74:2732;38:27;12:66 bound to VariableID:11:12 text/primary, Dark mode rgba255 232,238,241 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "measured": "32 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; ink total within 0.97..1.03 of Figma",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-stamp-light-icon-circle-slash",
+   "target": "component:stamp",
+   "theme": "light",
+   "icon": "icon-circle-slash",
+   "box": [
+    24,
+    23,
+    17,
+    17
+   ],
+   "ink": [
+    62,
+    76,
+    85,
+    1
+   ],
+   "ink_token": "stamp/text",
+   "src": "REST page_11-2.json component_set 13:31 (Stamp): INSTANCE 13:3 Icon/circle-slash at 25.25,24.25 size 14.0 x 14.0; strokes of I13:3;12:66 bound to VariableID:11:27 stamp/text, Light mode rgba255 62,76,85 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "measured": "14 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; ink total within 0.97..1.03 of Figma",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-stamp-light-icon-circle-dashed",
+   "target": "component:stamp",
+   "theme": "light",
+   "icon": "icon-circle-dashed",
+   "box": [
+    24,
+    108,
+    17,
+    17
+   ],
+   "ink": [
+    62,
+    76,
+    85,
+    1
+   ],
+   "ink_token": "stamp/text",
+   "src": "REST page_11-2.json component_set 13:31 (Stamp): INSTANCE 13:13 Icon/circle-dashed at 25.25,109.25 size 14.0 x 14.0; strokes of I13:13;12:150 bound to VariableID:11:27 stamp/text, Light mode rgba255 62,76,85 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "measured": "7 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; ink total within 0.97..1.03 of Figma",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-stamp-light-icon-layers",
+   "target": "component:stamp",
+   "theme": "light",
+   "icon": "icon-layers",
+   "box": [
+    24,
+    193,
+    17,
+    17
+   ],
+   "ink": [
+    62,
+    76,
+    85,
+    1
+   ],
+   "ink_token": "stamp/text",
+   "src": "REST page_11-2.json component_set 13:31 (Stamp): INSTANCE 13:22 Icon/layers at 25.25,194.25 size 14.0 x 14.0; strokes of I13:22;12:32 bound to VariableID:11:27 stamp/text, Light mode rgba255 62,76,85 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "measured": "6 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; ink total within 0.97..1.03 of Figma",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-stamp--kind-estimate-light-icon-info",
+   "target": "component:stamp--kind-estimate",
+   "theme": "light",
+   "icon": "icon-info",
+   "box": [
+    8,
+    7,
+    17,
+    17
+   ],
+   "ink": [
+    138,
+    83,
+    0,
+    1
+   ],
+   "ink_token": "status/warn-text",
+   "src": "REST page_11-2.json component 13:16 (Kind=Estimate): INSTANCE 13:17 Icon/info at 9.25,8.25 size 14.0 x 14.0; strokes of I13:17;12:24 bound to VariableID:11:21 status/warn-text, Light mode rgba255 138,83,0 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "ink_baseline": 0.9736,
+   "measured": "19 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; raw ink total 0.9736 of Figma, recorded as ink_baseline (estimate: the unmix of an icon over the opaque component fill, or the straight-alpha crop on a transparent part, reads less ink than Figma's 1/16 coverage), band 0.97..1.03 around it",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-stamp--kind-estimate-dark-icon-info",
+   "target": "component:stamp--kind-estimate",
+   "theme": "dark",
+   "icon": "icon-info",
+   "box": [
+    8,
+    7,
+    17,
+    17
+   ],
+   "ink": [
+    240,
+    180,
+    90,
+    1
+   ],
+   "ink_token": "status/warn-text",
+   "src": "REST page_45-2716.json instance 74:2887 (Stamp): INSTANCE I74:2887;13:17 Icon/info at 9.25,8.25 size 14.0 x 14.0; strokes of I74:2887;13:17;12:24 bound to VariableID:11:21 status/warn-text, Dark mode rgba255 240,180,90 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "ink_baseline": 0.964,
+   "measured": "13 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; raw ink total 0.964 of Figma, recorded as ink_baseline (estimate: the unmix of an icon over the opaque component fill, or the straight-alpha crop on a transparent part, reads less ink than Figma's 1/16 coverage), band 0.97..1.03 around it",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-stamp--kind-illustrative-light-icon-sparkles",
+   "target": "component:stamp--kind-illustrative",
+   "theme": "light",
+   "icon": "icon-sparkles",
+   "box": [
+    8,
+    7,
+    17,
+    17
+   ],
+   "ink": [
+    138,
+    83,
+    0,
+    1
+   ],
+   "ink_token": "status/warn-text",
+   "src": "REST page_11-2.json component 13:26 (Kind=Illustrative): INSTANCE 13:27 Icon/sparkles at 9.25,8.25 size 14.0 x 14.0; strokes of I13:27;12:42 bound to VariableID:11:21 status/warn-text, Light mode rgba255 138,83,0 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "measured": "7 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; ink total within 0.97..1.03 of Figma",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-stamp--kind-illustrative-dark-icon-sparkles",
+   "target": "component:stamp--kind-illustrative",
+   "theme": "dark",
+   "icon": "icon-sparkles",
+   "box": [
+    8,
+    7,
+    17,
+    17
+   ],
+   "ink": [
+    240,
+    180,
+    90,
+    1
+   ],
+   "ink_token": "status/warn-text",
+   "src": "REST page_45-2716.json instance 74:2686 (Stamp): INSTANCE I74:2686;13:27 Icon/sparkles at 9.25,8.25 size 14.0 x 14.0; strokes of I74:2686;13:27;12:42 bound to VariableID:11:21 status/warn-text, Dark mode rgba255 240,180,90 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "measured": "5 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; ink total within 0.97..1.03 of Figma",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-stamp--kind-not-backtested-light-icon-circle-dashed",
+   "target": "component:stamp--kind-not-backtested",
+   "theme": "light",
+   "icon": "icon-circle-dashed",
+   "box": [
+    8,
+    7,
+    17,
+    17
+   ],
+   "ink": [
+    62,
+    76,
+    85,
+    1
+   ],
+   "ink_token": "stamp/text",
+   "src": "REST page_11-2.json component 13:12 (Kind=Not backtested): INSTANCE 13:13 Icon/circle-dashed at 9.25,8.25 size 14.0 x 14.0; strokes of I13:13;12:150 bound to VariableID:11:27 stamp/text, Light mode rgba255 62,76,85 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "measured": "6 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; ink total within 0.97..1.03 of Figma",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-stamp--kind-not-backtested-dark-icon-circle-dashed",
+   "target": "component:stamp--kind-not-backtested",
+   "theme": "dark",
+   "icon": "icon-circle-dashed",
+   "box": [
+    8,
+    7,
+    17,
+    17
+   ],
+   "ink": [
+    201,
+    211,
+    216,
+    1
+   ],
+   "ink_token": "stamp/text",
+   "src": "REST page_45-2716.json instance 74:2692 (Stamp): INSTANCE I74:2692;13:13 Icon/circle-dashed at 9.25,8.25 size 14.0 x 14.0; strokes of I74:2692;13:13;12:150 bound to VariableID:11:27 stamp/text, Dark mode rgba255 201,211,216 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "measured": "4 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; ink total within 0.97..1.03 of Figma",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-stamp--kind-not-passed-light-icon-circle-slash",
+   "target": "component:stamp--kind-not-passed",
+   "theme": "light",
+   "icon": "icon-circle-slash",
+   "box": [
+    8,
+    7,
+    17,
+    17
+   ],
+   "ink": [
+    62,
+    76,
+    85,
+    1
+   ],
+   "ink_token": "stamp/text",
+   "src": "REST page_11-2.json component 13:2 (Kind=Not passed): INSTANCE 13:3 Icon/circle-slash at 9.25,8.25 size 14.0 x 14.0; strokes of I13:3;12:66 bound to VariableID:11:27 stamp/text, Light mode rgba255 62,76,85 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "measured": "13 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; ink total within 0.97..1.03 of Figma",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-stamp--kind-not-passed-dark-icon-circle-slash",
+   "target": "component:stamp--kind-not-passed",
+   "theme": "dark",
+   "icon": "icon-circle-slash",
+   "box": [
+    8,
+    7,
+    17,
+    17
+   ],
+   "ink": [
+    201,
+    211,
+    216,
+    1
+   ],
+   "ink_token": "stamp/text",
+   "src": "REST page_45-2716.json instance 74:2802 (Stamp): INSTANCE I74:2802;13:3 Icon/circle-slash at 9.25,8.25 size 14.0 x 14.0; strokes of I74:2802;13:3;12:66 bound to VariableID:11:27 stamp/text, Dark mode rgba255 201,211,216 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "ink_baseline": 0.967,
+   "measured": "15 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; raw ink total 0.967 of Figma, recorded as ink_baseline (estimate: the unmix of an icon over the opaque component fill, or the straight-alpha crop on a transparent part, reads less ink than Figma's 1/16 coverage), band 0.97..1.03 around it",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-stamp--kind-passed-light-icon-check-circle",
+   "target": "component:stamp--kind-passed",
+   "theme": "light",
+   "icon": "icon-check-circle",
+   "box": [
+    8,
+    7,
+    17,
+    17
+   ],
+   "ink": [
+    23,
+    102,
+    63,
+    1
+   ],
+   "ink_token": "status/good-text",
+   "src": "REST page_11-2.json component 13:7 (Kind=Passed): INSTANCE 13:8 Icon/check-circle at 9.25,8.25 size 14.0 x 14.0; strokes of I13:8;12:153 bound to VariableID:11:25 status/good-text, Light mode rgba255 23,102,63 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "ink_baseline": 0.9721,
+   "measured": "16 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; raw ink total 0.9721 of Figma, recorded as ink_baseline (estimate: the unmix of an icon over the opaque component fill, or the straight-alpha crop on a transparent part, reads less ink than Figma's 1/16 coverage), band 0.97..1.03 around it",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-stamp--kind-passed-dark-icon-check-circle",
+   "target": "component:stamp--kind-passed",
+   "theme": "dark",
+   "icon": "icon-check-circle",
+   "box": [
+    8,
+    7,
+    17,
+    17
+   ],
+   "ink": [
+    111,
+    211,
+    155,
+    1
+   ],
+   "ink_token": "status/good-text",
+   "src": "REST page_45-2716.json instance 74:3043 (Stamp): INSTANCE I74:3043;13:8 Icon/check-circle at 9.25,8.25 size 14.0 x 14.0; strokes of I74:3043;13:8;12:153 bound to VariableID:11:25 status/good-text, Dark mode rgba255 111,211,155 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "ink_baseline": 0.959,
+   "measured": "26 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; raw ink total 0.959 of Figma, recorded as ink_baseline (estimate: the unmix of an icon over the opaque component fill, or the straight-alpha crop on a transparent part, reads less ink than Figma's 1/16 coverage), band 0.97..1.03 around it",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-stamp--kind-proxy-light-icon-layers",
+   "target": "component:stamp--kind-proxy",
+   "theme": "light",
+   "icon": "icon-layers",
+   "box": [
+    8,
+    7,
+    17,
+    17
+   ],
+   "ink": [
+    62,
+    76,
+    85,
+    1
+   ],
+   "ink_token": "stamp/text",
+   "src": "REST page_11-2.json component 13:21 (Kind=Proxy): INSTANCE 13:22 Icon/layers at 9.25,8.25 size 14.0 x 14.0; strokes of I13:22;12:32 bound to VariableID:11:27 stamp/text, Light mode rgba255 62,76,85 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "measured": "5 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; ink total within 0.97..1.03 of Figma",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-trace-chain-light-icon-quote",
+   "target": "component:trace-chain",
+   "theme": "light",
+   "icon": "icon-quote",
+   "box": [
+    10,
+    17,
+    18,
+    18
+   ],
+   "ink": [
+    79,
+    95,
+    103,
+    1
+   ],
+   "ink_token": "text/secondary",
+   "src": "REST page_11-2.json component 14:57 (Trace chain): INSTANCE 14:59 Icon/quote at 11.0,18.0 size 16.0 x 16.0; strokes of I14:59;12:147 bound to VariableID:11:13 text/secondary, Light mode rgba255 79,95,103 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "measured": "0 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; ink total within 0.97..1.03 of Figma",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-trace-chain-light-icon-chevron-right",
+   "target": "component:trace-chain",
+   "theme": "light",
+   "icon": "icon-chevron-right",
+   "box": [
+    174,
+    18,
+    16,
+    16
+   ],
+   "ink": [
+    128,
+    143,
+    151,
+    1
+   ],
+   "ink_token": "line/control",
+   "src": "REST page_11-2.json component 14:57 (Trace chain): INSTANCE 14:66 Icon/chevron-right at 175.0,19.0 size 14.0 x 14.0; strokes of I14:66;12:15 bound to VariableID:11:11 line/control, Light mode rgba255 128,143,151 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "ink_baseline": 0.946,
+   "measured": "13 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; raw ink total 0.946 of Figma, recorded as ink_baseline (estimate: the unmix of an icon over the opaque component fill, or the straight-alpha crop on a transparent part, reads less ink than Figma's 1/16 coverage), band 0.97..1.03 around it",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-trace-chain-light-icon-file-text",
+   "target": "component:trace-chain",
+   "theme": "light",
+   "icon": "icon-file-text",
+   "box": [
+    199,
+    17,
+    18,
+    18
+   ],
+   "ink": [
+    79,
+    95,
+    103,
+    1
+   ],
+   "ink_token": "text/secondary",
+   "src": "REST page_11-2.json component 14:57 (Trace chain): INSTANCE 14:69 Icon/file-text at 200.0,18.0 size 16.0 x 16.0; strokes of I14:69;12:28 bound to VariableID:11:13 text/secondary, Light mode rgba255 79,95,103 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "measured": "2 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; ink total within 0.97..1.03 of Figma",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-trace-chain-light-icon-chevron-right-2",
+   "target": "component:trace-chain",
+   "theme": "light",
+   "icon": "icon-chevron-right",
+   "box": [
+    414,
+    18,
+    16,
+    16
+   ],
+   "ink": [
+    128,
+    143,
+    151,
+    1
+   ],
+   "ink_token": "line/control",
+   "src": "REST page_11-2.json component 14:57 (Trace chain): INSTANCE 14:77 Icon/chevron-right at 415.0,19.0 size 14.0 x 14.0; strokes of I14:77;12:15 bound to VariableID:11:11 line/control, Light mode rgba255 128,143,151 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "ink_baseline": 0.946,
+   "measured": "13 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; raw ink total 0.946 of Figma, recorded as ink_baseline (estimate: the unmix of an icon over the opaque component fill, or the straight-alpha crop on a transparent part, reads less ink than Figma's 1/16 coverage), band 0.97..1.03 around it",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-trace-chain-light-icon-engine",
+   "target": "component:trace-chain",
+   "theme": "light",
+   "icon": "icon-engine",
+   "box": [
+    439,
+    17,
+    18,
+    18
+   ],
+   "ink": [
+    79,
+    95,
+    103,
+    1
+   ],
+   "ink_token": "text/secondary",
+   "src": "REST page_11-2.json component 14:57 (Trace chain): INSTANCE 14:80 Icon/engine at 440.0,18.0 size 16.0 x 16.0; strokes of I14:80;12:128 bound to VariableID:11:13 text/secondary, Light mode rgba255 79,95,103 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "measured": "16 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; ink total within 0.97..1.03 of Figma",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-trace-chain-light-icon-chevron-right-3",
+   "target": "component:trace-chain",
+   "theme": "light",
+   "icon": "icon-chevron-right",
+   "box": [
+    638,
+    18,
+    16,
+    16
+   ],
+   "ink": [
+    128,
+    143,
+    151,
+    1
+   ],
+   "ink_token": "line/control",
+   "src": "REST page_11-2.json component 14:57 (Trace chain): INSTANCE 14:89 Icon/chevron-right at 639.0,19.0 size 14.0 x 14.0; strokes of I14:89;12:15 bound to VariableID:11:11 line/control, Light mode rgba255 128,143,151 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "ink_baseline": 0.946,
+   "measured": "13 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; raw ink total 0.946 of Figma, recorded as ink_baseline (estimate: the unmix of an icon over the opaque component fill, or the straight-alpha crop on a transparent part, reads less ink than Figma's 1/16 coverage), band 0.97..1.03 around it",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  },
+  {
+   "id": "CI-5-trace-chain-light-icon-chart",
+   "target": "component:trace-chain",
+   "theme": "light",
+   "icon": "icon-chart",
+   "box": [
+    663,
+    17,
+    18,
+    18
+   ],
+   "ink": [
+    0,
+    92,
+    83,
+    1
+   ],
+   "ink_token": "accent/text",
+   "src": "REST page_11-2.json component 14:57 (Trace chain): INSTANCE 14:92 Icon/chart at 664.0,18.0 size 16.0 x 16.0; strokes of I14:92;12:83 bound to VariableID:11:20 accent/text, Light mode rgba255 0,92,83 (tokens.json); box = icon box on whole pixels plus 1 px for the stroke and its anti-aliasing",
+   "measured": "29 px differ in the box (component diff, 24/255 per channel); under the icon guard: no lost or added ink, no orphan ink shape, ink colour and centroid within the icon-aa caps; ink total within 0.97..1.03 of Figma",
+   "reason": "BUG 5 (checker run 10, F1 resume 3): a wrong icon colour or a missing icon part inside a component stayed under the 0.5% component cap; the icon box is taken out of the component diff and gated by the full icon guard instead (team lead rulings 'F1 remaining reds' and 'F1 icon guard', 2026-11-06)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06"
+  }
+ ],
+ "component_paints": [
+  {
+   "target": "component:brand",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:60 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      18,
+      28,
+      34,
+      1.0
+     ],
+     "token": "text/primary",
+     "nodes": [
+      "fill 13:62",
+      "fill 13:63"
+     ]
+    },
+    {
+     "rgba": [
+      0,
+      117,
+      106,
+      1.0
+     ],
+     "token": "accent/default",
+     "nodes": [
+      "fill 13:64"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:brand",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:2771 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      232,
+      238,
+      241,
+      1.0
+     ],
+     "token": "text/primary",
+     "nodes": [
+      "fill I74:2771;13:62",
+      "fill I74:2771;13:63"
+     ]
+    },
+    {
+     "rgba": [
+      76,
+      195,
+      177,
+      1.0
+     ],
+     "token": "accent/default",
+     "nodes": [
+      "fill I74:2771;13:64"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:button",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:44 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      0,
+      117,
+      106,
+      1.0
+     ],
+     "token": "accent/default",
+     "nodes": [
+      "fill 13:32",
+      "fill 13:34"
+     ]
+    },
+    {
+     "rgba": [
+      255,
+      255,
+      255,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 13:36",
+      "fill 13:38"
+     ]
+    },
+    {
+     "rgba": [
+      128,
+      143,
+      151,
+      1.0
+     ],
+     "token": "line/control",
+     "nodes": [
+      "stroke 13:36",
+      "stroke 13:38"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:button--kind-ghost-size-l",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:40 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": []
+  },
+  {
+   "target": "component:button--kind-ghost-size-l",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:5483 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": []
+  },
+  {
+   "target": "component:button--kind-ghost-size-m",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:42 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": []
+  },
+  {
+   "target": "component:button--kind-ghost-size-m",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:4382 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": []
+  },
+  {
+   "target": "component:button--kind-primary-size-l",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:32 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      0,
+      117,
+      106,
+      1.0
+     ],
+     "token": "accent/default",
+     "nodes": [
+      "fill 13:32"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:button--kind-primary-size-l",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:2725 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      76,
+      195,
+      177,
+      1.0
+     ],
+     "token": "accent/default",
+     "nodes": [
+      "fill 74:2725"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:button--kind-primary-size-m",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:34 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      0,
+      117,
+      106,
+      1.0
+     ],
+     "token": "accent/default",
+     "nodes": [
+      "fill 13:34"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:button--kind-primary-size-m",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:4256 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      76,
+      195,
+      177,
+      0.5
+     ],
+     "token": "accent/default",
+     "nodes": [
+      "fill 74:4256"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:button--kind-secondary-size-l",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:36 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      255,
+      255,
+      255,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 13:36"
+     ]
+    },
+    {
+     "rgba": [
+      128,
+      143,
+      151,
+      1.0
+     ],
+     "token": "line/control",
+     "nodes": [
+      "stroke 13:36"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:button--kind-secondary-size-l",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:2726 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      18,
+      27,
+      32,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 74:2726"
+     ]
+    },
+    {
+     "rgba": [
+      94,
+      110,
+      119,
+      1.0
+     ],
+     "token": "line/control",
+     "nodes": [
+      "stroke 74:2726"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:button--kind-secondary-size-m",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:38 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      255,
+      255,
+      255,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 13:38"
+     ]
+    },
+    {
+     "rgba": [
+      128,
+      143,
+      151,
+      1.0
+     ],
+     "token": "line/control",
+     "nodes": [
+      "stroke 13:38"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:button--kind-secondary-size-m",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:2975 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      18,
+      27,
+      32,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 74:2975"
+     ]
+    },
+    {
+     "rgba": [
+      94,
+      110,
+      119,
+      1.0
+     ],
+     "token": "line/control",
+     "nodes": [
+      "stroke 74:2975"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:clause-quote",
+   "theme": "light",
+   "src": "REST page_11-2.json node 14:44 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      255,
+      255,
+      255,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 14:44"
+     ]
+    },
+    {
+     "rgba": [
+      226,
+      232,
+      235,
+      1.0
+     ],
+     "token": "line/default",
+     "nodes": [
+      "stroke 14:44"
+     ]
+    },
+    {
+     "rgba": [
+      18,
+      28,
+      34,
+      1.0
+     ],
+     "token": "bg/inverse",
+     "nodes": [
+      "fill 14:46"
+     ]
+    },
+    {
+     "rgba": [
+      0,
+      117,
+      106,
+      1.0
+     ],
+     "token": "accent/default",
+     "nodes": [
+      "fill 14:50"
+     ]
+    },
+    {
+     "rgba": [
+      23,
+      102,
+      63,
+      1.0
+     ],
+     "token": "status/good-text",
+     "nodes": [
+      "stroke I14:53;12:153",
+      "stroke I14:53;12:154"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:clause-quote",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:3121 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      18,
+      27,
+      32,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 74:3121"
+     ]
+    },
+    {
+     "rgba": [
+      34,
+      48,
+      58,
+      1.0
+     ],
+     "token": "line/default",
+     "nodes": [
+      "stroke 74:3121"
+     ]
+    },
+    {
+     "rgba": [
+      232,
+      238,
+      241,
+      1.0
+     ],
+     "token": "bg/inverse",
+     "nodes": [
+      "fill I74:3121;14:46"
+     ]
+    },
+    {
+     "rgba": [
+      76,
+      195,
+      177,
+      1.0
+     ],
+     "token": "accent/default",
+     "nodes": [
+      "fill I74:3121;14:50"
+     ]
+    },
+    {
+     "rgba": [
+      111,
+      211,
+      155,
+      1.0
+     ],
+     "token": "status/good-text",
+     "nodes": [
+      "stroke I74:3121;14:53;12:153",
+      "stroke I74:3121;14:53;12:154"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:futures-strip-20-dots",
+   "theme": "light",
+   "src": "REST page_11-2.json node 14:13 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      201,
+      211,
+      216,
+      1.0
+     ],
+     "token": "line/strong",
+     "nodes": [
+      "fill 14:14"
+     ]
+    },
+    {
+     "rgba": [
+      255,
+      255,
+      255,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 14:15",
+      "fill 14:16"
+     ]
+    },
+    {
+     "rgba": [
+      79,
+      95,
+      103,
+      1.0
+     ],
+     "token": "text/secondary",
+     "nodes": [
+      "stroke 14:15",
+      "stroke 14:16",
+      "fill 14:35",
+      "fill 14:38",
+      "fill 15:25",
+      "fill 15:26"
+     ]
+    },
+    {
+     "rgba": [
+      15,
+      107,
+      99,
+      1.0
+     ],
+     "token": "data/gain-3",
+     "nodes": [
+      "fill 14:17",
+      "fill 14:18",
+      "fill 14:19",
+      "fill 14:20",
+      "fill 14:21",
+      "fill 14:22",
+      "fill 14:23",
+      "fill 14:24",
+      "fill 14:25",
+      "fill 14:26",
+      "fill 14:27",
+      "fill 14:28",
+      "fill 14:29",
+      "fill 14:30",
+      "fill 14:31",
+      "fill 14:32",
+      "fill 14:33",
+      "fill 14:34"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:futures-strip-20-dots",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:2697 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      52,
+      68,
+      76,
+      1.0
+     ],
+     "token": "line/strong",
+     "nodes": [
+      "fill I74:2697;14:14"
+     ]
+    },
+    {
+     "rgba": [
+      18,
+      27,
+      32,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill I74:2697;14:15",
+      "fill I74:2697;14:16"
+     ]
+    },
+    {
+     "rgba": [
+      169,
+      183,
+      190,
+      1.0
+     ],
+     "token": "text/secondary",
+     "nodes": [
+      "stroke I74:2697;14:15",
+      "stroke I74:2697;14:16",
+      "fill I74:2697;14:35",
+      "fill I74:2697;14:38",
+      "fill I74:2697;15:25",
+      "fill I74:2697;15:26"
+     ]
+    },
+    {
+     "rgba": [
+      143,
+      217,
+      203,
+      1.0
+     ],
+     "token": "data/gain-3",
+     "nodes": [
+      "fill I74:2697;14:17",
+      "fill I74:2697;14:18",
+      "fill I74:2697;14:19",
+      "fill I74:2697;14:20",
+      "fill I74:2697;14:21",
+      "fill I74:2697;14:22",
+      "fill I74:2697;14:23",
+      "fill I74:2697;14:24",
+      "fill I74:2697;14:25",
+      "fill I74:2697;14:26",
+      "fill I74:2697;14:27",
+      "fill I74:2697;14:28",
+      "fill I74:2697;14:29",
+      "fill I74:2697;14:30",
+      "fill I74:2697;14:31",
+      "fill I74:2697;14:32",
+      "fill I74:2697;14:33",
+      "fill I74:2697;14:34"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:range-bar",
+   "theme": "light",
+   "src": "REST page_11-2.json node 14:40 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      232,
+      237,
+      240,
+      1.0
+     ],
+     "token": "bg/inset",
+     "nodes": [
+      "fill 14:41"
+     ]
+    },
+    {
+     "rgba": [
+      43,
+      133,
+      132,
+      1.0
+     ],
+     "token": "data/seq-5",
+     "nodes": [
+      "fill 14:42"
+     ]
+    },
+    {
+     "rgba": [
+      18,
+      28,
+      34,
+      1.0
+     ],
+     "token": "text/primary",
+     "nodes": [
+      "fill 14:43"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:range-bar",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:2991 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      30,
+      43,
+      50,
+      1.0
+     ],
+     "token": "bg/inset",
+     "nodes": [
+      "fill I74:2991;14:41"
+     ]
+    },
+    {
+     "rgba": [
+      132,
+      198,
+      190,
+      1.0
+     ],
+     "token": "data/seq-5",
+     "nodes": [
+      "fill I74:2991;14:42"
+     ]
+    },
+    {
+     "rgba": [
+      232,
+      238,
+      241,
+      1.0
+     ],
+     "token": "text/primary",
+     "nodes": [
+      "fill I74:2991;14:43"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:seal-run-check",
+   "theme": "light",
+   "src": "REST page_11-2.json node 38:25 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      237,
+      240,
+      242,
+      1.0
+     ],
+     "token": "stamp/bg",
+     "nodes": [
+      "fill 38:25"
+     ]
+    },
+    {
+     "rgba": [
+      18,
+      28,
+      34,
+      1.0
+     ],
+     "token": "text/primary",
+     "nodes": [
+      "stroke 38:25",
+      "stroke 38:26",
+      "stroke I38:27;12:66",
+      "stroke I38:27;12:67"
+     ]
+    },
+    {
+     "rgba": [
+      255,
+      255,
+      255,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 38:26"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:seal-run-check",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:2732 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      30,
+      42,
+      48,
+      1.0
+     ],
+     "token": "stamp/bg",
+     "nodes": [
+      "fill 74:2732"
+     ]
+    },
+    {
+     "rgba": [
+      232,
+      238,
+      241,
+      1.0
+     ],
+     "token": "text/primary",
+     "nodes": [
+      "stroke 74:2732",
+      "stroke I74:2732;38:26",
+      "stroke I74:2732;38:27;12:66",
+      "stroke I74:2732;38:27;12:67"
+     ]
+    },
+    {
+     "rgba": [
+      18,
+      27,
+      32,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill I74:2732;38:26"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:source-marker",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:58 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      225,
+      242,
+      239,
+      1.0
+     ],
+     "token": "accent/soft",
+     "nodes": [
+      "fill 13:58"
+     ]
+    },
+    {
+     "rgba": [
+      0,
+      92,
+      83,
+      1.0
+     ],
+     "token": "accent/text",
+     "nodes": [
+      "stroke 13:58"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:source-marker",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:2695 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      21,
+      50,
+      45,
+      1.0
+     ],
+     "token": "accent/soft",
+     "nodes": [
+      "fill 74:2695"
+     ]
+    },
+    {
+     "rgba": [
+      111,
+      211,
+      194,
+      1.0
+     ],
+     "token": "accent/text",
+     "nodes": [
+      "stroke 74:2695"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:stamp",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:31 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      237,
+      240,
+      242,
+      1.0
+     ],
+     "token": "stamp/bg",
+     "nodes": [
+      "fill 13:2",
+      "fill 13:21"
+     ]
+    },
+    {
+     "rgba": [
+      142,
+      162,
+      173,
+      1.0
+     ],
+     "token": "stamp/line",
+     "nodes": [
+      "stroke 13:2",
+      "stroke 13:12",
+      "stroke 13:21"
+     ]
+    },
+    {
+     "rgba": [
+      62,
+      76,
+      85,
+      1.0
+     ],
+     "token": "stamp/text",
+     "nodes": [
+      "stroke I13:3;12:66",
+      "stroke I13:3;12:67",
+      "stroke I13:13;12:150",
+      "stroke I13:22;12:32",
+      "stroke I13:22;12:33"
+     ]
+    },
+    {
+     "rgba": [
+      227,
+      243,
+      234,
+      1.0
+     ],
+     "token": "status/good-bg",
+     "nodes": [
+      "fill 13:7"
+     ]
+    },
+    {
+     "rgba": [
+      23,
+      102,
+      63,
+      1.0
+     ],
+     "token": "status/good-text",
+     "nodes": [
+      "stroke 13:7",
+      "stroke I13:8;12:153",
+      "stroke I13:8;12:154"
+     ]
+    },
+    {
+     "rgba": [
+      255,
+      255,
+      255,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 13:12",
+      "fill 13:26"
+     ]
+    },
+    {
+     "rgba": [
+      253,
+      241,
+      220,
+      1.0
+     ],
+     "token": "status/warn-bg",
+     "nodes": [
+      "fill 13:16"
+     ]
+    },
+    {
+     "rgba": [
+      138,
+      83,
+      0,
+      1.0
+     ],
+     "token": "status/warn-text",
+     "nodes": [
+      "stroke 13:16",
+      "stroke I13:17;12:24",
+      "stroke I13:17;12:25",
+      "stroke 13:26",
+      "stroke I13:27;12:42",
+      "stroke I13:27;12:43"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:stamp--kind-estimate",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:16 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      253,
+      241,
+      220,
+      1.0
+     ],
+     "token": "status/warn-bg",
+     "nodes": [
+      "fill 13:16"
+     ]
+    },
+    {
+     "rgba": [
+      138,
+      83,
+      0,
+      1.0
+     ],
+     "token": "status/warn-text",
+     "nodes": [
+      "stroke 13:16",
+      "stroke I13:17;12:24",
+      "stroke I13:17;12:25"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:stamp--kind-estimate",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:2887 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      51,
+      39,
+      15,
+      1.0
+     ],
+     "token": "status/warn-bg",
+     "nodes": [
+      "fill 74:2887"
+     ]
+    },
+    {
+     "rgba": [
+      240,
+      180,
+      90,
+      1.0
+     ],
+     "token": "status/warn-text",
+     "nodes": [
+      "stroke 74:2887",
+      "stroke I74:2887;13:17;12:24",
+      "stroke I74:2887;13:17;12:25"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:stamp--kind-illustrative",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:26 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      255,
+      255,
+      255,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 13:26"
+     ]
+    },
+    {
+     "rgba": [
+      138,
+      83,
+      0,
+      1.0
+     ],
+     "token": "status/warn-text",
+     "nodes": [
+      "stroke 13:26",
+      "stroke I13:27;12:42",
+      "stroke I13:27;12:43"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:stamp--kind-illustrative",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:2686 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      18,
+      27,
+      32,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 74:2686"
+     ]
+    },
+    {
+     "rgba": [
+      240,
+      180,
+      90,
+      1.0
+     ],
+     "token": "status/warn-text",
+     "nodes": [
+      "stroke 74:2686",
+      "stroke I74:2686;13:27;12:42",
+      "stroke I74:2686;13:27;12:43"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:stamp--kind-not-backtested",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:12 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      255,
+      255,
+      255,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 13:12"
+     ]
+    },
+    {
+     "rgba": [
+      142,
+      162,
+      173,
+      1.0
+     ],
+     "token": "stamp/line",
+     "nodes": [
+      "stroke 13:12"
+     ]
+    },
+    {
+     "rgba": [
+      62,
+      76,
+      85,
+      1.0
+     ],
+     "token": "stamp/text",
+     "nodes": [
+      "stroke I13:13;12:150"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:stamp--kind-not-backtested",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:2692 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      18,
+      27,
+      32,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 74:2692"
+     ]
+    },
+    {
+     "rgba": [
+      94,
+      116,
+      128,
+      1.0
+     ],
+     "token": "stamp/line",
+     "nodes": [
+      "stroke 74:2692"
+     ]
+    },
+    {
+     "rgba": [
+      201,
+      211,
+      216,
+      1.0
+     ],
+     "token": "stamp/text",
+     "nodes": [
+      "stroke I74:2692;13:13;12:150"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:stamp--kind-not-passed",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:2 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      237,
+      240,
+      242,
+      1.0
+     ],
+     "token": "stamp/bg",
+     "nodes": [
+      "fill 13:2"
+     ]
+    },
+    {
+     "rgba": [
+      142,
+      162,
+      173,
+      1.0
+     ],
+     "token": "stamp/line",
+     "nodes": [
+      "stroke 13:2"
+     ]
+    },
+    {
+     "rgba": [
+      62,
+      76,
+      85,
+      1.0
+     ],
+     "token": "stamp/text",
+     "nodes": [
+      "stroke I13:3;12:66",
+      "stroke I13:3;12:67"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:stamp--kind-not-passed",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:2802 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      30,
+      42,
+      48,
+      1.0
+     ],
+     "token": "stamp/bg",
+     "nodes": [
+      "fill 74:2802"
+     ]
+    },
+    {
+     "rgba": [
+      94,
+      116,
+      128,
+      1.0
+     ],
+     "token": "stamp/line",
+     "nodes": [
+      "stroke 74:2802"
+     ]
+    },
+    {
+     "rgba": [
+      201,
+      211,
+      216,
+      1.0
+     ],
+     "token": "stamp/text",
+     "nodes": [
+      "stroke I74:2802;13:3;12:66",
+      "stroke I74:2802;13:3;12:67"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:stamp--kind-passed",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:7 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      227,
+      243,
+      234,
+      1.0
+     ],
+     "token": "status/good-bg",
+     "nodes": [
+      "fill 13:7"
+     ]
+    },
+    {
+     "rgba": [
+      23,
+      102,
+      63,
+      1.0
+     ],
+     "token": "status/good-text",
+     "nodes": [
+      "stroke 13:7",
+      "stroke I13:8;12:153",
+      "stroke I13:8;12:154"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:stamp--kind-passed",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:3043 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      19,
+      48,
+      31,
+      1.0
+     ],
+     "token": "status/good-bg",
+     "nodes": [
+      "fill 74:3043"
+     ]
+    },
+    {
+     "rgba": [
+      111,
+      211,
+      155,
+      1.0
+     ],
+     "token": "status/good-text",
+     "nodes": [
+      "stroke 74:3043",
+      "stroke I74:3043;13:8;12:153",
+      "stroke I74:3043;13:8;12:154"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:stamp--kind-proxy",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:21 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      237,
+      240,
+      242,
+      1.0
+     ],
+     "token": "stamp/bg",
+     "nodes": [
+      "fill 13:21"
+     ]
+    },
+    {
+     "rgba": [
+      142,
+      162,
+      173,
+      1.0
+     ],
+     "token": "stamp/line",
+     "nodes": [
+      "stroke 13:21"
+     ]
+    },
+    {
+     "rgba": [
+      62,
+      76,
+      85,
+      1.0
+     ],
+     "token": "stamp/text",
+     "nodes": [
+      "stroke I13:22;12:32",
+      "stroke I13:22;12:33"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:stamp--kind-proxy",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:5305 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      30,
+      42,
+      48,
+      1.0
+     ],
+     "token": "stamp/bg",
+     "nodes": [
+      "fill 74:5305"
+     ]
+    },
+    {
+     "rgba": [
+      94,
+      116,
+      128,
+      1.0
+     ],
+     "token": "stamp/line",
+     "nodes": [
+      "stroke 74:5305"
+     ]
+    },
+    {
+     "rgba": [
+      201,
+      211,
+      216,
+      1.0
+     ],
+     "token": "stamp/text",
+     "nodes": [
+      "stroke I74:5305;13:22;12:32",
+      "stroke I74:5305;13:22;12:33"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:tier-chip",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:57 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      255,
+      255,
+      255,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 13:45",
+      "fill 13:48",
+      "fill 13:51",
+      "fill 13:54"
+     ]
+    },
+    {
+     "rgba": [
+      201,
+      211,
+      216,
+      1.0
+     ],
+     "token": "line/strong",
+     "nodes": [
+      "stroke 13:45",
+      "stroke 13:48",
+      "stroke 13:51",
+      "stroke 13:54"
+     ]
+    },
+    {
+     "rgba": [
+      31,
+      52,
+      66,
+      1.0
+     ],
+     "token": "tier/1",
+     "nodes": [
+      "fill 13:46"
+     ]
+    },
+    {
+     "rgba": [
+      128,
+      143,
+      151,
+      1.0
+     ],
+     "token": "line/control",
+     "nodes": [
+      "stroke 13:46",
+      "stroke 13:49",
+      "stroke 13:52",
+      "stroke 13:55"
+     ]
+    },
+    {
+     "rgba": [
+      86,
+      112,
+      127,
+      1.0
+     ],
+     "token": "tier/2",
+     "nodes": [
+      "fill 13:49"
+     ]
+    },
+    {
+     "rgba": [
+      174,
+      187,
+      195,
+      1.0
+     ],
+     "token": "tier/3",
+     "nodes": [
+      "fill 13:52"
+     ]
+    },
+    {
+     "rgba": [
+      240,
+      243,
+      245,
+      1.0
+     ],
+     "token": "tier/excluded",
+     "nodes": [
+      "fill 13:55"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:tier-chip--tier-1",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:45 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      255,
+      255,
+      255,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 13:45"
+     ]
+    },
+    {
+     "rgba": [
+      201,
+      211,
+      216,
+      1.0
+     ],
+     "token": "line/strong",
+     "nodes": [
+      "stroke 13:45"
+     ]
+    },
+    {
+     "rgba": [
+      31,
+      52,
+      66,
+      1.0
+     ],
+     "token": "tier/1",
+     "nodes": [
+      "fill 13:46"
+     ]
+    },
+    {
+     "rgba": [
+      128,
+      143,
+      151,
+      1.0
+     ],
+     "token": "line/control",
+     "nodes": [
+      "stroke 13:46"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:tier-chip--tier-1",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:2742 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      18,
+      27,
+      32,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 74:2742"
+     ]
+    },
+    {
+     "rgba": [
+      52,
+      68,
+      76,
+      1.0
+     ],
+     "token": "line/strong",
+     "nodes": [
+      "stroke 74:2742"
+     ]
+    },
+    {
+     "rgba": [
+      169,
+      188,
+      199,
+      1.0
+     ],
+     "token": "tier/1",
+     "nodes": [
+      "fill I74:2742;13:46"
+     ]
+    },
+    {
+     "rgba": [
+      94,
+      110,
+      119,
+      1.0
+     ],
+     "token": "line/control",
+     "nodes": [
+      "stroke I74:2742;13:46"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:tier-chip--tier-2",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:48 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      255,
+      255,
+      255,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 13:48"
+     ]
+    },
+    {
+     "rgba": [
+      201,
+      211,
+      216,
+      1.0
+     ],
+     "token": "line/strong",
+     "nodes": [
+      "stroke 13:48"
+     ]
+    },
+    {
+     "rgba": [
+      86,
+      112,
+      127,
+      1.0
+     ],
+     "token": "tier/2",
+     "nodes": [
+      "fill 13:49"
+     ]
+    },
+    {
+     "rgba": [
+      128,
+      143,
+      151,
+      1.0
+     ],
+     "token": "line/control",
+     "nodes": [
+      "stroke 13:49"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:tier-chip--tier-2",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:2743 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      18,
+      27,
+      32,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 74:2743"
+     ]
+    },
+    {
+     "rgba": [
+      52,
+      68,
+      76,
+      1.0
+     ],
+     "token": "line/strong",
+     "nodes": [
+      "stroke 74:2743"
+     ]
+    },
+    {
+     "rgba": [
+      98,
+      121,
+      138,
+      1.0
+     ],
+     "token": "tier/2",
+     "nodes": [
+      "fill I74:2743;13:49"
+     ]
+    },
+    {
+     "rgba": [
+      94,
+      110,
+      119,
+      1.0
+     ],
+     "token": "line/control",
+     "nodes": [
+      "stroke I74:2743;13:49"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:tier-chip--tier-3",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:51 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      255,
+      255,
+      255,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 13:51"
+     ]
+    },
+    {
+     "rgba": [
+      201,
+      211,
+      216,
+      1.0
+     ],
+     "token": "line/strong",
+     "nodes": [
+      "stroke 13:51"
+     ]
+    },
+    {
+     "rgba": [
+      174,
+      187,
+      195,
+      1.0
+     ],
+     "token": "tier/3",
+     "nodes": [
+      "fill 13:52"
+     ]
+    },
+    {
+     "rgba": [
+      128,
+      143,
+      151,
+      1.0
+     ],
+     "token": "line/control",
+     "nodes": [
+      "stroke 13:52"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:tier-chip--tier-3",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:2744 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      18,
+      27,
+      32,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 74:2744"
+     ]
+    },
+    {
+     "rgba": [
+      52,
+      68,
+      76,
+      1.0
+     ],
+     "token": "line/strong",
+     "nodes": [
+      "stroke 74:2744"
+     ]
+    },
+    {
+     "rgba": [
+      46,
+      61,
+      70,
+      1.0
+     ],
+     "token": "tier/3",
+     "nodes": [
+      "fill I74:2744;13:52"
+     ]
+    },
+    {
+     "rgba": [
+      94,
+      110,
+      119,
+      1.0
+     ],
+     "token": "line/control",
+     "nodes": [
+      "stroke I74:2744;13:52"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:tier-chip--tier-excluded",
+   "theme": "light",
+   "src": "REST page_11-2.json node 13:54 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      255,
+      255,
+      255,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 13:54"
+     ]
+    },
+    {
+     "rgba": [
+      201,
+      211,
+      216,
+      1.0
+     ],
+     "token": "line/strong",
+     "nodes": [
+      "stroke 13:54"
+     ]
+    },
+    {
+     "rgba": [
+      240,
+      243,
+      245,
+      1.0
+     ],
+     "token": "tier/excluded",
+     "nodes": [
+      "fill 13:55"
+     ]
+    },
+    {
+     "rgba": [
+      128,
+      143,
+      151,
+      1.0
+     ],
+     "token": "line/control",
+     "nodes": [
+      "stroke 13:55"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:tier-chip--tier-excluded",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:2745 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      18,
+      27,
+      32,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 74:2745"
+     ]
+    },
+    {
+     "rgba": [
+      52,
+      68,
+      76,
+      1.0
+     ],
+     "token": "line/strong",
+     "nodes": [
+      "stroke 74:2745"
+     ]
+    },
+    {
+     "rgba": [
+      20,
+      30,
+      35,
+      1.0
+     ],
+     "token": "tier/excluded",
+     "nodes": [
+      "fill I74:2745;13:55"
+     ]
+    },
+    {
+     "rgba": [
+      94,
+      110,
+      119,
+      1.0
+     ],
+     "token": "line/control",
+     "nodes": [
+      "stroke I74:2745;13:55"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "component:trace-chain",
+   "theme": "light",
+   "src": "REST page_11-2.json node 14:57 subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages, fileVersion of tokens.json)",
+   "paints": [
+    {
+     "rgba": [
+      255,
+      255,
+      255,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 14:58",
+      "fill 14:68",
+      "fill 14:79"
+     ]
+    },
+    {
+     "rgba": [
+      201,
+      211,
+      216,
+      1.0
+     ],
+     "token": "line/strong",
+     "nodes": [
+      "stroke 14:58",
+      "stroke 14:68",
+      "stroke 14:79"
+     ]
+    },
+    {
+     "rgba": [
+      79,
+      95,
+      103,
+      1.0
+     ],
+     "token": "text/secondary",
+     "nodes": [
+      "stroke I14:59;12:147",
+      "stroke I14:69;12:28",
+      "stroke I14:69;12:29",
+      "stroke I14:80;12:128",
+      "stroke I14:80;12:129",
+      "stroke I14:80;12:130"
+     ]
+    },
+    {
+     "rgba": [
+      128,
+      143,
+      151,
+      1.0
+     ],
+     "token": "line/control",
+     "nodes": [
+      "fill 14:65",
+      "stroke I14:66;12:15",
+      "fill 14:76",
+      "stroke I14:77;12:15",
+      "fill 14:88",
+      "stroke I14:89;12:15"
+     ]
+    },
+    {
+     "rgba": [
+      225,
+      242,
+      239,
+      1.0
+     ],
+     "token": "accent/soft",
+     "nodes": [
+      "fill 14:91"
+     ]
+    },
+    {
+     "rgba": [
+      0,
+      92,
+      83,
+      1.0
+     ],
+     "token": "accent/text",
+     "nodes": [
+      "stroke 14:91",
+      "stroke I14:92;12:83"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "frame:spec-focus-states",
+   "theme": "light",
+   "src": "REST page_16-2.json node 62:2876 (Spec, Focus states) subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Light mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages)",
+   "paints": [
+    {
+     "rgba": [
+      245,
+      247,
+      248,
+      1.0
+     ],
+     "token": "bg/canvas",
+     "nodes": [
+      "fill 62:2876"
+     ]
+    },
+    {
+     "rgba": [
+      0,
+      117,
+      106,
+      1.0
+     ],
+     "token": "accent/default",
+     "nodes": [
+      "stroke 62:2879",
+      "fill 62:2880",
+      "stroke 62:2882",
+      "stroke 62:2885",
+      "stroke 62:2889",
+      "stroke 62:2895"
+     ]
+    },
+    {
+     "rgba": [
+      255,
+      255,
+      255,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 62:2883"
+     ]
+    },
+    {
+     "rgba": [
+      128,
+      143,
+      151,
+      1.0
+     ],
+     "token": "line/control",
+     "nodes": [
+      "stroke 62:2883"
+     ]
+    },
+    {
+     "rgba": [
+      237,
+      240,
+      242,
+      1.0
+     ],
+     "token": "stamp/bg",
+     "nodes": [
+      "fill 62:2890"
+     ]
+    },
+    {
+     "rgba": [
+      142,
+      162,
+      173,
+      1.0
+     ],
+     "token": "stamp/line",
+     "nodes": [
+      "stroke 62:2890"
+     ]
+    },
+    {
+     "rgba": [
+      62,
+      76,
+      85,
+      1.0
+     ],
+     "token": "stamp/text",
+     "nodes": [
+      "stroke I62:2890;13:3;12:66",
+      "stroke I62:2890;13:3;12:67"
+     ]
+    }
+   ]
+  },
+  {
+   "target": "frame:spec-focus-states",
+   "theme": "dark",
+   "src": "REST page_45-2716.json node 74:8257 (Spec, Focus states) subtree: visible SOLID fills (text fills excluded) and strokes with a stroke weight, drop and inner shadow colours; bound variables resolved in the Dark mode of tokens.json, alpha = paint alpha x paint opacity x node opacities (F1 resume 3, BUG 7d; extracted 2026-11-06 from the F0b raw REST pages)",
+   "paints": [
+    {
+     "rgba": [
+      11,
+      18,
+      21,
+      1.0
+     ],
+     "token": "bg/canvas",
+     "nodes": [
+      "fill 74:8257"
+     ]
+    },
+    {
+     "rgba": [
+      76,
+      195,
+      177,
+      1.0
+     ],
+     "token": "accent/default",
+     "nodes": [
+      "stroke 74:8260",
+      "fill 74:8261",
+      "stroke 74:8262",
+      "stroke 74:8264",
+      "stroke 74:8267",
+      "stroke 74:8269"
+     ]
+    },
+    {
+     "rgba": [
+      18,
+      27,
+      32,
+      1.0
+     ],
+     "token": "bg/surface",
+     "nodes": [
+      "fill 74:8263"
+     ]
+    },
+    {
+     "rgba": [
+      94,
+      110,
+      119,
+      1.0
+     ],
+     "token": "line/control",
+     "nodes": [
+      "stroke 74:8263"
+     ]
+    },
+    {
+     "rgba": [
+      30,
+      42,
+      48,
+      1.0
+     ],
+     "token": "stamp/bg",
+     "nodes": [
+      "fill 74:8268"
+     ]
+    },
+    {
+     "rgba": [
+      94,
+      116,
+      128,
+      1.0
+     ],
+     "token": "stamp/line",
+     "nodes": [
+      "stroke 74:8268"
+     ]
+    },
+    {
+     "rgba": [
+      201,
+      211,
+      216,
+      1.0
+     ],
+     "token": "stamp/text",
+     "nodes": [
+      "stroke I74:8268;13:3;12:66",
+      "stroke I74:8268;13:3;12:67"
+     ]
+    }
+   ]
   }
  ]
 }

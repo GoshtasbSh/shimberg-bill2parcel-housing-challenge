@@ -108,7 +108,7 @@ export type DomItem = {
   style: Record<string, string>;
   colours: Array<{ prop: string; value: string }>;
   /** BUG T: per text node the painted colour (-webkit-text-fill-color) and the opacity product up to the document. */
-  segs: Array<{ text: string; fill: string; opacity: number }>;
+  segs: Array<{ text: string; fill: string; opacity: number; fx?: string[] }>;
 };
 
 /** Every data-figma-key element, boxes relative to the root element (data-figma-key = slug). */
@@ -144,7 +144,7 @@ export async function collectDom(page: Page, slug: string): Promise<{ root: [num
         if (s instanceof SVGElement && ss.fill !== "none") colours.push({ prop: "fill", value: ss.fill });
         if (s instanceof SVGElement && ss.stroke !== "none") colours.push({ prop: "stroke", value: ss.stroke });
       }
-      const segs: Array<{ text: string; fill: string; opacity: number }> = [];
+      const segs: Array<{ text: string; fill: string; opacity: number; fx?: string[] }> = [];
       if (textBox) {
         const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
         for (let t = walker.nextNode(); t; t = walker.nextNode()) {
@@ -152,7 +152,23 @@ export async function collectDom(page: Page, slug: string): Promise<{ root: [num
           if (!host || host.closest("svg") || !(t.textContent ?? "").trim()) continue;
           let opacity = 1;
           for (let p: Element | null = host; p; p = p.parentElement) opacity *= Number(getComputedStyle(p).opacity);
-          segs.push({ text: t.textContent ?? "", fill: getComputedStyle(host).webkitTextFillColor, opacity });
+          // Checker run 10 (BUG 2a, 7b): pseudo-element colours and text paint other than colour, from the text's element up to the root.
+          const fx: string[] = [];
+          const hs = getComputedStyle(host);
+          for (let p: Element | null = host; p; p = p.parentElement) {
+            const ps = getComputedStyle(p);
+            for (const pe of ["::first-letter", "::first-line"]) {
+              const q = getComputedStyle(p, pe);
+              for (const k of ["color", "webkitTextFillColor", "textShadow", "textDecorationLine", "webkitTextStrokeWidth", "backgroundColor"] as const)
+                if (q[k] !== (k === "backgroundColor" ? "rgba(0, 0, 0, 0)" : ps[k])) fx.push(`${pe} ${k} ${q[k]}`);
+            }
+            if (ps.textDecorationLine !== "none") fx.push(`text-decoration-line ${ps.textDecorationLine}`);
+            if (ps.filter !== "none") fx.push(`filter ${ps.filter}`);
+            if (ps.mixBlendMode !== "normal") fx.push(`mix-blend-mode ${ps.mixBlendMode}`);
+          }
+          if (hs.textShadow !== "none") fx.push(`text-shadow ${hs.textShadow}`);
+          if (parseFloat(hs.webkitTextStrokeWidth) > 0) fx.push(`-webkit-text-stroke-width ${hs.webkitTextStrokeWidth}`);
+          segs.push({ text: t.textContent ?? "", fill: getComputedStyle(host).webkitTextFillColor, opacity, ...(fx.length ? { fx } : {}) });
         }
       }
       const style: Record<string, string> = {};

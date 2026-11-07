@@ -5,16 +5,18 @@
 // recorded delta and at its Figma size and weight, and the pixel diff masks the text boxes and edge strips (2); masks.json component
 // entries (frame "component:<name>") mask the measured Figma export and raster rows (3). Run 9: each text run must paint its recorded Figma
 // fill (BUG T), and an icon box of allowances.json component_icons inside a component is gated by the icon guard instead of the diff (2b).
+// F1 resume 3 (checker run 10): every icon inside a component has such a box (BUG 5), and every non-text paint must be one of the paints
+// Figma uses in that component (allowances.json component_paints, BUG 7d).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { componentVerdict, inkSpan, validateComponentIcons, type ComponentIcon, maskArea, maskGateErrors, maskRects, textMaskRects, textRunMisses, validateAllowancesFile, validateMasksFile, validateTextWidths, type AaAllowance, type Rect, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
+import { componentVerdict, inkSpan, paintMisses, validateComponentPaints, type ComponentPaints, validateComponentIcons, type ComponentIcon, maskArea, maskGateErrors, maskRects, textMaskRects, textRunMisses, validateAllowancesFile, validateMasksFile, validateTextWidths, type AaAllowance, type Rect, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
 import { captureSpecimen, type Comp } from "./lib/capture.ts";
 import { FIGMA_DIR, loadMasks, PACK, packPresent, REPORT, THEMES } from "./lib/pack.ts";
 
 const reg = JSON.parse(readFileSync(join(FIGMA_DIR, "components.json"), "utf8")) as { components: Comp[] };
-const allow = JSON.parse(readFileSync(join(FIGMA_DIR, "allowances.json"), "utf8")) as { allowances: AaAllowance[]; text_widths: TextWidthEntry[]; component_icons: ComponentIcon[] };
-const allowErrors = [...validateAllowancesFile(allow), ...validateTextWidths(allow), ...validateComponentIcons(allow)];
+const allow = JSON.parse(readFileSync(join(FIGMA_DIR, "allowances.json"), "utf8")) as { allowances: AaAllowance[]; text_widths: TextWidthEntry[]; component_icons: ComponentIcon[]; component_paints: ComponentPaints[] };
+const allowErrors = [...validateAllowancesFile(allow), ...validateTextWidths(allow), ...validateComponentIcons(allow), ...validateComponentPaints(allow)];
 const masksFile = JSON.parse(readFileSync(join(FIGMA_DIR, "masks.json"), "utf8"));
 const maskErrors = validateMasksFile(masksFile);
 
@@ -34,7 +36,7 @@ for (const c of reg.components) for (const theme of THEMES) {
     test.skip(!packPresent(), "figma-diff: docs/design/figma-v2/ absent; component gate skipped");
     test.skip(!c.selector, `component ${c.name}: selector pending (WP2 builds it); not a pass`);
     test.skip(!existsSync(png), `component ${c.name}: no ${theme} PNG in the pack`);
-    const { actual, pre, at, runs: raw } = await captureSpecimen(browser, c, theme);
+    const { actual, pre, at, runs: raw, paints } = await captureSpecimen(browser, c, theme);
     expect(allowErrors, "allowances.json schema").toEqual([]);
     expect(maskErrors, "masks.json schema").toEqual([]);
     const tw = allow.text_widths.find((e) => e.target === `component:${c.name}` && e.theme === theme);
@@ -44,6 +46,9 @@ for (const c of reg.components) for (const theme of THEMES) {
     const textMisses = tw ? textRunMisses(tw, runs) : runs.map((r) => `text "${r.text.slice(0, 40)}" line ${r.line}: no text-width record for component:${c.name} ${theme}`);
     const compRects = compMasks.flatMap(maskRects);
     const icons = allow.component_icons.filter((ci) => ci.target === `component:${c.name}` && ci.theme === theme);
+    // BUG 7d (checker run 10): every non-text paint of a non-icon component is a Figma paint of it (icon cases: the icon guard checks ink).
+    const pe = allow.component_paints.find((e) => e.target === `component:${c.name}` && e.theme === theme);
+    const paintErrors = c.name.startsWith("icon-") ? [] : pe ? paintMisses(pe, paints) : [`no component_paints record for component:${c.name} ${theme}`];
     const d = componentVerdict(c.name, readFileSync(png), actual, allow.allowances, [...textMasks, ...compRects], theme, icons);
     // Evidence for the component gate table: the render, the diff and a one-line JSON result per component and theme (WP2).
     const out = join(REPORT, "components");
@@ -53,14 +58,15 @@ for (const c of reg.components) for (const theme of THEMES) {
     const [w, h] = [Math.round(pre.w), Math.round(pre.h)];
     const compMaskErrors = maskGateErrors(compMasks, w, h, maskRects);
     writeFileSync(join(out, `${c.name}-${theme}.json`), JSON.stringify({
-      name: c.name, theme, pct: d.pct, icons: icons.map((ci) => ci.id), sizeError: d.sizeError, pass: d.pass && textMisses.length === 0 && compMaskErrors.length === 0, allowance: d.allowance, guard: d.guard, textMisses, runs: raw,
-      textWidth: tw?.id ?? null, textMaskPct: maskArea(textMasks, w, h), masks: compMasks.map((m) => ({ id: m.id, rects: maskRects(m), area_pct: maskArea(maskRects(m), w, h) })), compMaskErrors,
+      name: c.name, theme, pct: d.pct, icons: icons.map((ci) => ci.id), sizeError: d.sizeError, pass: d.pass && textMisses.length === 0 && compMaskErrors.length === 0 && paintErrors.length === 0, allowance: d.allowance, guard: d.guard, textMisses, runs: raw,
+      paints, paintMisses: paintErrors, textWidth: tw?.id ?? null, textMaskPct: maskArea(textMasks, w, h), masks: compMasks.map((m) => ({ id: m.id, rects: maskRects(m), area_pct: maskArea(maskRects(m), w, h) })), compMaskErrors,
     }));
     expect({ x: at.x, y: at.y, transform: at.transform }, `component ${c.name} ${theme}: whole-pixel layout position at capture`).toEqual({ x: Math.round(at.x), y: Math.round(at.y), transform: "none" });
     expect({ w: at.w, h: at.h }, `component ${c.name} ${theme}: specimen size unchanged by the pin`).toEqual({ w: pre.w, h: pre.h });
     expect(at.paint, `component ${c.name} ${theme}: computed colours unchanged by the pin`).toEqual(pre.paint);
     expect(d.sizeError, `component ${c.name} ${theme}`).toBeNull();
     expect.soft(textMisses, `component ${c.name} ${theme}: text runs (ruling 2)`).toEqual([]);
+    expect.soft(paintErrors, `component ${c.name} ${theme}: non-text paints are Figma paints (BUG 7d)`).toEqual([]);
     expect.soft(compMaskErrors, `component ${c.name} ${theme}: masks.json component entries`).toEqual([]);
     expect({ pct: d.pct, pass: d.pass, allowance: d.allowance, guard: d.guard }, `component ${c.name} ${theme}: diff over the cap`).toMatchObject({ pass: true });
   });
