@@ -607,3 +607,48 @@ def test_reuse_skips_dot_files_in_deterministic(
     final = copy_ref(ref, tmp_path / "runs")
     (final / DETERMINISTIC / ".DS_Store").write_bytes(b"\x00\x00\x00\x01Bud1")
     assert simulate(tmp_path / "runs", data) == final
+
+
+def test_a_bad_input_closes_the_side_thread_store_open(
+    data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The store opens on a side thread while the inputs load (merge-gate bench fix);
+    an input error still raises as before and the opened connection is closed."""
+    import b2p.store as store
+
+    closed: list[bool] = []
+    real = store.open_duckdb
+
+    class Tracked:
+        def __init__(self, con: Any) -> None:
+            self.con = con
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self.con, name)
+
+        def close(self) -> None:
+            closed.append(True)
+            self.con.close()
+
+    monkeypatch.setattr(store, "open_duckdb", lambda *a, **k: Tracked(real(*a, **k)))
+    with pytest.raises(FileNotFoundError):
+        run_simulation(
+            [11],
+            list(SCENARIOS),
+            tmp_path / "runs",
+            data=data,
+            assumptions=tmp_path / "no-such.yaml",
+        )
+    assert closed == [True]
+    assert not (tmp_path / "runs").exists()
+
+
+def test_a_missing_store_still_fails_the_run(tmp_path: Path, data: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="no store"):
+        run_simulation(
+            [11],
+            list(SCENARIOS),
+            tmp_path / "runs",
+            data=tmp_path,
+            assumptions=data / "illustrative.yaml",
+        )

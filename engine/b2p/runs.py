@@ -25,6 +25,7 @@ import shutil
 import tempfile
 import time
 from collections.abc import Mapping, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -73,6 +74,7 @@ from b2p.rules import content_hash, rules_hash
 from b2p.runhash import resolve_methods, run_hash, run_identity
 from b2p.simulate import simulate
 from b2p.store import COUNTY_FIPS, STORE, connect
+from b2p.treehash import package_tree_hash
 
 log = logging.getLogger("b2p.runs")
 
@@ -344,6 +346,32 @@ def _store_print_kept(
     return digest
 
 
+def _open_store(root: Path) -> tuple[Any, str | None, list[Path] | None]:
+    """Open the store read-only and return (connection, lock sha, store file list);
+    also compute the cached engine tree hash. Runs on a side thread (V04 merge gate)."""
+    con = connect(root)
+    try:
+        lock_sha = lock_sha_of(con)
+        listed = reuse.store_files(con, root)
+        package_tree_hash()
+    except BaseException:
+        con.close()
+        raise
+    return con, lock_sha, listed
+
+
+def _discard_store(
+    opening: "Future[tuple[Any, str | None, list[Path] | None]]",
+) -> None:
+    """Close the connection a side-thread open made, once it finishes; its own error
+    (if any) is dropped because the caller is already raising another one."""
+    try:
+        con = opening.result()[0]
+    except BaseException:  # noqa: S110 (the caller's error is the one to raise)
+        return
+    con.close()
+
+
 def run_simulation(
     counties: list[int],
     scenarios: list[str],
@@ -383,31 +411,44 @@ def run_simulation(
     if metric not in METRICS:
         raise ValueError(f"metric must be one of {', '.join(METRICS)}: {metric!r}")
     numbers = checked_counties(counties)
-    assumptions_path = (ASSUMPTIONS if assumptions is None else assumptions).resolve()
-    s = load_assumptions(assumptions_path)
-    yaml_draws, yaml_seed = simulation_settings(s)
-    horizon, yaml_chunk = run_settings(s)
-    n_draws = check_draws(s, _whole(yaml_draws if draws is None else draws, "draws", 1))
-    n_seed = _whole(yaml_seed if seed is None else seed, "seed", 0)
-    size = _whole(yaml_chunk if chunk is None else chunk, "counties per chunk", 1)
-    rule_paths = [rules_path(name).resolve() for name in scenarios]
-    loaded = load_scenarios([str(p) for p in rule_paths])
-    ids = [rf.id for rf in loaded]
     root = (data or data_dir()).resolve()
-    hsettings = HistogramSettings.from_assumptions(s)
-    share = no_estimate_share(s)
-    files = _file_inputs(rule_paths, ids, assumptions_path, root)
-    layers, snapshots = _layer_inputs()
-    methods = resolve_methods(s)
+    # V04 merge gate: the store open (with the process's first `import duckdb`, about
+    # 30 ms), its lock sha and file list, and the engine tree hash run on a side
+    # thread while this thread loads the inputs; the run is named after both finish.
+    opener = ThreadPoolExecutor(max_workers=1, thread_name_prefix="b2p-open")
+    opening = opener.submit(_open_store, root)
+    opener.shutdown(wait=False)
+    try:
+        assumptions_path = (
+            ASSUMPTIONS if assumptions is None else assumptions
+        ).resolve()
+        s = load_assumptions(assumptions_path)
+        yaml_draws, yaml_seed = simulation_settings(s)
+        horizon, yaml_chunk = run_settings(s)
+        n_draws = check_draws(
+            s, _whole(yaml_draws if draws is None else draws, "draws", 1)
+        )
+        n_seed = _whole(yaml_seed if seed is None else seed, "seed", 0)
+        size = _whole(yaml_chunk if chunk is None else chunk, "counties per chunk", 1)
+        rule_paths = [rules_path(name).resolve() for name in scenarios]
+        loaded = load_scenarios([str(p) for p in rule_paths])
+        ids = [rf.id for rf in loaded]
+        hsettings = HistogramSettings.from_assumptions(s)
+        share = no_estimate_share(s)
+        files = _file_inputs(rule_paths, ids, assumptions_path, root)
+        layers, snapshots = _layer_inputs()
+        methods = resolve_methods(s)
+        con, lock_sha, listed = opening.result()
+    except BaseException:
+        _discard_store(opening)
+        raise
     # The store's lock sha names the data generation the run reads; read up front (one
     # small query) so it is part of the run's name. A store rebuilt from another
     # generation before or during the run is refused by each chunk and below. One
     # read-only connection serves the lock sha, every chunk's parcels, the ceilings
     # and the store file list (V04 merge gate: each extra open cost about 6 ms);
     # the store is rebuilt by rename, so the open file is one generation throughout.
-    con = connect(root)
     try:
-        lock_sha = lock_sha_of(con)
         identity = run_identity(
             {
                 # Content hashes and ids only: shown paths differ between machines.
@@ -497,7 +538,6 @@ def run_simulation(
         # landed in the store files since (same stamp after the ceilings read). The
         # file list comes from the run's connection, then the store is closed; the
         # stamp check is a few stat calls.
-        listed = reuse.store_files(con, root)
         con.close()
         store_print = _store_print_kept(store_prints, listed)
         frame = draw_frame(s, n_draws, n_seed)
