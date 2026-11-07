@@ -78,8 +78,11 @@ _CC = r"(?:cc|creative ?commons)"
 # A text that names a Creative Commons licence (any spelling, glued or a CC URL path).
 # In such a text a lone "nc" or "nd" token is refused and a lone "sa" token is
 # share-alike, wherever it stands ("CC BY 4.0 NC", "Creative Commons Attribution (NC)").
+# Review round 6 (BUG-I): "creative commons" alone (spaced or glued) names a CC
+# licence too ("Creative Commons, see terms. NC").
 _NAMES_CC = re.compile(
     rf" (?:{_CC} ?(?:by|attribution|licen[cs]es?)|ccby[a-z]*|by ?(?:sa|nc|nd))\b"
+    r"| creative ?commons"
 )
 _CC_TOKENS: dict[str, tuple[str, ...]] = {
     "refused": (" nc ", " nd "),
@@ -88,8 +91,49 @@ _CC_TOKENS: dict[str, tuple[str, ...]] = {
 # Review round 5 (BUG-H): in a text that names a CC licence, a token glued from the CC
 # parts sa, nc and nd that holds nc or nd ("ncsa", "ndsa", "sanc", "ncnd") is refused
 # like a lone " nc " or " nd " ("Creative Commons Attribution NCSA 4.0"). "sand" is a
-# word, not a CC name, so it is left alone.
-_CC_GLUED_REFUSED = re.compile(r" (?!sand )(?:sa|nc|nd)*n[cd](?:sa|nc|nd)* ")
+# word, not a CC name, so it is left alone. Review round 6 (BUG-J): the round 5 form
+# (?:sa|nc|nd)*n[cd](?:sa|nc|nd)* tried every split of one long token, quadratic
+# ("CC BY 4.0 " + "nc" * 16000 + "x" took about 3 s). Here only sa may come before the
+# first nc or nd, and every quantifier is possessive, so one start costs at most the
+# length of its token and the whole search stays linear. Review round 6 (BUG-I, LOW
+# edge cases) also lets the glued token end in "igo" (the CC 3.0 IGO port,
+# "ncsaigo") and refuses, in such a text, NC or ND spelt with a dot or dash between
+# the letters ("N.C.", "N-D" read " n c ", " n d ") and NonCommercial cut short and
+# glued ("NoComm", "NonComm"); "no comment" stays apart and is not refused. A lone
+# "sand" token right before a digit or at the end of the text reads as SA plus ND
+# ("CC BY 4.0 SAND", "CC BY 4.0SAND-4.0") and is refused; before a word it stays a
+# word ("CC BY 4.0, sand and gravel pits").
+_CC_GLUED_REFUSED = re.compile(
+    r" (?:(?!sand )(?:sa)*+n[cd](?:sa|nc|nd|igo)*+ |sand (?:[0-9]|$)|n [cd] |non?comm)"
+)
+# Review round 6 (BUG-I and BUG-J): one linear rule for NC or ND next to a CC name,
+# separate or glued. A run starts at a token that begins with a CC name (cc, by,
+# attribution, creative commons or creativecommons) and goes on over the CC units
+# cc, by, sa, attribution, creative and commons, with or without spaces between
+# them. When the first unit that is none of these is nc or nd and the rest of that
+# token is CC units too (or "igo", the CC 3.0 IGO port), the text is refused:
+# "Attribution-NC-SA 4.0", "Creative Commons NC", "creativecommonsbyncsa", "CREATIVE
+# COMMONS ATTRIBUTIONNCSA", "cc by sa nc", "ccncsa", "CC BY-NCIGO", "CCSAND". The
+# units form a prefix-free code, so a run has one reading, and every quantifier is
+# possessive, so nothing backtracks. A run never crosses a space into a token that
+# begins with a CC name: a new run starts there instead, so each token is scanned by
+# one run at most and the rule stays linear however many names a text repeats ("by "
+# * 16000). That loses nothing: the last name before an nc or nd starts a run that
+# reaches it. As before, a lone "sand" token right after cc, attribution or
+# (creative) commons is a word, not "sa nd" ("cc sand", "Attribution: Sand County");
+# after "by" it is still refused ("by sand"). The rule replaces the round 5 patterns
+# (?:cc ?)?by ?(?!sand\b)(?:sa|nc|nd)*n[cd](?:sa|nc|nd)*\b and
+# cc ?(?!sand\b)(?:(?:by|sa|nc|nd) ?)*?n[cd](?:by|sa|nc|nd)*\b, which tried every
+# split of one long token ("cc by " + "nc" * 16000 + "x" took about 13 s). It is one
+# more alternative of the refused pattern, so it adds no extra scan of the text.
+_CC_NAME = "(?:cc|by|attribution|creative ?commons)"
+_CC_UNITS = "cc|by|sa|attribution|creative|commons"
+_CC_RUN = (
+    _CC_NAME
+    + rf"(?:{_CC_UNITS}|(?:(?<= cc)|(?<=attribution)|(?<=commons)) sand(?= )"
+    + rf"| (?!{_CC_NAME}))*+n[cd](?:{_CC_UNITS}|nc|nd|igo)*+(?= )"
+)
+
 # The denylist patterns. Refused comes first (NonCommercial, NoDerivatives,
 # commercial-use limits, closed), then share-alike, so a bare "cc by" never classes
 # CC-BY-SA, CC-BY-NC or CC-BY-ND (D-2.4 and ballot fold-in FI-2). Since review round 3
@@ -107,13 +151,9 @@ _CLASS_SOURCES: tuple[tuple[LicenceClass, tuple[str, ...]], ...] = (
             # Review round 5 (BUG-H): NC or ND glued to SA, to each other or after
             # "cc" or "by" ("ccbyncsa", "cc byncsa", "by ncsa", "byndsa", "ccncsa",
             # "cc by ncnd", the URL path "licenses byncsa 4 0"). The rules above need a
-            # word boundary right after nc or nd, so "ncsa" slipped past them. A token
-            # made only of the CC parts by, sa, nc and nd that holds nc or nd is refused
-            # after "by" or "cc". The lone token "sand" after a space is left alone:
-            # "by sand" is already refused by the first rule, "cc sand" is not a CC
-            # name.
-            r"(?:cc ?)?by ?(?!sand\b)(?:sa|nc|nd)*n[cd](?:sa|nc|nd)*\b",
-            r"cc ?(?!sand\b)(?:(?:by|sa|nc|nd) ?)*?n[cd](?:by|sa|nc|nd)*\b",
+            # word boundary right after nc or nd, so "ncsa" slipped past them. Since
+            # review round 6 (BUG-J) the linear _CC_RUN rule above does this check.
+            _CC_RUN,
             r"non ?commercial\b",
             r"no ?deriv(?:ative)?s?\b",
             r"derivative works? (?:are |is )?(?:not permitted|not allowed|prohibited"

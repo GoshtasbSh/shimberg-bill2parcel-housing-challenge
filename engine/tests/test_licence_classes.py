@@ -785,3 +785,160 @@ def test_bug_h_fix_keeps_share_alike(text: str) -> None:
 def test_bug_h_fix_does_not_refuse_plain_words(text: str) -> None:
     assert classify_licence(text) == "unclassified"
     assert license_problem(text, "free path here") is None
+
+
+# Review round 6 (V03 WP1, BUG-J): the round 5 glued NC or ND rules backtracked over
+# every split of one long token, so one form submission of "cc by " + "nc" * 16000 +
+# "x" took about 13 s (quadratic). Each hostile shape must now finish under 50 ms in
+# classify_licence and in license_problem (which checks the add-layer form field).
+BUG_J_N = 16000
+BUG_J_SHAPES = {
+    "cc by nc": "cc by " + "nc" * BUG_J_N + "x",
+    "by ncsa": "by " + "ncsa" * BUG_J_N + "x",
+    "cc nc": "cc " + "nc" * BUG_J_N + "x",
+    "CC BY 4.0 nc": "CC BY 4.0 " + "nc" * BUG_J_N + "x",
+    "Creative Commons Attribution nd": "Creative Commons Attribution "
+    + "nd" * BUG_J_N
+    + "q",
+    "by spaced": "by " * BUG_J_N + "x",
+    "cc spaced sa": "cc " + "sa " * BUG_J_N + "x",
+    "attribution glued": "attribution" + "sa" * BUG_J_N + "x",
+    "creativecommons glued": "creativecommons" + "ncsa" * BUG_J_N + "x",
+    "names spaced": "CC BY " + "sa nc " * BUG_J_N + "x",
+}
+
+
+def _seconds(func, *args) -> float:  # type: ignore[no-untyped-def]
+    import time
+
+    start = time.perf_counter()
+    func(*args)
+    return time.perf_counter() - start
+
+
+@pytest.mark.parametrize("name", sorted(BUG_J_SHAPES))
+def test_hostile_long_tokens_are_classified_in_linear_time(name: str) -> None:
+    text = BUG_J_SHAPES[name]
+    classify_licence("cc by nc")  # warm-up
+    assert _seconds(classify_licence, text) < 0.05, name
+    assert _seconds(license_problem, text, "free path") < 0.05, name
+    assert _seconds(license_problem, text, None) < 0.05, name
+
+
+# Review round 6 (V03 WP1, BUG-I): "Attribution" and "Creative Commons" next to NC or
+# ND (separate or glued) were unclassified, so a free path let them in. They name a
+# Creative Commons licence and must be refused, with or without a free path (D-2.4).
+BUG_I_REFUSED = [
+    "Attribution-NC-SA 4.0",
+    "Attribution-NC 4.0",
+    "Attribution NC",
+    "Attribution-ND",
+    "Creative Commons NC",
+    "creativecommonsbyncsa",
+    "Creative Commons AttributionNC",
+    "CREATIVE COMMONS ATTRIBUTIONNCSA 4.0 INTERNATIONAL",
+    "Attribution-ND-SA",
+    "attributionnd",
+    "ccattributionnc",
+    "Creative Commons ND 4.0",
+    "CreativeCommons-NC-SA",
+    "Creative Commons Attribution SA NC 4.0",
+    # LOW edge cases from the round 6 check.
+    "CC BY-N-C",
+    "CC BY 4.0 N.C.",
+    "CC BY-NoComm",
+    "CC BY-NonComm 4.0",
+    "CCSAND",
+    "CC BY 4.0 SAND",
+    "CC BY 4.0SAND-4.0",
+    "Creative Commons Attribution SAND 4.0 International",
+    "CC BY-NCIGO",
+    "ccbyncsaigo",
+]
+
+
+@pytest.mark.parametrize("text", BUG_I_REFUSED)
+def test_attribution_or_creative_commons_next_to_nc_or_nd_is_refused(
+    text: str,
+) -> None:
+    assert classify_licence(text) == "refused"
+    for free_path in ("Anyone can download it from the portal for free.", None):
+        problem = license_problem(text, free_path)
+        assert problem is not None and problem.startswith("refused:"), text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Attribution: Sand County GIS",
+        "Data for NC by county",
+        "Creative Commons Attribution 4.0, NCAA data",
+        "CC BY 4.0, sanctioned survey",
+        "Creative Commons Attribution 4.0, sand and gravel",
+        "cc sand",
+        "attribution required",
+    ],
+)
+def test_bug_i_fix_does_not_refuse_plain_words(text: str) -> None:
+    assert classify_licence(text) == "unclassified"
+    assert license_problem(text, "free path here") is None
+
+
+def test_attribution_required_with_an_allowlisted_licence_keeps_its_handling() -> None:
+    # Not an exact identifier, so unclassified as before; accepted with a free path.
+    assert classify_licence("CC BY 4.0, attribution required") == "unclassified"
+    assert license_problem("CC BY 4.0, attribution required", "free path") is None
+
+
+# The run 13 checker grid (V03 WP1 round 5): every NC or ND part set, separator,
+# prefix, suffix and letter case. The full grid has 399,168 variants; a fixed stride
+# keeps a spread sample of about 4,000 so the suite stays fast.
+def _nc_nd_grid() -> list[str]:
+    import itertools
+
+    parts_sets = [
+        ["nc"],
+        ["nd"],
+        ["nc", "sa"],
+        ["sa", "nc"],
+        ["nd", "sa"],
+        ["sa", "nd"],
+        ["nc", "nd"],
+        ["nd", "nc"],
+        ["nc", "nd", "sa"],
+        ["sa", "nc", "nd"],
+        ["nd", "sa", "nc"],
+    ]
+    seps = [
+        "", "-", " ", "_", ".", "/", "+", "|", ":", "\u2013", "\u2014", "\u00a0",
+        "\u2010", "\u2011", "(", ") (", "  ", "\t", "\n", ", ", "&",
+    ]  # fmt: skip
+    pre = [
+        "CC BY", "CC-BY", "CCBY", "ccby", "cc by", "Creative Commons BY",
+        "Creative Commons Attribution", "CC", "by", "BY", "Attribution",
+        "https://creativecommons.org/licenses/by", "creativecommons.org/licenses/by",
+        "CC BY 4.0", "CC0 BY", "CC 4.0 BY",
+    ]  # fmt: skip
+    post = ["", "4.0", "40", "4", "-4.0", " 4.0 International", "/4.0/", "3.0 US"]
+    post.append("IGO")
+    out = []
+    for p, ps, s, q, case in itertools.product(
+        pre, parts_sets, seps, post, (str.upper, str.lower, str.title)
+    ):
+        body = s.join(ps)
+        for t in (p + s + body + s + q, p + s + body + q, p + body + q, p + s + body):
+            out.append(case(t))
+    return out
+
+
+def test_sampled_nc_nd_grid_is_refused_with_and_without_a_free_path() -> None:
+    grid = _nc_nd_grid()
+    assert len(grid) == 399_168
+    bad = [
+        t
+        for t in grid[::89]
+        if classify_licence(t) != "refused"
+        or license_problem(t, "free path") is None
+        or license_problem(t, None) is None
+    ]
+    assert bad == []
