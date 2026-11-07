@@ -18,6 +18,7 @@ SCHEMA_NAMES = [
     "assumption-set.schema.json",
     "county-result.schema.json",
     "evidence-studies.schema.json",
+    "figure.v1.json",
     "layer-manifest.schema.json",
     "rules-file.schema.json",
     "run-manifest.schema.json",
@@ -164,7 +165,7 @@ def test_validate_lists_unconsumed_fields(
     assert "not consumed by engine: garage_color" in text
 
 
-def test_schemas_export_writes_seven_files(
+def test_schemas_export_writes_eight_files(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = tmp_path / "schemas"
@@ -179,6 +180,33 @@ def test_exported_schemas_match_committed_schemas(tmp_path: Path) -> None:
     for path in written:
         committed = ROOT / "docs" / "schemas" / path.name
         assert path.read_bytes() == committed.read_bytes(), path.name
+
+
+def test_the_committed_figure_schema_holds_the_gate_fields() -> None:
+    # Session V09 (ARCH-17): figure.v1.json is in the byte gate above; its Figure
+    # defs carry the gate keys as required, and the result rows carry them too.
+    schema = json.loads(
+        (ROOT / "docs" / "schemas" / "figure.v1.json").read_text(encoding="utf-8")
+    )
+    defs = schema["$defs"]
+    assert {"Figure", "StateFigure", "CountyFigure", "AnswersFile"} <= set(defs)
+    assert "pooled_gate_passed" in defs["StateFigure"]["required"]
+    for key in ("backtest_pass", "coverage_tier", "source_status", "stamp_scope"):
+        assert key in defs["CountyFigure"]["required"], key
+    county = json.loads(
+        (ROOT / "docs" / "schemas" / "county-result.schema.json").read_text("utf-8")
+    )
+    for key in ("backtest_pass", "coverage_tier", "residential_parcels"):
+        assert key in county["required"], key
+    state = json.loads(
+        (ROOT / "docs" / "schemas" / "state-result.schema.json").read_text("utf-8")
+    )
+    assert "pooled_gate_passed" in state["required"]
+    run = json.loads(
+        (ROOT / "docs" / "schemas" / "run-manifest.schema.json").read_text("utf-8")
+    )
+    for key in ("methods", "methods_ref", "near_ties", "fingerprint"):
+        assert key in run["properties"], key
 
 
 @pytest.mark.parametrize(

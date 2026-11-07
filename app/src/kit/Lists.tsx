@@ -1,5 +1,6 @@
 // Tappable list rows with a color dot and the map legend with its hatched proxy swatch.
 // Session 09; values go through the shared formatter so 0 and "No estimate" always read correctly.
+import { vocabLabel } from "../api/vocab";
 import { Icon } from "./Icons";
 import { formatSigned } from "./Panel";
 
@@ -59,7 +60,7 @@ export function Legend({ title, classes, proxyCount, noEstimate = false }: Legen
       {proxyCount !== undefined && proxyCount > 0 && (
         <div className="lr">
           <span className="sw2 hatch" aria-hidden="true" />
-          Proxy zoning ({proxyCount} counties)
+          {vocabLabel("badge", "proxy_zoning")} ({proxyCount} counties)
         </div>
       )}
     </div>

@@ -28,6 +28,17 @@
   },
   "additionalProperties": false,
   "properties": {
+    "backtest_pass": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Backtest Pass"
+    },
     "bill": {
       "anyOf": [
         {
@@ -42,6 +53,17 @@
     "county_fips": {
       "pattern": "^[0-9]{5}$",
       "title": "County Fips",
+      "type": "string"
+    },
+    "coverage_tier": {
+      "enum": [
+        "tier_1",
+        "tier_2",
+        "tier_3",
+        "excluded",
+        "not_computed"
+      ],
+      "title": "Coverage Tier",
       "type": "string"
     },
     "median": {
@@ -102,6 +124,11 @@
       "title": "Proxy Zoning",
       "type": "boolean"
     },
+    "residential_parcels": {
+      "minimum": 0,
+      "title": "Residential Parcels",
+      "type": "integer"
+    },
     "scenario": {
       "title": "Scenario",
       "type": "string"
@@ -127,7 +154,10 @@
     "parcels_affected",
     "newly_feasible",
     "proxy_zoning",
-    "no_estimate_reason"
+    "no_estimate_reason",
+    "residential_parcels",
+    "backtest_pass",
+    "coverage_tier"
   ],
   "title": "CountyResult",
   "type": "object"

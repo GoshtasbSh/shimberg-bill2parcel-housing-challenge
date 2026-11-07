@@ -1,0 +1,1005 @@
+{
+  "$defs": {
+    "AnswersFile": {
+      "additionalProperties": false,
+      "description": "answers.json: the run's methods map once, then every Figure (A2-M2).",
+      "properties": {
+        "figures": {
+          "items": {
+            "$ref": "#/$defs/Figure"
+          },
+          "type": "array"
+        },
+        "methods": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "minProperties": 1,
+          "type": "object"
+        },
+        "methods_ref": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "run_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "schema_version": {
+          "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "run_hash",
+        "methods",
+        "methods_ref",
+        "figures"
+      ],
+      "title": "AnswersFile",
+      "type": "object"
+    },
+    "CountyFigure": {
+      "additionalProperties": false,
+      "description": "A county Figure: its backtest pass (None: not yet backtested) and tier.",
+      "properties": {
+        "backtest_by_class": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "backtest_pass": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "badges": {
+          "items": {
+            "enum": [
+              "mostly_pooled",
+              "rail_only",
+              "builder_response_at_floor",
+              "zoning_today_not_found",
+              "adu_response_estimate",
+              "proxy_zoning"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "band_basis": {
+          "enum": [
+            "count_predictive",
+            "parameter_uncertainty_only"
+          ],
+          "type": "string"
+        },
+        "baseline_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "backtest_passed",
+                "backtest_not_passed",
+                "builder_response_not_backtested",
+                "method_variant_not_backtested"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "beta_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bill_direction": {
+          "anyOf": [
+            {
+              "enum": [
+                "relaxing",
+                "restricting",
+                "mixed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None until rules carry a direction (A1-1, V13)"
+        },
+        "cannot_say": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "ceiling_binding": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "clause_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "county_fips": {
+          "pattern": "^[0-9]{5}$",
+          "type": "string"
+        },
+        "coverage_tier": {
+          "enum": [
+            "tier_1",
+            "tier_2",
+            "tier_3",
+            "excluded",
+            "not_computed"
+          ],
+          "type": "string"
+        },
+        "defaults_ref": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "district_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "flip_input": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FlipInput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "floor_share": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "level": {
+          "const": "county",
+          "type": "string"
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "median": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "on a difference Figure the signed change in homes (A1-1)"
+        },
+        "methods_ref": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "n_draws": {
+          "description": "number of simulated futures",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "new_plat": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "no_value_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "oos_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "out_of_sample",
+                "pseudo_out_of_sample"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "p10": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "p90": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "p_gt0": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "p_meaningful": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "proxy_variance_share": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "proxy_zoning": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "residential_parcels": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "run_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "scenario": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "schema_version": {
+          "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "se": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "const": "SE pending",
+              "type": "string"
+            }
+          ],
+          "default": "SE pending"
+        },
+        "side": {
+          "anyOf": [
+            {
+              "enum": [
+                "today",
+                "bill"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "level Figures only: which side's homes; None on a difference"
+        },
+        "source_status": {
+          "enum": [
+            "found",
+            "none_levied",
+            "estimate",
+            "proxy",
+            "benchmark",
+            "mar_point",
+            "not_found",
+            "not_computed",
+            "partial",
+            "synthetic",
+            "simulated",
+            "capacity_only",
+            "exact_point"
+          ],
+          "type": "string"
+        },
+        "stamp": {
+          "anyOf": [
+            {
+              "enum": [
+                "backtest_passed",
+                "backtest_not_passed",
+                "builder_response_not_backtested",
+                "method_variant_not_backtested"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "the face stamp; None: none applies yet"
+        },
+        "stamp_scope": {
+          "enum": [
+            "level",
+            "difference"
+          ],
+          "type": "string"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "units_basis": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "scenario",
+        "stamp_scope",
+        "side",
+        "median",
+        "p10",
+        "p90",
+        "n_draws",
+        "units_basis",
+        "band_basis",
+        "stamp",
+        "source_status",
+        "cannot_say",
+        "run_hash",
+        "methods_ref",
+        "level",
+        "county_fips",
+        "backtest_pass",
+        "coverage_tier"
+      ],
+      "title": "CountyFigure",
+      "type": "object"
+    },
+    "Figure": {
+      "description": "One Figure, state or county by its level key.",
+      "discriminator": {
+        "mapping": {
+          "county": "#/$defs/CountyFigure",
+          "state": "#/$defs/StateFigure"
+        },
+        "propertyName": "level"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/StateFigure"
+        },
+        {
+          "$ref": "#/$defs/CountyFigure"
+        }
+      ],
+      "title": "Figure"
+    },
+    "FlipInput": {
+      "additionalProperties": false,
+      "description": "The one input whose change flips a ranking (D-3.5, sensitivity job B14).",
+      "properties": {
+        "flip_value": {
+          "type": "number"
+        },
+        "inside_cited_range": {
+          "type": "boolean"
+        },
+        "key": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "flip_value",
+        "inside_cited_range"
+      ],
+      "title": "FlipInput",
+      "type": "object"
+    },
+    "StateFigure": {
+      "additionalProperties": false,
+      "description": "A state Figure: the pooled gate and the counties left out (D-3.14).",
+      "properties": {
+        "badges": {
+          "items": {
+            "enum": [
+              "mostly_pooled",
+              "rail_only",
+              "builder_response_at_floor",
+              "zoning_today_not_found",
+              "adu_response_estimate",
+              "proxy_zoning"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "band_basis": {
+          "enum": [
+            "count_predictive",
+            "parameter_uncertainty_only"
+          ],
+          "type": "string"
+        },
+        "baseline_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "backtest_passed",
+                "backtest_not_passed",
+                "builder_response_not_backtested",
+                "method_variant_not_backtested"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "beta_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bill_direction": {
+          "anyOf": [
+            {
+              "enum": [
+                "relaxing",
+                "restricting",
+                "mixed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None until rules carry a direction (A1-1, V13)"
+        },
+        "cannot_say": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "ceiling_binding": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "clause_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "coverage_tier": {
+          "enum": [
+            "tier_1",
+            "tier_2",
+            "tier_3",
+            "excluded",
+            "not_computed"
+          ],
+          "type": "string"
+        },
+        "defaults_ref": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "district_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "estimated_counties": {
+          "items": {
+            "pattern": "^[0-9]{5}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "excluded_counties": {
+          "items": {
+            "pattern": "^[0-9]{5}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "excluded_parcel_share": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "flip_input": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FlipInput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "floor_share": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "level": {
+          "const": "state",
+          "type": "string"
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "median": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "on a difference Figure the signed change in homes (A1-1)"
+        },
+        "methods_ref": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "n_draws": {
+          "description": "number of simulated futures",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "new_plat": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "no_value_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "oos_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "out_of_sample",
+                "pseudo_out_of_sample"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "p10": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "p90": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "p_gt0": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "p_meaningful": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pooled_gate_passed": {
+          "type": "boolean"
+        },
+        "proxy_variance_share": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "run_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "scenario": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "schema_version": {
+          "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "type": "string"
+        },
+        "se": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "const": "SE pending",
+              "type": "string"
+            }
+          ],
+          "default": "SE pending"
+        },
+        "side": {
+          "anyOf": [
+            {
+              "enum": [
+                "today",
+                "bill"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "level Figures only: which side's homes; None on a difference"
+        },
+        "source_status": {
+          "enum": [
+            "found",
+            "none_levied",
+            "estimate",
+            "proxy",
+            "benchmark",
+            "mar_point",
+            "not_found",
+            "not_computed",
+            "partial",
+            "synthetic",
+            "simulated",
+            "capacity_only",
+            "exact_point"
+          ],
+          "type": "string"
+        },
+        "stamp": {
+          "anyOf": [
+            {
+              "enum": [
+                "backtest_passed",
+                "backtest_not_passed",
+                "builder_response_not_backtested",
+                "method_variant_not_backtested"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "the face stamp; None: none applies yet"
+        },
+        "stamp_scope": {
+          "enum": [
+            "level",
+            "difference"
+          ],
+          "type": "string"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tier_counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "propertyNames": {
+            "enum": [
+              "tier_1",
+              "tier_2",
+              "tier_3",
+              "excluded",
+              "not_computed"
+            ]
+          },
+          "type": "object"
+        },
+        "units_basis": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "scenario",
+        "stamp_scope",
+        "side",
+        "median",
+        "p10",
+        "p90",
+        "n_draws",
+        "units_basis",
+        "band_basis",
+        "stamp",
+        "source_status",
+        "cannot_say",
+        "run_hash",
+        "methods_ref",
+        "level",
+        "pooled_gate_passed",
+        "coverage_tier",
+        "estimated_counties",
+        "excluded_counties"
+      ],
+      "title": "StateFigure",
+      "type": "object"
+    }
+  },
+  "$id": "figure.v1.json",
+  "$ref": "#/$defs/AnswersFile",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Generated by `b2p schemas export` from b2p.figure (session V09); do not edit. The root is answers.json; $defs.Figure is one state or county Figure. schema_version 1.0.0; readers refuse another major.",
+  "title": "Bill2Parcel Figure schema v1"
+}

@@ -12,7 +12,8 @@ NaviGator-only change (2026-10-13) renamed the compile provider openai to naviga
 Session V03 added data verify (data.lock checks) and data adopt (legacy data folders
 into immutable objects), data notice (NOTICE from data.lock), data gc (unpinned data
 generations) and runs sweep (dead .tmp run folders). Session V06 added geo build (the
-ARCH-8 state boundary build from states/<id>.yaml).
+ARCH-8 state boundary build from states/<id>.yaml). Session V09 made schemas export
+also write figure.v1.json (b2p.figure).
 """
 
 import argparse
@@ -125,8 +126,10 @@ def detect_kind(data: dict[str, object]) -> Kind | None:
 
 
 def export_schemas(out_dir: Path) -> list[Path]:
-    """Write the seven JSON Schemas (inputs, result rows, evidence) into out_dir."""
+    """Write the seven JSON Schemas (inputs, result rows, evidence) and figure.v1.json
+    (the Figure and answers file, session V09) into out_dir."""
     from b2p.evidence import EvidenceLibrary
+    from b2p.figure import SCHEMA_FILE, figure_schema
 
     out_dir.mkdir(parents=True, exist_ok=True)
     written = []
@@ -140,6 +143,9 @@ def export_schemas(out_dir: Path) -> list[Path]:
         text = json.dumps(schema, indent=2, sort_keys=True) + "\n"
         atomic_write(path, text)
         written.append(path)
+    path = out_dir / SCHEMA_FILE
+    atomic_write(path, json.dumps(figure_schema(), indent=2, sort_keys=True) + "\n")
+    written.append(path)
     return written
 
 

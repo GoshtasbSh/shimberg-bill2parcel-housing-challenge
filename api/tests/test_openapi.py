@@ -156,3 +156,43 @@ def test_the_openapi_command_prints_the_schema_without_starting_the_server(
     )
     assert R + "/calibration" in json.loads(done.stdout)["paths"]
     assert not (settings.workspace / ".api.lock").exists()
+
+
+# Session V09 (ARCH-17): the openapi Figure component is the figure.v1.json Figure.
+
+
+def _as_components(value: Any) -> Any:
+    """Return value with figure.v1.json $defs refs spelled as openapi component refs."""
+    if isinstance(value, dict):
+        return {
+            k: (
+                v.replace("#/$defs/", "#/components/schemas/")
+                if isinstance(v, str) and v.startswith("#/$defs/")
+                else _as_components(v)
+            )
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [_as_components(v) for v in value]
+    return value
+
+
+def test_the_openapi_figure_component_equals_figure_v1_json(
+    schema: dict[str, Any],
+) -> None:
+    from pathlib import Path
+
+    committed = json.loads(
+        (
+            Path(__file__).resolve().parents[2] / "docs" / "schemas" / "figure.v1.json"
+        ).read_text(encoding="utf-8")
+    )
+    components = schema["components"]["schemas"]
+    for name, body in committed["$defs"].items():
+        assert components.get(name) == _as_components(body), name
+    figure = components["Figure"]
+    assert figure["discriminator"]["propertyName"] == "level"
+    assert {o["$ref"] for o in figure["oneOf"]} == {
+        "#/components/schemas/StateFigure",
+        "#/components/schemas/CountyFigure",
+    }

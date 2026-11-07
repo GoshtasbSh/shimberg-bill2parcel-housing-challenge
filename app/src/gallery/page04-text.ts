@@ -1,7 +1,13 @@
 // Specimen text for the gallery's Figma page-04 component sheet. In the Vite mode figma the specimens carry the page-04 text (light:
 // the component defaults; dark: the page-06 instance each dark PNG was rendered from), so the component gate can compare pixels.
 // Session F1 made it (WP2). Every other build folds the mode check and tree-shakes the Figma text away; it shows the SYNTHETIC set.
+// Session V09 (D-3.12): the status, stamp and tier labels come from the one vocabulary (vocab.ts), never typed here.
+import { vocabLabel } from "../api/vocab";
+
 type Theme = "light" | "dark";
+const STAMP_NOT_PASSED = vocabLabel("stamp", "backtest_not_passed");
+const EXCLUDED = vocabLabel("coverage_tier", "excluded");
+const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 export type SpecimenText = {
   button: string;
   buttonDark: Record<"primary-l" | "primary-m" | "secondary-l" | "secondary-m" | "ghost-l" | "ghost-m", string>;
@@ -17,10 +23,10 @@ export type SpecimenText = {
 const FIGMA: SpecimenText = {
   button: "Button",
   buttonDark: { "primary-l": "Read the Housing Impact Note", "primary-m": "Commit rules v1.3.0", "secondary-l": "Compare scenarios", "secondary-m": "Download county CSV", "ghost-l": "Save as draft", "ghost-m": "Open lookup table" },
-  stamp: "Baseline: backtest not passed (6 origins)",
-  stampDark: { "not-passed": "Baseline: backtest not passed (6 origins)", passed: "found", "not-backtested": "Builder response from studies, not backtested", estimate: "District numbers pending", proxy: "PROXY", illustrative: "Illustrative numbers for design review" },
-  tiers: { "1": "Tier 1 · local rules", "2": "Tier 2 · partly local", "3": "Tier 3 · state proxy", excluded: "Excluded" },
-  seal: { overline: "Bill2Parcel check · run 0418 · 29 Oct 2026", status: "Baseline: backtest not passed (6 origins)", detail: "0 of 67 counties passed · pass rule written before we looked" },
+  stamp: STAMP_NOT_PASSED,
+  stampDark: { "not-passed": STAMP_NOT_PASSED, passed: vocabLabel("source_status", "found"), "not-backtested": vocabLabel("stamp", "builder_response_not_backtested"), estimate: "District numbers pending", proxy: vocabLabel("source_status", "proxy"), illustrative: "Illustrative numbers for design review" },
+  tiers: { "1": vocabLabel("coverage_tier", "tier_1"), "2": vocabLabel("coverage_tier", "tier_2"), "3": vocabLabel("coverage_tier", "tier_3"), excluded: EXCLUDED },
+  seal: { overline: "Bill2Parcel check · run 0418 · 29 Oct 2026", status: STAMP_NOT_PASSED, detail: "0 of 67 counties passed · pass rule written before we looked" },
   clause: {
     light: {
       section: "§ 166.04151(7)(a)",
@@ -39,7 +45,7 @@ const FIGMA: SpecimenText = {
     { label: "Clause", value: "§ 166.04151(7)(a)" },
     { label: "Rule", value: "R-07 · multifamily allowed" },
     { label: "Engine", value: "Feasibility, then hazard" },
-    { label: "Figure", value: "Change in homes" },
+    { label: "Figure", value: sentence(vocabLabel("terms", "change_in_homes")) },
   ],
   futures: { bracket: "8 in 10 futures", zero: "0", t: "T" },
 };
@@ -49,8 +55,8 @@ const SYNTHETIC: SpecimenText = {
   button: "Button",
   buttonDark: { "primary-l": "Primary action", "primary-m": "Primary small", "secondary-l": "Secondary action", "secondary-m": "Secondary small", "ghost-l": "Ghost action", "ghost-m": "Ghost small" },
   stamp: "Synthetic stamp label",
-  stampDark: { "not-passed": "Synthetic: not passed", passed: "Synthetic: passed", "not-backtested": "Synthetic: not backtested", estimate: "Synthetic: estimate", proxy: "SYNTHETIC PROXY", illustrative: "Synthetic: illustrative" },
-  tiers: { "1": "Tier 1 · synthetic", "2": "Tier 2 · synthetic", "3": "Tier 3 · synthetic", excluded: "Excluded" },
+  stampDark: { "not-passed": "Synthetic: not passed", passed: "Synthetic: passed", "not-backtested": `Synthetic: ${vocabLabel("terms", "not_backtested")}`, estimate: "Synthetic: estimate", proxy: "SYNTHETIC PROXY", illustrative: "Synthetic: illustrative" },
+  tiers: { "1": "Tier 1 · synthetic", "2": "Tier 2 · synthetic", "3": "Tier 3 · synthetic", excluded: EXCLUDED },
   seal: { overline: "Synthetic check · run S-01", status: "Synthetic status line", detail: "Synthetic detail line, not a result" },
   clause: {
     light: { section: "§ 0.0(0)(a)", source: "Synthetic bill, synthetic lines", quote: "“Synthetic sample clause text for the component sheet; it quotes no bill.”", review: "Synthetic review line · not a real check" },

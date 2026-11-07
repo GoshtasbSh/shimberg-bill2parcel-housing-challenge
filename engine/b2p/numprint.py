@@ -1,6 +1,7 @@
 """This module gives each run its ARCH-5 numeric fingerprint and near_ties list, and
 compares two runs of the same inputs under the committed cross-machine rule
-(bench/cross_machine_rule.yaml). Session V04 made it.
+(bench/cross_machine_rule.yaml). Session V04 made it; session V09 made a `today` block
+count as the today side and compares a tied row's identity keys exactly.
 
 The fingerprint holds, per output file and column, the row and null counts, the
 non-finite counts, the finite minimum and maximum and a CRC-32 of the canonical value
@@ -33,6 +34,10 @@ RULE_FILE = Path(__file__).resolve().parents[2] / "bench" / "cross_machine_rule.
 # no published source). It equals near_ties_window_rel in RULE_FILE (a test checks);
 # runs use this constant so an installed engine without bench/ still writes ties.
 NEAR_TIES_WINDOW_REL = 1e-9
+# Session V09 (V04 comparator LOWs): the JSON key of the shared today side (L1) and the
+# keys that name a result row, compared exactly even in a tied row (L2).
+TODAY_KEY = "today"
+IDENTITY_KEYS = frozenset({"scenario", "county_fips", "proxy_zoning"})
 FINGERPRINT_VERSION = 1
 _SOLVERS = frozenset({"newton", "settle", "fit"})
 _OVERRIDE_KEYS = frozenset(
@@ -655,6 +660,13 @@ class _Index:
         round 1). county None is a scenario total over every county, so a tie of
         that scenario in any county can move it; a tie of the shared today side
         can move every scenario. A tie listing no scenario covers nothing.
+
+        Coverage rule (accepted design, V09 L3, pinned by test_numprint_ties): a tie
+        covers every number of its own scenario and county, whichever number it is,
+        because a near tie in the option, settle or verdict step can move any
+        downstream number of that place; the comparator does not trace which ones.
+        A number of the today side (scenario "today", a `today` block) is covered
+        only by a today tie (V09 L1).
         """
         if not scenario:
             return ()
@@ -846,6 +858,15 @@ class _Comparer:
         if failed > shown:
             self.fail(f"{label} {name}: {failed - shown} more rows differ")
 
+    def identity(self, label: str, a: Any, b: Any, path: str) -> None:
+        """Compare an identity key exactly (V09 L2): a row that names another
+        scenario, county or zoning source is another row, never a near tie."""
+        self.result.values_compared += 1
+        if a != b or type(a) is not type(b):
+            self.fail(
+                f"{label} {path}: {a!r} vs {b!r} (identity key, compared exactly)"
+            )
+
     def json(
         self, label: str, rel: str, pa_: Path, pb: Path, scenario: str | None
     ) -> None:
@@ -879,6 +900,14 @@ class _Comparer:
             )
             for key in sorted(a):
                 inner = key if top and key in self.scenarios else sc
+                if key == TODAY_KEY and inner != TODAY_KEY:
+                    # V09 L1: a `today` block (state.json, counties.json rows, chunk
+                    # funnel.json) is the shared today side, not this scenario's
+                    # bill side, so only a today tie covers it.
+                    inner = TODAY_KEY
+                if key in IDENTITY_KEYS:
+                    self.identity(label, a[key], b[key], f"{path}.{key}")
+                    continue
                 self.walk(label, rel, a[key], b[key], f"{path}.{key}", inner, co)
             return
         if isinstance(a, list) and isinstance(b, list):

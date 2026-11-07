@@ -2,12 +2,13 @@
 // The toggle is a button with aria-pressed so it stays keyboard operable and returns focus to itself. Session 09.
 import { useRef, useState } from "react";
 import { Icon } from "../kit/Icons";
+import { vocabLabel } from "../api/vocab";
 import { Panel } from "../kit/Panel";
 import { fmt } from "./chartUtil";
 import "./charts.css";
 
-export const INTERVAL_NOTE =
-  "80% simulation interval: the middle 80 percent of simulated outcomes, from the 10th to the 90th percentile of draws";
+// Session V09 (D-3.12): user copy says "simulated futures" (from the vocabulary), never bare "draws".
+export const INTERVAL_NOTE = `80% simulation interval: the middle 80 percent of simulated outcomes, from the 10th to the 90th percentile of ${vocabLabel("terms", "simulated_futures")}`;
 
 export type ChartTable = { columns: string[]; rows: (string | number)[][] };
 

@@ -3,7 +3,8 @@
 Session 08 made it. `create_app` points the engine folder variables at the settings,
 adds the host, cross-site and CORS checks, mounts the routers under /api and holds the
 workspace lock while the app runs. It also caps request bodies per route and keeps the
-model key out of every log line.
+model key out of every log line. Session V09 registers the engine's Figure schema
+(figure.v1.json) as the openapi Figure component.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from typing import TYPE_CHECKING, Any, cast
 from b2p.public import (
     RUN_SHARE_BYTES,
     ProviderError,
+    figure_schema,
     load_config,
     move_dir,
     read_env_file,
@@ -726,7 +728,44 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(runs.router, prefix="/api")
     app.include_router(parcels.router, prefix="/api")
     app.include_router(exports.router, prefix="/api")
+    _register_figure_schema(app)
     return app
+
+
+def _component_refs(value: Any) -> Any:
+    """Return value with figure.v1.json "#/$defs/X" refs (a $ref or a discriminator
+    mapping value) as component refs."""
+    if isinstance(value, dict):
+        return {
+            k: (
+                v.replace("#/$defs/", "#/components/schemas/")
+                if isinstance(v, str) and v.startswith("#/$defs/")
+                else _component_refs(v)
+            )
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [_component_refs(v) for v in value]
+    return value
+
+
+def _register_figure_schema(app: FastAPI) -> None:
+    """Add the Figure models of figure.v1.json to the openapi components (V09,
+    ARCH-17): no route returns a Figure yet, and the component is the engine's Figure
+    schema itself, never a copy (api/tests/test_openapi.py checks equality)."""
+    built = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        if app.openapi_schema is None:
+            schema = built()
+            components = schema.setdefault("components", {}).setdefault("schemas", {})
+            for name, body in figure_schema()["$defs"].items():
+                body = _component_refs(body)
+                if components.setdefault(name, body) != body:
+                    raise RuntimeError(f"openapi component {name} clashes with Figure")
+        return app.openapi_schema or {}
+
+    app.openapi = openapi  # type: ignore[method-assign]
 
 
 def port_free(port: int) -> bool:

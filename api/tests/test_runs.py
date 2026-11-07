@@ -180,6 +180,7 @@ def no_estimate(s: Settings, pid: str, run_id: str, scenario: str) -> str:
                 bill=None,
                 today=None,
                 no_estimate_reason=reason,
+                coverage_tier="excluded",  # V09: a no-estimate county is excluded
             )
     path.write_text(json.dumps(rows), encoding="utf-8")
     return reason

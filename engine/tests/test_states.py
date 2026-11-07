@@ -313,6 +313,14 @@ def test_the_hardcode_grep_finds_no_florida_state_code_in_the_engine() -> None:
 
 
 GOLDEN = Path(__file__).resolve().parent / "fixtures" / "golden-sample-2fd9ce8"
+V09_KEYS = {
+    "residential_parcels",
+    "backtest_pass",
+    "coverage_tier",
+    "pooled_gate_passed",
+    "excluded_counties",
+    "excluded_parcel_share",
+}
 
 
 def test_the_sample_run_is_byte_equal_to_the_main_2fd9ce8_golden(
@@ -336,8 +344,16 @@ def test_the_sample_run_is_byte_equal_to_the_main_2fd9ce8_golden(
         assumptions=a,
     )
     (det,) = (run / "deterministic").iterdir()
-    for name in ("state.json", "counties.json", "funnel.json"):
-        assert (run / name).read_bytes() == (GOLDEN / name).read_bytes(), name
+    assert (run / "funnel.json").read_bytes() == (GOLDEN / "funnel.json").read_bytes()
+    # Session V09 added gate keys to every state and county row; every key the golden
+    # holds keeps its exact value, and the rows hold only those keys plus V09_KEYS.
+    for name in ("state.json", "counties.json"):
+        got = json.loads((run / name).read_text(encoding="utf-8"))
+        want = json.loads((GOLDEN / name).read_text(encoding="utf-8"))
+        assert len(got) == len(want), name
+        for g, w in zip(got, want, strict=True):
+            assert set(g) - set(w) <= V09_KEYS, name
+            assert {k: v for k, v in g.items() if k not in V09_KEYS} == w, name
     for scenario in ("adu-benchmark", "fees-benchmark"):
         got = (det / scenario / "funnel.json").read_bytes()
         assert got == (GOLDEN / f"{scenario}.funnel.json").read_bytes(), scenario

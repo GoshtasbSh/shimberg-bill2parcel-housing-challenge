@@ -12,7 +12,8 @@ start, removed again before publish. Session V04 names the run folder by its run
 (b2p.runhash: content hashes, settings, the store's lock sha read up front, the engine
 version, the tree hash and the methods map; never a path or a time). Its WP2 reuses
 an existing run folder of the same run_hash after b2p.reuse verifies it, builds in
-.tmp-<run_hash>-<nonce> and publishes without ever replacing a folder.
+.tmp-<run_hash>-<nonce> and publishes without ever replacing a folder. Session V09
+adds methods_ref and the per-scenario approved and not simulated rules to the manifest.
 """
 
 import datetime as dt
@@ -55,6 +56,7 @@ from b2p.manifests import (
     InputRef,
     LayerSnapshotRef,
     RunManifest,
+    ScenarioRules,
     footer_line,
     is_active,
     load_layer,
@@ -74,7 +76,7 @@ from b2p.pipeline import (
 )
 from b2p.registry import layers_dir
 from b2p.rules import content_hash, rules_hash
-from b2p.runhash import resolve_methods, run_hash, run_identity
+from b2p.runhash import methods_ref, resolve_methods, run_hash, run_identity
 from b2p.simulate import simulate
 from b2p.store import COUNTY_FIPS, STORE, connect
 from b2p.treehash import package_tree_hash
@@ -638,6 +640,7 @@ def _run_simulation(
         outputs: dict[str, str] = {}
         ties = numprint.Ties()  # V04 ARCH-5: option, settle and verdict near ties
         store_prints: list[Any] = []
+        rules_simulated: dict[str, ScenarioRules] = {}
         for i, part in enumerate(_chunks(numbers, size)):
             _check_store(listed, stamp)  # also covers gc between open and the pin
             det, read = run_deterministic_with_parcels(
@@ -655,6 +658,13 @@ def _run_simulation(
                 retention.note_store_lock(
                     scratch, start_sha, run.get("lock_sha"), run_id=run_id
                 )
+                # V09 (A2-2): rule routing depends on the rules only, not the chunk.
+                rules_simulated = {
+                    str(info["id"]): ScenarioRules.model_validate(
+                        info["rules_simulated"]
+                    )
+                    for info in run["scenarios"]
+                }
             if run.get("lock_sha") != lock_sha:
                 raise ValueError(REBUILT)
             parcels.append(_parcels_input(part, str(run["parcels"]["hash"])))
@@ -746,6 +756,8 @@ def _run_simulation(
             run_hash=run_id,
             tree_hash=identity["tree_hash"],
             methods=identity["methods"],
+            methods_ref=methods_ref(identity["methods"]),
+            rules_simulated=rules_simulated,
             fingerprint=numprint.fingerprint(prints),
             near_ties=ties.records(),
             near_ties_window_rel=ties.window,
