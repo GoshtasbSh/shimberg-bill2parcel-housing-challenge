@@ -50,7 +50,7 @@ from b2p.download import (
 from b2p.io import atomic_path, atomic_write
 from b2p.manifests import classify_licence
 from b2p.rules import read_yaml
-from b2p.states import SourceSpec, StatePack
+from b2p.states import SourceSpec, StatePack, metric_crs
 
 __all__ = [
     "BASE_URL_ENV",
@@ -94,9 +94,11 @@ class GeoBuildError(RuntimeError):
 def load_pack(path: Path) -> StatePack:
     """Read and check a state pack through rules.read_yaml."""
     try:
-        return StatePack.model_validate(read_yaml(path))
-    except ValidationError as err:
+        pack = StatePack.model_validate(read_yaml(path))
+        metric_crs(pack)
+    except (ValidationError, ValueError) as err:
         raise GeoBuildError(f"state pack {path.name}: {err}") from None
+    return pack
 
 
 # ------------------------------------------------------------------ geometry steps
@@ -674,7 +676,9 @@ def build(
                 {"crs": str(meta["crs"]), "source_sha256": f.got.sha256}
             )
             name = (
-                Path(spec.file).stem.replace("_us_", "_").replace("_12_", "_")
+                Path(spec.file)
+                .stem.replace("_us_", "_")
+                .replace(f"_{pack.state_fips}_", "_")
                 + ".parquet"
             )
             joins.append((root / "geo" / pack.id / name, out))

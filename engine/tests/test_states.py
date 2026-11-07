@@ -5,11 +5,13 @@
 import hashlib
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pytest
-from b2p import eligibility, manifests, states, store
+from b2p import eligibility, geo, manifests, states, store
 from b2p.compiler import extract, ingest
 from b2p.compiler.assemble import assemble_draft
 from b2p.compiler.extract import Proposal
@@ -267,9 +269,78 @@ def test_a_pack_metric_crs_must_be_projected_in_metres(
     body = text.replace("metric_crs: EPSG:3857", f'metric_crs: "{crs}"')
     assert body != text
     (tmp_path / "bad.yaml").write_text(body, encoding="utf-8")
-    with pytest.raises(ValidationError, match="metric_crs"):
-        states.load("bad", tmp_path)
+    # The check runs where the CRS is used (parcels, geo build), not on pack load, so
+    # a simulate run never imports pyproj (V06 bench fix, project lead 2026-11-07).
+    pack = states.load("bad", tmp_path)
+    with pytest.raises(ValueError, match="metric_crs"):
+        states.metric_crs(pack)
+    with pytest.raises(geo.GeoBuildError, match="metric_crs"):
+        geo.load_pack(tmp_path / "bad.yaml")
 
 
 def test_the_florida_metric_crs_is_accepted() -> None:
-    assert states.load("fl").metric_crs == "EPSG:6439"
+    assert states.metric_crs(states.load("fl")) == "EPSG:6439"
+    assert states.metric_crs() == "EPSG:6439"
+
+
+def test_loading_the_state_pack_does_not_import_pyproj() -> None:
+    # pyproj takes about 47 ms to import; the simulate path never needs it.
+    code = (
+        "import sys; from b2p import states; states.active(); "
+        "assert 'pyproj' not in sys.modules, 'pyproj imported'"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)  # noqa: S603 (fixed code)
+
+
+# A2-3 gate (RUNBOOK-v2 V06 WP2, project lead 2026-11-07): the hardcode grep over
+# engine/b2p, compiler/ included, finds no quoted or joined Florida state code "12";
+# only the STATE_FIPS registry in manifests.py names it, with its Census citation.
+_FL_CODE = re.compile(r"[\"'_/=]12[\"'_/]")
+_ALLOWED = {("manifests.py", 'STATE_FIPS: dict[str, str] = {"09": "Connecticut", "12"')}
+
+
+def test_the_hardcode_grep_finds_no_florida_state_code_in_the_engine() -> None:
+    engine = Path(states.__file__).resolve().parent
+    hits = [
+        f"{p.relative_to(engine)}:{n}: {line.strip()}"
+        for p in sorted(engine.rglob("*.py"))
+        for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
+        if _FL_CODE.search(line)
+        and not any(p.name == f and line.startswith(s) for f, s in _ALLOWED)
+    ]
+    assert any(p.name == "assemble.py" for p in engine.joinpath("compiler").iterdir())
+    assert hits == []
+
+
+GOLDEN = Path(__file__).resolve().parent / "fixtures" / "golden-sample-2fd9ce8"
+
+
+def test_the_sample_run_is_byte_equal_to_the_main_2fd9ce8_golden(
+    tmp_path: Path,
+) -> None:
+    # WP2 is a pure refactor: the synthetic sample run (illustrative numbers) gives the
+    # bytes main 2fd9ce8 gave; GOLDEN/README.md says how the golden was made.
+    from b2p.runs import run_simulation
+    from synth_store import build_sample, write_illustrative_assumptions
+
+    data = build_sample(tmp_path / "data")
+    a = write_illustrative_assumptions(data / "illustrative.yaml")
+    run = run_simulation(
+        [11],
+        ["adu-benchmark", "fees-benchmark"],
+        tmp_path / "runs",
+        draws=64,
+        seed=7,
+        metric="permits_authorized",
+        data=data,
+        assumptions=a,
+    )
+    (det,) = (run / "deterministic").iterdir()
+    for name in ("state.json", "counties.json", "funnel.json"):
+        assert (run / name).read_bytes() == (GOLDEN / name).read_bytes(), name
+    for scenario in ("adu-benchmark", "fees-benchmark"):
+        got = (det / scenario / "funnel.json").read_bytes()
+        assert got == (GOLDEN / f"{scenario}.funnel.json").read_bytes(), scenario
+    want = json.loads((GOLDEN / "parquet-sha256.json").read_text(encoding="utf-8"))
+    got_sha = {p: hashlib.sha256((det / p).read_bytes()).hexdigest() for p in want}
+    assert got_sha == want

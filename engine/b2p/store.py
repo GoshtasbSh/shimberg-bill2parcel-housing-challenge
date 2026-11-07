@@ -162,7 +162,8 @@ API_BYTES = 440_000_000
 BYTES_PER_PARCEL = 16_349
 DEFAULT_PARCELS_PER_CHUNK = (
     MEMORY_CAP_BYTES - RUN_FIXED_BYTES - API_BYTES
-) // BYTES_PER_PARCEL  # 434,522; about 436,000 (team lead L-1)
+    # 434,521 (434,176 in whole blocks); about 436,000 (team lead L-1)
+) // BYTES_PER_PARCEL
 
 
 def chunk_parcels(env: Mapping[str, str] | None = None) -> int:

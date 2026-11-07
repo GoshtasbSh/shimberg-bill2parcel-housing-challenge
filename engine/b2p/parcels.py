@@ -31,7 +31,7 @@ ONE_MILE_M = 1609.344  # 5,280 international feet of 0.3048 m
 FLOOD_ORDER = ("V", "VE", "A", "AE", "AH", "AO", "AR", "A99", "X", "D")
 SPATIAL = ("flood-nfhl", "transit-gtfs", "zoning-verified", "zoning-proxy")
 # WGS84 to the state pack metric CRS (Florida: EPSG:6439, NAD83(2011) FL GDL Albers).
-_METERS = Transformer.from_crs(4326, states.active().metric_crs, always_xy=True)
+_METERS = Transformer.from_crs(4326, states.metric_crs(), always_xy=True)
 _NO_POINT = "no parcel point"
 _NO_ZONING = "no verified class at the point and no zoning-proxy data"
 _JUDGED = "proxy: confidence is a lookup judgment, not measured; basis "

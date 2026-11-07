@@ -22,7 +22,6 @@ from pydantic import (
     ConfigDict,
     Field,
     PrivateAttr,
-    field_validator,
     model_validator,
 )
 
@@ -109,24 +108,6 @@ class StatePack(BaseModel):
     _county_pattern: re.Pattern[str] = PrivateAttr()
     _municipality_pattern: re.Pattern[str] = PrivateAttr()
 
-    @field_validator("metric_crs")
-    @classmethod
-    def _metric_crs_is_projected_metres(cls, value: str) -> str:
-        from pyproj import CRS  # noqa: PLC0415 (pyproj import is slow; load only)
-        from pyproj.exceptions import CRSError  # noqa: PLC0415
-
-        try:
-            crs = CRS.from_user_input(value)
-        except CRSError as err:
-            raise ValueError(f"metric_crs {value!r} is not a CRS: {err}") from None
-        units = {axis.unit_name for axis in crs.axis_info}
-        if not crs.is_projected or units != {"metre"}:
-            raise ValueError(
-                f"metric_crs {value!r} must be a projected CRS in metres"
-                f" (projected={crs.is_projected}, axis units={sorted(units)})"
-            )
-        return value
-
     @model_validator(mode="after")
     def _counties_belong(self) -> StatePack:
         numbers = [c.co_no for c in self.counties]
@@ -176,6 +157,35 @@ def load(state_id: str, directory: Path | None = None) -> StatePack:
         raise ValueError(f"state pack id {state_id!r} is not a slug")
     folder = STATES_DIR if directory is None else directory
     return _load(folder / f"{state_id}.yaml")
+
+
+@functools.cache
+def _checked_crs(value: str) -> str:
+    """Return value when it is a projected CRS in metres, else raise ValueError."""
+    from pyproj import CRS  # noqa: PLC0415 (pyproj import is slow; only users pay)
+    from pyproj.exceptions import CRSError  # noqa: PLC0415
+
+    try:
+        crs = CRS.from_user_input(value)
+    except CRSError as err:
+        raise ValueError(f"metric_crs {value!r} is not a CRS: {err}") from None
+    units = {axis.unit_name for axis in crs.axis_info}
+    if not crs.is_projected or units != {"metre"}:
+        raise ValueError(
+            f"metric_crs {value!r} must be a projected CRS in metres"
+            f" (projected={crs.is_projected}, axis units={sorted(units)})"
+        )
+    return value
+
+
+def metric_crs(pack: StatePack | None = None) -> str:
+    """Return the metric CRS of pack (default the active pack), checked to be a
+    projected CRS in metres (a geographic one would make distances degrees).
+
+    The check runs here, where the CRS is used (parcels, geo build), not when a pack
+    loads, so a simulate run never imports pyproj (V06 bench fix, 2026-11-07).
+    """
+    return _checked_crs((active() if pack is None else pack).metric_crs)
 
 
 def active_id() -> str:
