@@ -1,0 +1,141 @@
+# This file is the GTFS licence register of D-1.37: one entry per transit agency checked for a county, with its feed, licence URL, verbatim licence quote, class and whether derived use (bus headway) is allowed.
+# Session V11a WP1 (DT-2) made it from docs/reports/v2/V11a-prep/gtfs-licences.csv and re-opened the RTS, Flix, Megabus and Groome URLs on 2026-11-07. b2p.gtfs_licences reads it through b2p.rules.read_yaml.
+# derived_use_allowed true is accepted only when the quoted licence classes as permissive, attribution or share-alike; a `lock` block marks a lock-only feed (D-2.3, never shipped) whose lock licence text waits for a team-lead review hash.
+schema_version: 1
+rail_only_label: 'major stops: rail only, bus headway not licensed'
+agencies:
+- agency: Regional Transit System (RTS), City of Gainesville
+  county_fips: '12001'
+  mode: bus (fixed route, includes UF campus routes)
+  feed_id: rts-fall-2026
+  feed_url: https://go-rts.com/wp-content/uploads/2026/08/RTSGTFS_Fall2026-1.zip
+  licence_url: https://data.cityofgainesville.org/d/prah-42vc
+  also_checked:
+  - https://data.cityofgainesville.org/api/views/prah-42vc.json
+  - https://go-rts.com/rts-data/
+  - https://go-rts.com/rts-rtsconnect-terms-of-use/
+  licence_quote: 'City of Gainesville open data portal, dataset "Regional Transit System GTFS Data" (prah-42vc): license {"name": "Public Domain"}, licenseId "PUBLIC_DOMAIN", attribution "Regional Transit System (RTS)", provenance "official". CONFLICT, go-rts.com RTSConnect Terms of Use: "Commercial use of this information is prohibited without the written permission of RTS." and "you may not: (1) distribute the text or graphics to others without the express written permission of RTS; (2) “mirror” this information on your web site without permission; or (3) modify or re-use the text or graphics on this APP."'
+  licence_class: fetch-only
+  derived_use_allowed: unknown
+  access_date: 2026-11-07
+  decisive_clause: 'Two official RTS-side texts conflict: the portal tags the 2022 listing (viewLastModified 1648140013, 2022-03-24) "Public Domain", the go-rts.com terms say "Commercial use of this information is prohibited". The team lead has not ruled; STATUS Decisions row "V03 reviewed layer licences" keeps transit-gtfs fetch-only. So no bus headway: Alachua runs rail only.'
+  notes: 'Re-opened 2026-11-07: portal JSON still license Public Domain; terms page HTTP 200 with both clauses; https://go-rts.com/rts-data/ HTTP 200 with a GTFS section and no licence text; the feed zip HTTP 200, 845,201 bytes. go-rts.com answers HTTP 406 to a browser user agent and 200 to the b2p agent.'
+- agency: University of Florida campus service
+  county_fips: '12001'
+  mode: bus (campus routes operated by RTS)
+  feed_id: null
+  feed_url: NOT FOUND
+  licence_url: NOT FOUND
+  licence_quote: NOT FOUND
+  licence_class: unclassified
+  derived_use_allowed: unknown
+  access_date: 2026-11-05
+  decisive_clause: no separate feed; campus routes are inside the RTS feed and take the RTS entry
+- agency: MV Transportation Inc. (Alachua County Community Transportation Coordinator)
+  county_fips: '12001'
+  mode: demand response (transportation disadvantaged)
+  feed_id: null
+  feed_url: NOT FOUND
+  licence_url: NOT FOUND
+  also_checked:
+  - https://fdot.gov/ctd/community-transportation-coordinators
+  licence_quote: NOT FOUND
+  licence_class: unclassified
+  derived_use_allowed: unknown
+  access_date: 2026-11-05
+  decisive_clause: no GTFS found; demand-response service has no scheduled stops for headway
+- agency: Suwannee Valley Transit Authority
+  county_fips: '12001'
+  mode: demand response / rural
+  feed_id: null
+  feed_url: NOT FOUND
+  licence_url: NOT FOUND
+  also_checked:
+  - https://fdot.gov/ctd/community-transportation-coordinators
+  licence_quote: NOT FOUND
+  licence_class: unclassified
+  derived_use_allowed: unknown
+  access_date: 2026-11-05
+  decisive_clause: 'out of scope: home page reads "Serving Columbia, Hamilton, and Suwannee Counties"; no GTFS found'
+- agency: Amtrak (rail and Amtrak Thruway bus)
+  county_fips: '12001'
+  mode: intercity rail / Thruway bus
+  feed_id: amtrak
+  feed_url: https://content.amtrak.com/content/gtfs/GTFS.zip
+  licence_url: NOT FOUND
+  licence_quote: NOT FOUND
+  licence_class: unclassified
+  derived_use_allowed: unknown
+  access_date: 2026-11-05
+  decisive_clause: no licence text found; amtrak.com refused automated requests (HTTP 403)
+  notes: 'Not fetched in V11a WP1 (18,624,370 bytes by HEAD on 2026-11-05; no Amtrak rail station in Alachua found). Rail stations count under D-1.37 (a) from NTAD; a Thruway bus stop is not a rail station.'
+- agency: Greyhound Lines / FlixBus (Flix North America)
+  county_fips: '12001'
+  mode: intercity bus
+  feed_id: flix-generic-us
+  feed_url: https://gtfs.gis.flix.tech/gtfs_generic_us.zip
+  licence_url: NOT FOUND
+  also_checked:
+  - https://gtfs.gis.flix.tech/
+  - https://www.flixbus.com/legal
+  licence_quote: NOT FOUND
+  licence_class: unclassified
+  derived_use_allowed: unknown
+  access_date: 2026-11-07
+  decisive_clause: no licence text found on a Flix or Greyhound page; https://gtfs.gis.flix.tech/ returns HTTP 403
+  notes: 'Measured 2026-11-07 (b2p.gtfs_licences measure, zip deleted after): 7,420,375 bytes, sha256 8c37fe07f1dd4de16e3b35b2534e0e873a68666d5e8ffd762e7aa957aac8924b, Last-Modified 2026-11-04, 1,026 boarding stops, 3 inside the Alachua box (3 distinct ids).'
+  lock:
+    source: transit-gtfs-flix-us
+    licence_text: 'Flix North America (FlixBus and Greyhound) GTFS feed https://gtfs.gis.flix.tech/gtfs_generic_us.zip: no licence text found. The feed host index https://gtfs.gis.flix.tech/ answered HTTP 403 and https://www.flixbus.com/legal (HTTP 200) shows no licence text without a browser (checked 2026-11-07). Lock-only under D-2.3 (unlicensed GTFS): data.lock keeps the zip sha256 and the Alachua stop count only, nothing is shipped and bus headway is not computed from it (D-1.37).'
+- agency: Megabus
+  county_fips: '12001'
+  mode: intercity bus
+  feed_id: megabus-us
+  feed_url: https://data.trilliumtransit.com/gtfs/megabus-us/megabus-us.zip
+  licence_url: NOT FOUND
+  also_checked:
+  - https://data.trilliumtransit.com/gtfs/megabus-us/
+  - https://us.megabus.com/terms
+  licence_quote: NOT FOUND
+  licence_class: unclassified
+  derived_use_allowed: unknown
+  access_date: 2026-11-07
+  decisive_clause: 'no feed licence found; the feed sits on a vendor host (Trillium) whose index page has no licence. The us.megabus.com website terms limit website "Materials" to "informational, personal, non-commercial purposes"; whether that covers the GTFS feed is unclear (team-lead ruling; refused if it does).'
+  notes: 'Measured 2026-11-07 (b2p.gtfs_licences measure, zip deleted after): 9,948,068 bytes, sha256 c2d36190729670d46f2d79efd23e3a345308252a43a21e77144115f3860f8e44, Last-Modified 2026-10-29, 998 boarding stops, 0 inside the Alachua box. It does not serve Alachua, so it is not locked.'
+- agency: Groome Transportation
+  county_fips: '12001'
+  mode: airport shuttle / intercity
+  feed_id: groome-us
+  feed_url: https://data.trilliumtransit.com/gtfs/groometransportation-us/groometransportation-us.zip
+  licence_url: NOT FOUND
+  also_checked:
+  - https://data.trilliumtransit.com/gtfs/groometransportation-us/
+  - https://groometransportation.com/terms-conditions/
+  licence_quote: NOT FOUND
+  licence_class: unclassified
+  derived_use_allowed: unknown
+  access_date: 2026-11-07
+  decisive_clause: no licence text found on the vendor index or the Groome terms page; feed last modified 2021-12-14
+  notes: 'Measured 2026-11-07 (b2p.gtfs_licences measure, zip deleted after): 1,391,504 bytes, sha256 27809958786b2fa7b40b21e33eec68739bb89f06cfd2c8d6a7766c8909dd75e7, Last-Modified 2021-12-14, 173 boarding stops, 0 inside the Alachua box. It has no Alachua stops, so it is not locked.'
+- agency: RedCoach
+  county_fips: '12001'
+  mode: intercity bus
+  feed_id: null
+  feed_url: NOT FOUND
+  licence_url: NOT FOUND
+  licence_quote: NOT FOUND
+  licence_class: unclassified
+  derived_use_allowed: unknown
+  access_date: 2026-11-05
+  decisive_clause: no public GTFS found
+- agency: RideSolutions / ride share
+  county_fips: '12001'
+  mode: carpool / vanpool
+  feed_id: null
+  feed_url: NOT FOUND
+  licence_url: NOT FOUND
+  licence_quote: NOT FOUND
+  licence_class: unclassified
+  derived_use_allowed: unknown
+  access_date: 2026-11-05
+  decisive_clause: not a scheduled transit service; no GTFS
