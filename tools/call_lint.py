@@ -1,13 +1,14 @@
 """This script bans calls that must go through one sanctioned module in production code.
 
 Rule set io (ARCH-6): files and folders are put in place only by b2p.io, so os.replace,
-os.rename, Path.replace and Path.rename are red anywhere else, bar the few spots in the
-ALLOW table, each marked in the code by `# io-lint: allow <key>`.
+os.rename, Path.replace, Path.rename and shutil.move are red anywhere else, bar the few
+spots in the ALLOW table, each marked in the code by `# io-lint: allow <key>`.
 Rule set http (ARCH-6): every HTTP exchange goes through b2p.transport (Guard and
 open_url), so urllib openers, http.client connections, socket.create_connection and the
 requests, httpx, urllib3 and aiohttp packages are red anywhere else, bar spots marked
-`# http-lint: allow <key>`. Session V05a made it; make lint runs it, prints file:line
-per violation and exits 1.
+`# http-lint: allow <key>`. Session V05a made it; V05b added urlretrieve and shutil.move
+and removed the provider exception once the NaviGator call moved onto open_url. make
+lint runs it, prints file:line per violation and exits 1.
 """
 
 from __future__ import annotations
@@ -49,6 +50,7 @@ def _module_aliases(tree: ast.AST, module: str) -> set[str]:
 
 _OS_MOVES = frozenset({"replace", "rename", "renames"})
 _PATH_MOVES = frozenset({"replace", "rename"})
+_SHUTIL_MOVES = frozenset({"move"})
 
 
 def _span(node: ast.stmt | ast.expr) -> tuple[int, int]:
@@ -59,20 +61,32 @@ def _span(node: ast.stmt | ast.expr) -> tuple[int, int]:
 def _io_hits(tree: ast.AST) -> Iterator[Hit]:
     """Yield every rename-into-place outside b2p.io.
 
-    os.replace / os.rename(s) are caught by name, called or not. Path.replace and
-    Path.rename are caught by shape: a .replace or .rename call with exactly one
-    positional argument and no keywords (str.replace takes two, DataFrame.rename and
-    datetime.replace take keywords).
+    os.replace / os.rename(s) and shutil.move are caught by name, called or not.
+    Path.replace and Path.rename are caught by shape: a .replace or .rename call with
+    exactly one positional argument and no keywords (str.replace takes two,
+    DataFrame.rename and datetime.replace take keywords).
     """
     os_names = _module_aliases(tree, "os")
+    shutil_names = _module_aliases(tree, "shutil")
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module == "os" and node.level == 0:
             for alias in node.names:
                 if alias.name in _OS_MOVES:
                     yield *_span(node), f"imports os.{alias.name}; use b2p.io"
+        elif (
+            isinstance(node, ast.ImportFrom)
+            and node.module == "shutil"
+            and node.level == 0
+        ):
+            for alias in node.names:
+                if alias.name in _SHUTIL_MOVES:
+                    yield *_span(node), f"imports shutil.{alias.name}; use b2p.io"
         elif isinstance(node, ast.Attribute) and node.attr in _OS_MOVES:
             if isinstance(node.value, ast.Name) and node.value.id in os_names:
                 yield *_span(node), f"calls os.{node.attr}; use b2p.io"
+        elif isinstance(node, ast.Attribute) and node.attr in _SHUTIL_MOVES:
+            if isinstance(node.value, ast.Name) and node.value.id in shutil_names:
+                yield *_span(node), f"calls shutil.{node.attr}; use b2p.io"
         elif (
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Attribute)
@@ -102,7 +116,7 @@ IO = RuleSet(
         ),
     },
 )
-_OPENERS = frozenset({"urlopen", "build_opener", "OpenerDirector"})
+_OPENERS = frozenset({"urlopen", "urlretrieve", "build_opener", "OpenerDirector"})
 _CONNECTIONS = frozenset({"HTTPConnection", "HTTPSConnection"})
 _SOCKET_CONNECT = frozenset({"create_connection"})
 _BANNED_MODULE = {
@@ -145,8 +159,9 @@ def _bound_modules(tree: ast.AST) -> dict[str, str]:
 def _http_hits(tree: ast.AST) -> Iterator[Hit]:
     """Yield every HTTP client use outside b2p.transport.
 
-    Caught: the openers (urlopen, build_opener, OpenerDirector) of urllib.request,
-    HTTPConnection and HTTPSConnection of http.client and socket.create_connection,
+    Caught: the openers (urlopen, urlretrieve, build_opener, OpenerDirector) of
+    urllib.request, HTTPConnection and HTTPSConnection of http.client and
+    socket.create_connection,
     by import or by attribute through any alias; and any import of requests, httpx,
     urllib3 or aiohttp. Types such as urllib.request.Request or http.client.
     HTTPResponse stay green.
@@ -178,13 +193,7 @@ HTTP = RuleSet(
     name="http",
     check=_http_hits,
     exempt=frozenset({"engine/b2p/transport.py"}),
-    allow={
-        "provider-navigator": (
-            "engine/b2p/compiler/provider.py",
-            "temporary: NaviGator call moves to transport.open_url in V05b (S08 lead "
-            "OK first); added 2026-11-05, remove in V05b",
-        ),
-    },
+    allow={},
 )
 RULES: tuple[RuleSet, ...] = (IO, HTTP)
 

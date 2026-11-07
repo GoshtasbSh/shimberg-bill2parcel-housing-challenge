@@ -55,6 +55,14 @@ def _refused(error: BaseException) -> bool:
     return isinstance(getattr(error, "reason", error), socket.gaierror)
 
 
+def _refused_first(error: BaseException) -> bool:
+    """Since V05b open_url runs check_url on the first url too, so a plain http url
+    or a port other than 443 is refused there, before the socket guard is reached."""
+    text = str(error)
+    first = "only https" in text or "only port 443" in text
+    return (isinstance(error, ValueError) and first) or _refused(error)
+
+
 @pytest.mark.parametrize("host", LOOPBACK_SPELLINGS)
 @pytest.mark.parametrize("scheme", ["http", "https"])
 def test_no_spelling_of_a_loopback_host_gets_a_byte_when_local_is_off(
@@ -70,7 +78,27 @@ def test_no_spelling_of_a_loopback_host_gets_a_byte_when_local_is_off(
         guard.close()
         stop.set()
         listener.close()
-    assert _refused(info.value)
+    assert _refused_first(info.value)
+    assert bytes(seen) == b""
+
+
+@pytest.mark.parametrize("host", LOOPBACK_SPELLINGS)
+def test_the_socket_guard_refuses_every_loopback_spelling_when_local_is_off(
+    host: str,
+) -> None:
+    # The socket guard behind open_url, reached directly now that check_url on the
+    # first url stops these spellings earlier (V05b); nothing may be sent.
+    listener, seen, stop = _listen()
+    url = f"https://{host}:{listener.getsockname()[1]}/secret"
+    guard = transport.Guard(url, None, 1 << 20, False)
+    try:
+        with pytest.raises((ValueError, OSError)) as info:
+            guard.connect((host, listener.getsockname()[1]), 5.0)
+    finally:
+        guard.close()
+        stop.set()
+        listener.close()
+    assert _refused(info.value) or isinstance(info.value, UnicodeError)
     assert bytes(seen) == b""
 
 

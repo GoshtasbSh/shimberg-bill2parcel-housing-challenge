@@ -15,7 +15,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import shapely  # type: ignore[import-untyped]
 from b2p.arcgis import query_features
-from b2p.download import snapshot_of
+from b2p.download import is_loopback_url, snapshot_of
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
 
@@ -55,7 +55,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
         OUT_FIELDS,
         root=data_dir(),
         max_features=MAX_AREAS,
-        allow_local_http=base != DEFAULT_BASE,
+        allow_local_http=is_loopback_url(base),
         repair_method="structure",
     )
     if not features:

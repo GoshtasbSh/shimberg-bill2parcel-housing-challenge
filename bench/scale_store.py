@@ -208,7 +208,6 @@ def _build(
     src: Path, n: int, final: Path, key: str, fingerprint: str
 ) -> dict[str, Any]:
     """Write the replica into a scratch folder, move it to final, add the store file."""
-    import duckdb
 
     start = time.perf_counter()
     counties = replica_counties(n)
@@ -248,7 +247,7 @@ def _build(
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     # The store file names absolute paths, so it is made after the folder is in place.
-    con = duckdb.connect(str(final / store.STORE))
+    con = store.open_duckdb(str(final / store.STORE))
     try:
         store._create_views(con, _views(final))
     finally:

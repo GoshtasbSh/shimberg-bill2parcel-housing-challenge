@@ -28,7 +28,7 @@ import pyarrow.csv as pcsv  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p import download as dl
 from b2p.datalock import layer_dir
-from b2p.download import DownloadError, safe_child
+from b2p.download import DownloadError, is_loopback_url, safe_child
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
 
@@ -108,7 +108,7 @@ def _get(base: str, path: str, name: str, limit: int, accept: str = "") -> Path:
         dest,
         root=root,
         max_bytes=limit,
-        allow_local_http=base != DEFAULT_BASE,
+        allow_local_http=is_loopback_url(base),
         accept=accept,
     )
     return got.path

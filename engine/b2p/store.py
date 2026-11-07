@@ -12,7 +12,7 @@ import os
 import re
 import shutil
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -58,6 +58,95 @@ LAYER_VIEWS = {
 }
 _PARTITION = re.compile(r"co_no=(\d{2})")
 _GLOB = re.compile(r"[*?\[\]{}]")
+
+# Session V05b WP2 (06-DESIGN B2 and D-2.5, ARCH-7 config part): every DuckDB connection
+# of the engine opens with a memory_limit and a thread count read from these variables.
+# DuckDB's own defaults are 80% of RAM and one thread per CPU core (DuckDB configuration
+# overview, https://duckdb.org/docs/stable/configuration/overview, accessed 2026-11-07).
+MEMORY_ENV = "B2P_DUCKDB_MEMORY_LIMIT"
+THREADS_ENV = "B2P_DUCKDB_THREADS"
+# estimate: 1 GiB. D-2.5 caps peak RSS at 8 GB summed over the run child, the API
+# process and a live worker, each of which may open DuckDB; DuckDB's 80% default
+# (12.7 GiB on the 16 GB machine) could alone pass that cap. The Alachua parcel read
+# took the same time under 512 MiB as under the default (V05b WP2 measurement), so
+# 1 GiB is twice the measured need; three such caps (3.2 GiB) leave room for the run
+# child's Arrow arrays. The statewide server sets B2P_DUCKDB_MEMORY_LIMIT higher.
+DEFAULT_MEMORY_LIMIT_BYTES = 1024**3
+# estimate: refuse limits under 256 MiB, half the smallest limit measured to work.
+MIN_MEMORY_LIMIT_BYTES = 256 * 1024**2
+# estimate: refuse more threads than 4 per core; past that only contention grows.
+MAX_THREADS_PER_CORE = 4
+_MEMORY = re.compile(r"(\d+(?:\.\d+)?)\s*([kmgt]i?b|b)?", re.ASCII | re.IGNORECASE)
+_UNITS = {
+    "b": 1,
+    **{u + "b": 1000**i for i, u in enumerate("kmgt", 1)},
+    **{u + "ib": 1024**i for i, u in enumerate("kmgt", 1)},
+}
+
+
+def _physical_memory() -> int | None:
+    """Return the machine's physical memory in bytes, or None where it is unknown."""
+    try:
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (AttributeError, ValueError, OSError):
+        return None
+
+
+def _memory_bytes(value: str) -> int:
+    """Return a memory limit such as 4GB, 512 MiB or 2147483648 (bytes) in bytes."""
+    found = _MEMORY.fullmatch(value)
+    unit = (found[2] or "b").lower() if found else ""
+    if found is None or (unit == "b" and "." in found[1]):
+        raise ValueError(
+            f"{MEMORY_ENV}={value!r} is not a memory size: write a number with "
+            "B, KB, MB, GB, TB (1000^i) or KiB, MiB, GiB, TiB (1024^i), e.g. 4GiB"
+        )
+    size = int(float(found[1]) * _UNITS[unit])
+    ram = _physical_memory()
+    if size < MIN_MEMORY_LIMIT_BYTES or (ram is not None and size > ram):
+        top = f" and at most the physical memory ({ram} bytes)" if ram else ""
+        raise ValueError(
+            f"{MEMORY_ENV}={value!r} is {size} bytes; it must be at least "
+            f"{MIN_MEMORY_LIMIT_BYTES} bytes (256 MiB){top}"
+        )
+    return size
+
+
+def _threads(value: str) -> int:
+    """Return a DuckDB thread count from 1 to MAX_THREADS_PER_CORE per core."""
+    top = MAX_THREADS_PER_CORE * (os.cpu_count() or 1)
+    if not value.isascii() or not value.isdigit() or not 1 <= int(value) <= top:
+        raise ValueError(
+            f"{THREADS_ENV}={value!r} must be a whole number from 1 to {top}"
+        )
+    return int(value)
+
+
+def duckdb_config(
+    env: Mapping[str, str] | None = None,
+) -> dict[str, str | bool | int | float | list[str]]:
+    """Return the DuckDB connect config from env (default the process environment).
+
+    Blank or unset variables take the defaults; a bad value raises ValueError naming its
+    variable. Only the parsed numbers reach DuckDB, never the text as given.
+    """
+    env = os.environ if env is None else env
+    memory = env.get(MEMORY_ENV, "").strip()
+    threads = env.get(THREADS_ENV, "").strip()
+    size = _memory_bytes(memory) if memory else DEFAULT_MEMORY_LIMIT_BYTES
+    return {
+        "memory_limit": f"{size}B",
+        "threads": _threads(threads) if threads else (os.cpu_count() or 1),
+    }
+
+
+def open_duckdb(
+    path: str = ":memory:", *, read_only: bool = False
+) -> duckdb.DuckDBPyConnection:
+    """Open a DuckDB connection with the configured memory_limit and threads."""
+    import duckdb
+
+    return duckdb.connect(path, read_only=read_only, config=duckdb_config())
 
 
 def partitions(folder: Path) -> list[Path]:
@@ -287,9 +376,7 @@ def _build_sources(root: Path, pin: Pin) -> dict[str, list[Path]]:
 
 def _write_store(new: Path, sources: dict[str, list[Path]], pin: Pin) -> None:
     """Write the views and the b2p_lock row into a new store file."""
-    import duckdb
-
-    con = duckdb.connect(str(new))
+    con = open_duckdb(str(new))
     try:
         _create_views(con, sources)
         con.execute(
@@ -302,12 +389,11 @@ def _write_store(new: Path, sources: dict[str, list[Path]], pin: Pin) -> None:
 
 def connect(data: Path | None = None) -> duckdb.DuckDBPyConnection:
     """Open the store read-only; raise FileNotFoundError when it was never built."""
-    import duckdb
 
     path = (data or data_dir()) / STORE
     if not path.is_file():
         raise FileNotFoundError(f"no store at {path}; run b2p data build-store")
-    return duckdb.connect(str(path), read_only=True)
+    return open_duckdb(str(path), read_only=True)
 
 
 def view_names(data: Path | None = None) -> list[str]:

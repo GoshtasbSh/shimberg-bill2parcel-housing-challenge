@@ -13,7 +13,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-import duckdb
 import numpy as np
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
@@ -263,7 +262,7 @@ def _use_codes(data: Path, co_no: int, ids: list[str]) -> list[Any]:
     path = layer_dir("nal-dor", data) / f"co_no={co_no:02d}" / "part.parquet"
     if not path.is_file():
         return [None] * len(ids)
-    con = duckdb.connect()
+    con = store.open_duckdb()
     try:
         sql = ATTRIBUTES.format(source=store._source([path]))
         found = {str(r[1]): r[2] for r in con.sql(sql).fetchall()}

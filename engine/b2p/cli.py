@@ -63,6 +63,7 @@ from b2p.compiler.verify import (
     gold_sources,
     load_gold,
 )
+from b2p.io import atomic_write
 from b2p.rules import (
     RulesFile,
     YamlError,
@@ -135,7 +136,7 @@ def export_schemas(out_dir: Path) -> list[Path]:
         path = out_dir / name
         schema = model.model_json_schema()
         text = json.dumps(schema, indent=2, sort_keys=True) + "\n"
-        path.write_text(text, encoding="utf-8")
+        atomic_write(path, text)
         written.append(path)
     return written
 

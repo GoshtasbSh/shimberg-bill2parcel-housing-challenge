@@ -134,4 +134,5 @@ def test_draft_dump_round_trips_unusual_characters(text: str) -> None:
     dumped = yaml.dump(
         data, Dumper=assemble._DUMPER, sort_keys=False, allow_unicode=True
     )
-    assert yaml.load(dumped, Loader=assemble._LOADER)["title"] == text  # noqa: S506 (safe)
+    # V05b: the draft is re-read through the guarded loader (rules.parse_yaml).
+    assert assemble.validate_draft_text(dumped).title == text

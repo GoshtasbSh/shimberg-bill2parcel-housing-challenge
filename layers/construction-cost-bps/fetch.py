@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
-from b2p.download import download, safe_child, snapshot_of, source_date
+from b2p.download import download, is_loopback_url, safe_child, snapshot_of, source_date
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
 
@@ -96,7 +96,7 @@ def _read(base: str, year: int, root: Path) -> tuple[list[Row], dt.date]:
             dest,
             root=root,
             max_bytes=MAX_BYTES,
-            allow_local_http=base != DEFAULT_BASE,
+            allow_local_http=is_loopback_url(base),
         )
     finally:
         part.unlink(missing_ok=True)

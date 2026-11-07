@@ -667,8 +667,10 @@ def _store_pin(data: Path, pins: _Pins) -> None:
         return
     import duckdb
 
+    from b2p.store import open_duckdb
+
     try:
-        con = duckdb.connect(str(path), read_only=True)
+        con = open_duckdb(str(path), read_only=True)
     except duckdb.Error as exc:
         raise PinError(f"cannot open the store {path}: {exc}") from None
     try:

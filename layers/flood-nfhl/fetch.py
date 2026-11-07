@@ -15,7 +15,7 @@ from typing import Any
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p.arcgis import features_to_table, query_features
-from b2p.download import data_dir, snapshot_of
+from b2p.download import data_dir, is_loopback_url, snapshot_of
 from b2p.manifests import Snapshot
 from b2p.store import COUNTY_FIPS
 
@@ -47,7 +47,9 @@ SCHEMA = pa.schema(
 def _base() -> tuple[str, bool]:
     """Return the map service URL and whether local http is allowed (tests only)."""
     override = os.environ.get("B2P_FLOOD_NFHL_BASE_URL", "").strip()
-    return (override.rstrip("/"), True) if override else (DEFAULT_BASE, False)
+    if not override:
+        return DEFAULT_BASE, False
+    return override.rstrip("/"), is_loopback_url(override)
 
 
 def _bfe(value: Any) -> float | None:
