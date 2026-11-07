@@ -1,5 +1,7 @@
 // The top bar (64 px desktop, 60 px phone) with the brand, the optional demo pill, selectors and theme toggle, plus the breadcrumb.
-// Session 09; layout sizes sit in inline styles so the chrome needs no extra stylesheet.
+// Session 09; layout sizes sit in inline styles so the chrome needs no extra stylesheet. Session F1 (WP2) let the phone selector
+// pills share the row and wrap their text (.tb-phone-sel in components.css), so 320 px has no page-level horizontal scroll (1.4.10), and shows the
+// breadcrumb on phones too, wrapped under the selectors, so its links stay reachable at 320 px (1.4.10 loss of function).
 import { Icon } from "./Icons";
 import { ThemeToggle } from "./Controls";
 import { Chip } from "./Pills";
@@ -41,7 +43,8 @@ export function TopBar({ fixture, selectors, crumbs, onMenu }: TopBarProps): Rea
         ) : (
           <ThemeToggle />
         )}
-        {compact && selectors ? <div data-testid="phone-selectors" style={{ order: 5, width: "100%", display: "grid", gridTemplateColumns: "minmax(min-content, 1fr) minmax(min-content, 1fr)", gap: 8, padding: "0 0 12px" }}>{selectors}</div> : null}
+        {compact && crumbs ? <div className="tb-phone-crumbs" style={{ order: 6, width: "100%", paddingBottom: 8 }}>{crumbs}</div> : null}
+        {compact && selectors ? <div data-testid="phone-selectors" className="tb-phone-sel" style={{ order: 5, width: "100%", display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, padding: "0 0 12px" }}>{selectors}</div> : null}
       </div>
       {fixture ? (
         <div style={{ display: "flex", alignItems: "center", gap: 8, height: 28, padding: compact ? "0 16px" : "0 24px", background: "var(--surface-2)", color: "var(--text-2)", fontSize: 12, borderTop: "1px solid var(--line)", overflow: "hidden" }}>

@@ -1,0 +1,4 @@
+{
+  "_about": "Code points used in the Figma design strings that no shipped Inter or JetBrains Mono file has a glyph for and that no icon stands in for. Session F1 made this list (WP1); the F1 resume run emptied it under team lead decision D5 (2026-11-02, no new font): U+2192, U+2197, U+2318 and U+25B8 are drawn by the generated icons mapped in src/kit/glyphIcons.ts. src/kit/fonts.test.ts fails on any uncovered code point.",
+  "gaps": []
+}

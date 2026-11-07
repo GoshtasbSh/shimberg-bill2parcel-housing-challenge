@@ -1,0 +1,830 @@
+{
+ "_about": "FIGMA PIXEL GATE masks (RUNBOOK-v3 section 5.0): every entry needs a reason and the team lead's approved_by and approved_date; a PENDING entry fails the gate. Session F1 made this file from the F0 seed (docs/design/figma-v2/masks.json, schema kept) and added the Spec focus-ring colour entries; WP3 adds the schema test. F1 resume 4 (team lead rulings 3b to 3d, 2026-11-06) adds component masks: frame \"component:<name>\", exact rect or rects, a measured value, applied by components.spec.ts before the diff.",
+ "fileVersion": "2415915028282532307",
+ "note": "F0 seed: build-note masks BN-1..BN-3 per RUNBOOK-v3 5.0; approved_by PENDING until v3-e; area_pct is computed by the harness.",
+ "source_note": "final-approval.md (round 3) '## 3. True blockers' / 'Build conditions' line has no BN-1..3 text (it lists W6 strip, value ticks, tier hatch, D1 bar ranges, D5 rejected count, M2 map fit); BN-1..3 quotes come from README.md and final-approval-r5.md as cited.",
+ "masks": [
+  {
+   "id": "BN-1-light",
+   "frame": "d2b",
+   "theme": "light",
+   "keys": [
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[0]/Change in homes, median (8 in 10)[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[10]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[10]/Frame[2]/Median and range[0]/0 to 70[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[10]/Frame[2]/Median and range[0]/about 20[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[11]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[11]/Frame[2]/No value: excluded (ACSC)[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[1]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[1]/Frame[2]/Median and range[0]/90 to 820[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[1]/Frame[2]/Median and range[0]/about 410[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[2]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[2]/Frame[2]/Median and range[0]/0 to 40[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[2]/Frame[2]/Median and range[0]/about 10[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[3]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[3]/Frame[2]/Median and range[0]/20 to 290[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[3]/Frame[2]/Median and range[0]/about 120[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[4]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[4]/Frame[2]/Median and range[0]/110 to 760[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[4]/Frame[2]/Median and range[0]/about 380[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[5]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[5]/Frame[2]/Median and range[0]/300 to 1,700[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[5]/Frame[2]/Median and range[0]/about 900[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[6]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[6]/Frame[2]/Median and range[0]/10 to 220[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[6]/Frame[2]/Median and range[0]/about 90[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[7]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[7]/Frame[2]/Median and range[0]/0 to 130[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[7]/Frame[2]/Median and range[0]/about 40[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[8]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[8]/Frame[2]/Median and range[0]/20 to 260[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[8]/Frame[2]/Median and range[0]/about 110[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[9]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[9]/Frame[2]/Median and range[0]/60 to 560[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[9]/Frame[2]/Median and range[0]/about 260[0]"
+   ],
+   "kind": "build-note",
+   "detail": "D2b change column: 12 px right padding in code; change-cell text boxes exempt from the +-1 px x check only (y, w, h, type and colour still checked).",
+   "sources": [
+    {
+     "heading": "## Build notes from the final approval",
+     "file": "panel/run-2026-10-16/16-design-v2/README.md",
+     "line": 31,
+     "text": "- D2b: 12 px right padding on the change column; Monroe row divider and 12 px gap before the footer."
+    },
+    {
+     "heading": "### Overall (5b): APPROVED FOR BUILD (with build notes)",
+     "file": "panel/run-2026-10-16/16-design-v2/final-approval-r5.md",
+     "line": 80,
+     "text": "- **D2b:** Broward's \"300 to 1,700\" sits about 4 px from \"about 3%\". In code, give the change column 12 px of right padding."
+    }
+   ],
+   "dom_test": "assert computed padding-right = 12px on every change-column cell (header + 11 rows)",
+   "reason": "D2b change column: 12 px right padding in code; change-cell text boxes exempt from the +-1 px x check only (y, w, h, type and colour still checked).",
+   "approved_by": "PENDING",
+   "approved_date": null,
+   "area_pct": null,
+   "large_area": false,
+   "exempt": [
+    "geometry.x"
+   ],
+   "change_text_keys": [
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[10]/Frame[2]/Median and range[0]/0 to 70[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[10]/Frame[2]/Median and range[0]/about 20[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[11]/Frame[2]/No value: excluded (ACSC)[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[1]/Frame[2]/Median and range[0]/90 to 820[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[1]/Frame[2]/Median and range[0]/about 410[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[2]/Frame[2]/Median and range[0]/0 to 40[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[2]/Frame[2]/Median and range[0]/about 10[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[3]/Frame[2]/Median and range[0]/20 to 290[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[3]/Frame[2]/Median and range[0]/about 120[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[4]/Frame[2]/Median and range[0]/110 to 760[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[4]/Frame[2]/Median and range[0]/about 380[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[5]/Frame[2]/Median and range[0]/300 to 1,700[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[5]/Frame[2]/Median and range[0]/about 900[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[6]/Frame[2]/Median and range[0]/10 to 220[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[6]/Frame[2]/Median and range[0]/about 90[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[7]/Frame[2]/Median and range[0]/0 to 130[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[7]/Frame[2]/Median and range[0]/about 40[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[8]/Frame[2]/Median and range[0]/20 to 260[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[8]/Frame[2]/Median and range[0]/about 110[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[9]/Frame[2]/Median and range[0]/60 to 560[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[9]/Frame[2]/Median and range[0]/about 260[0]"
+   ]
+  },
+  {
+   "id": "BN-2-light",
+   "frame": "d2b",
+   "theme": "light",
+   "keys": [
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[11]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Showing 11 of 67 counties · sort by any column · every row carries its stamp · Download CSV[0]"
+   ],
+   "kind": "build-note",
+   "detail": "D2b Monroe row: add bottom divider + 12 px gap before the footer; the footer region is checked with the measured y offset.",
+   "sources": [
+    {
+     "heading": "## Build notes from the final approval",
+     "file": "panel/run-2026-10-16/16-design-v2/README.md",
+     "line": 31,
+     "text": "- D2b: 12 px right padding on the change column; Monroe row divider and 12 px gap before the footer."
+    },
+    {
+     "heading": "### Overall (5b): APPROVED FOR BUILD (with build notes)",
+     "file": "panel/run-2026-10-16/16-design-v2/final-approval-r5.md",
+     "line": 81,
+     "text": "- **D2b:** The Monroe row has no bottom divider, and the footer sits about 8 px below \"(ACSC)\". Add the divider and a 12 px gap."
+    }
+   ],
+   "dom_test": "assert Monroe row has a bottom divider (line/default) and the gap from the row bottom to the footer text is 12px",
+   "reason": "D2b Monroe row: add bottom divider + 12 px gap before the footer; the footer region is checked with the measured y offset.",
+   "approved_by": "PENDING",
+   "approved_date": null,
+   "area_pct": null,
+   "large_area": false,
+   "exempt": [
+    "geometry.y (footer region shifted by footer_region_y_offset_px)"
+   ],
+   "measure": {
+    "source": "meta/light/d2b.xml and meta/dark/d2b.xml (County table children, y relative to County table) + nodes/*/d2b.json boxes (relative to frame)",
+    "monroe_row_meta": "<frame id=\"45:2175\" name=\"Frame\" x=\"0\" y=\"612\" width=\"820\" height=\"61\">",
+    "footer_meta": "<text id=\"45:2186\" name=\"Showing 11 of 67 counties · sort by any column · every row carries its stamp · Download CSV\" x=\"0\" y=\"673\" width=\"524\" height=\"16\" />",
+    "monroe_row_bottom_px": 1026.0,
+    "footer_top_px": 1026.0,
+    "figma_gap_px": 0.0,
+    "acsc_text_bottom_px": 1016.0,
+    "footer_minus_acsc_text_bottom_px": 10.0,
+    "dark_same": true,
+    "build_gap_px": 12,
+    "footer_region_y_offset_px": {
+     "a_gap_from_row_bottom_divider": 12.0,
+     "b_gap_from_ACSC_text_bottom": 2.0,
+     "note": "Measured from Figma; which reading of '12 px gap' applies is NOT decided in the sources (README: 'Monroe row divider and 12 px gap before the footer'). (a) = gap between the new divider at the row bottom and the footer; (b) = gap between the (ACSC) text and the footer, the reading behind the reviewers' about +4 px (12 - about 8). Team lead picks at v3-e."
+    },
+    "divider_note": "Monroe row (Frame[11]) has individualStrokeWeights top 1, bottom 0 in Figma (no bottom divider). If the build draws the divider as a 1 px element in flow instead of an inset border, the offset is +13 px; inset border/box-shadow keeps +12 px. Which applies is a build choice (estimate until F3 measures).",
+    "reviewers_estimate": "about +4 px (estimate; final-approval-r5.md says footer sits about 8 px below (ACSC); measured here: 10.0 px)"
+   }
+  },
+  {
+   "id": "BN-3-light",
+   "frame": "d3",
+   "theme": "light",
+   "keys": [
+    "d3/Body[0]/Why this number (sheet)[0]/Frame[5]/Frame[0]/Time saved by by-right approval is not modelled; only the discretionary review fee is.[0]",
+    "d3/Body[0]/Why this number (sheet)[0]/Frame[5]/Frame[0]/k of n approved rules change the simulation; m are recorded but not simulated: R-xx · field · clause (links).[0]",
+    "d3/Body[0]/Why this number (sheet)[0]/Frame[5]/How strongly builders respond comes from published studies; our check against past permits does not test it. Rents and land prices are held fixed.[0]"
+   ],
+   "kind": "build-note",
+   "detail": "D3 \"What we could not check\": 12 px stack gap; paragraph text nodes exempt from string equality (text comes from Figure.cannot_say); font, size, weight, line height and letter spacing still checked.",
+   "sources": [
+    {
+     "heading": "## Build notes from the final approval",
+     "file": "panel/run-2026-10-16/16-design-v2/README.md",
+     "line": 28,
+     "text": "- D3 \"What we could not check\" holds template text; the build fills it from engine output."
+    },
+    {
+     "heading": "## Build notes (not blockers)",
+     "file": "panel/run-2026-10-16/16-design-v2/final-approval-r5.md",
+     "line": 54,
+     "text": "- **D3:** \"What we could not check\" still holds template text (\"k of n approved rules ... m are recorded ... R-xx\"). The build must fill it from engine output, per design rule 5. The gaps between its three paragraphs are uneven. Use a 12 px stack gap."
+    }
+   ],
+   "dom_test": "plant a fixture change in Figure.cannot_say and assert the paragraph text changes; assert 12px gap between the paragraphs",
+   "reason": "D3 \"What we could not check\": 12 px stack gap; paragraph text nodes exempt from string equality (text comes from Figure.cannot_say); font, size, weight, line height and letter spacing still checked.",
+   "approved_by": "PENDING",
+   "approved_date": null,
+   "area_pct": null,
+   "large_area": false,
+   "exempt": [
+    "type.string"
+   ]
+  },
+  {
+   "id": "BN-1-dark",
+   "frame": "d2b",
+   "theme": "dark",
+   "keys": [
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[0]/Change in homes, median (8 in 10)[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[10]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[10]/Frame[2]/Median and range[0]/0 to 70[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[10]/Frame[2]/Median and range[0]/about 20[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[11]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[11]/Frame[2]/No value: excluded (ACSC)[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[1]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[1]/Frame[2]/Median and range[0]/90 to 820[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[1]/Frame[2]/Median and range[0]/about 410[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[2]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[2]/Frame[2]/Median and range[0]/0 to 40[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[2]/Frame[2]/Median and range[0]/about 10[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[3]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[3]/Frame[2]/Median and range[0]/20 to 290[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[3]/Frame[2]/Median and range[0]/about 120[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[4]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[4]/Frame[2]/Median and range[0]/110 to 760[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[4]/Frame[2]/Median and range[0]/about 380[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[5]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[5]/Frame[2]/Median and range[0]/300 to 1,700[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[5]/Frame[2]/Median and range[0]/about 900[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[6]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[6]/Frame[2]/Median and range[0]/10 to 220[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[6]/Frame[2]/Median and range[0]/about 90[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[7]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[7]/Frame[2]/Median and range[0]/0 to 130[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[7]/Frame[2]/Median and range[0]/about 40[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[8]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[8]/Frame[2]/Median and range[0]/20 to 260[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[8]/Frame[2]/Median and range[0]/about 110[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[9]/Frame[2]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[9]/Frame[2]/Median and range[0]/60 to 560[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[9]/Frame[2]/Median and range[0]/about 260[0]"
+   ],
+   "kind": "build-note",
+   "detail": "D2b change column: 12 px right padding in code; change-cell text boxes exempt from the +-1 px x check only (y, w, h, type and colour still checked).",
+   "sources": [
+    {
+     "heading": "## Build notes from the final approval",
+     "file": "panel/run-2026-10-16/16-design-v2/README.md",
+     "line": 31,
+     "text": "- D2b: 12 px right padding on the change column; Monroe row divider and 12 px gap before the footer."
+    },
+    {
+     "heading": "### Overall (5b): APPROVED FOR BUILD (with build notes)",
+     "file": "panel/run-2026-10-16/16-design-v2/final-approval-r5.md",
+     "line": 80,
+     "text": "- **D2b:** Broward's \"300 to 1,700\" sits about 4 px from \"about 3%\". In code, give the change column 12 px of right padding."
+    }
+   ],
+   "dom_test": "assert computed padding-right = 12px on every change-column cell (header + 11 rows)",
+   "reason": "D2b change column: 12 px right padding in code; change-cell text boxes exempt from the +-1 px x check only (y, w, h, type and colour still checked).",
+   "approved_by": "PENDING",
+   "approved_date": null,
+   "area_pct": null,
+   "large_area": false,
+   "exempt": [
+    "geometry.x"
+   ],
+   "change_text_keys": [
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[10]/Frame[2]/Median and range[0]/0 to 70[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[10]/Frame[2]/Median and range[0]/about 20[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[11]/Frame[2]/No value: excluded (ACSC)[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[1]/Frame[2]/Median and range[0]/90 to 820[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[1]/Frame[2]/Median and range[0]/about 410[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[2]/Frame[2]/Median and range[0]/0 to 40[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[2]/Frame[2]/Median and range[0]/about 10[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[3]/Frame[2]/Median and range[0]/20 to 290[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[3]/Frame[2]/Median and range[0]/about 120[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[4]/Frame[2]/Median and range[0]/110 to 760[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[4]/Frame[2]/Median and range[0]/about 380[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[5]/Frame[2]/Median and range[0]/300 to 1,700[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[5]/Frame[2]/Median and range[0]/about 900[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[6]/Frame[2]/Median and range[0]/10 to 220[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[6]/Frame[2]/Median and range[0]/about 90[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[7]/Frame[2]/Median and range[0]/0 to 130[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[7]/Frame[2]/Median and range[0]/about 40[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[8]/Frame[2]/Median and range[0]/20 to 260[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[8]/Frame[2]/Median and range[0]/about 110[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[9]/Frame[2]/Median and range[0]/60 to 560[0]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[9]/Frame[2]/Median and range[0]/about 260[0]"
+   ]
+  },
+  {
+   "id": "BN-2-dark",
+   "frame": "d2b",
+   "theme": "dark",
+   "keys": [
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Frame[11]",
+    "d2b/Body[0]/Map canvas[0]/County table[0]/Showing 11 of 67 counties · sort by any column · every row carries its stamp · Download CSV[0]"
+   ],
+   "kind": "build-note",
+   "detail": "D2b Monroe row: add bottom divider + 12 px gap before the footer; the footer region is checked with the measured y offset.",
+   "sources": [
+    {
+     "heading": "## Build notes from the final approval",
+     "file": "panel/run-2026-10-16/16-design-v2/README.md",
+     "line": 31,
+     "text": "- D2b: 12 px right padding on the change column; Monroe row divider and 12 px gap before the footer."
+    },
+    {
+     "heading": "### Overall (5b): APPROVED FOR BUILD (with build notes)",
+     "file": "panel/run-2026-10-16/16-design-v2/final-approval-r5.md",
+     "line": 81,
+     "text": "- **D2b:** The Monroe row has no bottom divider, and the footer sits about 8 px below \"(ACSC)\". Add the divider and a 12 px gap."
+    }
+   ],
+   "dom_test": "assert Monroe row has a bottom divider (line/default) and the gap from the row bottom to the footer text is 12px",
+   "reason": "D2b Monroe row: add bottom divider + 12 px gap before the footer; the footer region is checked with the measured y offset.",
+   "approved_by": "PENDING",
+   "approved_date": null,
+   "area_pct": null,
+   "large_area": false,
+   "exempt": [
+    "geometry.y (footer region shifted by footer_region_y_offset_px)"
+   ],
+   "measure": {
+    "source": "meta/light/d2b.xml and meta/dark/d2b.xml (County table children, y relative to County table) + nodes/*/d2b.json boxes (relative to frame)",
+    "monroe_row_meta": "<frame id=\"45:2175\" name=\"Frame\" x=\"0\" y=\"612\" width=\"820\" height=\"61\">",
+    "footer_meta": "<text id=\"45:2186\" name=\"Showing 11 of 67 counties · sort by any column · every row carries its stamp · Download CSV\" x=\"0\" y=\"673\" width=\"524\" height=\"16\" />",
+    "monroe_row_bottom_px": 1026.0,
+    "footer_top_px": 1026.0,
+    "figma_gap_px": 0.0,
+    "acsc_text_bottom_px": 1016.0,
+    "footer_minus_acsc_text_bottom_px": 10.0,
+    "dark_same": true,
+    "build_gap_px": 12,
+    "footer_region_y_offset_px": {
+     "a_gap_from_row_bottom_divider": 12.0,
+     "b_gap_from_ACSC_text_bottom": 2.0,
+     "note": "Measured from Figma; which reading of '12 px gap' applies is NOT decided in the sources (README: 'Monroe row divider and 12 px gap before the footer'). (a) = gap between the new divider at the row bottom and the footer; (b) = gap between the (ACSC) text and the footer, the reading behind the reviewers' about +4 px (12 - about 8). Team lead picks at v3-e."
+    },
+    "divider_note": "Monroe row (Frame[11]) has individualStrokeWeights top 1, bottom 0 in Figma (no bottom divider). If the build draws the divider as a 1 px element in flow instead of an inset border, the offset is +13 px; inset border/box-shadow keeps +12 px. Which applies is a build choice (estimate until F3 measures).",
+    "reviewers_estimate": "about +4 px (estimate; final-approval-r5.md says footer sits about 8 px below (ACSC); measured here: 10.0 px)"
+   }
+  },
+  {
+   "id": "BN-3-dark",
+   "frame": "d3",
+   "theme": "dark",
+   "keys": [
+    "d3/Body[0]/Why this number (sheet)[0]/Frame[5]/Frame[0]/Time saved by by-right approval is not modelled; only the discretionary review fee is.[0]",
+    "d3/Body[0]/Why this number (sheet)[0]/Frame[5]/Frame[0]/k of n approved rules change the simulation; m are recorded but not simulated: R-xx · field · clause (links).[0]",
+    "d3/Body[0]/Why this number (sheet)[0]/Frame[5]/How strongly builders respond comes from published studies; our check against past permits does not test it. Rents and land prices are held fixed.[0]"
+   ],
+   "kind": "build-note",
+   "detail": "D3 \"What we could not check\": 12 px stack gap; paragraph text nodes exempt from string equality (text comes from Figure.cannot_say); font, size, weight, line height and letter spacing still checked.",
+   "sources": [
+    {
+     "heading": "## Build notes from the final approval",
+     "file": "panel/run-2026-10-16/16-design-v2/README.md",
+     "line": 28,
+     "text": "- D3 \"What we could not check\" holds template text; the build fills it from engine output."
+    },
+    {
+     "heading": "## Build notes (not blockers)",
+     "file": "panel/run-2026-10-16/16-design-v2/final-approval-r5.md",
+     "line": 54,
+     "text": "- **D3:** \"What we could not check\" still holds template text (\"k of n approved rules ... m are recorded ... R-xx\"). The build must fill it from engine output, per design rule 5. The gaps between its three paragraphs are uneven. Use a 12 px stack gap."
+    }
+   ],
+   "dom_test": "plant a fixture change in Figure.cannot_say and assert the paragraph text changes; assert 12px gap between the paragraphs",
+   "reason": "D3 \"What we could not check\": 12 px stack gap; paragraph text nodes exempt from string equality (text comes from Figure.cannot_say); font, size, weight, line height and letter spacing still checked.",
+   "approved_by": "PENDING",
+   "approved_date": null,
+   "area_pct": null,
+   "large_area": false,
+   "exempt": [
+    "type.string"
+   ]
+  },
+  {
+   "id": "SPEC-RING-light",
+   "frame": "spec-focus-states",
+   "theme": "light",
+   "keys": [
+    "spec-focus-states/Frame[0]/Frame[0]",
+    "spec-focus-states/Frame[0]/Frame[1]",
+    "spec-focus-states/Frame[0]/Frame[2]",
+    "spec-focus-states/Frame[1]/Frame[0]",
+    "spec-focus-states/Frame[1]/Frame[1]"
+   ],
+   "kind": "colour",
+   "detail": "Spec focus rings: the frame draws a 2 px accent/default ring; the build draws the ARCH-21 FA4 two-tone ring (2 px --mark-core core + 2 px #FFFFFF halo) at the same 3 px offset, so only the ring colour is masked. Geometry (ring box = control + 5 px) is still checked.",
+   "sources": [
+    {
+     "file": "panel/run-2026-10-16/11-ARCHITECTURE.md",
+     "line": 68,
+     "heading": "ARCH-21",
+     "text": "two-tone focus ring (2 px --mark-core inner + 2 px #FFFFFF outer, FA4) so it clears 3:1 on every fill (today --accent on ramp-5 1.35:1 light, 1.02:1 dark)"
+    },
+    {
+     "file": "panel/run-2026-10-29-v3/RUNBOOK-v3.md",
+     "line": 351,
+     "heading": "### F1",
+     "text": "Add a masks.json entry for the Spec ring colour"
+    }
+   ],
+   "dom_test": "on :focus-visible the computed outline is 2px solid rgb(24,39,45) (--mark-core) at outline-offset 3px and the box-shadow ends in a 2px #FFFFFF ring (0 0 0 7px)",
+   "reason": "ARCH-21 FA4: accent ring fails 1.4.11 (11-ARCHITECTURE:68, --accent on ramp-5 1.35:1 light / 1.02:1 dark)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-02",
+   "area_pct": null,
+   "large_area": false,
+   "exempt": [
+    "colour (ring stroke)"
+   ]
+  },
+  {
+   "id": "SPEC-RING-dark",
+   "frame": "spec-focus-states",
+   "theme": "dark",
+   "keys": [
+    "spec-focus-states/Frame[0]/Frame[0]",
+    "spec-focus-states/Frame[0]/Frame[1]",
+    "spec-focus-states/Frame[0]/Frame[2]",
+    "spec-focus-states/Frame[1]/Frame[0]",
+    "spec-focus-states/Frame[1]/Frame[1]"
+   ],
+   "kind": "colour",
+   "detail": "Spec focus rings: the frame draws a 2 px accent/default ring; the build draws the ARCH-21 FA4 two-tone ring (2 px --mark-core core + 2 px #FFFFFF halo) at the same 3 px offset, so only the ring colour is masked. Geometry (ring box = control + 5 px) is still checked.",
+   "sources": [
+    {
+     "file": "panel/run-2026-10-16/11-ARCHITECTURE.md",
+     "line": 68,
+     "heading": "ARCH-21",
+     "text": "two-tone focus ring (2 px --mark-core inner + 2 px #FFFFFF outer, FA4) so it clears 3:1 on every fill (today --accent on ramp-5 1.35:1 light, 1.02:1 dark)"
+    },
+    {
+     "file": "panel/run-2026-10-29-v3/RUNBOOK-v3.md",
+     "line": 351,
+     "heading": "### F1",
+     "text": "Add a masks.json entry for the Spec ring colour"
+    }
+   ],
+   "dom_test": "on :focus-visible the computed outline is 2px solid rgb(24,39,45) (--mark-core) at outline-offset 3px and the box-shadow ends in a 2px #FFFFFF ring (0 0 0 7px)",
+   "reason": "ARCH-21 FA4: accent ring fails 1.4.11 (11-ARCHITECTURE:68, --accent on ramp-5 1.35:1 light / 1.02:1 dark)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-02",
+   "area_pct": null,
+   "large_area": false,
+   "exempt": [
+    "colour (ring stroke)"
+   ]
+  },
+  {
+   "id": "C-3b-stamp--kind-passed-dark",
+   "frame": "component:stamp--kind-passed",
+   "theme": "dark",
+   "rect": [
+    4,
+    30,
+    65,
+    1
+   ],
+   "kind": "pixel",
+   "reason": "Figma export half-row: the 30.5 px stamp ends on a half pixel; the REST PNG writes the last row at partial alpha, Chromium's half row differs in coverage (team lead ruling 3b, 2026-11-06)",
+   "measured": "row 30 x 4..68: 33 px differ (1.40% of 77x31)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06",
+   "area_pct": 2.72,
+   "large_area": false
+  },
+  {
+   "id": "C-3b-stamp--kind-estimate-dark",
+   "frame": "component:stamp--kind-estimate",
+   "theme": "dark",
+   "rect": [
+    4,
+    30,
+    184,
+    1
+   ],
+   "kind": "pixel",
+   "reason": "Figma export half-row: the 30.5 px stamp ends on a half pixel; the REST PNG writes the last row at partial alpha, Chromium's half row differs in coverage (team lead ruling 3b, 2026-11-06)",
+   "measured": "row 30 x 4..187: 24 px differ (0.39% of 199x31)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06",
+   "area_pct": 2.98,
+   "large_area": false
+  },
+  {
+   "id": "C-3c-stamp--kind-proxy-light",
+   "frame": "component:stamp--kind-proxy",
+   "theme": "light",
+   "rects": [
+    [
+     34,
+     0,
+     252,
+     1
+    ],
+    [
+     47,
+     29,
+     239,
+     1
+    ],
+    [
+     59,
+     30,
+     226,
+     1
+    ]
+   ],
+   "kind": "pixel",
+   "reason": "Figma dash raster: Figma steps the dashes of a dashed stamp in 3 px groups along the top and bottom rows; the build's dasharray (stampDash.ts) is continuous, so the dash ends fall on other pixels (team lead ruling 3c, 2026-11-06)",
+   "measured": "rows 0, 29, 30: 163, 148, 116 px differ (427 px, 4.67% of 295x31)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06",
+   "area_pct": 7.84,
+   "large_area": true
+  },
+  {
+   "id": "C-3c-stamp--kind-illustrative-light",
+   "frame": "component:stamp--kind-illustrative",
+   "theme": "light",
+   "rects": [
+    [
+     17,
+     0,
+     269,
+     1
+    ],
+    [
+     3,
+     1,
+     279,
+     1
+    ],
+    [
+     99,
+     29,
+     186,
+     1
+    ],
+    [
+     87,
+     30,
+     198,
+     1
+    ]
+   ],
+   "kind": "pixel",
+   "reason": "Figma dash raster: Figma steps the dashes of a dashed stamp in 3 px groups along the top and bottom rows; the build's dasharray (stampDash.ts) is continuous, so the dash ends fall on other pixels (team lead ruling 3c, 2026-11-06)",
+   "measured": "rows 0, 1, 29, 30: 203, 10, 77, 156 px differ (446 px, 4.88% of 295x31)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06",
+   "area_pct": 10.19,
+   "large_area": true
+  },
+  {
+   "id": "C-3c-stamp--kind-illustrative-dark",
+   "frame": "component:stamp--kind-illustrative",
+   "theme": "dark",
+   "rects": [
+    [
+     3,
+     0,
+     263,
+     1
+    ],
+    [
+     34,
+     1,
+     228,
+     1
+    ],
+    [
+     82,
+     30,
+     183,
+     1
+    ]
+   ],
+   "kind": "pixel",
+   "reason": "Figma dash raster: Figma steps the dashes of a dashed stamp in 3 px groups along the top and bottom rows; the build's dasharray (stampDash.ts) is continuous, so the dash ends fall on other pixels (team lead ruling 3c, 2026-11-06)",
+   "measured": "rows 0, 1, 30: 162, 19, 135 px differ (316 px, 3.71% of 275x31)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06",
+   "area_pct": 7.91,
+   "large_area": true
+  },
+  {
+   "id": "C-3c-stamp--kind-not-backtested-light",
+   "frame": "component:stamp--kind-not-backtested",
+   "theme": "light",
+   "rects": [
+    [
+     32,
+     0,
+     254,
+     1
+    ],
+    [
+     99,
+     29,
+     186,
+     1
+    ],
+    [
+     4,
+     30,
+     281,
+     1
+    ]
+   ],
+   "kind": "pixel",
+   "reason": "Figma dash raster: Figma steps the dashes of a dashed stamp in 3 px groups along the top and bottom rows; the build's dasharray (stampDash.ts) is continuous, so the dash ends fall on other pixels (team lead ruling 3c, 2026-11-06)",
+   "measured": "rows 0, 29, 30: 173, 77, 122 px differ (372 px, 4.07% of 295x31)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06",
+   "area_pct": 7.88,
+   "large_area": true
+  },
+  {
+   "id": "C-3c-stamp--kind-not-backtested-dark",
+   "frame": "component:stamp--kind-not-backtested",
+   "theme": "dark",
+   "rects": [
+    [
+     3,
+     0,
+     316,
+     1
+    ],
+    [
+     187,
+     30,
+     131,
+     1
+    ]
+   ],
+   "kind": "pixel",
+   "reason": "Figma dash raster: Figma steps the dashes of a dashed stamp in 3 px groups along the top and bottom rows; the build's dasharray (stampDash.ts) is continuous, so the dash ends fall on other pixels (team lead ruling 3c, 2026-11-06)",
+   "measured": "rows 0, 30: 125, 53 px differ (178 px, 1.75% of 328x31)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06",
+   "area_pct": 4.4,
+   "large_area": false
+  },
+  {
+   "id": "C-3c-stamp-light-sheet",
+   "frame": "component:stamp",
+   "theme": "light",
+   "rects": [
+    [
+     19,
+     101,
+     282,
+     1
+    ],
+    [
+     115,
+     130,
+     186,
+     1
+    ],
+    [
+     110,
+     186,
+     191,
+     1
+    ],
+    [
+     58,
+     215,
+     243,
+     1
+    ],
+    [
+     20,
+     229,
+     281,
+     1
+    ],
+    [
+     19,
+     230,
+     279,
+     1
+    ],
+    [
+     22,
+     258,
+     279,
+     1
+    ]
+   ],
+   "kind": "pixel",
+   "reason": "Figma dash raster: Figma steps the dashes of a dashed stamp in 3 px groups along the top and bottom rows; the build's dasharray (stampDash.ts) is continuous, so the dash ends fall on other pixels (team lead ruling 3c, 2026-11-06); the three dashed stamps of the light set sheet (Not backtested at y 101, Proxy at y 186, Illustrative at y 228.5)",
+   "measured": "rows 101, 130 (Not backtested): 80, 76 px; rows 186, 215 (Proxy): 9, 142 px; rows 229, 230, 258 (Illustrative): 216, 20, 156 px differ (699 px, 0.78% of 327x275)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06",
+   "area_pct": 1.94,
+   "large_area": false
+  },
+  {
+   "id": "C-3d-icon-chart-dark",
+   "frame": "component:icon-chart",
+   "theme": "dark",
+   "rects": [
+    [
+     6,
+     4,
+     1,
+     1
+    ],
+    [
+     4,
+     9,
+     1,
+     1
+    ],
+    [
+     7,
+     9,
+     1,
+     1
+    ],
+    [
+     9,
+     9,
+     1,
+     2
+    ],
+    [
+     5,
+     10,
+     2,
+     1
+    ]
+   ],
+   "kind": "pixel",
+   "reason": "icon-chart dark: stroke anti-aliasing at 7 pixels over the 2% icon cap (3.11%); the guard holds on every other pixel (team lead ruling 3d, 2026-11-06)",
+   "measured": "7 px: (6,4) alpha 128 vs 161; (4,9) 223 vs 186; (7,9) 223 vs 192; (9,9) 207 vs 174; (5,10), (6,10) 224 vs 255; (9,10) 208 vs 238 (3.11% of 15x15)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06",
+   "area_pct": 3.11,
+   "large_area": false
+  },
+  {
+   "id": "SPEC-HALFROW-light",
+   "frame": "spec-focus-states",
+   "theme": "light",
+   "rect": [
+    0,
+    246,
+    900,
+    1
+   ],
+   "kind": "pixel",
+   "reason": "Figma export half-row: the Spec frame is 246.5 px tall; the REST PNG writes row 246 at partial alpha over the canvas, the 247 px capture renders it whole (team lead ruling 3b, 2026-11-06)",
+   "measured": "row 246 x 0..899: 788 px differ (0.35% of 900x247)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06",
+   "area_pct": 0.4,
+   "large_area": false
+  },
+  {
+   "id": "SPEC-HALFROW-dark",
+   "frame": "spec-focus-states",
+   "theme": "dark",
+   "rect": [
+    0,
+    246,
+    900,
+    1
+   ],
+   "kind": "pixel",
+   "reason": "Figma export half-row: the Spec frame is 246.5 px tall; the REST PNG writes row 246 at partial alpha over the canvas, the 247 px capture renders it whole (team lead ruling 3b, 2026-11-06)",
+   "measured": "row 246 x 0..899: 787 px differ (0.35% of 900x247)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06",
+   "area_pct": 0.4,
+   "large_area": false
+  },
+  {
+   "id": "C-3b-stamp-light-sheet",
+   "frame": "component:stamp",
+   "theme": "light",
+   "rects": [
+    [
+     16,
+     59,
+     295,
+     1
+    ],
+    [
+     16,
+     88,
+     295,
+     1
+    ],
+    [
+     16,
+     144,
+     295,
+     1
+    ],
+    [
+     16,
+     173,
+     295,
+     1
+    ]
+   ],
+   "kind": "pixel",
+   "reason": "Figma export half-row: the solid 30.5 px Passed (y 58.5) and Estimate (y 143.5) stamps of the light set sheet start and end on half pixels; the REST PNG writes those rows at partial alpha, Chromium's half rows differ in coverage. Masked only within the stamps' x span 16..310.5 (team lead ruling 2a, 3b extended to the light sheet, 2026-11-06)",
+   "measured": "rows 59, 88 (Passed): 282, 279 px; rows 144, 173 (Estimate): 281, 279 px differ (1121 px, 1.25% of 327x275; 46 px, 0.05%, remain outside the masks)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06",
+   "area_pct": 1.31,
+   "large_area": false
+  },
+  {
+   "id": "C-2c-source-marker-light",
+   "frame": "component:source-marker",
+   "theme": "light",
+   "rects": [
+    [
+     16,
+     12,
+     1,
+     1
+    ],
+    [
+     16,
+     13,
+     1,
+     1
+    ]
+   ],
+   "kind": "pixel",
+   "reason": "Source marker light: anti-aliasing at 2 pixels of the circle edge (team lead ruling 2c, 2026-11-06)",
+   "measured": "2 px: (16,12) Figma rgba 28,111,103,255 vs build 54,127,121,222; (16,13) 0,92,85,223 vs 14,101,93,142 (0.62% of 18x18)",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-06",
+   "area_pct": 0.62,
+   "large_area": false
+  }
+ ]
+}

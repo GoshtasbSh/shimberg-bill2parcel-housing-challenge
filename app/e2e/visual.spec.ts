@@ -44,6 +44,9 @@ test.describe("compare gallery regions with the baselines", () => {
   for (const region of regions) {
     test(`${region.name} matches the prototype baseline`, async ({ page }) => {
       await page.goto("/gallery");
+      // Wait for the gallery to render before the count below: without it the SPA was often still empty, so every region skipped
+      // (F1 dashed-stamp run: 28 of 28 skipped in one run, 2 compared in the next).
+      await page.getByTestId("g-impact-card").waitFor();
       await page.evaluate(() => document.fonts.ready);
       const target = page.getByTestId(region.name);
       test.skip((await target.count()) === 0, `${region.name} is not shown at this viewport`);

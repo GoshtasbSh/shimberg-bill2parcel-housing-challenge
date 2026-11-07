@@ -11,8 +11,9 @@ describe("App", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Bill2Parcel" })).toBeInTheDocument();
   });
 
-  it("renders the gallery at the gallery route", () => {
+  // F1 WP2: /gallery is lazy-loaded (ARCH-18 first-route budget), so the heading arrives after the chunk resolves.
+  it("renders the gallery at the gallery route", async () => {
     render(<MemoryRouter initialEntries={["/gallery"]}><App /></MemoryRouter>);
-    expect(screen.getByRole("heading", { level: 1, name: "Gallery" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Gallery" }, { timeout: 5000 })).toBeInTheDocument();
   });
 });

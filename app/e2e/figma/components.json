@@ -1,0 +1,431 @@
+{
+ "_about": "Component gate registry (RUNBOOK-v3 F1): one entry per page-04 component PNG in docs/design/figma-v2/components/<name>-{light,dark}.png. Session F1 seeded the names; WP2 fills each selector (a CSS selector on the /gallery route) as it builds the component. An empty selector is reported as pending, never as a pass. WP2: each selector holds {theme}, replaced by light or dark, because the dark PNG is a page-06 instance with its own text and size; map-florida-counties stays pending (map restyle and gate are F3's).",
+ "components": [
+  {
+   "name": "brand",
+   "png": "components/brand-{theme}.png",
+   "selector": "[data-spec=\"brand\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "button",
+   "png": "components/button-{theme}.png",
+   "selector": "[data-spec=\"button\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "button--kind-ghost-size-l",
+   "png": "components/button--kind-ghost-size-l-{theme}.png",
+   "selector": "[data-spec=\"button--kind-ghost-size-l\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "button--kind-ghost-size-m",
+   "png": "components/button--kind-ghost-size-m-{theme}.png",
+   "selector": "[data-spec=\"button--kind-ghost-size-m\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "button--kind-primary-size-l",
+   "png": "components/button--kind-primary-size-l-{theme}.png",
+   "selector": "[data-spec=\"button--kind-primary-size-l\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "button--kind-primary-size-m",
+   "png": "components/button--kind-primary-size-m-{theme}.png",
+   "selector": "[data-spec=\"button--kind-primary-size-m\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "button--kind-secondary-size-l",
+   "png": "components/button--kind-secondary-size-l-{theme}.png",
+   "selector": "[data-spec=\"button--kind-secondary-size-l\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "button--kind-secondary-size-m",
+   "png": "components/button--kind-secondary-size-m-{theme}.png",
+   "selector": "[data-spec=\"button--kind-secondary-size-m\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "clause-quote",
+   "png": "components/clause-quote-{theme}.png",
+   "selector": "[data-spec=\"clause-quote\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "futures-strip-20-dots",
+   "png": "components/futures-strip-20-dots-{theme}.png",
+   "selector": "[data-spec=\"futures-strip-20-dots\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-alert",
+   "png": "components/icon-alert-{theme}.png",
+   "selector": "[data-spec=\"icon-alert\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-arrow-right",
+   "png": "components/icon-arrow-right-{theme}.png",
+   "selector": "[data-spec=\"icon-arrow-right\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-book",
+   "png": "components/icon-book-{theme}.png",
+   "selector": "[data-spec=\"icon-book\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-chart",
+   "png": "components/icon-chart-{theme}.png",
+   "selector": "[data-spec=\"icon-chart\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-check",
+   "png": "components/icon-check-{theme}.png",
+   "selector": "[data-spec=\"icon-check\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-check-circle",
+   "png": "components/icon-check-circle-{theme}.png",
+   "selector": "[data-spec=\"icon-check-circle\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-chevron-down",
+   "png": "components/icon-chevron-down-{theme}.png",
+   "selector": "[data-spec=\"icon-chevron-down\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-chevron-right",
+   "png": "components/icon-chevron-right-{theme}.png",
+   "selector": "[data-spec=\"icon-chevron-right\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-circle-dashed",
+   "png": "components/icon-circle-dashed-{theme}.png",
+   "selector": "[data-spec=\"icon-circle-dashed\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-circle-slash",
+   "png": "components/icon-circle-slash-{theme}.png",
+   "selector": "[data-spec=\"icon-circle-slash\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-clock",
+   "png": "components/icon-clock-{theme}.png",
+   "selector": "[data-spec=\"icon-clock\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-command",
+   "png": "components/icon-command-{theme}.png",
+   "selector": "[data-spec=\"icon-command\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-copy",
+   "png": "components/icon-copy-{theme}.png",
+   "selector": "[data-spec=\"icon-copy\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-database",
+   "png": "components/icon-database-{theme}.png",
+   "selector": "[data-spec=\"icon-database\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-download",
+   "png": "components/icon-download-{theme}.png",
+   "selector": "[data-spec=\"icon-download\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-engine",
+   "png": "components/icon-engine-{theme}.png",
+   "selector": "[data-spec=\"icon-engine\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-external",
+   "png": "components/icon-external-{theme}.png",
+   "selector": "[data-spec=\"icon-external\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-file-text",
+   "png": "components/icon-file-text-{theme}.png",
+   "selector": "[data-spec=\"icon-file-text\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-filter",
+   "png": "components/icon-filter-{theme}.png",
+   "selector": "[data-spec=\"icon-filter\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-grid",
+   "png": "components/icon-grid-{theme}.png",
+   "selector": "[data-spec=\"icon-grid\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-home",
+   "png": "components/icon-home-{theme}.png",
+   "selector": "[data-spec=\"icon-home\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-info",
+   "png": "components/icon-info-{theme}.png",
+   "selector": "[data-spec=\"icon-info\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-key",
+   "png": "components/icon-key-{theme}.png",
+   "selector": "[data-spec=\"icon-key\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-layers",
+   "png": "components/icon-layers-{theme}.png",
+   "selector": "[data-spec=\"icon-layers\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-lock",
+   "png": "components/icon-lock-{theme}.png",
+   "selector": "[data-spec=\"icon-lock\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-map",
+   "png": "components/icon-map-{theme}.png",
+   "selector": "[data-spec=\"icon-map\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-menu",
+   "png": "components/icon-menu-{theme}.png",
+   "selector": "[data-spec=\"icon-menu\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-moon",
+   "png": "components/icon-moon-{theme}.png",
+   "selector": "[data-spec=\"icon-moon\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-pin",
+   "png": "components/icon-pin-{theme}.png",
+   "selector": "[data-spec=\"icon-pin\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-play",
+   "png": "components/icon-play-{theme}.png",
+   "selector": "[data-spec=\"icon-play\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-quote",
+   "png": "components/icon-quote-{theme}.png",
+   "selector": "[data-spec=\"icon-quote\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-scale",
+   "png": "components/icon-scale-{theme}.png",
+   "selector": "[data-spec=\"icon-scale\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-search",
+   "png": "components/icon-search-{theme}.png",
+   "selector": "[data-spec=\"icon-search\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-share",
+   "png": "components/icon-share-{theme}.png",
+   "selector": "[data-spec=\"icon-share\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-shield-check",
+   "png": "components/icon-shield-check-{theme}.png",
+   "selector": "[data-spec=\"icon-shield-check\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-sliders",
+   "png": "components/icon-sliders-{theme}.png",
+   "selector": "[data-spec=\"icon-sliders\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-sparkles",
+   "png": "components/icon-sparkles-{theme}.png",
+   "selector": "[data-spec=\"icon-sparkles\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-stop",
+   "png": "components/icon-stop-{theme}.png",
+   "selector": "[data-spec=\"icon-stop\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-table",
+   "png": "components/icon-table-{theme}.png",
+   "selector": "[data-spec=\"icon-table\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-terminal",
+   "png": "components/icon-terminal-{theme}.png",
+   "selector": "[data-spec=\"icon-terminal\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-trace",
+   "png": "components/icon-trace-{theme}.png",
+   "selector": "[data-spec=\"icon-trace\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-undo",
+   "png": "components/icon-undo-{theme}.png",
+   "selector": "[data-spec=\"icon-undo\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-upload",
+   "png": "components/icon-upload-{theme}.png",
+   "selector": "[data-spec=\"icon-upload\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "icon-x",
+   "png": "components/icon-x-{theme}.png",
+   "selector": "[data-spec=\"icon-x\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "map-florida-counties",
+   "png": "components/map-florida-counties-{theme}.png",
+   "selector": "",
+   "route": "/gallery"
+  },
+  {
+   "name": "range-bar",
+   "png": "components/range-bar-{theme}.png",
+   "selector": "[data-spec=\"range-bar\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "seal-run-check",
+   "png": "components/seal-run-check-{theme}.png",
+   "selector": "[data-spec=\"seal-run-check\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "source-marker",
+   "png": "components/source-marker-{theme}.png",
+   "selector": "[data-spec=\"source-marker\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "stamp",
+   "png": "components/stamp-{theme}.png",
+   "selector": "[data-spec=\"stamp\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "stamp--kind-estimate",
+   "png": "components/stamp--kind-estimate-{theme}.png",
+   "selector": "[data-spec=\"stamp--kind-estimate\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "stamp--kind-illustrative",
+   "png": "components/stamp--kind-illustrative-{theme}.png",
+   "selector": "[data-spec=\"stamp--kind-illustrative\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "stamp--kind-not-backtested",
+   "png": "components/stamp--kind-not-backtested-{theme}.png",
+   "selector": "[data-spec=\"stamp--kind-not-backtested\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "stamp--kind-not-passed",
+   "png": "components/stamp--kind-not-passed-{theme}.png",
+   "selector": "[data-spec=\"stamp--kind-not-passed\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "stamp--kind-passed",
+   "png": "components/stamp--kind-passed-{theme}.png",
+   "selector": "[data-spec=\"stamp--kind-passed\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "stamp--kind-proxy",
+   "png": "components/stamp--kind-proxy-{theme}.png",
+   "selector": "[data-spec=\"stamp--kind-proxy\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "tier-chip",
+   "png": "components/tier-chip-{theme}.png",
+   "selector": "[data-spec=\"tier-chip\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "tier-chip--tier-1",
+   "png": "components/tier-chip--tier-1-{theme}.png",
+   "selector": "[data-spec=\"tier-chip--tier-1\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "tier-chip--tier-2",
+   "png": "components/tier-chip--tier-2-{theme}.png",
+   "selector": "[data-spec=\"tier-chip--tier-2\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "tier-chip--tier-3",
+   "png": "components/tier-chip--tier-3-{theme}.png",
+   "selector": "[data-spec=\"tier-chip--tier-3\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "tier-chip--tier-excluded",
+   "png": "components/tier-chip--tier-excluded-{theme}.png",
+   "selector": "[data-spec=\"tier-chip--tier-excluded\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  },
+  {
+   "name": "trace-chain",
+   "png": "components/trace-chain-{theme}.png",
+   "selector": "[data-spec=\"trace-chain\"][data-spec-theme=\"{theme}\"]",
+   "route": "/gallery"
+  }
+ ]
+}

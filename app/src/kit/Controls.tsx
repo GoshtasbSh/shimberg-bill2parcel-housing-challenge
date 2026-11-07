@@ -1,16 +1,18 @@
 // Interactive primitives of the Atlas kit: buttons, selector pills, the segmented control and the theme toggle.
-// Session 09; use one primary button per screen.
+// Session 09; use one primary button per screen. Session F1 (WP2) restyled the Button to the Figma page-04 set: kind primary,
+// secondary or ghost (the old "tertiary" variant draws as Ghost) and size l (44 px, default) or m (36 px), plus the figmaKey prop.
 import { useState } from "react";
+import { fk, type FigmaKeyed } from "./figmaKey";
 import { Icon, type IconName } from "./Icons";
 
-type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant: "primary" | "secondary" | "tertiary";
-  icon?: IconName;
-};
+type Kind = "primary" | "secondary" | "ghost";
+type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> &
+  FigmaKeyed & { icon?: IconName; size?: "l" | "m" } & ({ variant: "primary" | "secondary" | "tertiary"; kind?: never } | { kind: Kind; variant?: never });
 
-export function Button({ variant, icon, children, className, type = "button", ...rest }: ButtonProps): React.JSX.Element {
+export function Button({ variant, kind, size = "l", icon, children, className, figmaKey, type = "button", ...rest }: ButtonProps): React.JSX.Element {
+  const cls = `btn ${kind ?? variant}${size === "m" ? " m" : ""}${className ? ` ${className}` : ""}`;
   return (
-    <button type={type} className={`btn ${variant}${className ? ` ${className}` : ""}`} {...rest}>
+    <button type={type} className={cls} {...fk(figmaKey)} {...rest}>
       {icon ? <Icon name={icon} /> : null}
       {children}
     </button>

@@ -205,7 +205,7 @@ describe("charts follow the accepted prototype", () => {
     expect(bars[2].getAttribute("fill")).toBe("var(--accent-dark)");
     const w = bars.map((b) => Number(b.getAttribute("width")));
     expect(w[1] / w[0]).toBeCloseTo(0.5, 1);
-    expect(container.querySelector("text.val")?.getAttribute("style")).toContain("--accent-text");
+    expect(container.querySelector("text.val")?.getAttribute("style")).toContain("--accent-on");
     expect(container.textContent).toContain("log scale");
   });
 

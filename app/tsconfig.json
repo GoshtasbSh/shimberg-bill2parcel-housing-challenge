@@ -1,5 +1,6 @@
 // TypeScript settings for the app source, unit tests, e2e tests and config files; tsc only type-checks (noEmit).
-// Session 00 made it.
+// Session 00 made it. Session F1 allowed .ts import extensions (the pixel-gate runner e2e/figma/run.ts runs under Node type stripping)
+// and added the Playwright figma config.
 {
   "compilerOptions": {
     "target": "ES2022",
@@ -9,6 +10,7 @@
     "jsx": "react-jsx",
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "skipLibCheck": true,
     "noUnusedLocals": true,
@@ -16,5 +18,5 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["node"]
   },
-  "include": ["src", "e2e", "vite.config.ts", "playwright.config.ts"]
+  "include": ["src", "e2e", "scripts/*.d.mts", "vite.config.ts", "playwright.config.ts", "playwright.figma.config.ts"]
 }
