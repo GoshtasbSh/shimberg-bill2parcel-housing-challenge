@@ -24,6 +24,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V03 | IN-PROGRESS | docs/reports/v2/session-V03.md | pending | 2026-11-05 |
 | V03 | BLOCKED | docs/reports/v2/session-V03.md | pending | 2026-11-06 |
 | V03 | BLOCKED | docs/reports/v2/session-V03.md | pending | 2026-11-06 |
+| V03 | CARRYOVER | docs/reports/v2/session-V03.md | pending | 2026-11-06 |
 
 ## Decisions
 

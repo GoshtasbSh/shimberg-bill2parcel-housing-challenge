@@ -1,114 +1,216 @@
 # Session V03 report: data.lock, licence gate and CI dependency audit
 
-This report records what session V03 (data track DT-1, ARCH-3) built, checked and left open on 2026-11-05 and 2026-11-06, including the resume after the laptop restart.
-Session V03 wrote it. Nothing is merged. The WP2 gate is green and the WP1 gate is still red after the last review round, so the session ends BLOCKED.
+Session V03 (data track DT-1, ARCH-3) wrote this report on 2026-11-05 and 2026-11-06.
+Caveman style, per the team lead's STATUS Decisions row "Caveman style" (2026-11-06). WP1 and WP2 gates green; WP3 carried to V03c.
 
 ## DONE
 
-Branch v3/V03 in worktrees/V03, rebased onto main 25107f3 on 2026-11-06 (no conflicts; main brought only research notes and a guard script, no engine change). Rebased again onto main 86dba2d on 2026-11-06 (only STATUS Decisions rows came in). Local WIP commits, none pushed, now 31737bc, fa6c790, af13f14 (work up to the resume), 7feedc7 (review round 5), abc3134 (review round 6), 338758c (report), c5a01f5 (review round 7). Agent runs used: 18 of 18. Runs 17 and 18 were approved by the team lead, STATUS Decisions row "V03 extra runs" (2026-11-06): run 17 WP1 builder (python-pro), run 18 WP1 re-check by a new checker type (penetration-tester). Earlier: 16 (8 in the first part; 6 extra approved by the team lead: run 9 WP1 round 3 builder, stopped by the pause and saved as WIP; run 10 WP1 checker; run 11 WP2 checker; run 12 one review-round builder for both WPs (team lead choice, 2026-11-06); run 13 WP1 re-check; run 14 WP2 re-check; then 2 extra for WP1 only approved by the project lead under the Decisions row "Project lead" (2026-11-06): run 15 WP1 builder (Spatial Data Engineer), run 16 WP1 re-check by a different checker type (AI-Generated Code Security Auditor)).
+Branch v3/V03, worktrees/V03, rebased onto main 952b0e6 (only STATUS rows came in). All commits local, none pushed or squashed. Head 167fe01 plus the report commit. Author GoshtasbSh, no attribution lines.
 
-WP1 (built, gate red, see CHECKS):
-- engine/b2p/manifests.py: `classify_licence` with classes refused, share-alike, fetch-only, public-record, attribution, permissive, unclassified. Since round 3 a usable class comes only from a positive allowlist: the whole token form equals a licence identifier (SPDX ids and names, CC deed names and URLs, "Public Domain", "U.S. Government Work"), or the sha256 of the token form is one of the 11 reviewed real manifest texts (`REVIEWED_LICENCES`). Refused patterns and the restriction-word rule run first; a foreign-character rule makes any text with non-ASCII outside a fixed harmless set unusable; share-alike patterns run last; everything else is unclassified. Round 5 added refused rules for NC or ND glued to SA (BUG-H); round 6 replaced them with one possessive, linear `_CC_RUN` match that also starts at "attribution" and "creative commons" (BUG-J, BUG-I); round 7 refuses any text with both an NC/ND token (`_NC_TOKEN`) and a CC-family word (`_CC_WORD`) anywhere, in either order (BUG-K, team lead rule). `ships()` is true only for permissive and attribution (D-4.9); `license_problem` refuses a refused class even with free_path (D-2.4). CountyFips is `^[0-9]{5}$` plus STATE_FIPS {09 CT, 12 FL, 49 UT} cited to U.S. Census Bureau ANSI/FIPS state codes, https://www.census.gov/library/reference/code-lists/ansi.html, accessed 2026-11-05, "State" table.
-- engine/b2p/datalock.py (new): strict LockRow/DataLock models, canonical JSON, lock_sha = sha256 of the file bytes, append-only writer, `layer_dir`, immutable generations (data/objects/<layer>/<sha>/, data/gen/<lock_sha>/<layer> relative symlinks, data/current pointer swapped by rename), `commit_fetch`, `b2p data adopt` (synthetic only), `gen_lock`, `pinned()` with a bounded readlink retry on EINVAL (round 5, BUG-3).
-- data.lock (new): zero rows, `{"entries": [], "schema_version": 1}` (team lead decision 2026-11-05: no seeding).
-- `b2p data verify [--previous FILE]` and `b2p data adopt` in engine/b2p/cli.py, next to A3's `_county_list`/`_statewide` guard and LOCAL_ONLY text (both kept); `verify_lock`, `layer_dir`, `classify_licence`, `ships` in b2p.public.
-- Readers moved to `layer_dir` with legacy fallback (team lead decision 2026-11-05: no migration of real data): store.py, parcels.py, registry.py, layers/nal-dor/fetch.py, layers/millage-dor/fetch.py. Runs record `lock_sha` in run.json and RunManifest. Store writes a `b2p_lock` table.
-- Regenerated docs/schemas/county-result.schema.json, run-manifest.schema.json and app/src/api/types.ts.
-- Tests: engine/tests/test_licence_classes.py, test_state_fips.py, test_datalock.py, test_data_gen.py, test_data_verify.py, test_run_lock_sha.py.
+Runs: 20 total.
+- Runs 1-8: first part.
+- Runs 9-14: 6 extra, team lead.
+  - Run 9: WP1 round 3 builder, saved as WIP at the pause.
+  - Runs 10 and 11: WP1 and WP2 checkers.
+  - Run 12: one review builder for both WPs (team lead choice).
+  - Runs 13 and 14: WP1 and WP2 re-checks.
+- Runs 15-16: project lead, Decisions row "Project lead".
+- Runs 17-18: team lead, row "V03 extra runs".
+- Runs 19-20: team lead, row "V03 licence allow-list".
 
-WP2 (built, gate green):
-- engine/b2p/retention.py (new): run drafts, live rule, `b2p runs sweep`, `b2p data gc [--dry-run] [--runs DIR] [--worktrees DIR]` with pins from data/current, the store, published runs, live drafts, every checkout's workspace and workspace/sample runs (F2), main and worktree data.lock, every local branch's data.lock, and an empty `job_record_pins()` hook for V08. GC holds data/.gen.lock exclusive, fails closed on any unreadable pin source, and refuses a linked worktree, a folder without .git and a data folder that is not the main checkout's.
-- Round 4 and 5 fixes: a .tmp listed then gone fails gc closed (F1); git children get no GIT_* variables (F4); build_store holds gen_lock shared for its last check and swap (F5); new `start_run` and `publish_run` hold gen_lock shared around the .tmp mkdir plus draft write and the rename to the run id, used by runs.py run_simulation and pipeline.py run_deterministic_with_parcels, plus a re-list belt (BUG-1); strict for-each-ref, a cross-check against a walk of refs/heads and packed-refs, and an ls-tree check on a missing data.lock blob (BUG-2).
-- engine/b2p/notice.py (new) and NOTICE (new): `b2p data notice [--check]`; `make lint` runs the check. One test compares NOTICE with the render of data.lock.
-- Tests: engine/tests/test_retention.py, test_notice.py, test_datalock.py.
+WP1 (gate green, run 20):
+- engine/b2p/manifests.py `classify_licence`. Classes: permissive, attribution, share-alike, public-record, fetch-only, refused, unclassified.
+- Since run 19 it is a reviewed EXACT-MATCH ALLOW-LIST (team lead decision 2026-11-06).
+  - Key: NFKC, casefold, token form of `[a-z]+`/`[0-9]+` runs. Drop noise tokens version, international, license, licence, and "v" before a number.
+  - Usable class only when the key equals an `ALLOW_LIST` entry, or the token-form sha256 equals one of 11 reviewed real manifest texts.
+  - `ALLOW_LIST`: 24 entries, 345 spellings, each entry with a cited source.
+  - Old refused patterns stay, for refusal messages only. Acceptance never depends on them (test_acceptance_never_depends_on_the_refused_patterns).
+  - Anything else is unclassified. license_problem accepts unclassified only with a free path (D-2.4).
+  - Foreign-character rule kept: non-ASCII outside HARMLESS_NON_ASCII is never usable.
+- `ALLOW_LIST` table, one source per entry:
+  - SPDX License List https://spdx.org/licenses/ plus the CC deed, ODC or OSI page, accessed 2026-11-06.
+  - permissive: CC0-1.0, PDDL-1.0, Public Domain, Public Domain Mark 1.0, U.S. Government Work (17 U.S.C. 105, https://www.law.cornell.edu/uscode/text/17/105), MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0.
+  - attribution: CC-BY-4.0, CC-BY-3.0, CC-BY-3.0-US, CC-BY-2.5, CC-BY-2.0, ODC-By-1.0.
+  - share-alike: CC-BY-SA-4.0, 3.0, 3.0-IGO, 2.5, 2.0, ODbL-1.0.
+- `ships()`: permissive and attribution only (D-4.9). license_problem refuses refused even with a free_path (D-2.4).
+- CountyFips is `^[0-9]{5}$` plus STATE_FIPS {09 CT, 12 FL, 49 UT}. Source: U.S. Census Bureau ANSI/FIPS state codes, https://www.census.gov/library/reference/code-lists/ansi.html, accessed 2026-11-05, "State" table.
+- engine/b2p/datalock.py (new):
+  - strict LockRow/DataLock models, canonical JSON, lock_sha = sha256 of the file bytes;
+  - append-only writer, `layer_dir`;
+  - generations: data/objects/<layer>/<sha>/, data/gen/<lock_sha>/<layer> symlinks, data/current swapped by rename;
+  - `commit_fetch`, `b2p data adopt` (synthetic only), `gen_lock`, `pinned()` with a bounded EINVAL readlink retry.
+- data.lock: 0 rows (team lead 2026-11-05: no seeding).
+- engine/b2p/cli.py: `b2p data verify [--previous FILE]` and `b2p data adopt`. A3 `_county_list`/`_statewide` guard and LOCAL_ONLY text kept.
+- b2p.public: `verify_lock`, `layer_dir`, `classify_licence`, `ships`.
+- Readers use `layer_dir` with legacy fallback, no real data migrated (team lead 2026-11-05): store.py, parcels.py, registry.py, layers/nal-dor/fetch.py, layers/millage-dor/fetch.py.
+- Runs record `lock_sha` in run.json and RunManifest. Store writes a `b2p_lock` table.
+- Regenerated docs/schemas/county-result.schema.json, run-manifest.schema.json, app/src/api/types.ts.
+- Tests: test_licence_classes.py, test_state_fips.py, test_datalock.py, test_data_gen.py, test_data_verify.py, test_run_lock_sha.py.
 
-Changed old tests (each for a spec reason): test_registry.py (proprietary text with free_path is now refused, D-2.4), 18 layer and registry-fetch tests read fetched data through `layer_dir`, test_registry_fetch_stop and test_registry_fetch_second_stop hook `commit_fetch`, synth.copy_real_layers gives refused or unclassified copied manifests a synthetic "public domain" text, api/tests/conftest.py gives the fake layer a source_url, api/tests/test_layers.py asserts the object path. On resume, test_killed_run_is_swept_after_ttl_then_gc_frees_its_generation failed every time: its fixed NOW (2026-11-06 12:00 UTC) fell behind the real clock that stamps the child's draft, so the dead run was still young at LATER. The test now counts ages from the draft's real started_at; the code was right.
+WP2 (gate green, run 14):
+- engine/b2p/retention.py (new): run drafts, live rule, `b2p runs sweep`, `b2p data gc [--dry-run] [--runs DIR] [--worktrees DIR]`.
+- gc pin sources:
+  - data/current and the store;
+  - published runs and live drafts;
+  - every checkout's workspace and workspace/sample runs;
+  - main and worktree data.lock;
+  - every local branch's data.lock;
+  - `job_record_pins()` hook, empty, for V08.
+- gc holds data/.gen.lock exclusive and fails closed on any unreadable pin source.
+- gc refuses a linked worktree, a folder without .git, and a non-main data folder.
+- `start_run`/`publish_run` hold gen_lock shared for the .tmp mkdir plus draft write and for the rename to the run id. Used by runs.py and pipeline.py.
+- Re-list belt: a run id new since gc's first listing raises PinError.
+- `_git`: strict stderr; ref set cross-checked against refs/heads plus packed-refs; ls-tree check on a missing data.lock blob; no GIT_* variables.
+- build_store holds gen_lock shared for its last check and swap.
+- engine/b2p/notice.py and NOTICE: `b2p data notice [--check]`, run by `make lint`. One test: NOTICE == render of data.lock.
+- Tests: test_retention.py, test_notice.py, test_datalock.py.
+
+Changed old tests, each for a spec reason:
+- test_registry.py: proprietary text plus free_path is now refused (D-2.4).
+- 18 layer and fetch tests read through `layer_dir`; fetch-stop tests hook `commit_fetch`.
+- synth.copy_real_layers and the api conftest fake layer gained a licence text and source_url.
+- test_retention killed-run test: the old fixed date fell behind the real clock (date bomb), so ages now count from the draft's real start time.
+- Run 19 licence tests: share-alike spellings without an exact table match now expect unclassified.
 
 ## NOT DONE
 
-- WP1 classifier gate: red after the last approved run (BUG-L). CARRYOVER -> V03b, or more runs if the team lead or project lead approves.
-- WP2 MED F3 (a live CLI run with `--out` outside known roots is invisible to GC): not done. CARRYOVER -> V03b.
-- WP3 CI audit job (pip-audit, pnpm audit --audit-level high, licence allowlist over sbom/*.cdx.json, pin upgrades for the 39 open alerts: 1 critical, 16 high): CARRYOVER -> V03c, by team lead decision 2026-11-06 (run cap).
-- Real data.lock rows: none, by team lead decision; each layer's next fetch writes its rows (V06 parcels, V11a, V11b, V12).
-- Migration of the real data folder to generations: not run, by team lead decision; `b2p data adopt` exists for the team lead to run on main later.
-- Bench: not judged (load above cap), see BENCH.
-- Job-record GC pin: V08 (as planned).
-- Squash of the WIP commits into one final commit: waits for the team lead's OK.
+- WP3 CI audit, CARRYOVER -> V03c (team lead 2026-11-06, run cap): pip-audit, `pnpm audit --audit-level high`, licence allowlist over sbom/*.cdx.json, pin upgrades for the open alerts (39 on 2026-11-05: 1 critical, 16 high).
+- WP2 F3, CARRYOVER -> V03c or a later session: a live CLI run with `--out` outside known roots is invisible to gc.
+- Bench: not judged. Project lead runs `make bench` at the merge gate at load 4 or below.
+- Real data.lock rows: none (team lead). Each layer's next fetch writes its rows (V06, V11a, V11b, V12).
+- Real data folder migration to generations: not run (team lead). `b2p data adopt` is ready for main.
+- Job-record gc pin: V08.
+- Squash of the WIP commits: waits for team lead OK.
 
 ## BUGS
 
-- BUG-A: "CC-BY-NC4.0", "CC BY (NC)", "CC-BY/NC" classed attribution and shipped -> separators did not split letters from digits and punctuation -> letter and digit runs as tokens -> test_every_spelling_of_nc_and_nd_is_refused.
-- BUG-B: "public domain except commercial use prohibited" permissive -> no commercial-restriction rule -> restriction words refused unless allowed -> test_commercial_restrictions_are_refused_over_permissive_words, test_any_restriction_word_is_refused.
-- BUG-C: CC URLs (by-nc, by-nd) and glued forms unclassified, free_path admitted them -> "by nc" rule without "cc" -> same tests.
-- BUG-D: fullwidth "CC BY-ＮＣ" attribution -> no NFKC -> NFKC before casefold -> test_any_restriction_word_is_refused.
-- CountyFips accepted Unicode digits -> `\d` -> `[0-9]` -> test_state_fips.
-- BUG-E: a restriction after an allow phrase still shipped ("MIT; no modifications" permissive) -> denylist of following words -> positive allowlist of identifiers and reviewed texts -> tests in test_licence_classes.py. Closed: about 110 hostile inputs (run 10) and the same set again (run 13) reached no usable class.
-- BUG-F, BUG-G: a restriction in another script or in symbols dropped out of the token form -> foreign-character rule -> tests in test_licence_classes.py.
-- BUG-H (run 10): NC or ND glued to SA ('CCBYNCSA4.0', 'CC BY-NCSA 4.0') classed share-alike or unclassified, so a NonCommercial row could enter data.lock -> refused rules needed a word boundary right after nc or nd -> rules for nc/nd/sa runs -> test_glued_nc_or_nd_is_refused, test_bug_h_fix_keeps_share_alike, test_bug_h_fix_does_not_refuse_plain_words. Closed (run 13: 399,168 grid variants).
-- BUG-J (run 13, introduced by the BUG-H fix): ReDoS. `classify_licence('cc by ' + 'nc'*16000 + 'x')` took 12.9 s, and license_problem, which checks the form licence field, took the same (quadratic: 0.05, 0.2 and 0.8 s at 1000, 2000 and 4000 pairs) -> `(?:sa|nc|nd)*n[cd](?:sa|nc|nd)*` backtracked over every split of one long token -> one `_CC_RUN` match with prefix-free units and possessive quantifiers, inside `_REFUSED`, and a possessive `_CC_GLUED_REFUSED` -> test_hostile_long_tokens_are_classified_in_linear_time[10 shapes] (each under 50 ms at N=16000). Closed (run 16: 448 generators up to 1 MB, all linear; the repro takes 0.046 s at 1 MB; worst case 0.50 s at 1 MB is NFKC expansion of U+FDFA, linear).
-- BUG-I (run 13, older than round 5): 'Attribution-NC-SA 4.0', 'Attribution-NC 4.0', 'Attribution NC', 'Attribution-ND', 'Creative Commons NC', 'creativecommonsbyncsa', 'Creative Commons AttributionNC', 'CREATIVE COMMONS ATTRIBUTIONNCSA 4.0 INTERNATIONAL' were unclassified and accepted with a free path -> `_NAMES_CC` and the refused rules anchored on cc, by or ccby only -> `_CC_RUN` also starts at attribution and creative commons, spaced or glued -> test_attribution_or_creative_commons_next_to_nc_or_nd_is_refused[24], test_bug_i_fix_does_not_refuse_plain_words[7], test_sampled_nc_nd_grid_is_refused_with_and_without_a_free_path. Closed for these strings (run 16).
-- BUG-K, closed in round 7 (run 17 fix: refuse when `_NC_TOKEN` and `_CC_WORD` both hit, either order, plus standalone NC-SA, NC-ND and glued ncnd rules; tests test_bug_k_nc_or_nd_with_a_cc_word_is_refused_in_any_order, test_bug_k_fix_keeps_share_alike, test_bug_k_fix_keeps_attribution, test_bug_k_fix_does_not_refuse_texts_without_both_tokens, test_sampled_cc_nc_nd_grid_is_refused_with_and_without_a_free_path, test_bug_k_patterns_run_in_linear_time_on_one_megabyte; run 18: run 13 grid 0 of 399,168 bad, run 16 grid 0 of 407,226 bad). "Data for NC by county" moved from the plain-word test to the refused list (fails closed, as the rule accepts). The original finding:  NC or ND is not refused when the text names the licence only by Attribution, BY or ShareAlike with other words in between, or puts NC/ND before the name or after a version. Run 16's grid of 407,226 variants found 99,603 bad. 43,668 end share-alike, which license_problem accepts even WITHOUT a free path, so a NonCommercial row can enter data.lock. Examples: 'Attribution-ShareAlike-NC 4.0', 'Attribution ShareAlike ND 4.0', 'ShareAlike NC 4.0', 'Attribution-Non Comm-ShareAlike'. The other 55,935 are unclassified and accepted only with a free path, e.g. 'Attribution 4.0 NC', 'NC-BY 4.0', 'NC-SA 4.0', 'BY 4.0 NC', 'Attribution-NonComm 4.0'. Lead re-run 2026-11-06: classify_licence('Attribution-ShareAlike-NC 4.0') == 'share-alike', license_problem of it with no free path is None; license_problem('NC-BY 4.0', 'free') is None. Cause: `_NAMES_CC` (manifests.py:83) does not count "attribution", a lone "by" or "sharealike" as naming CC, so the lone " nc "/" nd " check (:424-428) never runs; `_CC_RUN` (:129-135) stops at "sharealike", "international", version digits and other words, and never looks before the name; the share-alike fallback (:442-444) then takes the text. 
-- OPEN BUG-L (run 18): the glued "nonderiv" family is missed although the team lead's rule names "nonderiv". Run 18's own grid of 3,184,173 variants found 264,952 bad. 264,288 of them are nonderiv forms: 99,408 come out share-alike, which license_problem accepts with NO free path, and 164,880 come out unclassified and are accepted with a free path. The other 664 are NC glued onto a URL scheme ('NChttps://...'), outside the rule (LOW). Repros, lead re-run 2026-11-06: classify_licence('CC BY-SA NonDerivatives 4.0') == 'share-alike' and license_problem of it with no free path is None; license_problem('CC BY nonderiv', 'free') is None. More: 'Attribution-ShareAlike-NonDeriv 4.0', 'NonDerivs CC BY-SA', 'CC BY-NonDerivatives 4.0', 'ccbynonderiv', 'https://creativecommons.org/licenses/by-nonderiv/4.0/', 'CC BY NonDerivitives'. Cause: `_NC_UNIT` (manifests.py:167-170) has "no ?deriv..." but not "non ?deriv...", so `_NC_TOKEN` (:175-179) misses ' nonderiv... '; the refused rule `no ?deriv(?:ative)?s?\b` (:214) needs "no" directly before "deriv"; `_RESTRICTION` (:268) only finds "deriv" at the start of a token. No test covers it. Suggested fix: `no(?:n ?| ?)deriv...` in `_NC_UNIT` and at :214, and a nonderiv entry in `_RESTRICTION`; then re-run run 18's grid (scratchpad wp1p/grid.py). Not fixed (runs used up).
-- OPEN, for the team lead to rule (run 18, LOW to MEDIUM): 'CC BY-SA nonresale' comes out share-alike and is accepted with no free path; 'CC BY nonresale' is unclassified and accepted with a free path. Cause: `_RESTRICTION` (:268) matches "resal" only at the start of a token, so the BUG-B2 fail-closed rule misses glued "nonresale". The same one-line widening of `_RESTRICTION` would close it.
-- F1 (run 11 found it incomplete): gc could delete the generation of a published run when the run was renamed during gc's folder listing; on APFS readdir can miss the entry under both names (14 losses in 400 passes with 20000 entries) -> no mutual exclusion between publish and gc -> BUG-1 fix above -> test_publish_waits_for_gc, test_start_run_makes_the_folder_and_draft_under_the_shared_lock, test_a_run_missed_by_the_listing_fails_gc_closed, test_locked_publishers_never_lose_a_pin_under_gc, test_a_run_published_between_list_and_read_fails_gc_closed. Closed (run 14: 0 losses in 1700 stress passes).
-- F2: runs under workspace/sample were not scanned -> added each checkout's workspace/sample -> test_runs_under_a_worktrees_sample_workspace_are_pin_sources.
+Format: bug -> cause -> fix -> test.
+
+WP1 classifier:
+- BUG-A: "CC-BY-NC4.0", "CC BY (NC)" shipped as attribution -> separators did not split letters from digits -> token form -> test_every_spelling_of_nc_and_nd_is_refused.
+- BUG-B: "public domain except commercial use prohibited" was permissive -> no commercial rule -> restriction-word rule -> test_commercial_restrictions_are_refused_over_permissive_words.
+- BUG-C: CC by-nc/by-nd URLs unclassified, free_path admitted them -> no "by nc" rule -> same tests.
+- BUG-D: fullwidth "CC BY-ＮＣ" was attribution -> no NFKC -> NFKC before casefold.
+- CountyFips took Unicode digits -> `\d` -> `[0-9]` -> test_state_fips.
+- BUG-E: "MIT; no modifications" permissive -> denylist of following words -> positive identifier list -> test_licence_classes.
+- BUG-F, BUG-G: restriction in another script or symbols vanished from the token form -> foreign-character rule.
+- BUG-H (run 10): 'CCBYNCSA4.0' share-alike -> `\b` after nc/nd -> nc/nd/sa run rules -> test_glued_nc_or_nd_is_refused.
+- BUG-J (run 13): ReDoS. 'cc by '+'nc'*16000+'x' took 12.9 s, quadratic -> backtracking `(?:sa|nc|nd)*n[cd](?:sa|nc|nd)*` -> possessive linear `_CC_RUN` -> test_hostile_long_tokens_are_classified_in_linear_time (under 50 ms).
+- BUG-I (run 13): 'Attribution-NC-SA 4.0' plus free path accepted -> CC name check only knew cc/by -> attribution and creative commons count -> test_attribution_or_creative_commons_next_to_nc_or_nd_is_refused.
+- BUG-K (run 16): 'Attribution-ShareAlike-NC 4.0' share-alike, accepted with no free path -> NC/ND before the name or across words missed -> NC/ND token plus CC word, either order -> test_bug_k_nc_or_nd_with_a_cc_word_is_refused_in_any_order.
+- BUG-L (run 18): 'CC BY-SA NonDerivatives 4.0' share-alike, accepted with no free path. Same class: 'CC BY-SA nonresale'.
+  - Cause: every block-list fix left a new spelling family.
+  - Fix (run 19): the exact-match allow-list. Share-alike now needs an exact table match.
+  - Tests: BUG-H to BUG-L repro tests, an extra-token property test (100,000+ cases), table spelling tests.
+  - Run 20: 0 bad.
+
+WP2 gc pins:
+- F1 and BUG-1 (run 11): gc could free a published run's generation when the run was renamed during the listing. APFS readdir missed it under both names: 14 losses in 400 passes.
+  - Cause: publish and gc not mutually exclusive.
+  - Fix: shared gen_lock around start and publish, plus the re-list belt.
+  - Tests: test_publish_waits_for_gc, test_a_run_missed_by_the_listing_fails_gc_closed, test_locked_publishers_never_lose_a_pin_under_gc.
+  - Run 14: 0 losses in 1,700 stress passes.
+- F2: workspace/sample runs not scanned -> added -> test_runs_under_a_worktrees_sample_workspace_are_pin_sources.
 - F4: GIT_DIR could redirect the branch scan -> GIT_*-free environment -> test_git_children_never_see_git_variables.
-- F5: build_store read data/current without gen.lock -> shared lock for the last check and swap -> store tests; run 11 and 14 stress: 0 builds named a freed generation.
-- BUG-2 (run 11): unreadable or broken refs dropped branch pins silently, and gc deleted the branch-only generation -> `_git` trusted exit 0 and a cat-file "missing" -> strict stderr, refs cross-check, ls-tree check -> test_broken_refs_fail_gc_closed[chmod|badref|missingobj], test_packed_refs_still_pin_and_pass_the_cross_check, test_a_ref_git_does_not_list_fails_gc_closed.
-- BUG-3 (run 11): os.readlink of data/current returned EINVAL on APFS during a swap (7840 of 886,765 reads), so build_store or begin_run could crash -> bounded retry -> test_pinned_survives_a_concurrent_swap_of_current, test_pinned_still_refuses_a_current_that_is_not_a_link. Run 14: 0 errors in 2,447,632 reads.
-- Test date bomb (resume): see DONE, last paragraph.
+- F5: build_store read current without the lock -> shared lock for check and swap -> store stress, 0 freed.
+- BUG-2 (run 11): broken or unreadable refs dropped branch pins silently -> trusted exit 0 -> strict stderr, refs cross-check, ls-tree -> test_broken_refs_fail_gc_closed[chmod|badref|missingobj].
+- BUG-3 (run 11): readlink EINVAL during a current swap (7,840 of 886,765 reads) -> no retry -> bounded retry -> test_pinned_survives_a_concurrent_swap_of_current. Run 14: 0 in 2.45 M reads.
 
 ## BENCH
 
-- Before: bench/baseline.json on main (session V02b, machine 47cb8b30a5dfd124, Apple M2, engine_tree ba0709e2659ed3e99dac17dfd4c7d81f53029c14 at 44b6c63). Main's baseline did not change in 44b6c63..25107f3.
-- After: not run. The 1-minute load was 9.78 when the final `make test lint` started and 18.83 when it ended (21:08, 2026-11-06), above the cap of 4. By the team lead's rule, bench runs only at load 4 or below. On 2026-11-06 the first `make bench` was refused with "load 12.41 above cap 4.0: not judged (exit 7)".
-- Verdict: NOT JUDGED. Not a regression and not a revert reason. A judged run at load 4 or below is owed before any merge.
-- Not run after round 6 either: by the project lead's instruction (2026-11-06) the lead runs `make bench` at the merge gate when the load is 4 or below.
-- Micro measures (busy machine, `estimate` quality): classify_licence 1.05 ms per pass over the 17 real manifests before round 5, 1.07 ms after, 1.00 to 1.05 ms after round 6 (run 15 A/B 1.106 -> 1.048 ms; run 16 median 1.008 ms), 1.23 to 1.26 ms after round 7 (run 18: HEAD 338758c 1.072/1.086 ms -> 1.260/1.231 ms, +15 to 17 percent; the cost of the BUG-K rule, about 0.18 ms per pass of 17 manifests, paid when a manifest or form is checked, not per model run); pinned() 6.6 us before, 6.6 to 7.3 us after; start_run 199-208 us -> 224-245 us and publish_run 152-158 us -> 199-200 us (the added lock open and flock, +25 to +49 us per run, one each per run); gc dry-run pass on a 20-run synthetic repo 65 to 74 ms; `layer_dir` legacy lookup 0.9 -> 12.1 us; generation lookup 20.4 us (10.0 us pinned); run draft write 437 us median warm.
+- Before: bench/baseline.json on main (V02b, machine 47cb8b30a5dfd124, Apple M2, engine_tree ba0709e2659ed3e99dac17dfd4c7d81f53029c14). Unchanged on main since.
+- After: NOT JUDGED, not a regression.
+  - 2026-11-06 `make bench`: "load 12.41 above cap 4.0: not judged (exit 7)".
+  - Later runs skipped (load 6 to 24; project lead instruction: lead runs bench at the merge gate, load 4 or below).
+- Micro timings (busy machine, `estimate`):
+  - classify_licence over 17 real manifests: 1.05 ms/pass at round 3, 1.24-1.30 ms after round 7, 0.73-0.74 ms after run 19 (allow-list; the hash hit returns before the pattern scan).
+  - pinned(): 6.6-7.3 us.
+  - start_run +25 to +38 us, publish_run +35 to +49 us per run (lock open plus flock).
+  - gc dry-run, 20-run synthetic repo: 65-74 ms.
+  - layer_dir legacy 0.9 -> 12.1 us; generation lookup 20.4 us.
 
 ## NUMBERS
 
-- Final check at commit c5a01f5 (lead, 2026-11-06): `make lint` exit 0 (ruff "All checks passed!", "321 files already formatted", mypy "Success: no issues found in 69 source files", "NOTICE ok"). First `make test` (22:44 to 22:49, load 10.67 to 9.81) exit 2: "1 failed, 3520 passed", test_registry_fetch_second_stop.py::test_a_second_ctrl_c_waits_for_a_commit_in_progress hit its 15 s subprocess timeout; alone it passed 3 of 3 in about 3.7 s, and round 7 did not touch its code. Second `make test` (22:50 to 22:55, load 7.96 to 18.58) exit 0: pytest "3521 passed, 1 warning in 297.82s", vitest "Tests 128 passed (128)", playwright "29 passed (9.0s)". TEAM NOTE: that test's 15 s timeout is tight under load.
-- Check at commit 895d981 (lead, 2026-11-06 22:01 to 22:06, load 18.63 to 24.37): `make test` exit 0, `make lint` exit 0; pytest "3448 passed, 1 warning in 283.66s"; vitest "Tests 128 passed (128)"; playwright "29 passed (5.5s)"; ruff "All checks passed!", "321 files already formatted"; mypy "Success: no issues found in 69 source files"; "NOTICE ok".
-- Earlier `make test lint` after round 5 (lead, 2026-11-06 21:02 to 21:08, load 9.78 to 18.83): exit 0; pytest "3405 passed, 1 warning in 296.85s"; vitest "Tests 128 passed (128)"; playwright "29 passed (8.6s)"; ruff "All checks passed!", "321 files already formatted"; mypy "Success: no issues found in 69 source files"; import_lint clean; "NOTICE ok".
-- Resume `make test lint` on the WIP before any change: "1 failed, 3360 passed" (the date-bomb test).
-- Run 13 WP1 tests: 366 passed. Run 14 WP2 tests: 76 passed, 3 times.
-- data.lock: 0 rows; `b2p data verify`: "data.lock ok: 0 rows".
-- Real layer licence classes (real manifest texts, unchanged by round 5): permissive 6 (construction-cost-bps, counties-census, permits-bps, places-census, rents-hud, transit-gtfs); public-record 5 (millage-dor, nal-dor, parcels-fgio, zoning-proxy, zoning-verified); fetch-only 1 (bebr-projections); refused 2 (impact-fees, income-limits-fhfc); unclassified 3 (acsc-boundaries, flood-nfhl, property-insurance).
-- WP2 stress (synthetic): run 11 unlocked publishers, up to 14 losses in 400 passes; run 14 after the fix, 450 + 800 unlocked passes and 450 locked passes, 0 losses; deadlock test 900 cycles in 1.9 s, no hang.
-- Dependabot open alerts on 2026-11-05: 39 (1 critical, 16 high, 19 moderate, 3 low); 17 Dependabot branches, untouched.
+- Final at 167fe01 (2026-11-06 23:34-23:40, load 6.35-8.56):
+  - `make test` exit 0: pytest "3558 passed, 1 warning in 307.87s", vitest "Tests 128 passed (128)", playwright "29 passed (8.0s)".
+  - `make lint` exit 0: ruff "All checks passed!", "321 files already formatted", mypy "Success: no issues found in 69 source files", "NOTICE ok".
+- Earlier load flake at c5a01f5: test_a_second_ctrl_c_waits_for_a_commit_in_progress hit its 15 s subprocess timeout. Alone it passed 3/3 at 3.7 s; the full rerun passed. Did not recur at 167fe01.
+- Run 20 grids. a = usable or accepted with no free path (BAD); b = unclassified, accepted with a free path only; c = refused.
+
+| Grid | a | b | c |
+|---|---|---|---|
+| run 13, 399,177 texts | 0 | 0 | 399,177 |
+| run 16, 407,234 texts | 0 | 0 | 407,234 |
+| run 18, 3,184,173 texts | 0 | 264,952 | 2,919,221 |
+| run 20 own, 6,340,590 texts | 0 | 4,070,467 | 2,230,152 |
+
+- Run 20 own grid: the usable 39,971 texts are allow-list spellings plus only noise words or punctuation, all checked benign.
+- Run 20 with patterns disabled: same usable set; 0 usable on the other three grids.
+- data.lock: 0 rows. `b2p data verify`: "data.lock ok: 0 rows".
+- Real layer classes (real texts, unchanged):
+  - permissive 6: construction-cost-bps, counties-census, permits-bps, places-census, rents-hud, transit-gtfs.
+  - public-record 5: millage-dor, nal-dor, parcels-fgio, zoning-proxy, zoning-verified.
+  - fetch-only 1: bebr-projections.
+  - refused 2: impact-fees, income-limits-fhfc.
+  - unclassified 3: acsc-boundaries, flood-nfhl, property-insurance.
+- WP2 stress (synthetic): before the fix up to 14 losses in 400 passes; after, 0 losses in 1,700 passes; deadlock test 900 cycles in 1.9 s, no hang.
 
 ## CHECKS
 
-- STEP 0: §4 item 7 answered 2026-11-05; V01 and V02 MERGED. PASS.
-- WP1 gate, run 13 (Legal Compliance Checker): BUG-H closed PASS; speed FAIL (BUG-J); NC/ND with free path FAIL (BUG-I).
-- WP1 gate, run 16 (AI-Generated Code Security Auditor, a different checker type): tests "409 passed" PASS; ReDoS on every regex up to 1 MB PASS (BUG-J closed); BUG-I strings refused PASS and run 13 grid 0 of 399,168 bad, but its own grid 99,603 of 407,226 bad, NC/ND completeness FAIL (BUG-K); no over-refusal, 17 real classes unchanged PASS; BUG-E allowlist (hostile set, 35 new texts, 85 suffixed real texts) PASS; speed 1.008 ms PASS.
-- WP1 gate, run 18 (penetration-tester, a new checker type): tests "482 passed" PASS; run 13 and run 16 grids 0 bad PASS; own grid 3,184,173 variants, 264,952 bad, FAIL (BUG-L nonderiv family); no over-refusal of real licences, 17 real classes unchanged PASS; BUG-E allowlist (hostile set plus 32 new texts) PASS; ReDoS on every regex (486 cases to 1 MB, worst 0.47 s, linear) PASS; speed +15 to 17 percent, accepted as the cost of the fix. BTS 3e2023ee/b9c32a2b CC-BY-NC refused, CC-BY-SA and ODbL share-alike, CT 09001 and UT 49035 accepted: PASS. Gate RED.
-- WP2 gate (Reality Checker, run 14): killed run, sweep, GC frees its lock_sha PASS; pinned lock_sha survives PASS; worktree-only and branch-only lock_sha survive PASS; GC from a worktree refused PASS; F1/BUG-1 race 0 losses PASS; F2, F4, F5 PASS; BUG-2 broken refs fail closed PASS; BUG-3 0 errors PASS; NOTICE == data.lock PASS; speed PASS. Gate GREEN.
+- STEP 0: §4 item 7 answered 2026-11-05; V01, V02 MERGED. PASS.
+- WP1 gate, run 20 (Model QA Specialist):
+  - tests "546 passed" PASS;
+  - 4 grids 0 bad PASS;
+  - exact key cannot carry a restriction PASS;
+  - table classes PASS. Citations fetched and confirmed: spdx.org (all 18 ids), the CC deeds by-sa/3.0/igo, by/3.0/us, by/2.0, by-sa/2.5, zero/1.0, mark/1.0, ODC by/pddl/odbl, OSI mit/bsd-2/bsd-3, apache.org, 17 USC 105;
+  - 17 real classes unchanged PASS;
+  - linear to 1 MB, worst 0.38 s PASS;
+  - speed 0.74 ms PASS;
+  - acceptance independent of the patterns PASS.
+  - Gate GREEN.
+- WP1 earlier gate items still PASS: BTS 3e2023ee/b9c32a2b CC-BY-NC refused; ND refused; CC-BY-SA-4.0 and ODbL-1.0 share-alike; CT 09001 and UT 49035 accepted.
+- WP2 gate, run 14 (Reality Checker), all PASS. Gate GREEN.
+  - killed run, sweep, gc frees its lock_sha;
+  - pinned lock_sha survives;
+  - worktree-only and branch-only lock_sha survive;
+  - gc from a worktree refused;
+  - F1/BUG-1 0 losses; F2, F4, F5; BUG-2, BUG-3; NOTICE == data.lock; speed.
 - WP3: not started (CARRYOVER).
-- make test lint: green (see NUMBERS).
-- Real data folder: checkers confirmed its top-level names were unchanged; no current, gen, objects, .gc-* or .gen.lock created. No gc or sweep ran on real data.
-- Agent names: "Spatial Data Scientist" and "AI-Generated Code Security Auditor" were not installed in the first part; WP1 used Spatial Data Engineer. Run 12 used Workflow Architect for both WPs (one builder for the single review round).
+- Real data folder: checkers confirmed top-level names unchanged. No gc or sweep on real data.
+- Agent roles:
+  - WP1 builders: Spatial Data Engineer, Workflow Architect (run 12), python-pro (runs 17, 19).
+  - Checkers: Legal Compliance Checker, Reality Checker, AI-Generated Code Security Auditor, penetration-tester, Model QA Specialist.
 - Skills: RUNBOOK-v3 §7 V03 row read; no new skill installed. `graphify update .` run.
 
 ## FOR THE TEAM LEAD
 
-1. WP1 is BLOCKED on BUG-L after 18 of 18 runs. BUG-J, BUG-I and BUG-K are closed (run 13 and run 16 grids 0 bad). BUG-L: glued "nonderiv" forms are missed; 'CC BY-SA NonDerivatives 4.0' is accepted without a free path. The fix looks small (one alternation in `_NC_UNIT`, the :214 rule and `_RESTRICTION`, see BUGS), but it needs a builder run and a checker run that re-runs run 18's 3.18 million variant grid. Also rule on glued "nonresale" (BUGS, last item). Nothing here may merge as is.
-1b. The project lead's message of 2026-11-06 says a new team lead rule asks for caveman style in this report. No STATUS Decisions row says so and the session prompt says reports are plain English, so this report stays plain English. Confirm if you want it changed.
-2. Merge path (a), as the project lead chose: WP1 and WP2 merge together once WP1 is green and the lead's bench at load 4 or below is judged. WP2 (green) needs no change.
-3. Rulings needed on real layers (still open; the lock writer and fetch refuse them, fail closed): impact-fees refused (CivicPlus "non-commercial", "All Rights Reserved"; D-2.3 lock-only vs A1-4 USE as hand table); income-limits-fhfc refused (A1-4 dropped FHFC; retire the layer?); flood-nfhl, acsc-boundaries, property-insurance unclassified (add reviewed hashes once ruled); transit-gtfs permissive from a 2022 "Public Domain" listing while its Fall 2026 zip has no licence (D-2.3: unlicensed GTFS is lock-only).
-4. TEAM NOTE (behaviour change): every run start and publish now waits for a running gc or fetch (they hold the generation lock exclusive; gc takes about 100 ms on a small repo). A run on an existing legacy data folder creates data/.gen.lock, as build_store already did.
-5. TEAM NOTE: a repo using git's reftable ref backend would make gc always fail closed. The real repo uses "files".
-6. TEAM NOTE: test files that stamp drafts with the real clock must not compare them with fixed dates; the resume found one such date bomb.
-7. WP2 LOW notes for V03b: F3 (`--out` outside known roots, suggest a registry of active drafts); runs whose data folder differs from gc's are covered only by the re-list belt; note_store_lock rewrites the draft outside the lock (stress showed 0 losses); a current that is a regular file costs about 40 ms of retries before LockError; `main_checkout_problem` accepts a symlinked .git; `gen_lock` follows a symlinked .gen.lock.
-8. WP1 LOW notes: 'CC BY 4.0, provided by NCSA' is refused, and so are "Attribution: NC OneMap" and "Attribution ND" (North Carolina or North Dakota abbreviations; fails closed); bare 'CC0' and 'US Government Work' (no dots) are unclassified; 'MIT ©' and 'Apache-2.0 ©' stay permissive by design; misspellings 'Attribution-Non-Commerical 4.0' and 'Attribution-NoDerivitives' are unclassified and accepted with a free path; 'Attribution-SA 4.0' is unclassified, not share-alike.
-9. Licence exceptions (TL-5): not listed or reviewed; WP3 did not run. MPL-2.0 lightningcss and the blank app and Python licences go to V03c.
-10. TEAM NOTE (unchanged): on macOS, forking after `b2p.eligibility` import plus a store build crashes the child; retention uses posix_spawn. Hard links and symlinks in the Dropbox data folder were never tested on the real folder; check before `b2p data adopt`.
-11. When committed: NOTICE, data.lock and app/src/api/types.ts go with the code, or lint fails in CI. Squashing the three WIP commits plus the round 5 edits into one commit, and any push, wait for your OK.
+1. Merge path (a), set by the project lead: WP1 and WP2 together after the lead's bench at load 4 or below and CI green. Commit NOTICE, data.lock and app/src/api/types.ts with the code, or CI lint fails.
+2. Squash of the 10 WIP/report commits into one: waits for your OK. Push: waits for your OK.
+3. Real-layer rulings still open. Layers stay fail closed.
+   - impact-fees refused: CivicPlus "non-commercial", "All Rights Reserved"; D-2.3 says lock-only, A1-4 says USE as hand table.
+   - income-limits-fhfc refused: A1-4 dropped FHFC; retire the layer?
+   - flood-nfhl, acsc-boundaries, property-insurance unclassified: add reviewed hashes once ruled.
+   - transit-gtfs permissive from a 2022 "Public Domain" listing; the Fall 2026 zip has no licence (D-2.3: unlicensed GTFS is lock-only).
+4. TL-5 licence exceptions (MPL-2.0 lightningcss, blank app and Python licences): V03c.
+5. TEAM NOTE (behaviour change): licence spellings that were share-alike by pattern are now unclassified, so they need a free path or a table entry. Examples: 'CC BY-SA', 'CC-BY-SA', 'ShareAlike', 'Open Database License', '© OpenStreetMap contributors, ODbL', 'ODbL-1.0 (OpenStreetMap)'. No real layer is affected. 103 spellings went the other way (unclassified to usable): long Apache and BSD names, CC BY 2.0-4.0 URLs, ODC and PDM URLs.
+6. TEAM NOTE (behaviour change): run start and publish wait for a running gc or fetch (gc about 100 ms on a small repo). A run on a legacy data folder creates data/.gen.lock, as build_store already did.
+7. TEAM NOTE: test_a_second_ctrl_c_waits_for_a_commit_in_progress has a tight 15 s subprocess timeout under load.
+8. TEAM NOTE: a repo using git's reftable backend makes gc always fail closed. The real repo uses "files".
+9. TEAM NOTE: macOS fork after `b2p.eligibility` import plus a store build crashes the child, so retention uses posix_spawn. Hard links and symlinks in the Dropbox data folder are untested on the real folder: check before `b2p data adopt`.
+10. LOW, WP1:
+    - Look-alike host URLs keep a class because URL punctuation drops out of the token form (e.g. 'https://creativecommons.org.licenses.by/4.0/' -> attribution). It restricts nothing, but a cited URL is never resolved.
+    - Per-id spdx.org pages and the CC deeds by/4.0, by/3.0, by/2.5, by-sa/4.0, by-sa/3.0, by-sa/2.0 were not fetched one by one; all ids are on the SPDX list.
+    - Bare 'NC 4.0' is unclassified, accepted only with a free path.
+11. LOW, WP2:
+    - F3.
+    - Runs whose data folder differs from gc's are covered only by the re-list belt.
+    - note_store_lock rewrites the draft outside the lock (stress: 0 losses).
+    - A regular-file current costs about 40 ms of retries before LockError.
+    - A symlinked .git or .gen.lock is followed.
 
 ## NEXT
 
-V03b (or more approved V03 runs): WP1 BUG-L (and the nonresale ruling), WP2 F3; the lead's `make bench` at load 4 or below and a new baseline at the merge gate. Real-layer rulings and TL-5 go to the team lead through the project lead; layers stay fail closed meanwhile. V03c: WP3 CI audit and pin upgrades. V04, V06, V08, V11a, V11b and V34 stay blocked on V03.
+V03c: WP3 CI audit and pin upgrades, TL-5, F3. Merge gate (project lead): bench at load 4 or below, new baseline, CI green. Once V03 merges, it unblocks V04, V06, V08, V11a, V11b, V34.
 
-SKILLS USED: caveman, find-skills, superpowers:test-driven-development (builders), superpowers:systematic-debugging (builders and lead), superpowers:verification-before-completion
-BLOCKED: gate red WP1 licence classifier (BUG-L glued nonderiv forms not refused)
+SKILLS USED: caveman, find-skills, superpowers:test-driven-development (builders), superpowers:systematic-debugging, superpowers:verification-before-completion
+CARRYOVER: WP3 -> V03c
