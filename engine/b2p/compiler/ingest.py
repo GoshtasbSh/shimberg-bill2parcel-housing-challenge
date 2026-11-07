@@ -21,6 +21,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from b2p import states
 from b2p.transport import BadRedirect, DownloadError, Guard, open_url, wire_budget
 
 Format = Literal["bill", "statute"]
@@ -29,9 +30,10 @@ MAX_BYTES = 50 * 1024 * 1024
 # A design limit: a real statute page parses in well under a second.
 HTML_BUDGET_S = 10
 STRUCK_WARNING = "struck_text_undetectable"
-ALLOWED_HOSTS = frozenset(
-    {"www.flsenate.gov", "flsenate.gov", "www.leg.state.fl.us", "leg.state.fl.us"}
-)
+# The bill hosts of the state pack active at import (states/<id>.yaml bill_hosts;
+# Florida: flsenate.gov and leg.state.fl.us). Session V06 WP2 moved the list there;
+# check_url reads the active pack itself.
+ALLOWED_HOSTS = frozenset(states.active().bill_hosts)
 FETCH_TIMEOUT_S = 30
 FETCH_TOTAL_S = 120
 _CHUNK = 65536
@@ -248,8 +250,11 @@ def ingest(
 
 
 def check_url(url: str) -> None:
-    """Allow only https URLs on the Florida legislative hosts, with no port or user."""
-    refused = IngestError("url_not_allowed", f"{url!r} is not an allowed Florida URL")
+    """Allow only https URLs on the state pack's bill hosts, with no port or user."""
+    pack = states.active()
+    refused = IngestError(
+        "url_not_allowed", f"{url!r} is not an allowed {pack.name} URL"
+    )
     if not url.isprintable() or " " in url:
         raise refused
     try:
@@ -260,7 +265,7 @@ def check_url(url: str) -> None:
     # No ":" or "@" in the host part rules out any port, even an empty one, and users.
     if ":" in parts.netloc or "@" in parts.netloc:
         raise refused
-    if parts.scheme != "https" or host not in ALLOWED_HOSTS:
+    if parts.scheme != "https" or host not in pack.bill_hosts:
         raise refused
 
 

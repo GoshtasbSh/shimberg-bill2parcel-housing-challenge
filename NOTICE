@@ -8,4 +8,38 @@ Its licence text is quoted verbatim from the row. Only sources of licence class
 permissive or attribution are redistributed (06-DESIGN D-4.9); every other source is
 marked "not redistributed" and is fetched by each user from its own URL.
 
-No data sources are locked yet.
+Source: geo-cb-county-500k
+Licence class: permissive (redistributed)
+URL: https://www2.census.gov/geo/tiger/GENZ2025/shp/cb_2025_us_county_500k.zip
+Last edit date: 2026-04-23
+Fetched: 2026-11-07
+Counties: statewide
+Licence text:
+> public domain (US government work)
+
+Source: geo-cb-sldl-500k
+Licence class: permissive (redistributed)
+URL: https://www2.census.gov/geo/tiger/GENZ2025/shp/cb_2025_12_sldl_500k.zip
+Last edit date: 2026-04-23
+Fetched: 2026-11-07
+Counties: statewide
+Licence text:
+> public domain (US government work)
+
+Source: geo-cb-sldu-500k
+Licence class: permissive (redistributed)
+URL: https://www2.census.gov/geo/tiger/GENZ2025/shp/cb_2025_12_sldu_500k.zip
+Last edit date: 2026-04-23
+Fetched: 2026-11-07
+Counties: statewide
+Licence text:
+> public domain (US government work)
+
+Source: geo-tl-county
+Licence class: permissive (redistributed)
+URL: https://www2.census.gov/geo/tiger/TIGER2025/COUNTY/tl_2025_us_county.zip
+Last edit date: 2025-09-23
+Fetched: 2026-11-07
+Counties: statewide
+Licence text:
+> public domain (US government work)

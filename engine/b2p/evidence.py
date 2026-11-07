@@ -22,8 +22,7 @@ from pydantic import (
 from b2p.assumptions import AssumptionSet, LognormalBounds
 from b2p.download import REPO
 from b2p.draws import TAKE_UP_GROUPS, TAKE_UP_KEYS, percentile_value
-from b2p.manifests import HttpsUrl
-from b2p.rules import Semver, read_yaml
+from b2p.rules import HttpsUrl, Semver, read_yaml
 
 EVIDENCE = REPO / "evidence" / "studies.yaml"
 # A take-up key cites its studies as "evidence/studies.yaml: id, id, ..." in source.ref.

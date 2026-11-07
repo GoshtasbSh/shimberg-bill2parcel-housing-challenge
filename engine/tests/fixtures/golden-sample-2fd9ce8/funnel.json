@@ -1,0 +1,78 @@
+{
+  "adu-benchmark": [
+    {
+      "count": 40,
+      "name": "all parcels"
+    },
+    {
+      "count": 40,
+      "name": "in scope"
+    },
+    {
+      "count": 39,
+      "name": "option base"
+    },
+    {
+      "count": 34,
+      "name": "eligible"
+    },
+    {
+      "count": 34,
+      "name": "fits"
+    },
+    {
+      "count": 0,
+      "name": "feasible"
+    },
+    {
+      "count": 5,
+      "name": "missing inputs"
+    },
+    {
+      "count": 0,
+      "name": "no estimate"
+    },
+    {
+      "count": 0,
+      "name": "permits_authorized_median"
+    }
+  ],
+  "fees-benchmark": [
+    {
+      "count": 40,
+      "name": "all parcels"
+    },
+    {
+      "count": 40,
+      "name": "in scope"
+    },
+    {
+      "count": 39,
+      "name": "option base"
+    },
+    {
+      "count": 34,
+      "name": "eligible"
+    },
+    {
+      "count": 34,
+      "name": "fits"
+    },
+    {
+      "count": 31,
+      "name": "feasible"
+    },
+    {
+      "count": 5,
+      "name": "missing inputs"
+    },
+    {
+      "count": 0,
+      "name": "no estimate"
+    },
+    {
+      "count": 0,
+      "name": "permits_authorized_median"
+    }
+  ]
+}

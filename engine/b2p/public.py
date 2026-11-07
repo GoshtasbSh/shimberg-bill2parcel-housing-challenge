@@ -72,6 +72,7 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "load_layer",
         "ships",
     ),
+    "b2p.neighbours": ("BoxIndex",),
     "b2p.pipeline": ("RUN_OPTIONS",),
     "b2p.rules": (
         "MAX_YAML_BYTES",
@@ -168,6 +169,7 @@ if TYPE_CHECKING:
         load_layer,
         ships,
     )
+    from b2p.neighbours import BoxIndex
     from b2p.pipeline import RUN_OPTIONS
     from b2p.rules import (
         MAX_YAML_BYTES,
@@ -211,6 +213,7 @@ def __dir__() -> list[str]:
 
 __all__ = [
     "ARTIFACT",
+    "BoxIndex",
     "COUNTY_FIPS",
     "DEFAULT_SCENARIOS",
     "DETERMINISTIC",

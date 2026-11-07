@@ -1,4 +1,53 @@
 {
-  "entries": [],
+  "entries": [
+    {
+      "county_fips": null,
+      "distinct_ids": 67,
+      "fetched_at": "2026-11-07T08:36:37Z",
+      "last_edit_date": "2026-04-23",
+      "licence_class": "permissive",
+      "licence_text": "public domain (US government work)",
+      "rows": 67,
+      "sha256": "aa976c00b181939755d0da757f4c7c2dc0103c3b3b4530fb2a91c2bb62fc777c",
+      "source": "geo-cb-county-500k",
+      "url": "https://www2.census.gov/geo/tiger/GENZ2025/shp/cb_2025_us_county_500k.zip"
+    },
+    {
+      "county_fips": null,
+      "distinct_ids": 120,
+      "fetched_at": "2026-11-07T08:36:37Z",
+      "last_edit_date": "2026-04-23",
+      "licence_class": "permissive",
+      "licence_text": "public domain (US government work)",
+      "rows": 120,
+      "sha256": "9cf65e95795eeb78337ee3fb37452974b56586f90f05b31d6b0ec780b588ffa3",
+      "source": "geo-cb-sldl-500k",
+      "url": "https://www2.census.gov/geo/tiger/GENZ2025/shp/cb_2025_12_sldl_500k.zip"
+    },
+    {
+      "county_fips": null,
+      "distinct_ids": 40,
+      "fetched_at": "2026-11-07T08:36:37Z",
+      "last_edit_date": "2026-04-23",
+      "licence_class": "permissive",
+      "licence_text": "public domain (US government work)",
+      "rows": 40,
+      "sha256": "381069707b36ed301609cb5ef80d48683ddf153badf6a805151cf2442a08dc66",
+      "source": "geo-cb-sldu-500k",
+      "url": "https://www2.census.gov/geo/tiger/GENZ2025/shp/cb_2025_12_sldu_500k.zip"
+    },
+    {
+      "county_fips": null,
+      "distinct_ids": 67,
+      "fetched_at": "2026-11-07T08:36:37Z",
+      "last_edit_date": "2025-09-23",
+      "licence_class": "permissive",
+      "licence_text": "public domain (US government work)",
+      "rows": 67,
+      "sha256": "9c6e9d9076abce2670d1de255de3710c35ecca00a7005d88e012dec52d95f763",
+      "source": "geo-tl-county",
+      "url": "https://www2.census.gov/geo/tiger/TIGER2025/COUNTY/tl_2025_us_county.zip"
+    }
+  ],
   "schema_version": 1
 }

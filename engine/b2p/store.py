@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from b2p import states
 from b2p.datalock import Pin, gen_lock, layer_dir, pinned
 from b2p.download import data_dir, safe_child
 from b2p.io import move_file, swap_dir
@@ -28,15 +29,15 @@ if TYPE_CHECKING:
     import numpy as np
     import pyarrow as pa  # type: ignore[import-untyped]
 
+
 STORE = "b2p.duckdb"
 LOCK_TABLE = "b2p_lock"  # one row: the data.lock sha the store was built from
 LOOKUP = "store/parcel_place"
 SQFT_PER_M2 = 1 / 0.3048**2  # the international foot is exactly 0.3048 m
-# DOR county numbers 11 to 77 are alphabetical with Dade at 23, so the FIPS code is the
-# odd number 2 * (co_no - 10) - 1, except Miami-Dade, whose FIPS code is 086.
-COUNTY_FIPS = {
-    n: "12086" if n == 23 else f"12{2 * (n - 10) - 1:03d}" for n in range(11, 78)
-}
+# County number -> five digit FIPS code of the active state pack (states/<id>.yaml,
+# b2p.states; Session V06 WP2 moved the Florida rule, DOR numbers 11 to 77 with
+# Miami-Dade 086, into states/fl.yaml as an explicit cited list).
+COUNTY_FIPS: dict[int, str] = states.active().county_fips
 # View name -> layer id; each view reads that layer's folder in the data dir.
 LAYER_VIEWS = {
     "counties": "counties-census",
@@ -140,6 +141,52 @@ def duckdb_config(
     }
 
 
+# D-4.1: parcels are cut into blocks of 4096 by global index and a chunk is whole
+# blocks, so a chunk size is the parcels per chunk (D-2.5) rounded down to whole blocks.
+# Team lead L-2 (2026-11-07): the chunk size never changes outputs (byte-identical at
+# every chunk size, Session V06 WP3), so it is a memory setting here, read from
+# B2P_PARCELS_PER_CHUNK, and not in the assumption set, its hash or the run inputs.
+CHUNK_BLOCK = 4096
+CHUNK_ENV = "B2P_PARCELS_PER_CHUNK"
+# Team lead L-1 (2026-11-07), estimate: D-2.5 caps peak resident memory at 8 GB
+# (10^9 bytes) summed over the run child, the API process and a live worker. Measured
+# by Session V06 WP3 on the 16 GB Mac (b2p run simulate, default scenarios, 1,024
+# draws, SCENARIO_THREADS 4, real Alachua subsets of 25,000, 50,000 and 100,000
+# parcels, getrusage maxrss, least squares): run child fixed memory 0.418 and 0.456 GB,
+# slope 15,821 and 16,349 bytes per parcel; Alachua API process about 0.44 GB. The
+# default takes the higher fixed memory and slope, so the cap holds at both ends.
+# The live worker (B10) is not measured yet; the real 250,000+ parcel test is Phase S.
+MEMORY_CAP_BYTES = 8 * 10**9
+RUN_FIXED_BYTES = 456_000_000
+API_BYTES = 440_000_000
+BYTES_PER_PARCEL = 16_349
+DEFAULT_PARCELS_PER_CHUNK = (
+    MEMORY_CAP_BYTES - RUN_FIXED_BYTES - API_BYTES
+    # 434,521 (434,176 in whole blocks); about 436,000 (team lead L-1)
+) // BYTES_PER_PARCEL
+
+
+def chunk_parcels(env: Mapping[str, str] | None = None) -> int:
+    """Return the parcels per memory chunk, rounded down to whole CHUNK_BLOCK blocks.
+
+    B2P_PARCELS_PER_CHUNK in env (default the process environment) overrides
+    DEFAULT_PARCELS_PER_CHUNK; blank or unset takes the default. A value that is not a
+    whole number of at least CHUNK_BLOCK raises ValueError naming the variable. It
+    works beside DuckDB's own memory_limit (duckdb_config), which the slope includes.
+    """
+    env = os.environ if env is None else env
+    text = env.get(CHUNK_ENV, "").strip()
+    if not text:
+        value = DEFAULT_PARCELS_PER_CHUNK
+    elif text.isascii() and text.isdigit() and int(text) >= CHUNK_BLOCK:
+        value = int(text)
+    else:
+        raise ValueError(
+            f"{CHUNK_ENV}={text!r} must be a whole number of at least {CHUNK_BLOCK}"
+        )
+    return value // CHUNK_BLOCK * CHUNK_BLOCK
+
+
 def open_duckdb(
     path: str = ":memory:", *, read_only: bool = False
 ) -> duckdb.DuckDBPyConnection:
@@ -150,10 +197,10 @@ def open_duckdb(
 
 
 def partitions(folder: Path) -> list[Path]:
-    """Return folder/co_no=NN/part.parquet for DOR county numbers 11 to 77, in order."""
+    """Return folder/co_no=NN/part.parquet for the pack's county numbers, in order."""
     found = folder.glob("co_no=*/part.parquet") if folder.is_dir() else []
     matches = ((p, _PARTITION.fullmatch(p.parent.name)) for p in found)
-    return sorted(p for p, m in matches if m and 11 <= int(m[1]) <= 77)
+    return sorted(p for p, m in matches if m and int(m[1]) in COUNTY_FIPS)
 
 
 def _layer_files(root: Path, layer_id: str, pin: Pin | None = None) -> list[Path]:

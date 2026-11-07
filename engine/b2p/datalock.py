@@ -33,14 +33,13 @@ from b2p.download import REPO, data_dir, snapshot_of
 from b2p.io import atomic_write, move_dir
 from b2p.manifests import (
     CountyFips,
-    HttpsUrl,
     LayerManifest,
     LicenceClass,
     Snapshot,
     classify_licence,
     error_lines,
 )
-from b2p.rules import Hex64, Slug
+from b2p.rules import Hex64, HttpsUrl, Slug
 
 if TYPE_CHECKING:
     import duckdb

@@ -1,0 +1,32 @@
+# Synthetic state pack for tests of the state pack refactor (session V06 WP2). Every
+# value is made up: state code 99 and these counties exist nowhere, the URLs are never
+# fetched. It checks that no engine code assumes Florida.
+id: xx
+state_fips: "99"
+name: Testland
+metric_crs: EPSG:3857
+bill_hosts:
+  - bills.example.test
+counties:
+  - {co_no: 1, fips: "99001", name: "First"}
+  - {co_no: 2, fips: "99003", name: "Second"}
+  - {co_no: 3, fips: "99005", name: "Third"}
+geo:
+  licence: public domain (US government work)
+  max_bytes: 1000
+  display:
+    tolerance_m: 400
+    svg_tolerance_m: 800
+    quantization: 1000
+    layers:
+      counties:
+        source: geo-test-county
+        url: https://example.test/county.zip
+        id_field: GEOID
+        name_field: NAME
+  point_join:
+    counties:
+      source: geo-test-tl-county
+      url: https://example.test/tl_county.zip
+      id_field: GEOID
+      name_field: NAME

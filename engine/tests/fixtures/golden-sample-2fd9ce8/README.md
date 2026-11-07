@@ -1,0 +1,5 @@
+# Golden synthetic sample run at main 2fd9ce8
+
+These files are the outputs of one simulation run on the clearly synthetic store sample, made with the code at main 2fd9ce8 (before Session V06). Session V06 made them on 2026-11-07 for the WP2 state pack gate (a pure refactor must give the same bytes); engine/tests/test_states.py compares a new run to them. Every number is illustrative, never real.
+
+How they were made: `git worktree add --detach worktrees/V06-golden 2fd9ce8`, then with `PYTHONPATH=<that worktree>/engine:<that worktree>/engine/tests` the script ran `build_sample(out / "data")`, `write_illustrative_assumptions(data / "illustrative.yaml")` and `run_simulation([11], ["adu-benchmark", "fees-benchmark"], out / "runs", draws=64, seed=7, metric="permits_authorized", data=data, assumptions=a)`. state.json, counties.json and funnel.json are copied from the run folder; `<scenario>.funnel.json` from its deterministic folder. Parquet files may not be committed, so parquet-sha256.json holds the sha256 of today.parquet and each options.parquet. The manifest, run.log and run.json hold run ids and times by design and are not kept.
