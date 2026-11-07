@@ -25,7 +25,7 @@ describe("NoUfAccountCard", () => {
     expect(text).toContain("Everything else, including a new bill written by hand, runs without it.");
     expect(text).toContain("needs a named reviewer");
     expect(text.split(/\s+/).length).toBeLessThan(60);
-    expect(text).not.toMatch(/—/);
+    expect(text).not.toMatch(/\u2014/);
   });
 
   it("links to the hand-written rules docs", () => {
