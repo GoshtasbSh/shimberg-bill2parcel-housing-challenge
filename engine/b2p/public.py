@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from b2p import __version__ as __version__
 
-# Once ARCH-6 lands (V05a), atomic_write and transport.open_url are re-exported here.
+# ARCH-6: the atomic writers of b2p.io (V05a); transport.open_url joins them later.
 
 # Each engine module and the public names the API takes from it.
 _NAMES: dict[str, tuple[str, ...]] = {
@@ -55,6 +55,7 @@ _NAMES: dict[str, tuple[str, ...]] = {
     "b2p.draws": ("DrawFrame", "draw_frame", "draws_max"),
     "b2p.evidence": ("EVIDENCE", "EvidenceLibrary", "load_evidence", "priors_payload"),
     "b2p.fields": ("field_spec",),
+    "b2p.io": ("atomic_path", "atomic_write", "move_dir", "move_file", "write_once"),
     "b2p.manifests": (
         "CountyResult",
         "FunnelStage",
@@ -150,6 +151,7 @@ if TYPE_CHECKING:
     from b2p.draws import DrawFrame, draw_frame, draws_max
     from b2p.evidence import EVIDENCE, EvidenceLibrary, load_evidence, priors_payload
     from b2p.fields import field_spec
+    from b2p.io import atomic_path, atomic_write, move_dir, move_file, write_once
     from b2p.manifests import (
         CountyResult,
         FunnelStage,
@@ -250,6 +252,8 @@ __all__ = [
     "YamlError",
     "__version__",
     "assumptions_hash",
+    "atomic_path",
+    "atomic_write",
     "build_store",
     "calibrate",
     "check_inputs",
@@ -275,6 +279,8 @@ __all__ = [
     "load_evidence",
     "load_layer",
     "load_rules",
+    "move_dir",
+    "move_file",
     "navigator_provider",
     "p_profit",
     "pdf",
@@ -292,4 +298,5 @@ __all__ = [
     "unconsumed_fields",
     "value_problems",
     "verify_lock",
+    "write_once",
 ]

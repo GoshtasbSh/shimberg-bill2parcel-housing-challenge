@@ -25,7 +25,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from b2p.public import ProviderError, load_config, read_env_file
+from b2p.public import ProviderError, load_config, move_dir, read_env_file
 from b2p.public import __version__ as ENGINE_VERSION
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -190,7 +190,7 @@ def copy_layers(src: Path, dst: Path) -> None:
     tmp = dst.with_name(f".tmp-{dst.name}")
     shutil.rmtree(tmp, ignore_errors=True)
     shutil.copytree(src, tmp, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    os.replace(tmp, dst)
+    move_dir(tmp, dst)
 
 
 def _check_sample(s: Settings, sample_root: Path) -> None:

@@ -26,6 +26,11 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V03 | BLOCKED | docs/reports/v2/session-V03.md | pending | 2026-11-06 |
 | V03 | CARRYOVER | docs/reports/v2/session-V03.md | pending | 2026-11-06 |
 | V03 | READY | docs/reports/v2/session-V03.md | pending | 2026-11-07 |
+| V05a | MERGED | docs/reports/v2/session-V05a.md | 4555415 (b8bdb1e) | 2026-11-07 |
+| V05a | IN-PROGRESS | docs/reports/v2/session-V05a.md | pending | 2026-11-05 |
+| V05a | READY | docs/reports/v2/session-V05a.md | pending | 2026-11-05 |
+| V05a | READY | docs/reports/v2/session-V05a.md | pending | 2026-11-05 |
+| V05a | READY | docs/reports/v2/session-V05a.md | pending (rebased on 25107f3; judged bench carried over, load) | 2026-11-06 |
 
 ## Decisions
 
@@ -73,3 +78,6 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | Caveman style | All session reports, STATUS notes, new-session prompts and messages to the lead use caveman style (terse, all technical facts, commands and numbers exact). Questions to the team lead stay full sentences. (team lead) | 2026-11-06 |
 | V03 WP3 carry | APPROVED: V03 WP3 (CI dependency and licence audit job, §4 item 7, pin upgrades incl. the critical Dependabot alert) carries to V03c, next high-priority session. V03 merges with WP1 and WP2. (team lead) | 2026-11-07 |
 | V03 reviewed layer licences | APPROVED as reviewed: bebr-projections fetch-only; construction-cost-bps, counties-census, places-census, permits-bps, rents-hud permissive; millage-dor, nal-dor, parcels-fgio, zoning-proxy, zoning-verified public-record. transit-gtfs is fetch-only (lock-only, not shipped) until its current licence is confirmed (D-2.3). (team lead) | 2026-11-07 |
+| F1 final runs | APPROVED +2 final runs (13, 14): run 13 fixes run 12 bugs 1-3 structurally (each border and stroke colour checked against its own Figma node instead of masking edge strips; per-frame tile or edge check with per-frame baselines; seal padding so text dx is 0). Run 14, a different checker, re-plants. Then F1 merges; further LOW holes go to F2 as CARRYOVER, not more F1 runs. (team lead) | 2026-11-07 |
+| F1 run 11 tolerances | ACCEPTED: text dx/dy offsets (`estimate`), tile_baselines margin 1, strip arc rows ceil(abs(delta))+12, overflow allowances, stamp box = Figma PNG size - 0.5 px. Every lead and checker plant must still go red with them. (team lead) | 2026-11-07 |
+| TL3 | YES: the S08 lead was messaged that compiler/provider.py:261 moves onto transport.Guard, host allowlist and recordings unchanged; V05b may move the provider. (team lead) | 2026-11-07 |

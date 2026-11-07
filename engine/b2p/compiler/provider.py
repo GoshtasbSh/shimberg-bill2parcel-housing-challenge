@@ -14,7 +14,6 @@ import json
 import os
 import re
 import string
-import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -25,6 +24,8 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, SecretStr
+
+from b2p.io import atomic_write
 
 ENV_NAMES = ("B2P_LLM_BASE_URL", "B2P_LLM_API_KEY", "B2P_LLM_MODEL")
 # Project decision (user, 2026-10-13): every language model call goes to UF NaviGator.
@@ -258,7 +259,9 @@ def navigator_provider(
     check_base_url(config.base_url)
     url = config.base_url.rstrip("/") + "/chat/completions"
     host = _host(url)
-    opener = urllib.request.build_opener(_NoRedirect(), *handlers)
+    opener = urllib.request.build_opener(  # http-lint: allow provider-navigator
+        _NoRedirect(), *handlers
+    )
     schema_refused = False
 
     def post(request: ChatRequest, response_format: dict[str, Any] | None) -> bytes:
@@ -377,16 +380,9 @@ _HEX64 = re.compile(r"[0-9a-f]{64}")
 
 
 def _write_json_atomic(path: Path, data: object) -> None:
-    fd, temp = tempfile.mkstemp(prefix=".b2p-", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(data, handle, ensure_ascii=False, indent=2)
-            handle.write("\n")
-        os.chmod(temp, 0o644)  # a recording is a shared test fixture, not a secret
-        os.replace(temp, path)
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
+    text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    # a recording is a shared test fixture, not a secret
+    atomic_write(path, text, mode=0o644)
 
 
 def recording_provider(

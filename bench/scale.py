@@ -25,6 +25,7 @@ from pathlib import Path
 from types import FrameType
 from typing import Any
 
+from b2p.io import atomic_write
 from b2p.runnames import DEFAULT_SCENARIOS
 
 from bench.cases import _b2p, parse_run_log
@@ -328,9 +329,7 @@ def _dump(data: object) -> str:
 
 def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    atomic_write(path, text)
 
 
 def merge_scale(path: Path, rows: dict[str, dict[str, Any]]) -> None:

@@ -127,7 +127,7 @@ def cache_statute(tmp_path: Path) -> Path:
 
 
 def temp_files(folder: Path) -> list[Path]:
-    return list(folder.glob(".b2p-*.tmp"))
+    return list(folder.glob(".tmp-*.tmp"))
 
 
 def test_compile_with_the_fake_provider_writes_a_draft_and_a_log(
@@ -225,7 +225,7 @@ def test_a_job_where_no_rule_survives_fails_with_code_no_rules(tmp_path: Path) -
     assert not (tmp_path / "draft.yaml").exists()
 
 
-def test_a_temp_file_is_named_b2p_tmp_and_is_gone_after_success(tmp_path: Path) -> None:
+def test_a_temp_file_is_named_tmp_dash_and_is_gone_after_write(tmp_path: Path) -> None:
     seen: list[str] = []
     real_replace = os.replace
 
@@ -236,7 +236,7 @@ def test_a_temp_file_is_named_b2p_tmp_and_is_gone_after_success(tmp_path: Path) 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(assemble.os, "replace", spy)
         write_atomic(tmp_path / "out.yaml", "a: 1\n")
-    assert seen[0].startswith(".b2p-") and seen[0].endswith(".tmp")
+    assert seen[0].startswith(".tmp-out.yaml.") and seen[0].endswith(".tmp")
     assert temp_files(tmp_path) == []
 
 

@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 from b2p.datalock import Pin, gen_lock, layer_dir, pinned
 from b2p.download import data_dir, safe_child
+from b2p.io import move_file, swap_dir
 
 # duckdb, numpy, pyarrow and shapely load in the functions that use them, so the
 # commands that never build the store (b2p data status, validate) start without them.
@@ -86,17 +87,7 @@ def swap_in(new: Path, final: Path, merge: bool = False) -> None:
     for part in final.glob("co_no=*") if merge else []:
         if not (new / part.name).exists():
             shutil.copytree(part, new / part.name, copy_function=os.link)
-    old = new.with_name(new.name + "-old")
-    final.parent.mkdir(parents=True, exist_ok=True)
-    if final.exists():
-        os.replace(final, old)
-    try:
-        os.replace(new, final)
-    except OSError:
-        if old.exists():
-            os.replace(old, final)
-        raise
-    shutil.rmtree(old, ignore_errors=True)
+    swap_dir(new, final)
 
 
 def _place_shapes(path: Path) -> tuple[np.ndarray, np.ndarray]:
@@ -265,7 +256,7 @@ def build_store(data: Path | None = None) -> Path:
                 new = folder / STORE
                 _write_store(new, sources, pin)
                 final.with_name(STORE + ".wal").unlink(missing_ok=True)
-                os.replace(new, final)
+                move_file(new, final)
             finally:
                 shutil.rmtree(folder, ignore_errors=True)
             return final

@@ -15,11 +15,13 @@ import urllib.parse
 import urllib.request
 from collections.abc import Sequence
 from html.parser import HTMLParser
-from http.client import HTTPException, HTTPMessage
+from http.client import HTTPException
 from pathlib import Path
-from typing import IO, Literal
+from typing import Literal
 
 from pydantic import BaseModel
+
+from b2p.transport import BadRedirect, DownloadError, Guard, open_url, wire_budget
 
 Format = Literal["bill", "statute"]
 
@@ -262,58 +264,6 @@ def check_url(url: str) -> None:
         raise refused
 
 
-class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
-    """Re-checks every redirect target against the allowed hosts.
-
-    build_opener gives it an order below every supplied handler, so an off-list
-    redirect is refused before another handler can send it.
-    """
-
-    def redirect_request(
-        self,
-        req: urllib.request.Request,
-        fp: IO[bytes],
-        code: int,
-        msg: str,
-        headers: HTTPMessage,
-        newurl: str,
-    ) -> urllib.request.Request | None:
-        check_url(newurl)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-    def http_error_302(
-        self,
-        req: urllib.request.Request,
-        fp: IO[bytes],
-        code: int,
-        msg: str,
-        headers: HTTPMessage,
-    ) -> object:
-        try:
-            target = headers.get("location") or headers.get("uri")
-            if target:
-                # urllib refuses an unknown scheme before redirect_request runs.
-                check_url(urllib.parse.urljoin(req.full_url, target))
-            return super().http_error_302(req, fp, code, msg, headers)
-        except ValueError as exc:  # a Location urllib cannot parse
-            raise IngestError("url_not_allowed", "a redirect URL is malformed") from exc
-
-    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
-
-
-def build_opener(
-    handlers: Sequence[urllib.request.BaseHandler] = (),
-) -> urllib.request.OpenerDirector:
-    """Build an opener that always re-checks redirects; handlers are only added."""
-    # urllib calls handlers in handler_order, lowest first. The checker gets an order
-    # below every supplied handler, so an early test redirect handler can never send
-    # an off-list request before the check runs. handler_order is a class variable
-    # (typeshed ClassVar), hence a one-off subclass instead of an instance attribute.
-    order = min((h.handler_order for h in handlers), default=0) - 1
-    checked = type("_CheckedFirst", (_CheckedRedirect,), {"handler_order": order})
-    return urllib.request.build_opener(checked(), *handlers)
-
-
 def ingest_url(
     url: str, *, handlers: Sequence[urllib.request.BaseHandler] = ()
 ) -> BillText:
@@ -322,24 +272,39 @@ def ingest_url(
 
 
 def _download(
-    opener: urllib.request.OpenerDirector,
-    request: urllib.request.Request,
     url: str,
+    handlers: Sequence[urllib.request.BaseHandler],
     deadline: float,
+    cookie: str | None = None,
 ) -> tuple[bytes, str]:
-    """Read one response body under the size cap and the shared deadline."""
+    """Read one response body through the transport guard (ARCH-6) under the size cap
+    and the shared deadline. check_url is the host policy on url and every redirect
+    hop; a cookie goes on the first request only, never across a redirect."""
     data = bytearray()
-    with opener.open(request, timeout=FETCH_TIMEOUT_S) as resp:
-        final = resp.geturl()
-        check_url(final)
-        # read1 returns as soon as any bytes arrive, so a slow drip still
-        # reaches the deadline check after every packet.
-        while len(data) <= MAX_BYTES and _clock() <= deadline:
-            if not (chunk := resp.read1(_CHUNK)):
-                break
-            data += chunk
-        if _clock() > deadline:
-            raise IngestError("fetch_failed", f"{url} took over {FETCH_TOTAL_S} s")
+    guard = Guard(url, time.monotonic() + FETCH_TOTAL_S, wire_budget(MAX_BYTES))
+    try:
+        with open_url(
+            url,
+            {},
+            False,
+            FETCH_TIMEOUT_S,
+            guard,
+            policy=check_url,
+            handlers=handlers,
+            first_hop_headers=None if cookie is None else {"Cookie": cookie},
+        ) as resp:
+            final = resp.geturl()
+            check_url(final)
+            # read1 returns as soon as any bytes arrive, so a slow drip still
+            # reaches the deadline check after every packet.
+            while len(data) <= MAX_BYTES and _clock() <= deadline:
+                if not (chunk := resp.read1(_CHUNK)):
+                    break
+                data += chunk
+            if _clock() > deadline:
+                raise IngestError("fetch_failed", f"{url} took over {FETCH_TOTAL_S} s")
+    finally:
+        guard.close()
     return bytes(data), final
 
 
@@ -369,23 +334,26 @@ def fetch_url(
     """
     check_url(url)
     deadline = _clock() + FETCH_TOTAL_S
-    opener = build_opener(handlers)
     try:
-        # Both URLs passed check_url: url above, final inside _download.
-        first = urllib.request.Request(url)  # noqa: S310
-        data, final = _download(opener, first, url, deadline)
+        data, final = _download(url, handlers, deadline)
         if (cookie := _site_check_cookie(data, url)) is not None:
-            retry = urllib.request.Request(final)  # noqa: S310
-            # Unredirected, so the cookie never follows a redirect to another host.
-            retry.add_unredirected_header("Cookie", cookie)
-            data, _ = _download(opener, retry, url, deadline)
+            # final passed check_url inside _download.
+            data, _ = _download(final, handlers, deadline, cookie)
             if _site_check_cookie(data, url) is not None:
                 raise IngestError(
                     "fetch_failed",
                     f"{url} answered twice with its site check page "
                     "(Please enable JavaScript); try again later or paste the text",
                 )
-    except (urllib.error.URLError, HTTPException, OSError, ValueError) as exc:
+    except BadRedirect as exc:
+        raise IngestError("url_not_allowed", "a redirect URL is malformed") from exc
+    except (
+        urllib.error.URLError,
+        HTTPException,
+        OSError,
+        ValueError,
+        DownloadError,
+    ) as exc:
         status = getattr(exc, "code", None)
         why = f"HTTP {status}" if status else type(exc).__name__
         raise IngestError("fetch_failed", f"could not fetch {url} ({why})") from exc

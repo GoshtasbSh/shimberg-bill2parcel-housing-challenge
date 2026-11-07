@@ -14,6 +14,8 @@ from contextlib import suppress
 from pathlib import Path
 from typing import IO
 
+from b2p.io import sync_dir, sync_file
+
 # The list is pruned of files already gone (their fetcher deleted them) once it grows
 # past this many, so a long-lived process that downloads a lot keeps it small.
 PRUNE_AT = 4096
@@ -57,12 +59,15 @@ def open_new(path: Path, mode: str) -> IO[bytes]:
 
 
 def replace(src: Path, dst: Path) -> None:
-    """os.replace(src, dst), dst then a transient file (src already is one)."""
+    """Move src to dst durably as b2p.io does, dst then a transient file (src already
+    is one). The rename runs under the lock so a stopping process tracks dst."""
+    sync_file(src)  # outside the lock: flushing a large download may take a while
     state = _STATE
     with state.lock:
         state.check()
-        os.replace(src, dst)
+        os.replace(src, dst)  # io-lint: allow transient-replace
         state.note(dst)
+    sync_dir(dst.parent)
 
 
 def make_folder(folder: Path, keep: Path) -> None:

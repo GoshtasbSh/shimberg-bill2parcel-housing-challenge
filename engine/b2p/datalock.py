@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from b2p.download import REPO, data_dir, snapshot_of
+from b2p.io import atomic_write, move_dir
 from b2p.manifests import (
     CountyFips,
     HttpsUrl,
@@ -174,35 +175,20 @@ def current_rows(lock: DataLock) -> dict[tuple[str, str | None], LockRow]:
 
 
 def replace_path(src: Path, dst: Path) -> None:
-    """Rename src over dst in one step. Every rename and swap of data, run and gc
-    folders goes through here (datalock, retention, pipeline, runs), so the later move
-    to b2p.io (V05a) changes one place."""
-    os.replace(src, dst)
-
-
-def _fsync_folder(folder: Path) -> None:
-    fd = os.open(folder, os.O_RDONLY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+    """Rename src (a folder, a finished file or a new symbolic link) over dst in one
+    step and fsync dst's folder. Every rename and swap of data, run and gc folders goes
+    through here (datalock, retention, pipeline, runs); since the V05a merge
+    (2026-11-07) it is b2p.io.move_dir, the ARCH-6 writer that tools/call_lint.py
+    allows. move_dir, not move_file: move_file fsyncs src, which follows a symbolic
+    link (the current swap) and fails on a folder."""
+    move_dir(src, dst)
 
 
 def write_atomic_bytes(path: Path, body: bytes) -> None:
-    """Write body to a temp file beside path, fsync it, then rename it over path."""
+    """Write body to path whole (b2p.io.atomic_write: temp file, fsync, rename, folder
+    fsync), making path's folder first."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(body)
-            handle.flush()
-            os.fsync(handle.fileno())
-        replace_path(Path(name), path)
-    except BaseException:
-        with suppress(FileNotFoundError):
-            os.unlink(name)
-        raise
-    _fsync_folder(path.parent)
+    atomic_write(path, body)
 
 
 def write_lock(path: Path, lock: DataLock) -> str:
@@ -376,11 +362,10 @@ def _swap_current(root: Path, lock_sha: str) -> None:
     tmp = root / f".current-{uuid.uuid4().hex}"
     os.symlink(target, tmp)
     try:
-        replace_path(tmp, link)
+        replace_path(tmp, link)  # fsyncs root
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
-    _fsync_folder(root)
 
 
 def _publish_object(root: Path, layer_id: str, folder: Path, sha: str) -> Path:
