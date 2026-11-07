@@ -368,6 +368,8 @@ def _chunk_folders(final: Path, counties: list[int], size: int) -> list[Path]:
     root = _no_link(final, DETERMINISTIC)
     found: dict[tuple[int, ...], Path] = {}
     for entry in sorted(os.scandir(root), key=lambda e: e.name):
+        if entry.name.startswith("."):  # .DS_Store and the like, as numprint._load
+            continue
         if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
             raise _refuse(final, f"{DETERMINISTIC}/{entry.name} is not a run folder")
         run = _read_json(final, f"{DETERMINISTIC}/{entry.name}/run.json")

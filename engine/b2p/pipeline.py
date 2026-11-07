@@ -34,7 +34,7 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
 from b2p import __version__, numprint, retention, reuse
 from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
-from b2p.datalock import lock_sha_of, store_lock_sha
+from b2p.datalock import lock_sha_of
 from b2p.download import REPO, data_dir
 from b2p.eligibility import (
     OPTIONS,
@@ -251,13 +251,18 @@ def read_parcels_and_lock(
     data: Path | None,
     counties: Sequence[int],
     before_read: Callable[[Any], None] | None = None,
+    con: Any = None,
 ) -> tuple[pa.Table, str | None]:
     """Return read_parcels' table and the lock sha of the same store file (None for
     a legacy store), read on one connection (Session V03). before_read, when given,
     is called with that connection just before the parcels are read (V04: the store
-    files are listed and stamped there, no second connection)."""
+    files are listed and stamped there, no second connection). con is an open store
+    connection the caller owns and closes (V04 merge gate: one open per run); None
+    opens and closes one here."""
     numbers = checked_counties(counties)
-    con = connect(data)
+    own = con is None
+    if own:
+        con = connect(data)
     try:
         lock_sha = lock_sha_of(con)
         views = {
@@ -280,7 +285,8 @@ def read_parcels_and_lock(
             before_read(con)
         table = con.sql(sql).to_arrow_table().combine_chunks()
     finally:
-        con.close()
+        if own:
+            con.close()
     present = set(table.column("co_no").to_pylist()) if table.num_rows else set()
     empty = [n for n in numbers if n not in present]
     if empty:
@@ -777,6 +783,7 @@ def run_deterministic_with_parcels(
     draft: bool = True,
     store_lock: str | None | _Lock = _Lock.UNREAD,
     nonce: str | None = None,
+    con: Any = None,
 ) -> tuple[Path, pa.Table]:
     """Run as run_deterministic; also return the parcels table the run read once.
 
@@ -796,6 +803,9 @@ def run_deterministic_with_parcels(
     V04 FA2': an existing <out>/<run_id> is verified (b2p.reuse) and returned with
     the parcels read for the check; the run builds in .tmp-<run_id>-<nonce> (nonce
     default: a fresh uuid4 hex) and never replaces a folder when it publishes.
+    con is an open store connection the caller owns (a simulation passes its own);
+    None opens one here for the lock sha and the parcels and closes it after the read
+    (V04 merge gate: each extra store open cost about 6 ms).
     """
     started = dt.datetime.now(dt.UTC)
     clock = _Clock()
@@ -820,48 +830,56 @@ def run_deterministic_with_parcels(
         "settings": _settings_json(cfg),
     }
     methods = resolve_methods(assumption_set)
-    lock_up = store_lock_sha(root) if store_lock is _Lock.UNREAD else store_lock
-    identity = run_identity(inputs, lock_up, methods)
-    run_id = run_hash(identity)
-    final = out / run_id
-    if os.path.lexists(final):  # V04 FA2': the same inputs are the same run
-        parcels, lock_sha = read_parcels_and_lock(root, numbers)
-        if lock_sha != lock_up:
-            raise ValueError(REBUILT)
-        now: dict[tuple[str, str | None], str] = {
-            ("parcels", None): table_hash(parcels)
-        }
-        reuse.verify_run_folder(final, run_id, root, store=now)
-        log.info("run %s reused: %s", run_id, final)
-        return final, parcels
-    out.mkdir(parents=True, exist_ok=True)
-    scratch = reuse.scratch_path(out, run_id, nonce)
-    # Raises if another run holds this name; then nothing is removed. With draft, the
-    # mkdir and the draft (one small file pinning the data generation while the run
-    # reads it) are made under the generation lock held shared (review round 5,
-    # BUG-1); a nested chunk run (draft=False) lives inside another run's .tmp folder,
-    # which no gc lists, so it takes no lock.
-    start_sha = retention.start_run(scratch, root, draft=draft, run_id=run_id)
+    # One store connection names the run (lock sha) and reads the parcels; it is
+    # closed after the read unless the caller owns it (V04 merge gate).
+    shared = con
+    con = connect(root) if shared is None else shared
     try:
-        # V04: the store files are listed and stamped just before the read; their
-        # content is hashed later in the main thread's wait and kept only if the
-        # stamp is the same after the hash (no write in between), else a later reuse
-        # check reads the store itself (b2p.reuse.verify_run_folder).
-        snap: dict[str, Any] = {}
+        lock_up = lock_sha_of(con) if store_lock is _Lock.UNREAD else store_lock
+        identity = run_identity(inputs, lock_up, methods)
+        run_id = run_hash(identity)
+        final = out / run_id
+        if os.path.lexists(final):  # V04 FA2': the same inputs are the same run
+            parcels, lock_sha = read_parcels_and_lock(root, numbers, con=con)
+            if lock_sha != lock_up:
+                raise ValueError(REBUILT)
+            now: dict[tuple[str, str | None], str] = {
+                ("parcels", None): table_hash(parcels)
+            }
+            reuse.verify_run_folder(final, run_id, root, store=now)
+            log.info("run %s reused: %s", run_id, final)
+            return final, parcels
+        out.mkdir(parents=True, exist_ok=True)
+        scratch = reuse.scratch_path(out, run_id, nonce)
+        # Raises if another run holds this name; then nothing is removed. With draft,
+        # the mkdir and the draft (one small file pinning the data generation while
+        # the run reads it) are made under the generation lock held shared (review
+        # round 5, BUG-1); a nested chunk run (draft=False) lives inside another run's
+        # .tmp folder, which no gc lists, so it takes no lock.
+        start_sha = retention.start_run(scratch, root, draft=draft, run_id=run_id)
+        try:
+            # V04: the store files are listed and stamped just before the read; their
+            # content is hashed later in the main thread's wait and kept only if the
+            # stamp is the same after the hash (no write in between), else a later reuse
+            # check reads the store itself (b2p.reuse.verify_run_folder).
+            snap: dict[str, Any] = {}
 
-        def stamp(con: Any) -> None:
-            files = reuse.store_files(con, root)
-            snap["files"] = files
-            snap["stamp"] = None if files is None else reuse.store_stamp(files)
+            def stamp(con: Any) -> None:
+                files = reuse.store_files(con, root)
+                snap["files"] = files
+                snap["stamp"] = None if files is None else reuse.store_stamp(files)
 
-        parcels, lock_sha = read_parcels_and_lock(root, numbers, stamp)
-        if draft:
-            retention.note_store_lock(scratch, start_sha, lock_sha, run_id=run_id)
-        if lock_sha != lock_up:
-            raise ValueError(REBUILT)
-    except BaseException:
-        shutil.rmtree(scratch, ignore_errors=True)
-        raise
+            parcels, lock_sha = read_parcels_and_lock(root, numbers, stamp, con=con)
+            if draft:
+                retention.note_store_lock(scratch, start_sha, lock_sha, run_id=run_id)
+            if lock_sha != lock_up:
+                raise ValueError(REBUILT)
+        except BaseException:
+            shutil.rmtree(scratch, ignore_errors=True)
+            raise
+    finally:
+        if shared is None:
+            con.close()
     clock.tick("read parcels")
 
     def elig_settings(rf: RulesFile | None) -> EligibilitySettings:

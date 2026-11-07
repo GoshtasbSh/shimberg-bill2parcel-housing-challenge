@@ -48,6 +48,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | F1 | READY | docs/reports/v2/session-F1.md | pending | 2026-11-07 |
 | V04 | IN-PROGRESS | docs/reports/v2/session-V04.md | pending | 2026-11-07 |
 | V04 | READY | docs/reports/v2/session-V04.md | pending (judged bench not run: load 4.37; cross-machine CI runs at merge) | 2026-11-07 |
+| V04 | READY | docs/reports/v2/session-V04.md | pending (merge-gate fix round: one store connection per run, sample_simulate total +3.7% vs main unjudged; .DS_Store reuse fix; judged bench not run: load 6.17) | 2026-11-07 |
 
 ## Decisions
 

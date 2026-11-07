@@ -563,3 +563,47 @@ def test_sweep_refuses_a_draft_whose_stored_path_is_another_folder(
     rep = retention.sweep(out, now=later, ttl=dt.timedelta(0))
     assert rep.refused == [moved.name] and rep.removed == []
     assert moved.is_dir()
+
+
+def _count_opens(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Count every DuckDB store open (b2p.store.open_duckdb) from now on."""
+    import b2p.store as store
+
+    opened: list[str] = []
+    real = store.open_duckdb
+
+    def counted(*args: Any, **kwargs: Any) -> Any:
+        opened.append(str(args[0]) if args else "")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(store, "open_duckdb", counted)
+    return opened
+
+
+def test_simulation_opens_the_store_once(
+    data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A one-chunk simulation reads the lock sha, parcels, ceilings and the store
+    file list on one connection (merge-gate bench fix: each extra open cost about
+    6 ms of the sample_simulate total)."""
+    opened = _count_opens(monkeypatch)
+    simulate(tmp_path / "runs", data)
+    assert len(opened) == 1, opened
+
+
+def test_deterministic_opens_the_store_once(
+    data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened = _count_opens(monkeypatch)
+    run_deterministic([11], SCENARIOS, tmp_path / "runs", data)
+    assert len(opened) == 1, opened
+
+
+def test_reuse_skips_dot_files_in_deterministic(
+    data: Path, ref: Path, tmp_path: Path
+) -> None:
+    """A Finder .DS_Store (or any dot file) inside <run>/deterministic/ is not a
+    chunk folder; reuse ignores it as numprint._load does (merge-gate MEDIUM)."""
+    final = copy_ref(ref, tmp_path / "runs")
+    (final / DETERMINISTIC / ".DS_Store").write_bytes(b"\x00\x00\x00\x01Bud1")
+    assert simulate(tmp_path / "runs", data) == final
