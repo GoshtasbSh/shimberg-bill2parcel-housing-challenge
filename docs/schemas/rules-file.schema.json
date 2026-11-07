@@ -259,6 +259,22 @@
           "title": "Applies To",
           "type": "string"
         },
+        "county_area": {
+          "anyOf": [
+            {
+              "enum": [
+                "unincorporated",
+                "whole_county"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "County Area"
+        },
         "jurisdictions": {
           "items": {
             "type": "string"

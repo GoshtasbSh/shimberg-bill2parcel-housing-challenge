@@ -445,3 +445,64 @@ def test_vacant_coded_parcel_without_living_area_is_a_vacant_lot_not_missing() -
     assert list(result.status) == ["eligible", "missing_inputs"]
     assert list(existing_living_area(table)[:1]) == [0.0]
     assert np.isnan(existing_living_area(table)[1])
+
+
+# ---------------------------------------------------------------- A1-6 (Session V07)
+
+
+def ordinance(area: str | None, codes: tuple[str, ...] = ("12001",)) -> RulesFile:
+    """The missing middle file as a county ordinance with scope.county_area area."""
+    rf = missing_middle()
+    source = rf.source.model_copy(update={"kind": "ordinance", "status": "enacted"})
+    scope = Scope(applies_to="county", jurisdictions=list(codes), county_area=area)  # type: ignore[arg-type]
+    return rf.model_copy(update={"source": source, "scope": scope})
+
+
+def test_a_county_ordinance_defaults_to_unincorporated_parcels_only() -> None:
+    table = parcels(
+        {"place_geoid": ""},  # unincorporated
+        {"place_geoid": "1207300"},  # inside a city of the county
+        {"place_geoid": None},  # no place: counts as unincorporated
+        {"county_fips": "12003", "place_geoid": ""},  # another county
+    )
+    assert list(in_scope(ordinance(None), table)) == [True, False, True, False]
+    assert list(in_scope(ordinance("unincorporated"), table)) == [
+        True,
+        False,
+        True,
+        False,
+    ]
+
+
+def test_a_county_ordinance_with_whole_county_reaches_city_parcels() -> None:
+    table = parcels({"place_geoid": ""}, {"place_geoid": "1207300"})
+    assert list(in_scope(ordinance("whole_county"), table)) == [True, True]
+
+
+def test_a_county_ordinance_leaves_incorporated_parcels_at_today() -> None:
+    rf = ordinance(None)
+    table = parcels({"place_geoid": "1207300"}, {"place_geoid": ""})
+    resolved = apply_scope(resolve(rf, baseline(), table), in_scope(rf, table))
+    for name, today in resolved.today.items():
+        assert np.array_equal(resolved.bill[name][:1], today[:1], equal_nan=True), name
+    assert list(resolved.bill["mm_max_units"]) == [1.0, 6.0]
+
+
+def test_a_bill_naming_counties_uses_the_whole_county() -> None:
+    rf = scoped(missing_middle(), "county", ["12001"])  # synthetic kind, like a bill
+    bill = rf.model_copy(
+        update={"source": rf.source.model_copy(update={"kind": "bill"})}
+    )
+    table = parcels({"place_geoid": "1207300"}, {"place_geoid": ""})
+    assert list(in_scope(bill, table)) == [True, True]
+
+
+def test_a_city_scope_bill_changes_no_parcel_outside_the_city() -> None:
+    rf = scoped(missing_middle(), "municipality", ["1207300"])
+    table = parcels(
+        {"place_geoid": "1207300"}, {"place_geoid": ""}, {"place_geoid": None}
+    )
+    resolved = apply_scope(resolve(rf, baseline(), table), in_scope(rf, table))
+    assert list(in_scope(rf, table)) == [True, False, False]
+    for name, today in resolved.today.items():
+        assert np.array_equal(resolved.bill[name][1:], today[1:], equal_nan=True), name

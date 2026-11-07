@@ -4,6 +4,7 @@ to the polygons. proxy_accuracy counts how often the zoning-proxy class matches 
 verified class (b2p data proxy-accuracy). Session 03 made it from store.py's view.
 Session V02b added county_parcels_sql: the same template with the county filter below
 every whole-store window and aggregate, for reading one chunk of counties fast.
+Session V07 added the House and Senate district codes (sldl, sldu) of parcel_districts.
 """
 
 from collections.abc import Sequence
@@ -28,6 +29,7 @@ _EMPTY = {
     "tot_lvg_area BIGINT, act_yr_blt BIGINT, homestead BOOLEAN, parcel_id, dor_uc, "
     "phy_zipcd, tax_auth_cd",
     "parcel_place": "co_no SMALLINT, parcel_id, place_geoid",
+    "parcel_districts": "co_no SMALLINT, parcel_id, sldl, sldu",
     "rents": "kind, county_fips, zip, hud_area_code, fmr_0 INTEGER, fmr_1 INTEGER, "
     "fmr_2 INTEGER, fmr_3 INTEGER, fmr_4 INTEGER",
     "income_limits": "county_fips, category_pct SMALLINT, hera_special BOOLEAN, "
@@ -44,6 +46,8 @@ _EMPTY = {
     "acsc_name",
 }
 _VIEW = Path(__file__).with_name("parcels_view.sql")
+# Views keyed by co_no that the per-county read filters below every window.
+_FILTERED = ("parcel_polygons", "parcel_place", "parcel_joins", "parcel_districts")
 
 
 def _empty(view: str) -> str:
@@ -69,7 +73,7 @@ def parcels_sql(views: set[str], counties: Sequence[int] | None = None) -> str:
     place += "ELSE coalesce(pp.place_geoid, '') END"
     if counties is None:
         cut = {"create": "CREATE VIEW parcels AS ", "county_and": ""}
-        source = {v: v for v in ("parcel_polygons", "parcel_place", "parcel_joins")}
+        source = {v: v for v in _FILTERED}
         attributes = "parcel_attributes"
     else:
         keep = ", ".join(str(int(n)) for n in counties)
@@ -78,9 +82,7 @@ def parcels_sql(views: set[str], counties: Sequence[int] | None = None) -> str:
         def only(view: str) -> str:  # view is a fixed layer name, keep validated ints
             return f"(SELECT * FROM {view} WHERE co_no IN ({keep}))"  # noqa: S608
 
-        source = {
-            v: only(v) for v in ("parcel_polygons", "parcel_place", "parcel_joins")
-        }
+        source = {v: only(v) for v in _FILTERED}
         attributes = only("parcel_attributes")
     return _VIEW.read_text(encoding="utf-8").format(
         empty=" ".join(_empty(v) for v in _EMPTY if v not in views),

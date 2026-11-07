@@ -6,15 +6,19 @@
 -- for the per-county read; there the polygons, place, parcel joins, attributes (before
 -- their QUALIFY) and millage slots keep only the counties asked for, below every window
 -- and aggregate, so a read costs the counties' rows, not the store's. One template.
+-- Session V07: sldl and sldu, the parcel's House and Senate district (NULL: none).
 {create}WITH {empty}
 base AS (SELECT p.parcel_id, p.co_no, f.county_fips, {place} AS place_geoid,
     a.dor_uc AS use_code, p.lot_area_m2, p.lot_area_m2 * {sqft} AS lot_sqft,
     a.jv AS just_value, a.lnd_val AS land_value, a.tot_lvg_area AS living_area,
-    a.act_yr_blt AS year_built, a.homestead, p.lon, p.lat, a.phy_zipcd, a.tax_auth_cd
+    a.act_yr_blt AS year_built, a.homestead, p.lon, p.lat, a.phy_zipcd, a.tax_auth_cd,
+    pd.sldl, pd.sldu
   FROM {parcel_polygons} AS p
   LEFT JOIN (VALUES {fips}) AS f(co_no, county_fips) ON f.co_no = p.co_no
   LEFT JOIN ({attributes}) AS a ON a.co_no = p.co_no AND a.parcel_id = p.parcel_id
-  LEFT JOIN {parcel_place} AS pp ON pp.co_no = p.co_no AND pp.parcel_id = p.parcel_id),
+  LEFT JOIN {parcel_place} AS pp ON pp.co_no = p.co_no AND pp.parcel_id = p.parcel_id
+  LEFT JOIN {parcel_districts} AS pd
+    ON pd.co_no = p.co_no AND pd.parcel_id = p.parcel_id),
 -- Impact fees per county and place: countywide and not_stated rows, unincorporated rows
 -- outside every place, city rows of that place; utility service area rows need a map.
 -- A place (or the unincorporated area) counts as researched only with a row of its own.

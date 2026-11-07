@@ -227,6 +227,7 @@ def assemble_draft(
     source = _source(bills)
     if source.status == "filed" and not any(b.metadata.status for b in bills):
         note += " Source status not found in the input; filed assumed."
+    note += " " + COUNTY_AREA_REVIEW
     return RulesFile(
         id=rules_id,
         title=title,
@@ -245,6 +246,15 @@ def assemble_draft(
         scenario_type="bill",
         rules=rules,
     )
+
+
+# A1-6 (Session V07): the compiler flags scope.county_area for review. The draft
+# scope is statewide; a reviewer narrowing it to counties sets whole_county for a
+# state bill naming counties, while a county ordinance defaults to unincorporated.
+COUNTY_AREA_REVIEW = (
+    "Review scope.county_area: unset (statewide draft); a state bill naming counties "
+    "uses whole_county, a county ordinance defaults to unincorporated."
+)
 
 
 class StepLog(BaseModel):

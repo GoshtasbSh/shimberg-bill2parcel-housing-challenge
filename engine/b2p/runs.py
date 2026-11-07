@@ -560,6 +560,12 @@ def _run_simulation(
         loaded = load_scenarios([str(p) for p in rule_paths])
         ids = [rf.id for rf in loaded]
         hsettings = HistogramSettings.from_assumptions(s)
+        # A2-10 route chosen in Session V07 (B13 bench): place_geoid is in every run's
+        # geo-cell key (route a), so every city and unincorporated total is an exact
+        # per-draw sum of cells. Alachua 21 cells, 1,376,256 B; statewide estimate 833
+        # cells, 54,591,488 B (formula: cells x 8 sides x 1,024 draws x 8 B, not bytes
+        # measured on disk), inside the D-4.4 256 MB cap; route (b) stays an option.
+        place_key = True
         share = no_estimate_share(s)
         files = _file_inputs(rule_paths, ids, assumptions_path, root)
         layers, snapshots = _layer_inputs()
@@ -656,7 +662,9 @@ def _run_simulation(
             for group, names in sorted(run["outputs"].items()):
                 for name, sha in sorted(names.items()):
                     outputs[f"{DETERMINISTIC}/{i}/{group}/{name}"] = str(sha)
-            piece = build(det, ids, hsettings, root, read, ties)
+            piece = build(
+                det, ids, hsettings, root, read, place_key=place_key, ties=ties
+            )
             h = piece if h is None else merge(h, piece)
             flags.update(read_county_flags(det, ids, share))
             for sc in ids:
