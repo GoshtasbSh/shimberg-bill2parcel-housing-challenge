@@ -53,6 +53,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V04 | READY | docs/reports/v2/session-V04.md | pending (fix round 3: gc freeze during a simulation; alachua aggregation 13 ms, write results 2 ms vs 4e6a24e 16-18 ms, unjudged load 6.4-7.6; outputs and 247 near_ties identical; judged bench not run: load 10.79) | 2026-11-07 |
 | V04 | READY | docs/reports/v2/session-V04.md | pending (fix round 4: checker BLOCK fixed, store stamp re-checked before each chunk, after ceilings and before publish, about 0.2 ms; gc freeze kept for callers (L2); paired timing not run: load 4.73) | 2026-11-07 |
 | V04 | READY | docs/reports/v2/session-V04.md | pending (fix round 5: false REBUILT in e2e seed fixed, store stamp drops ctime (macOS/Dropbox xattr touches), refusal logs changed file and field) | 2026-11-07 |
+| V04 | MERGED | docs/reports/v2/session-V04.md | c03b0ce (CI fix eb6db96: fingerprint on macos-15, cross-machine compare green) | 2026-11-07 |
 | V06 | IN-PROGRESS | docs/reports/v2/session-V06.md | pending | 2026-11-07 |
 | V06 | READY | docs/reports/v2/session-V06.md | pending (judged bench not run: load 4.4 to 6.3; lead decisions L-1, L-2 in report) | 2026-11-07 |
 | V06 | READY | docs/reports/v2/session-V06.md | pending (team lead L-1, L-2, point rule applied; judged bench at merge gate) | 2026-11-07 |
