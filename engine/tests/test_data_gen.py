@@ -16,6 +16,7 @@ import pytest
 from b2p import cli
 from b2p.datalock import (
     DataLock,
+    LockRow,
     _make_gen,
     _publish_object,
     _swap_current,
@@ -419,3 +420,66 @@ def test_cli_data_adopt_prints_a_skipped_stale_layer(
     out = capsys.readouterr().out
     assert "skipped syn-parts: " in out and "b2p data fetch syn-parts" in out
     assert "nothing to adopt" not in out
+
+
+def _lock_only_row(source: str) -> LockRow:
+    """A lock-only row like the geo rows (D-2.3): no layer object behind it."""
+    return LockRow(
+        source=source,
+        county_fips=None,
+        url="https://example.org/planted.zip",
+        last_edit_date=dt.date(2025, 9, 22),
+        rows=1,
+        distinct_ids=1,
+        sha256="a" * 64,
+        licence_text="public domain (US government work)",
+        licence_class="permissive",
+        fetched_at=dt.datetime(2026, 11, 7, tzinfo=dt.UTC),
+    )
+
+
+def test_adopt_repoints_current_after_lock_only_rows_moved_the_lock(
+    env: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """V07b: rows appended to data.lock outside a generation (the V06/V07 geo rows
+    before the fix) leave data/current on the old lock sha; adopt then makes the
+    generation of the current lock with the same objects and swaps current to it."""
+    from b2p.datalock import append_rows
+
+    data, layers = env
+    add_layer_folder(layers, layer_manifest("syn-a"))
+    (data / "syn-a").mkdir()
+    pq.write_table(pa.table({"parcel_id": ["x"]}), data / "syn-a" / "syn-a.parquet")
+    assert adopt(data, layers) == ["syn-a"]
+    entries = gen_entries(pinned(data).gen)
+    append_rows(lock_path(), [_lock_only_row("geo-planted")])
+    assert any("fetch or adopt again" in p for p in verify_lock(lock_path(), data))
+    assert cli.main(["data", "adopt"]) == 0
+    out = capsys.readouterr().out
+    assert f"data/current: gen/{lock_sha()}" in out
+    pin = pinned(data)
+    assert pin.lock_sha == lock_sha()
+    assert gen_entries(pin.gen) == entries
+    assert verify_lock(lock_path(), data) == []
+    assert adopt(data, layers) == []  # a second adopt changes nothing
+    assert pinned(data).lock_sha == lock_sha()
+
+
+def test_append_lock_only_repoints_a_stale_current_when_its_rows_are_present(
+    env: tuple[Path, Path],
+) -> None:
+    """V07b: re-running a lock-only append whose rows are already in data.lock still
+    makes the generation of the current lock when data/current is stale."""
+    from b2p.datalock import append_lock_only, append_rows
+
+    data, layers = env
+    add_layer_folder(layers, layer_manifest("syn-a"))
+    (data / "syn-a").mkdir()
+    pq.write_table(pa.table({"parcel_id": ["x"]}), data / "syn-a" / "syn-a.parquet")
+    adopt(data, layers)
+    row = _lock_only_row("geo-planted")
+    append_rows(lock_path(), [row])
+    assert pinned(data).lock_sha != lock_sha()
+    assert append_lock_only([row], data) == lock_sha()
+    assert pinned(data).lock_sha == lock_sha()
+    assert verify_lock(lock_path(), data) == []
