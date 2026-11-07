@@ -5,6 +5,7 @@ Session 07 made it, the extract stage of the bill compiler; the NaviGator-only c
 (2026-10-13) added the answer schema sent as the response_format.
 """
 
+import functools
 import hashlib
 import json
 import math
@@ -13,6 +14,7 @@ from typing import Any, Literal, cast, get_args
 
 from pydantic import BaseModel
 
+from b2p import states
 from b2p.compiler.provider import (
     AnswerError,
     Ask,
@@ -31,7 +33,8 @@ PROMPT_VERSION = "extract-v2"
 Kind = Literal["parameter", "exemption", "principle", "scope", "date"]
 
 _TEMPLATE = """\
-You extract housing-related land use rules from one clause of a Florida statute or \
+You extract housing-related land use rules from one clause of a \
+{{STATE_NAME}} statute or \
 bill. You only extract. You never interpret, summarize, compute, or fill gaps. The \
 user message gives a clause id, parent context, and the clause text. Rules must come \
 from the clause text; the parent context is for understanding only.
@@ -113,14 +116,25 @@ times the base fee","confidence":0.9,"note":null}]}\
 """
 
 
-def build_system_prompt() -> str:
-    """Fill the prompt template with one line per registry field."""
+@functools.cache
+def _render(state_name: str) -> str:
     lines = "\n".join(
         f"{spec.name} | {spec.value_type} | {spec.unit}" for spec in REGISTRY.values()
     )
-    return _TEMPLATE.replace("{{REGISTRY_LINES}}", lines)
+    return _TEMPLATE.replace("{{STATE_NAME}}", state_name).replace(
+        "{{REGISTRY_LINES}}", lines
+    )
 
 
+def build_system_prompt() -> str:
+    """Fill the prompt template with the active state pack name (06-DESIGN D-2.7;
+    Florida under the default pack, so the extract-v2 bytes and recording keys are
+    unchanged) and one line per registry field. Rendered once per state name."""
+    return _render(states.active().name)
+
+
+# The prompt of the pack active at import (Florida by default). build_request renders
+# the active pack's prompt per call, so a pack switched after import is honoured.
 SYSTEM_PROMPT = build_system_prompt()
 
 
@@ -207,18 +221,19 @@ def build_request(clause: Clause) -> ChatRequest:
         f"Parent context: {clause.parent_context or '(none)'}\n"
         f"Clause text:\n{clause.text}"
     )
+    system = build_system_prompt()
     key = recording_key(
         PROMPT_VERSION,
         clause.id,
         clause.text,
-        SYSTEM_PROMPT,
+        system,
         user,
         RESPONSE_FORMAT_JSON,
     )
     return ChatRequest(
         key=key,
         prompt_version=PROMPT_VERSION,
-        system=SYSTEM_PROMPT,
+        system=system,
         user=user,
         clause_id=clause.id,
         clause_sha256=hashlib.sha256(clause.text.encode("utf-8")).hexdigest(),

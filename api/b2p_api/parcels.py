@@ -30,6 +30,7 @@ from typing import Annotated, Any, Literal, cast
 
 import duckdb
 import numpy as np
+import pyarrow as pa  # type: ignore[import-untyped]
 import shapely  # type: ignore[import-untyped]
 from b2p.public import (
     COUNTY_FIPS,
@@ -39,6 +40,7 @@ from b2p.public import (
     AnswerError,
     Ask,
     AssumptionSet,
+    BoxIndex,
     ChatRequest,
     DrawFrame,
     ParcelResult,
@@ -267,16 +269,26 @@ def find_parcels(
         cur.close()
 
 
-# The SVG sketch: one STRtree per county, at most TREES_MAX, keyed by the store.
+# The SVG sketch: per county (at most TREES_MAX, keyed by the store) the parcel shapes
+# kept as WKB and a bbox index in Hilbert order (ARCH-7, Session V06), never a
+# whole-county STRtree of decoded shapes; a sketch decodes only its candidates.
+_DECODE_ROWS = 8192  # shapes decoded at once while the bounding boxes are measured
 
 
 @dataclass(frozen=True)
 class CountyTree:
-    """A county's parcel shapes, their ids and the STRtree over them."""
+    """A county's parcel shapes (WKB, store order), their ids and the box index."""
 
-    tree: Any
-    geoms: Any
+    wkb: Any
+    boxes: Any
     index: dict[str, int]
+
+    def shapes(self, rows: Any) -> Any:
+        """Return the decoded shapes of these rows (None for an unreadable one)."""
+        taken = self.wkb.take(pa.array(rows, pa.int64()))
+        return shapely.from_wkb(
+            taken.to_numpy(zero_copy_only=False), on_invalid="ignore"
+        )
 
 
 _TREES: OrderedDict[tuple[int, str, int, int], CountyTree] = OrderedDict()
@@ -300,13 +312,17 @@ def _county_tree(
             "WHERE co_no = ? AND geometry IS NOT NULL",
             [county],
         ).to_arrow_table()
-        geoms = shapely.from_wkb(
-            table["geometry"].to_numpy(zero_copy_only=False), on_invalid="ignore"
-        )
+        wkb = table["geometry"].combine_chunks()
+        bounds = np.full((len(wkb), 4), np.nan)
+        for a in range(0, len(wkb), _DECODE_ROWS):
+            part = wkb.slice(a, _DECODE_ROWS).to_numpy(zero_copy_only=False)
+            bounds[a : a + len(part)] = shapely.bounds(
+                shapely.from_wkb(part, on_invalid="ignore")
+            )
         index: dict[str, int] = {}
         for i, parcel_id in enumerate(table["parcel_id"].to_pylist()):
             index.setdefault(str(parcel_id), i)
-        found = CountyTree(tree=shapely.STRtree(geoms), geoms=geoms, index=index)
+        found = CountyTree(wkb=wkb, boxes=BoxIndex(bounds), index=index)
         _TREES[key] = found
         while len(_TREES) > TREES_MAX:
             _TREES.popitem(last=False)
@@ -392,16 +408,23 @@ def parcel_svg(
     built from numbers only; the parcel id is the only text, XML-escaped in <title>."""
     t = _county_tree(s, con, county)
     i = t.index.get(parcel_id)
-    if i is None or t.geoms[i] is None or t.geoms[i].is_empty:
+    target = None if i is None else t.shapes([i])[0]
+    if target is None or target.is_empty:
         return _svg(parcel_id, [], (0.0, 0.0, 1.0, 1.0))
-    target = t.geoms[i]
-    near = t.tree.query(target, predicate="dwithin", distance=NEIGHBOR_M)
+    # Candidates: boxes within NEIGHBOR_M of the parcel's box, in store order; the
+    # exact test is the distance. Nearest first; equal distances keep store order.
+    x0, y0, x1, y1 = target.bounds
+    pad = NEIGHBOR_M
+    near = t.boxes.query(x0 - pad, y0 - pad, x1 + pad, y1 + pad)
     near = near[near != i]
-    if near.size:
-        order = np.argsort(shapely.distance(t.geoms[near], target), kind="stable")
-        near = near[order][:NEIGHBORS_MAX]
+    found = t.shapes(near)
+    keep = shapely.dwithin(found, target, NEIGHBOR_M)
+    found = found[keep]
+    if found.size:
+        order = np.argsort(shapely.distance(found, target), kind="stable")
+        found = found[order][:NEIGHBORS_MAX]
     shapes = [("parcel", _simplified(target))]
-    shapes += [("neighbor", _simplified(g)) for g in t.geoms[near] if g is not None]
+    shapes += [("neighbor", _simplified(g)) for g in found if g is not None]
     bounds = tuple(shapely.total_bounds([g for _, g in shapes]).tolist())
     if not all(math.isfinite(b) for b in bounds):
         return _svg(parcel_id, [], (0.0, 0.0, 1.0, 1.0))

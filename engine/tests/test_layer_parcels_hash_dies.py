@@ -62,7 +62,7 @@ def test_a_killed_hash_on_the_kept_ids_path_falls_back_to_the_pass(
 
     monkeypatch.setattr(script, "_write", kill_then_write)
     assert run(script, tmp_path / "b", [11, 12]) == honest
-    assert calls == [[11, 12], [11, 12]]  # the kept ids were not trusted
+    assert calls == [[0, 11, 12], [0, 11, 12]]  # the kept ids were not trusted
     assert cache.read_bytes() == kept  # and the kept file was left as it was
 
 

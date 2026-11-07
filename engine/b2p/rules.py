@@ -7,7 +7,6 @@ Session 01 made it so every later session reads rules through the same checked c
 import datetime as dt
 import hashlib
 import json
-import re
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -28,14 +27,13 @@ MAX_YAML_BYTES = 1_048_576
 MAX_YAML_DEPTH = 100
 
 _STRICT = ConfigDict(extra="forbid", allow_inf_nan=False, frozen=True)
-_JURISDICTION_PATTERNS = {
-    "county": re.compile(r"^12\d{3}$"),
-    "municipality": re.compile(r"^12\d{5}$"),
-}
 
 Hex64 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Semver = Annotated[str, StringConstraints(pattern=r"^\d+\.\d+\.\d+$")]
 Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]*$")]
+# Moved from b2p.manifests (which re-exports it) in session V06 WP2, so b2p.states
+# does not load the manifest models on the light CLI import path.
+HttpsUrl = Annotated[str, StringConstraints(pattern=r"^https://\S+$")]
 Scalar = bool | int | float | str
 
 
@@ -202,17 +200,23 @@ class Scope(BaseModel):
     def _jurisdictions_match_level(
         cls, value: list[str], info: ValidationInfo
     ) -> list[str]:
+        # The state code and code patterns come from the active state pack (A2-3);
+        # imported here because b2p.states reads its pack through this module.
+        from b2p import states
+
+        pack = states.active()
         level = info.data.get("applies_to")
-        if level == "state" and value != ["12"]:
+        if level == "state" and value != [pack.state_fips]:
             raise ValueError(
-                'scope.jurisdictions must be exactly ["12"] for a state scope'
+                f'scope.jurisdictions must be exactly ["{pack.state_fips}"] for a'
+                " state scope"
             )
-        pattern = _JURISDICTION_PATTERNS.get(str(level))
+        pattern = pack.jurisdiction_patterns.get(str(level))
         if pattern is not None:
             bad = [code for code in value if not pattern.match(code)]
             if bad:
                 raise ValueError(
-                    f"scope.jurisdictions holds non-Florida {level} codes: {bad}"
+                    f"scope.jurisdictions holds non-{pack.name} {level} codes: {bad}"
                 )
         return value
 

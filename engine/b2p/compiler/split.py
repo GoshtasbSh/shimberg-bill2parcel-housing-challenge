@@ -26,6 +26,10 @@ from b2p.compiler.ingest import (
 )
 from b2p.io import atomic_write
 
+# Florida statute-citation adapter (06-DESIGN D-2.7: a state adapter, not a state
+# constant): the Florida Senate URL of a cited section. fetch_url gates it, like
+# every fetch, by ingest.check_url against the active pack's bill_hosts, so under
+# another pack this URL is refused, never fetched.
 STATUTE_URL = "https://www.flsenate.gov/Laws/Statutes/{year}/{section}"
 # Design bounds on the statute year, so no bogus value reaches a URL or a file name.
 _YEARS = range(1900, 2101)

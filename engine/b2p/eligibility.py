@@ -17,6 +17,7 @@ import numpy.typing as npt
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 
+from b2p import states
 from b2p.assumptions import AssumptionSet
 from b2p.rules import RulesFile
 from b2p.scenario import (
@@ -210,14 +211,16 @@ def in_scope(rf: RulesFile | None, parcels: pa.Table) -> Array:
     """Return True for each parcel inside the rules file's jurisdictions.
 
     No rules file reaches every parcel. A state scope matches county FIPS codes of
-    Florida (12...), a county scope county_fips, a municipality scope place_geoid.
+    the active state pack (Florida 12...), a county scope county_fips, a
+    municipality scope place_geoid.
     """
     n = parcels.num_rows
     if rf is None:
         return np.ones(n, dtype=bool)
     level, codes = rf.scope.applies_to, rf.scope.jurisdictions
     if level == "state":
-        hit = pc.starts_with(parcels.column("county_fips"), "12")
+        state = states.active().state_fips
+        hit = pc.starts_with(parcels.column("county_fips"), state)
     else:
         column = "county_fips" if level == "county" else "place_geoid"
         hit = pc.is_in(parcels.column(column), value_set=pa.array(codes, pa.string()))

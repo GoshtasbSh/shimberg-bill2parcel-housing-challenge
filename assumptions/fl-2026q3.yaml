@@ -27,6 +27,8 @@
 # 1.6.0 (Session 06 WP3, 2026-10-11, version unchanged) adds backtest_first_year (2015) and
 # backtest_last_year (2025), the window of the Census permits backtest; not drawn, so draws unchanged;
 # provisional defaults a housing reviewer edits (docs/defaults-review.md 13.10).
+# 1.6.0 (Session V06 WP3, 2026-11-07, version unchanged) adds parcels_per_chunk (496167), the
+# parcels a convert or join chunk holds, from the measured memory slope (D-2.5); not drawn.
 id: fl-2026q3
 version: 1.6.0
 title: Florida default assumptions, 2026 Q3
@@ -763,6 +765,17 @@ assumptions:
     distribution:
       kind: fixed
     note: "provisional default, user to review (S05); change in the UI settings; counties a simulation run reads and runs at once (the CLI flag --chunk overrides it); results do not depend on it, only memory and time do; Session 05 WP6 measures it on the Alachua sample"
+  - key: parcels_per_chunk
+    value: 496167
+    unit: parcels per chunk
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "estimate (Session V06 WP3, D-2.5, 2026-11-07): floor((8 GB - 0.15 GB) / slope) with GB = 10^9 bytes and slope 15,821 bytes of peak resident memory per parcel, the least-squares slope of b2p run simulate (default scenarios, 1,024 draws, SCENARIO_THREADS 4) on real Alachua subsets of 25,000, 50,000 and 100,000 parcels, two runs each, measured with getrusage maxrss on the 16 GB Mac; the engine rounds it down to whole blocks of 4,096 parcels (D-4.1); parcels whose shapes the parcels-fgio convert merges at once and parcel points per join tree; results do not depend on it, only memory and time do"
   - key: backtest_first_year
     value: 2015
     unit: calendar year

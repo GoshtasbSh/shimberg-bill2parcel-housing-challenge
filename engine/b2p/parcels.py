@@ -3,7 +3,8 @@
 build_parcel_joins writes one row per parcel with its flood zone, nearest stop, zoning
 class (verified, else proxy) and ACSC area; parcels_view.py builds the parcels view
 over them. Session 03 made it from store.py's view. Session V03 made it read every
-layer through datalock.layer_dir.
+layer through datalock.layer_dir. Session V06 (ARCH-7, D-2.5) replaced the whole-county
+point tree with chunks of chunk_parcels points in Hilbert order, one small tree each.
 """
 
 import importlib.util
@@ -19,16 +20,18 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import shapely  # type: ignore[import-untyped]
 from pyproj import Transformer
 
-from b2p import store
+from b2p import states, store
 from b2p.datalock import layer_dir
 from b2p.download import safe_child
+from b2p.neighbours import hilbert_order
 from b2p.parcels_view import ATTRIBUTES, JOINS
 
 ONE_MILE_M = 1609.344  # 5,280 international feet of 0.3048 m
 # The Session 03 plan rule, not a FEMA ranking: SFHA first, then this zone order.
 FLOOD_ORDER = ("V", "VE", "A", "AE", "AH", "AO", "AR", "A99", "X", "D")
 SPATIAL = ("flood-nfhl", "transit-gtfs", "zoning-verified", "zoning-proxy")
-_METERS = Transformer.from_crs(4326, 6439, always_xy=True)  # NAD83(2011) FL Albers
+# WGS84 to the state pack metric CRS (Florida: EPSG:6439, NAD83(2011) FL GDL Albers).
+_METERS = Transformer.from_crs(4326, states.active().metric_crs, always_xy=True)
 _NO_POINT = "no parcel point"
 _NO_ZONING = "no verified class at the point and no zoning-proxy data"
 _JUDGED = "proxy: confidence is a lookup judgment, not measured; basis "
@@ -59,14 +62,70 @@ def _pick(values: list[Any], rows: np.ndarray) -> list[Any]:
     return list(np.array([*values, None], dtype=object)[rows])
 
 
-def _covering(tree: shapely.STRtree, shapes: np.ndarray) -> Pairs:
-    """Return (point_no, shape_no) for every shape that covers a point of the tree,
-    sorted by point, then shape. A point on an edge is inside (covers).
+class PointIndex:
+    """The parcel points of one county in Hilbert order, cut into chunks of whole
+    D-4.1 blocks, with one small STRtree per chunk (ARCH-7, D-2.5).
 
-    The tree holds the parcel points and each shape is queried once and prepared, so
-    a shape of many vertices (one NFHL zone holds 187,070) is indexed once instead of
-    walked once per point; the pairs are the ones a point query with covered_by gives.
+    Points sort by the Hilbert key of their position in the pack metric CRS; a chunk
+    is chunk points in that order. A shape is queried only against the chunks whose
+    point box its box meets; every point is in exactly one chunk, so the pairs are
+    the ones one tree of all points gives, at any chunk size.
     """
+
+    def __init__(self, points: np.ndarray, chunk: int | None = None) -> None:
+        self.points = points
+        has = ~shapely.is_missing(points)
+        x = np.full(len(points), np.nan)
+        y = np.full(len(points), np.nan)
+        if has.any():
+            x[has], y[has] = _METERS.transform(
+                shapely.get_x(points[has]), shapely.get_y(points[has])
+            )
+        order = hilbert_order(x, y)
+        step = max(1, store.chunk_parcels() if chunk is None else int(chunk))
+        self.chunks: list[tuple[np.ndarray, shapely.STRtree, np.ndarray]] = []
+        for a in range(0, len(order), step):
+            rows = np.sort(order[a : a + step])
+            mine = points[rows]
+            box = np.asarray(shapely.total_bounds(mine), np.float64)
+            self.chunks.append((rows, shapely.STRtree(mine), box))
+
+    def covering(self, shapes: np.ndarray) -> Pairs:
+        """Return (point_no, shape_no) for every shape that covers a point, sorted by
+        point, then shape. A point on an edge is inside (covers).
+
+        Each shape is queried once per chunk it may touch and prepared, so a shape of
+        many vertices (one NFHL zone holds 187,070) is indexed once per chunk instead
+        of walked once per point; the pairs are the ones a point query with
+        covered_by gives.
+        """
+        bounds = shapely.bounds(shapes) if len(shapes) else np.empty((0, 4))
+        point_parts, shape_parts = [], []
+        for rows, tree, box in self.chunks:
+            near = np.flatnonzero(
+                (bounds[:, 0] <= box[2])
+                & (bounds[:, 2] >= box[0])
+                & (bounds[:, 1] <= box[3])
+                & (bounds[:, 3] >= box[1])
+            )
+            if near.size == 0:
+                continue
+            shape_no, point_no = tree.query(shapes[near], predicate="covers")
+            point_parts.append(rows[point_no])
+            shape_parts.append(near[shape_no])
+        if not point_parts:
+            return np.empty(0, np.int64), np.empty(0, np.int64)
+        point_no = np.concatenate(point_parts).astype(np.int64)
+        shape_no = np.concatenate(shape_parts).astype(np.int64)
+        order = np.lexsort((shape_no, point_no))
+        return point_no[order], shape_no[order]
+
+
+def _covering(tree: "PointIndex | shapely.STRtree", shapes: np.ndarray) -> Pairs:
+    """Return (point_no, shape_no) pairs of covering shapes, sorted by point, then
+    shape; tree is a PointIndex or one STRtree of all the points."""
+    if isinstance(tree, PointIndex):
+        return tree.covering(shapes)
     shape_no, point_no = tree.query(shapes, predicate="covers")
     order = np.lexsort((shape_no, point_no))
     return point_no[order], shape_no[order]
@@ -88,9 +147,7 @@ def _best(n_points: int, pairs: Pairs, n: int, keys: list[Any]) -> np.ndarray:
     return np.where(best < n, order[np.minimum(best, n - 1)], -1)
 
 
-def _flood(
-    points: np.ndarray, tree: shapely.STRtree, table: pa.Table | None
-) -> Columns:
+def _flood(points: np.ndarray, tree: PointIndex, table: pa.Table | None) -> Columns:
     """Flood zone by point; NULL with a reason when no point, no data or no polygon."""
     has, none = ~shapely.is_missing(points), [None] * len(points)
     if table is None:
@@ -110,7 +167,7 @@ def _flood(
 
 
 def _transit(lon: np.ndarray, lat: np.ndarray, stops: pa.Table | None) -> Columns:
-    """Nearest stop distance in EPSG:6439 meters; NULL beyond one mile."""
+    """Nearest stop distance in metric CRS meters; NULL beyond one mile."""
     has, none = np.isfinite(lon) & np.isfinite(lat), [None] * len(lon)
     if stops is None:
         return {"transit_dist_m": none, "transit_within_1mi": none}
@@ -128,9 +185,7 @@ def _transit(lon: np.ndarray, lat: np.ndarray, stops: pa.Table | None) -> Column
     return {"transit_dist_m": dist_m, "transit_within_1mi": within}
 
 
-def _verified(
-    points: np.ndarray, tree: shapely.STRtree, table: pa.Table | None
-) -> Columns:
+def _verified(points: np.ndarray, tree: PointIndex, table: pa.Table | None) -> Columns:
     """Class, confidence and reason of the covering zoning polygon, all read from
     classes.yaml by its zone code at build time, so editing the table cannot split
     them (the stored zclass is not used). Classed codes only, smallest area, lowest id;
@@ -177,7 +232,7 @@ def _rule(layer_id: str = "zoning-proxy") -> Any:
 
 
 def _proxy(
-    points: np.ndarray, tree: shapely.STRtree, uses: list[Any], table: pa.Table | None
+    points: np.ndarray, tree: PointIndex, uses: list[Any], table: pa.Table | None
 ) -> Columns:
     """Proxy class, basis and confidence per parcel by the zoning-proxy rule."""
     keys = ("zclass", "basis", "confidence")
@@ -242,7 +297,7 @@ def _zoning(found: Columns, proxy: Columns) -> Columns:
     }
 
 
-def _acsc(points: np.ndarray, tree: shapely.STRtree, data: Path) -> Columns:
+def _acsc(points: np.ndarray, tree: PointIndex, data: Path) -> Columns:
     """In-area flag and name; among areas sharing a point the first name wins."""
     files = store._layer_files(data, "acsc-boundaries")
     if not files:
@@ -271,7 +326,7 @@ def _use_codes(data: Path, co_no: int, ids: list[str]) -> list[Any]:
     return [found.get(i) for i in ids]
 
 
-def _county(data: Path, path: Path, co_no: int) -> pa.Table:
+def _county(data: Path, path: Path, co_no: int, chunk: int | None = None) -> pa.Table:
     """Return one county's joins, one row per parcel id (its first polygon row)."""
     table = pq.read_table(path, columns=["parcel_id", "lon", "lat"])
     keep = store._first_rows(table["parcel_id"])
@@ -281,7 +336,7 @@ def _county(data: Path, path: Path, co_no: int) -> pa.Table:
     has = np.isfinite(lon) & np.isfinite(lat)
     points = np.full(len(keep), None, dtype=object)
     points[has] = shapely.points(lon[has], lat[has])
-    tree = shapely.STRtree(points)  # one tree of the points for every polygon layer
+    tree = PointIndex(points, chunk)  # shared by every polygon layer
     stops = None  # every county's stops, so a county line does not hide a stop
     if _part(data, "transit-gtfs", co_no) is not None:
         files = store.partitions(layer_dir("transit-gtfs", data))
@@ -313,10 +368,11 @@ def _county(data: Path, path: Path, co_no: int) -> pa.Table:
 
 
 def build_parcel_joins(
-    data: Path, ready: Callable[[], object] = lambda: None
+    data: Path, ready: Callable[[], object] = lambda: None, chunk: int | None = None
 ) -> dict[str, int]:
     """Write store/parcel_joins/co_no=NN/part.parquet, swapped in whole once ready()
-    returns (build_store waits there for the place lookup); count rows."""
+    returns (build_store waits there for the place lookup); count rows. chunk is the
+    points per tree (default store.chunk_parcels()); the files are the same at any."""
     polygons = store.partitions(layer_dir(store.LAYER_VIEWS["parcel_polygons"], data))
     if not polygons:
         raise ValueError("the parcel joins need parcels-fgio data")
@@ -324,7 +380,8 @@ def build_parcel_joins(
     counts = dict.fromkeys(("parcels", "flood_zone", "verified", "proxy"), 0)
     try:
         for path in polygons:
-            table = _county(data, path, int(path.parent.name.removeprefix("co_no=")))
+            co_no = int(path.parent.name.removeprefix("co_no="))
+            table = _county(data, path, co_no, chunk)
             (new / path.parent.name).mkdir()
             pq.write_table(table, new / path.parent.name / "part.parquet")
             source = table["zoning_source"].to_pylist()

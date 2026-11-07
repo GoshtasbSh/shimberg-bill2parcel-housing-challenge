@@ -34,7 +34,7 @@ from typing import Literal, NoReturn, cast
 import yaml
 from pydantic import ValidationError
 
-from b2p import transient
+from b2p import states, transient
 from b2p.assumptions import keys_citing
 from b2p.datalock import commit_fetch, layer_dir, refuse_licence
 from b2p.download import REPO, ManualStepsNeeded, data_dir
@@ -55,7 +55,8 @@ from b2p.rules import YamlError, read_yaml
 from b2p.store import partitions, scratch_folder
 
 __all__ = ["IndexEntry", "data_dir", "error_lines", "license_problem", "read_index"]
-COUNTY_COUNT = 67  # DOR county numbers run 11 to 77
+# Counties of the active state pack (Florida: 67, DOR county numbers 11 to 77).
+COUNTY_COUNT = len(states.active().counties)
 # fetch --all runs at most this many layer fetches at once, each in its own process.
 FETCH_WORKERS = min(8, os.cpu_count() or 1)
 # fetch_all waits in steps this long, so Ctrl-C reaches it at once even when the

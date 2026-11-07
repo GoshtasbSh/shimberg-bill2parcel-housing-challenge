@@ -1,6 +1,7 @@
 # These tests check data.lock (06-DESIGN D-2.3, ARCH-3): one row per source and
 # county, canonical bytes, append only, and a writer that fails closed on refused or
-# unclassified licences. Every row here is synthetic. Session V03 made them.
+# unclassified licences. Every row here is synthetic. Session V03 made them; V06 let
+# the committed data.lock hold the state geo build rows (b2p geo build) and no others.
 import datetime as dt
 import hashlib
 import json
@@ -45,10 +46,24 @@ def row(**changes: Any) -> LockRow:
     return LockRow(**(data | changes))
 
 
-def test_committed_data_lock_has_zero_rows_and_is_canonical() -> None:
+def test_committed_data_lock_rows_are_geo_build_rows_and_canonical() -> None:
+    from b2p.datalock import row_problems
+    from b2p.geo import load_pack
+
     path = REPO / "data.lock"
     lock = read_lock(path)
-    assert lock.entries == []
+    geo_sources = {
+        spec.source
+        for pack in sorted((REPO / "states").glob("*.yaml"))
+        for group in (
+            load_pack(pack).geo.display.layers,
+            load_pack(pack).geo.point_join,
+        )
+        for spec in group.values()
+    }
+    # Only the V06 geo build writes the committed lock; layer fetches stay local.
+    assert {r.source for r in lock.entries} <= geo_sources
+    assert all(row_problems(r) == [] for r in lock.entries)
     assert canonical_bytes(lock) == path.read_bytes()
 
 

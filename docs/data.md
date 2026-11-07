@@ -422,5 +422,5 @@ outside_any_place: 50,224
 - `lot_area_m2` over the 107,934 parcels: median 1,580.8, minimum 1.04, maximum 8,896,587.2 square metres; no parcel lacks an area.
 - All Alachua NAL rows came from the 2026 Preliminary roll (`2026P`); Alachua had no `2026F` file on 2026-10-03.
 - 57,710 parcels lie in one of 9 municipalities (Gainesville 39,021, Alachua 6,240, Newberry 4,916, High Springs 4,147, Hawthorne 1,224, Archer 783, Waldo 646, Micanopy 470, La Crosse 263); 50,224 are outside every municipality.
-- The 67 county names in the TIGER/Line 2025 file match the DOR county number to FIPS rule used by the store (`b2p.store.COUNTY_FIPS`: FIPS = 12000 + 2 * (co_no - 10) - 1, except Miami-Dade, county 23, which is 12086).
+- The 67 county names in the TIGER/Line 2025 file match the DOR county number to FIPS table the store uses (`b2p.store.COUNTY_FIPS`). Since session V06 that table is read from the state pack `states/fl.yaml` (`counties`); its values are unchanged and still follow FIPS = 12000 + 2 * (co_no - 10) - 1, except Miami-Dade, county 23, which is 12086.
 - The zips were deleted after conversion; `tmp/` was empty after the run.

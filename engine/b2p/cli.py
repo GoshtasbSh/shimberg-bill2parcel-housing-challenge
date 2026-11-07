@@ -11,7 +11,8 @@ compiler-accuracy (the committed compiler gold evaluation that calibrate reads).
 NaviGator-only change (2026-10-13) renamed the compile provider openai to navigator.
 Session V03 added data verify (data.lock checks) and data adopt (legacy data folders
 into immutable objects), data notice (NOTICE from data.lock), data gc (unpinned data
-generations) and runs sweep (dead .tmp run folders).
+generations) and runs sweep (dead .tmp run folders). Session V06 added geo build (the
+ARCH-8 state boundary build from states/<id>.yaml).
 """
 
 import argparse
@@ -27,6 +28,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ValidationError
 
+from b2p import states
 from b2p.compiler.assemble import (
     CompileLog,
     JobError,
@@ -658,15 +660,17 @@ def _statewide() -> bool:
 
 
 def _county_list(text: str) -> list[int]:
-    """Parse --counties 11,1 style text into sorted DOR county numbers 11 to 77.
+    """Parse --counties 11,1 style text into sorted county numbers of the state pack.
 
     Outside the statewide server (A3) only Alachua (11) is accepted."""
     try:
         numbers = sorted({int(part) for part in text.split(",")})
     except ValueError as exc:
         raise argparse.ArgumentTypeError(f"not a list of numbers: {text!r}") from exc
-    if not all(11 <= n <= 77 for n in numbers):
-        raise argparse.ArgumentTypeError("DOR county numbers run from 11 to 77")
+    pack = states.active()
+    if not all(n in pack.county_fips for n in numbers):
+        lo, hi = pack.county_numbers
+        raise argparse.ArgumentTypeError(f"DOR county numbers run from {lo} to {hi}")
     if numbers != [ALACHUA] and not _statewide():
         raise argparse.ArgumentTypeError(LOCAL_ONLY)
     return numbers
@@ -903,6 +907,35 @@ def _data(action: str, args: argparse.Namespace) -> int:
     return 1
 
 
+def _geo_build(state: str) -> int:
+    """Run b2p geo build for states/<state>.yaml; print sizes, shas and attempts."""
+    from b2p.download import safe_child
+    from b2p.geo import GeoBuildError, build, default_outputs, load_pack
+
+    try:
+        pack_path = safe_child(states.STATES_DIR, f"{state}.yaml")
+        pack = load_pack(pack_path)
+        topo, ts = default_outputs(pack)
+        rep = build(pack_path, topo_path=topo, ts_path=ts)
+    except (GeoBuildError, ValueError, OSError) as exc:
+        print(f"b2p geo build: NOT DONE: {exc}", file=sys.stderr)
+        for line in getattr(exc, "attempts", ()):
+            print(f"  {line}", file=sys.stderr)
+        return 1
+    for line in rep.attempts:
+        print(line)
+    for name, size, sha in rep.files:
+        print(f"file {name}: {size:,} bytes, sha256 {sha}")
+    for key, ok in rep.coverage_valid.items():
+        print(f"coverage {key}: {'valid' if ok else 'NOT valid before simplify'}")
+    for key, size in rep.layer_bytes.items():
+        print(f"topojson {key}: {size:,} bytes")
+    print(f"topojson total: {rep.topo_bytes:,} bytes, {rep.arcs} arcs, crs {rep.crs}")
+    print(f"svg module: {rep.ts_bytes:,} bytes; data.lock sha256 {rep.lock_sha}")
+    print(f"wrote {topo} and {ts}")
+    return 0
+
+
 def _scenario_list(text: str) -> list[str]:
     names = [part.strip() for part in text.split(",") if part.strip()]
     if not names:
@@ -1111,6 +1144,16 @@ def main(argv: list[str] | None = None) -> int:
     sweep = runs_sub.add_parser("sweep", help="remove dead .tmp run folders")
     sweep.add_argument("--out", type=Path, default=Path("workspace/runs"))
     sweep.add_argument("--dry-run", action="store_true", help="list, remove nothing")
+    geo = sub.add_parser("geo", help="state boundary commands (ARCH-8)")
+    geo_sub = geo.add_subparsers(dest="action", required=True)
+    geo_build = geo_sub.add_parser(
+        "build", help="fetch Census boundaries, write TopoJSON and the app map module"
+    )
+    geo_build.add_argument(
+        "--state",
+        default=states.active_id(),
+        help="state pack id (states/<id>.yaml; default B2P_STATE, else fl)",
+    )
     _compile_parser(sub)
     _eval_parser(sub)
     _ledger_parser(sub)
@@ -1129,6 +1172,8 @@ def main(argv: list[str] | None = None) -> int:
         return _validate(args.file)
     if args.command == "data":
         return _data(args.action, args)
+    if args.command == "geo":
+        return _geo_build(args.state)
     if args.command == "compile":
         return _run_compile(args)
     if args.command == "compile-eval":

@@ -23,6 +23,7 @@ import yaml
 from pydantic import BaseModel
 from pydantic.json_schema import SkipJsonSchema
 
+from b2p import states
 from b2p.compiler.extract import PROMPT_VERSION, build_request, extract_all
 from b2p.compiler.ingest import (
     STATUTE_HEADER,
@@ -234,9 +235,12 @@ def assemble_draft(
             ChangelogEntry(version=DRAFT_VERSION, date=dt.date.today(), note=note)
         ],
         source=source,
-        # A bill names no county or city codes, so the draft scope is statewide.
+        # A bill names no county or city codes, so the draft scope is statewide: the
+        # active state pack's code (A2-3).
         scope=Scope(
-            applies_to="state", jurisdictions=["12"], thresholds=_thresholds(ordered)
+            applies_to="state",
+            jurisdictions=[states.active().state_fips],
+            thresholds=_thresholds(ordered),
         ),
         scenario_type="bill",
         rules=rules,

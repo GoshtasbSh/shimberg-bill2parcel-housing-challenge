@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from b2p import states
 from b2p.datalock import Pin, gen_lock, layer_dir, pinned
 from b2p.download import data_dir, safe_child
 from b2p.io import move_file, swap_dir
@@ -28,15 +29,16 @@ if TYPE_CHECKING:
     import numpy as np
     import pyarrow as pa  # type: ignore[import-untyped]
 
+    from b2p.assumptions import AssumptionSet
+
 STORE = "b2p.duckdb"
 LOCK_TABLE = "b2p_lock"  # one row: the data.lock sha the store was built from
 LOOKUP = "store/parcel_place"
 SQFT_PER_M2 = 1 / 0.3048**2  # the international foot is exactly 0.3048 m
-# DOR county numbers 11 to 77 are alphabetical with Dade at 23, so the FIPS code is the
-# odd number 2 * (co_no - 10) - 1, except Miami-Dade, whose FIPS code is 086.
-COUNTY_FIPS = {
-    n: "12086" if n == 23 else f"12{2 * (n - 10) - 1:03d}" for n in range(11, 78)
-}
+# County number -> five digit FIPS code of the active state pack (states/<id>.yaml,
+# b2p.states; Session V06 WP2 moved the Florida rule, DOR numbers 11 to 77 with
+# Miami-Dade 086, into states/fl.yaml as an explicit cited list).
+COUNTY_FIPS: dict[int, str] = states.active().county_fips
 # View name -> layer id; each view reads that layer's folder in the data dir.
 LAYER_VIEWS = {
     "counties": "counties-census",
@@ -140,6 +142,39 @@ def duckdb_config(
     }
 
 
+# D-4.1: parcels are cut into blocks of 4096 by global index and a chunk is whole
+# blocks, so a chunk size is parcels_per_chunk (D-2.5) rounded down to whole blocks.
+CHUNK_BLOCK = 4096
+CHUNK_KEY = "parcels_per_chunk"
+
+
+def chunk_parcels(assumptions: AssumptionSet | None = None) -> int:
+    """Return the parcels per memory chunk: parcels_per_chunk of the assumption set
+    (default fl-2026q3.yaml) rounded down to whole CHUNK_BLOCK blocks.
+
+    D-2.5 sets it to floor((8 GB - 0.15 GB) / slope), the slope being the run child's
+    peak resident memory per parcel; it works beside DuckDB's own memory_limit
+    (duckdb_config), which the measured slope already includes.
+    """
+    from b2p.scenario import default_assumptions
+
+    s = default_assumptions() if assumptions is None else assumptions
+    values = {a.key: a.value for a in s.assumptions}
+    if CHUNK_KEY not in values:
+        raise ValueError(f"assumption set {s.id} {s.version} lacks {CHUNK_KEY}")
+    value = values[CHUNK_KEY]
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int | float)
+        or not float(value).is_integer()
+        or int(value) < CHUNK_BLOCK
+    ):
+        raise ValueError(
+            f"{CHUNK_KEY} must be a whole number of at least {CHUNK_BLOCK}: {value!r}"
+        )
+    return int(value) // CHUNK_BLOCK * CHUNK_BLOCK
+
+
 def open_duckdb(
     path: str = ":memory:", *, read_only: bool = False
 ) -> duckdb.DuckDBPyConnection:
@@ -150,10 +185,10 @@ def open_duckdb(
 
 
 def partitions(folder: Path) -> list[Path]:
-    """Return folder/co_no=NN/part.parquet for DOR county numbers 11 to 77, in order."""
+    """Return folder/co_no=NN/part.parquet for the pack's county numbers, in order."""
     found = folder.glob("co_no=*/part.parquet") if folder.is_dir() else []
     matches = ((p, _PARTITION.fullmatch(p.parent.name)) for p in found)
-    return sorted(p for p, m in matches if m and 11 <= int(m[1]) <= 77)
+    return sorted(p for p, m in matches if m and int(m[1]) in COUNTY_FIPS)
 
 
 def _layer_files(root: Path, layer_id: str, pin: Pin | None = None) -> list[Path]:
