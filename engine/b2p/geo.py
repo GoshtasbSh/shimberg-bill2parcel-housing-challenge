@@ -31,7 +31,7 @@ from pydantic import ValidationError
 from b2p.datalock import (
     NOT_FOUND,
     LockRow,
-    append_rows,
+    append_lock_only,
     current_lock_sha,
     lock_path,
     read_lock,
@@ -653,7 +653,9 @@ def build_point_join(
         made = [
             _join_file(pack, spec, fetched[spec.source], root, now) for spec in specs
         ]
-        rep.lock_sha = append_rows(lock_path(), [row for _, _, row in made])
+        # Lock-only rows (no layer object): append_lock_only also makes the
+        # generation of the new lock sha and moves data/current to it (V07b).
+        rep.lock_sha = append_lock_only([row for _, _, row in made], data=root)
         for path, table, _ in made:
             path.parent.mkdir(parents=True, exist_ok=True)
             with atomic_path(path) as tmp:
@@ -780,7 +782,7 @@ def build(
             )
         lock_file = lock_path()
         shaped = svg_shapes(pack, topo)  # before the lock write: it may still fail
-        rep.lock_sha = append_rows(lock_file, rows)
+        rep.lock_sha = append_lock_only(rows, data=root)  # V07b: moves current
         ts = svg_module(pack, topo, lock_file, shaped)
         rep.ts_bytes = len(ts.encode("utf-8"))
         for path, table in joins:

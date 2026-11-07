@@ -259,6 +259,34 @@ def test_point_join_fetch_writes_only_the_named_files_with_lock_rows(
     assert not list((data / "tmp").rglob("*.zip"))  # raw zips deleted
 
 
+def test_point_join_fetch_moves_data_current_to_the_new_lock_generation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """V07b: the point-join rows are lock-only rows (no layer object), so they are
+    written through append_lock_only: a generation for the new lock sha is made and
+    data/current swapped to it, so `b2p data verify` still agrees after the fetch."""
+    from b2p.datalock import (
+        _make_gen,
+        _swap_current,
+        current_lock_sha,
+        pinned,
+        verify_lock,
+    )
+
+    data = tmp_path / "data"
+    data.mkdir()
+    old = current_lock_sha(geo.lock_path())
+    _make_gen(data, old, {})
+    _swap_current(data, old)
+    with local_server(_routes()) as base:
+        monkeypatch.setenv(geo.BASE_URL_ENV, base)
+        geo.build_point_join(PACK, ["house", "senate"], data=data)
+    new = current_lock_sha(geo.lock_path())
+    assert new != old
+    assert pinned(data).lock_sha == new
+    assert verify_lock(geo.lock_path(), data) == []
+
+
 def test_a_failed_point_join_fetch_writes_no_lock_row_and_no_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
