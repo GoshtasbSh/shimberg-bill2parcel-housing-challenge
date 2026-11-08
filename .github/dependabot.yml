@@ -1,15 +1,22 @@
 # Asks Dependabot for weekly version updates to the Python lockfile, the web app's pnpm lockfile and the workflow actions.
 # Session 00 made it. Dependabot alerts and security updates are free on private repos.
+# Project lead 2026-11-08 (Actions minutes): monthly, and one grouped PR per ecosystem, since every PR runs full CI.
 version: 2
 updates:
   - package-ecosystem: uv
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      all:
+        patterns: ["*"]
   - package-ecosystem: npm
     directory: /app
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      all:
+        patterns: ["*"]
     # TypeScript stays on 5.9.x (controller ruling R4) and @types/node follows the Node 22 runtime, so skip their majors.
     ignore:
       - dependency-name: typescript
@@ -19,4 +26,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      all:
+        patterns: ["*"]
