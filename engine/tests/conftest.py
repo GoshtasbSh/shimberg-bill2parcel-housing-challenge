@@ -201,20 +201,18 @@ def class_baseline_file(
     lies in no listed jurisdiction's verified values for coverage, so engine-flow
     tests that need feasible options read fixed class values instead."""
     from b2p import pipeline
-    from class_baseline import write_class_baseline
+    from class_baseline import FIXTURE
 
-    path = write_class_baseline(tmp_path / "class-baseline.yaml")
-    monkeypatch.setattr(pipeline, "BASELINE", path)
-    yield path
+    monkeypatch.setattr(pipeline, "BASELINE", FIXTURE)
+    yield FIXTURE
 
 
 @pytest.fixture(scope="module")
 def class_baseline_module(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
     """class_baseline_file for a whole module (its runs are module fixtures)."""
     from b2p import pipeline
-    from class_baseline import write_class_baseline
+    from class_baseline import FIXTURE
 
-    path = write_class_baseline(tmp_path_factory.mktemp("cb") / "class-baseline.yaml")
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(pipeline, "BASELINE", path)
-        yield path
+        mp.setattr(pipeline, "BASELINE", FIXTURE)
+        yield FIXTURE

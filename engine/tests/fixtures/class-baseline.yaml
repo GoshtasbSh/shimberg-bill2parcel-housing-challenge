@@ -1,0 +1,914 @@
+# Test fixture: today's zoning per class, illustrative values (never real).
+# Session V12 made it; engine/tests/class_baseline.py writes it.
+id: class-baseline
+version: 2.0.0
+title: Test fixture, one value set per class
+read_date: '2026-11-07'
+source: engine/tests/class_baseline.py
+jurisdictions: []
+rows: []
+proxy:
+  single_family:
+    max_units_by_right:
+      value: 1.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    min_lot_per_unit_sqft:
+      value: 3630.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    lot_coverage_max:
+      value: 0.5
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    height_max_stories:
+      value: 3.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    parking_min_per_unit:
+      value: 0.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    adu_allowed:
+      value: true
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    adu_by_right:
+      value: true
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    approval_by_right:
+      value: true
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+  two_family:
+    max_units_by_right:
+      value: 2.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    min_lot_per_unit_sqft:
+      value: 3630.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    lot_coverage_max:
+      value: 0.5
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    height_max_stories:
+      value: 3.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    parking_min_per_unit:
+      value: 0.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    adu_allowed:
+      value: true
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    adu_by_right:
+      value: true
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    approval_by_right:
+      value: true
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+  multifamily:
+    max_units_by_right:
+      value: null
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    min_lot_per_unit_sqft:
+      value: 2178.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    lot_coverage_max:
+      value: 0.5
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    height_max_stories:
+      value: 3.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    parking_min_per_unit:
+      value: 0.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    adu_allowed:
+      value: true
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    adu_by_right:
+      value: true
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    approval_by_right:
+      value: true
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+  mixed:
+    max_units_by_right:
+      value: null
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    min_lot_per_unit_sqft:
+      value: 435.6
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    lot_coverage_max:
+      value: null
+      source:
+        kind: not_found
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: NOT FOUND
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    height_max_stories:
+      value: 6.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    parking_min_per_unit:
+      value: 0.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    adu_allowed:
+      value: true
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    adu_by_right:
+      value: true
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    approval_by_right:
+      value: true
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+  commercial:
+    max_units_by_right:
+      value: null
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    min_lot_per_unit_sqft:
+      value: 2904.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    lot_coverage_max:
+      value: 1.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    height_max_stories:
+      value: null
+      source:
+        kind: not_found
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: NOT FOUND
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    parking_min_per_unit:
+      value: 1.5
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    adu_allowed:
+      value: false
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    adu_by_right:
+      value: false
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    approval_by_right:
+      value: true
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+  agricultural:
+    max_units_by_right:
+      value: 1.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    min_lot_per_unit_sqft:
+      value: 217800.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    lot_coverage_max:
+      value: 0.2
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    height_max_stories:
+      value: null
+      source:
+        kind: not_found
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: NOT FOUND
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    parking_min_per_unit:
+      value: 2.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    adu_allowed:
+      value: true
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    adu_by_right:
+      value: true
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    approval_by_right:
+      value: true
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+  industrial:
+    max_units_by_right:
+      value: 0.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    min_lot_per_unit_sqft:
+      value: null
+      source:
+        kind: not_found
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: NOT FOUND
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    lot_coverage_max:
+      value: null
+      source:
+        kind: not_found
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: NOT FOUND
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    height_max_stories:
+      value: 5.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    parking_min_per_unit:
+      value: null
+      source:
+        kind: not_found
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: NOT FOUND
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    adu_allowed:
+      value: false
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    adu_by_right:
+      value: false
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    approval_by_right:
+      value: false
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+  other:
+    max_units_by_right:
+      value: null
+      source:
+        kind: not_found
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: NOT FOUND
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    min_lot_per_unit_sqft:
+      value: null
+      source:
+        kind: not_found
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: NOT FOUND
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    lot_coverage_max:
+      value: null
+      source:
+        kind: not_found
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: NOT FOUND
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    height_max_stories:
+      value: null
+      source:
+        kind: not_found
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: NOT FOUND
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    parking_min_per_unit:
+      value: 2.0
+      source:
+        kind: user
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: 'test fixture: Session 04 class value, illustrative'
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    adu_allowed:
+      value: null
+      source:
+        kind: not_found
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: NOT FOUND
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    adu_by_right:
+      value: null
+      source:
+        kind: not_found
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: NOT FOUND
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null
+    approval_by_right:
+      value: null
+      source:
+        kind: not_found
+        url: null
+        section: null
+        read_date: null
+        district: null
+        note: NOT FOUND
+        low: null
+        high: null
+        rows: null
+        jurisdictions: []
+      unserved: null

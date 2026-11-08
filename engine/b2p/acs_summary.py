@@ -17,6 +17,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from email.utils import parsedate_to_datetime
+from urllib.parse import urlsplit
 
 from b2p.transport import Guard, open_url, wire_budget
 
@@ -103,6 +104,13 @@ class _File:
     size: int = -1
     modified: dt.date | None = None
     sent: int = field(default=0)
+    validators: tuple[str, str] | None = None  # (Last-Modified, ETag) of the 1st reply
+
+    def _same_host(self, url: str) -> None:
+        """Host policy: every hop stays on the configured host (a redirect never
+        carries the Range request to another server; lead gate LOW 2026-11-07)."""
+        if urlsplit(url).hostname != urlsplit(self.url).hostname:
+            raise RangeError(f"{self.url} redirected to another host: {url}")
 
     def get(self, start: int, end: int) -> bytes:
         """Return bytes start..end (inclusive, clipped at the end of the file)."""
@@ -119,7 +127,14 @@ class _File:
             self.url, time.monotonic() + TIMEOUT_S, wire_budget(want), self.allow_local
         )
         try:
-            resp = open_url(self.url, headers, self.allow_local, TIMEOUT_S, guard)
+            resp = open_url(
+                self.url,
+                headers,
+                self.allow_local,
+                TIMEOUT_S,
+                guard,
+                policy=self._same_host,
+            )
             with resp:
                 self.stats.requests += 1
                 if resp.status != 206:
@@ -133,6 +148,15 @@ class _File:
                 first, last, total = (int(g) for g in got.groups())
                 if self.size >= 0 and total != self.size:
                     raise RangeError(f"{self.url} changed size during the read")
+                seen = (
+                    resp.headers.get("Last-Modified", ""),
+                    resp.headers.get("ETag", ""),
+                )
+                if self.validators is not None and seen != self.validators:
+                    raise RangeError(
+                        f"{self.url} changed during the read (Last-Modified/ETag "
+                        f"{self.validators} then {seen})"
+                    )
                 if first != start or last != min(end, total - 1):
                     raise RangeError(
                         f"{self.url} answered bytes {first}-{last} for {start}-{end}"
@@ -146,6 +170,7 @@ class _File:
                     )
                 if self.size < 0:
                     self.size = total
+                    self.validators = seen
                     self.modified = _date(resp.headers.get("Last-Modified"))
                 return body
         finally:

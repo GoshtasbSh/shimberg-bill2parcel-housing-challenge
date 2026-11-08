@@ -57,8 +57,18 @@ def class_baseline() -> BaselineTable:
     )
 
 
+# The committed copy runs read (inside the repo, so a run's manifest can name it and
+# reproduce re-hashes it); test_class_fixture_file_matches_class_baseline keeps it
+# equal to class_baseline().
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "class-baseline.yaml"
+
+
 def write_class_baseline(path: Path) -> Path:
     """Write class_baseline() as YAML at path (a run reads its baseline from a file)."""
     data = class_baseline().model_dump(mode="json")
-    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    header = (
+        "# Test fixture: today's zoning per class, illustrative values (never real).\n"
+        "# Session V12 made it; engine/tests/class_baseline.py writes it.\n"
+    )
+    path.write_text(header + yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     return path

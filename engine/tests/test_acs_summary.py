@@ -274,3 +274,56 @@ def test_a_plain_median_is_a_number() -> None:
 def test_a_non_number_cell_is_refused() -> None:
     with pytest.raises(acs_summary.RangeError, match="not a whole number"):
         cell("12.5x")
+
+
+class ChangesMidRead(RangeServer):
+    """Sends a newer Last-Modified (and ETag) after the first reply: the file was
+    replaced between two Range requests."""
+
+    def reply(self, data: bytes, start: int, end: int) -> None:
+        part = data[start : end + 1]
+        late = self.server.requests > 1  # type: ignore[attr-defined]
+        self.send_response(206)
+        self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+        self.send_header("Content-Length", str(len(part)))
+        stamp = "Fri, 30 Jan 2026 13:15:54 GMT" if late else LAST_MODIFIED
+        self.send_header("Last-Modified", stamp)
+        self.send_header("ETag", '"b"' if late else '"a"')
+        self.end_headers()
+        self.wfile.write(part)
+
+
+class RedirectsAway(RangeServer):
+    """Redirects every request to another host name of the same machine."""
+
+    def do_GET(self) -> None:
+        self.server.requests += 1  # type: ignore[attr-defined]
+        port = self.server.server_address[1]  # type: ignore[attr-defined]
+        self.send_response(302)
+        self.send_header("Location", f"http://localhost:{port}/other.dat")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
+def test_a_file_replaced_between_range_requests_is_refused(serve: Any) -> None:
+    file, _ = dat_file()
+    with pytest.raises(acs_summary.RangeError, match="changed during the read"):
+        read_lines(
+            serve(file, ChangesMidRead),
+            HEAD,
+            ["0500000US12001"],
+            allow_local=True,
+            stats=RangeStats(),
+        )
+
+
+def test_a_redirect_to_another_host_is_refused(serve: Any) -> None:
+    file, _ = dat_file()
+    with pytest.raises(acs_summary.RangeError, match="another host"):
+        read_lines(
+            serve(file, RedirectsAway),
+            HEAD,
+            ["0500000US12001"],
+            allow_local=True,
+            stats=RangeStats(),
+        )

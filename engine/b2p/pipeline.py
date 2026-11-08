@@ -52,7 +52,7 @@ from b2p.eligibility import (
 from b2p.envelope import LIMITS, EnvelopeSettings, Fit, fit
 from b2p.funnel import OptionStages, funnel, funnel_by_option, stages_of
 from b2p.io import atomic_write
-from b2p.parcels_view import county_parcels_sql, join_markers
+from b2p.parcels_view import check_rents_view, county_parcels_sql, join_markers
 from b2p.proforma import (
     CLIP_FLAGS,
     INSURANCE_SOURCE,
@@ -324,6 +324,10 @@ def read_parcels_and_lock(
             # Session V02b: the county filter sits below every whole-store window and
             # aggregate, so the read costs these counties' rows, not the store's.
             views |= join_markers(con)  # V12: NULL zoning_code on an old store
+            if "rents" in views:
+                check_rents_view(
+                    con
+                )  # V12: a HUD-era store refuses, never a Binder error
             sql = county_parcels_sql(views, numbers, ", ".join(PARCEL_COLUMNS))
         else:  # no polygons: the stored view's own error, as before
             # Column names are constants here and county numbers are validated integers.
@@ -869,7 +873,8 @@ def run_deterministic_with_parcels(
     assumption_set = load_assumptions(assumptions_path)
     params = pro_forma_params(assumption_set)
     cfg = (settings or RunSettings()).filled(assumption_set)
-    baseline = load_baseline(baseline_file())
+    baseline_path = baseline_file()
+    baseline = load_baseline(baseline_path)
     if cfg.baseline_overrides:
         baseline = baseline.with_overrides(cfg.baseline_overrides)
     clock.tick("load inputs")
@@ -1072,7 +1077,7 @@ def run_deterministic_with_parcels(
                 "id": baseline.id,
                 "version": baseline.version,
                 "hash": inputs["baseline"],
-                "path": shown_path(BASELINE),
+                "path": shown_path(baseline_path),
             },
             "scenarios": scenario_info,
             "parcels": {

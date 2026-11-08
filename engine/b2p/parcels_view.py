@@ -63,6 +63,44 @@ def join_markers(con: Any) -> set[str]:
     return {JOINS_CODE} if found else set()
 
 
+# V12 (lead gate 2026-11-07): the rents columns the parcels view reads. A store built
+# before V12 has the retired HUD rents view instead; its unresolved columns bound to
+# the outer query inside a window and DuckDB failed with a Binder error.
+RENTS_COLUMNS = (
+    "county_fips",
+    "rent_0br",
+    "rent_1br",
+    "rent_2br",
+    "rent_3br",
+    "rent_4br",
+    "premium_new_build",
+)
+REBUILD = (
+    "uv run b2p data fetch rents-acs --counties 11; uv run b2p data build --counties 11"
+)
+
+
+def check_rents_view(con: Any) -> None:
+    """Raise ValueError naming the missing columns and the rebuild commands when the
+    store has a rents view without the rents-acs columns (built before V12). No rents
+    view is fine: the typed empty stand-in gives NULL rents with a reason."""
+    have = {
+        str(r[0])
+        for r in con.sql(
+            "SELECT column_name FROM duckdb_columns() WHERE table_name = 'rents'"
+        ).fetchall()
+    }
+    if not have:
+        return
+    missing = [c for c in RENTS_COLUMNS if c not in have]
+    if missing:
+        raise ValueError(
+            "the parcel store was built before V12: its rents view lacks the "
+            f"rents-acs columns {', '.join(missing)} (it still reads the retired HUD "
+            f"layer). Rebuild it: {REBUILD}"
+        )
+
+
 _VIEW = Path(__file__).with_name("parcels_view.sql")
 # Views keyed by co_no that the per-county read filters below every window.
 _FILTERED = ("parcel_polygons", "parcel_place", "parcel_joins", "parcel_districts")

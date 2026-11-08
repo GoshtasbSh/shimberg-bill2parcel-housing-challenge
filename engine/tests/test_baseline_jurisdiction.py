@@ -833,3 +833,56 @@ def test_run_settings_utility_arm_is_checked_and_hashed() -> None:
     assert RunSettings().utility_arm == "served"
     with pytest.raises(ValueError, match="utility arm"):
         RunSettings(utility_arm="maybe")
+
+
+# Lead gate 2026-11-07 (MEDIUM): run identity must hash the baseline file a run
+# actually loads (a zoning-rules layer table under B2P_LAYERS_DIR wins), and the
+# pinned JSON copy's bytes too, so an edited copy with a kept pin never reuses a run.
+def test_run_identity_hashes_the_baseline_actually_used(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from b2p import runs
+    from b2p.scenario import BASELINE_CACHE_SUFFIX
+    from class_baseline import write_class_baseline
+
+    def baseline_sha() -> str:
+        rows = runs._file_inputs(
+            [], [], ROOT / "assumptions" / "fl-2026q3.yaml", tmp_path
+        )
+        (only,) = [r for r in rows if r.role == "baseline"]
+        return only.sha256
+
+    monkeypatch.setenv("B2P_LAYERS_DIR", str(tmp_path / "layers"))
+    default = baseline_sha()
+    planted = tmp_path / "layers" / "zoning-rules" / "baseline-zoning.yaml"
+    planted.parent.mkdir(parents=True)
+    write_class_baseline(planted)
+    with_layer = baseline_sha()
+    assert with_layer != default
+    copy = planted.with_suffix(BASELINE_CACHE_SUFFIX)
+    copy.write_text('{"source_sha256": "kept", "table": {}}\n')
+    assert baseline_sha() != with_layer  # the JSON copy's bytes count
+
+
+def test_run_json_names_the_baseline_file_used(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from b2p import pipeline
+
+    monkeypatch.setenv("B2P_LAYERS_DIR", str(tmp_path))
+    planted = tmp_path / "zoning-rules" / "baseline-zoning.yaml"
+    planted.parent.mkdir()
+    from class_baseline import write_class_baseline
+
+    write_class_baseline(planted)
+    assert pipeline.baseline_file() == planted
+    source = Path(pipeline.__file__).read_text()
+    assert "shown_path(BASELINE)" not in source  # run.json names the file used
+    assert "load_baseline(BASELINE)" not in source
+
+
+def test_class_fixture_file_matches_class_baseline(tmp_path: Path) -> None:
+    from class_baseline import FIXTURE, write_class_baseline
+
+    fresh = write_class_baseline(tmp_path / "class-baseline.yaml")
+    assert FIXTURE.read_bytes() == fresh.read_bytes()

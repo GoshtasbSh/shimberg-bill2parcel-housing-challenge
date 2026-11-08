@@ -736,6 +736,18 @@ class _BaselineCache(BaseModel):
     table: BaselineTable
 
 
+def baseline_digest(path: Path) -> str:
+    """sha256 of the baseline YAML bytes plus its JSON copy's bytes when one is
+    beside it: the run identity of the table a run loads (lead gate 2026-11-07: an
+    edited copy with a kept pin must never reuse a run)."""
+    h = hashlib.sha256(path.read_bytes())
+    copy = path.with_suffix(BASELINE_CACHE_SUFFIX)
+    if copy.is_file():
+        h.update(b"\0json\0")
+        h.update(copy.read_bytes())
+    return h.hexdigest()
+
+
 def load_baseline(path: Path) -> BaselineTable:
     """Read and validate the baseline zoning table; raise YamlError, ValidationError.
 

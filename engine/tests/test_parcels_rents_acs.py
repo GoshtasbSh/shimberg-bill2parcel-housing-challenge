@@ -100,3 +100,32 @@ def test_a_suppressed_e002_premium_is_null_with_the_layer_reason(sample: Path) -
 def test_a_county_without_a_row_has_a_null_premium_with_a_reason(sample: Path) -> None:
     got = one(sample, *NO_POINT, "rent_premium_new_build, rent_premium_reason")
     assert got == (None, "no rents-acs row for this county")
+
+
+def test_a_store_built_before_v12_refuses_with_the_rebuild_commands() -> None:
+    """Lead gate 2026-11-07: a store whose rents view is still the HUD layer (fmr_*
+    columns) made DuckDB fail with "window expression is not supported here"; the
+    read now names the missing columns and the commands that rebuild the store."""
+    import duckdb
+    import pytest
+    from b2p.parcels_view import check_rents_view
+
+    con = duckdb.connect()
+    con.execute(
+        "CREATE VIEW rents AS SELECT 'county' AS kind, '12001' AS county_fips, "
+        "1 AS fmr_0, 2 AS fmr_2"
+    )
+    with pytest.raises(ValueError) as err:
+        check_rents_view(con)
+    text = str(err.value)
+    assert "rent_2br" in text and "rents-acs" in text
+    assert "b2p data fetch rents-acs --counties 11" in text
+    assert "b2p data build --counties 11" in text
+    con.execute(
+        "CREATE OR REPLACE VIEW rents AS SELECT '12001' AS county_fips, "
+        "1 AS rent_0br, 1 AS rent_1br, 1 AS rent_2br, 1 AS rent_3br, 1 AS rent_4br, "
+        "0.1 AS premium_new_build"
+    )
+    check_rents_view(con)  # a V12 store passes
+    con.execute("DROP VIEW rents")
+    check_rents_view(con)  # no rents view: the typed empty stand-in is used

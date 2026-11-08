@@ -82,8 +82,9 @@ SELECT b.*,
   {zoning_code} AS zoning_code
 FROM base AS b
 -- One rents-acs row per county (ACS B25031 bedroom medians, B25111 premium; V12).
-LEFT JOIN (SELECT * FROM rents QUALIFY row_number() OVER (PARTITION BY county_fips
-  ORDER BY rent_2br, rent_0br, rent_1br, rent_3br, rent_4br, premium_new_build) = 1) AS r
+LEFT JOIN (SELECT * FROM rents AS ra QUALIFY row_number() OVER (PARTITION BY
+  ra.county_fips ORDER BY ra.rent_2br, ra.rent_0br, ra.rent_1br, ra.rent_3br,
+  ra.rent_4br, ra.premium_new_build) = 1) AS r
   ON r.county_fips = b.county_fips
 LEFT JOIN limits AS l80 ON l80.county_fips = b.county_fips AND l80.category_pct = 80
 LEFT JOIN limits AS l120 ON l120.county_fips = b.county_fips AND l120.category_pct = 120
