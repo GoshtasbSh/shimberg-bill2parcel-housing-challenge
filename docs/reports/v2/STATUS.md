@@ -76,6 +76,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V12 | BLOCKED | docs/reports/v2/session-V12.md | pending (gate red: api inspector test, awaiting TEAM LEAD B1 on 3 zoning keys NOT FOUND; WP1+WP2 checker PASS) | 2026-11-07 |
 | V12 | READY | docs/reports/v2/session-V12.md | pending (team lead B1 option A -> V11c, utility arms served default, API fixture via B2P_LAYERS_DIR; make test lint green 4196; judged bench at merge gate, load 5.7) | 2026-11-07 |
 | V12 | READY | docs/reports/v2/session-V12.md | pending (lead-gate fix round: run identity hashes the baseline file used + JSON copy, HUD-era store refuses with rebuild commands, census host pin + mid-read change check; tests 4203 pass, lint ok) | 2026-11-07 |
+| V12 | READY | docs/reports/v2/session-V12.md | pending (lead gate 2: refusal names real commands, proven on a main-data clone: fetch rents-acs rebuilds store, verify ok, Alachua simulate exit 0; tests 4204 pass, lint ok) | 2026-11-07 |
 
 ## Decisions
 

@@ -120,7 +120,7 @@ def test_a_store_built_before_v12_refuses_with_the_rebuild_commands() -> None:
     text = str(err.value)
     assert "rent_2br" in text and "rents-acs" in text
     assert "b2p data fetch rents-acs --counties 11" in text
-    assert "b2p data build --counties 11" in text
+    assert "b2p data build-store" in text and "b2p data build --" not in text
     con.execute(
         "CREATE OR REPLACE VIEW rents AS SELECT '12001' AS county_fips, "
         "1 AS rent_0br, 1 AS rent_1br, 1 AS rent_2br, 1 AS rent_3br, 1 AS rent_4br, "
@@ -129,3 +129,22 @@ def test_a_store_built_before_v12_refuses_with_the_rebuild_commands() -> None:
     check_rents_view(con)  # a V12 store passes
     con.execute("DROP VIEW rents")
     check_rents_view(con)  # no rents view: the typed empty stand-in is used
+
+
+def test_the_refusal_names_commands_the_cli_accepts() -> None:
+    """Lead gate 2026-11-07: the old text named `b2p data build`, which does not
+    exist. Every rebuild command in the refusal must parse with the b2p CLI."""
+    import shlex
+
+    import pytest
+    from b2p.cli import main
+    from b2p.parcels_view import REBUILD, REBUILD_COMMANDS
+
+    assert REBUILD_COMMANDS
+    for command in REBUILD_COMMANDS:
+        assert command in REBUILD
+        words = shlex.split(command)
+        assert words[:3] == ["uv", "run", "b2p"]
+        with pytest.raises(SystemExit) as done:
+            main([*words[3:], "--help"])  # argparse: 0 = parsed, 2 = refused
+        assert done.value.code == 0, command

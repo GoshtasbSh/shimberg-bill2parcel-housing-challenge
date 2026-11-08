@@ -75,8 +75,18 @@ RENTS_COLUMNS = (
     "rent_4br",
     "premium_new_build",
 )
+# Proven on a clone of main data (lead gate 2026-11-07): the fetch writes rents-acs
+# and rebuilds the store (rents view and parcel_joins.zoning_code); build-store
+# rebuilds it again from the data already there; verify checks the lock.
+REBUILD_COMMANDS = (
+    "uv run b2p data fetch rents-acs --counties 11",
+    "uv run b2p data build-store",
+    "uv run b2p data verify",
+)
 REBUILD = (
-    "uv run b2p data fetch rents-acs --counties 11; uv run b2p data build --counties 11"
+    f"{REBUILD_COMMANDS[0]} (fetches rents-acs and rebuilds the store; "
+    f"{REBUILD_COMMANDS[1]} rebuilds it from data already fetched), then "
+    f"{REBUILD_COMMANDS[2]}"
 )
 
 
