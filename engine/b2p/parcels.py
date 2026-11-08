@@ -189,8 +189,9 @@ def _verified(points: np.ndarray, tree: PointIndex, table: pa.Table | None) -> C
     """Class, confidence and reason of the covering zoning polygon, all read from
     classes.yaml by its zone code at build time, so editing the table cannot split
     them (the stored zclass is not used). Classed codes only, smallest area, lowest id;
-    mixed lists the classes when covering classed polygons disagree."""
-    keys = ("zclass", "confidence", "reason", "mixed")
+    mixed lists the classes when covering classed polygons disagree; code is the
+    picked polygon's zone code (V12)."""
+    keys = ("zclass", "confidence", "reason", "mixed", "code")
     if table is None:
         return {k: [None] * len(points) for k in keys}
     rule = _rule("zoning-verified")
@@ -213,6 +214,9 @@ def _verified(points: np.ndarray, tree: PointIndex, table: pa.Table | None) -> C
         "confidence": _pick([coded[c][0] for c in codes], best),
         "reason": _pick([coded[c][1] for c in codes], best),
         "mixed": [", ".join(sorted(c)) if len(c) > 1 else None for c in seen],
+        # V12 (D-1.40): the picked polygon's full ZONECODE; its prefix is the parcel's
+        # jurisdiction (b2p.scenario).
+        "code": _pick(codes, best),
     }
 
 
@@ -229,6 +233,31 @@ def _rule(layer_id: str = "zoning-proxy") -> Any:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def layer_rule(layer_id: str) -> Any:
+    """Load layers/<layer_id>/fetch.py as a module (zoning-rules: read_table)."""
+    return _rule(layer_id)
+
+
+def verified_code_counts(data: Path, co_no: int) -> dict[str, int]:
+    """Return the parcels per full ZONECODE of one county, each parcel counted under
+    the zoning-verified polygon the parcel joins pick (V12 baseline district pick);
+    read-only."""
+    path = layer_dir(store.LAYER_VIEWS["parcel_polygons"], data) / f"co_no={co_no:02d}"
+    table = pq.read_table(path / "part.parquet", columns=["parcel_id", "lon", "lat"])
+    keep = store._first_rows(table["parcel_id"])
+    lon = table["lon"].to_numpy(zero_copy_only=False)[keep].astype(float)
+    lat = table["lat"].to_numpy(zero_copy_only=False)[keep].astype(float)
+    has = np.isfinite(lon) & np.isfinite(lat)
+    points = np.full(len(keep), None, dtype=object)
+    points[has] = shapely.points(lon[has], lat[has])
+    found = _verified(points, PointIndex(points), _part(data, "zoning-verified", co_no))
+    counts: dict[str, int] = {}
+    for code in found["code"]:
+        if code:
+            counts[code] = counts.get(code, 0) + 1
+    return counts
 
 
 def _proxy(
@@ -286,6 +315,7 @@ def _zoning(found: Columns, proxy: Columns) -> Columns:
     ]
     return {
         "zoning_verified_class": verified,
+        "zoning_code": found["code"],
         "zoning_proxy_class": proxy["zclass"],
         "zoning_proxy_basis": proxy["basis"],
         "zoning_class": [

@@ -25,6 +25,12 @@ FIVE = ("manifest.json", "state.json", "counties.json", "funnel.json", "run.log"
 DRAWS = 64
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _class_baseline(class_baseline_module: Path) -> Path:
+    """V12: runs here read the per-class test baseline (conftest)."""
+    return class_baseline_module
+
+
 @pytest.fixture(scope="module")
 def data(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return build_sample(tmp_path_factory.mktemp("sample") / "data")
@@ -71,6 +77,7 @@ def simulate_run(
 def run(
     data: Path, assumptions: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> Path:
+
     return simulate_run(tmp_path_factory.mktemp("runs"), data, assumptions)
 
 

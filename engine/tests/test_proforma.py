@@ -1,6 +1,7 @@
 # These tests check the pro forma step: value from capitalized net rent, cost lines
 # (hard and soft, fees, parking, review), residual, threshold, feasibility and the two
-# break-even multipliers. Session 04 made them.
+# break-even multipliers. Session 04 made them. Session V12 made the new-build premium a
+# per-parcel county value (rents-acs B25111) instead of one assumption scalar.
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -39,8 +40,9 @@ def default_params() -> dict[str, float]:
 # lot 9,600 sqft, just value 268,400, living area 1,480, built 1962, homestead, single
 # family verified, flood X, stop 0.3 miles, millage 21.4, ADU impact fee 4,120. The
 # design example gives no rent; the fixture uses 1,560 (1 bedroom) and 1,850
-# (2 bedrooms), a Gainesville ZIP small area FMR row seen in the Alachua sample with
-# millage 21.3996. Today: the ADU needs 1 parking space and a discretionary review
+# (2 bedrooms), a Gainesville ZIP rent row seen in the old Alachua sample with
+# millage 21.3996 (fixture values, not rents-acs data). The premium 0.10 is a
+# fixture. Today: the ADU needs 1 parking space and a discretionary review
 # (the design example; baseline-zoning.yaml says otherwise for Gainesville).
 DESIGN_PARCEL: dict[str, Any] = {
     "use_code": "001",
@@ -55,6 +57,7 @@ DESIGN_PARCEL: dict[str, Any] = {
     "total_millage": 21.4,
     "rent_1br": 1560.0,
     "rent_2br": 1850.0,
+    "rent_premium_new_build": 0.10,
 }
 DESIGN_ADU_FEE = 4120.0
 
@@ -399,7 +402,7 @@ def test_rent_bedrooms_come_from_the_assumptions_or_the_settings() -> None:
 def test_value_is_capitalized_net_rent_with_millage_in_the_cap_rate() -> None:
     p = default_params()
     pf = one("triplex_fourplex", 4, fields())
-    net = 4 * 1850 * 12 * (1 + p["rent_premium_new_build"])
+    net = 4 * 1850 * 12 * (1 + DESIGN_PARCEL["rent_premium_new_build"])
     net *= (1 - p["vacancy_rate"]) * (1 - p["operating_expense_share"])
     assert pf.value[0] == pytest.approx(net / (p["cap_rate"] + 21.4 / 1000))
     assert pf.cost_hard_soft[0] == pytest.approx(
@@ -458,3 +461,28 @@ def test_a_precomputed_living_area_is_used() -> None:
     parcels = table()
     pf = one("duplex", 2, fields(), parcels=parcels, living=np.array([0.0]))
     assert not pf.teardown[0]
+
+
+def test_the_new_build_premium_is_each_parcels_county_value() -> None:
+    parcels = table(2, rent_premium_new_build=[0.0, 0.25])
+    pf = proforma(
+        "duplex", np.array([2, 2]), fields(2), parcels, default_params(), "bill"
+    )
+    assert pf.computed.all()
+    assert pf.value[1] / pf.value[0] == pytest.approx(1.25)
+
+
+def test_a_parcel_with_a_null_premium_is_not_computed_and_gets_no_value() -> None:
+    parcels = table(2, rent_premium_new_build=[0.1, None])
+    pf = proforma(
+        "duplex", np.array([2, 2]), fields(2), parcels, default_params(), "bill"
+    )
+    assert list(pf.computed) == [True, False]
+    assert pf.value[1] == 0.0 and not pf.feasible[1]
+
+
+def test_the_premium_assumption_moves_no_parcel_value_the_draws_sweep_it() -> None:
+    p = default_params()
+    base = one("duplex", 2, fields())
+    moved = one("duplex", 2, fields(), params=p | {"rent_premium_new_build": 0.5})
+    assert moved.value[0] == pytest.approx(base.value[0])

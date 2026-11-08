@@ -269,7 +269,7 @@ REAL_CLASSES = {
     "permits-bps": "permissive",
     "places-census": "permissive",
     "property-insurance": "unclassified",
-    "rents-hud": "permissive",
+    "rents-acs": "permissive",
     "transit-gtfs": "fetch-only",
     "zoning-proxy": "attribution",
     "zoning-rules": "public-record",
@@ -458,7 +458,7 @@ REVIEWED_LAYERS = {
     "parcels-fgio": "public-record",
     "permits-bps": "permissive",
     "places-census": "permissive",
-    "rents-hud": "permissive",
+    "rents-acs": "permissive",
     "transit-gtfs": "fetch-only",
     "transit-gtfs-flix-us": "fetch-only",
     "zoning-proxy": "attribution",
@@ -468,6 +468,8 @@ REVIEWED_LAYERS = {
 # Rows the team lead approved in STATUS Decisions row "V11a licence classes"
 # (2026-11-07); every other row cites "V03 reviewed layer licences".
 V11A_REVIEWED = {"transit-gtfs-flix-us", "zoning-proxy", "zoning-rules"}
+# The V12 row (rents-acs) is the builder's proposal until the team lead confirms it.
+V12_PROPOSED = {"rents-acs"}
 
 
 def _real_text(layer: str) -> str:
@@ -504,6 +506,8 @@ def test_reviewed_table_is_exactly_the_reviewed_real_layers() -> None:
         row = (
             "V11a licence classes"
             if set(entry.layers) <= V11A_REVIEWED
+            else "V12 builder"
+            if set(entry.layers) <= V12_PROPOSED
             else "V03 reviewed layer licences"
         )
         assert row in entry.note
@@ -641,8 +645,8 @@ def test_symbol_restrictions_are_not_usable(text: str) -> None:
 
 
 def test_a_reviewed_text_plus_a_symbol_restriction_is_not_usable() -> None:
-    text = _real_text("rents-hud") + " " + _neg_squared("NONCOMMERCIAL USE ONLY")
-    assert classify_licence(_real_text("rents-hud")) == "permissive"
+    text = _real_text("rents-acs") + " " + _neg_squared("NONCOMMERCIAL USE ONLY")
+    assert classify_licence(_real_text("rents-acs")) == "permissive"
     assert classify_licence(text) == "unclassified"
     for free_path in (None, "free from the portal"):
         problem = license_problem(text, free_path)

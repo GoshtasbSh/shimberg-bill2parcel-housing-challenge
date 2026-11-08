@@ -7,6 +7,8 @@
 -- their QUALIFY) and millage slots keep only the counties asked for, below every window
 -- and aggregate, so a read costs the counties' rows, not the store's. One template.
 -- Session V07: sldl and sldu, the parcel's House and Senate district (NULL: none).
+-- Session V12: rents per county from rents-acs, with the new-build premium and reasons;
+-- WP2 adds zoning_code (the picked zoning-verified ZONECODE; jurisdiction prefix, D-1.40).
 {create}WITH {empty}
 base AS (SELECT p.parcel_id, p.co_no, f.county_fips, {place} AS place_geoid,
     a.dor_uc AS use_code, p.lot_area_m2, p.lot_area_m2 * {sqft} AS lot_sqft,
@@ -46,13 +48,12 @@ limits AS (SELECT * FROM income_limits WHERE NOT hera_special
   QUALIFY row_number() OVER (PARTITION BY county_fips, category_pct
   ORDER BY income_p4) = 1)
 SELECT b.*,
-  CASE WHEN rz.zip IS NULL THEN rc.fmr_0 ELSE rz.fmr_0 END AS rent_0br,
-  CASE WHEN rz.zip IS NULL THEN rc.fmr_1 ELSE rz.fmr_1 END AS rent_1br,
-  CASE WHEN rz.zip IS NULL THEN rc.fmr_2 ELSE rz.fmr_2 END AS rent_2br,
-  CASE WHEN rz.zip IS NULL THEN rc.fmr_3 ELSE rz.fmr_3 END AS rent_3br,
-  CASE WHEN rz.zip IS NULL THEN rc.fmr_4 ELSE rz.fmr_4 END AS rent_4br,
-  CASE WHEN rz.zip IS NOT NULL THEN 'zip'
-    WHEN rc.county_fips IS NOT NULL THEN 'county_fmr' END AS rent_source,
+  r.rent_0br, r.rent_1br, r.rent_2br, r.rent_3br, r.rent_4br, r.rent_source,
+  CASE WHEN r.county_fips IS NULL THEN 'no rents-acs row for this county'
+    ELSE r.rent_reason END AS rent_reason,
+  r.premium_new_build AS rent_premium_new_build,
+  CASE WHEN r.county_fips IS NULL THEN 'no rents-acs row for this county'
+    ELSE r.premium_reason END AS rent_premium_reason,
   l80.income_p4 AS income_limit_80_p4, l120.income_p4 AS income_limit_120_p4,
   l80.rent_0br AS rent_limit_80_0br, l80.rent_1br AS rent_limit_80_1br,
   l80.rent_2br AS rent_limit_80_2br, l80.rent_3br AS rent_limit_80_3br,
@@ -77,17 +78,13 @@ SELECT b.*,
       ELSE 'no flood-nfhl data for this county' END) END AS flood_reason,
   j.transit_dist_m, j.transit_within_1mi, j.zoning_class, j.zoning_source,
   j.zoning_confidence, CASE WHEN b.parcel_id IS NULL
-    THEN 'no parcel id, so no parcel joins' ELSE j.zoning_reason END AS zoning_reason, j.in_acsc, j.acsc_name
+    THEN 'no parcel id, so no parcel joins' ELSE j.zoning_reason END AS zoning_reason, j.in_acsc, j.acsc_name,
+  {zoning_code} AS zoning_code
 FROM base AS b
-LEFT JOIN (SELECT * FROM rents WHERE kind = 'county' QUALIFY row_number() OVER
-  (PARTITION BY county_fips ORDER BY hud_area_code) = 1) AS rc
-  ON rc.county_fips = b.county_fips
--- A ZIP row counts only in the county's own HUD area and with all five rents.
-LEFT JOIN (SELECT * FROM rents WHERE kind = 'zip' AND fmr_0 IS NOT NULL
-  AND fmr_1 IS NOT NULL AND fmr_2 IS NOT NULL AND fmr_3 IS NOT NULL
-  AND fmr_4 IS NOT NULL QUALIFY row_number() OVER (PARTITION BY hud_area_code, zip
-  ORDER BY fmr_2) = 1) AS rz
-  ON rz.hud_area_code = rc.hud_area_code AND rz.zip = left(trim(b.phy_zipcd), 5)
+-- One rents-acs row per county (ACS B25031 bedroom medians, B25111 premium; V12).
+LEFT JOIN (SELECT * FROM rents QUALIFY row_number() OVER (PARTITION BY county_fips
+  ORDER BY rent_2br, rent_0br, rent_1br, rent_3br, rent_4br, premium_new_build) = 1) AS r
+  ON r.county_fips = b.county_fips
 LEFT JOIN limits AS l80 ON l80.county_fips = b.county_fips AND l80.category_pct = 80
 LEFT JOIN limits AS l120 ON l120.county_fips = b.county_fips AND l120.category_pct = 120
 LEFT JOIN (SELECT * FROM millage WHERE kind = 'tacd'{county_and} QUALIFY row_number() OVER

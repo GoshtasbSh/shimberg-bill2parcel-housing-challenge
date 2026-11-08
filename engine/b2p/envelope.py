@@ -131,6 +131,16 @@ def _floor(x: Array) -> Array:
     return np.floor(x * (1.0 + _EPS))
 
 
+def adu_size(fields: Mapping[str, Array], params: Mapping[str, float]) -> Array | float:
+    """Return the ADU floor area: unit_sqft_adu, capped where today's ordinance
+    records a size cap (adu_max_size_sqft, V12 FI-23; NaN or absent: no cap)."""
+    size = _positive(params, "unit_sqft_adu")
+    cap = fields.get("adu_max_size_sqft")
+    if cap is None:
+        return size
+    return np.fmin(np.asarray(cap, dtype=np.float64), size)
+
+
 def adu_fits(
     fields: Mapping[str, Array],
     parcels: pa.Table,
@@ -141,10 +151,10 @@ def adu_fits(
     """Return True where an ADU footprint fits within lot coverage beside the house.
 
     Room is lot_sqft x lot_coverage_max - living_area / existing_stories; the ADU
-    needs the larger of the rule's adu_min_size_sqft and unit_sqft_adu (one story).
+    needs the larger of the rule's adu_min_size_sqft and the ADU size (adu_size).
     """
     cfg = settings or default_settings()
-    size = _positive(params, "unit_sqft_adu")
+    size = adu_size(fields, params)
     need = np.fmax(np.asarray(fields["adu_min_size_sqft"], dtype=np.float64), size)
     lot = _column(parcels, "lot_sqft")
     house = existing_living_area(parcels) if living is None else living

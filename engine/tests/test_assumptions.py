@@ -5,6 +5,8 @@
 # Session 05 added the simulation keys (version 1.4.0; 1.5.0 renames one and adds one).
 # Session 06 split the take-up rate in three keys with lognormal_bounds (version 1.6.0).
 # Session 06 WP3 added the two backtest window keys (CALIBRATION_KEYS, still 1.6.0).
+# Session V12 replaced the HUD rent edition key with the ACS vintage key and re-based
+# the new-build premium on the Alachua rents-acs value (version 1.7.0).
 import copy
 from pathlib import Path
 from typing import Any
@@ -26,14 +28,18 @@ from pydantic import ValidationError
 
 DEFAULT = Path(__file__).parents[2] / "assumptions" / "fl-2026q3.yaml"
 CITED = {
-    "market_rent_fmr_fiscal_year",
+    "market_rent_acs_vintage",
     "income_rent_limits_year",
     "unit_sqft_adu",
     "fee_per_unit_default_usd",
     "adu_fee_per_unit_usd",
 }
-HUD_FMR = "https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_FMRs.xlsx"
-HUD_SAFMR = "https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_safmrs.xlsx"
+ACS_BASE = (
+    "https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/"
+    "data/5YRData/"
+)
+ACS_B25031 = ACS_BASE + "acsdt5y2024-b25031.dat"
+ACS_B25111 = ACS_BASE + "acsdt5y2024-b25111.dat"
 FHFC_PDF = (
     "https://www.floridahousing.org/docs/default-source/developers-and-property-"
     "managers/compliance/limits/florida-housing-rental-programs---2026-income-and-"
@@ -69,7 +75,7 @@ def with_distribution(key: str, value: object, dist: dict[str, Any]) -> dict[str
 def test_default_set_loads_with_every_core_key() -> None:
     s = load_assumptions(DEFAULT)
     assert s.id == "fl-2026q3"
-    assert s.version == "1.6.0"
+    assert s.version == "1.7.0"
     assert missing_core_keys(s) == []
     keys = set(CORE_KEYS) | CITED | set(PRO_FORMA_KEYS) | set(SETTING_KEYS)
     keys |= set(SIMULATION_KEYS) | set(CALIBRATION_KEYS)
@@ -83,19 +89,36 @@ def test_default_set_sources_are_estimates_except_the_five_citations() -> None:
     assert not any(a.source.verified for a in rest)
 
 
-def test_assumption_set_cites_hud_and_fhfc_with_dates() -> None:
+def test_assumption_set_cites_acs_and_fhfc_with_dates() -> None:
     s = load_assumptions(DEFAULT)
     by_key = {a.key: a for a in s.assumptions}
     rent, limits = (
-        by_key["market_rent_fmr_fiscal_year"],
+        by_key["market_rent_acs_vintage"],
         by_key["income_rent_limits_year"],
     )
-    assert (rent.value, limits.value) == (2027, 2026)
-    for item, urls in ((rent, [HUD_FMR, HUD_SAFMR]), (limits, [FHFC_PDF])):
+    assert (rent.value, limits.value) == (2024, 2026)
+    for item, urls, day in (
+        (rent, [ACS_B25031, ACS_B25111], "2026-11-07"),
+        (limits, [FHFC_PDF], "2026-10-04"),
+    ):
         assert item.source.kind == "citation" and item.source.verified
         ref = item.source.ref or ""
         assert all(url in ref for url in urls), item.key
-        assert "opened 2026-10-04" in ref, item.key
+        assert f"opened {day}" in ref, item.key
+    assert "2020-2024" in rent.unit and "B25031" in (rent.source.ref or "")
+    assert "B25111" in (rent.source.ref or "")
+
+
+def test_the_new_build_premium_is_an_estimate_around_the_alachua_rents_acs_value() -> (
+    None
+):
+    s = load_assumptions(DEFAULT)
+    item = next(a for a in s.assumptions if a.key == "rent_premium_new_build")
+    assert item.source.kind == "estimate" and not item.source.verified
+    ref = item.source.ref or ""
+    assert "rents-acs" in ref and "Alachua sample" in ref and "B25111" in ref
+    assert item.distribution.kind == "uniform"
+    assert -1.0 < item.distribution.low < item.distribution.high  # type: ignore[union-attr]
 
 
 def test_stochastic_order_equals_file_order() -> None:

@@ -50,6 +50,7 @@ STATUSES: tuple[str, ...] = (
 )
 _MULTI = OPTIONS[2:]
 RENT_COLUMNS: tuple[str, ...] = tuple(f"rent_{b}br" for b in range(5))
+PREMIUM_COLUMN = "rent_premium_new_build"  # per parcel, from rents-acs (V12)
 
 # Per-lot unit caps an option may use; the largest known cap wins. NaN with no NOT
 # FOUND flag means no per-lot cap (density governs, checked by the envelope).
@@ -83,6 +84,7 @@ INPUT_COLUMNS: tuple[str, ...] = (
     *RENT_COLUMNS,
     "in_acsc",
     "flood_zone",
+    PREMIUM_COLUMN,  # V12: the county new-build premium (rents-acs B25111); bit 14
 )
 _BIT = {name: np.uint32(1 << i) for i, name in enumerate(INPUT_COLUMNS)}
 # With not_found_as_missing_input on, a needed baseline value that is NOT FOUND (and
@@ -554,7 +556,7 @@ def eligibility(
             else (RENT_COLUMNS[cfg.rent_bedrooms[option]],)
         )
         need = np.uint32(0)
-        for name in (*_NEEDS[option], *rent):
+        for name in (*_NEEDS[option], *rent, PREMIUM_COLUMN):
             need |= _BIT[name]
         bits = null_bits & (need | base_bits | exempt_bits)
         allowed, why, zoning_nf = _zoning(

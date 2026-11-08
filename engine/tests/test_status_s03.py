@@ -10,7 +10,7 @@ from b2p.registry import read_index, scan
 from synth import REAL_LAYERS
 
 NEW = [
-    "rents-hud",
+    "rents-acs",
     "income-limits-fhfc",
     "construction-cost-bps",
     "permits-bps",
@@ -57,6 +57,7 @@ PARTIAL = {"flood-nfhl", "transit-gtfs", "impact-fees", "zoning-verified"}
 PARTIAL |= {
     "zoning-proxy",
     "zoning-rules",
+    "rents-acs",  # V12: Alachua only on this machine (A3)
 }  # map layers and hand tables of some counties only
 
 

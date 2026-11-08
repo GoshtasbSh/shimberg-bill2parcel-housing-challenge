@@ -8,7 +8,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from b2p.store import build_store, connect
-from synth_parcels import NO_POINT, ZIP_A_FMR, write_new_layers
+from synth_parcels import COUNTY_A_RENTS, NO_POINT, write_new_layers
 from synth_store import (
     CITY_A,
     CITY_B,
@@ -83,15 +83,27 @@ def add_copy(data: Path, layer_id: str, row: int, changes: dict[str, Any]) -> No
     pq.write_table(pa.concat_tables([table, copy]), path)
 
 
+def add_part_copy(
+    data: Path, layer_id: str, co_no: int, changes: dict[str, Any]
+) -> None:
+    """Append a copy of the first row of one county partition, some values changed."""
+    path = data / layer_id / f"co_no={co_no:02d}" / "part.parquet"
+    table = pq.read_table(path)
+    copy = table.slice(0, 1)
+    for name, value in changes.items():
+        i = copy.schema.get_field_index(name)
+        copy = copy.set_column(i, name, pa.array([value], copy.schema.field(i).type))
+    pq.write_table(pa.concat_tables([table, copy]), path)
+
+
 def write_duplicates(data: Path) -> None:
     """A second row for every key the parcels view must pick one row for.
 
-    Rents: county 12001 under a later area code, and ZIP 32601 again with higher rents.
+    Rents: a second rents-acs row for county 12001 with a higher two-bedroom rent.
     Limits: a second standard 80% row. Millage: a newer TACD 0100 row and an older
     county 11 row. BEBR: a second 12001 row with a higher ceiling.
     """
-    add_copy(data, "rents-hud", 0, {"hud_area_code": "METRO-SYN-Z", "fmr_2": 7002})
-    add_copy(data, "rents-hud", 2, {"fmr_2": 1202})
+    add_part_copy(data, "rents-acs", 11, {"rent_2br": 7002})
     add_copy(data, "income-limits-fhfc", 0, {"income_p4": 52_004})
     add_copy(data, "millage-dor", 2, {"tax_year": 2026, "total_millage": 23.5})
     add_copy(data, "millage-dor", 0, {"tax_year": 2024, "total_millage": 99.0})
@@ -114,31 +126,14 @@ def test_duplicate_keys_in_joined_tables_add_no_parcel_rows(doubled: Path) -> No
     assert rows(doubled, "SELECT count(*) FROM parcels") == [(51,)]
 
 
-def test_duplicate_county_rent_rows_take_the_lowest_hud_area_code(
+def test_duplicate_county_rent_rows_take_the_lowest_two_bedroom_rent(
     doubled: Path,
 ) -> None:
-    sql = "SELECT rent_2br, rent_source FROM parcels WHERE parcel_id = 'SYN-11012'"
-    assert rows(doubled, sql) == [(1002, "county_fmr")]
-
-
-def test_duplicate_zip_rent_rows_take_the_lowest_two_bedroom_rent(
-    doubled: Path,
-) -> None:
-    sql = "SELECT rent_2br, rent_source FROM parcels WHERE parcel_id = 'SYN-11004'"
-    assert rows(doubled, sql) == [(1102, "zip")]
-
-
-def test_a_zip_with_a_cheaper_row_in_another_hud_area_keeps_its_own_area_rents(
-    data: Path,
-) -> None:
-    write_sample(data)  # rents row 2 is ZIP 32601 in the county's own area
-    add_copy(data, "rents-hud", 2, {"hud_area_code": "OTHER-SYN-C", "fmr_2": 902})
-    build_store(data)
     sql = (
         "SELECT rent_0br, rent_1br, rent_2br, rent_3br, rent_4br, rent_source "
-        "FROM parcels WHERE parcel_id = 'SYN-11004'"
+        "FROM parcels WHERE parcel_id = 'SYN-11012'"
     )
-    assert rows(data, sql) == [(*ZIP_A_FMR, "zip")]
+    assert rows(doubled, sql) == [(*COUNTY_A_RENTS, "acs_b25031")]
 
 
 def test_duplicate_limit_rows_take_the_lowest_income_limit(doubled: Path) -> None:

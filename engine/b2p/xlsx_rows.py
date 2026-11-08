@@ -1,5 +1,6 @@
-"""This helper reads one worksheet of an xlsx workbook for the rents-hud,
-bebr-projections and millage-dor fetches, within row, column and element caps.
+"""This helper reads one worksheet of an xlsx workbook for the bebr-projections and
+millage-dor fetches (the HUD rents fetch that also used it was retired in V12),
+within row, column and element caps.
 check_cells first counts every element with expat, because openpyxl expands DTD
 entities, parses whole rows before a column cap cuts them and keeps what it reads.
 Session 03 made it (check_cells moved here from zip_guard.py).
@@ -32,12 +33,14 @@ def _stop(*_args: object) -> None:
 
 # Chosen caps. Counted 2026-10-05 over the real HUD, BEBR and DOR workbooks: at most 15
 # elements in a cell or shared string (DOR county file) and 96,122 other elements (HUD
-# FY27_safmrs.xlsx). A review measured 1.69 GB for 3,900,000 <xf/> (2026-10-05).
+# Small Area rent workbook, FY2027). A review measured 1.69 GB for 3,900,000 <xf/>
+# (2026-10-05).
 MAX_ITEM_ELEMENTS = 100
 MAX_OTHER_ELEMENTS = 200_000
 # Chosen attribute caps. Counted 2026-10-09 over the real HUD, BEBR and DOR workbooks:
 # at most 9 in a cell or shared string (DOR county file) and 156,410 on all other
-# elements (FY27_safmrs). A review measured 1.02 GB for 4,190,000 in styles tags.
+# elements (HUD Small Area rent workbook). A review measured 1.02 GB for 4,190,000 in
+# styles tags.
 MAX_ITEM_ATTRIBUTES = 100
 MAX_OTHER_ATTRIBUTES = 400_000
 # Chosen cap on the bytes between two '<', which bounds one element's attributes (a

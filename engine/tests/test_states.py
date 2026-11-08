@@ -315,6 +315,7 @@ def test_the_hardcode_grep_finds_no_florida_state_code_in_the_engine() -> None:
 GOLDEN = Path(__file__).resolve().parent / "fixtures" / "golden-sample-2fd9ce8"
 
 
+@pytest.mark.usefixtures("class_baseline_file")
 def test_the_sample_run_is_byte_equal_to_the_main_2fd9ce8_golden(
     tmp_path: Path,
 ) -> None:

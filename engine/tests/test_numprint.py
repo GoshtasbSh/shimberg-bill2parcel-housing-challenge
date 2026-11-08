@@ -22,6 +22,12 @@ ROOT = Path(__file__).resolve().parents[2]
 SCENARIO = "fees-benchmark"
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _class_baseline(class_baseline_module: Path) -> Path:
+    """V12: runs here read the per-class test baseline (conftest)."""
+    return class_baseline_module
+
+
 @pytest.fixture(scope="module")
 def data(tmp_path_factory: pytest.TempPathFactory) -> Path:
     root = build_sample(tmp_path_factory.mktemp("numprint-sample") / "data")

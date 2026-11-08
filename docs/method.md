@@ -15,8 +15,12 @@ The five benchmark rules files run when `--scenarios` is left out.
   so the row order never depends on the store's insert order.
 - Rules files: `rules/<id>.yaml`. Only `approved` and `edited` rules apply; a file with
   a `pending` rule is refused (not runnable).
-- Baseline zoning: `assumptions/baseline-zoning.yaml`, one row per zoning class, the
-  district holding the most verified Alachua parcels in that class (table in section 9).
+- Baseline zoning: `assumptions/baseline-zoning.yaml`, one row per jurisdiction and
+  zoning class (Session V12, D-1.40), the district holding the most verified parcels of
+  that class there; generated from `layers/zoning-rules/rules.yaml` by
+  `uv run python -m b2p.baseline_build`. A value NOT FOUND for a jurisdiction runs as
+  the class PROXY (labelled), ADUs with no ordinance found run as two arms. The section
+  9 table below is the retired Session 04 per-class table, kept as history.
 - Assumption set: `assumptions/fl-2026q3.yaml` (version 1.3.0). Every number the engine
   uses that is not a parcel value, a baseline value or a rule value is a key there
   (section 8). Engine code holds no provisional default: the settings objects

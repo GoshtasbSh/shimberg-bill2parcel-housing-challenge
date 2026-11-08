@@ -72,6 +72,9 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V03b | MERGED | docs/reports/v2/session-V03b.md | 4722971 | 2026-11-07 |
 | V07 | MERGED | docs/reports/v2/session-V07.md | 807200b | 2026-11-07 |
 | V07b | MERGED | docs/reports/v2/session-V07.md | 2e2952e (main data current moved to gen/7500f24a686d, verify ok) | 2026-11-07 |
+| V12 | IN-PROGRESS | docs/reports/v2/session-V12.md | pending | 2026-11-07 |
+| V12 | BLOCKED | docs/reports/v2/session-V12.md | pending (gate red: api inspector test, awaiting TEAM LEAD B1 on 3 zoning keys NOT FOUND; WP1+WP2 checker PASS) | 2026-11-07 |
+| V12 | READY | docs/reports/v2/session-V12.md | pending (team lead B1 option A -> V11c, utility arms served default, API fixture via B2P_LAYERS_DIR; make test lint green 4196; judged bench at merge gate, load 5.7) | 2026-11-07 |
 
 ## Decisions
 

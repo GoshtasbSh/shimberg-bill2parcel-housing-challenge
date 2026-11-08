@@ -49,6 +49,10 @@ def cases(draw: st.DrawFn) -> tuple[str, ProForma]:
             "living_area": pa.array([living], pa.int64()),
             "total_millage": pa.array([draw(st.floats(0.0, 40.0))], pa.float64()),
             f"rent_{RENT_BEDROOMS}br": pa.array([draw(st.floats(0.0, 2e4))]),
+            # V12: the new-build premium is a per-parcel county value (rents-acs).
+            "rent_premium_new_build": pa.array(
+                [draw(st.floats(min_value=-0.5, max_value=1.0))], pa.float64()
+            ),
         }
     )
     fields: dict[str, Any] = {

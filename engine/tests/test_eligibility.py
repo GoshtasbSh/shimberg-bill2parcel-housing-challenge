@@ -21,7 +21,8 @@ from b2p.eligibility import (
     settings_for,
 )
 from b2p.rules import Rule, RulesFile, Scope, load_rules
-from b2p.scenario import BaselineTable, load_baseline, pro_forma_params, resolve
+from b2p.scenario import BaselineTable, pro_forma_params, resolve
+from class_baseline import class_baseline
 
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / "assumptions" / "baseline-zoning.yaml"
@@ -52,6 +53,7 @@ DEFAULT_ROW: dict[str, Any] = {
     "rent_3br": 1700,
     "rent_4br": 2000,
     "total_millage": 21.4,
+    "rent_premium_new_build": 0.1,
 }
 TYPES = {
     "co_no": pa.int16(),
@@ -65,6 +67,7 @@ TYPES = {
     "in_acsc": pa.bool_(),
     "total_millage": pa.float64(),
     **{f"rent_{b}br": pa.int32() for b in range(5)},
+    "rent_premium_new_build": pa.float64(),
 }
 
 
@@ -80,7 +83,8 @@ def parcels(*rows: dict[str, Any]) -> pa.Table:
 
 
 def baseline() -> BaselineTable:
-    return load_baseline(BASELINE)
+    """Per-class fixture values (V12: the real table is per jurisdiction)."""
+    return class_baseline()
 
 
 def missing_middle() -> RulesFile:
@@ -253,6 +257,18 @@ def test_parcel_with_empty_rent_is_missing_inputs() -> None:
     assert result["adu"].status[0] == "eligible"
 
 
+def test_parcel_with_a_null_new_build_premium_is_missing_inputs() -> None:
+    # V12: a county whose B25111 E002 is suppressed has no premium; every option with a
+    # pro forma then names it as a missing input instead of using a made-up number.
+    table = parcels({"zoning_class": "two_family", "rent_premium_new_build": None})
+    resolved = resolve(None, baseline(), table)
+    result = eligibility(resolved, table, "today", settings())
+    for option in ("adu", "duplex"):
+        assert result[option].status[0] == "missing_inputs"
+        assert result[option].missing[0] == ("rent_premium_new_build",)
+    assert result["keep"].status[0] == "eligible"
+
+
 def test_without_bedroom_settings_every_rent_column_is_needed() -> None:
     table = parcels({"rent_4br": None})
     result = eligibility(resolve(None, baseline(), table), table, "today")["adu"]
@@ -347,7 +363,8 @@ def test_with_the_switch_off_a_not_found_allowance_is_not_allowed_with_its_reaso
     result = eligibility(resolve(None, baseline(), table), table, "today", off)
     assert list(result["duplex"].status) == ["not_allowed", "not_allowed"]
     assert "NOT FOUND" in result["duplex"].reason[0]
-    assert "NOT FOUND" in result["adu"].reason[0]
+    # V12 (D-1.40): ADUs of class other have no ordinance row: the "not allowed" arm.
+    assert "ADUs are not allowed" in result["adu"].reason[0]
     assert "industrial" in result["adu"].reason[1]
 
 

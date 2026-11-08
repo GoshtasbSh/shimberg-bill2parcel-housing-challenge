@@ -1,6 +1,6 @@
 # Default Florida assumption set for the pro forma and take-up steps, third quarter 2026.
 # Session 01 made it; every value is an unverified estimate to calibrate in Session 06,
-# except the two Session 03 entries that cite the HUD rent and Florida Housing limit files.
+# except the two Session 03 entries that cite the rent (ACS since V12) and Florida Housing limit files.
 # Distributions marked other than fixed are sampled by the simulation in file order.
 # Changelog: 1.0.0 (Session 01, 2026-10-03) first set; 1.1.0 (Session 04, 2026-10-10) adds the
 # pro forma keys operating_expense_share through breakeven_multiplier_max as provisional defaults
@@ -27,8 +27,15 @@
 # 1.6.0 (Session 06 WP3, 2026-10-11, version unchanged) adds backtest_first_year (2015) and
 # backtest_last_year (2025), the window of the Census permits backtest; not drawn, so draws unchanged;
 # provisional defaults a housing reviewer edits (docs/defaults-review.md 13.10).
+# 1.7.0 (Session V12, 2026-11-07, D-1.15, A52-A54) retires the HUD rents layer: the HUD rent edition
+# key (fiscal year 2027) is replaced by market_rent_acs_vintage (2024, the ACS 2020-2024
+# 5-year release of the rents-acs layer), and rent_premium_new_build is re-based on data: the pro
+# forma now takes each parcel's county premium from rents-acs (B25111 E002 / E001 - 1); this key is
+# the Alachua value (0.3547, range 0.2329 to 0.4766 from its 90% margins) and the draws sweep each
+# county's premium by the ratio (1 + drawn) / (1 + this value). A changed assumptions file changes
+# run hashes (V06 L-2), as expected here.
 id: fl-2026q3
-version: 1.6.0
+version: 1.7.0
 title: Florida default assumptions, 2026 Q3
 assumptions:
   - key: hard_cost_per_sqft
@@ -94,29 +101,29 @@ assumptions:
       spread: 0.01
     note: estimate, calibrate in Session 06
   - key: rent_premium_new_build
-    value: 0.10
+    value: 0.3547
     unit: ratio
     step: pro_forma
     source:
       kind: estimate
-      ref: null
+      ref: "Alachua sample, rents-acs layer (ACS 2020-2024 5-year B25111, county 12001, fetched 2026-11-07 by Range from https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25111.dat): E002 built 2020 or later 1,814 (MOE 158) over E001 all 1,339 (MOE 30) minus 1 = 0.3547; the uniform range 0.2329 to 0.4766 is that value minus and plus MOE(R) = sqrt(158^2 + R^2 x 30^2) / 1,339, the ratio formula of the Census handbook 'Understanding and Using American Community Survey Data' (2020) chapter 8, applied to a ratio of medians (an approximation). A ratio of medians mixes age with unit mix and location, so it is an estimate of the new-build premium, not a measured one."
       verified: false
     distribution:
       kind: uniform
-      low: 0.05
-      high: 0.15
-    note: estimate, calibrate in Session 06
-  - key: market_rent_fmr_fiscal_year
-    value: 2027
-    unit: HUD fiscal year of the Fair Market Rents each parcel takes from the rents-hud layer
+      low: 0.2329
+      high: 0.4766
+    note: "estimate; the pro forma uses each parcel's own county premium from rents-acs (NULL there means a missing input, never this value); the draws scale it by (1 + drawn) / (1 + 0.3547), so for Alachua the drawn value is the premium"
+  - key: market_rent_acs_vintage
+    value: 2024
+    unit: end year of the ACS 5-year period 2020-2024 whose county median gross rents each parcel takes from the rents-acs layer
     step: pro_forma
     source:
       kind: citation
-      ref: "HUD FY2027 Fair Market Rents, county file https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_FMRs.xlsx and Small Area file https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_safmrs.xlsx, effective 2026-10-01 (91 FR 56156); opened 2026-10-04"
+      ref: "U.S. Census Bureau, American Community Survey 2020-2024 5-year estimates, table-based summary files: table B25031 Median Gross Rent by Bedrooms https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25031.dat and table B25111 Median Gross Rent by Year Structure Built https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25111.dat (Last-Modified 2026-01-29); cell labels from https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/documentation/ACS20245YR_Table_Shells.txt; opened 2026-11-07"
       verified: true
     distribution:
       kind: fixed
-    note: rents are per parcel in the rents-hud layer (ZIP Small Area FMR, else county FMR); this key names the edition read
+    note: rents are per county in the rents-acs layer (B25031 cells 002 to 006 for 0 to 4 bedrooms, with margins of error); this key names the vintage read
   - key: income_rent_limits_year
     value: 2026
     unit: year of the Florida Housing income and rent limits each parcel takes from the income-limits-fhfc layer

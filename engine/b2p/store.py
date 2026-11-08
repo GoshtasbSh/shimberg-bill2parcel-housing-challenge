@@ -49,7 +49,7 @@ LAYER_VIEWS = {
     "places": "places-census",
     "parcel_polygons": "parcels-fgio",
     "parcel_attributes": "nal-dor",
-    "rents": "rents-hud",
+    "rents": "rents-acs",
     "income_limits": "income-limits-fhfc",
     "construction_cost": "construction-cost-bps",
     "permits": "permits-bps",
@@ -320,13 +320,13 @@ def _create_views(
     con: duckdb.DuckDBPyConnection, sources: dict[str, list[Path]]
 ) -> None:
     """Create one view per layer with data, then the parcels view over the polygons."""
-    from b2p.parcels_view import parcels_sql  # parcels_view.py imports this module
+    from b2p.parcels_view import join_markers, parcels_sql  # imports this module
 
     for view, files in sources.items():
         source = _source(files)  # quoted absolute paths; view is a fixed name
         con.execute(f"CREATE VIEW {view} AS SELECT * FROM {source}")  # noqa: S608
     if "parcel_polygons" in sources:
-        con.execute(parcels_sql(set(sources)))
+        con.execute(parcels_sql(set(sources) | join_markers(con)))
 
 
 def _add_joins(
