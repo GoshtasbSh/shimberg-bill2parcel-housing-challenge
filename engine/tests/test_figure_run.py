@@ -123,3 +123,19 @@ def test_residential_parcels_equal_the_funnel_option_base_of_a_state_scope(
     base = {s["name"]: s["count"] for s in funnel["today"]["all"]}["option base"]
     mine = [c for c in counties if c["scenario"] == SCENARIO]
     assert sum(c["residential_parcels"] for c in mine) == base
+
+
+def test_a_result_row_claiming_a_pass_never_becomes_a_figure(run: Path) -> None:
+    # Project-lead gate (2026-11-08): until V26 a pass or fail in a result row is
+    # refused by the Figure builders, never carried onto a Figure.
+    from b2p.figure import county_figure
+    from b2p.manifests import CountyResult, RunManifest
+
+    manifest = RunManifest.model_validate_json(
+        (run / "manifest.json").read_text(encoding="utf-8")
+    )
+    row = json.loads((run / "counties.json").read_text(encoding="utf-8"))[0]
+    for claimed in (True, False):
+        bad = CountyResult.model_validate({**row, "backtest_pass": claimed})
+        with pytest.raises(ValueError, match="before V26"):
+            county_figure(bad, manifest)

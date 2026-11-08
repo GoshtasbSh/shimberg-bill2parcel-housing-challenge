@@ -215,6 +215,20 @@ class CountyFigure(_Figure):
         return self
 
 
+def _no_backtest_yet(value: bool | None) -> None:
+    """Refuse a result row whose backtest_pass is set: a Figure carries None until
+    V26 defines the pass rule, so a claimed pass or fail is never shown."""
+    if value is not None:
+        raise ValueError(f"backtest_pass {value} before V26 defines the pass rule")
+
+
+def _not_passed(value: bool) -> Literal[False]:
+    """A result row's pooled_gate_passed as a Figure carries it: False until V26."""
+    if value is not False:
+        raise ValueError("pooled_gate_passed true before V26 defines the gate")
+    return False
+
+
 AnyFigure = Annotated[StateFigure | CountyFigure, Field(discriminator="level")]
 
 
@@ -350,6 +364,7 @@ def county_figure(row: CountyResult, m: RunManifest) -> CountyFigure:
     fields, lines = _common(m, row.scenario)
     if row.backtest_pass is None:
         lines.append(NOT_BACKTESTED_LINE)
+    _no_backtest_yet(row.backtest_pass)
     return CountyFigure(
         **fields,
         level="county",
@@ -358,7 +373,7 @@ def county_figure(row: CountyResult, m: RunManifest) -> CountyFigure:
         p10=row.p10,
         p90=row.p90,
         no_value_reason=row.no_estimate_reason,
-        backtest_pass=row.backtest_pass,
+        backtest_pass=None,
         coverage_tier=row.coverage_tier,
         residential_parcels=row.residential_parcels,
         proxy_zoning=row.proxy_zoning,
@@ -394,7 +409,7 @@ def state_figure(
         median=row.median,
         p10=row.p10,
         p90=row.p90,
-        pooled_gate_passed=row.pooled_gate_passed,
+        pooled_gate_passed=_not_passed(row.pooled_gate_passed),
         coverage_tier=tier,
         tier_counts=dict(sorted(tiers.items())),
         estimated_counties=[c.county_fips for c in estimated],
