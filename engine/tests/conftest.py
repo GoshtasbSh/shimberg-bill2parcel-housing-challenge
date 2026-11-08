@@ -14,6 +14,7 @@ import urllib.request
 from collections import Counter
 from collections.abc import Callable, Iterator
 from http.server import HTTPServer
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -190,3 +191,28 @@ def engine_locals_text() -> Callable[[BaseException], str]:
         return "".join(frames.format())
 
     return text
+
+
+@pytest.fixture
+def class_baseline_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Path]:
+    """Point runs at the per-class test baseline (Session V12): the synthetic sample
+    lies in no listed jurisdiction's verified values for coverage, so engine-flow
+    tests that need feasible options read fixed class values instead."""
+    from b2p import pipeline
+    from class_baseline import FIXTURE
+
+    monkeypatch.setattr(pipeline, "BASELINE", FIXTURE)
+    yield FIXTURE
+
+
+@pytest.fixture(scope="module")
+def class_baseline_module(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """class_baseline_file for a whole module (its runs are module fixtures)."""
+    from b2p import pipeline
+    from class_baseline import FIXTURE
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(pipeline, "BASELINE", FIXTURE)
+        yield FIXTURE

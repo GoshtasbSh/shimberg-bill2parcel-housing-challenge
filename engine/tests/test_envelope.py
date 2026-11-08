@@ -17,7 +17,8 @@ from b2p.envelope import (
     units_that_fit,
 )
 from b2p.rules import load_rules
-from b2p.scenario import load_baseline, resolve
+from b2p.scenario import resolve
+from class_baseline import class_baseline
 
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / "assumptions" / "baseline-zoning.yaml"
@@ -253,7 +254,7 @@ def test_resolved_missing_middle_fields_feed_the_envelope() -> None:
     # (no duplex), under the bill cap 6; 9,600 sqft gives floor(9600/3630)=2 units.
     table = parcels([MEDIUM]).append_column("zoning_class", pa.array(["single_family"]))
     rf = load_rules(RULES / "missing-middle-benchmark.yaml")
-    resolved = resolve(rf, load_baseline(BASELINE), table)
+    resolved = resolve(rf, class_baseline(), table)
     assert units_that_fit("duplex", resolved.today, table, PARAMS)[0] == 0
     assert units_that_fit("duplex", resolved.bill, table, PARAMS)[0] == 2
 

@@ -2,6 +2,7 @@
 # Session 02 made it so a layer folder deleted by hand shows as missing with its dependents.
 # b2p data add and b2p data remove keep this list in step with the layer folders.
 # Session 03 added its twelve layers, names and steps copied from their manifests.
+# Session V12 replaced the HUD rents layer (retired, D-1.15) with rents-acs.
 layers:
   - id: counties-census
     name: Census county boundaries, TIGER/Line 2025
@@ -18,8 +19,8 @@ layers:
   - id: property-insurance
     name: Property insurance cost
     consumer_steps: [pro_forma]
-  - id: rents-hud
-    name: HUD FY2027 Fair Market Rents, county and Small Area (ZIP)
+  - id: rents-acs
+    name: ACS 2020-2024 5-year median gross rent by bedrooms (B25031) and year built (B25111), per county
     consumer_steps: [pro_forma]
   - id: income-limits-fhfc
     name: Florida Housing income and rent limits, 2026 (effective 2026-05-01)

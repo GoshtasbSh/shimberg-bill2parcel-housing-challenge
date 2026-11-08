@@ -20,6 +20,7 @@ from typing import Any
 
 import pytest
 from b2p_api.app import REPO, SAMPLE_LABEL, Settings, create_app
+from class_baseline import write_class_baseline
 from fastapi.testclient import TestClient
 from synth_store import build_sample, write_illustrative_assumptions
 
@@ -88,6 +89,14 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("B2P_DATA_DIR", str(data))
     monkeypatch.setenv("B2P_LAYERS_DIR", str(layers))
+    # V12 (team lead 2026-11-07): the run child reads a zoning-rules layer table from
+    # B2P_LAYERS_DIR, so the synthetic sample gets the fixture class values (never
+    # real) instead of the Alachua jurisdiction table it lies outside of.
+    zoning = layers / "zoning-rules"
+    zoning.mkdir()
+    for name in ("manifest.yaml", "fetch.py"):
+        shutil.copy2(REPO / "layers" / "zoning-rules" / name, zoning / name)
+    write_class_baseline(zoning / "baseline-zoning.yaml")
     return Settings(
         workspace=workspace,
         sample=True,

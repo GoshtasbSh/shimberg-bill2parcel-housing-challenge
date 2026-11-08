@@ -98,6 +98,7 @@ def test_listing_layers_shows_status_snapshot_and_steps(client: TestClient) -> N
         "zoning-verified",
         "property-insurance",
         FAKE,
+        "zoning-rules",  # V12: the conftest fixture layer holding the test baseline
     ]
     counties = found["counties-census"]
     assert counties["status"] == "connected"

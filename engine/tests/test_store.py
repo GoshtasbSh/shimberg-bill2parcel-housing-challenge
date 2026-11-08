@@ -58,12 +58,13 @@ COLUMNS = [
     *["phy_zipcd", "tax_auth_cd"],
     *["sldl", "sldu"],  # Session V07 districts
     *[f"rent_{n}br" for n in range(5)],
-    *["rent_source", "income_limit_80_p4", "income_limit_120_p4"],
+    *["rent_source", "rent_reason", "rent_premium_new_build", "rent_premium_reason"],
+    *["income_limit_80_p4", "income_limit_120_p4"],
     *[f"rent_limit_{p}_{n}br" for p in (80, 120) for n in range(5)],
     *["total_millage", "millage_source", "impact_fee_total_sf", "impact_fee_reason"],
     *["ceiling_units_per_year", "flood_zone", "sfha", "flood_reason", "transit_dist_m"],
     *["transit_within_1mi", "zoning_class", "zoning_source", "zoning_confidence"],
-    *["zoning_reason", "in_acsc", "acsc_name"],
+    *["zoning_reason", "in_acsc", "acsc_name", "zoning_code"],
 ]
 EXPECTED_REPORT = {
     "polygons": 50,

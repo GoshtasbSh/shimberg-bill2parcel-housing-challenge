@@ -16,8 +16,9 @@ from b2p.transport import DownloadError
 _PIECE = 1 << 16
 _SAFE_METHODS = frozenset({zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED})
 # Chosen caps on the member list, checked before zipfile builds it. The largest real
-# archive, measured 2026-10-05 from its end record (HUD FY27_FMRs.xlsx), has 26 members
-# and a 1,718 byte central directory; TIGER, BEBR and RTS GTFS archives have fewer.
+# archive, measured 2026-10-05 from its end record (the HUD FY2027 county rent
+# workbook), has 26 members and a 1,718 byte central directory; TIGER, BEBR and RTS
+# GTFS archives have fewer.
 MAX_MEMBERS = 10_000
 MAX_CENTRAL_BYTES = 1 << 20
 

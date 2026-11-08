@@ -1,6 +1,8 @@
 # These tests check scenario resolution: the baseline zoning lookup, the pro forma
 # parameters and how approved rules change per-parcel field values on the bill side.
-# Session 04 made them; each test checks one behavior of b2p.scenario.
+# Session 04 made them; each test checks one behavior of b2p.scenario. Session V12
+# moved them to the jurisdiction x class table (parcels without a place code take the
+# class PROXY; test_baseline_jurisdiction.py covers the jurisdictions).
 from pathlib import Path
 
 import numpy as np
@@ -9,9 +11,11 @@ import pytest
 from b2p.assumptions import AssumptionSet, load_assumptions
 from b2p.rules import RulesFile, load_rules
 from b2p.scenario import (
+    BASELINE_FIELD,
     BASELINE_KEYS,
     PRO_FORMA_KEYS,
     ZONING_CLASSES,
+    BaselineRow,
     BaselineTable,
     load_baseline,
     pro_forma_params,
@@ -81,14 +85,32 @@ def test_unknown_fields_are_listed_as_not_consumed() -> None:
     assert "garage_color" not in r.bill
 
 
+def county(classes: list[str]) -> pa.Table:
+    """Parcels of the given classes outside every place in Alachua (county 11)."""
+    return pa.table(
+        {
+            "co_no": pa.array([11] * len(classes), pa.int16()),
+            "place_geoid": [""] * len(classes),
+            "use_code": ["001"] * len(classes),
+            "zoning_class": classes,
+        }
+    )
+
+
+def row_for(table: BaselineTable, jur: str, cls: str) -> BaselineRow:
+    return next(
+        r for r in table.rows if r.jurisdiction == jur and r.zoning_class == cls
+    )
+
+
 def test_baseline_values_come_from_the_lookup_table() -> None:
     table = baseline()
-    r = resolve(None, table, parcels())
-    ag = row_of("agricultural")
-    row = table.rows["agricultural"]
-    assert r.today["lot_coverage_max"][ag] == row.lot_coverage_max.value
-    assert r.today["parking_min_per_unit"][ag] == row.parking_min_per_unit.value
-    assert r.today["min_lot_per_unit_sqft"][ag] == row.min_lot_per_unit_sqft.value
+    r = resolve(None, table, county(["agricultural"]))
+    row = row_for(table, "11-0100", "agricultural")
+    for key in ("parking_min_per_unit", "min_lot_per_unit_sqft"):
+        item = getattr(row, key)
+        assert item.source.kind in ("citation", "derived"), key
+        assert r.today[BASELINE_FIELD[key]][0] == item.value
     assert np.array_equal(
         r.bill["lot_coverage_max"], r.today["lot_coverage_max"], equal_nan=True
     )
@@ -96,14 +118,18 @@ def test_baseline_values_come_from_the_lookup_table() -> None:
 
 def test_every_baseline_value_names_its_source_or_says_not_found() -> None:
     table = baseline()
-    assert sorted(table.rows) == sorted(ZONING_CLASSES)
-    for row in table.rows.values():
-        for key in BASELINE_KEYS:
-            item = getattr(row, key)
-            if item.source.kind == "not_found":
-                assert item.value is None and "NOT FOUND" in (item.source.note or "")
-            else:
-                assert item.source.url and item.source.quote and item.source.read_date
+    assert sorted(table.proxy) == sorted(ZONING_CLASSES)
+    items = [getattr(r, k) for r in table.rows for k in BASELINE_KEYS]
+    items += [v for p in table.proxy.values() for v in p.values()]
+    for item in items:
+        kind = item.source.kind
+        if kind == "not_found":
+            assert item.value is None and "NOT FOUND" in (item.source.note or "")
+        elif kind in ("citation", "derived"):
+            assert item.source.url and item.source.section and item.source.read_date
+        else:
+            assert kind in ("proxy", "estimate") and item.source.note
+            assert item.source.low is not None
 
 
 def test_pending_and_rejected_rules_are_not_applied() -> None:
@@ -137,11 +163,11 @@ def test_missing_pro_forma_key_is_named_in_the_error() -> None:
 
 
 def test_not_found_baseline_value_is_flagged_per_parcel() -> None:
-    r = resolve(None, baseline(), parcels())
-    other, sf = row_of("other"), row_of("single_family")
-    assert r.today_not_found["lot_coverage_max"][other]
-    assert np.isnan(r.today["lot_coverage_max"][other])
-    assert not r.today_not_found["lot_coverage_max"][sf]
+    r = resolve(None, baseline(), county(["other", "single_family"]))
+    # No rules.yaml field gives lot coverage: NOT FOUND in every class (V12).
+    assert r.today_not_found["lot_coverage_max"].all()
+    assert np.isnan(r.today["lot_coverage_max"]).all()
+    assert not r.today_not_found["min_lot_per_unit_sqft"][1]
 
 
 def test_parcel_without_a_zoning_class_is_not_found_for_every_baseline_field() -> None:
@@ -196,11 +222,28 @@ def test_use_code_narrowing_restricts_the_rule_to_listed_codes() -> None:
 
 
 def test_user_override_replaces_one_baseline_value_and_marks_it_user_set() -> None:
-    table = baseline().with_overrides({"single_family": {"lot_coverage_max": 0.4}})
-    item = table.rows["single_family"].lot_coverage_max
+    table = baseline().with_overrides(
+        {
+            "single_family": {"lot_coverage_max": 0.4},
+            "11-0100:single_family": {"lot_coverage_max": 0.3},
+        }
+    )
+    item = row_for(table, "11-0102", "single_family").lot_coverage_max
     assert item.value == 0.4 and item.source.kind == "user"
-    r = resolve(None, table, parcels())
+    assert table.proxy["single_family"]["lot_coverage_max"].value == 0.4
+    r = resolve(None, table, parcels())  # no place code: the class PROXY
     assert r.today["lot_coverage_max"][row_of("single_family")] == 0.4
+    # The jurisdiction override wins over the class-wide one, in any order.
+    assert resolve(None, table, county(["single_family"])).today["lot_coverage_max"][
+        0
+    ] == pytest.approx(0.3)
+    assert r.sources is not None
+    assert r.sources.kind("lot_coverage_max")[row_of("single_family")] == 3  # user
+
+
+def test_override_of_a_missing_jurisdiction_row_is_refused() -> None:
+    with pytest.raises(ValueError, match="no baseline row"):
+        baseline().with_overrides({"11-9999:single_family": {"lot_coverage_max": 0.5}})
 
 
 def test_override_with_an_unknown_key_is_refused() -> None:
@@ -215,16 +258,16 @@ def baseline_data() -> dict[str, object]:
 def with_row_value(key: str, item: dict[str, object]) -> dict[str, object]:
     data = baseline_data()
     rows = data["rows"]
-    assert isinstance(rows, dict)
-    rows["single_family"][key] = item
+    assert isinstance(rows, list)
+    rows[0][key] = item
     return data
 
 
 @pytest.mark.parametrize(
     "source",
     [
-        {"kind": "citation", "url": None, "quote": "q", "read_date": "2026-10-10"},
-        {"kind": "citation", "url": "https://x.example", "quote": "q"},
+        {"kind": "citation", "url": None, "section": "q", "read_date": "2026-10-10"},
+        {"kind": "citation", "url": "https://x.example", "section": "q"},
         {"kind": "not_found", "note": "missing"},
         {"kind": "user", "note": " "},
     ],
@@ -252,18 +295,18 @@ def test_baseline_value_of_the_wrong_type_or_sign_is_refused(
     key: str, value: object
 ) -> None:
     rows = baseline_data()["rows"]
-    assert isinstance(rows, dict)
-    item = dict(rows["single_family"][key], value=value)
+    assert isinstance(rows, list)
+    item = dict(rows[0][key], value=value)
     with pytest.raises(ValueError, match=key):
         BaselineTable.model_validate(with_row_value(key, item))
 
 
-def test_baseline_without_every_zoning_class_is_refused() -> None:
+def test_baseline_without_every_zoning_class_proxy_is_refused() -> None:
     data = baseline_data()
-    rows = data["rows"]
-    assert isinstance(rows, dict)
-    del rows["other"]
-    with pytest.raises(ValueError, match="other"):
+    proxy = data["proxy"]
+    assert isinstance(proxy, dict)
+    del proxy["other"]
+    with pytest.raises(ValueError, match="every class"):
         BaselineTable.model_validate(data)
 
 

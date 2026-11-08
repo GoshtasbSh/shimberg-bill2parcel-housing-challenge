@@ -4,7 +4,6 @@ Rents, limits, millage, fees, projections, flood zones, stops, zoning and ACSC a
 shaped like the real layer files but hold made-up values. Session 03 made it.
 """
 
-import datetime as dt
 from pathlib import Path
 from typing import Any
 
@@ -14,9 +13,12 @@ import shapely
 from synth_store import nal_columns, parcels, write_part
 
 NO_POINT = (13, "SYN-NOPOINT")  # a polygon row whose point is missing
-COUNTY_A_FMR = [1000, 1001, 1002, 1003, 1004]
-ZIP_A_FMR = [1100, 1101, 1102, 1103, 1104]
-OTHER_AREA_FMR = [9000, 9001, 9002, 9003, 9004]
+# Synthetic rents-acs values (fixtures, never real): county 11 and county 12.
+COUNTY_A_RENTS = [1000, 1001, 1002, 1003, 1004]
+COUNTY_B_RENTS = [800, 801, 802, None, 804]
+COUNTY_B_REASON = "B25031_E005 (3 bedrooms) -666666666: estimate could not be computed"
+PREMIUM_A = 0.2
+PREMIUM_B_REASON = "no premium: B25111_E002 -666666666: estimate could not be computed"
 
 
 def zip_of(i: int) -> str | None:
@@ -53,24 +55,26 @@ def write_nal_with_zips(data: Path) -> None:
 
 
 def write_rents(data: Path) -> None:
+    """Write rents-acs rows: county 11 (12001) complete, county 12 (12003) with a
+    suppressed 3-bedroom cell and a suppressed built-2020-or-later median."""
     rows = [
-        ("county", "12001", None, "METRO-SYN-A", COUNTY_A_FMR),
-        ("county", "12003", None, "NONMETRO-SYN-B", [800, 801, 802, 803, 804]),
-        ("zip", None, "32601", "METRO-SYN-A", ZIP_A_FMR),
-        ("zip", None, "09999", "OTHER-SYN-C", OTHER_AREA_FMR),
+        (11, "12001", COUNTY_A_RENTS, None, PREMIUM_A, None),
+        (12, "12003", COUNTY_B_RENTS, COUNTY_B_REASON, None, PREMIUM_B_REASON),
     ]
-    columns: dict[str, Any] = {
-        "kind": [r[0] for r in rows],
-        "county_fips": pa.array([r[1] for r in rows], pa.string()),
-        "zip": pa.array([r[2] for r in rows], pa.string()),
-        "hud_area_code": [r[3] for r in rows],
-        "hud_area_name": [f"Synthetic area {r[3]}" for r in rows],
-    }
-    for n in range(5):
-        columns[f"fmr_{n}"] = pa.array([r[4][n] for r in rows], pa.int32())
-    columns["fiscal_year"] = pa.array([2027] * len(rows), pa.int16())
-    columns["effective_date"] = pa.array([dt.date(2026, 10, 1)] * len(rows))
-    write_statewide(data, "rents-hud", columns)
+    for co_no, fips, rents, reason, premium, why in rows:
+        columns: dict[str, Any] = {
+            "co_no": pa.array([co_no], pa.int16()),
+            "county_fips": [fips],
+            "geo_id": [f"0500000US{fips}"],
+            "vintage": ["2020-2024"],
+        }
+        for n in range(5):
+            columns[f"rent_{n}br"] = pa.array([rents[n]], pa.int32())
+        columns["rent_source"] = ["acs_b25031"]
+        columns["rent_reason"] = pa.array([reason], pa.string())
+        columns["premium_new_build"] = pa.array([premium], pa.float64())
+        columns["premium_reason"] = pa.array([why], pa.string())
+        write_part(data, "rents-acs", co_no, columns)
 
 
 def write_limits(data: Path) -> None:

@@ -5,6 +5,8 @@ verified class (b2p data proxy-accuracy). Session 03 made it from store.py's vie
 Session V02b added county_parcels_sql: the same template with the county filter below
 every whole-store window and aggregate, for reading one chunk of counties fast.
 Session V07 added the House and Senate district codes (sldl, sldu) of parcel_districts.
+Session V12 moved the rents to rents-acs (ACS B25031 per county) and added the B25111
+new-build premium with the reasons for NULL rents and premiums.
 """
 
 from collections.abc import Sequence
@@ -30,8 +32,9 @@ _EMPTY = {
     "phy_zipcd, tax_auth_cd",
     "parcel_place": "co_no SMALLINT, parcel_id, place_geoid",
     "parcel_districts": "co_no SMALLINT, parcel_id, sldl, sldu",
-    "rents": "kind, county_fips, zip, hud_area_code, fmr_0 INTEGER, fmr_1 INTEGER, "
-    "fmr_2 INTEGER, fmr_3 INTEGER, fmr_4 INTEGER",
+    "rents": "county_fips, rent_0br INTEGER, rent_1br INTEGER, rent_2br INTEGER, "
+    "rent_3br INTEGER, rent_4br INTEGER, rent_source, rent_reason, "
+    "premium_new_build DOUBLE, premium_reason",
     "income_limits": "county_fips, category_pct SMALLINT, hera_special BOOLEAN, "
     "income_p4 INTEGER, rent_0br INTEGER, rent_1br INTEGER, rent_2br INTEGER, "
     "rent_3br INTEGER, rent_4br INTEGER",
@@ -43,8 +46,71 @@ _EMPTY = {
     "parcel_joins": "co_no SMALLINT, parcel_id, flood_zone, sfha BOOLEAN, "
     "flood_reason, transit_dist_m DOUBLE, transit_within_1mi BOOLEAN, zoning_class, "
     "zoning_source, zoning_confidence DOUBLE, zoning_reason, in_acsc BOOLEAN, "
-    "acsc_name",
+    "acsc_name, zoning_code",
 }
+# V12 WP2 (D-1.40): a caller adds this name to views when the store's parcel_joins has
+# the zoning_code column; a store built before V12 lacks it and reads zoning_code as
+# NULL, so its parcels take their jurisdiction from the place code (b2p.scenario).
+JOINS_CODE = "parcel_joins.zoning_code"
+
+
+def join_markers(con: Any) -> set[str]:
+    """Return {JOINS_CODE} when the store's parcel_joins view has zoning_code."""
+    found = con.sql(
+        "SELECT 1 FROM duckdb_columns() WHERE table_name = 'parcel_joins' "
+        "AND column_name = 'zoning_code' LIMIT 1"
+    ).fetchall()
+    return {JOINS_CODE} if found else set()
+
+
+# V12 (lead gate 2026-11-07): the rents columns the parcels view reads. A store built
+# before V12 has the retired HUD rents view instead; its unresolved columns bound to
+# the outer query inside a window and DuckDB failed with a Binder error.
+RENTS_COLUMNS = (
+    "county_fips",
+    "rent_0br",
+    "rent_1br",
+    "rent_2br",
+    "rent_3br",
+    "rent_4br",
+    "premium_new_build",
+)
+# Proven on a clone of main data (lead gate 2026-11-07): the fetch writes rents-acs
+# and rebuilds the store (rents view and parcel_joins.zoning_code); build-store
+# rebuilds it again from the data already there; verify checks the lock.
+REBUILD_COMMANDS = (
+    "uv run b2p data fetch rents-acs --counties 11",
+    "uv run b2p data build-store",
+    "uv run b2p data verify",
+)
+REBUILD = (
+    f"{REBUILD_COMMANDS[0]} (fetches rents-acs and rebuilds the store; "
+    f"{REBUILD_COMMANDS[1]} rebuilds it from data already fetched), then "
+    f"{REBUILD_COMMANDS[2]}"
+)
+
+
+def check_rents_view(con: Any) -> None:
+    """Raise ValueError naming the missing columns and the rebuild commands when the
+    store has a rents view without the rents-acs columns (built before V12). No rents
+    view is fine: the typed empty stand-in gives NULL rents with a reason."""
+    have = {
+        str(r[0])
+        for r in con.sql(
+            "SELECT column_name FROM duckdb_columns() WHERE table_name = 'rents'"
+        ).fetchall()
+    }
+    if not have:
+        return
+    missing = [c for c in RENTS_COLUMNS if c not in have]
+    if missing:
+        raise ValueError(
+            "the parcel store was built before V12: its rents view lacks the "
+            f"rents-acs columns {', '.join(missing)} (it still reads the retired HUD "
+            f"layer). Rebuild it: {REBUILD}"
+        )
+
+
 _VIEW = Path(__file__).with_name("parcels_view.sql")
 # Views keyed by co_no that the per-county read filters below every window.
 _FILTERED = ("parcel_polygons", "parcel_place", "parcel_joins", "parcel_districts")
@@ -87,6 +153,11 @@ def parcels_sql(views: set[str], counties: Sequence[int] | None = None) -> str:
     return _VIEW.read_text(encoding="utf-8").format(
         empty=" ".join(_empty(v) for v in _EMPTY if v not in views),
         place=place if "parcel_place" in views else "NULL::VARCHAR",
+        zoning_code=(
+            "j.zoning_code"
+            if JOINS_CODE in views or "parcel_joins" not in views
+            else "NULL::VARCHAR"
+        ),
         sqft=repr(store.SQFT_PER_M2),
         fips=", ".join(f"({n}, '{code}')" for n, code in store.COUNTY_FIPS.items()),
         attributes=ATTRIBUTES.format(source=attributes),

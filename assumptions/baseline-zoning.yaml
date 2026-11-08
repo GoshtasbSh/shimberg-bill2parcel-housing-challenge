@@ -1,562 +1,4511 @@
-# Baseline local zoning today, one row per zoning class, for the Alachua County sample.
-# Session 04 made it; each row uses the district holding the most verified Alachua parcels in that
-# class, and every value quotes the adopting code (read 2026-10-10) or says NOT FOUND with the reason.
-# Values marked estimate or derived are provisional defaults the user will review; the UI settings
-# panel may override any one value (b2p.scenario.BaselineTable.with_overrides marks it user set).
+# Baseline local zoning today per jurisdiction x zoning class (D-1.40, D-1.22, D-1.28,
+# D-1.31). Session V12 generated it with `uv run python -m b2p.baseline_build` from
+# layers/zoning-rules/rules.yaml (V11a hand table) and layers/zoning-
+# verified/classes.yaml; do not edit by hand, edit rules.yaml and regenerate. It
+# replaces the Session 04 table whose rows were all City of Gainesville districts
+# (retired: Gainesville values apply to Gainesville only). Every value is cited or
+# derived (the jurisdiction's own code section, no ordinance text shipped), NOT FOUND
+# with the reason, or in proxy: the class PROXY, the median over at least two Alachua
+# jurisdictions of each one's median cited row of that class, swept min to max (proxy
+# precision measured in Alachua only); parking uses the D-1.22 sweep. A row's NOT
+# FOUND value runs as its class PROXY, labelled "today's zoning NOT FOUND for
+# <jurisdiction>: PROXY"; a cited value with no number (cited text not machine-
+# readable) is never a PROXY. adu_status unknown runs as the two-arm switch {not
+# allowed, allowed} outside the draws (D-1.40, FI-18).
 id: baseline-zoning
-version: 1.0.0
-title: Baseline local zoning by class, Alachua County sample
-read_date: "2026-10-10"
+version: 2.0.0
+title: Baseline local zoning per jurisdiction and class, Alachua County
+read_date: '2026-11-07'
+source: layers/zoning-rules/rules.yaml (V11a, checked 2026-11-07) and layers/zoning-verified/classes.yaml
+jurisdictions:
+- id: 11-0100
+  co_no: 11
+  key: '0100'
+  name: Alachua County (unincorporated)
+  kind: unincorporated
+  zone_codes:
+  - 0100A
+  - 0100A-RB
+  - 0100AP
+  - 0100BA
+  - 0100BA-1
+  - 0100BH
+  - 0100BP
+  - 0100BR
+  - 0100BR-1
+  - 0100BW
+  - 0100C-1
+  - 0100HM
+  - 0100INST
+  - 0100MB
+  - 0100ML
+  - 0100MP
+  - 0100MS
+  - 0100MU
+  - 0100MUE
+  - 0100MULDR
+  - 0100MUMDR
+  - 0100MUMHDR
+  - 0100MUNCC
+  - 0100P
+  - 0100PD
+  - 0100R-1A
+  - 0100R-1AA
+  - 0100R-1B
+  - 0100R-1C
+  - 0100R-2
+  - 0100R-2A
+  - 0100R-3
+  - 0100RE
+  - 0100RE-1
+  - 0100RM
+  - 0100RM-1
+  - 0100RP
+- id: 11-0101
+  co_no: 11
+  key: '0101'
+  name: City of Alachua
+  kind: municipality
+  place_geoid: '1200375'
+  place_source: layers/places-census (Census TIGER/Line 2025 tl_2025_12_place.zip, NAME 'Alachua', snapshot
+    2025-09-22)
+  zone_codes:
+  - 0101A
+  - 0101CBD
+  - 0101CC
+  - 0101CI
+  - 0101CN
+  - 0101CP
+  - 0101CSV
+  - 0101GF
+  - 0101IG
+  - 0101ILW
+  - 0101OR
+  - 0101PD-COMM
+  - 0101PD-R
+  - 0101PUD
+  - 0101RMF-15
+  - 0101RMF-8
+  - 0101RSF-1
+  - 0101RSF-3
+  - 0101RSF-4
+  - 0101RSF-6
+- id: 11-0102
+  co_no: 11
+  key: '0102'
+  name: Archer
+  kind: municipality
+  place_geoid: '1201775'
+  place_source: layers/places-census (Census TIGER/Line 2025 tl_2025_12_place.zip, NAME 'Archer', snapshot
+    2025-09-22)
+  zone_codes:
+  - 0102A
+  - 0102C-1
+  - 0102C-2
+  - 0102I
+  - 0102R-1
+  - 0102R-2
+  - 0102R-3
+- id: 11-0103
+  co_no: 11
+  key: '0103'
+  name: Gainesville
+  kind: municipality
+  place_geoid: '1225175'
+  place_source: layers/places-census (Census TIGER/Line 2025 tl_2025_12_place.zip, NAME 'Gainesville',
+    snapshot 2025-09-22)
+  zone_codes:
+  - 0103AF
+  - 0103AGR
+  - 0103BA
+  - 0103BI
+  - 0103BT
+  - 0103BUS
+  - 0103CON
+  - 0103CP
+  - 0103DT
+  - 0103ED
+  - 0103I1
+  - 0103I2
+  - 0103MD
+  - 0103MH
+  - 0103MU1
+  - 0103MU2
+  - 0103OF
+  - 0103OR
+  - 0103PD
+  - 0103PS
+  - 0103RC
+  - 0103RH1
+  - 0103RH2
+  - 0103RMF5
+  - 0103RMF6
+  - 0103RMF7
+  - 0103RMF8
+  - 0103SF
+  - 0103U2
+  - 0103U3
+  - 0103U4
+  - 0103U5
+  - 0103U6
+  - 0103U7
+  - 0103U8
+  - 0103U9
+  - 0103W
+- id: 11-0104
+  co_no: 11
+  key: '0104'
+  name: Hawthorne
+  kind: municipality
+  place_geoid: '1229275'
+  place_source: layers/places-census (Census TIGER/Line 2025 tl_2025_12_place.zip, NAME 'Hawthorne', snapshot
+    2025-09-22)
+  zone_codes:
+  - 0104A
+  - 0104C-CBD
+  - 0104CG
+  - 0104CIW
+  - 0104CSV
+  - 0104I
+  - 0104IL
+  - 0104PUD
+  - 0104RMF-1
+  - 0104RMF-2
+  - 0104RMH-P
+  - 0104RO
+  - 0104RSF-1
+  - 0104RSF-2
+  - 0104RSF/MH-2
+- id: 11-0105
+  co_no: 11
+  key: '0105'
+  name: High Springs
+  kind: municipality
+  place_geoid: '1230525'
+  place_source: layers/places-census (Census TIGER/Line 2025 tl_2025_12_place.zip, NAME 'High Springs',
+    snapshot 2025-09-22)
+  zone_codes:
+  - 0105AG
+  - 0105C-1
+  - 0105C-2
+  - 0105C-3
+  - 0105CON
+  - 0105IND
+  - 0105MU
+  - 0105PD
+  - 0105PUB
+  - 0105R-1
+  - 0105R-1A
+  - 0105R-2
+  - 0105R-3
+- id: 11-0106
+  co_no: 11
+  key: '0106'
+  name: La Crosse
+  kind: municipality
+  place_geoid: '1237300'
+  place_source: layers/places-census (Census TIGER/Line 2025 tl_2025_12_place.zip, NAME 'La Crosse', snapshot
+    2025-09-22)
+  zone_codes:
+  - 0106A
+  - 0106CG
+  - 0106I
+  - 0106RMH
+  - 0106RSF/MH
+- id: 11-0107
+  co_no: 11
+  key: '0107'
+  name: Micanopy
+  kind: municipality
+  place_geoid: '1245225'
+  place_source: layers/places-census (Census TIGER/Line 2025 tl_2025_12_place.zip, NAME 'Micanopy', snapshot
+    2025-09-22)
+  zone_codes:
+  - 0107C1
+  - 0107C2
+  - 0107CON
+  - 0107I
+  - 0107R2
+- id: 11-0108
+  co_no: 11
+  key: 0108
+  name: Newberry
+  kind: municipality
+  place_geoid: '1248200'
+  place_source: layers/places-census (Census TIGER/Line 2025 tl_2025_12_place.zip, NAME 'Newberry', snapshot
+    2025-09-22)
+  zone_codes:
+  - 0108A
+  - 0108AT
+  - 0108C-CBD
+  - 0108CA
+  - 0108CG
+  - 0108CI
+  - 0108CN
+  - 0108I
+  - 0108ILW
+  - 0108MU
+  - 0108PD
+  - 0108PF
+  - 0108PRD
+  - 0108PRRD
+  - 0108RMF-1
+  - 0108RMF2
+  - 0108RSF-1
+  - 0108RSF-2
+  - 0108RSF-3
+  - 0108RSF/MH-2
+- id: 11-0109
+  co_no: 11
+  key: 0109
+  name: Waldo
+  kind: municipality
+  place_geoid: '1274925'
+  place_source: layers/places-census (Census TIGER/Line 2025 tl_2025_12_place.zip, NAME 'Waldo', snapshot
+    2025-09-22)
+  zone_codes:
+  - 0109AG
+  - 0109CC
+  - 0109COMM
+  - 0109LIND
+  - 0109PUB
+  - 0109REC
+  - 0109RESLOW
+  - 0109RESMED
+  - 0109W301
 rows:
+- jurisdiction: 11-0100
+  zoning_class: single_family
+  district: R-1a
+  district_name: Single-Family Residential
+  zone_codes:
+  - 0100R-1A
+  parcels: 8266
+  pick: most verified parcels; 7 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0100 R-1a
+  min_lot_per_unit_sqft:
+    value: 10890.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIIREZODI_S403.07SIMIREST
+      section: Sec. 403.07 Table 403.07.1
+      read_date: '2026-11-05'
+      district: 0100 R-1a
+      note: 43,560 sq ft per acre / 4 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0100 R-1a
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIIREZODI_S403.07SIMIREST
+      section: Sec. 403.07(b)
+      read_date: '2026-11-05'
+      district: 0100 R-1a
+      note: 'NOT FOUND (max_height): cited in feet (35) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 2.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH407GEDEST_ARTIIPALOST_S407.14PASC
+      section: Sec. 407.14 Table 407.14.1
+      read_date: '2026-11-05'
+      district: 0100 R-1a
+      note: parking_sf
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0100 R-1a
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIVHOLI_S404.24ACDWUN
+      section: Sec. 404.24
+      read_date: '2026-11-05'
+      district: 0100 R-1a
+      note: 'adu_status ''allowed with limits'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIVHOLI_S404.24ACDWUN
+      section: Sec. 404.24
+      read_date: '2026-11-05'
+      district: 0100 R-1a
+      note: adu_status 'allowed with limits' read as by right (permitted or accessory use in the cited
+        section); provisional, checker to confirm
+  adu_status: allowed with limits
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIVHOLI_S404.24ACDWUN
+    section: Sec. 404.24
+    read_date: '2026-11-05'
+    district: 0100 R-1a
+  adu_limits:
+    max_size_share: 0.5
+    max_size_sqft: 1700.0
+    combine: greater
+    not_applied: owner occupancy required (homestead proof or deed restriction); rural/agriculture FLU
+      lot min 5 acres (1 acre if combined flow 700 gpd or less)
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIVHOLI_S404.24ACDWUN
+      section: Sec. 404.24 (a) to (i)
+      read_date: '2026-11-05'
+      district: 0100 R-1a
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0100
+  zoning_class: multifamily
+  district: R-2
+  district_name: Multi-Family Residential
+  zone_codes:
+  - 0100R-2
+  parcels: 1160
+  pick: most verified parcels; 3 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0100 R-2
+  min_lot_per_unit_sqft:
+    value: 5445.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIIREZODI_S403.09MUMIREST
+      section: Sec. 403.09 Table 403.09.1
+      read_date: '2026-11-05'
+      district: 0100 R-2
+      note: 43,560 sq ft per acre / 8 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0100 R-2
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIIREZODI_S403.09MUMIREST
+      section: Sec. 403.09 Table 403.09.1
+      read_date: '2026-11-05'
+      district: 0100 R-2
+      note: 'NOT FOUND (max_height): cited in feet (35) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 2.2
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH407GEDEST_ARTIIPALOST_S407.14PASC
+      section: Sec. 407.14 Table 407.14.1
+      read_date: '2026-11-05'
+      district: 0100 R-2
+      note: 'parking_mf: derived at 2 bedrooms from Sec. 407.14 Table 407.14.1 (1.5 per 1-bedroom unit
+        / 2 per 2+ bedroom unit, plus 1 per 10 bedrooms)'
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0100 R-2
+  adu_allowed:
+    value: false
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA_S404.08.5DERERE
+      section: Ch. 404 Art. II Use Table; Sec. 404.24
+      read_date: '2026-11-05'
+      district: 0100 R-2
+      note: adu_status 'not allowed'
+  adu_by_right:
+    value: false
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA_S404.08.5DERERE
+      section: Ch. 404 Art. II Use Table; Sec. 404.24
+      read_date: '2026-11-05'
+      district: 0100 R-2
+      note: adu_status 'not allowed'
+  adu_status: not allowed
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA_S404.08.5DERERE
+    section: Ch. 404 Art. II Use Table; Sec. 404.24
+    read_date: '2026-11-05'
+    district: 0100 R-2
+- jurisdiction: 11-0100
+  zoning_class: mixed
+  district: RP
+  district_name: Residential Professional
+  zone_codes:
+  - 0100RP
+  parcels: 29
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0100 RP
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (Table
+        403.18.1 gives no density; residential limited to 50 percent of floor area in nonresidential FLU
+        (Sec. 403.18(c)).); min_lot_size states no lot area per unit for a mixed row'
+      district: 0100 RP
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0100 RP
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTVISPPUDI_S403.18REPRRPDI
+      section: Sec. 403.18 Table 403.18.1
+      read_date: '2026-11-05'
+      district: 0100 RP
+      note: 'NOT FOUND (max_height): cited in feet (35 (residential FLU) / 65 (nonresidential FLU)) and
+        no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 2.2
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH407GEDEST_ARTIIPALOST_S407.14PASC
+      section: Sec. 407.14 Table 407.14.1
+      read_date: '2026-11-05'
+      district: 0100 RP
+      note: 'parking_mf: derived at 2 bedrooms from Sec. 407.14 Table 407.14.1 (1.5 per 1-bedroom unit
+        / 2 per 2+ bedroom unit, plus 1 per 10 bedrooms)'
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0100 RP
+  adu_allowed:
+    value: false
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA_S404.08.5DERERE
+      section: Ch. 404 Art. II Use Table; Sec. 404.24
+      read_date: '2026-11-05'
+      district: 0100 RP
+      note: adu_status 'not allowed'
+  adu_by_right:
+    value: false
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA_S404.08.5DERERE
+      section: Ch. 404 Art. II Use Table; Sec. 404.24
+      read_date: '2026-11-05'
+      district: 0100 RP
+      note: adu_status 'not allowed'
+  adu_status: not allowed
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA_S404.08.5DERERE
+    section: Ch. 404 Art. II Use Table; Sec. 404.24
+    read_date: '2026-11-05'
+    district: 0100 RP
+- jurisdiction: 11-0100
+  zoning_class: agricultural
+  district: A
+  district_name: Agriculture
+  zone_codes:
+  - 0100A
+  parcels: 19510
+  pick: most verified parcels; 2 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0100 A
+  min_lot_per_unit_sqft:
+    value: 217800.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIRUAGDI_S403.04RUAGZODIRE
+      section: Sec. 403.04 Table 403.04.1
+      read_date: '2026-11-05'
+      district: 0100 A
+      note: 43,560 sq ft per acre / 0.2 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0100 A
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIRUAGDI_S403.04RUAGZODIRE
+      section: Sec. 403.04 Table 403.04.1
+      read_date: '2026-11-05'
+      district: 0100 A
+      note: 'NOT FOUND (max_height): cited in feet (35) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 2.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH407GEDEST_ARTIIPALOST_S407.14PASC
+      section: Sec. 407.14 Table 407.14.1
+      read_date: '2026-11-05'
+      district: 0100 A
+      note: parking_sf
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0100 A
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIVHOLI_S404.24ACDWUN
+      section: Sec. 404.24
+      read_date: '2026-11-05'
+      district: 0100 A
+      note: 'adu_status ''allowed with limits'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIVHOLI_S404.24ACDWUN
+      section: Sec. 404.24
+      read_date: '2026-11-05'
+      district: 0100 A
+      note: adu_status 'allowed with limits' read as by right (permitted or accessory use in the cited
+        section); provisional, checker to confirm
+  adu_status: allowed with limits
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIVHOLI_S404.24ACDWUN
+    section: Sec. 404.24
+    read_date: '2026-11-05'
+    district: 0100 A
+  adu_limits:
+    max_size_share: 0.5
+    max_size_sqft: 1700.0
+    combine: greater
+    not_applied: owner occupancy required (homestead proof or deed restriction); rural/agriculture FLU
+      lot min 5 acres (1 acre if combined flow 700 gpd or less)
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIVHOLI_S404.24ACDWUN
+      section: Sec. 404.24 (a) to (i)
+      read_date: '2026-11-05'
+      district: 0100 A
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0100
+  zoning_class: other
+  district: PD
+  district_name: Planned Development
+  zone_codes:
+  - 0100PD
+  parcels: 13165
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0100 PD
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (Sec.
+        403.17(b): "The development standards ... shall be established by the zoning master plan and development
+        order approved for each district." No fixed standard.); rules.yaml min_lot_size NOT FOUND (no
+        V11a-prep research row for this field in this district)'
+      district: 0100 PD
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0100 PD
+  height_max_stories:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml max_height NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0100 PD
+  parking_min_per_unit:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml parking_sf NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0100 PD
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0100 PD
+  adu_allowed:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0100 PD
+  adu_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0100 PD
+  adu_status: unknown
+  adu_status_source:
+    kind: not_found
+    note: 'NOT FOUND: adu_status (no V11a-prep research row for this field in this district); unknown'
+    district: 0100 PD
+- jurisdiction: 11-0101
+  zoning_class: single_family
+  district: RSF-3
+  district_name: Residential Single-Family-3
+  zone_codes:
+  - 0101RSF-3
+  parcels: 1465
+  pick: most verified parcels; 4 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0101 RSF-3
+  min_lot_per_unit_sqft:
+    value: 14520.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      section: Sec. 5.1.2 Table 5.1-2
+      read_date: '2026-11-05'
+      district: 0101 RSF-3
+      note: 43,560 sq ft per acre / 3 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0101 RSF-3
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      section: Sec. 5.1.2 Table 5.1-2
+      read_date: '2026-11-05'
+      district: 0101 RSF-3
+      note: 'NOT FOUND (max_height): cited in feet (65) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 2.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART6DEST_S6.1OREPALOST
+      section: Sec. 6.1 Table 6.1-1
+      read_date: '2026-11-05'
+      district: 0101 RSF-3
+      note: parking_sf
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0101 RSF-3
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      section: Sec. 4.4.4(A); Table 4.4-1
+      read_date: '2026-11-05'
+      district: 0101 RSF-3
+      note: 'adu_status ''allowed with limits'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      section: Sec. 4.4.4(A); Table 4.4-1
+      read_date: '2026-11-05'
+      district: 0101 RSF-3
+      note: adu_status 'allowed with limits' read as by right (permitted or accessory use in the cited
+        section); provisional, checker to confirm
+  adu_status: allowed with limits
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+    section: Sec. 4.4.4(A); Table 4.4-1
+    read_date: '2026-11-05'
+    district: 0101 RSF-3
+  adu_limits:
+    max_size_share: 0.33
+    max_size_sqft: 800.0
+    combine: lesser
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      section: Sec. 4.4.4(A)(1) to (9)
+      read_date: '2026-11-05'
+      district: 0101 RSF-3
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0101
+  zoning_class: multifamily
+  district: RMF-8
+  district_name: Residential Multiple Family-8
+  zone_codes:
+  - 0101RMF-8
+  parcels: 72
+  pick: most verified parcels; 2 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0101 RMF-8
+  min_lot_per_unit_sqft:
+    value: 5445.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      section: Sec. 5.1.2 Table 5.1-2
+      read_date: '2026-11-05'
+      district: 0101 RMF-8
+      note: 43,560 sq ft per acre / 8 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0101 RMF-8
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      section: Sec. 5.1.2 Table 5.1-2
+      read_date: '2026-11-05'
+      district: 0101 RMF-8
+      note: 'NOT FOUND (max_height): cited in feet (65) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 1.5
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART6DEST_S6.1OREPALOST
+      section: Sec. 6.1 Table 6.1-1
+      read_date: '2026-11-05'
+      district: 0101 RMF-8
+      note: 'parking_mf: derived at 2 bedrooms from Sec. 6.1 Table 6.1-1 (1 per efficiency; 1.5 per 1
+        or 2 bedroom unit; 2 per 3+ bedroom unit)'
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0101 RMF-8
+  adu_allowed:
+    value: false
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      section: Sec. 4.4.2 Table 4.4-1
+      read_date: '2026-11-05'
+      district: 0101 RMF-8
+      note: adu_status 'not allowed'
+  adu_by_right:
+    value: false
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      section: Sec. 4.4.2 Table 4.4-1
+      read_date: '2026-11-05'
+      district: 0101 RMF-8
+      note: adu_status 'not allowed'
+  adu_status: not allowed
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+    section: Sec. 4.4.2 Table 4.4-1
+    read_date: '2026-11-05'
+    district: 0101 RMF-8
+- jurisdiction: 11-0101
+  zoning_class: mixed
+  district: CBD
+  district_name: Central Business District
+  zone_codes:
+  - 0101CBD
+  parcels: 114
+  pick: most verified parcels; 2 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0101 CBD
+  min_lot_per_unit_sqft:
+    value: 2904.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      section: Sec. 5.1.3 Table 5.1-3
+      read_date: '2026-11-05'
+      district: 0101 CBD
+      note: 43,560 sq ft per acre / 15 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0101 CBD
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      section: Sec. 5.1.3 Table 5.1-3
+      read_date: '2026-11-05'
+      district: 0101 CBD
+      note: 'NOT FOUND (max_height): cited in feet (65) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 1.5
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART6DEST_S6.1OREPALOST
+      section: Sec. 6.1 Table 6.1-1
+      read_date: '2026-11-05'
+      district: 0101 CBD
+      note: 'parking_mf: derived at 2 bedrooms from Sec. 6.1 Table 6.1-1 (1 per efficiency; 1.5 per 1
+        or 2 bedroom unit; 2 per 3+ bedroom unit)'
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0101 CBD
+  adu_allowed:
+    value: false
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      section: Sec. 4.4.2 Table 4.4-1
+      read_date: '2026-11-05'
+      district: 0101 CBD
+      note: adu_status 'not allowed'
+  adu_by_right:
+    value: false
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      section: Sec. 4.4.2 Table 4.4-1
+      read_date: '2026-11-05'
+      district: 0101 CBD
+      note: adu_status 'not allowed'
+  adu_status: not allowed
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+    section: Sec. 4.4.2 Table 4.4-1
+    read_date: '2026-11-05'
+    district: 0101 CBD
+- jurisdiction: 11-0101
+  zoning_class: commercial
+  district: CI
+  district_name: Commercial Intensive
+  zone_codes:
+  - 0101CI
+  parcels: 247
+  pick: most verified parcels; 3 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0101 CI
+  min_lot_per_unit_sqft:
+    value: 2904.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      section: Sec. 5.1.3 Table 5.1-3
+      read_date: '2026-11-05'
+      district: 0101 CI
+      note: 43,560 sq ft per acre / 15 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0101 CI
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      section: Sec. 5.1.3 Table 5.1-3
+      read_date: '2026-11-05'
+      district: 0101 CI
+      note: 'NOT FOUND (max_height): cited in feet (65 (up to 200 by special exception)) and no sourced
+        feet-per-story factor'
+  parking_min_per_unit:
+    value: 1.5
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART6DEST_S6.1OREPALOST
+      section: Sec. 6.1 Table 6.1-1
+      read_date: '2026-11-05'
+      district: 0101 CI
+      note: 'parking_mf (commercial: residential units take the multifamily rate): derived at 2 bedrooms
+        from Sec. 6.1 Table 6.1-1 (1 per efficiency; 1.5 per 1 or 2 bedroom unit; 2 per 3+ bedroom unit)'
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0101 CI
+  adu_allowed:
+    value: false
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      section: Sec. 4.4.2 Table 4.4-1
+      read_date: '2026-11-05'
+      district: 0101 CI
+      note: adu_status 'not allowed'
+  adu_by_right:
+    value: false
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      section: Sec. 4.4.2 Table 4.4-1
+      read_date: '2026-11-05'
+      district: 0101 CI
+      note: adu_status 'not allowed'
+  adu_status: not allowed
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+    section: Sec. 4.4.2 Table 4.4-1
+    read_date: '2026-11-05'
+    district: 0101 CI
+- jurisdiction: 11-0101
+  zoning_class: agricultural
+  district: A
+  district_name: Agricultural
+  zone_codes:
+  - 0101A
+  parcels: 908
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0101 A
+  min_lot_per_unit_sqft:
+    value: 217800.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      section: Sec. 5.1.1 Table 5.1-1
+      read_date: '2026-11-05'
+      district: 0101 A
+      note: 43,560 sq ft per acre / 0.2 units/acre; read from the cited text '0.20 (0.50 if homesteaded)'
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0101 A
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      section: Sec. 5.1.1 Table 5.1-1
+      read_date: '2026-11-05'
+      district: 0101 A
+      note: 'NOT FOUND (max_height): cited in feet (65) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 2.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART6DEST_S6.1OREPALOST
+      section: Sec. 6.1 Table 6.1-1
+      read_date: '2026-11-05'
+      district: 0101 A
+      note: parking_sf
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0101 A
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      section: Sec. 4.4.4(A); Table 4.4-1
+      read_date: '2026-11-05'
+      district: 0101 A
+      note: 'adu_status ''allowed with limits'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      section: Sec. 4.4.4(A); Table 4.4-1
+      read_date: '2026-11-05'
+      district: 0101 A
+      note: adu_status 'allowed with limits' read as by right (permitted or accessory use in the cited
+        section); provisional, checker to confirm
+  adu_status: allowed with limits
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+    section: Sec. 4.4.4(A); Table 4.4-1
+    read_date: '2026-11-05'
+    district: 0101 A
+  adu_limits:
+    max_size_share: 0.33
+    max_size_sqft: 800.0
+    combine: lesser
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      section: Sec. 4.4.4(A)(1) to (9)
+      read_date: '2026-11-05'
+      district: 0101 A
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0101
+  zoning_class: industrial
+  district: ILW
+  district_name: Light Industrial and Warehousing
+  zone_codes:
+  - 0101ILW
+  parcels: 102
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0101 ILW
+  min_lot_per_unit_sqft:
+    value: 5445.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      section: Sec. 5.1.3 Table 5.1-3
+      read_date: '2026-11-05'
+      district: 0101 ILW
+      note: 43,560 sq ft per acre / 8 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0101 ILW
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      section: Sec. 5.1.3 Table 5.1-3
+      read_date: '2026-11-05'
+      district: 0101 ILW
+      note: 'NOT FOUND (max_height): cited in feet (65) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml parking_sf NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0101 ILW
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0101 ILW
+  adu_allowed:
+    value: false
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      section: Sec. 4.4.2 Table 4.4-1
+      read_date: '2026-11-05'
+      district: 0101 ILW
+      note: adu_status 'not allowed'
+  adu_by_right:
+    value: false
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      section: Sec. 4.4.2 Table 4.4-1
+      read_date: '2026-11-05'
+      district: 0101 ILW
+      note: adu_status 'not allowed'
+  adu_status: not allowed
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+    section: Sec. 4.4.2 Table 4.4-1
+    read_date: '2026-11-05'
+    district: 0101 ILW
+- jurisdiction: 11-0101
+  zoning_class: other
+  district: PD-R
+  district_name: Planned Development Residential
+  zone_codes:
+  - 0101PD-R
+  parcels: 414
+  pick: most verified parcels; 2 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0101 PD-R
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (Table
+        5.1-2/5.1-3 refers to Sec. 3.6.3; Sec. 3.6.3 not read.); rules.yaml min_lot_size NOT FOUND (no
+        V11a-prep research row for this field in this district)'
+      district: 0101 PD-R
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0101 PD-R
+  height_max_stories:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml max_height NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0101 PD-R
+  parking_min_per_unit:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml parking_sf NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0101 PD-R
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0101 PD-R
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      section: Sec. 4.4.4(A); Table 4.4-1
+      read_date: '2026-11-05'
+      district: 0101 PD-R
+      note: 'adu_status ''allowed with limits'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      section: Sec. 4.4.4(A); Table 4.4-1
+      read_date: '2026-11-05'
+      district: 0101 PD-R
+      note: adu_status 'allowed with limits' read as by right (permitted or accessory use in the cited
+        section); provisional, checker to confirm
+  adu_status: allowed with limits
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+    section: Sec. 4.4.4(A); Table 4.4-1
+    read_date: '2026-11-05'
+    district: 0101 PD-R
+  adu_limits:
+    max_size_share: 0.33
+    max_size_sqft: 800.0
+    combine: lesser
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      section: Sec. 4.4.4(A)(1) to (9)
+      read_date: '2026-11-05'
+      district: 0101 PD-R
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0102
+  zoning_class: single_family
+  district: R-2
+  district_name: Residential-2
+  zone_codes:
+  - 0102R-2
+  parcels: 289
+  pick: most verified parcels; 3 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0102 R-2
+  min_lot_per_unit_sqft:
+    value: 10000.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIIIZO_S19DI_S19.01TAREDI
+      section: Sec. 19.01 Table of required dimensions
+      read_date: '2026-11-05'
+      district: 0102 R-2
+      note: 'single-family: one dwelling per lot, so the minimum lot area; read from the cited text ''10,000
+        sq ft with city water''; utility-conditional: served value (with public water/sewer); unserved
+        22000 sq ft per unit, the strictest tier of ''22,000 septic and no city water'''
+    unserved: 22000.0
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0102 R-2
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIIIZO_S19DI_S19.01TAREDI
+      section: Sec. 19.01 Table of required dimensions
+      read_date: '2026-11-05'
+      district: 0102 R-2
+      note: 'NOT FOUND (max_height): cited in feet (40) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 2.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIVDE_S21DEDEST_S21.07TAPARE
+      section: Sec. 21.07 use 1.1
+      read_date: '2026-11-05'
+      district: 0102 R-2
+      note: parking_sf
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0102 R-2
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIVDE_S21DEDEST_S21.71ACDWUNDEST
+      section: Sec. 21.71; Sec. 16.06 use 1.13
+      read_date: '2026-11-05'
+      district: 0102 R-2
+      note: 'adu_status ''allowed with limits'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIVDE_S21DEDEST_S21.71ACDWUNDEST
+      section: Sec. 21.71; Sec. 16.06 use 1.13
+      read_date: '2026-11-05'
+      district: 0102 R-2
+      note: adu_status 'allowed with limits' read as by right (permitted or accessory use in the cited
+        section); provisional, checker to confirm
+  adu_status: allowed with limits
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIVDE_S21DEDEST_S21.71ACDWUNDEST
+    section: Sec. 21.71; Sec. 16.06 use 1.13
+    read_date: '2026-11-05'
+    district: 0102 R-2
+  adu_limits:
+    max_size_share: 0.5
+    max_size_sqft: 1000.0
+    combine: greater
+    not_applied: owner occupancy required; central water and sewer required outside A and R-1 where available
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIVDE_S21DEDEST_S21.71ACDWUNDEST
+      section: Sec. 21.71
+      read_date: '2026-11-05'
+      district: 0102 R-2
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0102
+  zoning_class: commercial
+  district: C-1
+  district_name: Commercial-1
+  zone_codes:
+  - 0102C-1
+  parcels: 82
+  pick: most verified parcels; 2 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0102 C-1
+  min_lot_per_unit_sqft:
+    value: 3630.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIIIZO_S19DI_S19.01TAREDI
+      section: Sec. 19.01 Table of required dimensions
+      read_date: '2026-11-05'
+      district: 0102 C-1
+      note: 43,560 sq ft per acre / 12 units/acre; read from the cited text '12 (multi-family as principal
+        use); 3 (as accessory use)'
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0102 C-1
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIIIZO_S19DI_S19.01TAREDI
+      section: Sec. 19.01 Table of required dimensions
+      read_date: '2026-11-05'
+      district: 0102 C-1
+      note: 'NOT FOUND (max_height): cited in feet (60) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 2.333333
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIVDE_S21DEDEST_S21.07TAPARE
+      section: Sec. 21.07 use 1.7
+      read_date: '2026-11-05'
+      district: 0102 C-1
+      note: 'parking_mf (commercial: residential units take the multifamily rate): 2 per unit plus 1 per
+        3 units = 2 + 1/3'
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0102 C-1
+  adu_allowed:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0102 C-1
+  adu_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0102 C-1
+  adu_status: unknown
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIIIZO_S16ZOMA_S16.06TAPEUS
+    section: Sec. 16.06 use 1.13
+    read_date: '2026-11-05'
+    district: 0102 C-1
+- jurisdiction: 11-0102
+  zoning_class: agricultural
+  district: A
+  district_name: Agricultural
+  zone_codes:
+  - 0102A
+  parcels: 53
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0102 A
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (Sec.
+        19.01 density row is blank for this district; Comprehensive Plan not read.); min_lot_size states
+        no lot area per unit for a agricultural row'
+      district: 0102 A
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0102 A
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIIIZO_S19DI_S19.01TAREDI
+      section: Sec. 19.01 Table of required dimensions
+      read_date: '2026-11-05'
+      district: 0102 A
+      note: 'NOT FOUND (max_height): cited in feet (65) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 2.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIVDE_S21DEDEST_S21.07TAPARE
+      section: Sec. 21.07 use 1.1
+      read_date: '2026-11-05'
+      district: 0102 A
+      note: parking_sf
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0102 A
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIVDE_S21DEDEST_S21.71ACDWUNDEST
+      section: Sec. 21.71; Sec. 16.06 use 1.13
+      read_date: '2026-11-05'
+      district: 0102 A
+      note: 'adu_status ''allowed with limits'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIVDE_S21DEDEST_S21.71ACDWUNDEST
+      section: Sec. 21.71; Sec. 16.06 use 1.13
+      read_date: '2026-11-05'
+      district: 0102 A
+      note: adu_status 'allowed with limits' read as by right (permitted or accessory use in the cited
+        section); provisional, checker to confirm
+  adu_status: allowed with limits
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIVDE_S21DEDEST_S21.71ACDWUNDEST
+    section: Sec. 21.71; Sec. 16.06 use 1.13
+    read_date: '2026-11-05'
+    district: 0102 A
+  adu_limits:
+    max_size_share: 0.5
+    max_size_sqft: 1000.0
+    combine: greater
+    not_applied: owner occupancy required; central water and sewer required outside A and R-1 where available
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIVDE_S21DEDEST_S21.71ACDWUNDEST
+      section: Sec. 21.71
+      read_date: '2026-11-05'
+      district: 0102 A
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0103
+  zoning_class: single_family
+  district: SF
+  district_name: Single-Family
+  zone_codes:
+  - 0103SF
+  parcels: 18686
+  pick: most verified parcels; 3 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0103 SF
+  min_lot_per_unit_sqft:
+    value: 3630.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      section: Sec. 30-4.17 Table V-5
+      read_date: '2026-11-05'
+      district: 0103 SF
+      note: 43,560 sq ft per acre / 12 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0103 SF
+  height_max_stories:
+    value: 3.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      section: Sec. 30-4.17 Table V-5
+      read_date: '2026-11-05'
+      district: 0103 SF
+  parking_min_per_unit:
+    value: 0.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVIIPALO_S30-7.5RENUPASP
+      section: Sec. 30-7.5 A and table
+      read_date: '2026-11-05'
+      district: 0103 SF
+      note: 'parking_sf: no minimum (0 minimum; max 2 per dwelling unit)'
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0103 SF
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+      read_date: '2026-11-05'
+      district: 0103 SF
+      note: 'adu_status ''allowed'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+      read_date: '2026-11-05'
+      district: 0103 SF
+      note: adu_status 'allowed' read as by right (permitted or accessory use in the cited section); provisional,
+        checker to confirm
+  adu_status: allowed
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+    section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+    read_date: '2026-11-05'
+    district: 0103 SF
+  adu_limits:
+    max_size_sqft: 850.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36 B
+      read_date: '2026-11-05'
+      district: 0103 SF
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0103
+  zoning_class: two_family
+  district: RC
+  district_name: Residential Conservation
+  zone_codes:
+  - 0103RC
+  parcels: 1000
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0103 RC
+  min_lot_per_unit_sqft:
+    value: 3630.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      section: Sec. 30-4.17 Table V-5
+      read_date: '2026-11-05'
+      district: 0103 RC
+      note: 43,560 sq ft per acre / 12 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0103 RC
+  height_max_stories:
+    value: 3.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      section: Sec. 30-4.17 Table V-5
+      read_date: '2026-11-05'
+      district: 0103 RC
+  parking_min_per_unit:
+    value: 0.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVIIPALO_S30-7.5RENUPASP
+      section: Sec. 30-7.5 A and table
+      read_date: '2026-11-05'
+      district: 0103 RC
+      note: 'parking_sf: no minimum (0 minimum; max 2 per dwelling unit)'
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0103 RC
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+      read_date: '2026-11-05'
+      district: 0103 RC
+      note: 'adu_status ''allowed'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+      read_date: '2026-11-05'
+      district: 0103 RC
+      note: adu_status 'allowed' read as by right (permitted or accessory use in the cited section); provisional,
+        checker to confirm
+  adu_status: allowed
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+    section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+    read_date: '2026-11-05'
+    district: 0103 RC
+  adu_limits:
+    max_size_sqft: 850.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36 B
+      read_date: '2026-11-05'
+      district: 0103 RC
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0103
+  zoning_class: multifamily
+  district: RMF-8
+  district_name: Multi-Family
+  zone_codes:
+  - 0103RMF8
+  parcels: 2469
+  pick: most verified parcels; 6 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0103 RMF-8
+  min_lot_per_unit_sqft:
+    value: 2178.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      section: Sec. 30-4.17 Table V-5
+      read_date: '2026-11-05'
+      district: 0103 RMF-8
+      note: 43,560 sq ft per acre / 20 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0103 RMF-8
+  height_max_stories:
+    value: 3.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      section: Sec. 30-4.17 Table V-5
+      read_date: '2026-11-05'
+      district: 0103 RMF-8
+      note: by-right number of the text
+  parking_min_per_unit:
+    value: 0.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVIIPALO_S30-7.5RENUPASP
+      section: Sec. 30-7.5 A and table
+      read_date: '2026-11-05'
+      district: 0103 RMF-8
+      note: 'parking_mf: no minimum (0 minimum; max 1 per bedroom)'
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0103 RMF-8
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+      read_date: '2026-11-05'
+      district: 0103 RMF-8
+      note: 'adu_status ''allowed'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+      read_date: '2026-11-05'
+      district: 0103 RMF-8
+      note: adu_status 'allowed' read as by right (permitted or accessory use in the cited section); provisional,
+        checker to confirm
+  adu_status: allowed
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+    section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+    read_date: '2026-11-05'
+    district: 0103 RMF-8
+  adu_limits:
+    max_size_sqft: 850.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36 B
+      read_date: '2026-11-05'
+      district: 0103 RMF-8
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0103
+  zoning_class: mixed
+  district: U9
+  district_name: Urban 9
+  zone_codes:
+  - 0103U9
+  parcels: 1541
+  pick: most verified parcels; 10 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0103 U9
+  min_lot_per_unit_sqft:
+    value: 435.6
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      section: Sec. 30-4.13 Table V-2
+      read_date: '2026-11-05'
+      district: 0103 U9
+      note: 43,560 sq ft per acre / 100 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0103 U9
+  height_max_stories:
+    value: 6.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      section: Sec. 30-4.13 Table V-2
+      read_date: '2026-11-05'
+      district: 0103 U9
+      note: stories stated in the cited text (by-right number first)
+  parking_min_per_unit:
+    value: 0.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.15PARE
+      section: Sec. 30-4.15 A
+      read_date: '2026-11-05'
+      district: 0103 U9
+      note: 'parking_mf: no minimum (none (no residential vehicle minimum))'
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0103 U9
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+      read_date: '2026-11-05'
+      district: 0103 U9
+      note: 'adu_status ''allowed'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+      read_date: '2026-11-05'
+      district: 0103 U9
+      note: adu_status 'allowed' read as by right (permitted or accessory use in the cited section); provisional,
+        checker to confirm
+  adu_status: allowed
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+    section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+    read_date: '2026-11-05'
+    district: 0103 U9
+  adu_limits:
+    max_size_sqft: 850.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36 B
+      read_date: '2026-11-05'
+      district: 0103 U9
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0103
+  zoning_class: commercial
+  district: OF
+  district_name: General Office
+  zone_codes:
+  - 0103OF
+  parcels: 206
+  pick: most verified parcels; 2 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0103 OF
+  min_lot_per_unit_sqft:
+    value: 2178.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.20DIST
+      section: Sec. 30-4.20 Table V-8
+      read_date: '2026-11-05'
+      district: 0103 OF
+      note: 43,560 sq ft per acre / 20 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0103 OF
+  height_max_stories:
+    value: 3.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.20DIST
+      section: Sec. 30-4.20 Table V-8
+      read_date: '2026-11-05'
+      district: 0103 OF
+      note: by-right number of the text
+  parking_min_per_unit:
+    value: 0.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVIIPALO_S30-7.5RENUPASP
+      section: Sec. 30-7.5 A and table
+      read_date: '2026-11-05'
+      district: 0103 OF
+      note: 'parking_mf (commercial: residential units take the multifamily rate): no minimum (0 minimum;
+        max 1 per bedroom)'
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0103 OF
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+      read_date: '2026-11-05'
+      district: 0103 OF
+      note: 'adu_status ''allowed'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+      read_date: '2026-11-05'
+      district: 0103 OF
+      note: adu_status 'allowed' read as by right (permitted or accessory use in the cited section); provisional,
+        checker to confirm
+  adu_status: allowed
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+    section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+    read_date: '2026-11-05'
+    district: 0103 OF
+  adu_limits:
+    max_size_sqft: 850.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36 B
+      read_date: '2026-11-05'
+      district: 0103 OF
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0103
+  zoning_class: agricultural
+  district: AGR
+  district_name: Agriculture
+  zone_codes:
+  - 0103AGR
+  parcels: 9
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0103 AGR
+  min_lot_per_unit_sqft:
+    value: 217800.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV5SPDI_S30-4.24DIST
+      section: Sec. 30-4.24 Table V-10
+      read_date: '2026-11-05'
+      district: 0103 AGR
+      note: 43,560 sq ft per acre / 0.2 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0103 AGR
+  height_max_stories:
+    value: 3.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV5SPDI_S30-4.24DIST
+      section: Sec. 30-4.24 Table V-10
+      read_date: '2026-11-05'
+      district: 0103 AGR
+  parking_min_per_unit:
+    value: 0.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVIIPALO_S30-7.5RENUPASP
+      section: Sec. 30-7.5 A and table
+      read_date: '2026-11-05'
+      district: 0103 AGR
+      note: 'parking_sf: no minimum (0 minimum; max 2 per dwelling unit)'
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0103 AGR
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+      read_date: '2026-11-05'
+      district: 0103 AGR
+      note: 'adu_status ''allowed'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+      read_date: '2026-11-05'
+      district: 0103 AGR
+      note: adu_status 'allowed' read as by right (permitted or accessory use in the cited section); provisional,
+        checker to confirm
+  adu_status: allowed
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+    section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+    read_date: '2026-11-05'
+    district: 0103 AGR
+  adu_limits:
+    max_size_sqft: 850.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36 B
+      read_date: '2026-11-05'
+      district: 0103 AGR
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0103
+  zoning_class: industrial
+  district: W
+  district_name: Warehousing and Wholesaling
+  zone_codes:
+  - 0103W
+  parcels: 9
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0103 W
+  min_lot_per_unit_sqft:
+    value: 1452.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.20DIST
+      section: Sec. 30-4.20 Table V-8
+      read_date: '2026-11-05'
+      district: 0103 W
+      note: 43,560 sq ft per acre / 30 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0103 W
+  height_max_stories:
+    value: 5.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.20DIST
+      section: Sec. 30-4.20 Table V-8
+      read_date: '2026-11-05'
+      district: 0103 W
+  parking_min_per_unit:
+    value: 0.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVIIPALO_S30-7.5RENUPASP
+      section: Sec. 30-7.5 A and table
+      read_date: '2026-11-05'
+      district: 0103 W
+      note: 'parking_sf: no minimum (0 minimum; max 2 per dwelling unit)'
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0103 W
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+      read_date: '2026-11-05'
+      district: 0103 W
+      note: 'adu_status ''allowed'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+      read_date: '2026-11-05'
+      district: 0103 W
+      note: adu_status 'allowed' read as by right (permitted or accessory use in the cited section); provisional,
+        checker to confirm
+  adu_status: allowed
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+    section: Sec. 30-5.36; Tables V-1, V-4, V-7, V-9
+    read_date: '2026-11-05'
+    district: 0103 W
+  adu_limits:
+    max_size_sqft: 850.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
+      section: Sec. 30-5.36 B
+      read_date: '2026-11-05'
+      district: 0103 W
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0103
+  zoning_class: other
+  district: PD
+  district_name: Planned Development
+  zone_codes:
+  - 0103PD
+  parcels: 5726
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0103 PD
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (No fixed
+        PD dimensional or density table found in Secs. 30-4.17, 30-4.20 or 30-4.24; Sec. 30-4.22 not read
+        in full.); rules.yaml min_lot_size NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0103 PD
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0103 PD
+  height_max_stories:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml max_height NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0103 PD
+  parking_min_per_unit:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml parking_sf NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0103 PD
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0103 PD
+  adu_allowed:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0103 PD
+  adu_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0103 PD
+  adu_status: unknown
+  adu_status_source:
+    kind: not_found
+    note: 'NOT FOUND: adu_status (no V11a-prep research row for this field in this district); unknown'
+    district: 0103 PD
+- jurisdiction: 11-0104
+  zoning_class: single_family
+  district: RSF-2
+  district_name: Residential, Single-Family
+  zone_codes:
+  - 0104RSF-2
+  parcels: 721
+  pick: most verified parcels; 4 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0104 RSF-2
+  min_lot_per_unit_sqft:
+    value: 10000.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/hawthorne/codes/code_of_ordinances?nodeId=PTIIILADERE_ARTFOURZORE_S4.5RSRESIMI
+      section: Sec. 4.5 minimum lot requirements
+      read_date: '2026-11-05'
+      district: 0104 RSF-2
+      note: 'single-family: one dwelling per lot, so the minimum lot area'
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0104 RSF-2
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/hawthorne/codes/code_of_ordinances?nodeId=PTIIILADERE_ARTFOURZORE_S4.5RSRESIMI
+      section: Sec. 4.5 maximum height
+      read_date: '2026-11-05'
+      district: 0104 RSF-2
+      note: 'NOT FOUND (max_height): cited in feet (35) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 2.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/hawthorne/codes/code_of_ordinances?nodeId=PTIIILADERE_ARTFOURZORE_S4.5RSRESIMI
+      section: Sec. 4.5 off-street parking
+      read_date: '2026-11-05'
+      district: 0104 RSF-2
+      note: parking_sf
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0104 RSF-2
+  adu_allowed:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0104 RSF-2
+  adu_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0104 RSF-2
+  adu_status: unknown
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/hawthorne/codes/code_of_ordinances?nodeId=PTIIILADERE
+    section: Part III LDR (Articles Two and Four searched)
+    read_date: '2026-11-05'
+    district: 0104 RSF-2
+- jurisdiction: 11-0104
+  zoning_class: multifamily
+  district: RMF-1
+  district_name: Residential, Multiple-Family
+  zone_codes:
+  - 0104RMF-1
+  parcels: 9
+  pick: most verified parcels; 2 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0104 RMF-1
+  min_lot_per_unit_sqft:
+    value: 5445.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/hawthorne/codes/code_of_ordinances?nodeId=PTIIILADERE_ARTFOURZORE_S4.9RMREMUMI
+      section: Sec. 4.9
+      read_date: '2026-11-05'
+      district: 0104 RMF-1
+      note: 43,560 sq ft per acre / 8 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0104 RMF-1
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/hawthorne/codes/code_of_ordinances?nodeId=PTIIILADERE_ARTFOURZORE_S4.9RMREMUMI
+      section: Sec. 4.9
+      read_date: '2026-11-05'
+      district: 0104 RMF-1
+      note: 'NOT FOUND (max_height): cited in feet (45) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 2.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/hawthorne/codes/code_of_ordinances?nodeId=PTIIILADERE_ARTFOURZORE_S4.9RMREMUMI
+      section: Sec. 4.9 off-street parking
+      read_date: '2026-11-05'
+      district: 0104 RMF-1
+      note: parking_mf
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0104 RMF-1
+  adu_allowed:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0104 RMF-1
+  adu_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0104 RMF-1
+  adu_status: unknown
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/hawthorne/codes/code_of_ordinances?nodeId=PTIIILADERE
+    section: Part III LDR (Articles Two and Four searched)
+    read_date: '2026-11-05'
+    district: 0104 RMF-1
+- jurisdiction: 11-0104
+  zoning_class: mixed
+  district: C-CBD
+  district_name: Commercial, Central Business District
+  zone_codes:
+  - 0104C-CBD
+  parcels: 40
+  pick: most verified parcels; 2 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0104 C-CBD
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (Not
+        found in lines read from Sec. 4.13.); rules.yaml min_lot_size NOT FOUND (Not found in lines read
+        from Sec. 4.13. CANDIDATE (WP-B checker, 2026-11-06, not yet second-checked): C-CBD: Sec. 4.13.6
+        and 4.13.7 minimum lot and setbacks "None, except as needed". V11a opens the section and cites
+        it before use; until then the row stays NOT FOUND.)'
+      district: 0104 C-CBD
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0104 C-CBD
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/hawthorne/codes/code_of_ordinances?nodeId=PTIIILADERE_ARTFOURZORE_S4.13DCOCEBUDI
+      section: Sec. 4.13
+      read_date: '2026-11-05'
+      district: 0104 C-CBD
+      note: 'NOT FOUND (max_height): cited in feet (72) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml parking_mf NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0104 C-CBD
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0104 C-CBD
+  adu_allowed:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0104 C-CBD
+  adu_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0104 C-CBD
+  adu_status: unknown
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/hawthorne/codes/code_of_ordinances?nodeId=PTIIILADERE
+    section: Part III LDR (Articles Two and Four searched)
+    read_date: '2026-11-05'
+    district: 0104 C-CBD
+- jurisdiction: 11-0104
+  zoning_class: agricultural
+  district: A
+  district_name: Agricultural
+  zone_codes:
+  - 0104A
+  parcels: 80
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0104 A
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (Not
+        found in lines read; Comprehensive Plan not read.); min_lot_size states no lot area per unit for
+        a agricultural row'
+      district: 0104 A
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0104 A
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/hawthorne/codes/code_of_ordinances?nodeId=PTIIILADERE_ARTFOURZORE_S4.4AAG
+      section: Sec. 4.4
+      read_date: '2026-11-05'
+      district: 0104 A
+      note: 'NOT FOUND (max_height): cited in feet (35) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 2.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/hawthorne/codes/code_of_ordinances?nodeId=PTIIILADERE_ARTFOURZORE_S4.4AAG
+      section: Sec. 4.4 off-street parking
+      read_date: '2026-11-05'
+      district: 0104 A
+      note: parking_sf
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0104 A
+  adu_allowed:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0104 A
+  adu_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0104 A
+  adu_status: unknown
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/hawthorne/codes/code_of_ordinances?nodeId=PTIIILADERE
+    section: Part III LDR (Articles Two and Four searched)
+    read_date: '2026-11-05'
+    district: 0104 A
+- jurisdiction: 11-0105
+  zoning_class: single_family
+  district: R-2
+  district_name: Residential
+  zone_codes:
+  - 0105R-2
+  parcels: 1618
+  pick: most verified parcels; 4 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0105 R-2
+  min_lot_per_unit_sqft:
+    value: 7500.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.02.00ZODIPEDIST_S7.02.01DEARHEBUST
+      section: Sec. 7.02.01 Table 7.02.01
+      read_date: '2026-11-05'
+      district: 0105 R-2
+      note: 'single-family: one dwelling per lot, so the minimum lot area; read from the cited text ''7,500
+        with central sewer and city water''; utility-conditional: served value (with public water/sewer);
+        unserved 22000 sq ft per unit, the strictest tier of ''10,000 septic with city water; 22,000 septic,
+        no city water'''
+    unserved: 22000.0
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0105 R-2
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.02.00ZODIPEDIST_S7.02.01DEARHEBUST
+      section: Sec. 7.02.01 Table 7.02.01
+      read_date: '2026-11-05'
+      district: 0105 R-2
+      note: 'NOT FOUND (max_height): cited in feet (40) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 2.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.04.00TRSYST_S7.04.05.01TAPARE
+      section: Sec. 7.04.05.01 Table 7.04.05.01
+      read_date: '2026-11-05'
+      district: 0105 R-2
+      note: parking_sf
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0105 R-2
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.09.00SUSTSPUS_S7.09.01.01ACDWUN
+      section: Sec. 7.09.01.01; Table 2.02.01
+      read_date: '2026-11-05'
+      district: 0105 R-2
+      note: 'adu_status ''allowed with limits'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.09.00SUSTSPUS_S7.09.01.01ACDWUN
+      section: Sec. 7.09.01.01; Table 2.02.01
+      read_date: '2026-11-05'
+      district: 0105 R-2
+      note: adu_status 'allowed with limits' read as by right (permitted or accessory use in the cited
+        section); provisional, checker to confirm
+  adu_status: allowed with limits
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.09.00SUSTSPUS_S7.09.01.01ACDWUN
+    section: Sec. 7.09.01.01; Table 2.02.01
+    read_date: '2026-11-05'
+    district: 0105 R-2
+  adu_limits:
+    max_size_share: 0.5
+    max_size_sqft: 1000.0
+    combine: lesser
+    not_applied: Owner occupancy required
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.09.00SUSTSPUS_S7.09.01.01ACDWUN
+      section: Sec. 7.09.01.01
+      read_date: '2026-11-05'
+      district: 0105 R-2
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0105
+  zoning_class: mixed
+  district: C-2
+  district_name: Commercial
+  zone_codes:
+  - 0105C-2
+  parcels: 252
+  pick: most verified parcels; 3 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0105 C-2
+  min_lot_per_unit_sqft:
+    value: 3630.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.02.00ZODIPEDIST_S7.02.01DEARHEBUST
+      section: Sec. 7.02.01 Table 7.02.01
+      read_date: '2026-11-05'
+      district: 0105 C-2
+      note: 43,560 sq ft per acre / 12 units/acre; read from the cited text '12 (multi-family)'
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0105 C-2
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.02.00ZODIPEDIST_S7.02.01DEARHEBUST
+      section: Sec. 7.02.01 Table 7.02.01
+      read_date: '2026-11-05'
+      district: 0105 C-2
+      note: 'NOT FOUND (max_height): cited in feet (40) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 3.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.04.00TRSYST_S7.04.05.01TAPARE
+      section: Sec. 7.04.05.01 Table 7.04.05.01
+      read_date: '2026-11-05'
+      district: 0105 C-2
+      note: 'parking_mf: derived at 2 bedrooms from Sec. 7.04.05.01 Table 7.04.05.01 (1.5 per bedroom)'
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0105 C-2
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.09.00SUSTSPUS_S7.09.01.01ACDWUN
+      section: Sec. 7.09.01.01; Table 2.02.01
+      read_date: '2026-11-05'
+      district: 0105 C-2
+      note: 'adu_status ''allowed with limits'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.09.00SUSTSPUS_S7.09.01.01ACDWUN
+      section: Sec. 7.09.01.01; Table 2.02.01
+      read_date: '2026-11-05'
+      district: 0105 C-2
+      note: adu_status 'allowed with limits' read as by right (permitted or accessory use in the cited
+        section); provisional, checker to confirm
+  adu_status: allowed with limits
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.09.00SUSTSPUS_S7.09.01.01ACDWUN
+    section: Sec. 7.09.01.01; Table 2.02.01
+    read_date: '2026-11-05'
+    district: 0105 C-2
+  adu_limits:
+    max_size_share: 0.5
+    max_size_sqft: 1000.0
+    combine: lesser
+    not_applied: Owner occupancy required
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.09.00SUSTSPUS_S7.09.01.01ACDWUN
+      section: Sec. 7.09.01.01
+      read_date: '2026-11-05'
+      district: 0105 C-2
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0105
+  zoning_class: commercial
+  district: C-3
+  district_name: Commercial
+  zone_codes:
+  - 0105C-3
+  parcels: 157
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0105 C-3
+  min_lot_per_unit_sqft:
+    value: 3630.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.02.00ZODIPEDIST_S7.02.01DEARHEBUST
+      section: Sec. 7.02.01 Table 7.02.01
+      read_date: '2026-11-05'
+      district: 0105 C-3
+      note: 43,560 sq ft per acre / 12 units/acre; read from the cited text '12 (multi-family)'
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0105 C-3
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.02.00ZODIPEDIST_S7.02.01DEARHEBUST
+      section: Sec. 7.02.01 Table 7.02.01
+      read_date: '2026-11-05'
+      district: 0105 C-3
+      note: 'NOT FOUND (max_height): cited in feet (40) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 3.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.04.00TRSYST_S7.04.05.01TAPARE
+      section: Sec. 7.04.05.01 Table 7.04.05.01
+      read_date: '2026-11-05'
+      district: 0105 C-3
+      note: 'parking_mf (commercial: residential units take the multifamily rate): derived at 2 bedrooms
+        from Sec. 7.04.05.01 Table 7.04.05.01 (1.5 per bedroom)'
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0105 C-3
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.09.00SUSTSPUS_S7.09.01.01ACDWUN
+      section: Sec. 7.09.01.01; Table 2.02.01
+      read_date: '2026-11-05'
+      district: 0105 C-3
+      note: 'adu_status ''allowed with limits'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.09.00SUSTSPUS_S7.09.01.01ACDWUN
+      section: Sec. 7.09.01.01; Table 2.02.01
+      read_date: '2026-11-05'
+      district: 0105 C-3
+      note: adu_status 'allowed with limits' read as by right (permitted or accessory use in the cited
+        section); provisional, checker to confirm
+  adu_status: allowed with limits
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.09.00SUSTSPUS_S7.09.01.01ACDWUN
+    section: Sec. 7.09.01.01; Table 2.02.01
+    read_date: '2026-11-05'
+    district: 0105 C-3
+  adu_limits:
+    max_size_share: 0.5
+    max_size_sqft: 1000.0
+    combine: lesser
+    not_applied: Owner occupancy required
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.09.00SUSTSPUS_S7.09.01.01ACDWUN
+      section: Sec. 7.09.01.01
+      read_date: '2026-11-05'
+      district: 0105 C-3
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0105
+  zoning_class: agricultural
+  district: AG
+  district_name: Agriculture
+  zone_codes:
+  - 0105AG
+  parcels: 11
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0105 AG
+  min_lot_per_unit_sqft:
+    value: 217800.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTIIZODISPUS_PT2.01.00LAUSZORE_S2.01.04.01COAGDI
+      section: Sec. 2.01.04.01
+      read_date: '2026-11-05'
+      district: 0105 AG
+      note: 43,560 sq ft per acre / 0.2 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0105 AG
+  height_max_stories:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml max_height NOT FOUND (Table 7.02.01 covers R-1 to IND only; no AG or
+        RE column found.)'
+      district: 0105 AG
+  parking_min_per_unit:
+    value: 2.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.04.00TRSYST_S7.04.05.01TAPARE
+      section: Sec. 7.04.05.01 Table 7.04.05.01
+      read_date: '2026-11-05'
+      district: 0105 AG
+      note: parking_sf
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0105 AG
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.09.00SUSTSPUS_S7.09.01.01ACDWUN
+      section: Sec. 7.09.01.01; Table 2.02.01
+      read_date: '2026-11-05'
+      district: 0105 AG
+      note: 'adu_status ''allowed with limits'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.09.00SUSTSPUS_S7.09.01.01ACDWUN
+      section: Sec. 7.09.01.01; Table 2.02.01
+      read_date: '2026-11-05'
+      district: 0105 AG
+      note: adu_status 'allowed with limits' read as by right (permitted or accessory use in the cited
+        section); provisional, checker to confirm
+  adu_status: allowed with limits
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.09.00SUSTSPUS_S7.09.01.01ACDWUN
+    section: Sec. 7.09.01.01; Table 2.02.01
+    read_date: '2026-11-05'
+    district: 0105 AG
+  adu_limits:
+    max_size_share: 0.5
+    max_size_sqft: 1000.0
+    combine: lesser
+    not_applied: Owner occupancy required
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.09.00SUSTSPUS_S7.09.01.01ACDWUN
+      section: Sec. 7.09.01.01
+      read_date: '2026-11-05'
+      district: 0105 AG
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0105
+  zoning_class: industrial
+  district: IND
+  district_name: Industrial
+  zone_codes:
+  - 0105IND
+  parcels: 127
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0105 IND
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (no V11a-prep
+        research row for this field in this district); rules.yaml min_lot_size NOT FOUND (no V11a-prep
+        research row for this field in this district)'
+      district: 0105 IND
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0105 IND
+  height_max_stories:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml max_height NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0105 IND
+  parking_min_per_unit:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml parking_sf NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0105 IND
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0105 IND
+  adu_allowed:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0105 IND
+  adu_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0105 IND
+  adu_status: unknown
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTIIZODISPUS_PT2.02.00LAUSALWIZODI_S2.02.07USNOPE
+    section: Sec. 2.02.07 Table 2.02.01
+    read_date: '2026-11-05'
+    district: 0105 IND
+- jurisdiction: 11-0105
+  zoning_class: other
+  district: CON
+  district_name: Conservation
+  zone_codes:
+  - 0105CON
+  parcels: 2
+  pick: most verified parcels; 2 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0105 CON
+  min_lot_per_unit_sqft:
+    value: 435600.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTIIZODISPUS_PT2.01.00LAUSZORE_S2.01.04.01COAGDI
+      section: Sec. 2.01.04.01
+      read_date: '2026-11-05'
+      district: 0105 CON
+      note: 43,560 sq ft per acre / 0.1 units/acre
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0105 CON
+  height_max_stories:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml max_height NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0105 CON
+  parking_min_per_unit:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml parking_sf NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0105 CON
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0105 CON
+  adu_allowed:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0105 CON
+  adu_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0105 CON
+  adu_status: unknown
+  adu_status_source:
+    kind: not_found
+    note: 'NOT FOUND: adu_status (no V11a-prep research row for this field in this district); unknown'
+    district: 0105 CON
+- jurisdiction: 11-0106
+  zoning_class: single_family
+  district: ALL
+  district_name: All districts
+  zone_codes:
+  - 0106A
+  - 0106CG
+  - 0106I
+  - 0106RMH
+  - 0106RSF/MH
+  parcels: 100
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0106 ALL
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (Looked:
+        Municode FL client list (no La Crosse client), townoflacrosse.net (Government page lists only
+        Future Land Use Plan Map, Official Zoning Atlas and Existing Land Use Map PDFs), web search. No
+        LDC text online. CANDIDATE (WP-B checker, 2026-11-06, not yet second-checked): FLU Map 2017 legend
+        on the town site https://0201.nccdn.net/4_2/000/000/01e/20c/Future-Land-Use-Plan-Map-2017.pdf:
+        Agriculture under 1 du per 5 ac; Residential Low under 2 du/ac. V11a opens the section and cites
+        it before use; until then the row stays NOT FOUND.); rules.yaml min_lot_size NOT FOUND (Looked:
+        Municode FL client list (no La Crosse client), townoflacrosse.net (Government page lists only
+        Future Land Use Plan Map, Official Zoning Atlas and Existing Land Use Map PDFs), web search. No
+        LDC text online.)'
+      district: 0106 ALL
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0106 ALL
+  height_max_stories:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml max_height NOT FOUND (Looked: Municode FL client list (no La Crosse
+        client), townoflacrosse.net (Government page lists only Future Land Use Plan Map, Official Zoning
+        Atlas and Existing Land Use Map PDFs), web search. No LDC text online.)'
+      district: 0106 ALL
+  parking_min_per_unit:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml parking_sf NOT FOUND (Looked: Municode FL client list (no La Crosse
+        client), townoflacrosse.net (Government page lists only Future Land Use Plan Map, Official Zoning
+        Atlas and Existing Land Use Map PDFs), web search. No LDC text online.)'
+      district: 0106 ALL
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0106 ALL
+  adu_allowed:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0106 ALL
+  adu_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0106 ALL
+  adu_status: unknown
+  adu_status_source:
+    kind: not_found
+    note: 'NOT FOUND: adu_status (no ordinance section found: No ordinance found online. Looked: Municode
+      FL client list (no La Crosse client), townoflacrosse.net, web search.); unknown'
+    district: 0106 ALL
+- jurisdiction: 11-0106
+  zoning_class: commercial
+  district: ALL
+  district_name: All districts
+  zone_codes:
+  - 0106A
+  - 0106CG
+  - 0106I
+  - 0106RMH
+  - 0106RSF/MH
+  parcels: 18
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0106 ALL
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (Looked:
+        Municode FL client list (no La Crosse client), townoflacrosse.net (Government page lists only
+        Future Land Use Plan Map, Official Zoning Atlas and Existing Land Use Map PDFs), web search. No
+        LDC text online. CANDIDATE (WP-B checker, 2026-11-06, not yet second-checked): FLU Map 2017 legend
+        on the town site https://0201.nccdn.net/4_2/000/000/01e/20c/Future-Land-Use-Plan-Map-2017.pdf:
+        Agriculture under 1 du per 5 ac; Residential Low under 2 du/ac. V11a opens the section and cites
+        it before use; until then the row stays NOT FOUND.); rules.yaml min_lot_size NOT FOUND (Looked:
+        Municode FL client list (no La Crosse client), townoflacrosse.net (Government page lists only
+        Future Land Use Plan Map, Official Zoning Atlas and Existing Land Use Map PDFs), web search. No
+        LDC text online.)'
+      district: 0106 ALL
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0106 ALL
+  height_max_stories:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml max_height NOT FOUND (Looked: Municode FL client list (no La Crosse
+        client), townoflacrosse.net (Government page lists only Future Land Use Plan Map, Official Zoning
+        Atlas and Existing Land Use Map PDFs), web search. No LDC text online.)'
+      district: 0106 ALL
+  parking_min_per_unit:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml parking_mf NOT FOUND (Looked: Municode FL client list (no La Crosse
+        client), townoflacrosse.net (Government page lists only Future Land Use Plan Map, Official Zoning
+        Atlas and Existing Land Use Map PDFs), web search. No LDC text online.)'
+      district: 0106 ALL
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0106 ALL
+  adu_allowed:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0106 ALL
+  adu_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0106 ALL
+  adu_status: unknown
+  adu_status_source:
+    kind: not_found
+    note: 'NOT FOUND: adu_status (no ordinance section found: No ordinance found online. Looked: Municode
+      FL client list (no La Crosse client), townoflacrosse.net, web search.); unknown'
+    district: 0106 ALL
+- jurisdiction: 11-0106
+  zoning_class: agricultural
+  district: ALL
+  district_name: All districts
+  zone_codes:
+  - 0106A
+  - 0106CG
+  - 0106I
+  - 0106RMH
+  - 0106RSF/MH
+  parcels: 51
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0106 ALL
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (Looked:
+        Municode FL client list (no La Crosse client), townoflacrosse.net (Government page lists only
+        Future Land Use Plan Map, Official Zoning Atlas and Existing Land Use Map PDFs), web search. No
+        LDC text online. CANDIDATE (WP-B checker, 2026-11-06, not yet second-checked): FLU Map 2017 legend
+        on the town site https://0201.nccdn.net/4_2/000/000/01e/20c/Future-Land-Use-Plan-Map-2017.pdf:
+        Agriculture under 1 du per 5 ac; Residential Low under 2 du/ac. V11a opens the section and cites
+        it before use; until then the row stays NOT FOUND.); rules.yaml min_lot_size NOT FOUND (Looked:
+        Municode FL client list (no La Crosse client), townoflacrosse.net (Government page lists only
+        Future Land Use Plan Map, Official Zoning Atlas and Existing Land Use Map PDFs), web search. No
+        LDC text online.)'
+      district: 0106 ALL
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0106 ALL
+  height_max_stories:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml max_height NOT FOUND (Looked: Municode FL client list (no La Crosse
+        client), townoflacrosse.net (Government page lists only Future Land Use Plan Map, Official Zoning
+        Atlas and Existing Land Use Map PDFs), web search. No LDC text online.)'
+      district: 0106 ALL
+  parking_min_per_unit:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml parking_sf NOT FOUND (Looked: Municode FL client list (no La Crosse
+        client), townoflacrosse.net (Government page lists only Future Land Use Plan Map, Official Zoning
+        Atlas and Existing Land Use Map PDFs), web search. No LDC text online.)'
+      district: 0106 ALL
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0106 ALL
+  adu_allowed:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0106 ALL
+  adu_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0106 ALL
+  adu_status: unknown
+  adu_status_source:
+    kind: not_found
+    note: 'NOT FOUND: adu_status (no ordinance section found: No ordinance found online. Looked: Municode
+      FL client list (no La Crosse client), townoflacrosse.net, web search.); unknown'
+    district: 0106 ALL
+- jurisdiction: 11-0106
+  zoning_class: industrial
+  district: ALL
+  district_name: All districts
+  zone_codes:
+  - 0106A
+  - 0106CG
+  - 0106I
+  - 0106RMH
+  - 0106RSF/MH
+  parcels: 6
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0106 ALL
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (Looked:
+        Municode FL client list (no La Crosse client), townoflacrosse.net (Government page lists only
+        Future Land Use Plan Map, Official Zoning Atlas and Existing Land Use Map PDFs), web search. No
+        LDC text online. CANDIDATE (WP-B checker, 2026-11-06, not yet second-checked): FLU Map 2017 legend
+        on the town site https://0201.nccdn.net/4_2/000/000/01e/20c/Future-Land-Use-Plan-Map-2017.pdf:
+        Agriculture under 1 du per 5 ac; Residential Low under 2 du/ac. V11a opens the section and cites
+        it before use; until then the row stays NOT FOUND.); rules.yaml min_lot_size NOT FOUND (Looked:
+        Municode FL client list (no La Crosse client), townoflacrosse.net (Government page lists only
+        Future Land Use Plan Map, Official Zoning Atlas and Existing Land Use Map PDFs), web search. No
+        LDC text online.)'
+      district: 0106 ALL
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0106 ALL
+  height_max_stories:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml max_height NOT FOUND (Looked: Municode FL client list (no La Crosse
+        client), townoflacrosse.net (Government page lists only Future Land Use Plan Map, Official Zoning
+        Atlas and Existing Land Use Map PDFs), web search. No LDC text online.)'
+      district: 0106 ALL
+  parking_min_per_unit:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml parking_sf NOT FOUND (Looked: Municode FL client list (no La Crosse
+        client), townoflacrosse.net (Government page lists only Future Land Use Plan Map, Official Zoning
+        Atlas and Existing Land Use Map PDFs), web search. No LDC text online.)'
+      district: 0106 ALL
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0106 ALL
+  adu_allowed:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0106 ALL
+  adu_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0106 ALL
+  adu_status: unknown
+  adu_status_source:
+    kind: not_found
+    note: 'NOT FOUND: adu_status (no ordinance section found: No ordinance found online. Looked: Municode
+      FL client list (no La Crosse client), townoflacrosse.net, web search.); unknown'
+    district: 0106 ALL
+- jurisdiction: 11-0107
+  zoning_class: single_family
+  district: R-2
+  district_name: Single-family Residential
+  zone_codes:
+  - 0107R2
+  parcels: 373
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0107 R-2
+  min_lot_per_unit_sqft:
+    value: 21780.0
+    source:
+      kind: derived
+      url: https://micanopyfl.civicpluswebopen.com/media/101
+      section: Sec. 2.02.03 D (PDF p40)
+      read_date: '2026-11-05'
+      district: 0107 R-2
+      note: 'single-family: one dwelling per lot, so the minimum lot area; read from the cited text ''0.5
+        acre'''
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0107 R-2
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://micanopyfl.civicpluswebopen.com/media/101
+      section: Sec. 2.02.03 D (PDF p40)
+      read_date: '2026-11-05'
+      district: 0107 R-2
+      note: 'NOT FOUND (max_height): cited in feet (40) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml parking_sf NOT FOUND (Off-street parking article read (PDF p133 to
+        p138); no residential space ratio found as text. C-1/C-2 table says "Parking Requirements Standard".
+        Schedule may be an image.)'
+      district: 0107 R-2
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0107 R-2
+  adu_allowed:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0107 R-2
+  adu_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0107 R-2
+  adu_status: unknown
+  adu_status_source:
+    kind: citation
+    url: https://micanopyfl.civicpluswebopen.com/media/101
+    section: LDC full-text search
+    read_date: '2026-11-05'
+    district: 0107 R-2
+- jurisdiction: 11-0107
+  zoning_class: commercial
+  district: C-2
+  district_name: General Commercial (mixed use)
+  zone_codes:
+  - 0107C2
+  parcels: 50
+  pick: most verified parcels; 2 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0107 C-2
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (Sec.
+        2.01.02: "The maximum gross density allowed is governed [by the] Micanopy Comprehensive Plan and
+        the dimensional requirements of each zoning district." Plan not read.); min_lot_size states no
+        lot area per unit for a commercial row'
+      district: 0107 C-2
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0107 C-2
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://micanopyfl.civicpluswebopen.com/media/101
+      section: Sec. 2.02.04 E (PDF p43)
+      read_date: '2026-11-05'
+      district: 0107 C-2
+      note: 'NOT FOUND (max_height): cited in feet (40) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml parking_mf NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0107 C-2
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0107 C-2
+  adu_allowed:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0107 C-2
+  adu_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0107 C-2
+  adu_status: unknown
+  adu_status_source:
+    kind: citation
+    url: https://micanopyfl.civicpluswebopen.com/media/101
+    section: LDC full-text search
+    read_date: '2026-11-05'
+    district: 0107 C-2
+- jurisdiction: 11-0108
+  zoning_class: single_family
+  district: RSF-2
+  district_name: Residential, Single-Family
+  zone_codes:
+  - 0108RSF-2
+  parcels: 1143
+  pick: most verified parcels; 4 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0108 RSF-2
+  min_lot_per_unit_sqft:
+    value: 10000.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.5RSRESIMI
+      section: Sec. 4.5.6
+      read_date: '2026-11-05'
+      district: 0108 RSF-2
+      note: 'single-family: one dwelling per lot, so the minimum lot area'
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0108 RSF-2
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.5RSRESIMI
+      section: Sec. 4.5.8
+      read_date: '2026-11-05'
+      district: 0108 RSF-2
+      note: 'NOT FOUND (max_height): cited in feet (35) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 2.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.5RSRESIMI
+      section: Sec. 4.5 off-street parking
+      read_date: '2026-11-05'
+      district: 0108 RSF-2
+      note: parking_sf
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0108 RSF-2
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      section: Sec. 4.2.4.2
+      read_date: '2026-11-05'
+      district: 0108 RSF-2
+      note: 'adu_status ''allowed with limits'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      section: Sec. 4.2.4.2
+      read_date: '2026-11-05'
+      district: 0108 RSF-2
+      note: adu_status 'allowed with limits' read as by right (permitted or accessory use in the cited
+        section); provisional, checker to confirm
+  adu_status: allowed with limits
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+    section: Sec. 4.2.4.2
+    read_date: '2026-11-05'
+    district: 0108 RSF-2
+  adu_limits:
+    max_size_share: 0.5
+    max_size_sqft: 1700.0
+    combine: greater
+    not_applied: owner occupancy required; only in Agricultural, Low or Medium Density Residential FLU;
+      Agricultural FLU lot min 5 acres; separate central water and sewer services required (single-bedroom
+      attached ADU may share)
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      section: Sec. 4.2.4.2 (1) to (9)
+      read_date: '2026-11-05'
+      district: 0108 RSF-2
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0108
+  zoning_class: multifamily
+  district: PRD
+  district_name: Planned Residential Development
+  zone_codes:
+  - 0108PRD
+  parcels: 364
+  pick: most verified parcels; 4 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0108 PRD
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (Section
+        not read.); rules.yaml min_lot_size NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0108 PRD
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0108 PRD
+  height_max_stories:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml max_height NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0108 PRD
+  parking_min_per_unit:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml parking_mf NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0108 PRD
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0108 PRD
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      section: Sec. 4.2.4.2
+      read_date: '2026-11-05'
+      district: 0108 PRD
+      note: 'adu_status ''allowed with limits'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      section: Sec. 4.2.4.2
+      read_date: '2026-11-05'
+      district: 0108 PRD
+      note: adu_status 'allowed with limits' read as by right (permitted or accessory use in the cited
+        section); provisional, checker to confirm
+  adu_status: allowed with limits
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+    section: Sec. 4.2.4.2
+    read_date: '2026-11-05'
+    district: 0108 PRD
+  adu_limits:
+    max_size_share: 0.5
+    max_size_sqft: 1700.0
+    combine: greater
+    not_applied: owner occupancy required; only in Agricultural, Low or Medium Density Residential FLU;
+      Agricultural FLU lot min 5 acres; separate central water and sewer services required (single-bedroom
+      attached ADU may share)
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      section: Sec. 4.2.4.2 (1) to (9)
+      read_date: '2026-11-05'
+      district: 0108 PRD
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0108
+  zoning_class: mixed
+  district: MU
+  district_name: Mixed Use Development
+  zone_codes:
+  - 0108MU
+  parcels: 481
+  pick: most verified parcels; 2 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0108 MU
+  min_lot_per_unit_sqft:
+    value: 5445.0
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.19MUMIUSDE
+      section: Sec. 4.19.3
+      read_date: '2026-11-05'
+      district: 0108 MU
+      note: 43,560 sq ft per acre / 8 units/acre; read from the cited text '4 (single-family and duplex);
+        8 (townhouse multiple-family)'
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0108 MU
+  height_max_stories:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml max_height NOT FOUND (Set by the approved mixed use master plan (Sec.
+        4.19); no fixed district value.)'
+      district: 0108 MU
+  parking_min_per_unit:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml parking_mf NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0108 MU
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0108 MU
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      section: Sec. 4.2.4.2
+      read_date: '2026-11-05'
+      district: 0108 MU
+      note: 'adu_status ''allowed with limits'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      section: Sec. 4.2.4.2
+      read_date: '2026-11-05'
+      district: 0108 MU
+      note: adu_status 'allowed with limits' read as by right (permitted or accessory use in the cited
+        section); provisional, checker to confirm
+  adu_status: allowed with limits
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+    section: Sec. 4.2.4.2
+    read_date: '2026-11-05'
+    district: 0108 MU
+  adu_limits:
+    max_size_share: 0.5
+    max_size_sqft: 1700.0
+    combine: greater
+    not_applied: owner occupancy required; only in Agricultural, Low or Medium Density Residential FLU;
+      Agricultural FLU lot min 5 acres; separate central water and sewer services required (single-bedroom
+      attached ADU may share)
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      section: Sec. 4.2.4.2 (1) to (9)
+      read_date: '2026-11-05'
+      district: 0108 MU
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0108
+  zoning_class: agricultural
+  district: A
+  district_name: Agricultural
+  zone_codes:
+  - 0108A
+  parcels: 1453
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0108 A
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (Not
+        stated in the lines read from Sec. 4.4; Comprehensive Plan not read.); min_lot_size states no
+        lot area per unit for a agricultural row'
+      district: 0108 A
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0108 A
+  height_max_stories:
+    value: null
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.4AG
+      section: Sec. 4.4.8
+      read_date: '2026-11-05'
+      district: 0108 A
+      note: 'NOT FOUND (max_height): cited in feet (72) and no sourced feet-per-story factor'
+  parking_min_per_unit:
+    value: 2.0
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.4AG
+      section: Sec. 4.4 off-street parking
+      read_date: '2026-11-05'
+      district: 0108 A
+      note: parking_sf
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0108 A
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      section: Sec. 4.2.4.2
+      read_date: '2026-11-05'
+      district: 0108 A
+      note: 'adu_status ''allowed with limits'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      section: Sec. 4.2.4.2
+      read_date: '2026-11-05'
+      district: 0108 A
+      note: adu_status 'allowed with limits' read as by right (permitted or accessory use in the cited
+        section); provisional, checker to confirm
+  adu_status: allowed with limits
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+    section: Sec. 4.2.4.2
+    read_date: '2026-11-05'
+    district: 0108 A
+  adu_limits:
+    max_size_share: 0.5
+    max_size_sqft: 1700.0
+    combine: greater
+    not_applied: owner occupancy required; only in Agricultural, Low or Medium Density Residential FLU;
+      Agricultural FLU lot min 5 acres; separate central water and sewer services required (single-bedroom
+      attached ADU may share)
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      section: Sec. 4.2.4.2 (1) to (9)
+      read_date: '2026-11-05'
+      district: 0108 A
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0108
+  zoning_class: other
+  district: PD
+  district_name: Planned Development
+  zone_codes:
+  - 0108PD
+  parcels: 716
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0108 PD
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (Section
+        not read.); rules.yaml min_lot_size NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0108 PD
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0108 PD
+  height_max_stories:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml max_height NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0108 PD
+  parking_min_per_unit:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml parking_sf NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0108 PD
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0108 PD
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      section: Sec. 4.2.4.2
+      read_date: '2026-11-05'
+      district: 0108 PD
+      note: 'adu_status ''allowed with limits'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      section: Sec. 4.2.4.2
+      read_date: '2026-11-05'
+      district: 0108 PD
+      note: adu_status 'allowed with limits' read as by right (permitted or accessory use in the cited
+        section); provisional, checker to confirm
+  adu_status: allowed with limits
+  adu_status_source:
+    kind: citation
+    url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+    section: Sec. 4.2.4.2
+    read_date: '2026-11-05'
+    district: 0108 PD
+  adu_limits:
+    max_size_share: 0.5
+    max_size_sqft: 1700.0
+    combine: greater
+    not_applied: owner occupancy required; only in Agricultural, Low or Medium Density Residential FLU;
+      Agricultural FLU lot min 5 acres; separate central water and sewer services required (single-bedroom
+      attached ADU may share)
+    source:
+      kind: citation
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      section: Sec. 4.2.4.2 (1) to (9)
+      read_date: '2026-11-05'
+      district: 0108 PD
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0109
+  zoning_class: single_family
+  district: ALL-RES
+  district_name: 'All land use districts allowing residential (no zoning districts: Sec. 2.01.02 says
+    land use districts are set in the Future Land Use Element and Future Land Use Plan Map 2015)'
+  zone_codes:
+  - 0109RESLOW
+  - 0109RESMED
+  parcels: 340
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0109 ALL-RES
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (Set
+        by the Comprehensive Plan FLU (Part IV), not read. CANDIDATE (WP-B checker, 2026-11-06, not yet
+        second-checked): Comprehensive Plan FLUE Policy I.1.3 (Part IV on waldo.municipalcodeonline.com):
+        low density 2.0 du/ac, medium 4.0, Center City 4 or less; buildings 40 ft maximum. V11a opens
+        the section and cites it before use; until then the row stays NOT FOUND.); rules.yaml min_lot_size
+        NOT FOUND (Sec. 6.02.01 sets no fixed minimum: "the gross density of the area shall not exceed
+        that specified in the City of Waldo Comprehensive Plan.")'
+      district: 0109 ALL-RES
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0109 ALL-RES
+  height_max_stories:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml max_height NOT FOUND (No height standard found in Articles 6 and 7
+        read. CANDIDATE (WP-B checker, 2026-11-06, not yet second-checked): same as line 1116. V11a opens
+        the section and cites it before use; until then the row stays NOT FOUND.)'
+      district: 0109 ALL-RES
+  parking_min_per_unit:
+    value: 2.0
+    source:
+      kind: citation
+      url: https://waldo.municipalcodeonline.com/book?type=ordinances#name=ARTICLE_6_-_DEVELOPMENT_DESIGN
+      section: Sec. 6.04.02 table
+      read_date: '2026-11-05'
+      district: 0109 ALL-RES
+      note: parking_sf
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0109 ALL-RES
+  adu_allowed:
+    value: true
+    source:
+      kind: derived
+      url: https://waldo.municipalcodeonline.com/book?type=ordinances#name=ARTICLE_7_-_SUPPLEMENTARY_REGULATIONS
+      section: Sec. 7.08
+      read_date: '2026-11-05'
+      district: 0109 ALL-RES
+      note: 'adu_status ''allowed with limits'': the ordinance allows the ADU'
+  adu_by_right:
+    value: true
+    source:
+      kind: derived
+      url: https://waldo.municipalcodeonline.com/book?type=ordinances#name=ARTICLE_7_-_SUPPLEMENTARY_REGULATIONS
+      section: Sec. 7.08
+      read_date: '2026-11-05'
+      district: 0109 ALL-RES
+      note: adu_status 'allowed with limits' read as by right (permitted or accessory use in the cited
+        section); provisional, checker to confirm
+  adu_status: allowed with limits
+  adu_status_source:
+    kind: citation
+    url: https://waldo.municipalcodeonline.com/book?type=ordinances#name=ARTICLE_7_-_SUPPLEMENTARY_REGULATIONS
+    section: Sec. 7.08
+    read_date: '2026-11-05'
+    district: 0109 ALL-RES
+  adu_limits:
+    max_size_sqft: 900.0
+    min_lot_sqft: 10000.0
+    source:
+      kind: citation
+      url: https://waldo.municipalcodeonline.com/book?type=ordinances#name=ARTICLE_7_-_SUPPLEMENTARY_REGULATIONS
+      section: Sec. 7.08.02
+      read_date: '2026-11-05'
+      district: 0109 ALL-RES
+      note: parsed from the cited adu_limits text
+- jurisdiction: 11-0109
+  zoning_class: mixed
+  district: CC
+  district_name: Center City land use district
+  zone_codes:
+  - 0109CC
+  parcels: 187
+  pick: most verified parcels; 1 district(s) of this class here
+  max_units_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: per-lot unit cap: rules.yaml (V11a) has no field for it'
+      district: 0109 CC
+  min_lot_per_unit_sqft:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: no density in units per acre to divide; rules.yaml max_density NOT FOUND (no V11a-prep
+        research row for this field in this district); rules.yaml min_lot_size NOT FOUND (no V11a-prep
+        research row for this field in this district)'
+      district: 0109 CC
+  lot_coverage_max:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: lot coverage: rules.yaml (V11a) has no field for it'
+      district: 0109 CC
+  height_max_stories:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml max_height NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0109 CC
+  parking_min_per_unit:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: rules.yaml parking_mf NOT FOUND (no V11a-prep research row for this field in this
+        district)'
+      district: 0109 CC
+  approval_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: by-right approval: rules.yaml (V11a) has no field for it'
+      district: 0109 CC
+  adu_allowed:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0109 CC
+  adu_by_right:
+    value: null
+    source:
+      kind: not_found
+      note: 'NOT FOUND: ADU ordinance status unknown; runs as the two-arm switch (D-1.40)'
+      district: 0109 CC
+  adu_status: unknown
+  adu_status_source:
+    kind: not_found
+    note: 'NOT FOUND: adu_status (no V11a-prep research row for this field in this district); unknown'
+    district: 0109 CC
+proxy:
   single_family:
-    district: 0103SF
-    district_name: SF Single Family
-    jurisdiction: City of Gainesville
-    parcels: 18686
     max_units_by_right:
-      value: 1
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
-        quote: "Single-family dwelling P P P P P; Attached dwelling (up to 6 attached units) - - - P P; Multi-family, small-scale (2—4 units per building) - P 1 - P P"
-        read_date: "2026-10-10"
-        note: Table V-4 columns SF RC MH RMF-5 RMF-6 to 8; in SF only the single-family dwelling is P, so 1 principal dwelling; ADUs are exempt from density (Sec. 30-5.36)
+        kind: not_found
+        note: 'NOT FOUND: no cited single_family max_units_by_right rows in two or more jurisdictions
+          (0 rows in 0), so no PROXY'
     min_lot_per_unit_sqft:
-      value: 3630
+      value: 10445.0
       source:
-        kind: derived
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
-        quote: "Max. by right (density bonuses above max. may be available 9 ) 12 12 12 12 10 14 20"
-        read_date: "2026-10-10"
-        note: derived, 43,560 / 12 units per acre = 3,630 sqft; Table V-5 minimum lot area is 3,000 sqft; provisional default, user to review (S04)
+        kind: proxy
+        note: 'PROXY: median of 8 Alachua jurisdiction values (each the median of its cited single_family
+          rows; 30 rows in all), swept min to max over jurisdictions; proxy precision measured in Alachua
+          only'
+        low: 3630.0
+        high: 21780.0
+        rows: 30
+        jurisdictions:
+        - 11-0100
+        - 11-0101
+        - 11-0102
+        - 11-0103
+        - 11-0104
+        - 11-0105
+        - 11-0107
+        - 11-0108
     lot_coverage_max:
-      value: 0.5
+      value: null
+      source:
+        kind: not_found
+        note: 'NOT FOUND: no cited single_family lot_coverage_max rows in two or more jurisdictions (0
+          rows in 0), so no PROXY'
+    height_max_stories:
+      value: null
+      source:
+        kind: not_found
+        note: 'NOT FOUND: no cited single_family height_max_stories rows in two or more jurisdictions
+          (3 rows in 1), so no PROXY'
+    parking_min_per_unit:
+      value: 0.75
       source:
         kind: estimate
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
-        quote: "Nonresidential building coverage 50% 50% 50% 50% 50% 50% 50%"
-        read_date: "2026-10-10"
-        note: estimate, nonresidential figure used; residential coverage NOT FOUND in Table V-5; provisional default, user to review (S04)
-    height_max_stories:
-      value: 3
-      source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
-        quote: "MAXIMUM BUILDING HEIGHT (stories) By right 3 3 3 3 3 3 3"
-        read_date: "2026-10-10"
-        note: null
-    parking_min_per_unit:
-      value: 0
-      source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVIIPALO
-        quote: "Generally. The maximum number of parking spaces allowed for each use is as provided in this section."
-        read_date: "2026-10-10"
-        note: Gainesville sets parking maximums only; no residential vehicle minimum found in Article VII, so 0
+        note: 'estimate: parking minimum NOT FOUND for this jurisdiction and class; D-1.22 sweep 0.5-1.0
+          spaces/unit (06-DESIGN D-1.22, approved 2026-10-18), default 0.75 = the Terner brief May 2026
+          p.3 key, estimate (non-agency)'
+        low: 0.5
+        high: 1.0
     adu_allowed:
-      value: true
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVUSST_DIV2ACUSST_S30-5.36ACDWUNAD
-        quote: "One attached ADU and one detached ADU may be permitted per lot or parcel, and ADUs are exempt from residential density calculations."
-        read_date: "2026-10-10"
-        note: only 1 ADU on lots below 5,445 sqft (Table V-5 note 10); the engine models 1 ADU per lot, provisional default, user to review (S04)
+        kind: not_found
+        note: 'NOT FOUND: ADU status unknown without a row; two-arm switch (D-1.40)'
     adu_by_right:
-      value: true
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
-        quote: "Accessory dwelling unit 30-5.36 A A A A A"
-        read_date: "2026-10-10"
-        note: A = accessory to a principal use, not S (special use permit); read as by right, provisional default, user to review (S04)
+        kind: not_found
+        note: 'NOT FOUND: ADU status unknown without a row; two-arm switch (D-1.40)'
     approval_by_right:
-      value: true
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
-        quote: "The following table contains the list of uses allowed, and specifies whether the uses are allowed by right (P), accessory to a principal use (A), or by special use permit approval (S)."
-        read_date: "2026-10-10"
-        note: the single-family dwelling is P in SF
+        kind: not_found
+        note: 'NOT FOUND: no cited single_family approval_by_right rows in two or more jurisdictions (0
+          rows in 0), so no PROXY'
   two_family:
-    district: 0103RC
-    district_name: RC Residential Conservation
-    jurisdiction: City of Gainesville
-    parcels: 1000
     max_units_by_right:
-      value: 2
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
-        quote: "1 = No more than two dwellings units per building are permitted in the RC district."
-        read_date: "2026-10-10"
-        note: 2 per building; density cap 12 units per acre (Table V-5)
+        kind: not_found
+        note: 'NOT FOUND: no cited two_family max_units_by_right rows in two or more jurisdictions (0
+          rows in 0), so no PROXY'
     min_lot_per_unit_sqft:
-      value: 3630
+      value: null
       source:
-        kind: derived
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
-        quote: "Max. by right (density bonuses above max. may be available 9 ) 12 12 12 12 10 14 20"
-        read_date: "2026-10-10"
-        note: derived, 43,560 / 12 units per acre = 3,630 sqft; minimum lot area 3,000 sqft; provisional default, user to review (S04)
+        kind: not_found
+        note: 'NOT FOUND: no cited two_family min_lot_per_unit_sqft rows in two or more jurisdictions
+          (1 rows in 1), so no PROXY'
     lot_coverage_max:
-      value: 0.5
+      value: null
+      source:
+        kind: not_found
+        note: 'NOT FOUND: no cited two_family lot_coverage_max rows in two or more jurisdictions (0 rows
+          in 0), so no PROXY'
+    height_max_stories:
+      value: null
+      source:
+        kind: not_found
+        note: 'NOT FOUND: no cited two_family height_max_stories rows in two or more jurisdictions (1
+          rows in 1), so no PROXY'
+    parking_min_per_unit:
+      value: 0.75
       source:
         kind: estimate
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
-        quote: "Nonresidential building coverage 50% 50% 50% 50% 50% 50% 50%"
-        read_date: "2026-10-10"
-        note: estimate, nonresidential figure used; residential coverage NOT FOUND in Table V-5; provisional default, user to review (S04)
-    height_max_stories:
-      value: 3
-      source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
-        quote: "MAXIMUM BUILDING HEIGHT (stories) By right 3 3 3 3 3 3 3"
-        read_date: "2026-10-10"
-        note: null
-    parking_min_per_unit:
-      value: 0
-      source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVIIPALO
-        quote: "Generally. The maximum number of parking spaces allowed for each use is as provided in this section."
-        read_date: "2026-10-10"
-        note: Gainesville sets parking maximums only; no residential vehicle minimum found in Article VII, so 0
+        note: 'estimate: parking minimum NOT FOUND for this jurisdiction and class; D-1.22 sweep 0.5-1.0
+          spaces/unit (06-DESIGN D-1.22, approved 2026-10-18), default 0.75 = the Terner brief May 2026
+          p.3 key, estimate (non-agency)'
+        low: 0.5
+        high: 1.0
     adu_allowed:
-      value: true
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
-        quote: "Accessory dwelling unit 30-5.36 A A A A A"
-        read_date: "2026-10-10"
-        note: the engine models 1 ADU per lot, provisional default, user to review (S04)
+        kind: not_found
+        note: 'NOT FOUND: ADU status unknown without a row; two-arm switch (D-1.40)'
     adu_by_right:
-      value: true
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
-        quote: "Accessory dwelling unit 30-5.36 A A A A A"
-        read_date: "2026-10-10"
-        note: A = accessory to a principal use, not S (special use permit); read as by right, provisional default, user to review (S04)
+        kind: not_found
+        note: 'NOT FOUND: ADU status unknown without a row; two-arm switch (D-1.40)'
     approval_by_right:
-      value: true
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
-        quote: "Multi-family, small-scale (2—4 units per building) - P 1 - P P"
-        read_date: "2026-10-10"
-        note: P in RC, limited to 2 units per building by note 1
+        kind: not_found
+        note: 'NOT FOUND: no cited two_family approval_by_right rows in two or more jurisdictions (0 rows
+          in 0), so no PROXY'
   multifamily:
-    district: 0103RMF8
-    district_name: RMF-8 Multiple-Family Residential
-    jurisdiction: City of Gainesville
-    parcels: 2469
     max_units_by_right:
       value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
-        quote: "Max. by right (density bonuses above max. may be available 9 ) 12 12 12 12 10 14 20"
-        read_date: "2026-10-10"
-        note: no per-lot unit count; the density cap of 20 units per acre governs, so units = floor(lot_sqft / min_lot_per_unit_sqft); provisional default, user to review (S04)
+        kind: not_found
+        note: 'NOT FOUND: no cited multifamily max_units_by_right rows in two or more jurisdictions (0
+          rows in 0), so no PROXY'
     min_lot_per_unit_sqft:
-      value: 2178
+      value: 3811.5
       source:
-        kind: derived
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
-        quote: "Max. by right (density bonuses above max. may be available 9 ) 12 12 12 12 10 14 20"
-        read_date: "2026-10-10"
-        note: derived, 43,560 / 20 units per acre = 2,178 sqft; minimum lot area None; provisional default, user to review (S04)
+        kind: proxy
+        note: 'PROXY: median of 5 Alachua jurisdiction values (each the median of its cited multifamily
+          rows; 15 rows in all), swept min to max over jurisdictions; proxy precision measured in Alachua
+          only'
+        low: 3007.7143
+        high: 4174.5
+        rows: 15
+        jurisdictions:
+        - 11-0100
+        - 11-0101
+        - 11-0103
+        - 11-0104
+        - 11-0108
     lot_coverage_max:
-      value: 0.5
+      value: null
+      source:
+        kind: not_found
+        note: 'NOT FOUND: no cited multifamily lot_coverage_max rows in two or more jurisdictions (0 rows
+          in 0), so no PROXY'
+    height_max_stories:
+      value: null
+      source:
+        kind: not_found
+        note: 'NOT FOUND: no cited multifamily height_max_stories rows in two or more jurisdictions (6
+          rows in 1), so no PROXY'
+    parking_min_per_unit:
+      value: 0.75
       source:
         kind: estimate
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
-        quote: "Nonresidential building coverage 50% 50% 50% 50% 50% 50% 50%"
-        read_date: "2026-10-10"
-        note: estimate, nonresidential figure used; residential coverage NOT FOUND in Table V-5; provisional default, user to review (S04)
-    height_max_stories:
-      value: 3
-      source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
-        quote: "MAXIMUM BUILDING HEIGHT (stories) By right 3 3 3 3 3 3 3 / With building height bonus NA NA NA NA 5 5 5"
-        read_date: "2026-10-10"
-        note: 5 stories with the height bonus; the by-right value is used
-    parking_min_per_unit:
-      value: 0
-      source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTVIIPALO
-        quote: "Generally. The maximum number of parking spaces allowed for each use is as provided in this section."
-        read_date: "2026-10-10"
-        note: Gainesville sets parking maximums only; no residential vehicle minimum found in Article VII, so 0
+        note: 'estimate: parking minimum NOT FOUND for this jurisdiction and class; D-1.22 sweep 0.5-1.0
+          spaces/unit (06-DESIGN D-1.22, approved 2026-10-18), default 0.75 = the Terner brief May 2026
+          p.3 key, estimate (non-agency)'
+        low: 0.5
+        high: 1.0
     adu_allowed:
-      value: true
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
-        quote: "Accessory dwelling unit 30-5.36 A A A A A"
-        read_date: "2026-10-10"
-        note: the engine models 1 ADU per lot, provisional default, user to review (S04)
+        kind: not_found
+        note: 'NOT FOUND: ADU status unknown without a row; two-arm switch (D-1.40)'
     adu_by_right:
-      value: true
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
-        quote: "Accessory dwelling unit 30-5.36 A A A A A"
-        read_date: "2026-10-10"
-        note: A = accessory to a principal use, not S (special use permit); read as by right, provisional default, user to review (S04)
+        kind: not_found
+        note: 'NOT FOUND: ADU status unknown without a row; two-arm switch (D-1.40)'
     approval_by_right:
-      value: true
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.16PEUS
-        quote: "Multi-family dwelling - - - P P"
-        read_date: "2026-10-10"
-        note: P in RMF-6 to 8
+        kind: not_found
+        note: 'NOT FOUND: no cited multifamily approval_by_right rows in two or more jurisdictions (0
+          rows in 0), so no PROXY'
   mixed:
-    district: 0103U9
-    district_name: U9 Urban 9 transect
-    jurisdiction: City of Gainesville
-    parcels: 1541
     max_units_by_right:
       value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
-        quote: "Residential density by right (max. units per acre) ... 12 15 20 20 75 50 50 60 100 150"
-        read_date: "2026-10-10"
-        note: no per-lot unit count; the density cap of 100 units per acre (U9) governs, so units = floor(lot_sqft / min_lot_per_unit_sqft); provisional default, user to review (S04)
+        kind: not_found
+        note: 'NOT FOUND: no cited mixed max_units_by_right rows in two or more jurisdictions (0 rows
+          in 0), so no PROXY'
     min_lot_per_unit_sqft:
-      value: 435.6
+      value: 5445.0
       source:
-        kind: derived
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
-        quote: "Residential density by right (max. units per acre) ... 12 15 20 20 75 50 50 60 100 150"
-        read_date: "2026-10-10"
-        note: derived, 43,560 / 100 units per acre = 435.6 sqft; provisional default, user to review (S04)
+        kind: proxy
+        note: 'PROXY: median of 5 Alachua jurisdiction values (each the median of its cited mixed rows;
+          16 rows in all), swept min to max over jurisdictions; proxy precision measured in Alachua only'
+        low: 871.2
+        high: 5808.0
+        rows: 16
+        jurisdictions:
+        - 11-0101
+        - 11-0103
+        - 11-0104
+        - 11-0105
+        - 11-0108
     lot_coverage_max:
       value: null
       source:
         kind: not_found
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
-        quote: "Nonresidential building coverage (max) 60% 80% 90% 100%"
-        read_date: "2026-10-10"
-        note: NOT FOUND, Table V-2 prints four merged values across ten transect columns, so the U9 value cannot be read, and it is nonresidential only
+        note: 'NOT FOUND: no cited mixed lot_coverage_max rows in two or more jurisdictions (0 rows in
+          0), so no PROXY'
     height_max_stories:
-      value: 6
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
-        quote: "Max. stories (by right 1 /with bonus 2 ) 3 3 3 3 4 4/5 4/6 5/6 6/8 12/14"
-        read_date: "2026-10-10"
-        note: U9 is 6 by right, 8 with bonus; the by-right value is used
+        kind: not_found
+        note: 'NOT FOUND: no cited mixed height_max_stories rows in two or more jurisdictions (10 rows
+          in 1), so no PROXY'
     parking_min_per_unit:
-      value: 0
+      value: 0.75
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.15PARE
-        quote: "Transect Min. Vehicle Spaces ... Nonresidential Use Residential Use ... U9 - - 1 per 2,000 sq. ft. of GFA 1 per 3 bedrooms 1 per 6 bedrooms"
-        read_date: "2026-10-10"
-        note: the vehicle columns are dashes for U9; the bedroom ratios are bicycle and scooter spaces
+        kind: estimate
+        note: 'estimate: parking minimum NOT FOUND for this jurisdiction and class; D-1.22 sweep 0.5-1.0
+          spaces/unit (06-DESIGN D-1.22, approved 2026-10-18), default 0.75 = the Terner brief May 2026
+          p.3 key, estimate (non-agency)'
+        low: 0.5
+        high: 1.0
     adu_allowed:
-      value: true
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
-        quote: "Accessory dwelling unit 30-5.36 A A A A A A A A A A"
-        read_date: "2026-10-10"
-        note: Sec. 30-4.12 Table V-1 on the same article page; the engine models 1 ADU per lot, provisional default, user to review (S04)
+        kind: not_found
+        note: 'NOT FOUND: ADU status unknown without a row; two-arm switch (D-1.40)'
     adu_by_right:
-      value: true
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
-        quote: "Accessory dwelling unit 30-5.36 A A A A A A A A A A"
-        read_date: "2026-10-10"
-        note: A = accessory to a principal use; read as by right, provisional default, user to review (S04)
+        kind: not_found
+        note: 'NOT FOUND: ADU status unknown without a row; two-arm switch (D-1.40)'
     approval_by_right:
-      value: true
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
-        quote: "Multi-family dwelling - - P P P P P P P P"
-        read_date: "2026-10-10"
-        note: Sec. 30-4.12 Table V-1; P in U9
+        kind: not_found
+        note: 'NOT FOUND: no cited mixed approval_by_right rows in two or more jurisdictions (0 rows in
+          0), so no PROXY'
   commercial:
-    district: 0101CI
-    district_name: CI Commercial Intensive
-    jurisdiction: City of Alachua
-    parcels: 247
     max_units_by_right:
       value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST
-        quote: "CI [3] All uses None None 20 None 15 Sec. 5.2.2(B) 65 See note [8] None See note [2] 15"
-        read_date: "2026-10-10"
-        note: no per-lot unit count; the density cap of 15 DU per acre governs, so units = floor(lot_sqft / min_lot_per_unit_sqft); near tie with County BH (237 parcels); provisional default, user to review (S04)
+        kind: not_found
+        note: 'NOT FOUND: no cited commercial max_units_by_right rows in two or more jurisdictions (0
+          rows in 0), so no PROXY'
     min_lot_per_unit_sqft:
-      value: 2904
+      value: 3630.0
       source:
-        kind: derived
-        url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST
-        quote: "CI [3] All uses None None 20 None 15 Sec. 5.2.2(B) 65 See note [8] None See note [2] 15"
-        read_date: "2026-10-10"
-        note: derived, 43,560 / 15 DU per acre = 2,904 sqft; minimum lot area None; provisional default, user to review (S04)
+        kind: proxy
+        note: 'PROXY: median of 4 Alachua jurisdiction values (each the median of its cited commercial
+          rows; 8 rows in all), swept min to max over jurisdictions; proxy precision measured in Alachua
+          only'
+        low: 1815.0
+        high: 4356.0
+        rows: 8
+        jurisdictions:
+        - 11-0101
+        - 11-0102
+        - 11-0103
+        - 11-0105
     lot_coverage_max:
-      value: 1.0
+      value: null
       source:
-        kind: derived
-        url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST
-        quote: "CI [3] All uses None None 20 None 15 Sec. 5.2.2(B) 65 See note [8] None See note [2] 15"
-        read_date: "2026-10-10"
-        note: Max. Lot Coverage column reads None, taken as no maximum (1.0); provisional default, user to review (S04)
+        kind: not_found
+        note: 'NOT FOUND: no cited commercial lot_coverage_max rows in two or more jurisdictions (0 rows
+          in 0), so no PROXY'
     height_max_stories:
       value: null
       source:
         kind: not_found
-        url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST
-        quote: "[8] The maximum height for structures in the CI and CP zoning districts may be increased up to a maximum of 200 feet using the Special Exception process"
-        read_date: "2026-10-10"
-        note: NOT FOUND in stories; height is 65 feet by right; a feet_per_story setting has not been chosen
+        note: 'NOT FOUND: no cited commercial height_max_stories rows in two or more jurisdictions (2
+          rows in 1), so no PROXY'
     parking_min_per_unit:
-      value: 1.5
+      value: 0.75
       source:
-        kind: citation
-        url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART6DEST
-        quote: "Dwelling, multiple-family 1 space per efficiency unit; 1.5 spaces per 1- or 2-bedroom unit; 2 spaces per 3-bedroom or more unit"
-        read_date: "2026-10-10"
-        note: 1.5 for a 1- or 2-bedroom unit
+        kind: estimate
+        note: 'estimate: parking minimum NOT FOUND for this jurisdiction and class; D-1.22 sweep 0.5-1.0
+          spaces/unit (06-DESIGN D-1.22, approved 2026-10-18), default 0.75 = the Terner brief May 2026
+          p.3 key, estimate (non-agency)'
+        low: 0.5
+        high: 1.0
     adu_allowed:
-      value: false
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE
-        quote: "A = Permitted Blank = Prohibited"
-        read_date: "2026-10-10"
-        note: Table 4.4-1 row Accessory dwelling units is blank in CI, so not allowed today
+        kind: not_found
+        note: 'NOT FOUND: ADU status unknown without a row; two-arm switch (D-1.40)'
     adu_by_right:
-      value: false
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE
-        quote: "A = Permitted Blank = Prohibited"
-        read_date: "2026-10-10"
-        note: Table 4.4-1 row Accessory dwelling units is blank in CI, so not allowed today
+        kind: not_found
+        note: 'NOT FOUND: ADU status unknown without a row; two-arm switch (D-1.40)'
     approval_by_right:
-      value: true
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE
-        quote: "The letter \"P\" in a cell indicates that a use category or use type is allowed by right in the respective zone district, subject to compliance with the use-specific standards set forth in the final column of the use table."
-        read_date: "2026-10-10"
-        note: Dwelling, multiple-family and Dwelling, two- to four-family are P in CI (Table 4.1-1)
+        kind: not_found
+        note: 'NOT FOUND: no cited commercial approval_by_right rows in two or more jurisdictions (0 rows
+          in 0), so no PROXY'
   agricultural:
-    district: 0100A
-    district_name: A Agricultural
-    jurisdiction: Alachua County (unincorporated)
-    parcels: 19319
     max_units_by_right:
-      value: 1
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH407GEDEST_ARTISEHEOTST
-        quote: "Where a single lot or parcel of land is used for a single-family attached or detached dwelling unit, only one (1) dwelling unit shall be allowed on the lot, except as otherwise provided for in this ULDC."
-        read_date: "2026-10-10"
-        note: plus 1 ADU outside density (Sec. 404.24)
+        kind: not_found
+        note: 'NOT FOUND: no cited agricultural max_units_by_right rows in two or more jurisdictions (0
+          rows in 0), so no PROXY'
     min_lot_per_unit_sqft:
-      value: 217800
+      value: 217800.0
       source:
-        kind: derived
-        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
-        quote: "Maximum residential density 1 unit per 5 acres"
-        read_date: "2026-10-10"
-        note: derived, 5 x 43,560 = 217,800 sqft; provisional default, user to review (S04)
+        kind: proxy
+        note: 'PROXY: median of 4 Alachua jurisdiction values (each the median of its cited agricultural
+          rows; 4 rows in all), swept min to max over jurisdictions; proxy precision measured in Alachua
+          only'
+        low: 217800.0
+        high: 217800.0
+        rows: 4
+        jurisdictions:
+        - 11-0100
+        - 11-0101
+        - 11-0103
+        - 11-0105
     lot_coverage_max:
-      value: 0.2
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
-        quote: "Maximum building coverage (percent of gross land area) 20%"
-        read_date: "2026-10-10"
-        note: null
+        kind: not_found
+        note: 'NOT FOUND: no cited agricultural lot_coverage_max rows in two or more jurisdictions (0
+          rows in 0), so no PROXY'
     height_max_stories:
       value: null
       source:
         kind: not_found
-        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
-        quote: "Building heights are unlimited with the exception of residential structures, which shall not exceed thirty-five (35) feet in height."
-        read_date: "2026-10-10"
-        note: NOT FOUND in stories; residential height is 35 feet; a feet_per_story setting has not been chosen
+        note: 'NOT FOUND: no cited agricultural height_max_stories rows in two or more jurisdictions (1
+          rows in 1), so no PROXY'
     parking_min_per_unit:
-      value: 2
+      value: 0.75
       source:
-        kind: citation
-        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH407GEDEST_ARTIIPALOST
-        quote: "Single-family, attached and detached 2 per dwelling unit"
-        read_date: "2026-10-10"
-        note: Table 407.14.1 applies in all districts and may be exceeded or reduced by up to ten percent
+        kind: estimate
+        note: 'estimate: parking minimum NOT FOUND for this jurisdiction and class; D-1.22 sweep 0.5-1.0
+          spaces/unit (06-DESIGN D-1.22, approved 2026-10-18), default 0.75 = the Terner brief May 2026
+          p.3 key, estimate (non-agency)'
+        low: 0.5
+        high: 1.0
     adu_allowed:
-      value: true
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIVHOLI
-        quote: "In the A, RE, RE-1, R-1aa, R-1a, R-1b, and R-1c districts, ... a single accessory dwelling unit is allowed as an accessory use to a principal structure, without being included in gross residential density calculations"
-        read_date: "2026-10-10"
-        note: lot at least 5 acres (1 acre if combined flow is at most 700 gallons per day) and owner occupancy are required; these conditions are not modeled; provisional default, user to review (S04)
+        kind: not_found
+        note: 'NOT FOUND: ADU status unknown without a row; two-arm switch (D-1.40)'
     adu_by_right:
-      value: true
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA
-        quote: "Accessory use (A). An \"A\" indicates a use that is permitted as an accessory to a principal use in the respective district."
-        read_date: "2026-10-10"
-        note: A is a ministerial zoning permit (fee $70 per the County ADU page); read as by right, provisional default, user to review (S04)
+        kind: not_found
+        note: 'NOT FOUND: ADU status unknown without a row; two-arm switch (D-1.40)'
     approval_by_right:
-      value: true
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA
-        quote: "Permitted use by right (P). A \"P\" indicates a use that is permitted by right."
-        read_date: "2026-10-10"
-        note: the single-family detached dwelling is P in A; multiple-family is blank (not permitted)
+        kind: not_found
+        note: 'NOT FOUND: no cited agricultural approval_by_right rows in two or more jurisdictions (0
+          rows in 0), so no PROXY'
   industrial:
-    district: 0103I1
-    district_name: I-1 Limited Industrial
-    jurisdiction: City of Gainesville
-    parcels: 446
     max_units_by_right:
-      value: 0
-      source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.19PEUS
-        quote: "Single-family dwelling P - P P - - - - - P - -; Attached dwelling P P P P - - - - - - - -; Multi-family dwelling P P P P S - - - - P - -"
-        read_date: "2026-10-10"
-        note: columns MU-1 MU-2 OR OF CP BUS BA BT BI W I-1 I-2; every dwelling type is a dash in I-1, so residential is not allowed
-    min_lot_per_unit_sqft:
       value: null
       source:
         kind: not_found
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.19PEUS
-        quote: "Multi-family dwelling P P P P S - - - - P - -"
-        read_date: "2026-10-10"
-        note: NOT FOUND, not applicable because residential use is not allowed in I-1
+        note: 'NOT FOUND: no cited industrial max_units_by_right rows in two or more jurisdictions (0
+          rows in 0), so no PROXY'
+    min_lot_per_unit_sqft:
+      value: 3448.5
+      source:
+        kind: proxy
+        note: 'PROXY: median of 2 Alachua jurisdiction values (each the median of its cited industrial
+          rows; 2 rows in all), swept min to max over jurisdictions; proxy precision measured in Alachua
+          only'
+        low: 1452.0
+        high: 5445.0
+        rows: 2
+        jurisdictions:
+        - 11-0101
+        - 11-0103
     lot_coverage_max:
       value: null
       source:
         kind: not_found
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.19PEUS
-        quote: "Multi-family dwelling P P P P S - - - - P - -"
-        read_date: "2026-10-10"
-        note: NOT FOUND, not applicable because residential use is not allowed in I-1
+        note: 'NOT FOUND: no cited industrial lot_coverage_max rows in two or more jurisdictions (0 rows
+          in 0), so no PROXY'
     height_max_stories:
-      value: 5
-      source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.19PEUS
-        quote: "MAXIMUM BUILDING HEIGHT (stories) By right 5 5 3 3 5 5 5 5 5 5 5 5"
-        read_date: "2026-10-10"
-        note: Table V-8 (Sec. 30-4.20); nonresidential buildings only
-    parking_min_per_unit:
       value: null
       source:
         kind: not_found
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.19PEUS
-        quote: "Multi-family dwelling P P P P S - - - - P - -"
-        read_date: "2026-10-10"
-        note: NOT FOUND, not applicable because residential use is not allowed in I-1
+        note: 'NOT FOUND: no cited industrial height_max_stories rows in two or more jurisdictions (1
+          rows in 1), so no PROXY'
+    parking_min_per_unit:
+      value: 0.75
+      source:
+        kind: estimate
+        note: 'estimate: parking minimum NOT FOUND for this jurisdiction and class; D-1.22 sweep 0.5-1.0
+          spaces/unit (06-DESIGN D-1.22, approved 2026-10-18), default 0.75 = the Terner brief May 2026
+          p.3 key, estimate (non-agency)'
+        low: 0.5
+        high: 1.0
     adu_allowed:
-      value: false
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.19PEUS
-        quote: "Accessory dwelling unit 30-5.36 A A A A A A - - A A - -"
-        read_date: "2026-10-10"
-        note: the cell is a dash in I-1, so not allowed today
+        kind: not_found
+        note: 'NOT FOUND: ADU status unknown without a row; two-arm switch (D-1.40)'
     adu_by_right:
-      value: false
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.19PEUS
-        quote: "Accessory dwelling unit 30-5.36 A A A A A A - - A A - -"
-        read_date: "2026-10-10"
-        note: the cell is a dash in I-1, so not allowed today
+        kind: not_found
+        note: 'NOT FOUND: ADU status unknown without a row; two-arm switch (D-1.40)'
     approval_by_right:
-      value: false
+      value: null
       source:
-        kind: citation
-        url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.19PEUS
-        quote: "Multi-family dwelling P P P P S - - - - P - -"
-        read_date: "2026-10-10"
-        note: no dwelling type is allowed in I-1
+        kind: not_found
+        note: 'NOT FOUND: no cited industrial approval_by_right rows in two or more jurisdictions (0 rows
+          in 0), so no PROXY'
   other:
-    district: 0100PD
-    district_name: PD Planned Development
-    jurisdiction: Alachua County (unincorporated)
-    parcels: 13165
     max_units_by_right:
       value: null
       source:
         kind: not_found
-        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
-        quote: "The development standards and expiration dates shall be established by the zoning master plan and development order approved for each district."
-        read_date: "2026-10-10"
-        note: NOT FOUND, each PD master plan sets its own standards; no estimate until the user enters PD values
+        note: 'NOT FOUND: no cited other max_units_by_right rows in two or more jurisdictions (0 rows
+          in 0), so no PROXY'
     min_lot_per_unit_sqft:
       value: null
       source:
         kind: not_found
-        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
-        quote: "Permitted uses and residential densities approved by the BOCC shall be consistent with the designations on the Future Land Use Map."
-        read_date: "2026-10-10"
-        note: NOT FOUND, each PD master plan sets its own density
+        note: 'NOT FOUND: no cited other min_lot_per_unit_sqft rows in two or more jurisdictions (1 rows
+          in 1), so no PROXY'
     lot_coverage_max:
       value: null
       source:
         kind: not_found
-        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
-        quote: "The development standards and expiration dates shall be established by the zoning master plan and development order approved for each district."
-        read_date: "2026-10-10"
-        note: NOT FOUND, each PD master plan sets its own standards
+        note: 'NOT FOUND: no cited other lot_coverage_max rows in two or more jurisdictions (0 rows in
+          0), so no PROXY'
     height_max_stories:
       value: null
       source:
         kind: not_found
-        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
-        quote: "The development standards and expiration dates shall be established by the zoning master plan and development order approved for each district."
-        read_date: "2026-10-10"
-        note: NOT FOUND, each PD master plan sets its own standards
+        note: 'NOT FOUND: no cited other height_max_stories rows in two or more jurisdictions (0 rows
+          in 0), so no PROXY'
     parking_min_per_unit:
-      value: 2
+      value: 0.75
       source:
-        kind: citation
-        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH407GEDEST_ARTIIPALOST
-        quote: "In all districts, the number of parking spaces shall be provided in accordance with Table 407.14.1."
-        read_date: "2026-10-10"
-        note: county-wide schedule, single-family 2 per dwelling unit; a PD-specific figure is NOT FOUND
+        kind: estimate
+        note: 'estimate: parking minimum NOT FOUND for this jurisdiction and class; D-1.22 sweep 0.5-1.0
+          spaces/unit (06-DESIGN D-1.22, approved 2026-10-18), default 0.75 = the Terner brief May 2026
+          p.3 key, estimate (non-agency)'
+        low: 0.5
+        high: 1.0
     adu_allowed:
       value: null
       source:
         kind: not_found
-        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
-        quote: "Permitted uses and residential densities approved by the BOCC shall be consistent with the designations on the Future Land Use Map."
-        read_date: "2026-10-10"
-        note: NOT FOUND, PD uses are set by each master plan; the county use table columns read have no PD column
+        note: 'NOT FOUND: ADU status unknown without a row; two-arm switch (D-1.40)'
     adu_by_right:
       value: null
       source:
         kind: not_found
-        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
-        quote: "Permitted uses and residential densities approved by the BOCC shall be consistent with the designations on the Future Land Use Map."
-        read_date: "2026-10-10"
-        note: NOT FOUND, PD uses are set by each master plan
+        note: 'NOT FOUND: ADU status unknown without a row; two-arm switch (D-1.40)'
     approval_by_right:
       value: null
       source:
         kind: not_found
-        url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI
-        quote: "The development standards and expiration dates shall be established by the zoning master plan and development order approved for each district."
-        read_date: "2026-10-10"
-        note: NOT FOUND, standards and uses are approved by the BOCC per PD; a new option needs the master plan to allow it
+        note: 'NOT FOUND: no cited other approval_by_right rows in two or more jurisdictions (0 rows in
+          0), so no PROXY'

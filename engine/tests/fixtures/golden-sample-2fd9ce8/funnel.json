@@ -59,7 +59,7 @@
       "name": "fits"
     },
     {
-      "count": 31,
+      "count": 34,
       "name": "feasible"
     },
     {
@@ -71,7 +71,7 @@
       "name": "no estimate"
     },
     {
-      "count": 0,
+      "count": 1,
       "name": "permits_authorized_median"
     }
   ]

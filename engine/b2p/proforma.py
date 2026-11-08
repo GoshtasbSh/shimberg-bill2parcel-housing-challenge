@@ -3,6 +3,7 @@
 Value capitalizes net rent at the cap rate plus the millage rate; cost adds hard and
 soft cost, fees, parking and discretionary review; the break-even multipliers say how
 far cost or rent must move for the residual to meet the threshold. Session 04 made it.
+Session V12 takes the new-build rent premium per parcel from rents-acs (county B25111).
 """
 
 from collections.abc import Mapping
@@ -16,7 +17,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 
 from b2p.assumptions import AssumptionSet
-from b2p.eligibility import RENT_COLUMNS, existing_living_area
+from b2p.eligibility import PREMIUM_COLUMN, RENT_COLUMNS, existing_living_area
 from b2p.scenario import default_assumptions, setting_values
 
 Array = npt.NDArray[Any]
@@ -215,9 +216,14 @@ def proforma(
     rent_column = RENT_COLUMNS[rooms]
     rent = _column(parcels, rent_column)
     millage = _column(parcels, "total_millage")
+    # V12 (D-1.15, A53): the new-build premium is the parcel's county value from
+    # rents-acs (B25111 E002 / E001 - 1); NULL there means not computed, never a
+    # substitute. The rent_premium_new_build assumption is swept by the draws as a ratio
+    # around it (draws.py rent_mult), so it does not enter here.
+    premium = _column(parcels, PREMIUM_COLUMN)
 
     denom = p["cap_rate"] + millage / 1000.0
-    ok = (count > 0) & (rent >= 0) & (millage >= 0) & (denom > 0)
+    ok = (count > 0) & (rent >= 0) & (millage >= 0) & (denom > 0) & (premium > -1.0)
     if adu:
         teardown = np.zeros(n, dtype=bool)
         floor = np.zeros(n)
@@ -230,12 +236,14 @@ def proforma(
         floor = np.where(ok, just + demolition, 0.0)
     u = np.where(ok, count, 0.0)
 
-    net = 12.0 * (1.0 + p["rent_premium_new_build"])
+    net = 12.0 * np.where(ok, 1.0 + premium, 0.0)
     net *= (1.0 - p["vacancy_rate"]) * (1.0 - p["operating_expense_share"])
     value = np.zeros(n)
     np.divide(u * np.where(ok, rent, 0.0) * net, denom, out=value, where=ok)
 
-    sqft = p["unit_sqft_adu"] if adu else p["unit_sqft_multi"]
+    sqft: Array | float = p["unit_sqft_adu"] if adu else p["unit_sqft_multi"]
+    if adu and "adu_max_size_sqft" in fields:  # V12 FI-23: a recorded size cap today
+        sqft = np.fmin(np.asarray(fields["adu_max_size_sqft"], np.float64), sqft)
     hard = u * (sqft * p["hard_cost_per_sqft"] * (1.0 + p["soft_cost_share"]))
     fee = np.asarray(fields["fee_per_unit_usd"], dtype=np.float64)
     default_fee = p["fee_per_unit_default_usd"]

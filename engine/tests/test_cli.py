@@ -142,7 +142,7 @@ def test_validate_accepts_default_assumption_set(
 ) -> None:
     code, text = run_validate(ROOT / "assumptions" / "fl-2026q3.yaml", capsys)
     assert code == 0
-    assert text.startswith("OK assumptions fl-2026q3 1.6.0 hash ")
+    assert text.startswith("OK assumptions fl-2026q3 1.7.0 hash ")
 
 
 def test_validate_accepts_insurance_layer_manifest(
