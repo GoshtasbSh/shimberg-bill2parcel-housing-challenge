@@ -12,8 +12,6 @@ from b2p.compiler.ingest import ingest
 from b2p.compiler.provider import RECORDED_TARGET, fake_provider
 from b2p.compiler.split import Clause, split
 
-from conftest import AWAITS_RERECORD
-
 FIXTURES = Path(__file__).parent / "fixtures" / "compiler"
 RECORDINGS = FIXTURES / "recordings"
 BILLS = FIXTURES / "bills"
@@ -25,7 +23,7 @@ SYNTHETIC = [
     "synthetic-parking",
     "synthetic-transit",
     "synthetic-contradiction",
-    pytest.param("synthetic-hallucination", marks=AWAITS_RERECORD),
+    "synthetic-hallucination",
 ]
 # The exact inputs of the WP6 Live Local command.
 LIVELOCAL = [STATUTES / "166.04151-2026.html", STATUTES / "125.01055-2026.html"]
@@ -76,7 +74,6 @@ def test_every_recording_is_labeled_as_a_navigator_or_hand_planted_answer() -> N
     assert wrong == []
 
 
-@AWAITS_RERECORD
 def test_the_hand_planted_hallucination_is_rejected_as_quote_not_found(
     tmp_path: Path,
 ) -> None:

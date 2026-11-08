@@ -7,7 +7,6 @@
 # proxy runs the stub calls the same way CI does.
 import functools
 import http.client
-import json
 import socket
 import traceback
 import urllib.parse
@@ -15,7 +14,6 @@ import urllib.request
 from collections import Counter
 from collections.abc import Callable, Iterator
 from http.server import HTTPServer
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -36,25 +34,6 @@ NAVIGATOR_URL = "https://api.ai.it.ufl.edu/v1"
 # Session V09 (key v2): the target the stub tests key their requests for.
 TEST_TARGET = Target(
     host=NAVIGATOR_HOST, model="test-model", sampling={"temperature": 0}
-)
-RECORDINGS = Path(__file__).parent / "fixtures" / "compiler" / "recordings"
-
-
-def _all_key_v2(folder: Path) -> bool:
-    files = list(folder.glob("*.json"))
-    return bool(files) and all(
-        json.loads(p.read_text(encoding="utf-8")).get("key_version") == "2"
-        for p in files
-    )
-
-
-# Session V09: tools/rekey_recordings_v2.py refused the hand-planted hallucination
-# recordings (their produced_by names no host and model), so they keep their v1 keys
-# and replay nothing; the tests that need them skip until they are re-recorded.
-AWAITS_RERECORD = pytest.mark.skipif(
-    not _all_key_v2(RECORDINGS / "synthetic-hallucination"),
-    reason="awaits NaviGator re-record (D-4.3): the hand-planted hallucination "
-    "recordings are key v1 (refused by tools/rekey_recordings_v2.py)",
 )
 
 

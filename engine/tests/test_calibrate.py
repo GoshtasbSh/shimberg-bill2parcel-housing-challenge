@@ -19,8 +19,6 @@ from b2p.evidence import load_evidence
 from b2p.runs import reproduce, run_simulation
 from synth_store import build_sample, write_illustrative_assumptions
 
-from conftest import AWAITS_RERECORD
-
 SCENARIOS = ["fees-benchmark"]
 DRAWS = 32
 SECTIONS = {
@@ -114,7 +112,6 @@ def copy_run(run: Path, tmp_path: Path) -> Path:
     return target
 
 
-@AWAITS_RERECORD
 def test_calibrate_writes_the_four_sections_and_the_compiler_accuracy(
     run: Path, result: dict[str, Any]
 ) -> None:
@@ -127,7 +124,6 @@ def test_calibrate_writes_the_four_sections_and_the_compiler_accuracy(
         assert result[section], section
 
 
-@AWAITS_RERECORD
 def test_the_calibration_compiler_accuracy_equals_the_evaluation_output(
     result: dict[str, Any],
 ) -> None:
@@ -162,7 +158,6 @@ def test_a_stale_compiler_evaluation_leaves_compiler_accuracy_null_with_the_reas
     assert "make compiler-eval" in got["compiler_accuracy_note"]
 
 
-@AWAITS_RERECORD
 def test_an_evaluation_from_another_prompt_version_is_stale(
     run: Path, data: Path, tmp_path: Path
 ) -> None:

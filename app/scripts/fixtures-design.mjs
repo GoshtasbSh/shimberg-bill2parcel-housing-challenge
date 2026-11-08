@@ -4,7 +4,7 @@
 //
 // Options: --strings <dir> --out <dir> --owners <later-owners.json> --schema <figure.v1.json | none>.
 // Without --schema it uses the first `git ls-files '*figure.v1.json'`; with a schema, data fields the schema lacks move to
-// later-fields.json as {frame, key, value, owner}, owner from later-owners.json (a key with no owner stops the run).
+// later-fields.json as {frame, key, node, value, owner} (node = the text's data-figma-key, V09), owner from later-owners.json (a key with no owner stops the run).
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -13,7 +13,8 @@ import { grepEligible, leakPattern } from "./fixture-grep.mjs";
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = join(APP, "..");
-const OWNERS = ["V28", "V28b", "V29", "V30", "V33"];
+// F2 and F5 own the tags that alias to an existing Figure key (V09 decision 2026-11-07: run_id, fips, number, range).
+const OWNERS = ["F2", "F5", "V28", "V28b", "V29", "V30", "V33"];
 
 // The 67 Florida counties (public list, U.S. Census county names); a text is a county value when it is exactly a name or "<name> County".
 const COUNTIES = [
@@ -52,6 +53,13 @@ function hasDataDigit(s) {
   return !/^\d+\.\s+[^\d]+$/.test(t.trim());
 }
 
+// Status and badge labels of the app vocabulary (app/src/api/vocab.ts, generated from engine/b2p/vocab.yaml by V09). A frame text equal
+// to one is copy: the stamp and badge components render it from vocab.ts (DC-19), so it is never a data value (V09, 2026-11-08).
+const VOCAB_TS = join(APP, "src", "api", "vocab.ts");
+export const VOCAB_LABELS = new Set(
+  existsSync(VOCAB_TS) ? [...readFileSync(VOCAB_TS, "utf8").matchAll(/\blabel: "((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`)) : [],
+);
+
 /** Tags one frame's visible texts; returns [{key, characters, tag: "copy" | "data", field}]. */
 export function tagFrame(frame, texts) {
   const visible = texts.filter((t) => t.visible !== false && typeof t.characters === "string");
@@ -84,6 +92,7 @@ export function tagFrame(frame, texts) {
     else if (DATE.test(s)) field = "date";
     else if (/\d[\d,.]*%?\s*(to|–)\s*\d|\bbetween [\d,.]+ and [\d,.]+/.test(s)) field = "range";
     else if (COUNTY.test(s)) field = "county";
+    else if (VOCAB_LABELS.has(s.trim())) field = null;
     else if (hasDataDigit(s)) field = "number";
     return { key: t.key, characters: s, tag: field ? "data" : "copy", field };
   });
@@ -164,7 +173,7 @@ function main() {
       if (n.tag !== "data") continue;
       if (known && !known.has(n.field)) {
         if (!owners[n.field]) missingOwner.add(n.field);
-        later.push({ frame: t.frame, key: n.field, value: n.characters, owner: owners[n.field] });
+        later.push({ frame: t.frame, key: n.field, node: n.key, value: n.characters, owner: owners[n.field] });
       } else fields.push({ key: n.key, field: n.field, value: n.characters });
     }
     const copies = t.nodes.filter((n) => n.tag === "copy").length;

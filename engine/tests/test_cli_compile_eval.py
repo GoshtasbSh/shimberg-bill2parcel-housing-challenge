@@ -7,8 +7,6 @@ from pathlib import Path
 import pytest
 from b2p.cli import main
 
-from conftest import AWAITS_RERECORD
-
 FIXTURES = Path(__file__).parent / "fixtures" / "compiler"
 GOLD = FIXTURES / "gold"
 SYNTHETIC = [
@@ -119,7 +117,6 @@ def test_compile_of_the_hallucination_bill_exits_one(tmp_path: Path) -> None:
     assert code == 1
 
 
-@AWAITS_RERECORD
 def test_compile_eval_scores_a_no_rules_job_from_its_log(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -151,7 +148,6 @@ def test_compile_then_evaluate_on_each_synthetic_bill_runs_end_to_end_offline(
     assert "TOTAL" in capsys.readouterr().out
 
 
-@AWAITS_RERECORD
 def test_compile_then_evaluate_on_the_hallucination_bill_runs_end_to_end_offline(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -209,7 +205,6 @@ def test_compile_then_evaluate_on_synthetic_adu_gives_the_recorded_total_precisi
     assert total.split() == ["TOTAL", "6", "3", "3", "0.500", "1.000"]
 
 
-@AWAITS_RERECORD
 def test_compile_eval_refuses_a_no_rules_log_from_another_bill(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -256,7 +251,6 @@ def empty_no_rules_log(tmp_path: Path) -> Path:
     return log
 
 
-@AWAITS_RERECORD
 def test_compile_eval_refuses_a_no_rules_log_with_no_rejected_entries_from_another_bill(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

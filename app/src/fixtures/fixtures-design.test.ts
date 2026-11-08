@@ -50,6 +50,14 @@ const SAMPLE: Record<string, Array<[string, string]>> = {
 };
 
 describe("fixtures:design", () => {
+  it("tags a text equal to a vocab.ts status label as copy, never data (V09, DC-19)", () => {
+    const dir = pack({ d9: [["Body[0]/Stamp[0]", "Tier 1 · local rules"], ["Body[0]/Note[0]", "Tier 1 has 12 counties"]] });
+    const r = run(dir, "--schema", "none");
+    expect(r.code, r.out).toBe(0);
+    const d9 = read<Fixture>(join(dir, "out", "d9.json"));
+    expect(d9.data.map((f) => f.value)).toEqual(["Tier 1 has 12 counties"]);
+    expect(d9.copy_count).toBe(1);
+  });
   it("tags copy and data, writes public and workbench fixtures, and skips the split without figure.v1.json", () => {
     const dir = pack(SAMPLE);
     const r = run(dir, "--schema", "none");
@@ -82,9 +90,9 @@ describe("fixtures:design", () => {
     writeFileSync(join(dir, "owners.json"), JSON.stringify(owners));
     const r = run(dir, "--schema", join(dir, "schema.json"), "--owners", join(dir, "owners.json"));
     expect(r.code, r.out).toBe(0);
-    const later = read<Array<{ frame: string; key: string; value: string; owner: string }>>(join(dir, "out", "later-fields.json"));
-    expect(later).toContainEqual({ frame: "d9", key: "run_hash", value: "run_hash 0a0a…b1b1", owner: "V28" });
-    expect(later).toContainEqual({ frame: "w9", key: "number", value: "12 rules", owner: "V33" });
+    const later = read<Array<{ frame: string; key: string; node: string; value: string; owner: string }>>(join(dir, "out", "later-fields.json"));
+    expect(later).toContainEqual({ frame: "d9", key: "run_hash", node: "d9/Body[0]/Hash[0]", value: "run_hash 0a0a…b1b1", owner: "V28" });
+    expect(later).toContainEqual({ frame: "w9", key: "number", node: "w9/Main[0]/Count[0]", value: "12 rules", owner: "V33" });
     expect(later.map((l) => l.key)).not.toContain("run_id");
     const d9 = read<Fixture>(join(dir, "out", "d9.json"));
     expect(d9.data.map((f) => f.field).sort()).toEqual(["county", "range", "run_id"]);
@@ -99,12 +107,12 @@ describe("fixtures:design", () => {
     expect(r.out).toMatch(/no owner in .*owners\.json for: .*county/);
   });
 
-  it("fails when an owner is not one of V28, V28b, V29, V30, V33", () => {
+  it("fails when an owner is not one of F2, F5, V28, V28b, V29, V30, V33", () => {
     const dir = pack(SAMPLE);
-    writeFileSync(join(dir, "owners.json"), JSON.stringify({ county: "F2" }));
+    writeFileSync(join(dir, "owners.json"), JSON.stringify({ county: "F7" }));
     const r = run(dir, "--schema", "none", "--owners", join(dir, "owners.json"));
     expect(r.code).not.toBe(0);
-    expect(r.out).toMatch(/owner F2 .*not one of V28, V28b, V29, V30, V33/);
+    expect(r.out).toMatch(/owner F7 .*not one of F2, F5, V28, V28b, V29, V30, V33/);
   });
 
   it("fails when a copy string appears in a data field", () => {
@@ -139,7 +147,7 @@ describe("committed fixture files", () => {
     for (const [k, v] of Object.entries(owners)) {
       if (k.startsWith("_")) continue;
       expect(k).toMatch(/^[a-z][a-z0-9_.]*$/);
-      expect(["V28", "V28b", "V29", "V30", "V33"]).toContain(v);
+      expect(["F2", "F5", "V28", "V28b", "V29", "V30", "V33"]).toContain(v);
     }
   });
   it("synthetic fixtures are labelled synthetic in every value and carry no Figma keys", () => {
