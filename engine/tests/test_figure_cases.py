@@ -8,9 +8,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic import ValidationError
-
 from b2p.figure import FIGURE
+from pydantic import ValidationError
 
 CASES_FILE = Path(__file__).parent / "fixtures" / "figure-invalid-cases.json"
 DOC: dict[str, Any] = json.loads(CASES_FILE.read_text(encoding="utf-8"))
