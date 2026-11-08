@@ -4,6 +4,7 @@
 // the other strings are copy (fixtures:design tags them copy), so they are literals here.
 import { Button } from "../kit/Controls";
 import { Stamp } from "../kit/Stamp";
+import { laterNodes } from "../fixtures/laterField";
 import { designFixture } from "../fixtures/source";
 
 const F = "spec-focus-states";
@@ -18,7 +19,9 @@ function Ring({ k, children }: { k: string; children: React.ReactNode }): React.
 }
 
 export default function SpecFocusStates(): React.JSX.Element {
-  const heading = designFixture(F)?.data.find((d) => d.key.split("/").length === 2);
+  // Since V09 the heading is a later field (no Figure key), so it is looked up there by its node when the fixture data lacks it.
+  const isHeading = (d: { key: string }) => d.key.split("/").length === 2;
+  const heading = designFixture(F)?.data.find(isHeading) ?? laterNodes(F).find(isHeading);
   const label = ["Read the Housing Impact Note", "Compare scenarios", "Why this number"];
   const note = "Badges open their gloss on Enter; Escape closes; focus returns to the badge.";
   const button = (i: number, kind: "primary" | "secondary" | "ghost") => (

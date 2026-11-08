@@ -1,0 +1,31 @@
+{
+  "request_sha256": "887e76ef41dfc3f72a54c0aa4a5688b0d49502bd55c77d941908bf8764f4760a",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(f)1.b.",
+  "clause_sha256": "56e8e33b80254d78ed2856fb0b8165169b44e8972c0bd1bffc55c951d515badf",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "scope",
+        "field": "transit_distance_m",
+        "value": 804.67,
+        "unit": "m",
+        "threshold": true,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "located within one-half mile of a major transportation hub",
+        "confidence": 0.6,
+        "note": "Converted one-half mile to meters."
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

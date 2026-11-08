@@ -4,7 +4,8 @@ It takes bill minus today per draw, gives medians with the 80% interval (10th to
 percentile of draws) of that outcome and of the bill and today levels behind it,
 build-out bands, the funnel's last stage and county flags read
 from the deterministic run folder, and moves one assumption at a time for the tornado.
-Session 05 made it.
+Session 05 made it. Session V09 added the gate fields (coverage tier, backtest pass,
+pooled gate, residential parcels, excluded counties and their parcel share).
 """
 
 import json
@@ -34,6 +35,7 @@ from b2p.pipeline import RUN_OPTIONS
 from b2p.runnames import METRICS as METRICS
 from b2p.runnames import Metric as Metric
 from b2p.simulate import Simulated, feasible_units, simulate
+from b2p.vocab import CoverageTier
 
 Array = npt.NDArray[Any]
 # The 80% simulation interval is the 10th to 90th percentile (product rule, not a
@@ -50,6 +52,18 @@ class CountyFlags:
 
     no_estimate_reason: str | None
     proxy_zoning: bool
+    residential_parcels: int = 0
+
+
+def coverage_tier(f: CountyFlags) -> CoverageTier:
+    """Return a county's coverage tier (D-3.18) from what the engine knows today.
+
+    No estimate is "excluded". Otherwise "not_computed": the tier needs the shares z,
+    f and p of parcels with local zoning, fees and parking from data.lock and the
+    per-jurisdiction baseline rows (D-1.40), which no session computes yet; PROXY
+    zoning alone cannot tell tier 2 from tier 3, so no tier is guessed.
+    """
+    return "excluded" if f.no_estimate_reason is not None else "not_computed"
 
 
 def _metric(metric: str) -> str:
@@ -214,6 +228,11 @@ def county_results(
                     newly_feasible=max(0, int(round(newly))),
                     proxy_zoning=f.proxy_zoning,
                     no_estimate_reason=f.no_estimate_reason,
+                    residential_parcels=f.residential_parcels,
+                    # No backtest with a pass rule exists yet (b2p.backtest reports
+                    # errors only; the six-origin pass rule is V26): not yet tested.
+                    backtest_pass=None,
+                    coverage_tier=coverage_tier(f),
                 )
             )
     return out
@@ -292,6 +311,13 @@ def state_results(
                 bill_permits = bill_permits + permit_levels[i]
         last = float(np.median(bill_permits)) if n else 0.0
         bars = list(tornadoes.get(s, []))
+        left_out = [c for c in counties if flags[(c, s)].no_estimate_reason is not None]
+        parcels_all = sum(flags[(c, s)].residential_parcels for c in counties)
+        share = (
+            sum(flags[(c, s)].residential_parcels for c in left_out) / parcels_all
+            if parcels_all
+            else None
+        )
         out.append(
             StateResult(
                 scenario=s,
@@ -315,6 +341,11 @@ def state_results(
                 ],
                 tornado=bars,
                 top_driver=top_driver(bars),
+                # The pooled backtest gate (D-4.8, V26) does not exist yet, so it
+                # has not passed; never a pass the engine did not test.
+                pooled_gate_passed=False,
+                excluded_counties=left_out,
+                excluded_parcel_share=share,
             )
         )
     return out
@@ -417,6 +448,7 @@ def read_county_flags(
     """
     run = json.loads((run_folder / "run.json").read_text(encoding="utf-8"))
     numbers = [int(c) for c in run["counties"]]
+    residential = {int(k): int(v) for k, v in run["residential_parcels"].items()}
     fips = dict(zip(numbers, (str(f) for f in run["county_fips"]), strict=True))
     out: dict[tuple[str, str], CountyFlags] = {}
     for scenario in scenarios:
@@ -477,7 +509,9 @@ def read_county_flags(
                     f"{common[co][1]}"
                 )
             out[(fips[co], scenario)] = CountyFlags(
-                no_estimate_reason=reason, proxy_zoning=proxy
+                no_estimate_reason=reason,
+                proxy_zoning=proxy,
+                residential_parcels=residential[co],
             )
     return out
 

@@ -62,6 +62,13 @@
     ],
     "element": "p Every part of the Atlas kit wi"
    }
+  },
+  "validator": {
+   "_about": "Session V09 (WP2): the ARCH-17 runtime validator (src/api/validate.ts with the ajv standalone validateFigure.gen.js) built alone, Vite production minify (re-measured 2026-11-08 after the cross-field rules of the engine Figure were mirrored, +497 B gz); src/api/validator-bundle.test.ts fails when its gzip bytes grow more than 64 bytes past this. No route imports it yet, so it is not in firstRouteJsGzipBytes; once F2's DataSource loads it on the first route, firstRouteJsGzipBytes plus about this much must stay under the 90 KB cap.",
+   "machine": "cloud machine, not the bench machine (bytes are machine-independent)",
+   "date": "2026-11-08",
+   "rawBytes": 90714,
+   "gzipBytes": 13239
   }
  },
  "machine": "this machine: the bench Mac (16 GB M2), project lead F1 merge gate 2026-11-07, abm310 paused, Spotlight indexing off, 1-minute load under 3.5 at start, 3.17 at end"

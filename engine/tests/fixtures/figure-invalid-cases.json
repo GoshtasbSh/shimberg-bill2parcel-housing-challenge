@@ -1,0 +1,270 @@
+{
+ "_about": "Invalid Figures shared by the engine (engine/tests/test_figure_cases.py, pydantic FIGURE) and the app (app/src/api/figure-cases.test.ts, validate.ts with the ajv gate): each case is a base Figure with `set` applied and `unset` keys removed, and both sides must refuse every case; both bases must pass. Session V09 made it (project-lead gate, 2026-11-08). All numbers are synthetic.",
+ "base": {
+  "county": {
+   "schema_version": "1.0.0",
+   "scenario": "synthetic_scenario",
+   "stamp_scope": "difference",
+   "side": null,
+   "units_basis": "synthetic homes",
+   "band_basis": "parameter_uncertainty_only",
+   "stamp": "builder_response_not_backtested",
+   "source_status": "synthetic",
+   "cannot_say": [
+    "Synthetic numbers for tests only (synthetic)."
+   ],
+   "run_hash": "cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe",
+   "methods_ref": "ac300b13e4f07c49ff92a6e8ac84e3db2447ac7d9b9a1bdee96d0f56a093c261",
+   "level": "county",
+   "county_fips": "12001",
+   "median": 1729,
+   "p10": 806,
+   "p90": 2954,
+   "n_draws": 512,
+   "backtest_pass": null,
+   "coverage_tier": "tier_3"
+  },
+  "state": {
+   "schema_version": "1.0.0",
+   "scenario": "synthetic_scenario",
+   "stamp_scope": "difference",
+   "side": null,
+   "units_basis": "synthetic homes",
+   "band_basis": "parameter_uncertainty_only",
+   "stamp": "builder_response_not_backtested",
+   "source_status": "synthetic",
+   "cannot_say": [
+    "Synthetic numbers for tests only (synthetic)."
+   ],
+   "run_hash": "cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe",
+   "methods_ref": "ac300b13e4f07c49ff92a6e8ac84e3db2447ac7d9b9a1bdee96d0f56a093c261",
+   "level": "state",
+   "median": 4817,
+   "p10": 3091,
+   "p90": 6263,
+   "n_draws": 512,
+   "pooled_gate_passed": false,
+   "coverage_tier": "not_computed",
+   "estimated_counties": [
+    "12001",
+    "12003"
+   ],
+   "excluded_counties": []
+  }
+ },
+ "cases": [
+  {
+   "name": "difference_stamped_backtest_passed",
+   "base": "county",
+   "set": {
+    "stamp": "backtest_passed",
+    "band_basis": "count_predictive"
+   },
+   "unset": []
+  },
+  {
+   "name": "difference_stamped_backtest_not_passed",
+   "base": "county",
+   "set": {
+    "stamp": "backtest_not_passed"
+   },
+   "unset": []
+  },
+  {
+   "name": "difference_with_side",
+   "base": "county",
+   "set": {
+    "side": "bill"
+   },
+   "unset": []
+  },
+  {
+   "name": "difference_with_new_plat",
+   "base": "county",
+   "set": {
+    "new_plat": 3
+   },
+   "unset": []
+  },
+  {
+   "name": "p10_above_median",
+   "base": "county",
+   "set": {
+    "p10": 1800
+   },
+   "unset": []
+  },
+  {
+   "name": "median_above_p90",
+   "base": "county",
+   "set": {
+    "median": 3000
+   },
+   "unset": []
+  },
+  {
+   "name": "numbers_missing_without_reason",
+   "base": "county",
+   "set": {
+    "median": null
+   },
+   "unset": []
+  },
+  {
+   "name": "numbers_with_no_value_reason",
+   "base": "county",
+   "set": {
+    "no_value_reason": "synthetic reason"
+   },
+   "unset": []
+  },
+  {
+   "name": "level_with_no_side",
+   "base": "county",
+   "set": {
+    "stamp_scope": "level",
+    "side": null
+   },
+   "unset": []
+  },
+  {
+   "name": "level_with_p_gt0",
+   "base": "county",
+   "set": {
+    "stamp_scope": "level",
+    "side": "today",
+    "p_gt0": 0.5
+   },
+   "unset": []
+  },
+  {
+   "name": "level_with_p_meaningful",
+   "base": "county",
+   "set": {
+    "stamp_scope": "level",
+    "side": "today",
+    "p_meaningful": 0.5,
+    "threshold": 10
+   },
+   "unset": []
+  },
+  {
+   "name": "passed_on_parameter_uncertainty_band",
+   "base": "county",
+   "set": {
+    "stamp_scope": "level",
+    "side": "today",
+    "stamp": "backtest_passed",
+    "band_basis": "parameter_uncertainty_only"
+   },
+   "unset": []
+  },
+  {
+   "name": "baseline_status_not_a_backtest_stamp",
+   "base": "county",
+   "set": {
+    "baseline_status": "builder_response_not_backtested"
+   },
+   "unset": []
+  },
+  {
+   "name": "p_meaningful_without_threshold",
+   "base": "county",
+   "set": {
+    "p_meaningful": 0.4
+   },
+   "unset": []
+  },
+  {
+   "name": "excluded_county_without_reason",
+   "base": "county",
+   "set": {
+    "coverage_tier": "excluded"
+   },
+   "unset": []
+  },
+  {
+   "name": "backtest_pass_true_before_v26",
+   "base": "county",
+   "set": {
+    "backtest_pass": true
+   },
+   "unset": []
+  },
+  {
+   "name": "backtest_pass_false_before_v26",
+   "base": "county",
+   "set": {
+    "backtest_pass": false
+   },
+   "unset": []
+  },
+  {
+   "name": "backtest_pass_key_missing",
+   "base": "county",
+   "set": {},
+   "unset": [
+    "backtest_pass"
+   ]
+  },
+  {
+   "name": "county_fips_unregistered_state",
+   "base": "county",
+   "set": {
+    "county_fips": "99001"
+   },
+   "unset": []
+  },
+  {
+   "name": "n_draws_as_string",
+   "base": "county",
+   "set": {
+    "n_draws": "512"
+   },
+   "unset": []
+  },
+  {
+   "name": "n_draws_as_bool",
+   "base": "county",
+   "set": {
+    "n_draws": true
+   },
+   "unset": []
+  },
+  {
+   "name": "pooled_gate_passed_true_before_v26",
+   "base": "state",
+   "set": {
+    "pooled_gate_passed": true
+   },
+   "unset": []
+  },
+  {
+   "name": "pooled_gate_passed_as_string",
+   "base": "state",
+   "set": {
+    "pooled_gate_passed": "false"
+   },
+   "unset": []
+  },
+  {
+   "name": "pooled_gate_passed_as_zero",
+   "base": "state",
+   "set": {
+    "pooled_gate_passed": 0
+   },
+   "unset": []
+  },
+  {
+   "name": "estimated_county_unregistered_state",
+   "base": "state",
+   "set": {
+    "estimated_counties": [
+     "12001",
+     "99003"
+    ]
+   },
+   "unset": []
+  }
+ ]
+}

@@ -259,41 +259,6 @@ def test_reading_a_rules_version_that_is_not_semver_or_not_committed_is_refused_
     assert response.status_code in (400, 404)
 
 
-def test_bulk_approve_takes_only_pending_rules_above_0_9_with_a_quote(
-    client: TestClient, pid: str
-) -> None:
-    assert patch(client, pid, "r003", action="reject", reason="dup").status_code == 200
-    body = {"base_hash": draft(client, pid)["hash"], "reviewer": WHO}
-    response = client.post(
-        f"/api/projects/{pid}/draft/approve-high-confidence", json=body
-    )
-    assert response.status_code == 200, response.text
-    result = response.json()
-    assert result["approved"] == ["r002", "r004", "r005"]
-    assert [line.split(":")[0] for line in result["skipped"]] == [
-        "rule r001",
-        "rule r006",
-    ]
-    assert rule_of(result["draft"], "r003")["status"] == "rejected"
-    assert rule_of(result["draft"], "r002")["reviewer"] == WHO
-    assert result["draft"]["counts"]["approved"] == 3
-
-
-def test_bulk_approve_skips_a_high_confidence_rule_with_a_value_problem_and_says_why(
-    client: TestClient, settings: Settings, pid: str
-) -> None:
-    change_draft(settings, pid, r002={"unit": "sqm"})
-    body = {"base_hash": draft(client, pid)["hash"], "reviewer": WHO}
-    result = client.post(
-        f"/api/projects/{pid}/draft/approve-high-confidence", json=body
-    ).json()
-    assert "r002" not in result["approved"]
-    assert (
-        "rule r002: value problem: rule r002 unit 'sqm' is not 'sqft' for "
-        "adu_min_size_sqft"
-    ) in result["skipped"]
-
-
 def test_commit_is_refused_with_the_pending_count_and_the_list_of_pending_rules(
     client: TestClient, pid: str
 ) -> None:

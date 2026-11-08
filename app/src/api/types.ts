@@ -392,26 +392,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{project_id}/draft/approve-high-confidence": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Approve High Confidence
-         * @description Approve pending rules above 0.9 confidence with a quote and no value problem.
-         */
-        post: operations["approve_high_confidence_api_projects__project_id__draft_approve_high_confidence_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/projects/{project_id}/draft/rules/{rule_id}": {
         parameters: {
             query?: never;
@@ -781,6 +761,19 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AnswersFile
+         * @description answers.json: the run's methods map once, then every Figure (A2-M2).
+         */
+        AnswersFile: {
+            figures: components["schemas"]["Figure"][];
+            methods: {
+                [key: string]: string;
+            };
+            methods_ref: string;
+            run_hash: string;
+            schema_version: string;
+        };
+        /**
          * ApiError
          * @description The body of every refusal: a snake case code, one plain sentence and a list.
          */
@@ -926,27 +919,6 @@ export interface components {
             /** File */
             file: string;
         };
-        /**
-         * BulkApprove
-         * @description The body of POST /draft/approve-high-confidence.
-         */
-        BulkApprove: {
-            /** Base Hash */
-            base_hash: string;
-            /** Reviewer */
-            reviewer: string;
-        };
-        /**
-         * BulkApproveResult
-         * @description Which rules a bulk approve took, which it left and why, and the new draft.
-         */
-        BulkApproveResult: {
-            /** Approved */
-            approved: string[];
-            draft: components["schemas"]["DraftView"];
-            /** Skipped */
-            skipped: string[];
-        };
         /** ChangelogEntry */
         ChangelogEntry: {
             /**
@@ -994,6 +966,8 @@ export interface components {
             elapsed_s: number;
             /** Error */
             error?: string | null;
+            /** Host */
+            host?: string | null;
             /**
              * Input Sha256
              * @default []
@@ -1008,6 +982,8 @@ export interface components {
             };
             /** Model */
             model: string;
+            /** Model Id */
+            model_id?: string | null;
             /**
              * Prompt Version
              * @default extract-v2
@@ -1069,11 +1045,103 @@ export interface components {
             /** Scenario */
             scenario: string;
         };
+        /**
+         * CountyFigure
+         * @description A county Figure: its backtest pass (None: not yet backtested) and tier.
+         */
+        CountyFigure: {
+            /** @default null */
+            backtest_by_class: {
+                [key: string]: boolean | null;
+            } | null;
+            /** @description null (not yet backtested) until V26 defines the pass rule */
+            backtest_pass: null;
+            badges?: ("mostly_pooled" | "rail_only" | "builder_response_at_floor" | "zoning_today_not_found" | "adu_response_estimate" | "proxy_zoning")[];
+            /** @enum {string} */
+            band_basis: "count_predictive" | "parameter_uncertainty_only";
+            /** @default null */
+            baseline_status: ("backtest_passed" | "backtest_not_passed" | "builder_response_not_backtested" | "method_variant_not_backtested") | null;
+            /** @default null */
+            beta_source: string | null;
+            /**
+             * @description None until rules carry a direction (A1-1, V13)
+             * @default null
+             */
+            bill_direction: ("relaxing" | "restricting" | "mixed") | null;
+            cannot_say: string[];
+            /** @default null */
+            ceiling_binding: boolean | null;
+            clause_ids?: string[];
+            county_fips: string;
+            /** @enum {string} */
+            coverage_tier: "tier_1" | "tier_2" | "tier_3" | "excluded" | "not_computed";
+            /** @default null */
+            defaults_ref: string | null;
+            district_ids?: string[];
+            /** @default null */
+            flip_input: components["schemas"]["FlipInput"] | null;
+            /** @default null */
+            floor_share: number | null;
+            labels?: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            level: "county";
+            /** @default null */
+            mean: number | null;
+            /** @description on a difference Figure the signed change in homes (A1-1) */
+            median: number | null;
+            methods_ref: string;
+            /** @description number of simulated futures */
+            n_draws: number;
+            /** @default null */
+            new_plat: number | null;
+            /** @default null */
+            no_value_reason: string | null;
+            /** @default null */
+            oos_status: ("out_of_sample" | "pseudo_out_of_sample") | null;
+            p10: number | null;
+            p90: number | null;
+            /** @default null */
+            p_gt0: number | null;
+            /** @default null */
+            p_meaningful: number | null;
+            /** @default null */
+            proxy_variance_share: number | null;
+            /** @default null */
+            proxy_zoning: boolean | null;
+            /** @default null */
+            residential_parcels: number | null;
+            run_hash: string;
+            scenario: string;
+            schema_version: string;
+            /** @default SE pending */
+            se: number | "SE pending";
+            /** @description level Figures only: which side's homes; None on a difference */
+            side: ("today" | "bill") | null;
+            /** @enum {string} */
+            source_status: "found" | "none_levied" | "estimate" | "proxy" | "benchmark" | "mar_point" | "not_found" | "not_computed" | "partial" | "synthetic" | "simulated" | "capacity_only" | "exact_point";
+            /** @description the face stamp; None: none applies yet */
+            stamp: ("backtest_passed" | "backtest_not_passed" | "builder_response_not_backtested" | "method_variant_not_backtested") | null;
+            /** @enum {string} */
+            stamp_scope: "level" | "difference";
+            /** @default null */
+            threshold: number | null;
+            units_basis: string;
+        };
         /** CountyResult */
         CountyResult: {
+            /** Backtest Pass */
+            backtest_pass: boolean | null;
             bill?: components["schemas"]["Level"] | null;
             /** County Fips */
             county_fips: string;
+            /**
+             * Coverage Tier
+             * @enum {string}
+             */
+            coverage_tier: "tier_1" | "tier_2" | "tier_3" | "excluded" | "not_computed";
             /** Median */
             median: number | null;
             /** Newly Feasible */
@@ -1088,6 +1156,8 @@ export interface components {
             parcels_affected: number;
             /** Proxy Zoning */
             proxy_zoning: boolean;
+            /** Residential Parcels */
+            residential_parcels: number;
             /** Scenario */
             scenario: string;
             today?: components["schemas"]["Level"] | null;
@@ -1149,6 +1219,20 @@ export interface components {
             priors: {
                 [key: string]: unknown;
             }[];
+        };
+        /**
+         * Figure
+         * @description One Figure, state or county by its level key.
+         */
+        Figure: components["schemas"]["StateFigure"] | components["schemas"]["CountyFigure"];
+        /**
+         * FlipInput
+         * @description The one input whose change flips a ranking (D-3.5, sensitivity job B14).
+         */
+        FlipInput: {
+            flip_value: number;
+            inside_cited_range: boolean;
+            key: string;
         };
         /** FunnelStage */
         FunnelStage: {
@@ -1540,6 +1624,20 @@ export interface components {
             title: string;
         };
         /**
+         * RecordedRule
+         * @description An approved rule the engine records but does not simulate (A2-2): its field is
+         *     outside the field registry or not read by the engine, or it has no value (a lookup
+         *     table rule). Its clause may still matter; the run only cannot model it.
+         */
+        RecordedRule: {
+            /** Clause */
+            clause: string;
+            /** Field */
+            field: string;
+            /** Id */
+            id: string;
+        };
+        /**
          * RefreshRequest
          * @description The counties to fetch; each must be one of the settings' sample counties.
          */
@@ -1756,6 +1854,8 @@ export interface components {
             methods?: {
                 [key: string]: string;
             } | null;
+            /** Methods Ref */
+            methods_ref?: string | null;
             /** Near Ties */
             near_ties?: {
                 [key: string]: unknown;
@@ -1769,6 +1869,10 @@ export interface components {
                 [key: string]: string;
             };
             rules: components["schemas"]["InputRef"];
+            /** Rules Simulated */
+            rules_simulated?: {
+                [key: string]: components["schemas"]["ScenarioRules"];
+            } | null;
             /** Run Hash */
             run_hash?: string | null;
             /** Run Id */
@@ -1861,6 +1965,16 @@ export interface components {
             /** Scenario */
             scenario: string;
         };
+        /**
+         * ScenarioRules
+         * @description The approved rule ids of one scenario and those recorded but not simulated.
+         */
+        ScenarioRules: {
+            /** Approved */
+            approved: string[];
+            /** Not Simulated */
+            not_simulated: components["schemas"]["RecordedRule"][];
+        };
         /** Scope */
         Scope: {
             /**
@@ -1891,6 +2005,12 @@ export interface components {
         };
         /** Source */
         Source: {
+            /**
+             * Authoring
+             * @default compiled
+             * @enum {string}
+             */
+            authoring: "compiled" | "hand_written";
             /** Bill Number */
             bill_number?: string | null;
             /** Effective Date */
@@ -1900,6 +2020,10 @@ export interface components {
              * @enum {string}
              */
             kind: "synthetic" | "bill" | "ordinance";
+            /** Provider Host */
+            provider_host?: string | null;
+            /** Provider Model */
+            provider_model?: string | null;
             /** Session Year */
             session_year?: number | null;
             /**
@@ -1912,11 +2036,101 @@ export interface components {
             /** Text Hash */
             text_hash?: string | null;
         };
+        /**
+         * StateFigure
+         * @description A state Figure: the pooled gate and the counties left out (D-3.14).
+         */
+        StateFigure: {
+            badges?: ("mostly_pooled" | "rail_only" | "builder_response_at_floor" | "zoning_today_not_found" | "adu_response_estimate" | "proxy_zoning")[];
+            /** @enum {string} */
+            band_basis: "count_predictive" | "parameter_uncertainty_only";
+            /** @default null */
+            baseline_status: ("backtest_passed" | "backtest_not_passed" | "builder_response_not_backtested" | "method_variant_not_backtested") | null;
+            /** @default null */
+            beta_source: string | null;
+            /**
+             * @description None until rules carry a direction (A1-1, V13)
+             * @default null
+             */
+            bill_direction: ("relaxing" | "restricting" | "mixed") | null;
+            cannot_say: string[];
+            /** @default null */
+            ceiling_binding: boolean | null;
+            clause_ids?: string[];
+            /** @enum {string} */
+            coverage_tier: "tier_1" | "tier_2" | "tier_3" | "excluded" | "not_computed";
+            /** @default null */
+            defaults_ref: string | null;
+            district_ids?: string[];
+            estimated_counties: string[];
+            excluded_counties: string[];
+            /** @default null */
+            excluded_parcel_share: number | null;
+            /** @default null */
+            flip_input: components["schemas"]["FlipInput"] | null;
+            /** @default null */
+            floor_share: number | null;
+            labels?: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            level: "state";
+            /** @default null */
+            mean: number | null;
+            /** @description on a difference Figure the signed change in homes (A1-1) */
+            median: number | null;
+            methods_ref: string;
+            /** @description number of simulated futures */
+            n_draws: number;
+            /** @default null */
+            new_plat: number | null;
+            /** @default null */
+            no_value_reason: string | null;
+            /** @default null */
+            oos_status: ("out_of_sample" | "pseudo_out_of_sample") | null;
+            p10: number | null;
+            p90: number | null;
+            /** @default null */
+            p_gt0: number | null;
+            /** @default null */
+            p_meaningful: number | null;
+            /**
+             * @description false until V26 defines the pooled backtest gate
+             * @constant
+             */
+            pooled_gate_passed: false;
+            /** @default null */
+            proxy_variance_share: number | null;
+            run_hash: string;
+            scenario: string;
+            schema_version: string;
+            /** @default SE pending */
+            se: number | "SE pending";
+            /** @description level Figures only: which side's homes; None on a difference */
+            side: ("today" | "bill") | null;
+            /** @enum {string} */
+            source_status: "found" | "none_levied" | "estimate" | "proxy" | "benchmark" | "mar_point" | "not_found" | "not_computed" | "partial" | "synthetic" | "simulated" | "capacity_only" | "exact_point";
+            /** @description the face stamp; None: none applies yet */
+            stamp: ("backtest_passed" | "backtest_not_passed" | "builder_response_not_backtested" | "method_variant_not_backtested") | null;
+            /** @enum {string} */
+            stamp_scope: "level" | "difference";
+            /** @default null */
+            threshold: number | null;
+            tier_counts?: {
+                [key: string]: number;
+            };
+            units_basis: string;
+        };
         /** StateResult */
         StateResult: {
             bill?: components["schemas"]["Level"] | null;
             /** Buildout */
             buildout: components["schemas"]["YearBand"][];
+            /** Excluded Counties */
+            excluded_counties: string[];
+            /** Excluded Parcel Share */
+            excluded_parcel_share: number | null;
             /** Funnel */
             funnel: components["schemas"]["FunnelStage"][];
             /** Median */
@@ -1925,6 +2139,8 @@ export interface components {
             p10: number;
             /** P90 */
             p90: number;
+            /** Pooled Gate Passed */
+            pooled_gate_passed: boolean;
             /** Scenario */
             scenario: string;
             today?: components["schemas"]["Level"] | null;
@@ -3251,77 +3467,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DraftView"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Request Entity Too Large */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    approve_high_confidence_api_projects__project_id__draft_approve_high_confidence_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BulkApprove"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BulkApproveResult"];
                 };
             };
             /** @description Bad Request */

@@ -1,6 +1,6 @@
 // Funnel chart: one horizontal bar per stage on a log scale, with the value printed inside the bar.
 // A missing or negative value draws no bar and reads No estimate; the last stage is the dark accent. Session 09.
-import { ChartFrame, NoData } from "./ChartFrame";
+import { ChartFrame, INTERVAL_NOTE, NoData } from "./ChartFrame";
 import { compact, fmt, ok, trunc } from "./chartUtil";
 
 export type Stage = { label: string; value: number };
@@ -24,7 +24,7 @@ export function Funnel({ stages }: { stages: Stage[] }): React.JSX.Element {
       title="Funnel by stage"
       subtitle="value at each stage, log scale"
       table={table}
-      intervalNote="Counts are simulation medians. 80% simulation interval: the middle 80 percent of simulated outcomes, from the 10th to the 90th percentile of draws"
+      intervalNote={`Counts are simulation medians. ${INTERVAL_NOTE}`}
     >
       {stages.length === 0 ? (
         <NoData />

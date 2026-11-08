@@ -1,0 +1,31 @@
+{
+  "request_sha256": "1e73df83dc7b60efe2cc9abd4d59a99bbdd5722e44c225d5f811c7fc30278347",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(p)",
+  "clause_sha256": "ecd7b0caff72d6a5275e3c50273633a377d6530f049b0ad9691d0e29601806e2",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "date",
+        "field": "sunset_date",
+        "value": "2033-10-01",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "expires October 1, 2033",
+        "confidence": 1,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

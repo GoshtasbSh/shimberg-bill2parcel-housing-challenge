@@ -1,0 +1,31 @@
+{
+  "request_sha256": "6a8e9ae4b2476d21b7403c085f22aee439031c45bcce948ddff804bd86934272",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(c)",
+  "clause_sha256": "10ce880a9b9dd39bfc6f7f43501fd5222dc683e8a7454a94ad7e07b52c693e92",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "floor_area_ratio",
+        "value": 1.5,
+        "unit": "ratio",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": "max-far",
+        "evidence_quote": "150 percent of the highest currently allowed",
+        "confidence": 0.9,
+        "note": "The rule prohibits restricting the FAR below this multiplier of the highest currently allowed FAR."
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

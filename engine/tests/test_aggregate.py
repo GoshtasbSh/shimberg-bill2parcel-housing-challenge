@@ -254,6 +254,30 @@ def test_a_no_estimate_county_is_left_out_of_the_state_draws(tmp_path: Path) -> 
     assert state.median == float(HORIZON)
 
 
+def test_gate_fields_come_from_what_the_engine_knows(tmp_path: Path) -> None:
+    # V09: no backtest pass rule and no tier shares exist yet, so no pass and no tier
+    # is invented; the excluded county and its parcel share are reported (D-3.14).
+    run = write_flag_run(tmp_path / "run", monroe_exempt=True)
+    flags = read_county_flags(run, ["s1"], no_estimate_share(default_set()))
+    sim = sim_of(
+        {bill(ALACHUA): np.ones((4, HORIZON)), bill(MONROE): np.ones((4, HORIZON))}
+    )
+    rows = {
+        c.county_fips: c
+        for c in county_results(sim, empty_hist(), flags, "permits_authorized")
+    }
+    assert rows[ALACHUA].coverage_tier == "not_computed"
+    assert rows[MONROE].coverage_tier == "excluded"
+    assert {c.backtest_pass for c in rows.values()} == {None}
+    assert rows[ALACHUA].residential_parcels == 10
+    (state,) = state_results(
+        sim, flags, {"s1": FUNNEL}, {"s1": []}, "permits_authorized"
+    )
+    assert state.pooled_gate_passed is False
+    assert state.excluded_counties == [MONROE]
+    assert state.excluded_parcel_share == 0.5
+
+
 def test_proxy_zoning_is_flagged_per_county(tmp_path: Path) -> None:
     run = write_flag_run(tmp_path / "run", monroe_exempt=False)
     flags = read_county_flags(run, ["s1"], no_estimate_share(default_set()))
@@ -485,6 +509,8 @@ def write_flag_run(folder: Path, monroe_exempt: bool) -> Path:
         "counties": counties,
         "county_fips": [COUNTY_FIPS[c] for c in counties],
         "scenarios": [{"id": "s1"}],
+        # V09: every synthetic parcel counts as residential (an option base).
+        "residential_parcels": {"11": 10, "54": 10},
     }
     (folder / "run.json").write_text(json.dumps(run), encoding="utf-8")
     co_no = [11] * 10 + [54] * 10

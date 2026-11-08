@@ -120,6 +120,27 @@
       "title": "Buildout",
       "type": "array"
     },
+    "excluded_counties": {
+      "items": {
+        "pattern": "^(09|12|49)[0-9]{3}$",
+        "type": "string"
+      },
+      "title": "Excluded Counties",
+      "type": "array"
+    },
+    "excluded_parcel_share": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Excluded Parcel Share"
+    },
     "funnel": {
       "items": {
         "$ref": "#/$defs/FunnelStage"
@@ -138,6 +159,10 @@
     "p90": {
       "title": "P90",
       "type": "number"
+    },
+    "pooled_gate_passed": {
+      "title": "Pooled Gate Passed",
+      "type": "boolean"
     },
     "scenario": {
       "title": "Scenario",
@@ -181,7 +206,10 @@
     "funnel",
     "buildout",
     "tornado",
-    "top_driver"
+    "top_driver",
+    "pooled_gate_passed",
+    "excluded_counties",
+    "excluded_parcel_share"
   ],
   "title": "StateResult",
   "type": "object"

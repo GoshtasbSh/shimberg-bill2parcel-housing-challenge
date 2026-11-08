@@ -20,9 +20,10 @@ import pytest
 from b2p_api.app import Settings, create_app
 from pydantic import BaseModel
 
-# Master plan section 4: projects; bill upload or URL; compile job; draft patch, bulk
-# approve, commit; layers list, add, remove, refresh; runs create, status, list, get,
-# counties, diff, publish; parcel search and inspector; exports; evidence, calibration.
+# Master plan section 4: projects; bill upload or URL; compile job; draft patch,
+# commit (Session V09 removed the bulk approval, A2-4); layers list, add, remove,
+# refresh; runs create, status, list, get, counties, diff, publish; parcel search and
+# inspector; exports; evidence, calibration.
 P = "/api/projects/{project_id}"
 R = P + "/runs/{run_id}"
 SECTION_4 = {
@@ -36,7 +37,6 @@ SECTION_4 = {
     ("get", P + "/compile/log"),
     ("get", P + "/draft"),
     ("patch", P + "/draft/rules/{rule_id}"),
-    ("post", P + "/draft/approve-high-confidence"),
     ("post", P + "/rules/commit"),
     ("get", "/api/layers"),
     ("post", "/api/layers"),
@@ -156,3 +156,43 @@ def test_the_openapi_command_prints_the_schema_without_starting_the_server(
     )
     assert R + "/calibration" in json.loads(done.stdout)["paths"]
     assert not (settings.workspace / ".api.lock").exists()
+
+
+# Session V09 (ARCH-17): the openapi Figure component is the figure.v1.json Figure.
+
+
+def _as_components(value: Any) -> Any:
+    """Return value with figure.v1.json $defs refs spelled as openapi component refs."""
+    if isinstance(value, dict):
+        return {
+            k: (
+                v.replace("#/$defs/", "#/components/schemas/")
+                if isinstance(v, str) and v.startswith("#/$defs/")
+                else _as_components(v)
+            )
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [_as_components(v) for v in value]
+    return value
+
+
+def test_the_openapi_figure_component_equals_figure_v1_json(
+    schema: dict[str, Any],
+) -> None:
+    from pathlib import Path
+
+    committed = json.loads(
+        (
+            Path(__file__).resolve().parents[2] / "docs" / "schemas" / "figure.v1.json"
+        ).read_text(encoding="utf-8")
+    )
+    components = schema["components"]["schemas"]
+    for name, body in committed["$defs"].items():
+        assert components.get(name) == _as_components(body), name
+    figure = components["Figure"]
+    assert figure["discriminator"]["propertyName"] == "level"
+    assert {o["$ref"] for o in figure["oneOf"]} == {
+        "#/components/schemas/StateFigure",
+        "#/components/schemas/CountyFigure",
+    }

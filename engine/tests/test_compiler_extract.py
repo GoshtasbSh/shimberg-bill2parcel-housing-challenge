@@ -15,6 +15,7 @@ from b2p.compiler.extract import (
     parse_answer,
 )
 from b2p.compiler.provider import (
+    RECORDED_TARGET,
     AnswerError,
     ChatRequest,
     canonical_json,
@@ -100,7 +101,7 @@ def test_the_built_prompt_equals_the_constant() -> None:
 
 
 def test_the_user_message_holds_the_clause_id_parent_context_and_clause_text() -> None:
-    req = build_request(clause())
+    req = build_request(clause(), RECORDED_TARGET)
     assert "166.04151(7)(b)" in req.user
     assert "(7) Live Local intro text" in req.user
     assert clause().text in req.user
@@ -108,8 +109,9 @@ def test_the_user_message_holds_the_clause_id_parent_context_and_clause_text() -
 
 
 def test_the_request_key_equals_recording_key_of_everything_the_model_saw() -> None:
-    req = build_request(clause())
+    req = build_request(clause(), RECORDED_TARGET)
     assert req.key == recording_key(
+        RECORDED_TARGET,
         PROMPT_VERSION,
         clause().id,
         clause().text,
@@ -224,6 +226,6 @@ def test_extract_all_continues_after_one_clause_fails_to_parse_and_reports_it() 
             raise AnswerError("answer is not JSON")
         return {"rules": [rule()]}
 
-    proposals, errors = extract_all([clause(), other], ask)
+    proposals, errors = extract_all([clause(), other], ask, RECORDED_TARGET)
     assert [p.clause_id for p in proposals] == ["166.04151(7)(c)"]
     assert errors == ["166.04151(7)(b): answer is not JSON"]

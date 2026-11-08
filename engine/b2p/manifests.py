@@ -7,7 +7,11 @@ hashes, counties and chunk size a run manifest needs for b2p reproduce. Session 
 added the licence classes (classify_licence, ships), the state FIPS registry behind the
 widened CountyFips and the run manifest's lock_sha, in review round 2 the fail-closed
 restriction rule of classify_licence, and in review round 3 its positive allowlist
-(exact licence identifiers plus a reviewed table of real licence texts).
+(exact licence identifiers plus a reviewed table of real licence texts). Session V09
+added the gate fields of the result rows (coverage_tier, backtest_pass,
+pooled_gate_passed, residential_parcels, excluded counties and their parcel share) and
+the run manifest's methods_ref and the approved rules each scenario records but does
+not simulate (A2-2).
 """
 
 import datetime as dt
@@ -30,6 +34,8 @@ from pydantic import (
 from b2p import states
 from b2p.fields import Step
 from b2p.rules import Hex64, HttpsUrl, Semver, Slug, read_yaml
+from b2p.runhash import methods_ref as _methods_ref
+from b2p.vocab import CoverageTier
 
 _STRICT = ConfigDict(extra="forbid", allow_inf_nan=False, frozen=True)
 
@@ -60,8 +66,11 @@ def _pack_county(number: int) -> int:
 # 77, the bounds in the exported run manifest schema), then membership.
 _CO_LO, _CO_HI = states.active().county_numbers
 CountyNumber = Annotated[int, Field(ge=_CO_LO, le=_CO_HI), AfterValidator(_pack_county)]
+# The pattern names the registered state prefixes too, so the exported JSON Schema (and
+# the app's ajv gate, V09) refuses what _registered_state refuses.
+_FIPS_PATTERN = "^(" + "|".join(sorted(STATE_FIPS)) + ")[0-9]{3}$"
 CountyFips = Annotated[
-    str, StringConstraints(pattern=r"^[0-9]{5}$"), AfterValidator(_registered_state)
+    str, StringConstraints(pattern=_FIPS_PATTERN), AfterValidator(_registered_state)
 ]
 GitCommit = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{7,40}$")]
 RunId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$")]
@@ -951,6 +960,34 @@ class InputHash(BaseModel):
     sha256: Hex64
 
 
+class RecordedRule(BaseModel):
+    """An approved rule the engine records but does not simulate (A2-2): its field is
+    outside the field registry or not read by the engine, or it has no value (a lookup
+    table rule). Its clause may still matter; the run only cannot model it."""
+
+    model_config = _STRICT
+
+    id: str = Field(min_length=1)
+    field: str = Field(min_length=1)
+    clause: str = Field(min_length=1)
+
+
+class ScenarioRules(BaseModel):
+    """The approved rule ids of one scenario and those recorded but not simulated."""
+
+    model_config = _STRICT
+
+    approved: list[str]
+    not_simulated: list[RecordedRule]
+
+    @model_validator(mode="after")
+    def _subset(self) -> "ScenarioRules":
+        extra = sorted({r.id for r in self.not_simulated} - set(self.approved))
+        if extra:
+            raise ValueError(f"not simulated rules not approved: {', '.join(extra)}")
+        return self
+
+
 class RunManifest(BaseModel):
     model_config = _STRICT
 
@@ -991,6 +1028,20 @@ class RunManifest(BaseModel):
     near_ties: list[dict[str, Any]] | None = None
     near_ties_window_rel: float | None = None
     store_fingerprint: str | None = None
+    # Session V09 (A2-M2): the sha of the methods map above (b2p.runhash.methods_ref);
+    # every Figure carries only this reference, the map sits here once. A2-2: per
+    # scenario, the approved rules and those recorded but not simulated. Both None
+    # only in manifests written before V09.
+    methods_ref: Hex64 | None = None
+    rules_simulated: dict[str, ScenarioRules] | None = None
+
+    @model_validator(mode="after")
+    def _methods_ref_matches(self) -> "RunManifest":
+        if self.methods_ref is not None and (
+            self.methods is None or _methods_ref(self.methods) != self.methods_ref
+        ):
+            raise ValueError("methods_ref must be the sha of the methods map")
+        return self
 
 
 def load_run_manifest(path: Path) -> RunManifest:
@@ -1039,6 +1090,14 @@ class CountyResult(BaseModel):
     newly_feasible: int = Field(ge=0)
     proxy_zoning: bool
     no_estimate_reason: str | None
+    # Session V09 gate fields (ARCH-17, read by ARCH-20 (e)); required keys, so a row
+    # without them is refused. residential_parcels: the county's parcels whose use
+    # code is a base of a housing option (the assumption set's base_use_codes_*), the
+    # parcel count D-3.14 and D-3.18 shares use. backtest_pass: None until a backtest
+    # with a pass rule exists (V26); never a pass the engine did not test.
+    residential_parcels: int = Field(ge=0)
+    backtest_pass: bool | None
+    coverage_tier: CoverageTier
 
     @model_validator(mode="after")
     def _numbers_fit_reason(self) -> "CountyResult":
@@ -1048,7 +1107,14 @@ class CountyResult(BaseModel):
                 raise ValueError("with no_estimate_reason, median, p10, p90 are None")
             if self.bill is not None or self.today is not None:
                 raise ValueError("with no_estimate_reason, bill and today are None")
+            if self.coverage_tier != "excluded" or self.backtest_pass is not None:
+                raise ValueError(
+                    "with no_estimate_reason, coverage_tier is excluded and "
+                    "backtest_pass is None"
+                )
             return self
+        if self.coverage_tier == "excluded":
+            raise ValueError("an excluded county needs its no_estimate_reason")
         if self.median is None or self.p10 is None or self.p90 is None:
             raise ValueError("without no_estimate_reason, median, p10, p90 are set")
         _check_interval(self.p10, self.median, self.p90)
@@ -1097,6 +1163,13 @@ class StateResult(BaseModel):
     buildout: list[YearBand]
     tornado: list[TornadoBar]
     top_driver: str | None
+    # Session V09 gate fields: pooled_gate_passed is False until the pooled backtest
+    # gate exists (V26), never a pass the engine did not test; D-3.14: the counties
+    # left out (no estimate) and their share of the residential parcels of the run's
+    # counties (None when the run's counties hold no residential parcel).
+    pooled_gate_passed: bool
+    excluded_counties: list[CountyFips]
+    excluded_parcel_share: float | None = Field(ge=0, le=1)
 
     @model_validator(mode="after")
     def _ordered(self) -> "StateResult":

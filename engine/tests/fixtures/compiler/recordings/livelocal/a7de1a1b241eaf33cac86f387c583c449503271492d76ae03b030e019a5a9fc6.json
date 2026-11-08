@@ -1,0 +1,31 @@
+{
+  "request_sha256": "a7de1a1b241eaf33cac86f387c583c449503271492d76ae03b030e019a5a9fc6",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(o)4.",
+  "clause_sha256": "94784b8b6fee72c707275afccb532e288b1575f5df0e8de415375876643a814d",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "exemption",
+        "field": "exempt_critical_state_concern",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "The Everglades Protection Area",
+        "confidence": 0.9,
+        "note": "Exemption based on the parent context 'This subsection does not apply to:'"
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

@@ -1,0 +1,84 @@
+{
+ "schema_version": "2.0.0",
+ "run_hash": "cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe",
+ "methods": {
+  "demand_ceiling": "synthetic_ceiling@0",
+  "option_rule": "synthetic_option@0"
+ },
+ "methods_ref": "ac300b13e4f07c49ff92a6e8ac84e3db2447ac7d9b9a1bdee96d0f56a093c261",
+ "figures": [
+  {
+   "schema_version": "2.0.0",
+   "scenario": "synthetic_scenario",
+   "stamp_scope": "difference",
+   "side": null,
+   "units_basis": "synthetic homes",
+   "band_basis": "parameter_uncertainty_only",
+   "stamp": "builder_response_not_backtested",
+   "source_status": "synthetic",
+   "cannot_say": [
+    "Synthetic numbers for tests only (synthetic)."
+   ],
+   "run_hash": "cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe",
+   "methods_ref": "ac300b13e4f07c49ff92a6e8ac84e3db2447ac7d9b9a1bdee96d0f56a093c261",
+   "level": "state",
+   "median": 4817,
+   "p10": 3091,
+   "p90": 6263,
+   "n_draws": 512,
+   "pooled_gate_passed": false,
+   "coverage_tier": "not_computed",
+   "estimated_counties": [
+    "12001",
+    "12003"
+   ],
+   "excluded_counties": []
+  },
+  {
+   "schema_version": "2.0.0",
+   "scenario": "synthetic_scenario",
+   "stamp_scope": "difference",
+   "side": null,
+   "units_basis": "synthetic homes",
+   "band_basis": "parameter_uncertainty_only",
+   "stamp": "builder_response_not_backtested",
+   "source_status": "synthetic",
+   "cannot_say": [
+    "Synthetic numbers for tests only (synthetic)."
+   ],
+   "run_hash": "cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe",
+   "methods_ref": "ac300b13e4f07c49ff92a6e8ac84e3db2447ac7d9b9a1bdee96d0f56a093c261",
+   "level": "county",
+   "county_fips": "12001",
+   "median": 1729,
+   "p10": 806,
+   "p90": 2954,
+   "n_draws": 512,
+   "backtest_pass": null,
+   "coverage_tier": "tier_3"
+  },
+  {
+   "schema_version": "2.0.0",
+   "scenario": "synthetic_scenario",
+   "stamp_scope": "difference",
+   "side": null,
+   "units_basis": "synthetic homes",
+   "band_basis": "parameter_uncertainty_only",
+   "stamp": "builder_response_not_backtested",
+   "source_status": "synthetic",
+   "cannot_say": [
+    "Synthetic numbers for tests only (synthetic)."
+   ],
+   "run_hash": "cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe",
+   "methods_ref": "ac300b13e4f07c49ff92a6e8ac84e3db2447ac7d9b9a1bdee96d0f56a093c261",
+   "level": "county",
+   "county_fips": "12003",
+   "median": 2388,
+   "p10": 1450,
+   "p90": 3672,
+   "n_draws": 512,
+   "backtest_pass": null,
+   "coverage_tier": "tier_1"
+  }
+ ]
+}

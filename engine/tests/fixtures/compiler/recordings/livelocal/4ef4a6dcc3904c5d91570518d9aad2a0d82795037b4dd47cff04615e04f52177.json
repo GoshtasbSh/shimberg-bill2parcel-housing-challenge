@@ -1,0 +1,55 @@
+{
+  "request_sha256": "4ef4a6dcc3904c5d91570518d9aad2a0d82795037b4dd47cff04615e04f52177",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(a)2.",
+  "clause_sha256": "2a7f6e58f7ed9850f41433b6202186e65c9c9b34fdfa750e8a55b5ec9bdd116f",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "parcel_separation_max",
+        "value": 15,
+        "unit": "feet",
+        "threshold": true,
+        "narrowing": {
+          "use_codes": [
+            "multifamily",
+            "mixed-use residential"
+          ],
+          "zoning_classes": []
+        },
+        "lookup_table": null,
+        "evidence_quote": "separated by no more than 15 feet of land",
+        "confidence": 0.9,
+        "note": null
+      },
+      {
+        "kind": "date",
+        "field": "sunset_date",
+        "value": "2030-07-01",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [
+            "multifamily",
+            "mixed-use residential"
+          ],
+          "zoning_classes": []
+        },
+        "lookup_table": null,
+        "evidence_quote": "expires July 1, 2030",
+        "confidence": 1,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

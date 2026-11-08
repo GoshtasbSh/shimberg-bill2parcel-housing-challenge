@@ -1,0 +1,43 @@
+{
+  "request_sha256": "3b7938e3015d50c3fdb14d77f443cdda96ea1558fdde5e6c5ed279a2b7727e96",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(f)2.",
+  "clause_sha256": "a394d9012e681bdd6775faa2118c50d4067e8a7d3d94191b926fa965fea133eb",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "parking_min_per_unit",
+        "value": 0,
+        "unit": "spaces per unit",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "eliminate parking requirements",
+        "confidence": 0.9,
+        "note": "Applies to mixed-use residential development in transit-oriented development areas."
+      },
+      {
+        "kind": "scope",
+        "field": "transit_oriented_development",
+        "value": "transit-oriented development or area",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "within an area recognized by the municipality as a transit-oriented development or area",
+        "confidence": 1,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

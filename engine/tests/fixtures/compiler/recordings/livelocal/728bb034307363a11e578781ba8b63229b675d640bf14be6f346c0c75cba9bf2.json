@@ -1,0 +1,31 @@
+{
+  "request_sha256": "728bb034307363a11e578781ba8b63229b675d640bf14be6f346c0c75cba9bf2",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(o)3.",
+  "clause_sha256": "f8664cdab0797ebafe72e723aca8197fd0c1f3ee5c476a12c1585de7dc42176e",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "exemption",
+        "field": "exempt_critical_state_concern",
+        "value": true,
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "The Wekiva Study Area",
+        "confidence": 0.9,
+        "note": "The parent context indicates this is an exception to the subsection."
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

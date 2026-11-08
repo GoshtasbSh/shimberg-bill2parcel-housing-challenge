@@ -8,6 +8,7 @@ import pytest
 from b2p.cli import main
 from b2p.compiler.extract import build_request
 from b2p.compiler.ingest import ingest
+from b2p.compiler.provider import RECORDED_TARGET
 from b2p.compiler.split import split
 
 FIXTURES = Path(__file__).parent / "fixtures" / "compiler"
@@ -23,7 +24,7 @@ def planted_recordings(folder: Path) -> Path:
     """Answer clause (2) with a planted quote the bill never states; others empty."""
     folder.mkdir()
     for clause in split(ingest(HALLUCINATION)):
-        request = build_request(clause)
+        request = build_request(clause, RECORDED_TARGET)
         rules = []
         if clause.id.endswith("(2)"):
             rules.append(
@@ -38,6 +39,7 @@ def planted_recordings(folder: Path) -> Path:
             )
         data = request.model_dump(exclude={"system", "user", "key"})
         data["request_sha256"] = request.key
+        data["key_version"] = "2"  # Session V09: recording key v2
         data |= {
             "produced_by": "test recording written by test_cli_compile_report",
             "recorded_on": "2026-10-04",

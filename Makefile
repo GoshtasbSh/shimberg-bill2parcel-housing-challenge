@@ -55,6 +55,15 @@ lint: guard
 	@$(MAKE) --no-print-directory types
 	@git diff --exit-code --stat app/src/api/types.ts \
 		|| { echo "types.ts is stale; run make types and commit it." >&2; exit 1; }
+	# Session V09: the Figure schema, figure.ts, vocab.ts and the glossary are generated too.
+	@git diff --exit-code --stat docs/schemas/figure.v1.json app/src/api/figure.ts \
+		app/src/api/vocab.ts docs/glossary.md \
+		app/src/api/validateFigure.gen.js app/src/api/validateFigure.gen.d.ts \
+		|| { echo "figure or vocab files are stale; run make types and commit them." >&2; exit 1; }
+	@untracked=$$(git ls-files --others --exclude-standard docs/schemas/figure.v1.json \
+		app/src/api/figure.ts app/src/api/vocab.ts docs/glossary.md \
+		app/src/api/validateFigure.gen.js app/src/api/validateFigure.gen.d.ts) && test -z "$$untracked" \
+		|| { echo "figure or vocab files are not committed: $$untracked" >&2; exit 1; }
 	pnpm -C app typecheck
 	pnpm -C app lint:hex
 
@@ -149,7 +158,10 @@ compiler-eval:
 # B2P_WORKSPACE and B2P_DATA_DIR, so it never writes into a real workspace or data
 # folder. types regenerates app/src/api/types.ts from the API schema with every API
 # variable unset and no .env, so the schema never depends on this machine; lint fails
-# when the committed types.ts differs from it.
+# when the committed types.ts differs from it. Session V09: types also writes
+# docs/schemas (figure.v1.json from b2p.figure), app/src/api/figure.ts from it (the
+# only TS Figure type), and app/src/api/vocab.ts plus docs/glossary.md from vocab.yaml.
+# V09 WP2: and app/src/api/validateFigure.gen.js (+ .d.ts), the ajv standalone validator of figure.v1.json.
 api:
 	@if [ -z "$${B2P_WORKSPACE:-}" ] && [ ! -d workspace/sample/projects ]; then \
 		$(MAKE) --no-print-directory api-sample || exit 1; fi
@@ -165,6 +177,10 @@ types:
 		-u B2P_API_ORIGINS -u B2P_API_COUNTIES B2P_API_ENV_FILE=/nonexistent \
 		uv run python -m b2p_api.app openapi > "$$tmp/openapi.json" && \
 	pnpm -C app types "$$tmp/openapi.json"
+	uv run b2p schemas export docs/schemas >/dev/null
+	pnpm -C app types:figure
+	pnpm -C app types:validator
+	uv run python -I tools/vocab_gen.py
 # Session V02 (ARCH-2, D-1.35): make bench takes the bench lock in worktrees/.bench.lock,
 # runs every case (1 cold run discarded, then 5 warm), writes bench/results/<utc>.json and,
 # when bench/baseline.json exists, fails on a confirmed per-stage regression. Real Alachua

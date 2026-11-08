@@ -2,6 +2,8 @@
 
 A rules file records what a bill, ordinance or synthetic scenario changes.
 Session 01 made it so every later session reads rules through the same checked contract.
+Session V09 added source.authoring and the provider host and model (D-4.11, A1-2), and
+made the review gate binding: approved or edited needs reviewer and reviewed_at.
 """
 
 import datetime as dt
@@ -179,13 +181,31 @@ def content_hash(data: object) -> str:
 class Source(BaseModel):
     model_config = _STRICT
 
+    # The document type; the evidence-quote check runs for bill and ordinance.
     kind: Literal["synthetic", "bill", "ordinance"]
+    # D-4.11 G257 (Session V09): how the rules were written, kept apart from kind
+    # so a hand-written bill file still has its quotes checked.
+    authoring: Literal["compiled", "hand_written"] = "compiled"
+    # A1-2 (Session V09): the provider host and model id a compiled draft's answers
+    # came from; never a key. None for a hand-written file or an older draft.
+    provider_host: str | None = None
+    provider_model: str | None = None
     bill_number: str | None = None
     session_year: int | None = None
     status: Literal["filed", "passed", "enrolled", "enacted", "repealed", "synthetic"]
     effective_date: dt.date | None = None
     sunset_date: dt.date | None = None
     text_hash: Hex64 | None = None
+
+    @model_validator(mode="after")
+    def _hand_written_names_no_provider(self) -> "Source":
+        if self.authoring == "hand_written" and (
+            self.provider_host is not None or self.provider_model is not None
+        ):
+            raise ValueError(
+                "a hand_written source names no provider_host or provider_model"
+            )
+        return self
 
 
 class Scope(BaseModel):
@@ -352,10 +372,18 @@ def rules_hash(rf: RulesFile) -> str:
     """Return the hash of the validated rules, ignoring key order and comments.
 
     An unset scope.county_area (Session V07) is left out, so files without it keep
-    the hash they had before the field existed."""
+    the hash they had before the field existed; so are source.authoring "compiled"
+    and unset provider fields (Session V09)."""
     data = rf.model_dump(mode="json")
     if data["scope"].get("county_area") is None:
         data["scope"].pop("county_area", None)
+    # Session V09: the new source fields at their defaults are left out too.
+    source = data["source"]
+    if source.get("authoring") == "compiled":
+        source.pop("authoring")
+    for name in ("provider_host", "provider_model"):
+        if source.get(name) is None:
+            source.pop(name, None)
     return content_hash(data)
 
 
@@ -417,10 +445,24 @@ def value_problems(rule: Rule) -> list[str]:
 _value_problems = value_problems
 
 
+def _unsigned(rule: Rule) -> bool:
+    """An approved or edited rule that names no reviewer or no review time."""
+    return rule.status in ("approved", "edited") and (
+        not (rule.reviewer or "").strip() or rule.reviewed_at is None
+    )
+
+
 def runnable_problems(rf: RulesFile) -> list[str]:
-    """Return one line per reason the rules file cannot run yet."""
+    """Return one line per reason the rules file cannot run yet. The review gate is
+    binding (D-4.11 G252, Session V09): a pending rule, and an approved or edited one
+    without reviewer or reviewed_at, each give a problem, compiled or hand-written."""
     problems = [
         f"rule {r.id} is pending review" for r in rf.rules if r.status == "pending"
+    ]
+    problems += [
+        f"rule {r.id} is {r.status} without a reviewer and reviewed_at"
+        for r in rf.rules
+        if _unsigned(r)
     ]
     for rule in rf.rules:
         problems.extend(value_problems(rule))

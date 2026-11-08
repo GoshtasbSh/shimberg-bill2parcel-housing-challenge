@@ -1,0 +1,31 @@
+{
+  "request_sha256": "5fc5517bfcf09c3e2964aa82dec5d5c5175aa2a51cf0cbfd297e60099bbd5055",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(f)1.",
+  "clause_sha256": "5602e80e1030c2985b99e5a042509a81f244aa629f9035497a63aa2fc50fa479",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "parking_min_per_unit",
+        "value": 0.15,
+        "unit": "ratio",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "reduce parking requirements by 15 percent",
+        "confidence": 0.9,
+        "note": "Reduction applied to parking requirements upon request."
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

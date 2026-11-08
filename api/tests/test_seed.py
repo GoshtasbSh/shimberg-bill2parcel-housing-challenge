@@ -155,6 +155,35 @@ def test_seed_sample_builds_a_project_with_one_committed_version_and_a_done_run_
     ]
 
 
+# Session V09 (A2-4): the rule ids the removed bulk approval approved and the seed
+# then rejected, recorded by running seed_sample before the removal (2026-11-07).
+RECORDED_APPROVED = ["r002", "r003", "r004", "r005"]
+RECORDED_REJECTED = ["r001", "r006"]
+
+
+def test_the_seeded_draft_keeps_the_recorded_approved_and_rejected_rule_sets(
+    seeded: Seeded,
+) -> None:
+    from b2p_api import review
+    from b2p_api.app import SEED_APPROVE, SEED_REVIEWER
+
+    assert list(SEED_APPROVE) == RECORDED_APPROVED
+    rules = review.get_draft(only_project(seeded).id, seeded.settings).rules_file.rules
+    by_status = {
+        status: sorted(r.id for r in rules if r.status == status)
+        for status in ("approved", "rejected", "pending", "edited")
+    }
+    assert by_status == {
+        "approved": RECORDED_APPROVED,
+        "rejected": RECORDED_REJECTED,
+        "pending": [],
+        "edited": [],
+    }
+    assert {(r.reviewer, r.reviewed_at is not None) for r in rules} == {
+        (SEED_REVIEWER, True)
+    }
+
+
 def test_seed_sample_builds_the_store_in_a_subprocess_without_engine_tests_on_sys_path(
     seeded: Seeded,
 ) -> None:

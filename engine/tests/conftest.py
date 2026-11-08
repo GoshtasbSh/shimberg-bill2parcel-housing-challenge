@@ -20,9 +20,11 @@ from typing import Any
 import pytest
 from b2p import cli
 from b2p.compiler.provider import (
+    NAVIGATOR_HOST,
     Ask,
     ChatRequest,
     ProviderConfig,
+    Target,
     navigator_provider,
     recording_key,
 )
@@ -30,6 +32,10 @@ from pydantic import SecretStr
 
 SENTINEL = "sk-test-SENTINEL-0000"
 NAVIGATOR_URL = "https://api.ai.it.ufl.edu/v1"
+# Session V09 (key v2): the target the stub tests key their requests for.
+TEST_TARGET = Target(
+    host=NAVIGATOR_HOST, model="test-model", sampling={"temperature": 0}
+)
 
 
 class Loopback(urllib.request.HTTPSHandler):
@@ -92,13 +98,22 @@ def provider_env() -> dict[str, str]:
 def chat_request() -> ChatRequest:
     return ChatRequest(
         key=recording_key(
-            "extract-v2", "Section 1(2)", "Text.", "system text", "user text", "null"
+            TEST_TARGET,
+            "extract-v2",
+            "Section 1(2)",
+            "Text.",
+            "system text",
+            "user text",
+            "null",
         ),
         prompt_version="extract-v2",
         system="system text",
         user="user text",
         clause_id="Section 1(2)",
         clause_sha256="0" * 64,
+        host=TEST_TARGET.host,
+        model=TEST_TARGET.model,
+        sampling=dict(TEST_TARGET.sampling),
     )
 
 

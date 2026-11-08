@@ -1,3 +1,10 @@
 {
- "_about": "Owner of each design-fixture field that V09 figure.v1.json lacks: {field key: owner}, owner one of V28, V28b, V29, V30, V33; keys only, never Figma text. Session F1 made it empty because no source names a field owner yet (RUNBOOK-v3 F1 names only the owner set); pnpm fixtures:design stops on a later field with no owner here."
+ "_about": "Owner of each design-fixture field that V09 figure.v1.json lacks: {field key: owner}, owner one of F2, F5, V28, V28b, V29, V30, V33; keys only, never Figma text. Session F1 made it empty; session V09 filled it per the team-lead decision of 2026-11-07: run_id, fips, number and range are tags F2 (public pages) and F5 (workbench) alias to the Figure keys run_hash, county_fips, median and p10/p90; clause_text goes to V30 (with V28 WP3); county and date go to V28. pnpm fixtures:design stops on a later field with no owner here.",
+ "clause_text": "V30",
+ "county": "V28",
+ "date": "V28",
+ "fips": "F2",
+ "number": "F2",
+ "range": "F2",
+ "run_id": "F2"
 }

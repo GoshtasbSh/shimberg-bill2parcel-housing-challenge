@@ -16,6 +16,7 @@ from b2p.compiler import extract, ingest
 from b2p.compiler.assemble import assemble_draft
 from b2p.compiler.extract import Proposal
 from b2p.compiler.ingest import IngestError
+from b2p.compiler.provider import RECORDED_TARGET
 from b2p.compiler.split import Clause, split
 from b2p.compiler.verify import verify_all
 from b2p.rules import RulesFile, Scope, YamlError
@@ -155,7 +156,15 @@ def test_a_draft_compiled_under_another_pack_scopes_that_state(
         confidence=0.8,
     )
     verdicts = verify_all([proposal], clauses)
-    rf = assemble_draft(verdicts, clauses, [bill], rules_id="t", title="T", model="m")
+    rf = assemble_draft(
+        verdicts,
+        clauses,
+        [bill],
+        rules_id="t",
+        title="T",
+        model="m",
+        target=RECORDED_TARGET,
+    )
     assert rf.scope.applies_to == "state"
     assert rf.scope.jurisdictions == ["99"]
     assert RulesFile.model_validate(rf.model_dump(mode="json")) == rf
@@ -234,7 +243,7 @@ def test_the_florida_extract_prompt_is_byte_identical(
     assert hashlib.sha256(prompt.encode("utf-8")).hexdigest() == EXTRACT_V2_SHA
     assert "one clause of a Florida statute or bill." in prompt
     assert "{{" not in prompt
-    req = extract.build_request(_clause())
+    req = extract.build_request(_clause(), RECORDED_TARGET)
     assert req.system == extract.SYSTEM_PROMPT
 
 
@@ -245,9 +254,10 @@ def test_the_extract_prompt_names_the_active_state(
     assert "one clause of a Testland statute or bill." in prompt
     assert "Florida" not in prompt
     assert "{{" not in prompt
-    req = extract.build_request(_clause())
+    req = extract.build_request(_clause(), RECORDED_TARGET)
     assert req.system == prompt
     assert req.key != extract.recording_key(
+        RECORDED_TARGET,
         extract.PROMPT_VERSION,
         "1(a)",
         _clause().text,
@@ -313,6 +323,14 @@ def test_the_hardcode_grep_finds_no_florida_state_code_in_the_engine() -> None:
 
 
 GOLDEN = Path(__file__).resolve().parent / "fixtures" / "golden-sample-2fd9ce8"
+V09_KEYS = {
+    "residential_parcels",
+    "backtest_pass",
+    "coverage_tier",
+    "pooled_gate_passed",
+    "excluded_counties",
+    "excluded_parcel_share",
+}
 
 
 @pytest.mark.usefixtures("class_baseline_file")
@@ -337,8 +355,16 @@ def test_the_sample_run_is_byte_equal_to_the_main_2fd9ce8_golden(
         assumptions=a,
     )
     (det,) = (run / "deterministic").iterdir()
-    for name in ("state.json", "counties.json", "funnel.json"):
-        assert (run / name).read_bytes() == (GOLDEN / name).read_bytes(), name
+    assert (run / "funnel.json").read_bytes() == (GOLDEN / "funnel.json").read_bytes()
+    # Session V09 added gate keys to every state and county row; every key the golden
+    # holds keeps its exact value, and the rows hold only those keys plus V09_KEYS.
+    for name in ("state.json", "counties.json"):
+        got = json.loads((run / name).read_text(encoding="utf-8"))
+        want = json.loads((GOLDEN / name).read_text(encoding="utf-8"))
+        assert len(got) == len(want), name
+        for g, w in zip(got, want, strict=True):
+            assert set(g) - set(w) <= V09_KEYS, name
+            assert {k: v for k, v in g.items() if k not in V09_KEYS} == w, name
     for scenario in ("adu-benchmark", "fees-benchmark"):
         got = (det / scenario / "funnel.json").read_bytes()
         assert got == (GOLDEN / f"{scenario}.funnel.json").read_bytes(), scenario

@@ -17,7 +17,7 @@ from typing import Any
 
 from b2p.compiler.assemble import compile_bill, write_atomic
 from b2p.compiler.extract import PROMPT_VERSION
-from b2p.compiler.provider import fake_provider
+from b2p.compiler.provider import RECORDED_TARGET, fake_provider
 from b2p.compiler.verify import (
     EvalResult,
     GoldSet,
@@ -148,6 +148,7 @@ def _score(
             fake_provider(fixtures / "recordings" / gold_id),
             provider="fake",
             model="fake provider replaying recordings",
+            target=RECORDED_TARGET,
             rules_id=gold_id,
             title=f"Draft compiled from {gold_id}",
             out=out,

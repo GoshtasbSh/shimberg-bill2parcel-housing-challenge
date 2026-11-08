@@ -9,6 +9,8 @@ caller take the parcels table the run read (run_deterministic_with_parcels). Ses
 V03 writes the store's data.lock sha (lock_sha) into run.json, and a draft run.json
 (b2p.retention) into the .tmp run folder before any data is read. Session V04 names the
 run folder by its run_hash (b2p.runhash), with the store's lock sha read up front.
+Session V09 writes each county's residential parcels and, per scenario, the approved
+rules and those recorded but not simulated (A2-2) into run.json.
 """
 
 import datetime as dt
@@ -675,6 +677,38 @@ def _write_today(folder: Path, table: pa.Table) -> dict[str, str]:
     return {"today.parquet": _sha256(folder / "today.parquet")}
 
 
+def _residential(
+    side: _SideResult, co_no: Array, numbers: Sequence[int]
+) -> dict[str, int]:
+    """Return {county number as text: residential parcels} (V09): parcels whose use
+    code is a base of any housing option (base_use_codes_* of the assumption set). The
+    base depends on the use code and living area only, never on a rule, so today's
+    eligibility gives it for every scenario. One bincount, O(parcels)."""
+    base = np.zeros(len(co_no), dtype=bool)
+    for o in RUN_OPTIONS:
+        base |= np.asarray(side.elig[o].base, dtype=bool)
+    counts = np.bincount(co_no[base], minlength=max(numbers, default=0) + 1)
+    return {str(n): int(counts[n]) for n in numbers}
+
+
+def _rules_simulated(rf: RulesFile, resolved: Resolved) -> dict[str, Any]:
+    """Return the approved rule ids and those recorded but not simulated (A2-2).
+
+    A rule is not simulated when its field is not a field the engine reads (outside
+    the registry, Resolved.unknown_fields, or a registry field resolve() has no
+    array for) or when it has no value (a lookup table rule, Resolved.lookup_rules).
+    """
+    approved = [r for r in rf.rules if r.status in ("approved", "edited")]
+    lookups = set(resolved.lookup_rules)
+    unknown = set(resolved.unknown_fields)
+    recorded = [
+        {"id": r.id, "field": r.field, "clause": r.citation.clause}
+        for r in approved
+        if r.id in lookups or r.field in unknown or r.field not in resolved.bill
+    ]
+    return {"approved": [r.id for r in approved], "not_simulated": recorded}
+
+
 def _scenario_info(rf: RulesFile, resolved: Resolved) -> dict[str, Any]:
     return {
         "id": rf.id,
@@ -685,6 +719,14 @@ def _scenario_info(rf: RulesFile, resolved: Resolved) -> dict[str, Any]:
         "unknown_fields": resolved.unknown_fields,
         "lookup_rules": resolved.lookup_rules,
         "unknown_classes": resolved.unknown_classes,
+        "rules_simulated": _rules_simulated(rf, resolved),
+        # A1-2 (Session V09): who wrote the rules and the provider host and model
+        # id a compiled draft came from; never a key.
+        "provider": {
+            "authoring": rf.source.authoring,
+            "host": rf.source.provider_host,
+            "model": rf.source.provider_model,
+        },
     }
 
 
@@ -1080,6 +1122,7 @@ def run_deterministic_with_parcels(
                 "path": shown_path(baseline_path),
             },
             "scenarios": scenario_info,
+            "residential_parcels": _residential(today, co_no, numbers),
             "parcels": {
                 "rows": parcels.num_rows,
                 "hash": parcels_hash,

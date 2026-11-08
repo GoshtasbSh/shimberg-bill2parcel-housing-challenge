@@ -2,6 +2,7 @@
 // Session 09; Session F1 (WP2) replaced the values that also appear in Figma frames with synthetic ones (dist fixture-grep) and added the page-04 sheet.
 // Region wrappers carry the g-* test ids that the visual tests compare against the prototype, and the phone chrome appears at 480 px or less.
 import { useEffect, useState } from "react";
+import { vocabLabel } from "../api/vocab";
 import { BuildOutCurve } from "../charts/BuildOutCurve";
 import { DotWhisker } from "../charts/DotWhisker";
 import { Funnel } from "../charts/Funnel";
@@ -194,7 +195,7 @@ function Controls({ view, setView }: { view: string; setView: (v: string) => voi
       <Segmented options={[{ value: "map", label: "Map" }, { value: "list", label: "List" }]} value={view} onChange={setView} />
       <div className="g-row"><Chip>SB-0 synthetic</Chip><Chip mono>rules v1.2.0</Chip><Chip mono>run S-03</Chip>{statuses.map((s) => <StatusPill key={s} status={s} />)}</div>
       <Callout tone="info" title="Note">Callouts carry a title and a sentence.</Callout>
-      <Callout tone="warn" title="Proxy zoning">Some counties use a proxy for local zoning.</Callout>
+      <Callout tone="warn" title={vocabLabel("badge", "proxy_zoning")}>Some counties use a proxy for local zoning.</Callout>
       <Callout tone="bad" title="Stale data">The data snapshot is older than the rules.</Callout>
       <FixtureBanner fixture />
     </div>

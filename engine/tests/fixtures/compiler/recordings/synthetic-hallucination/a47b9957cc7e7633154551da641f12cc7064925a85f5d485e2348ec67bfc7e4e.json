@@ -1,0 +1,17 @@
+{
+  "request_sha256": "a47b9957cc7e7633154551da641f12cc7064925a85f5d485e2348ec67bfc7e4e",
+  "prompt_version": "extract-v2",
+  "clause_id": "Section 1, 163.9907(1)",
+  "clause_sha256": "b485dbcacc3ffa5e3e968c3cc7ab1e1edbfb78909f8f0f90ea198fa4e6544bd1",
+  "produced_by": "hand-planted test recording (hallucination bill, clause with no rule)",
+  "recorded_on": "2026-10-04",
+  "answer": {
+    "rules": []
+  },
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

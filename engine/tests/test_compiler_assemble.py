@@ -14,6 +14,7 @@ from b2p.compiler.assemble import (
 )
 from b2p.compiler.extract import PROMPT_VERSION, Proposal
 from b2p.compiler.ingest import BillText, ingest
+from b2p.compiler.provider import RECORDED_TARGET
 from b2p.compiler.split import Clause, split
 from b2p.compiler.verify import Verdict, verify_all
 from b2p.rules import RulesFile
@@ -50,7 +51,13 @@ def draft(*proposals: Proposal, path: Path = CONTRADICTION) -> RulesFile:
     bill, clauses = load(path)
     verdicts = verify_all(list(proposals), clauses)
     return assemble_draft(
-        verdicts, clauses, [bill], rules_id="test-draft", title="Test", model="m-1"
+        verdicts,
+        clauses,
+        [bill],
+        rules_id="test-draft",
+        title="Test",
+        model="m-1",
+        target=RECORDED_TARGET,
     )
 
 
@@ -114,7 +121,13 @@ def test_a_rejected_proposal_with_an_empty_quote_is_left_out_and_logged() -> Non
     bill, clauses = load(CONTRADICTION)
     verdicts = verify_all([prop(), prop(C4, evidence_quote=" ")], clauses)
     rf = assemble_draft(
-        verdicts, clauses, [bill], rules_id="test-draft", title="T", model="m"
+        verdicts,
+        clauses,
+        [bill],
+        rules_id="test-draft",
+        title="T",
+        model="m",
+        target=RECORDED_TARGET,
     )
     assert len(rf.rules) == 1
     entry = rejected_entries(verdicts)[0]
@@ -165,7 +178,13 @@ def test_a_statute_input_gets_source_kind_bill_and_status_enacted() -> None:
     bill, clauses = load(STATUTE)
     p = prop(clauses[0].id, evidence_quote=clauses[0].text[:40], field="x", value=True)
     rf = assemble_draft(
-        verify_all([p], clauses), clauses, [bill], rules_id="s", title="S", model="m"
+        verify_all([p], clauses),
+        clauses,
+        [bill],
+        rules_id="s",
+        title="S",
+        model="m",
+        target=RECORDED_TARGET,
     )
     assert (rf.source.kind, rf.source.status) == ("bill", "enacted")
 
@@ -192,7 +211,15 @@ def test_a_flagged_rule_names_its_flags_in_the_note() -> None:
 def test_verdict_confidence_becomes_the_rule_confidence() -> None:
     bill, clauses = load(CONTRADICTION)
     verdicts: list[Verdict] = verify_all([prop(value=650)], clauses)
-    rf = assemble_draft(verdicts, clauses, [bill], rules_id="t", title="T", model="m")
+    rf = assemble_draft(
+        verdicts,
+        clauses,
+        [bill],
+        rules_id="t",
+        title="T",
+        model="m",
+        target=RECORDED_TARGET,
+    )
     assert rf.rules[0].confidence == verdicts[0].confidence == 0.5
 
 

@@ -97,6 +97,23 @@ def run_hash(fields: Mapping[str, Any]) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def methods_ref(methods: Mapping[str, str]) -> str:
+    """Return the sha256 hex of a methods map's canonical JSON (A2-M2 methods_ref).
+
+    Session V09 added it: run.json and answers.json carry the map once, each Figure
+    only this short reference. Raise ValueError (starting "refused:") for a map that
+    run_hash would refuse.
+    """
+    _check_methods(methods)
+    text = json.dumps(
+        dict(sorted(methods.items())),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def run_identity(
     inputs: Mapping[str, Any], lock_sha: str | None, methods: Mapping[str, str]
 ) -> dict[str, Any]:

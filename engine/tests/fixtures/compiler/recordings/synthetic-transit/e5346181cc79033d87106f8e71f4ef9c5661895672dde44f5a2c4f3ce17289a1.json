@@ -1,0 +1,70 @@
+{
+  "request_sha256": "e5346181cc79033d87106f8e71f4ef9c5661895672dde44f5a2c4f3ce17289a1",
+  "prompt_version": "extract-v2",
+  "clause_id": "Section 1, 163.9903(3)",
+  "clause_sha256": "79ba10fa2f40218b488ed775d4e65bb19824e02da10c36c3c28e1c61e13f7acb",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "scope",
+        "field": "transit_distance_m",
+        "value": 800,
+        "unit": "m",
+        "threshold": true,
+        "narrowing": {
+          "use_codes": [
+            "residential"
+          ],
+          "zoning_classes": []
+        },
+        "lookup_table": null,
+        "evidence_quote": "within 800 meters of a major transit stop",
+        "confidence": 1,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "transit_max_units",
+        "value": 6,
+        "unit": "units per lot",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [
+            "residential"
+          ],
+          "zoning_classes": []
+        },
+        "lookup_table": null,
+        "evidence_quote": "up to 6 dwelling units per lot",
+        "confidence": 1,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "transit_max_stories",
+        "value": 3,
+        "unit": "stories",
+        "threshold": false,
+        "narrowing": {
+          "use_codes": [
+            "residential"
+          ],
+          "zoning_classes": []
+        },
+        "lookup_table": null,
+        "evidence_quote": "building heights up to 3 stories",
+        "confidence": 1,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

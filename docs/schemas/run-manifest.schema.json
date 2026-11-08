@@ -101,6 +101,60 @@
       ],
       "title": "LayerSnapshotRef",
       "type": "object"
+    },
+    "RecordedRule": {
+      "additionalProperties": false,
+      "description": "An approved rule the engine records but does not simulate (A2-2): its field is\noutside the field registry or not read by the engine, or it has no value (a lookup\ntable rule). Its clause may still matter; the run only cannot model it.",
+      "properties": {
+        "clause": {
+          "minLength": 1,
+          "title": "Clause",
+          "type": "string"
+        },
+        "field": {
+          "minLength": 1,
+          "title": "Field",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "field",
+        "clause"
+      ],
+      "title": "RecordedRule",
+      "type": "object"
+    },
+    "ScenarioRules": {
+      "additionalProperties": false,
+      "description": "The approved rule ids of one scenario and those recorded but not simulated.",
+      "properties": {
+        "approved": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Approved",
+          "type": "array"
+        },
+        "not_simulated": {
+          "items": {
+            "$ref": "#/$defs/RecordedRule"
+          },
+          "title": "Not Simulated",
+          "type": "array"
+        }
+      },
+      "required": [
+        "approved",
+        "not_simulated"
+      ],
+      "title": "ScenarioRules",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -228,6 +282,19 @@
       "default": null,
       "title": "Methods"
     },
+    "methods_ref": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Methods Ref"
+    },
     "near_ties": {
       "anyOf": [
         {
@@ -270,6 +337,21 @@
     },
     "rules": {
       "$ref": "#/$defs/InputRef"
+    },
+    "rules_simulated": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/ScenarioRules"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rules Simulated"
     },
     "run_hash": {
       "anyOf": [

@@ -81,9 +81,21 @@ def county(**changes: Any) -> dict[str, Any]:
         "newly_feasible": 7,
         "proxy_zoning": False,
         "no_estimate_reason": None,
+        "residential_parcels": 120,
+        "backtest_pass": None,
+        "coverage_tier": "not_computed",
     }
+    if changes.get("no_estimate_reason") is not None:
+        data["coverage_tier"] = "excluded"
     data.update(changes)
     return data
+
+
+STATE_GATE = {
+    "pooled_gate_passed": False,
+    "excluded_counties": [],
+    "excluded_parcel_share": 0.0,
+}
 
 
 def test_proposed_insurance_layer_loads_and_is_inactive() -> None:
@@ -188,6 +200,31 @@ def test_county_result_keeps_ordered_bill_and_today_levels() -> None:
         )
 
 
+@pytest.mark.parametrize(
+    "key", ["backtest_pass", "coverage_tier", "residential_parcels"]
+)
+def test_county_result_without_a_gate_key_is_refused(key: str) -> None:
+    data = county()
+    data.pop(key)
+    with pytest.raises(ValidationError, match=key):
+        CountyResult.model_validate(data)
+
+
+def test_county_result_tier_excluded_goes_with_its_reason() -> None:
+    with pytest.raises(ValidationError, match="excluded"):
+        CountyResult.model_validate(county(coverage_tier="excluded"))
+    with pytest.raises(ValidationError, match="coverage_tier is excluded"):
+        CountyResult.model_validate(
+            county(
+                no_estimate_reason="no zoning data",
+                median=None,
+                p10=None,
+                p90=None,
+                coverage_tier="not_computed",
+            )
+        )
+
+
 def test_county_result_rejects_an_unknown_field_in_a_level() -> None:
     data = county(bill={"median": 1.0, "p10": 0.0, "p90": 2.0, "mean": 1.0})
     with pytest.raises(ValidationError, match="mean"):
@@ -204,6 +241,7 @@ def test_state_result_rejects_p10_above_median() -> None:
         "buildout": [{"year": 1, "median": 1.0, "p10": 0.0, "p90": 2.0}],
         "tornado": [{"assumption_key": "cap_rate", "low": 8.0, "high": 12.0}],
         "top_driver": "cap_rate",
+        **STATE_GATE,
     }
     with pytest.raises(ValidationError, match="p10 <= median <= p90"):
         StateResult.model_validate(copy.deepcopy(data))
@@ -221,6 +259,7 @@ def test_state_result_keeps_bill_and_today_levels_and_checks_their_order() -> No
         "buildout": [{"year": 1, "median": 1.0, "p10": 0.0, "p90": 2.0}],
         "tornado": [],
         "top_driver": None,
+        **STATE_GATE,
     }
     got = StateResult.model_validate(copy.deepcopy(data))
     assert got.bill is not None and got.bill.median == 14.0
@@ -258,3 +297,36 @@ def test_every_committed_manifest_is_byte_identical_to_write_manifest_output(
         copy_path.write_bytes(path.read_bytes())
         write_manifest(copy_path, load_layer(path))
         assert copy_path.read_bytes() == path.read_bytes(), path.parent.name
+
+
+# Session V09: the run manifest's methods_ref and the state gate field.
+
+
+def test_run_manifest_methods_ref_must_be_the_sha_of_its_map() -> None:
+    from b2p.runhash import methods_ref
+
+    methods = {"demand_ceiling": "none@0.1.0", "option_rule": "max_g@0.1.0"}
+    ok = run_data(methods=methods, methods_ref=methods_ref(methods))
+    assert RunManifest.model_validate(ok).methods_ref == methods_ref(methods)
+    with pytest.raises(ValidationError, match="methods_ref"):
+        RunManifest.model_validate(run_data(methods=methods, methods_ref=HASH_A))
+    with pytest.raises(ValidationError, match="methods_ref"):
+        RunManifest.model_validate(run_data(methods_ref=HASH_A))
+
+
+def test_state_result_without_pooled_gate_passed_is_refused() -> None:
+    data = {
+        "scenario": "sb-1234",
+        "median": 10.0,
+        "p10": 5.0,
+        "p90": 20.0,
+        "funnel": [],
+        "buildout": [],
+        "tornado": [],
+        "top_driver": None,
+        **STATE_GATE,
+    }
+    StateResult.model_validate(copy.deepcopy(data))
+    data.pop("pooled_gate_passed")
+    with pytest.raises(ValidationError, match="pooled_gate_passed"):
+        StateResult.model_validate(data)

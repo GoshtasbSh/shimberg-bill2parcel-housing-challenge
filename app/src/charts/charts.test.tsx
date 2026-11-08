@@ -53,7 +53,7 @@ describe("charts", () => {
   it.each(charts)("interval definition text is present on every chart (%s)", (_n, make) => {
     render(make());
     expect(
-      screen.getByText(/80% simulation interval: the middle 80 percent of simulated outcomes, from the 10th to the 90th percentile of draws/),
+      screen.getByText(/80% simulation interval: the middle 80 percent of simulated outcomes, from the 10th to the 90th percentile of simulated futures/),
     ).toBeInTheDocument();
   });
 

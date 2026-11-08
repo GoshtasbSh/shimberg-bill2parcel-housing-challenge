@@ -3,7 +3,8 @@
 The API imports engine names only from here. Names load lazily (PEP 562): importing it
 loads no engine module, and asking for a name loads only the module that defines it,
 keeping API startup cheap. Session V01 made it. Session V03 added the licence classes
-and the data.lock reader names (layer_dir, verify_lock).
+and the data.lock reader names (layer_dir, verify_lock). Session V09 added the Figure
+schema (Figure, figure_schema).
 """
 
 import sys
@@ -50,10 +51,14 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "ingest_bytes",
     ),
     "b2p.compiler.provider": (
+        "NAVIGATOR_HOST",
+        "NAVIGATOR_SAMPLING",
+        "RECORDED_TARGET",
         "AnswerError",
         "Ask",
         "ChatRequest",
         "ProviderError",
+        "Target",
         "fake_provider",
         "load_config",
         "navigator_provider",
@@ -65,6 +70,8 @@ _NAMES: dict[str, tuple[str, ...]] = {
     "b2p.draws": ("DrawFrame", "draw_frame", "draws_max"),
     "b2p.evidence": ("EVIDENCE", "EvidenceLibrary", "load_evidence", "priors_payload"),
     "b2p.fields": ("field_spec",),
+    # V09 (ARCH-17): the Figure schema the API registers as its Figure component.
+    "b2p.figure": ("Figure", "figure_schema"),
     "b2p.io": ("atomic_path", "atomic_write", "move_dir", "move_file", "write_once"),
     "b2p.manifests": (
         "CountyResult",
@@ -168,10 +175,14 @@ if TYPE_CHECKING:
         ingest_bytes,
     )
     from b2p.compiler.provider import (
+        NAVIGATOR_HOST,
+        NAVIGATOR_SAMPLING,
+        RECORDED_TARGET,
         AnswerError,
         Ask,
         ChatRequest,
         ProviderError,
+        Target,
         fake_provider,
         load_config,
         navigator_provider,
@@ -182,6 +193,7 @@ if TYPE_CHECKING:
     from b2p.draws import DrawFrame, draw_frame, draws_max
     from b2p.evidence import EVIDENCE, EvidenceLibrary, load_evidence, priors_payload
     from b2p.fields import field_spec
+    from b2p.figure import Figure, figure_schema
     from b2p.io import atomic_path, atomic_write, move_dir, move_file, write_once
     from b2p.manifests import (
         CountyResult,
@@ -274,8 +286,11 @@ __all__ = [
     "FIXTURES",
     "HTML_START",
     "MAX_YAML_BYTES",
+    "NAVIGATOR_HOST",
+    "NAVIGATOR_SAMPLING",
     "OUT",
     "PASTE_CODES",
+    "RECORDED_TARGET",
     "RESULT_FILES",
     "RUN_OPTIONS",
     "STORE",
@@ -292,6 +307,7 @@ __all__ = [
     "CountyResult",
     "DrawFrame",
     "EvidenceLibrary",
+    "Figure",
     "FunnelStage",
     "IngestError",
     "LayerForm",
@@ -305,6 +321,7 @@ __all__ = [
     "RunManifest",
     "Snapshot",
     "StateResult",
+    "Target",
     "YamlError",
     "__version__",
     "assumptions_hash",
@@ -324,6 +341,7 @@ __all__ = [
     "fake_provider",
     "fetch_url",
     "field_spec",
+    "figure_schema",
     "footer_line",
     "ingest",
     "ingest_bytes",

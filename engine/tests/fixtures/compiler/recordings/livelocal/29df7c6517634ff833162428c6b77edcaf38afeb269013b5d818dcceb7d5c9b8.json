@@ -1,0 +1,43 @@
+{
+  "request_sha256": "29df7c6517634ff833162428c6b77edcaf38afeb269013b5d818dcceb7d5c9b8",
+  "prompt_version": "extract-v2",
+  "clause_id": "166.04151(7)(d)1.",
+  "clause_sha256": "af8d73c191838942492b6c05e87dcd8644f84739112430832541d530417c0ed0",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "principle",
+        "field": "height_max_stories",
+        "value": null,
+        "unit": "stories",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": "highest-allowed-height",
+        "evidence_quote": "highest currently allowed, or allowed on July 1, 2023, height for a commercial or residential building located in its jurisdiction within 1 mile of the proposed development",
+        "confidence": 1,
+        "note": null
+      },
+      {
+        "kind": "parameter",
+        "field": "height_max_stories",
+        "value": 3,
+        "unit": "stories",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "three stories",
+        "confidence": 1,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

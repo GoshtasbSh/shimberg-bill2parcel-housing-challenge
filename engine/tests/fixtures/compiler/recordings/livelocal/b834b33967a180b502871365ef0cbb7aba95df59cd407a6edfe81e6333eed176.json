@@ -1,0 +1,67 @@
+{
+  "request_sha256": "b834b33967a180b502871365ef0cbb7aba95df59cd407a6edfe81e6333eed176",
+  "prompt_version": "extract-v2",
+  "clause_id": "125.01055(7)(f)2.",
+  "clause_sha256": "d5d2204c0ced9e3700c6783ffc020807a0cac76c980d512883a62c39b8814d92",
+  "produced_by": "UF NaviGator gemma-4-31b-it (api.ai.it.ufl.edu), prompt extract-v2",
+  "answer": {
+    "rules": [
+      {
+        "kind": "parameter",
+        "field": "parking_min_per_unit",
+        "value": 0,
+        "unit": "spaces per unit",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "eliminate parking requirements",
+        "confidence": 1,
+        "note": "Eliminating requirements is interpreted as setting the minimum to 0."
+      },
+      {
+        "kind": "scope",
+        "field": "jurisdiction_level",
+        "value": "county",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "A county",
+        "confidence": 1,
+        "note": null
+      },
+      {
+        "kind": "scope",
+        "field": "land_use",
+        "value": "mixed-use residential development",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "mixed-use residential development",
+        "confidence": 1,
+        "note": null
+      },
+      {
+        "kind": "scope",
+        "field": "area_type",
+        "value": "transit-oriented development or area",
+        "unit": "none",
+        "threshold": false,
+        "narrowing": null,
+        "lookup_table": null,
+        "evidence_quote": "area recognized by the county as a transit-oriented development or area",
+        "confidence": 1,
+        "note": null
+      }
+    ]
+  },
+  "recorded_on": "2026-10-13",
+  "json_mode": "json_schema",
+  "key_version": "2",
+  "host": "api.ai.it.ufl.edu",
+  "model": "gemma-4-31b-it",
+  "sampling": {
+    "temperature": 0
+  }
+}

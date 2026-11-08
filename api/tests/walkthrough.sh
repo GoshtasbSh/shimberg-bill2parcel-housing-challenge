@@ -133,17 +133,18 @@ json_post compile POST "/api/projects/$PID/compile" '{}'
 expect 202
 wait_job "$(py 'd["id"]' "$BODY")"
 
-step "4. bulk approve high confidence"
+step "4. approve one rule by PATCH (no bulk approval exists, A2-4)"
 load_draft "$PID"
-json_post approve POST "/api/projects/$PID/draft/approve-high-confidence" "{\"base_hash\":\"$HASH\",\"reviewer\":\"$REVIEWER\"}"
+FIRST=$(py '[r["id"] for r in d["rules_file"]["rules"] if r["status"] == "pending"][0]' "$BODY")
+json_post approve PATCH "/api/projects/$PID/draft/rules/$FIRST" "{\"action\":\"approve\",\"base_hash\":\"$HASH\",\"reviewer\":\"$REVIEWER\"}"
 expect 200
-echo "   approved: $(py 'len(d["approved"])' "$BODY"), left: $(py 'd["draft"]["counts"].get("pending", 0)' "$BODY")"
+echo "   approved: $FIRST, left: $(py 'd["counts"].get("pending", 0)' "$BODY")"
 
 step "5. commit while rules are pending"
 load_draft "$PID"
 PENDING=$(py '[r["id"] for r in d["rules_file"]["rules"] if r["status"] == "pending"]' "$BODY")
 COUNT=$(echo "$PENDING" | uv run --quiet python -c 'import json,sys; print(len(json.load(sys.stdin)))')
-[ "$COUNT" -gt 0 ] || fail "bulk approve left no pending rule, so step 5 cannot be checked"
+[ "$COUNT" -gt 0 ] || fail "step 4 left no pending rule, so step 5 cannot be checked"
 json_post commit-pending POST "/api/projects/$PID/rules/commit" "{\"version\":\"1.0.0\",\"note\":\"first\",\"reviewer\":\"$REVIEWER\",\"base_hash\":\"$HASH\"}"
 expect 409
 [ "$(py 'd["code"]' "$BODY")" = rules_pending ] || fail "expected rules_pending"

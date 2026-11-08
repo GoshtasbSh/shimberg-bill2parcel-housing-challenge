@@ -5,7 +5,7 @@ from pathlib import Path
 
 from b2p.compiler.extract import MAX_QUOTE_CHARS, extract_all, parse_answer
 from b2p.compiler.ingest import ingest
-from b2p.compiler.provider import ChatRequest, parse_content
+from b2p.compiler.provider import RECORDED_TARGET, ChatRequest, parse_content
 from b2p.compiler.split import Clause, split
 
 FIXTURES = Path(__file__).parent / "fixtures" / "compiler"
@@ -137,7 +137,7 @@ def test_a_five_megabyte_answer_that_is_not_json_is_logged_and_the_job_goes_on()
     def ask(req: ChatRequest) -> dict[str, object]:
         return parse_content("x" * 5_000_000)
 
-    proposals, errors = extract_all([clause()], ask)
+    proposals, errors = extract_all([clause()], ask, RECORDED_TARGET)
     assert (proposals, len(errors)) == ([], 1)
 
 

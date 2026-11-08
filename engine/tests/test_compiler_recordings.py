@@ -9,7 +9,7 @@ import pytest
 from b2p.compiler.assemble import compile_bill
 from b2p.compiler.extract import PROMPT_VERSION, build_request
 from b2p.compiler.ingest import ingest
-from b2p.compiler.provider import fake_provider
+from b2p.compiler.provider import RECORDED_TARGET, fake_provider
 from b2p.compiler.split import Clause, split
 
 FIXTURES = Path(__file__).parent / "fixtures" / "compiler"
@@ -40,7 +40,7 @@ def missing_recordings(clauses: list[Clause], folder: Path) -> list[str]:
     missing = []
     for clause in clauses:
         try:
-            ask(build_request(clause))
+            ask(build_request(clause, RECORDED_TARGET))
         except Exception:  # noqa: BLE001 - any refusal means the clause lacks one
             missing.append(clause.id)
     return missing
@@ -51,7 +51,7 @@ def test_every_fixture_clause_has_a_recording_for_the_current_prompt_version(
     stem: str,
 ) -> None:
     clauses = clauses_of([BILLS / f"{stem}.txt"])
-    assert build_request(clauses[0]).prompt_version == PROMPT_VERSION
+    assert build_request(clauses[0], RECORDED_TARGET).prompt_version == PROMPT_VERSION
     assert missing_recordings(clauses, RECORDINGS / stem) == []
 
 
@@ -82,6 +82,7 @@ def test_the_hand_planted_hallucination_is_rejected_as_quote_not_found(
         fake_provider(RECORDINGS / "synthetic-hallucination"),
         provider="fake",
         model="recordings",
+        target=RECORDED_TARGET,
         rules_id="synthetic-hallucination",
         title="Synthetic hallucination test",
         out=tmp_path / "draft.yaml",

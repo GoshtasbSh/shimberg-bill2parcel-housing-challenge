@@ -11,17 +11,28 @@ from b2p.compiler.provider import (
     recording_key,
 )
 
+from conftest import TEST_TARGET
+
 
 def request() -> ChatRequest:
     return ChatRequest(
         key=recording_key(
-            "extract-v2", "Section 1(2)", "Text.", "system text", "user text", "null"
+            TEST_TARGET,
+            "extract-v2",
+            "Section 1(2)",
+            "Text.",
+            "system text",
+            "user text",
+            "null",
         ),
         prompt_version="extract-v2",
         system="system text",
         user="user text",
         clause_id="Section 1(2)",
         clause_sha256="0" * 64,
+        host=TEST_TARGET.host,
+        model=TEST_TARGET.model,
+        sampling=dict(TEST_TARGET.sampling),
     )
 
 
@@ -31,6 +42,10 @@ def save(folder: Path, req: ChatRequest, **changes: object) -> Path:
         "prompt_version": req.prompt_version,
         "clause_id": req.clause_id,
         "clause_sha256": req.clause_sha256,
+        "key_version": "2",
+        "host": req.host,
+        "model": req.model,
+        "sampling": req.sampling,
         "produced_by": "test producer",
         "recorded_on": "2026-10-04",
         "answer": {"rules": []},
