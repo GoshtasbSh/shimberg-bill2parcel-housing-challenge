@@ -1,10 +1,16 @@
 # Builds CycloneDX SBOMs for the Python workspace and the web app with `make sbom` and uploads them as the `sbom` artifact.
-# Session 00 made it. It runs on every push to main and on manual dispatch.
+# Session 00 made it. It runs on main pushes that change a lock or manifest file (project lead 2026-11-08, Actions minutes) and on manual dispatch.
 name: sbom
 
 on:
   push:
     branches: [main]
+    paths:
+      - "uv.lock"
+      - "pyproject.toml"
+      - "app/package.json"
+      - "app/pnpm-lock.yaml"
+      - ".github/workflows/sbom.yml"
   workflow_dispatch:
 
 permissions:
