@@ -2,7 +2,7 @@ Session V09 report: one Figure schema for engine, API and app (ARCH-17), a runti
 Session V09 wrote it on 2026-11-07 in Claude Code cloud (environment bill2parcel), branch claude/V09-figure-schema from main 21aff2b, private-docs 3938da4.
 
 ## DONE
-Commits (author GoshtasbSh, pushed to origin/claude/V09-figure-schema only): ee52c87 WP1, 7574891 WP2, d8e1c2a WP3, 75898e4 report, 15877f8 em dash fix, 28c75d0 resume (team-lead decisions 2026-11-07), plus this report update. 210 files, +12344 / -547 (104 of them are rekeyed recordings).
+Commits (author GoshtasbSh, pushed to origin/claude/V09-figure-schema only): ee52c87 WP1, 7574891 WP2, d8e1c2a WP3, 75898e4 report, 15877f8 em dash fix, 28c75d0 resume (team-lead decisions 2026-11-07), 1603fab, 2a563b7, db40f86 project-lead gate fix (2026-11-08), plus this report update. 210 files, +12344 / -547 (104 of them are rekeyed recordings).
 
 WP1 schema + vocab + gate fields (ARCH-17; D-3.5, D-3.12, D-3.13, D-3.14; A1-1; A2-2, A2-4 vocab, A2-M2, A2-M12; V04 L1-L3).
 - engine/b2p/figure.py (new): pydantic Figure = RootModel discriminated on `level` (state | county). schema_version "1.0.0", pattern `^1\.\d+\.\d+$`. Required on both: schema_version, level, scenario, stamp_scope, side, median/p10/p90 (null only with no_value_reason), n_draws, units_basis, band_basis, stamp, source_status, coverage_tier, cannot_say, run_hash, methods_ref. State: pooled_gate_passed (bool, required), estimated/excluded counties, excluded_parcel_share, tier_counts. County: county_fips, backtest_pass (key required, bool|null), coverage_tier, residential_parcels, proxy_zoning. AnswersFile = {schema_version, run_hash, methods (once), methods_ref, figures}; checks methods_ref = sha of the map and the same ref and run_hash on every Figure. answers_from_run builds difference Figures (V28 writes answers.json).
@@ -33,6 +33,14 @@ Resume (team-lead decisions 2026-11-07, relayed by the project lead; Decisions r
 - Later-field entries keep their node (data-figma-key); laterField.ts gains laterNodes(frame) (still the only reader); app/src/figma/SpecFocusStates.tsx falls back to it for its heading, which the split had moved out of the fixture data (spec-focus-states went red 4.53% light, 6.35% dark, coverage 16/17; green after the fix).
 - tools/rekey_recordings_v2.py `--replant-hand-planted` (synthetic-hallucination folder only, hand-planted recordings only): 4 re-planted under key v2, produced_by and answers unchanged, host/model/sampling = RECORDED_TARGET. AWAITS_RERECORD skip machinery removed. evidence/compiler-accuracy.json refreshed: only hashes.recordings changed (ab44d402 -> 787474a3); scores unchanged (gold 132, proposed 109, matched 29, precision 0.2661, recall 0.2197, citation_accuracy 1.0, synthetic gold set). /api/evidence/compiler-accuracy answers 200 with the file body.
 
+Project-lead gate fix (2026-11-08, checker NEEDS WORK on e4e988c; done by the session lead inline, all 8 agent runs used; the gate's independent checker re-checks it).
+- engine/tests/fixtures/figure-invalid-cases.json (new): 25 invalid Figures (base county or state + set/unset): difference stamped backtest_passed / backtest_not_passed, difference with side or new_plat, p10 > median, median > p90, numbers missing without reason, numbers with no_value_reason, level with no side, level with p_gt0 or p_meaningful, passed on a parameter_uncertainty_only band, baseline_status not a backtest stamp, p_meaningful without threshold, excluded county without reason, backtest_pass true / false / key missing, unregistered state FIPS (county and estimated_counties), n_draws "512" and true, pooled_gate_passed true, "false", 0. engine/tests/test_figure_cases.py (pydantic, python and json) and app/src/api/figure-cases.test.ts (parseFigure and parseAnswers) run the same table; both bases pass, every case is refused on both sides. Tests written first: 7 engine and 20 app cases failed before the fix.
+- app/src/api/validate.ts: crossFieldProblem mirrors _Figure._consistent in the same order, plus the excluded-county rule; backtest_pass must be null and pooled_gate_passed false.
+- engine/b2p/figure.py: pooled_gate_passed Literal[False] with a before-validator (JSON boolean only; schema const false), backtest_pass None (required key, schema type null) until V26 defines the rules; n_draws and residential_parcels StrictInt; county_figure / state_figure refuse a result row that claims a pass (test_a_result_row_claiming_a_pass_never_becomes_a_figure).
+- engine/b2p/manifests.py: CountyFips pattern names the registered state prefixes (^(09|12|49)[0-9]{3}$, from STATE_FIPS), so figure.v1.json and ajv refuse what _registered_state refuses. docs/schemas county-result, state-result, figure.v1.json re-exported; figure.ts, types.ts, validateFigure.gen.js regenerated.
+- app/src/gate/fixtures/answers.*.synthetic.json: backtest_pass true -> null (valid file and the 3 plants derived from it).
+- Validator re-measured: 90714 B raw, 13239 B gz (+497 B gz), app/perf-budget.json updated.
+
 ## NOT DONE
 - Level (today/bill) Figures not built (difference only); bill_direction None until V13; clause_ids empty. Owners: V28 (answers.json), V13.
 - Validator not wired to a route (no consumer yet): F2 DataSource mounts AnswersGate. "No UF account?" card not mounted (no landing route): F2 or V28.
@@ -45,7 +53,7 @@ Resume (team-lead decisions 2026-11-07, relayed by the project lead; Decisions r
 - None in the cloud (CLOUD.md). Run path adds pipeline._residential (one bincount, 4.05 ms per 1M synthetic parcels, cloud machine, not the bench machine; about 0.4 ms at Alachua scale) and _rules_simulated (O(rules)), run.json provider block O(1) per scenario. Judged `make bench` at the merge gate (project lead).
 
 ## NUMBERS
-- Validator alone 89435 B raw, 12742 B gz (bytes machine-independent). First route 81203 B gz; first route + validator = 93945 B > 92160 B cap (ARCH-18 90 KB).
+- Validator alone 90714 B raw, 13239 B gz after the gate fix (was 89435 / 12742; bytes machine-independent). First route 81203 B gz; first route + validator = 94442 B > 92160 B cap (ARCH-18 90 KB).
 - pytest full: 4235 passed, 23 skipped, 6 failed (cloud). vitest 405 passed, 2 skipped. e2e 22 passed, 34 skipped. no-llm job command 86 passed, 6 skipped, 3 s (cloud).
 - Rekey 104 migrated, 4 refused. Seed 6 rules: 4 approved, 2 rejected.
 - All numbers in fixtures are synthetic.
@@ -58,6 +66,7 @@ Resume (team-lead decisions 2026-11-07, relayed by the project lead; Decisions r
 - ARCH-23 gate: replay miss fails PASS; zero provider calls PASS.
 - A2 gate: cannot_say names an out-of-registry rule PASS; methods_ref == sha of run.json map PASS; confidence never shown beside the compiler score PASS; no-bulk test PASS; seed set unchanged PASS; walkthrough.sh passed (offline, `make api`); types.ts staleness PASS.
 - `make lint`: exit 0 (tail "lint-hex: ok").
+- Gate fix (db40f86): `make lint` exit 0 ("lint-hex: ok", after `pnpm -C app install --frozen-lockfile`); pytest "6 failed, 4291 passed, 9 skipped, 4 warnings in 607.62s" (same 6 cloud-only failures); `pnpm -C app test` "436 passed (436)"; e2e "22 passed", 34 skipped; shared table: engine 27 passed, app 28 passed. figma-diff not re-run (no frame or component code changed).
 - `make test` (resume, 28c75d0): pytest "6 failed, 4263 passed, 9 skipped, 4 warnings in 557.25s" (14 re-record skips cleared); `pnpm -C app test` "408 passed (408)"; `pnpm -C app e2e -- --trace off` "22 passed", 34 skipped. Before the resume: pytest "6 failed, 4235 passed, 23 skipped, 4 warnings in 554.38s"; the 6 are cloud-only and also fail on base 21aff2b: 4 child-env tests see an extra LC_CTYPE (still with LANG=C.UTF-8 LC_ALL=C.UTF-8), test_broken_refs_fail_gc_closed[chmod] (root), test_a_run_child_ignoring_sigterm_is_sigkilled_and_its_scratch_removed. `pnpm -C app test` "405 passed | 2 skipped"; `pnpm -C app e2e -- --trace off` exit 0, "22 passed, 34 skipped".
 - `FIGMA_REQUIRED=1 make figma-diff` (resume, Linux cloud; the macOS merge check decides): B2P_SESSION=V09 exit 0, 170 passed, empty table (V09 owns no frame). B2P_SESSION=F1 exit 0, 178 passed:
   frame              theme  diff %   worst region %            geometry misses  coverage  result
@@ -73,14 +82,16 @@ Resume (team-lead decisions 2026-11-07, relayed by the project lead; Decisions r
 2. DONE (decision 2): 4 recordings re-planted, compiler-accuracy refreshed, 14 skips cleared, no 409.
 2b. TEAM NOTE: vocab labels from Figma frames are now tagged copy by fixtures:design (exact match only); the F1 B6 exemption rule itself is unchanged.
 3. S08 lead message before merge (Decisions D-4.3 row): provider change = key v2, target check (host and model), sampling read from the request, 104 recordings rekeyed by tools/rekey_recordings_v2.py.
-4. TEAM NOTE (budget): first route 81203 + validator 12742 = 93945 B gz > 92160 B. F2 must lazy-load the validator or trim.
+4. TEAM NOTE (budget, stays for F2): first route 81203 + validator 13239 = 94442 B gz > 92160 B. F2 must lazy-load the validator or trim.
+4b. TEAM NOTE (V26): pooled_gate_passed is const false and backtest_pass const null in pydantic and figure.v1.json; V26 widens both (strict bool, bool|null) when it defines the rules, and bumps the schema minor.
 5. TEAM NOTE (wording to check): "Proxy zoning" badge, "out-of-sample", "ADU response estimate", cannot_say lines BAND_LINE, NOT_BACKTESTED_LINE, NO_POOLED_GATE_LINE (engine/b2p/figure.py, vocab.yaml).
 6. TEAM NOTE (honest gate values): backtest_pass is null everywhere (no pass rule until V26); pooled_gate_passed false (no pooled gate yet); coverage_tier "excluded" or "not_computed" (D-3.18 shares not computed). Pages must show these, never a pass.
 7. TEAM NOTE: the openapi Figure is an inline copy of the figure.v1.json $defs with refs rewritten, kept equal by a test, not a literal external $ref.
 8. LOW: gate fields not in numprint IDENTITY_KEYS (flips in a bill-tied row accepted as tie diffs); pydantic bool lax in engine (StrictBool would close; ajv strict); app does not recheck methods_ref == sha(methods); figures [] accepted; schema lacks the FIPS state-prefix rule; hand_written evidence quote never checked against source text (CWE-345) and a U+200B-only quote passes (CWE-20); navigator lets host=None model=None through (parcel summaries); temperature 0 vs 0.0 give different keys (loud miss); provider_model unredacted in draft YAML on the API path; rekey script uses Path.unlink; HAND_WRITTEN_DOCS points at the private repo blob URL; types.ts Source.authoring now required; WP3 commit message says 16 skips, real 14.
 9. TEAM NOTE: push showed 39 Dependabot alerts on main (1 critical, 16 high); pre-existing, not V09.
 10. Merge gate: local `make test lint`, `FIGMA_REQUIRED=1 make figma-diff` (macOS), judged bench, S08 lead note (project lead gates it).
-11. LOW (resume): no unit test for laterNodes() outside Vite mode figma; importing scripts/fixtures-design.mjs runs main() (older code); replant() exits 0 on a refusal, like the normal path.
+11. LOW (gate fix, not done, not cheap): replay of the 4 hand-planted recordings still stamps provider_host/provider_model (gemma) on the draft source, because the provider returns answers only; marking such drafts hand_written needs the recording label carried from fake_provider through compile into assemble. Owner: V05c or the next compiler session. The shared table covers Figure rules only (answers-file rules stay in their own tests).
+12. LOW (resume): no unit test for laterNodes() outside Vite mode figma; importing scripts/fixtures-design.mjs runs main() (older code); replant() exits 0 on a refusal, like the normal path.
 
 ## NEXT
 F2 and F5 (re-run `pnpm fixtures:design`; F2 lazy-loads the validator, budget item 4; F2/F5 alias run_id, fips, number, range to Figure keys), V10, V28, V29, V05c, V27, PA.
