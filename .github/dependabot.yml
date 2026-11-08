@@ -1,10 +1,12 @@
 # Asks Dependabot for weekly version updates to the Python lockfile, the web app's pnpm lockfile and the workflow actions.
 # Session 00 made it. Dependabot alerts and security updates are free on private repos.
-# Project lead 2026-11-08 (Actions minutes): monthly, and one grouped PR per ecosystem, since every PR runs full CI.
+# Project lead 2026-11-08 (team lead: stay under the free Actions minutes): version-update PRs are off (open-pull-requests-limit 0).
+# Dependabot alerts still report vulnerable packages for free; a session upgrades them by hand when needed.
 version: 2
 updates:
   - package-ecosystem: uv
     directory: /
+    open-pull-requests-limit: 0
     schedule:
       interval: monthly
     groups:
@@ -12,6 +14,7 @@ updates:
         patterns: ["*"]
   - package-ecosystem: npm
     directory: /app
+    open-pull-requests-limit: 0
     schedule:
       interval: monthly
     groups:
@@ -25,6 +28,7 @@ updates:
         update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
+    open-pull-requests-limit: 0
     schedule:
       interval: monthly
     groups:

@@ -2,15 +2,12 @@
 # Session 00 made it. gitleaks stands in for GitHub secret scanning while the repo is private.
 # Session 05 added the reproduce job: a run on the synthetic sample county, then reproduce.
 # Project lead 2026-11-08 (team lead: save Actions minutes): runs on main pushes and pull requests only,
-# skips report-only commits (the gitleaks scan lives in secrets.yml and runs on every push), and the cross-machine fingerprint jobs moved to fingerprint.yml (weekly + manual).
+# no pull_request trigger (team lead 2026-11-08: keep under the free 2,000 min; sessions are gated locally), skips report-only commits (the gitleaks scan lives in secrets.yml and runs on every push), and the cross-machine fingerprint jobs moved to fingerprint.yml (weekly + manual).
 name: ci
 
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "docs/reports/**"
-  pull_request:
     paths-ignore:
       - "docs/reports/**"
   workflow_dispatch:
