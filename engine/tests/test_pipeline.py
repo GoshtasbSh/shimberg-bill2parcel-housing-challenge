@@ -9,6 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import b2p.pipeline as b2p_pipeline
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -66,6 +67,12 @@ BRIEF_COLUMNS = (
     "missing",
     "causing_rules",
 )
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _class_baseline(class_baseline_module: Path) -> Path:
+    """V12: runs here read the per-class test baseline (conftest)."""
+    return class_baseline_module
 
 
 @pytest.fixture(scope="module")
@@ -257,9 +264,7 @@ def test_today_columns_match_eligibility_computed_from_the_scenario(
     parcels = read_parcels(data, [11])
     params = pro_forma_params(load_assumptions(ROOT / "assumptions/fl-2026q3.yaml"))
     rf = load_rules(ROOT / "rules" / "missing-middle-benchmark.yaml")
-    resolved = resolve(
-        rf, load_baseline(ROOT / "assumptions/baseline-zoning.yaml"), parcels
-    )
+    resolved = resolve(rf, load_baseline(b2p_pipeline.BASELINE), parcels)
     direct = eligibility(resolved, parcels, "today", settings_for(rf, params))
     table = options(run)
     for option in NON_KEEP:

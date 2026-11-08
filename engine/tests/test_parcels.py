@@ -7,9 +7,8 @@ from typing import Any
 import pytest
 from b2p.store import build_store, connect
 from synth_parcels import (
-    COUNTY_A_FMR,
+    COUNTY_A_RENTS,
     NO_POINT,
-    ZIP_A_FMR,
     write_new_layers,
 )
 from synth_store import (
@@ -84,31 +83,13 @@ def test_every_parcel_with_a_point_has_a_zoning_class_and_source_or_a_reason(
     assert one(sample, 13, NO_POINT[1], "zoning_class, zoning_source") == (None, None)
 
 
-def test_parcel_without_zip_gets_county_rent_and_flag(sample: Path) -> None:
-    for pid in ("SYN-11010", "SYN-11011"):  # blank ZIP, NULL ZIP
-        got = one(sample, 11, pid, "phy_zipcd, rent_2br, rent_source")
-        assert got[1:] == (COUNTY_A_FMR[2], "county_fmr")
-
-
-def test_parcel_with_a_zip_missing_from_small_area_rents_gets_county_rent(
+def test_every_parcel_of_a_county_gets_the_county_rent_whatever_its_zip(
     sample: Path,
 ) -> None:
-    assert one(sample, 11, "SYN-11012", "rent_2br, rent_source") == (
-        COUNTY_A_FMR[2],
-        "county_fmr",
-    )
-
-
-def test_a_zip_row_of_another_hud_area_is_not_used(sample: Path) -> None:
-    assert one(sample, 11, "SYN-11020", "rent_2br, rent_source") == (
-        COUNTY_A_FMR[2],
-        "county_fmr",
-    )
-
-
-def test_parcel_with_a_small_area_zip_gets_every_zip_rent(sample: Path) -> None:
+    # V12: rents are per county (rents-acs, ACS B25031); the ZIP no longer matters.
     columns = "rent_0br, rent_1br, rent_2br, rent_3br, rent_4br, rent_source"
-    assert one(sample, 11, "SYN-11004", columns) == (*ZIP_A_FMR, "zip")
+    for pid in ("SYN-11004", "SYN-11010", "SYN-11011", "SYN-11012", "SYN-11020"):
+        assert one(sample, 11, pid, columns) == (*COUNTY_A_RENTS, "acs_b25031")
 
 
 def test_point_in_two_flood_zones_takes_the_special_flood_hazard_zone(

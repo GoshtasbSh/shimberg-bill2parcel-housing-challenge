@@ -24,7 +24,7 @@
       },
       {
         "name": "feasible",
-        "count": 31
+        "count": 34
       },
       {
         "name": "missing inputs",
@@ -59,11 +59,11 @@
         },
         {
           "name": "feasible",
-          "count": 31
+          "count": 34
         },
         {
           "name": "missing inputs",
-          "count": 2
+          "count": 1
         },
         {
           "name": "no estimate",
@@ -271,7 +271,7 @@
         },
         {
           "name": "missing inputs",
-          "count": 2
+          "count": 1
         },
         {
           "name": "no estimate",

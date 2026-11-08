@@ -1,4 +1,4 @@
-# These tests check that seven Session 03 fetches refuse a source file sent without a
+# These tests check that six Session 03 fetches refuse a source file sent without a
 # Last-Modified header, so a snapshot date is always a server date and never the day
 # of the fetch. Session 03 made them; the files are synthetic and served from 127.0.0.1.
 from collections.abc import Iterator
@@ -16,7 +16,6 @@ from synth_nal import Portal
 from test_layer_construction_cost import standard_routes
 from test_layer_income_limits import FHFC
 from test_layer_permits import annual_file
-from test_layer_rents import county_book, safmr_book
 from test_layer_transit import RTS, gtfs_zip
 
 NO_DATE = "without a Last-Modified date; the old data is kept"
@@ -49,17 +48,6 @@ def serve(
     with local_server(routes, handler, undated={undated}) as base:
         monkeypatch.setenv(env, base)
         yield
-
-
-def test_rents_refuse_a_small_area_file_without_a_date_when_the_county_file_has_one(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    routes = {"/FY27_FMRs.xlsx": county_book(), "/FY27_safmrs.xlsx": safmr_book()}
-    with (
-        serve(monkeypatch, "B2P_RENTS_HUD_BASE_URL", routes, "/FY27_safmrs.xlsx"),
-        pytest.raises(ValueError, match=f"FY27_safmrs.xlsx came {NO_DATE}"),
-    ):
-        run("rents-hud", tmp_path)
 
 
 def test_transit_reports_a_feed_without_a_date_as_failed(

@@ -26,7 +26,7 @@ from b2p.io import atomic_write, move_dir
 REPO = Path(__file__).resolve().parents[1]
 # Change this number whenever the builder would write a different replica, so cached
 # replicas of the old builder are never reused.
-BUILDER_VERSION = 1
+BUILDER_VERSION = 2  # V12: rents-acs is per county (co_no partitions)
 SOURCE_CO_NO = 11  # Alachua: the county that is copied
 MAX_COUNTIES = 67
 CACHE_ENV = "B2P_SCALE_CACHE"
@@ -39,13 +39,13 @@ PER_COUNTY = (
     "parcels-fgio",
     "nal-dor",
     "impact-fees",
+    "rents-acs",
     "store/parcel_place",
     "store/parcel_joins",
 )
 # Statewide layers keyed by county (key columns, first one present decides): a fake
 # county keeps its own rows; one with none gets Alachua's rows relabelled.
 STATEWIDE_KEYED = {
-    "rents-hud": ("county_fips",),
     "income-limits-fhfc": ("county_fips",),
     "millage-dor": ("co_no",),
     "bebr-projections": ("county_fips", "co_no"),

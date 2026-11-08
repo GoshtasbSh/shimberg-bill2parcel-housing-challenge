@@ -116,13 +116,14 @@ def test_not_found_baseline_value_makes_the_option_a_missing_input() -> None:
 
 
 def test_not_found_allowance_is_a_missing_input_not_a_refusal() -> None:
-    # Class other (PD) has ADU allowed and max units NOT FOUND.
+    # Class other (PD) has max units NOT FOUND.
     table = parcels({"zoning_class": "other"})
     result = eligibility(
         resolve(None, baseline(), table), table, "today", switched(True)
     )
-    assert result["adu"].status[0] == "missing_inputs"
-    assert "baseline adu_allowed NOT FOUND (other)" in result["adu"].missing[0]
+    # V12 (D-1.40): ADUs with no ordinance found run as the first arm (not allowed),
+    # not as NOT FOUND.
+    assert result["adu"].status[0] == "not_allowed"
     assert result["duplex"].status[0] == "missing_inputs"
     assert (
         "baseline max_units_by_right NOT FOUND (other)" in result["duplex"].missing[0]
@@ -175,8 +176,23 @@ def test_switch_off_restores_the_permissive_fallbacks_byte_for_byte() -> None:
     made = snapshot(lambda rf: switched(False, rf))
     assert (
         hashlib.sha256(made.encode()).hexdigest()
-        == hashlib.sha256(SNAPSHOT.read_bytes()).hexdigest()
+        == hashlib.sha256(v12_snapshot().encode()).hexdigest()
     )
+
+
+def v12_snapshot() -> str:
+    """The S04 bytes with the one V12 change (D-1.40): ADUs of a class without an
+    ordinance row are `unknown` and run as the first arm (not allowed), so their
+    reason is no longer "NOT FOUND"; status, missing and bits are unchanged."""
+    data = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+    was = "ADU allowed is NOT FOUND for zoning class other"
+    for side, options in data.items():
+        when = "today" if side == "today" else "under the bill"
+        now = f"ADUs are not allowed in zoning class other {when}"
+        options["adu"]["reason"] = [
+            now if r == was else r for r in options["adu"]["reason"]
+        ]
+    return json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n"
 
 
 def test_switch_on_changes_only_options_that_need_a_not_found_value() -> None:

@@ -54,7 +54,7 @@ from b2p.eligibility import (
 from b2p.envelope import LIMITS, EnvelopeSettings, Fit, fit
 from b2p.funnel import OptionStages, funnel, funnel_by_option, stages_of
 from b2p.io import atomic_write
-from b2p.parcels_view import county_parcels_sql
+from b2p.parcels_view import check_rents_view, county_parcels_sql, join_markers
 from b2p.proforma import (
     CLIP_FLAGS,
     INSURANCE_SOURCE,
@@ -65,7 +65,16 @@ from b2p.proforma import (
 from b2p.rules import RulesFile, content_hash, load_rules, rules_hash, runnable_problems
 from b2p.runhash import resolve_methods, run_hash, run_identity
 from b2p.runnames import DEFAULT_SCENARIOS as DEFAULT_SCENARIOS
-from b2p.scenario import Resolved, load_baseline, pro_forma_params, resolve
+from b2p.scenario import (
+    ADU_ARMS,
+    UTILITY_ARMS,
+    AduArm,
+    Resolved,
+    index_parcels,
+    load_baseline,
+    pro_forma_params,
+    resolve,
+)
 from b2p.store import COUNTY_FIPS, connect
 
 Array = npt.NDArray[Any]
@@ -74,6 +83,20 @@ log = logging.getLogger("b2p.pipeline")
 RULES_DIR = REPO / "rules"
 ASSUMPTIONS = REPO / "assumptions" / "fl-2026q3.yaml"
 BASELINE = REPO / "assumptions" / "baseline-zoning.yaml"
+LAYER_BASELINE = ("zoning-rules", "baseline-zoning.yaml")
+
+
+def baseline_file() -> Path:
+    """Return the zoning-rules layer's baseline-zoning.yaml under B2P_LAYERS_DIR when
+    one is there (team lead 2026-11-07: the run child already gets that variable, so
+    tests hand it a synthetic table this way), else the generated assumptions table.
+    Run identity hashes the loaded table content either way."""
+    from b2p.registry import layers_dir
+
+    planted = layers_dir().joinpath(*LAYER_BASELINE)
+    return planted if planted.is_file() else BASELINE
+
+
 RUN_OPTIONS: tuple[str, ...] = OPTIONS[1:]  # keep has no numbers, so no rows
 PARCEL_COLUMNS: tuple[str, ...] = (
     "co_no",
@@ -83,6 +106,7 @@ PARCEL_COLUMNS: tuple[str, ...] = (
     "use_code",
     "zoning_class",
     "zoning_source",
+    "zoning_code",
     "lot_sqft",
     "just_value",
     "living_area",
@@ -94,6 +118,7 @@ PARCEL_COLUMNS: tuple[str, ...] = (
     "rent_2br",
     "rent_3br",
     "rent_4br",
+    "rent_premium_new_build",  # V12: county new-build premium from rents-acs
     "in_acsc",
     "acsc_name",
     "flood_zone",
@@ -190,6 +215,23 @@ class RunSettings:
     baseline_overrides: Mapping[str, Mapping[str, bool | float | None]] = field(
         default_factory=dict
     )
+    # V12 (D-1.40, FI-18): the value ADUs take today where the jurisdiction's ordinance
+    # is unknown; a run setting (part of the hashed run identity), never a draws
+    # dimension. "not_allowed" is the first arm.
+    adu_arm: AduArm = ADU_ARMS[0]
+    # V12 (team lead 2026-11-07, decision 2): values the code states with and without
+    # public water/sewer; "served" (the headline) or "unserved". Hashed, not drawn.
+    utility_arm: str = UTILITY_ARMS[0]
+
+    def __post_init__(self) -> None:
+        if self.adu_arm not in ADU_ARMS:
+            raise ValueError(
+                f"unknown ADU arm {self.adu_arm!r}; one of {list(ADU_ARMS)}"
+            )
+        if self.utility_arm not in UTILITY_ARMS:
+            raise ValueError(
+                f"unknown utility arm {self.utility_arm!r}; one of {list(UTILITY_ARMS)}"
+            )
 
     def filled(self, s: AssumptionSet) -> "FilledSettings":
         """Return the settings with every None built from the assumption set."""
@@ -198,6 +240,8 @@ class RunSettings:
             envelope=self.envelope or EnvelopeSettings.from_assumptions(s),
             proforma=self.proforma or ProFormaSettings.from_assumptions(s),
             baseline_overrides=self.baseline_overrides,
+            adu_arm=self.adu_arm,
+            utility_arm=self.utility_arm,
         )
 
 
@@ -209,6 +253,8 @@ class FilledSettings:
     envelope: EnvelopeSettings
     proforma: ProFormaSettings
     baseline_overrides: Mapping[str, Mapping[str, bool | float | None]]
+    adu_arm: AduArm = ADU_ARMS[0]
+    utility_arm: str = UTILITY_ARMS[0]
 
 
 @dataclass(frozen=True)
@@ -279,6 +325,11 @@ def read_parcels_and_lock(
         if "parcel_polygons" in views and "parcels" in views:
             # Session V02b: the county filter sits below every whole-store window and
             # aggregate, so the read costs these counties' rows, not the store's.
+            views |= join_markers(con)  # V12: NULL zoning_code on an old store
+            if "rents" in views:
+                check_rents_view(
+                    con
+                )  # V12: a HUD-era store refuses, never a Binder error
             sql = county_parcels_sql(views, numbers, ", ".join(PARCEL_COLUMNS))
         else:  # no polygons: the stored view's own error, as before
             # Column names are constants here and county numbers are validated integers.
@@ -785,6 +836,8 @@ def _settings_json(settings: FilledSettings) -> dict[str, Any]:
         "envelope": _plain(asdict(settings.envelope)),
         "proforma": _plain(asdict(settings.proforma)),
         "baseline_overrides": _plain(settings.baseline_overrides),
+        "adu_arm": settings.adu_arm,
+        "utility_arm": settings.utility_arm,
     }
 
 
@@ -862,7 +915,8 @@ def run_deterministic_with_parcels(
     assumption_set = load_assumptions(assumptions_path)
     params = pro_forma_params(assumption_set)
     cfg = (settings or RunSettings()).filled(assumption_set)
-    baseline = load_baseline(BASELINE)
+    baseline_path = baseline_file()
+    baseline = load_baseline(baseline_path)
     if cfg.baseline_overrides:
         baseline = baseline.with_overrides(cfg.baseline_overrides)
     clock.tick("load inputs")
@@ -937,7 +991,9 @@ def run_deterministic_with_parcels(
     def today_side() -> _TodayResult:
         """Compute today once, in a worker thread beside the scenarios' bill sides."""
         own = _Clock()
-        resolved_today = resolve(None, baseline, parcels)
+        resolved_today = resolve(
+            None, baseline, parcels, cfg.adu_arm, index, cfg.utility_arm
+        )
         own.tick("today: resolve")
         side = _run_side(
             resolved_today,
@@ -980,7 +1036,7 @@ def run_deterministic_with_parcels(
         options table's fingerprint comes back as a side-worker future."""
         own = _Clock()
         p = f"{rf.id}: "
-        resolved = resolve(rf, baseline, parcels)
+        resolved = resolve(rf, baseline, parcels, cfg.adu_arm, index, cfg.utility_arm)
         scope = in_scope(rf, parcels)
         resolved = apply_scope(resolved, scope)
         own.tick(f"{p}resolve and scope")
@@ -1011,6 +1067,8 @@ def run_deterministic_with_parcels(
         # Today depends only on the baseline (no rule, no exemption), so it runs once.
         base_cfg = elig_settings(None)
         living = existing_living_area(parcels, base_cfg)
+        # V12: each parcel's jurisdiction and class, once for today and every scenario.
+        index = index_parcels(baseline, parcels)
         keys = _keys(parcels)
         # Today and the scenarios run in threads: numpy, Arrow compute and Parquet
         # encoding release the GIL. Today is submitted first, so it never waits on a
@@ -1061,7 +1119,7 @@ def run_deterministic_with_parcels(
                 "id": baseline.id,
                 "version": baseline.version,
                 "hash": inputs["baseline"],
-                "path": shown_path(BASELINE),
+                "path": shown_path(baseline_path),
             },
             "scenarios": scenario_info,
             "residential_parcels": _residential(today, co_no, numbers),

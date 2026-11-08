@@ -3,7 +3,7 @@
     "bill": {
       "median": 0.0,
       "p10": 0.0,
-      "p90": 0.591044311105
+      "p90": 0.630976121703
     },
     "buildout": [
       {
@@ -82,7 +82,7 @@
     "today": {
       "median": 0.0,
       "p10": 0.0,
-      "p90": 0.591044311105
+      "p90": 0.630976121703
     },
     "top_driver": null,
     "tornado": [
@@ -140,39 +140,39 @@
   },
   {
     "bill": {
-      "median": 0.487108525918,
+      "median": 0.561428204093,
       "p10": 0.0,
-      "p90": 0.699881945796
+      "p90": 0.72690944071
     },
     "buildout": [
       {
         "median": 0.0,
         "p10": 0.0,
-        "p90": 0.0364551074418,
+        "p90": 0.0381583033317,
         "year": 1
       },
       {
         "median": 0.0,
         "p10": 0.0,
-        "p90": 0.127592876046,
+        "p90": 0.133554061661,
         "year": 2
       },
       {
         "median": 0.0,
         "p10": 0.0,
-        "p90": 0.273413305813,
+        "p90": 0.286187274988,
         "year": 3
       },
       {
         "median": 0.0,
         "p10": 0.0,
-        "p90": 0.455688843022,
+        "p90": 0.476978791647,
         "year": 4
       },
       {
         "median": 0.0,
         "p10": 0.0,
-        "p90": 0.637964380231,
+        "p90": 0.667770308306,
         "year": 5
       }
     ],
@@ -198,7 +198,7 @@
         "name": "fits"
       },
       {
-        "count": 31,
+        "count": 34,
         "name": "feasible"
       },
       {
@@ -210,50 +210,45 @@
         "name": "no estimate"
       },
       {
-        "count": 0,
+        "count": 1,
         "name": "permits_authorized_median"
       }
     ],
     "median": 0.0,
     "p10": 0.0,
-    "p90": 0.637964380231,
+    "p90": 0.667770308306,
     "scenario": "fees-benchmark",
     "today": {
       "median": 0.0,
       "p10": 0.0,
-      "p90": 0.591044311105
+      "p90": 0.630976121703
     },
     "top_driver": "cap_rate",
     "tornado": [
       {
         "assumption_key": "cap_rate",
         "high": 0.0,
-        "low": 0.620810579807
-      },
-      {
-        "assumption_key": "builder_margin",
-        "high": 0.237368751103,
-        "low": 0.620810579807
+        "low": 0.292146155203
       },
       {
         "assumption_key": "rent_premium_new_build",
         "high": 0.620810579807,
-        "low": 0.237368751103
-      },
-      {
-        "assumption_key": "soft_cost_share",
-        "high": 0.237368751103,
-        "low": 0.620810579807
+        "low": 0.328664424604
       },
       {
         "assumption_key": "take_up_rate_adu",
-        "high": 0.68355,
-        "low": 0.46872
+        "high": 0.7497,
+        "low": 0.51408
       },
       {
         "assumption_key": "local_veto_probability",
-        "high": 0.515719115643,
-        "low": 0.616347235769
+        "high": 0.565627417157,
+        "low": 0.675993742456
+      },
+      {
+        "assumption_key": "builder_margin",
+        "high": 0.620810579807,
+        "low": 0.620810579807
       },
       {
         "assumption_key": "hard_cost_per_sqft",
@@ -262,18 +257,23 @@
       },
       {
         "assumption_key": "interest_rate",
-        "high": 0.566033175706,
-        "low": 0.566033175706
+        "high": 0.620810579807,
+        "low": 0.620810579807
+      },
+      {
+        "assumption_key": "soft_cost_share",
+        "high": 0.620810579807,
+        "low": 0.620810579807
       },
       {
         "assumption_key": "take_up_rate_missing_middle",
-        "high": 0.566033175706,
-        "low": 0.566033175706
+        "high": 0.620810579807,
+        "low": 0.620810579807
       },
       {
         "assumption_key": "take_up_rate_multifamily",
-        "high": 0.566033175706,
-        "low": 0.566033175706
+        "high": 0.620810579807,
+        "low": 0.620810579807
       }
     ]
   }

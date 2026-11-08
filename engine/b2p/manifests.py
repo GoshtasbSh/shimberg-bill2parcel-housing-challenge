@@ -556,11 +556,6 @@ _REVIEWED_ROWS: tuple[tuple[str, LicenceClass, tuple[str, ...]], ...] = (
         ("permits-bps",),
     ),
     (
-        "d4c4a104e877e51a34eb14bd09cd6780fe1f7926effa10e8be521c8e5b6bd6f6",
-        "permissive",
-        ("rents-hud",),
-    ),
-    (
         "4b799d48e2cb1efe2a46ede279e50001da0d3b2585b5e1c8bea1985a4b2a7c4b",
         "fetch-only",
         ("transit-gtfs",),
@@ -613,9 +608,31 @@ _V11A_ROWS: tuple[tuple[str, LicenceClass, tuple[str, ...]], ...] = (
         ("transit-gtfs-flix-us",),
     ),
 )
+# Session V12 (D-1.15): rents-acs replaces the retired HUD rents layer, whose reviewed
+# text is quoted by no layer any more and was removed so a stale text cannot pass. The
+# rents-acs text is the three Census quotes reviewed permissive for
+# construction-cost-bps plus the Census Data API attribution notice (shown although the
+# layer reads the keyless summary files, not the API; 06-source-sweep row 9). Proposed
+# permissive by the V12 builder, the same class as construction-cost-bps; the team lead
+# confirms it in the STATUS Decisions table (TEAM NOTE in session-V12.md).
+_V12_NOTE = (
+    "proposed by the V12 builder (construction-cost-bps Census quotes plus the Census "
+    "API attribution notice); team lead to confirm in STATUS Decisions, 2026-11-07"
+)
+_V12_ROWS: tuple[tuple[str, LicenceClass, tuple[str, ...]], ...] = (
+    (
+        "7a1a49be6ab87c4ad6cbd7ff61b31e9936024f37fcae545fd0c98389fb70833c",
+        "permissive",
+        ("rents-acs",),
+    ),
+)
 REVIEWED_LICENCES: dict[str, ReviewedLicence] = {
     sha: ReviewedLicence(licence_class=cls, layers=layers, note=note)
-    for rows, note in ((_REVIEWED_ROWS, _REVIEW_NOTE), (_V11A_ROWS, _V11A_NOTE))
+    for rows, note in (
+        (_REVIEWED_ROWS, _REVIEW_NOTE),
+        (_V11A_ROWS, _V11A_NOTE),
+        (_V12_ROWS, _V12_NOTE),
+    )
     for sha, cls, layers in rows
 }
 _REVIEWED_CLASS: dict[str, LicenceClass] = {

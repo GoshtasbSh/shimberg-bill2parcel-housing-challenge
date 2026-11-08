@@ -63,8 +63,8 @@ from b2p.manifests import (
 )
 from b2p.pipeline import (
     ASSUMPTIONS,
-    BASELINE,
     REBUILT,
+    baseline_file,
     checked_counties,
     git_commit,
     load_scenarios,
@@ -77,6 +77,7 @@ from b2p.pipeline import (
 from b2p.registry import layers_dir
 from b2p.rules import content_hash, rules_hash
 from b2p.runhash import methods_ref, resolve_methods, run_hash, run_identity
+from b2p.scenario import baseline_digest
 from b2p.simulate import simulate
 from b2p.store import COUNTY_FIPS, STORE, connect
 from b2p.treehash import package_tree_hash
@@ -288,8 +289,13 @@ def _file_inputs(
                 sha256=content_hash(item.model_dump(mode="json")),
             )
         )
+    baseline = baseline_file()  # the table chunks load (layer table wins)
     out.append(
-        InputHash(path=shown_path(BASELINE), role="baseline", sha256=_sha256(BASELINE))
+        InputHash(
+            path=_shown_in(baseline, data),
+            role="baseline",
+            sha256=baseline_digest(baseline),
+        )
     )
     return out
 
@@ -802,10 +808,14 @@ def _current(m: RunManifest, data: Path) -> dict[tuple[str, str | None], InputHa
     by_role: dict[str, list[InputHash]] = {}
     for item in m.inputs:
         by_role.setdefault(item.role, []).append(item)
-    for item in by_role.get("rules", []) + by_role.get("baseline", []):
+    for item in by_role.get("rules", []):
         path = resolve_input(item.path, data)
         if path.is_file():
             now.append(item.model_copy(update={"sha256": _sha256(path)}))
+    for item in by_role.get("baseline", []):  # YAML + its pinned JSON copy (V12)
+        path = resolve_input(item.path, data)
+        if path.is_file():
+            now.append(item.model_copy(update={"sha256": baseline_digest(path)}))
     for item in by_role.get("assumptions", []):
         path = resolve_input(item.path, data)
         if not path.is_file():
@@ -881,7 +891,9 @@ def _confine(m: RunManifest, data: Path) -> None:
     outside: list[str] = []
     for item in m.inputs:
         allowed = roots + (
-            [layers_dir().resolve()] if item.role == "layer_snapshot" else []
+            [layers_dir().resolve()]
+            if item.role in ("layer_snapshot", "baseline")  # a zoning-rules layer table
+            else []
         )
         path = resolve_input(item.path, data).resolve()
         if not any(path.is_relative_to(root) for root in allowed):

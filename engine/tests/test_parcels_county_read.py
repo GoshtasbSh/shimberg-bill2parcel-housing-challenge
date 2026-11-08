@@ -62,7 +62,7 @@ def old_read(data: Path, counties: list[int]) -> pa.Table:
 
 def write_everything(data: Path) -> None:
     """Counties 11, 12, 13 with duplicates, a NULL parcel id, a point outside every
-    place, a polygon without a point, ZIP rents and every fee area."""
+    place, a polygon without a point, county rents and every fee area."""
     write_polygons(data)
     rows = [(p, *parcel_point(co, i)) for co, i, p in parcels() if co == 11]
     write_polygon_part(data, 11, [*rows, (None, *parcel_point(11, 4))])  # type: ignore[list-item]
@@ -106,7 +106,7 @@ MISSING = [
     ["nal-dor"],
     ["places-census"],
     ["millage-dor", "impact-fees"],
-    ["rents-hud", "income-limits-fhfc", "bebr-projections"],
+    ["rents-acs", "income-limits-fhfc", "bebr-projections"],
     [
         "flood-nfhl",
         "transit-gtfs",
@@ -119,7 +119,7 @@ MISSING = [
         "places-census",
         "millage-dor",
         "impact-fees",
-        "rents-hud",
+        "rents-acs",
         "income-limits-fhfc",
         "bebr-projections",
         "flood-nfhl",

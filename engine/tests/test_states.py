@@ -333,6 +333,7 @@ V09_KEYS = {
 }
 
 
+@pytest.mark.usefixtures("class_baseline_file")
 def test_the_sample_run_is_byte_equal_to_the_main_2fd9ce8_golden(
     tmp_path: Path,
 ) -> None:

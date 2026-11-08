@@ -76,6 +76,12 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V09 | BLOCKED | docs/reports/v2/session-V09.md | pending (awaiting decisions: later-owners.json owners for 7 design keys, figma-diff stops at fixtures:design; re-plant of 4 hallucination recordings under key v2) | 2026-11-07 |
 | V09 | READY | docs/reports/v2/session-V09.md | pending (resume 28c75d0: later-owners.json per team-lead decision, 4 hallucination recordings re-planted under key v2, 14 skips cleared, compiler-accuracy 200; figma-diff F1 green on Linux; F2 must lazy-load the validator, 90 KB budget) | 2026-11-08 |
 | V09 | READY | docs/reports/v2/session-V09.md | pending (project-lead gate fix db40f86: app gate mirrors the engine Figure rules, shared 25-case invalid table run by pytest and vitest; pooled_gate_passed const false, backtest_pass const null until V26; strict ints; FIPS prefix in schema; F2 must lazy-load the validator, 94442 B gz with first route; merge waits on the S08 note) | 2026-11-08 |
+| V12 | IN-PROGRESS | docs/reports/v2/session-V12.md | pending | 2026-11-07 |
+| V12 | BLOCKED | docs/reports/v2/session-V12.md | pending (gate red: api inspector test, awaiting TEAM LEAD B1 on 3 zoning keys NOT FOUND; WP1+WP2 checker PASS) | 2026-11-07 |
+| V12 | READY | docs/reports/v2/session-V12.md | pending (team lead B1 option A -> V11c, utility arms served default, API fixture via B2P_LAYERS_DIR; make test lint green 4196; judged bench at merge gate, load 5.7) | 2026-11-07 |
+| V12 | READY | docs/reports/v2/session-V12.md | pending (lead-gate fix round: run identity hashes the baseline file used + JSON copy, HUD-era store refuses with rebuild commands, census host pin + mid-read change check; tests 4203 pass, lint ok) | 2026-11-07 |
+| V12 | READY | docs/reports/v2/session-V12.md | pending (lead gate 2: refusal names real commands, proven on a main-data clone: fetch rents-acs rebuilds store, verify ok, Alachua simulate exit 0; tests 4204 pass, lint ok) | 2026-11-07 |
+| V12 | MERGED | docs/reports/v2/session-V12.md | dab7517 (main data: rents-acs fetched, store rebuilt, verify 13 rows; lock + NOTICE 76bc6e2; CI green) | 2026-11-08 |
 
 ## Decisions
 
@@ -144,3 +150,6 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V08 child env (ARCH-16 amended) | APPROVED: run, seed-store and live-worker children get the base 6 plus the non-secret engine settings B2P_STATE, B2P_DATA_LOCK, B2P_DUCKDB_MEMORY_LIMIT, B2P_DUCKDB_THREADS, B2P_PARCELS_PER_CHUNK, B2P_WORKSPACE when the API has them; ingest child stays base 6; never B2P_LLM_*, proxy or CA variables, keys or tokens. (team lead) | 2026-11-07 |
 | V08 run-job wall | ACCEPTED: about +0.6 s per run job from engine import in the ARCH-16 run child is the lane cost; a pre-imported standby child is CARRYOVER -> V25. (team lead) | 2026-11-07 |
 | V08 D-2.5 memory sum | DEFERRED: largest chunk + API + margin = 8.27e9 B exceeds the 8 GB sum; chunk sizing unchanged; decide after the B10 footprint measure on a full 434k chunk (V25 or Phase S). (team lead) | 2026-11-07 |
+| V12 rents-acs licence | APPROVED: rents-acs (ACS 2020-2024 B25031/B25111, Alachua row only, through Guard) gets licence class permissive, same Census basis as construction-cost-bps, census.gov cited. (team lead) | 2026-11-07 |
+| V12 zoning keys B1 | OPTION A: max_units_by_right, lot_coverage_max, approval_by_right stay NOT FOUND (not_found_as_missing_input true, no estimate defaults); real Alachua options are missing_inputs until follow-up V11c researches the 3 fields per district with citations. (team lead) | 2026-11-07 |
+| V12 utility-conditional values | TWO ARMS: served and unserved values both computed (utility_arm in run identity, not drawn); served is the headline, labelled utility-conditional, until a cited water/sewer service layer exists; owner/option conditions never set today's value. (team lead) | 2026-11-07 |
