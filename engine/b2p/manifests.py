@@ -66,8 +66,11 @@ def _pack_county(number: int) -> int:
 # 77, the bounds in the exported run manifest schema), then membership.
 _CO_LO, _CO_HI = states.active().county_numbers
 CountyNumber = Annotated[int, Field(ge=_CO_LO, le=_CO_HI), AfterValidator(_pack_county)]
+# The pattern names the registered state prefixes too, so the exported JSON Schema (and
+# the app's ajv gate, V09) refuses what _registered_state refuses.
+_FIPS_PATTERN = "^(" + "|".join(sorted(STATE_FIPS)) + ")[0-9]{3}$"
 CountyFips = Annotated[
-    str, StringConstraints(pattern=r"^[0-9]{5}$"), AfterValidator(_registered_state)
+    str, StringConstraints(pattern=_FIPS_PATTERN), AfterValidator(_registered_state)
 ]
 GitCommit = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{7,40}$")]
 RunId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$")]

@@ -79,7 +79,10 @@ export interface StateFigure {
   p90: number | null;
   p_gt0?: number | null;
   p_meaningful?: number | null;
-  pooled_gate_passed: boolean;
+  /**
+   * false until V26 defines the pooled backtest gate
+   */
+  pooled_gate_passed: false;
   proxy_variance_share?: number | null;
   run_hash: string;
   scenario: string;
@@ -137,7 +140,10 @@ export interface CountyFigure {
   backtest_by_class?: {
     [k: string]: boolean | null;
   } | null;
-  backtest_pass: boolean | null;
+  /**
+   * null (not yet backtested) until V26 defines the pass rule
+   */
+  backtest_pass: null;
   badges?: (
     | "mostly_pooled"
     | "rail_only"

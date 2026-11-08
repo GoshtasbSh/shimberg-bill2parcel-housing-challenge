@@ -51,7 +51,7 @@
       "default": null
     },
     "county_fips": {
-      "pattern": "^[0-9]{5}$",
+      "pattern": "^(09|12|49)[0-9]{3}$",
       "title": "County Fips",
       "type": "string"
     },

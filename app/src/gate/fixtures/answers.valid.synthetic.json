@@ -77,7 +77,7 @@
    "p10": 1450,
    "p90": 3672,
    "n_draws": 512,
-   "backtest_pass": true,
+   "backtest_pass": null,
    "coverage_tier": "tier_1"
   }
  ]

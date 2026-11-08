@@ -6,11 +6,11 @@ import * as ajvRuntime0 from "ajv/dist/runtime/ucs2length.js";
 
 export const validateFigure = validate64;
 const schema21 = {"description":"One Figure, state or county by its level key.","discriminator":{"propertyName":"level"},"oneOf":[{"$ref":"#/$defs/StateFigure"},{"$ref":"#/$defs/CountyFigure"}],"title":"Figure","type":"object"};
-const schema22 = {"additionalProperties":false,"description":"A state Figure: the pooled gate and the counties left out (D-3.14).","properties":{"badges":{"items":{"enum":["mostly_pooled","rail_only","builder_response_at_floor","zoning_today_not_found","adu_response_estimate","proxy_zoning"],"type":"string"},"type":"array"},"band_basis":{"enum":["count_predictive","parameter_uncertainty_only"],"type":"string"},"baseline_status":{"anyOf":[{"enum":["backtest_passed","backtest_not_passed","builder_response_not_backtested","method_variant_not_backtested"],"type":"string"},{"type":"null"}],"default":null},"beta_source":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null},"bill_direction":{"anyOf":[{"enum":["relaxing","restricting","mixed"],"type":"string"},{"type":"null"}],"default":null,"description":"None until rules carry a direction (A1-1, V13)"},"cannot_say":{"items":{"minLength":1,"type":"string"},"minItems":1,"type":"array"},"ceiling_binding":{"anyOf":[{"type":"boolean"},{"type":"null"}],"default":null},"clause_ids":{"items":{"type":"string"},"type":"array"},"coverage_tier":{"enum":["tier_1","tier_2","tier_3","excluded","not_computed"],"type":"string"},"defaults_ref":{"anyOf":[{"pattern":"^[0-9a-f]{64}$","type":"string"},{"type":"null"}],"default":null},"district_ids":{"items":{"type":"string"},"type":"array"},"estimated_counties":{"items":{"pattern":"^[0-9]{5}$","type":"string"},"type":"array"},"excluded_counties":{"items":{"pattern":"^[0-9]{5}$","type":"string"},"type":"array"},"excluded_parcel_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"flip_input":{"anyOf":[{"$ref":"#/$defs/FlipInput"},{"type":"null"}],"default":null},"floor_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"labels":{"items":{"type":"string"},"type":"array"},"level":{"const":"state","type":"string"},"mean":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"median":{"anyOf":[{"type":"number"},{"type":"null"}],"description":"on a difference Figure the signed change in homes (A1-1)"},"methods_ref":{"pattern":"^[0-9a-f]{64}$","type":"string"},"n_draws":{"description":"number of simulated futures","exclusiveMinimum":0,"type":"integer"},"new_plat":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"no_value_reason":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null},"oos_status":{"anyOf":[{"enum":["out_of_sample","pseudo_out_of_sample"],"type":"string"},{"type":"null"}],"default":null},"p10":{"anyOf":[{"type":"number"},{"type":"null"}]},"p90":{"anyOf":[{"type":"number"},{"type":"null"}]},"p_gt0":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"p_meaningful":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"pooled_gate_passed":{"type":"boolean"},"proxy_variance_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"run_hash":{"pattern":"^[0-9a-f]{64}$","type":"string"},"scenario":{"minLength":1,"type":"string"},"schema_version":{"pattern":"^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$","type":"string"},"se":{"anyOf":[{"type":"number"},{"const":"SE pending","type":"string"}],"default":"SE pending"},"side":{"anyOf":[{"enum":["today","bill"],"type":"string"},{"type":"null"}],"description":"level Figures only: which side's homes; None on a difference"},"source_status":{"enum":["found","none_levied","estimate","proxy","benchmark","mar_point","not_found","not_computed","partial","synthetic","simulated","capacity_only","exact_point"],"type":"string"},"stamp":{"anyOf":[{"enum":["backtest_passed","backtest_not_passed","builder_response_not_backtested","method_variant_not_backtested"],"type":"string"},{"type":"null"}],"description":"the face stamp; None: none applies yet"},"stamp_scope":{"enum":["level","difference"],"type":"string"},"threshold":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"tier_counts":{"additionalProperties":{"type":"integer"},"propertyNames":{"enum":["tier_1","tier_2","tier_3","excluded","not_computed"]},"type":"object"},"units_basis":{"minLength":1,"type":"string"}},"required":["schema_version","scenario","stamp_scope","side","median","p10","p90","n_draws","units_basis","band_basis","stamp","source_status","cannot_say","run_hash","methods_ref","level","pooled_gate_passed","coverage_tier","estimated_counties","excluded_counties"],"title":"StateFigure","type":"object"};
+const schema22 = {"additionalProperties":false,"description":"A state Figure: the pooled gate and the counties left out (D-3.14).","properties":{"badges":{"items":{"enum":["mostly_pooled","rail_only","builder_response_at_floor","zoning_today_not_found","adu_response_estimate","proxy_zoning"],"type":"string"},"type":"array"},"band_basis":{"enum":["count_predictive","parameter_uncertainty_only"],"type":"string"},"baseline_status":{"anyOf":[{"enum":["backtest_passed","backtest_not_passed","builder_response_not_backtested","method_variant_not_backtested"],"type":"string"},{"type":"null"}],"default":null},"beta_source":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null},"bill_direction":{"anyOf":[{"enum":["relaxing","restricting","mixed"],"type":"string"},{"type":"null"}],"default":null,"description":"None until rules carry a direction (A1-1, V13)"},"cannot_say":{"items":{"minLength":1,"type":"string"},"minItems":1,"type":"array"},"ceiling_binding":{"anyOf":[{"type":"boolean"},{"type":"null"}],"default":null},"clause_ids":{"items":{"type":"string"},"type":"array"},"coverage_tier":{"enum":["tier_1","tier_2","tier_3","excluded","not_computed"],"type":"string"},"defaults_ref":{"anyOf":[{"pattern":"^[0-9a-f]{64}$","type":"string"},{"type":"null"}],"default":null},"district_ids":{"items":{"type":"string"},"type":"array"},"estimated_counties":{"items":{"pattern":"^(09|12|49)[0-9]{3}$","type":"string"},"type":"array"},"excluded_counties":{"items":{"pattern":"^(09|12|49)[0-9]{3}$","type":"string"},"type":"array"},"excluded_parcel_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"flip_input":{"anyOf":[{"$ref":"#/$defs/FlipInput"},{"type":"null"}],"default":null},"floor_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"labels":{"items":{"type":"string"},"type":"array"},"level":{"const":"state","type":"string"},"mean":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"median":{"anyOf":[{"type":"number"},{"type":"null"}],"description":"on a difference Figure the signed change in homes (A1-1)"},"methods_ref":{"pattern":"^[0-9a-f]{64}$","type":"string"},"n_draws":{"description":"number of simulated futures","exclusiveMinimum":0,"type":"integer"},"new_plat":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"no_value_reason":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null},"oos_status":{"anyOf":[{"enum":["out_of_sample","pseudo_out_of_sample"],"type":"string"},{"type":"null"}],"default":null},"p10":{"anyOf":[{"type":"number"},{"type":"null"}]},"p90":{"anyOf":[{"type":"number"},{"type":"null"}]},"p_gt0":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"p_meaningful":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"pooled_gate_passed":{"const":false,"description":"false until V26 defines the pooled backtest gate","type":"boolean"},"proxy_variance_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"run_hash":{"pattern":"^[0-9a-f]{64}$","type":"string"},"scenario":{"minLength":1,"type":"string"},"schema_version":{"pattern":"^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$","type":"string"},"se":{"anyOf":[{"type":"number"},{"const":"SE pending","type":"string"}],"default":"SE pending"},"side":{"anyOf":[{"enum":["today","bill"],"type":"string"},{"type":"null"}],"description":"level Figures only: which side's homes; None on a difference"},"source_status":{"enum":["found","none_levied","estimate","proxy","benchmark","mar_point","not_found","not_computed","partial","synthetic","simulated","capacity_only","exact_point"],"type":"string"},"stamp":{"anyOf":[{"enum":["backtest_passed","backtest_not_passed","builder_response_not_backtested","method_variant_not_backtested"],"type":"string"},{"type":"null"}],"description":"the face stamp; None: none applies yet"},"stamp_scope":{"enum":["level","difference"],"type":"string"},"threshold":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"tier_counts":{"additionalProperties":{"type":"integer"},"propertyNames":{"enum":["tier_1","tier_2","tier_3","excluded","not_computed"]},"type":"object"},"units_basis":{"minLength":1,"type":"string"}},"required":["schema_version","scenario","stamp_scope","side","median","p10","p90","n_draws","units_basis","band_basis","stamp","source_status","cannot_say","run_hash","methods_ref","level","pooled_gate_passed","coverage_tier","estimated_counties","excluded_counties"],"title":"StateFigure","type":"object"};
 const func1 = Object.prototype.hasOwnProperty;
 const func2 = (ajvRuntime0.default?.default ?? ajvRuntime0.default);
 const pattern3 = new RegExp("^[0-9a-f]{64}$", "u");
-const pattern4 = new RegExp("^[0-9]{5}$", "u");
+const pattern4 = new RegExp("^(09|12|49)[0-9]{3}$", "u");
 const pattern8 = new RegExp("^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$", "u");
 const schema23 = {"additionalProperties":false,"description":"The one input whose change flips a ranking (D-3.5, sensitivity job B14).","properties":{"flip_value":{"type":"number"},"inside_cited_range":{"type":"boolean"},"key":{"minLength":1,"type":"string"}},"required":["key","flip_value","inside_cited_range"],"title":"FlipInput","type":"object"};
 
@@ -650,7 +650,7 @@ const _errs54 = errors;
 if(errors === _errs54){
 if(typeof data16 === "string"){
 if(!pattern4.test(data16)){
-validate55.errors = [{instancePath:instancePath+"/estimated_counties/" + i4,schemaPath:"#/properties/estimated_counties/items/pattern",keyword:"pattern",params:{pattern: "^[0-9]{5}$"}}];
+validate55.errors = [{instancePath:instancePath+"/estimated_counties/" + i4,schemaPath:"#/properties/estimated_counties/items/pattern",keyword:"pattern",params:{pattern: "^(09|12|49)[0-9]{3}$"}}];
 return false;
 }
 }
@@ -689,7 +689,7 @@ const _errs58 = errors;
 if(errors === _errs58){
 if(typeof data18 === "string"){
 if(!pattern4.test(data18)){
-validate55.errors = [{instancePath:instancePath+"/excluded_counties/" + i5,schemaPath:"#/properties/excluded_counties/items/pattern",keyword:"pattern",params:{pattern: "^[0-9]{5}$"}}];
+validate55.errors = [{instancePath:instancePath+"/excluded_counties/" + i5,schemaPath:"#/properties/excluded_counties/items/pattern",keyword:"pattern",params:{pattern: "^(09|12|49)[0-9]{3}$"}}];
 return false;
 }
 }
@@ -1633,9 +1633,14 @@ var valid0 = true;
 }
 if(valid0){
 if(data.pooled_gate_passed !== undefined){
+let data36 = data.pooled_gate_passed;
 const _errs141 = errors;
-if(typeof data.pooled_gate_passed !== "boolean"){
+if(typeof data36 !== "boolean"){
 validate55.errors = [{instancePath:instancePath+"/pooled_gate_passed",schemaPath:"#/properties/pooled_gate_passed/type",keyword:"type",params:{type: "boolean"}}];
+return false;
+}
+if(false !== data36){
+validate55.errors = [{instancePath:instancePath+"/pooled_gate_passed",schemaPath:"#/properties/pooled_gate_passed/const",keyword:"const",params:{allowedValue: false}}];
 return false;
 }
 var valid0 = _errs141 === errors;
@@ -2229,7 +2234,7 @@ return errors === 0;
 }
 validate55.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-const schema24 = {"additionalProperties":false,"description":"A county Figure: its backtest pass (None: not yet backtested) and tier.","properties":{"backtest_by_class":{"anyOf":[{"additionalProperties":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"type":"object"},{"type":"null"}],"default":null},"backtest_pass":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"badges":{"items":{"enum":["mostly_pooled","rail_only","builder_response_at_floor","zoning_today_not_found","adu_response_estimate","proxy_zoning"],"type":"string"},"type":"array"},"band_basis":{"enum":["count_predictive","parameter_uncertainty_only"],"type":"string"},"baseline_status":{"anyOf":[{"enum":["backtest_passed","backtest_not_passed","builder_response_not_backtested","method_variant_not_backtested"],"type":"string"},{"type":"null"}],"default":null},"beta_source":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null},"bill_direction":{"anyOf":[{"enum":["relaxing","restricting","mixed"],"type":"string"},{"type":"null"}],"default":null,"description":"None until rules carry a direction (A1-1, V13)"},"cannot_say":{"items":{"minLength":1,"type":"string"},"minItems":1,"type":"array"},"ceiling_binding":{"anyOf":[{"type":"boolean"},{"type":"null"}],"default":null},"clause_ids":{"items":{"type":"string"},"type":"array"},"county_fips":{"pattern":"^[0-9]{5}$","type":"string"},"coverage_tier":{"enum":["tier_1","tier_2","tier_3","excluded","not_computed"],"type":"string"},"defaults_ref":{"anyOf":[{"pattern":"^[0-9a-f]{64}$","type":"string"},{"type":"null"}],"default":null},"district_ids":{"items":{"type":"string"},"type":"array"},"flip_input":{"anyOf":[{"$ref":"#/$defs/FlipInput"},{"type":"null"}],"default":null},"floor_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"labels":{"items":{"type":"string"},"type":"array"},"level":{"const":"county","type":"string"},"mean":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"median":{"anyOf":[{"type":"number"},{"type":"null"}],"description":"on a difference Figure the signed change in homes (A1-1)"},"methods_ref":{"pattern":"^[0-9a-f]{64}$","type":"string"},"n_draws":{"description":"number of simulated futures","exclusiveMinimum":0,"type":"integer"},"new_plat":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"no_value_reason":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null},"oos_status":{"anyOf":[{"enum":["out_of_sample","pseudo_out_of_sample"],"type":"string"},{"type":"null"}],"default":null},"p10":{"anyOf":[{"type":"number"},{"type":"null"}]},"p90":{"anyOf":[{"type":"number"},{"type":"null"}]},"p_gt0":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"p_meaningful":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"proxy_variance_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"proxy_zoning":{"anyOf":[{"type":"boolean"},{"type":"null"}],"default":null},"residential_parcels":{"anyOf":[{"minimum":0,"type":"integer"},{"type":"null"}],"default":null},"run_hash":{"pattern":"^[0-9a-f]{64}$","type":"string"},"scenario":{"minLength":1,"type":"string"},"schema_version":{"pattern":"^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$","type":"string"},"se":{"anyOf":[{"type":"number"},{"const":"SE pending","type":"string"}],"default":"SE pending"},"side":{"anyOf":[{"enum":["today","bill"],"type":"string"},{"type":"null"}],"description":"level Figures only: which side's homes; None on a difference"},"source_status":{"enum":["found","none_levied","estimate","proxy","benchmark","mar_point","not_found","not_computed","partial","synthetic","simulated","capacity_only","exact_point"],"type":"string"},"stamp":{"anyOf":[{"enum":["backtest_passed","backtest_not_passed","builder_response_not_backtested","method_variant_not_backtested"],"type":"string"},{"type":"null"}],"description":"the face stamp; None: none applies yet"},"stamp_scope":{"enum":["level","difference"],"type":"string"},"threshold":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"units_basis":{"minLength":1,"type":"string"}},"required":["schema_version","scenario","stamp_scope","side","median","p10","p90","n_draws","units_basis","band_basis","stamp","source_status","cannot_say","run_hash","methods_ref","level","county_fips","backtest_pass","coverage_tier"],"title":"CountyFigure","type":"object"};
+const schema24 = {"additionalProperties":false,"description":"A county Figure: its backtest pass (None: not yet backtested) and tier.","properties":{"backtest_by_class":{"anyOf":[{"additionalProperties":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"type":"object"},{"type":"null"}],"default":null},"backtest_pass":{"description":"null (not yet backtested) until V26 defines the pass rule","type":"null"},"badges":{"items":{"enum":["mostly_pooled","rail_only","builder_response_at_floor","zoning_today_not_found","adu_response_estimate","proxy_zoning"],"type":"string"},"type":"array"},"band_basis":{"enum":["count_predictive","parameter_uncertainty_only"],"type":"string"},"baseline_status":{"anyOf":[{"enum":["backtest_passed","backtest_not_passed","builder_response_not_backtested","method_variant_not_backtested"],"type":"string"},{"type":"null"}],"default":null},"beta_source":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null},"bill_direction":{"anyOf":[{"enum":["relaxing","restricting","mixed"],"type":"string"},{"type":"null"}],"default":null,"description":"None until rules carry a direction (A1-1, V13)"},"cannot_say":{"items":{"minLength":1,"type":"string"},"minItems":1,"type":"array"},"ceiling_binding":{"anyOf":[{"type":"boolean"},{"type":"null"}],"default":null},"clause_ids":{"items":{"type":"string"},"type":"array"},"county_fips":{"pattern":"^(09|12|49)[0-9]{3}$","type":"string"},"coverage_tier":{"enum":["tier_1","tier_2","tier_3","excluded","not_computed"],"type":"string"},"defaults_ref":{"anyOf":[{"pattern":"^[0-9a-f]{64}$","type":"string"},{"type":"null"}],"default":null},"district_ids":{"items":{"type":"string"},"type":"array"},"flip_input":{"anyOf":[{"$ref":"#/$defs/FlipInput"},{"type":"null"}],"default":null},"floor_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"labels":{"items":{"type":"string"},"type":"array"},"level":{"const":"county","type":"string"},"mean":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"median":{"anyOf":[{"type":"number"},{"type":"null"}],"description":"on a difference Figure the signed change in homes (A1-1)"},"methods_ref":{"pattern":"^[0-9a-f]{64}$","type":"string"},"n_draws":{"description":"number of simulated futures","exclusiveMinimum":0,"type":"integer"},"new_plat":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"no_value_reason":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null},"oos_status":{"anyOf":[{"enum":["out_of_sample","pseudo_out_of_sample"],"type":"string"},{"type":"null"}],"default":null},"p10":{"anyOf":[{"type":"number"},{"type":"null"}]},"p90":{"anyOf":[{"type":"number"},{"type":"null"}]},"p_gt0":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"p_meaningful":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"proxy_variance_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"proxy_zoning":{"anyOf":[{"type":"boolean"},{"type":"null"}],"default":null},"residential_parcels":{"anyOf":[{"minimum":0,"type":"integer"},{"type":"null"}],"default":null},"run_hash":{"pattern":"^[0-9a-f]{64}$","type":"string"},"scenario":{"minLength":1,"type":"string"},"schema_version":{"pattern":"^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$","type":"string"},"se":{"anyOf":[{"type":"number"},{"const":"SE pending","type":"string"}],"default":"SE pending"},"side":{"anyOf":[{"enum":["today","bill"],"type":"string"},{"type":"null"}],"description":"level Figures only: which side's homes; None on a difference"},"source_status":{"enum":["found","none_levied","estimate","proxy","benchmark","mar_point","not_found","not_computed","partial","synthetic","simulated","capacity_only","exact_point"],"type":"string"},"stamp":{"anyOf":[{"enum":["backtest_passed","backtest_not_passed","builder_response_not_backtested","method_variant_not_backtested"],"type":"string"},{"type":"null"}],"description":"the face stamp; None: none applies yet"},"stamp_scope":{"enum":["level","difference"],"type":"string"},"threshold":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"units_basis":{"minLength":1,"type":"string"}},"required":["schema_version","scenario","stamp_scope","side","median","p10","p90","n_draws","units_basis","band_basis","stamp","source_status","cannot_say","run_hash","methods_ref","level","county_fips","backtest_pass","coverage_tier"],"title":"CountyFigure","type":"object"};
 
 function validate58(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -2380,58 +2385,10 @@ var valid0 = true;
 }
 if(valid0){
 if(data.backtest_pass !== undefined){
-let data2 = data.backtest_pass;
 const _errs15 = errors;
-const _errs16 = errors;
-let valid4 = false;
-const _errs17 = errors;
-if(typeof data2 !== "boolean"){
-const err6 = {instancePath:instancePath+"/backtest_pass",schemaPath:"#/properties/backtest_pass/anyOf/0/type",keyword:"type",params:{type: "boolean"}};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
-errors++;
-}
-var _valid2 = _errs17 === errors;
-valid4 = valid4 || _valid2;
-const _errs19 = errors;
-if(data2 !== null){
-const err7 = {instancePath:instancePath+"/backtest_pass",schemaPath:"#/properties/backtest_pass/anyOf/1/type",keyword:"type",params:{type: "null"}};
-if(vErrors === null){
-vErrors = [err7];
-}
-else {
-vErrors.push(err7);
-}
-errors++;
-}
-var _valid2 = _errs19 === errors;
-valid4 = valid4 || _valid2;
-if(!valid4){
-const err8 = {instancePath:instancePath+"/backtest_pass",schemaPath:"#/properties/backtest_pass/anyOf",keyword:"anyOf",params:{}};
-if(vErrors === null){
-vErrors = [err8];
-}
-else {
-vErrors.push(err8);
-}
-errors++;
-validate58.errors = vErrors;
+if(data.backtest_pass !== null){
+validate58.errors = [{instancePath:instancePath+"/backtest_pass",schemaPath:"#/properties/backtest_pass/type",keyword:"type",params:{type: "null"}}];
 return false;
-}
-else {
-errors = _errs16;
-if(vErrors !== null){
-if(_errs16){
-vErrors.length = _errs16;
-}
-else {
-vErrors = null;
-}
-}
 }
 var valid0 = _errs15 === errors;
 }
@@ -2441,14 +2398,14 @@ var valid0 = true;
 if(valid0){
 if(data.badges !== undefined){
 let data3 = data.badges;
-const _errs21 = errors;
-if(errors === _errs21){
+const _errs17 = errors;
+if(errors === _errs17){
 if(Array.isArray(data3)){
-var valid5 = true;
+var valid4 = true;
 const len0 = data3.length;
 for(let i0=0; i0<len0; i0++){
 let data4 = data3[i0];
-const _errs23 = errors;
+const _errs19 = errors;
 if(typeof data4 !== "string"){
 validate58.errors = [{instancePath:instancePath+"/badges/" + i0,schemaPath:"#/properties/badges/items/type",keyword:"type",params:{type: "string"}}];
 return false;
@@ -2457,8 +2414,8 @@ if(!((((((data4 === "mostly_pooled") || (data4 === "rail_only")) || (data4 === "
 validate58.errors = [{instancePath:instancePath+"/badges/" + i0,schemaPath:"#/properties/badges/items/enum",keyword:"enum",params:{allowedValues: schema24.properties.badges.items.enum}}];
 return false;
 }
-var valid5 = _errs23 === errors;
-if(!valid5){
+var valid4 = _errs19 === errors;
+if(!valid4){
 break;
 }
 }
@@ -2468,7 +2425,7 @@ validate58.errors = [{instancePath:instancePath+"/badges",schemaPath:"#/properti
 return false;
 }
 }
-var valid0 = _errs21 === errors;
+var valid0 = _errs17 === errors;
 }
 else {
 var valid0 = true;
@@ -2476,7 +2433,7 @@ var valid0 = true;
 if(valid0){
 if(data.band_basis !== undefined){
 let data5 = data.band_basis;
-const _errs25 = errors;
+const _errs21 = errors;
 if(typeof data5 !== "string"){
 validate58.errors = [{instancePath:instancePath+"/band_basis",schemaPath:"#/properties/band_basis/type",keyword:"type",params:{type: "string"}}];
 return false;
@@ -2485,7 +2442,7 @@ if(!((data5 === "count_predictive") || (data5 === "parameter_uncertainty_only"))
 validate58.errors = [{instancePath:instancePath+"/band_basis",schemaPath:"#/properties/band_basis/enum",keyword:"enum",params:{allowedValues: schema24.properties.band_basis.enum}}];
 return false;
 }
-var valid0 = _errs25 === errors;
+var valid0 = _errs21 === errors;
 }
 else {
 var valid0 = true;
@@ -2493,12 +2450,47 @@ var valid0 = true;
 if(valid0){
 if(data.baseline_status !== undefined){
 let data6 = data.baseline_status;
-const _errs27 = errors;
-const _errs28 = errors;
-let valid6 = false;
-const _errs29 = errors;
+const _errs23 = errors;
+const _errs24 = errors;
+let valid5 = false;
+const _errs25 = errors;
 if(typeof data6 !== "string"){
-const err9 = {instancePath:instancePath+"/baseline_status",schemaPath:"#/properties/baseline_status/anyOf/0/type",keyword:"type",params:{type: "string"}};
+const err6 = {instancePath:instancePath+"/baseline_status",schemaPath:"#/properties/baseline_status/anyOf/0/type",keyword:"type",params:{type: "string"}};
+if(vErrors === null){
+vErrors = [err6];
+}
+else {
+vErrors.push(err6);
+}
+errors++;
+}
+if(!((((data6 === "backtest_passed") || (data6 === "backtest_not_passed")) || (data6 === "builder_response_not_backtested")) || (data6 === "method_variant_not_backtested"))){
+const err7 = {instancePath:instancePath+"/baseline_status",schemaPath:"#/properties/baseline_status/anyOf/0/enum",keyword:"enum",params:{allowedValues: schema24.properties.baseline_status.anyOf[0].enum}};
+if(vErrors === null){
+vErrors = [err7];
+}
+else {
+vErrors.push(err7);
+}
+errors++;
+}
+var _valid2 = _errs25 === errors;
+valid5 = valid5 || _valid2;
+const _errs27 = errors;
+if(data6 !== null){
+const err8 = {instancePath:instancePath+"/baseline_status",schemaPath:"#/properties/baseline_status/anyOf/1/type",keyword:"type",params:{type: "null"}};
+if(vErrors === null){
+vErrors = [err8];
+}
+else {
+vErrors.push(err8);
+}
+errors++;
+}
+var _valid2 = _errs27 === errors;
+valid5 = valid5 || _valid2;
+if(!valid5){
+const err9 = {instancePath:instancePath+"/baseline_status",schemaPath:"#/properties/baseline_status/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err9];
 }
@@ -2506,9 +2498,34 @@ else {
 vErrors.push(err9);
 }
 errors++;
+validate58.errors = vErrors;
+return false;
 }
-if(!((((data6 === "backtest_passed") || (data6 === "backtest_not_passed")) || (data6 === "builder_response_not_backtested")) || (data6 === "method_variant_not_backtested"))){
-const err10 = {instancePath:instancePath+"/baseline_status",schemaPath:"#/properties/baseline_status/anyOf/0/enum",keyword:"enum",params:{allowedValues: schema24.properties.baseline_status.anyOf[0].enum}};
+else {
+errors = _errs24;
+if(vErrors !== null){
+if(_errs24){
+vErrors.length = _errs24;
+}
+else {
+vErrors = null;
+}
+}
+}
+var valid0 = _errs23 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.beta_source !== undefined){
+let data7 = data.beta_source;
+const _errs29 = errors;
+const _errs30 = errors;
+let valid6 = false;
+const _errs31 = errors;
+if(typeof data7 !== "string"){
+const err10 = {instancePath:instancePath+"/beta_source",schemaPath:"#/properties/beta_source/anyOf/0/type",keyword:"type",params:{type: "string"}};
 if(vErrors === null){
 vErrors = [err10];
 }
@@ -2517,11 +2534,11 @@ vErrors.push(err10);
 }
 errors++;
 }
-var _valid3 = _errs29 === errors;
+var _valid3 = _errs31 === errors;
 valid6 = valid6 || _valid3;
-const _errs31 = errors;
-if(data6 !== null){
-const err11 = {instancePath:instancePath+"/baseline_status",schemaPath:"#/properties/baseline_status/anyOf/1/type",keyword:"type",params:{type: "null"}};
+const _errs33 = errors;
+if(data7 !== null){
+const err11 = {instancePath:instancePath+"/beta_source",schemaPath:"#/properties/beta_source/anyOf/1/type",keyword:"type",params:{type: "null"}};
 if(vErrors === null){
 vErrors = [err11];
 }
@@ -2530,10 +2547,10 @@ vErrors.push(err11);
 }
 errors++;
 }
-var _valid3 = _errs31 === errors;
+var _valid3 = _errs33 === errors;
 valid6 = valid6 || _valid3;
 if(!valid6){
-const err12 = {instancePath:instancePath+"/baseline_status",schemaPath:"#/properties/baseline_status/anyOf",keyword:"anyOf",params:{}};
+const err12 = {instancePath:instancePath+"/beta_source",schemaPath:"#/properties/beta_source/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err12];
 }
@@ -2545,30 +2562,30 @@ validate58.errors = vErrors;
 return false;
 }
 else {
-errors = _errs28;
+errors = _errs30;
 if(vErrors !== null){
-if(_errs28){
-vErrors.length = _errs28;
+if(_errs30){
+vErrors.length = _errs30;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs27 === errors;
+var valid0 = _errs29 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
-if(data.beta_source !== undefined){
-let data7 = data.beta_source;
-const _errs33 = errors;
-const _errs34 = errors;
-let valid7 = false;
+if(data.bill_direction !== undefined){
+let data8 = data.bill_direction;
 const _errs35 = errors;
-if(typeof data7 !== "string"){
-const err13 = {instancePath:instancePath+"/beta_source",schemaPath:"#/properties/beta_source/anyOf/0/type",keyword:"type",params:{type: "string"}};
+const _errs36 = errors;
+let valid7 = false;
+const _errs37 = errors;
+if(typeof data8 !== "string"){
+const err13 = {instancePath:instancePath+"/bill_direction",schemaPath:"#/properties/bill_direction/anyOf/0/type",keyword:"type",params:{type: "string"}};
 if(vErrors === null){
 vErrors = [err13];
 }
@@ -2577,11 +2594,8 @@ vErrors.push(err13);
 }
 errors++;
 }
-var _valid4 = _errs35 === errors;
-valid7 = valid7 || _valid4;
-const _errs37 = errors;
-if(data7 !== null){
-const err14 = {instancePath:instancePath+"/beta_source",schemaPath:"#/properties/beta_source/anyOf/1/type",keyword:"type",params:{type: "null"}};
+if(!(((data8 === "relaxing") || (data8 === "restricting")) || (data8 === "mixed"))){
+const err14 = {instancePath:instancePath+"/bill_direction",schemaPath:"#/properties/bill_direction/anyOf/0/enum",keyword:"enum",params:{allowedValues: schema24.properties.bill_direction.anyOf[0].enum}};
 if(vErrors === null){
 vErrors = [err14];
 }
@@ -2592,8 +2606,9 @@ errors++;
 }
 var _valid4 = _errs37 === errors;
 valid7 = valid7 || _valid4;
-if(!valid7){
-const err15 = {instancePath:instancePath+"/beta_source",schemaPath:"#/properties/beta_source/anyOf",keyword:"anyOf",params:{}};
+const _errs39 = errors;
+if(data8 !== null){
+const err15 = {instancePath:instancePath+"/bill_direction",schemaPath:"#/properties/bill_direction/anyOf/1/type",keyword:"type",params:{type: "null"}};
 if(vErrors === null){
 vErrors = [err15];
 }
@@ -2601,34 +2616,11 @@ else {
 vErrors.push(err15);
 }
 errors++;
-validate58.errors = vErrors;
-return false;
 }
-else {
-errors = _errs34;
-if(vErrors !== null){
-if(_errs34){
-vErrors.length = _errs34;
-}
-else {
-vErrors = null;
-}
-}
-}
-var valid0 = _errs33 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.bill_direction !== undefined){
-let data8 = data.bill_direction;
-const _errs39 = errors;
-const _errs40 = errors;
-let valid8 = false;
-const _errs41 = errors;
-if(typeof data8 !== "string"){
-const err16 = {instancePath:instancePath+"/bill_direction",schemaPath:"#/properties/bill_direction/anyOf/0/type",keyword:"type",params:{type: "string"}};
+var _valid4 = _errs39 === errors;
+valid7 = valid7 || _valid4;
+if(!valid7){
+const err16 = {instancePath:instancePath+"/bill_direction",schemaPath:"#/properties/bill_direction/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err16];
 }
@@ -2636,56 +2628,21 @@ else {
 vErrors.push(err16);
 }
 errors++;
-}
-if(!(((data8 === "relaxing") || (data8 === "restricting")) || (data8 === "mixed"))){
-const err17 = {instancePath:instancePath+"/bill_direction",schemaPath:"#/properties/bill_direction/anyOf/0/enum",keyword:"enum",params:{allowedValues: schema24.properties.bill_direction.anyOf[0].enum}};
-if(vErrors === null){
-vErrors = [err17];
-}
-else {
-vErrors.push(err17);
-}
-errors++;
-}
-var _valid5 = _errs41 === errors;
-valid8 = valid8 || _valid5;
-const _errs43 = errors;
-if(data8 !== null){
-const err18 = {instancePath:instancePath+"/bill_direction",schemaPath:"#/properties/bill_direction/anyOf/1/type",keyword:"type",params:{type: "null"}};
-if(vErrors === null){
-vErrors = [err18];
-}
-else {
-vErrors.push(err18);
-}
-errors++;
-}
-var _valid5 = _errs43 === errors;
-valid8 = valid8 || _valid5;
-if(!valid8){
-const err19 = {instancePath:instancePath+"/bill_direction",schemaPath:"#/properties/bill_direction/anyOf",keyword:"anyOf",params:{}};
-if(vErrors === null){
-vErrors = [err19];
-}
-else {
-vErrors.push(err19);
-}
-errors++;
 validate58.errors = vErrors;
 return false;
 }
 else {
-errors = _errs40;
+errors = _errs36;
 if(vErrors !== null){
-if(_errs40){
-vErrors.length = _errs40;
+if(_errs36){
+vErrors.length = _errs36;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs39 === errors;
+var valid0 = _errs35 === errors;
 }
 else {
 var valid0 = true;
@@ -2693,20 +2650,20 @@ var valid0 = true;
 if(valid0){
 if(data.cannot_say !== undefined){
 let data9 = data.cannot_say;
-const _errs45 = errors;
-if(errors === _errs45){
+const _errs41 = errors;
+if(errors === _errs41){
 if(Array.isArray(data9)){
 if(data9.length < 1){
 validate58.errors = [{instancePath:instancePath+"/cannot_say",schemaPath:"#/properties/cannot_say/minItems",keyword:"minItems",params:{limit: 1}}];
 return false;
 }
 else {
-var valid9 = true;
+var valid8 = true;
 const len1 = data9.length;
 for(let i1=0; i1<len1; i1++){
 let data10 = data9[i1];
-const _errs47 = errors;
-if(errors === _errs47){
+const _errs43 = errors;
+if(errors === _errs43){
 if(typeof data10 === "string"){
 if(func2(data10) < 1){
 validate58.errors = [{instancePath:instancePath+"/cannot_say/" + i1,schemaPath:"#/properties/cannot_say/items/minLength",keyword:"minLength",params:{limit: 1}}];
@@ -2718,8 +2675,8 @@ validate58.errors = [{instancePath:instancePath+"/cannot_say/" + i1,schemaPath:"
 return false;
 }
 }
-var valid9 = _errs47 === errors;
-if(!valid9){
+var valid8 = _errs43 === errors;
+if(!valid8){
 break;
 }
 }
@@ -2730,7 +2687,7 @@ validate58.errors = [{instancePath:instancePath+"/cannot_say",schemaPath:"#/prop
 return false;
 }
 }
-var valid0 = _errs45 === errors;
+var valid0 = _errs41 === errors;
 }
 else {
 var valid0 = true;
@@ -2738,59 +2695,59 @@ var valid0 = true;
 if(valid0){
 if(data.ceiling_binding !== undefined){
 let data11 = data.ceiling_binding;
-const _errs49 = errors;
-const _errs50 = errors;
-let valid10 = false;
-const _errs51 = errors;
+const _errs45 = errors;
+const _errs46 = errors;
+let valid9 = false;
+const _errs47 = errors;
 if(typeof data11 !== "boolean"){
-const err20 = {instancePath:instancePath+"/ceiling_binding",schemaPath:"#/properties/ceiling_binding/anyOf/0/type",keyword:"type",params:{type: "boolean"}};
+const err17 = {instancePath:instancePath+"/ceiling_binding",schemaPath:"#/properties/ceiling_binding/anyOf/0/type",keyword:"type",params:{type: "boolean"}};
 if(vErrors === null){
-vErrors = [err20];
+vErrors = [err17];
 }
 else {
-vErrors.push(err20);
+vErrors.push(err17);
 }
 errors++;
 }
-var _valid6 = _errs51 === errors;
-valid10 = valid10 || _valid6;
-const _errs53 = errors;
+var _valid5 = _errs47 === errors;
+valid9 = valid9 || _valid5;
+const _errs49 = errors;
 if(data11 !== null){
-const err21 = {instancePath:instancePath+"/ceiling_binding",schemaPath:"#/properties/ceiling_binding/anyOf/1/type",keyword:"type",params:{type: "null"}};
+const err18 = {instancePath:instancePath+"/ceiling_binding",schemaPath:"#/properties/ceiling_binding/anyOf/1/type",keyword:"type",params:{type: "null"}};
 if(vErrors === null){
-vErrors = [err21];
+vErrors = [err18];
 }
 else {
-vErrors.push(err21);
+vErrors.push(err18);
 }
 errors++;
 }
-var _valid6 = _errs53 === errors;
-valid10 = valid10 || _valid6;
-if(!valid10){
-const err22 = {instancePath:instancePath+"/ceiling_binding",schemaPath:"#/properties/ceiling_binding/anyOf",keyword:"anyOf",params:{}};
+var _valid5 = _errs49 === errors;
+valid9 = valid9 || _valid5;
+if(!valid9){
+const err19 = {instancePath:instancePath+"/ceiling_binding",schemaPath:"#/properties/ceiling_binding/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
-vErrors = [err22];
+vErrors = [err19];
 }
 else {
-vErrors.push(err22);
+vErrors.push(err19);
 }
 errors++;
 validate58.errors = vErrors;
 return false;
 }
 else {
-errors = _errs50;
+errors = _errs46;
 if(vErrors !== null){
-if(_errs50){
-vErrors.length = _errs50;
+if(_errs46){
+vErrors.length = _errs46;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs49 === errors;
+var valid0 = _errs45 === errors;
 }
 else {
 var valid0 = true;
@@ -2798,19 +2755,19 @@ var valid0 = true;
 if(valid0){
 if(data.clause_ids !== undefined){
 let data12 = data.clause_ids;
-const _errs55 = errors;
-if(errors === _errs55){
+const _errs51 = errors;
+if(errors === _errs51){
 if(Array.isArray(data12)){
-var valid11 = true;
+var valid10 = true;
 const len2 = data12.length;
 for(let i2=0; i2<len2; i2++){
-const _errs57 = errors;
+const _errs53 = errors;
 if(typeof data12[i2] !== "string"){
 validate58.errors = [{instancePath:instancePath+"/clause_ids/" + i2,schemaPath:"#/properties/clause_ids/items/type",keyword:"type",params:{type: "string"}}];
 return false;
 }
-var valid11 = _errs57 === errors;
-if(!valid11){
+var valid10 = _errs53 === errors;
+if(!valid10){
 break;
 }
 }
@@ -2820,7 +2777,7 @@ validate58.errors = [{instancePath:instancePath+"/clause_ids",schemaPath:"#/prop
 return false;
 }
 }
-var valid0 = _errs55 === errors;
+var valid0 = _errs51 === errors;
 }
 else {
 var valid0 = true;
@@ -2828,11 +2785,11 @@ var valid0 = true;
 if(valid0){
 if(data.county_fips !== undefined){
 let data14 = data.county_fips;
-const _errs59 = errors;
-if(errors === _errs59){
+const _errs55 = errors;
+if(errors === _errs55){
 if(typeof data14 === "string"){
 if(!pattern4.test(data14)){
-validate58.errors = [{instancePath:instancePath+"/county_fips",schemaPath:"#/properties/county_fips/pattern",keyword:"pattern",params:{pattern: "^[0-9]{5}$"}}];
+validate58.errors = [{instancePath:instancePath+"/county_fips",schemaPath:"#/properties/county_fips/pattern",keyword:"pattern",params:{pattern: "^(09|12|49)[0-9]{3}$"}}];
 return false;
 }
 }
@@ -2841,7 +2798,7 @@ validate58.errors = [{instancePath:instancePath+"/county_fips",schemaPath:"#/pro
 return false;
 }
 }
-var valid0 = _errs59 === errors;
+var valid0 = _errs55 === errors;
 }
 else {
 var valid0 = true;
@@ -2849,7 +2806,7 @@ var valid0 = true;
 if(valid0){
 if(data.coverage_tier !== undefined){
 let data15 = data.coverage_tier;
-const _errs61 = errors;
+const _errs57 = errors;
 if(typeof data15 !== "string"){
 validate58.errors = [{instancePath:instancePath+"/coverage_tier",schemaPath:"#/properties/coverage_tier/type",keyword:"type",params:{type: "string"}}];
 return false;
@@ -2858,7 +2815,7 @@ if(!(((((data15 === "tier_1") || (data15 === "tier_2")) || (data15 === "tier_3")
 validate58.errors = [{instancePath:instancePath+"/coverage_tier",schemaPath:"#/properties/coverage_tier/enum",keyword:"enum",params:{allowedValues: schema24.properties.coverage_tier.enum}}];
 return false;
 }
-var valid0 = _errs61 === errors;
+var valid0 = _errs57 === errors;
 }
 else {
 var valid0 = true;
@@ -2866,14 +2823,51 @@ var valid0 = true;
 if(valid0){
 if(data.defaults_ref !== undefined){
 let data16 = data.defaults_ref;
-const _errs63 = errors;
-const _errs64 = errors;
-let valid12 = false;
-const _errs65 = errors;
-if(errors === _errs65){
+const _errs59 = errors;
+const _errs60 = errors;
+let valid11 = false;
+const _errs61 = errors;
+if(errors === _errs61){
 if(typeof data16 === "string"){
 if(!pattern3.test(data16)){
-const err23 = {instancePath:instancePath+"/defaults_ref",schemaPath:"#/properties/defaults_ref/anyOf/0/pattern",keyword:"pattern",params:{pattern: "^[0-9a-f]{64}$"}};
+const err20 = {instancePath:instancePath+"/defaults_ref",schemaPath:"#/properties/defaults_ref/anyOf/0/pattern",keyword:"pattern",params:{pattern: "^[0-9a-f]{64}$"}};
+if(vErrors === null){
+vErrors = [err20];
+}
+else {
+vErrors.push(err20);
+}
+errors++;
+}
+}
+else {
+const err21 = {instancePath:instancePath+"/defaults_ref",schemaPath:"#/properties/defaults_ref/anyOf/0/type",keyword:"type",params:{type: "string"}};
+if(vErrors === null){
+vErrors = [err21];
+}
+else {
+vErrors.push(err21);
+}
+errors++;
+}
+}
+var _valid6 = _errs61 === errors;
+valid11 = valid11 || _valid6;
+const _errs63 = errors;
+if(data16 !== null){
+const err22 = {instancePath:instancePath+"/defaults_ref",schemaPath:"#/properties/defaults_ref/anyOf/1/type",keyword:"type",params:{type: "null"}};
+if(vErrors === null){
+vErrors = [err22];
+}
+else {
+vErrors.push(err22);
+}
+errors++;
+}
+var _valid6 = _errs63 === errors;
+valid11 = valid11 || _valid6;
+if(!valid11){
+const err23 = {instancePath:instancePath+"/defaults_ref",schemaPath:"#/properties/defaults_ref/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err23];
 }
@@ -2881,58 +2875,21 @@ else {
 vErrors.push(err23);
 }
 errors++;
-}
-}
-else {
-const err24 = {instancePath:instancePath+"/defaults_ref",schemaPath:"#/properties/defaults_ref/anyOf/0/type",keyword:"type",params:{type: "string"}};
-if(vErrors === null){
-vErrors = [err24];
-}
-else {
-vErrors.push(err24);
-}
-errors++;
-}
-}
-var _valid7 = _errs65 === errors;
-valid12 = valid12 || _valid7;
-const _errs67 = errors;
-if(data16 !== null){
-const err25 = {instancePath:instancePath+"/defaults_ref",schemaPath:"#/properties/defaults_ref/anyOf/1/type",keyword:"type",params:{type: "null"}};
-if(vErrors === null){
-vErrors = [err25];
-}
-else {
-vErrors.push(err25);
-}
-errors++;
-}
-var _valid7 = _errs67 === errors;
-valid12 = valid12 || _valid7;
-if(!valid12){
-const err26 = {instancePath:instancePath+"/defaults_ref",schemaPath:"#/properties/defaults_ref/anyOf",keyword:"anyOf",params:{}};
-if(vErrors === null){
-vErrors = [err26];
-}
-else {
-vErrors.push(err26);
-}
-errors++;
 validate58.errors = vErrors;
 return false;
 }
 else {
-errors = _errs64;
+errors = _errs60;
 if(vErrors !== null){
-if(_errs64){
-vErrors.length = _errs64;
+if(_errs60){
+vErrors.length = _errs60;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs63 === errors;
+var valid0 = _errs59 === errors;
 }
 else {
 var valid0 = true;
@@ -2940,19 +2897,19 @@ var valid0 = true;
 if(valid0){
 if(data.district_ids !== undefined){
 let data17 = data.district_ids;
-const _errs69 = errors;
-if(errors === _errs69){
+const _errs65 = errors;
+if(errors === _errs65){
 if(Array.isArray(data17)){
-var valid13 = true;
+var valid12 = true;
 const len3 = data17.length;
 for(let i3=0; i3<len3; i3++){
-const _errs71 = errors;
+const _errs67 = errors;
 if(typeof data17[i3] !== "string"){
 validate58.errors = [{instancePath:instancePath+"/district_ids/" + i3,schemaPath:"#/properties/district_ids/items/type",keyword:"type",params:{type: "string"}}];
 return false;
 }
-var valid13 = _errs71 === errors;
-if(!valid13){
+var valid12 = _errs67 === errors;
+if(!valid12){
 break;
 }
 }
@@ -2962,7 +2919,7 @@ validate58.errors = [{instancePath:instancePath+"/district_ids",schemaPath:"#/pr
 return false;
 }
 }
-var valid0 = _errs69 === errors;
+var valid0 = _errs65 === errors;
 }
 else {
 var valid0 = true;
@@ -2970,19 +2927,79 @@ var valid0 = true;
 if(valid0){
 if(data.flip_input !== undefined){
 let data19 = data.flip_input;
-const _errs73 = errors;
-const _errs74 = errors;
-let valid14 = false;
-const _errs75 = errors;
+const _errs69 = errors;
+const _errs70 = errors;
+let valid13 = false;
+const _errs71 = errors;
 if(!(validate56(data19, {instancePath:instancePath+"/flip_input",parentData:data,parentDataProperty:"flip_input",rootData,dynamicAnchors}))){
 vErrors = vErrors === null ? validate56.errors : vErrors.concat(validate56.errors);
 errors = vErrors.length;
 }
-var _valid8 = _errs75 === errors;
-valid14 = valid14 || _valid8;
-const _errs76 = errors;
+var _valid7 = _errs71 === errors;
+valid13 = valid13 || _valid7;
+const _errs72 = errors;
 if(data19 !== null){
-const err27 = {instancePath:instancePath+"/flip_input",schemaPath:"#/properties/flip_input/anyOf/1/type",keyword:"type",params:{type: "null"}};
+const err24 = {instancePath:instancePath+"/flip_input",schemaPath:"#/properties/flip_input/anyOf/1/type",keyword:"type",params:{type: "null"}};
+if(vErrors === null){
+vErrors = [err24];
+}
+else {
+vErrors.push(err24);
+}
+errors++;
+}
+var _valid7 = _errs72 === errors;
+valid13 = valid13 || _valid7;
+if(!valid13){
+const err25 = {instancePath:instancePath+"/flip_input",schemaPath:"#/properties/flip_input/anyOf",keyword:"anyOf",params:{}};
+if(vErrors === null){
+vErrors = [err25];
+}
+else {
+vErrors.push(err25);
+}
+errors++;
+validate58.errors = vErrors;
+return false;
+}
+else {
+errors = _errs70;
+if(vErrors !== null){
+if(_errs70){
+vErrors.length = _errs70;
+}
+else {
+vErrors = null;
+}
+}
+}
+var valid0 = _errs69 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.floor_share !== undefined){
+let data20 = data.floor_share;
+const _errs74 = errors;
+const _errs75 = errors;
+let valid14 = false;
+const _errs76 = errors;
+if(errors === _errs76){
+if((typeof data20 == "number") && (isFinite(data20))){
+if(data20 > 1 || isNaN(data20)){
+const err26 = {instancePath:instancePath+"/floor_share",schemaPath:"#/properties/floor_share/anyOf/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1}};
+if(vErrors === null){
+vErrors = [err26];
+}
+else {
+vErrors.push(err26);
+}
+errors++;
+}
+else {
+if(data20 < 0 || isNaN(data20)){
+const err27 = {instancePath:instancePath+"/floor_share",schemaPath:"#/properties/floor_share/anyOf/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0}};
 if(vErrors === null){
 vErrors = [err27];
 }
@@ -2991,10 +3008,10 @@ vErrors.push(err27);
 }
 errors++;
 }
-var _valid8 = _errs76 === errors;
-valid14 = valid14 || _valid8;
-if(!valid14){
-const err28 = {instancePath:instancePath+"/flip_input",schemaPath:"#/properties/flip_input/anyOf",keyword:"anyOf",params:{}};
+}
+}
+else {
+const err28 = {instancePath:instancePath+"/floor_share",schemaPath:"#/properties/floor_share/anyOf/0/type",keyword:"type",params:{type: "number"}};
 if(vErrors === null){
 vErrors = [err28];
 }
@@ -3002,36 +3019,13 @@ else {
 vErrors.push(err28);
 }
 errors++;
-validate58.errors = vErrors;
-return false;
-}
-else {
-errors = _errs74;
-if(vErrors !== null){
-if(_errs74){
-vErrors.length = _errs74;
-}
-else {
-vErrors = null;
 }
 }
-}
-var valid0 = _errs73 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.floor_share !== undefined){
-let data20 = data.floor_share;
+var _valid8 = _errs76 === errors;
+valid14 = valid14 || _valid8;
 const _errs78 = errors;
-const _errs79 = errors;
-let valid15 = false;
-const _errs80 = errors;
-if(errors === _errs80){
-if((typeof data20 == "number") && (isFinite(data20))){
-if(data20 > 1 || isNaN(data20)){
-const err29 = {instancePath:instancePath+"/floor_share",schemaPath:"#/properties/floor_share/anyOf/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1}};
+if(data20 !== null){
+const err29 = {instancePath:instancePath+"/floor_share",schemaPath:"#/properties/floor_share/anyOf/1/type",keyword:"type",params:{type: "null"}};
 if(vErrors === null){
 vErrors = [err29];
 }
@@ -3040,9 +3034,10 @@ vErrors.push(err29);
 }
 errors++;
 }
-else {
-if(data20 < 0 || isNaN(data20)){
-const err30 = {instancePath:instancePath+"/floor_share",schemaPath:"#/properties/floor_share/anyOf/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0}};
+var _valid8 = _errs78 === errors;
+valid14 = valid14 || _valid8;
+if(!valid14){
+const err30 = {instancePath:instancePath+"/floor_share",schemaPath:"#/properties/floor_share/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err30];
 }
@@ -3050,11 +3045,81 @@ else {
 vErrors.push(err30);
 }
 errors++;
+validate58.errors = vErrors;
+return false;
+}
+else {
+errors = _errs75;
+if(vErrors !== null){
+if(_errs75){
+vErrors.length = _errs75;
+}
+else {
+vErrors = null;
+}
+}
+}
+var valid0 = _errs74 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.labels !== undefined){
+let data21 = data.labels;
+const _errs80 = errors;
+if(errors === _errs80){
+if(Array.isArray(data21)){
+var valid15 = true;
+const len4 = data21.length;
+for(let i4=0; i4<len4; i4++){
+const _errs82 = errors;
+if(typeof data21[i4] !== "string"){
+validate58.errors = [{instancePath:instancePath+"/labels/" + i4,schemaPath:"#/properties/labels/items/type",keyword:"type",params:{type: "string"}}];
+return false;
+}
+var valid15 = _errs82 === errors;
+if(!valid15){
+break;
 }
 }
 }
 else {
-const err31 = {instancePath:instancePath+"/floor_share",schemaPath:"#/properties/floor_share/anyOf/0/type",keyword:"type",params:{type: "number"}};
+validate58.errors = [{instancePath:instancePath+"/labels",schemaPath:"#/properties/labels/type",keyword:"type",params:{type: "array"}}];
+return false;
+}
+}
+var valid0 = _errs80 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.level !== undefined){
+let data23 = data.level;
+const _errs84 = errors;
+if(typeof data23 !== "string"){
+validate58.errors = [{instancePath:instancePath+"/level",schemaPath:"#/properties/level/type",keyword:"type",params:{type: "string"}}];
+return false;
+}
+if("county" !== data23){
+validate58.errors = [{instancePath:instancePath+"/level",schemaPath:"#/properties/level/const",keyword:"const",params:{allowedValue: "county"}}];
+return false;
+}
+var valid0 = _errs84 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.mean !== undefined){
+let data24 = data.mean;
+const _errs86 = errors;
+const _errs87 = errors;
+let valid16 = false;
+const _errs88 = errors;
+if(!((typeof data24 == "number") && (isFinite(data24)))){
+const err31 = {instancePath:instancePath+"/mean",schemaPath:"#/properties/mean/anyOf/0/type",keyword:"type",params:{type: "number"}};
 if(vErrors === null){
 vErrors = [err31];
 }
@@ -3063,12 +3128,11 @@ vErrors.push(err31);
 }
 errors++;
 }
-}
-var _valid9 = _errs80 === errors;
-valid15 = valid15 || _valid9;
-const _errs82 = errors;
-if(data20 !== null){
-const err32 = {instancePath:instancePath+"/floor_share",schemaPath:"#/properties/floor_share/anyOf/1/type",keyword:"type",params:{type: "null"}};
+var _valid9 = _errs88 === errors;
+valid16 = valid16 || _valid9;
+const _errs90 = errors;
+if(data24 !== null){
+const err32 = {instancePath:instancePath+"/mean",schemaPath:"#/properties/mean/anyOf/1/type",keyword:"type",params:{type: "null"}};
 if(vErrors === null){
 vErrors = [err32];
 }
@@ -3077,10 +3141,10 @@ vErrors.push(err32);
 }
 errors++;
 }
-var _valid9 = _errs82 === errors;
-valid15 = valid15 || _valid9;
-if(!valid15){
-const err33 = {instancePath:instancePath+"/floor_share",schemaPath:"#/properties/floor_share/anyOf",keyword:"anyOf",params:{}};
+var _valid9 = _errs90 === errors;
+valid16 = valid16 || _valid9;
+if(!valid16){
+const err33 = {instancePath:instancePath+"/mean",schemaPath:"#/properties/mean/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err33];
 }
@@ -3092,77 +3156,30 @@ validate58.errors = vErrors;
 return false;
 }
 else {
-errors = _errs79;
+errors = _errs87;
 if(vErrors !== null){
-if(_errs79){
-vErrors.length = _errs79;
+if(_errs87){
+vErrors.length = _errs87;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs78 === errors;
+var valid0 = _errs86 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
-if(data.labels !== undefined){
-let data21 = data.labels;
-const _errs84 = errors;
-if(errors === _errs84){
-if(Array.isArray(data21)){
-var valid16 = true;
-const len4 = data21.length;
-for(let i4=0; i4<len4; i4++){
-const _errs86 = errors;
-if(typeof data21[i4] !== "string"){
-validate58.errors = [{instancePath:instancePath+"/labels/" + i4,schemaPath:"#/properties/labels/items/type",keyword:"type",params:{type: "string"}}];
-return false;
-}
-var valid16 = _errs86 === errors;
-if(!valid16){
-break;
-}
-}
-}
-else {
-validate58.errors = [{instancePath:instancePath+"/labels",schemaPath:"#/properties/labels/type",keyword:"type",params:{type: "array"}}];
-return false;
-}
-}
-var valid0 = _errs84 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.level !== undefined){
-let data23 = data.level;
-const _errs88 = errors;
-if(typeof data23 !== "string"){
-validate58.errors = [{instancePath:instancePath+"/level",schemaPath:"#/properties/level/type",keyword:"type",params:{type: "string"}}];
-return false;
-}
-if("county" !== data23){
-validate58.errors = [{instancePath:instancePath+"/level",schemaPath:"#/properties/level/const",keyword:"const",params:{allowedValue: "county"}}];
-return false;
-}
-var valid0 = _errs88 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.mean !== undefined){
-let data24 = data.mean;
-const _errs90 = errors;
-const _errs91 = errors;
-let valid17 = false;
+if(data.median !== undefined){
+let data25 = data.median;
 const _errs92 = errors;
-if(!((typeof data24 == "number") && (isFinite(data24)))){
-const err34 = {instancePath:instancePath+"/mean",schemaPath:"#/properties/mean/anyOf/0/type",keyword:"type",params:{type: "number"}};
+const _errs93 = errors;
+let valid17 = false;
+const _errs94 = errors;
+if(!((typeof data25 == "number") && (isFinite(data25)))){
+const err34 = {instancePath:instancePath+"/median",schemaPath:"#/properties/median/anyOf/0/type",keyword:"type",params:{type: "number"}};
 if(vErrors === null){
 vErrors = [err34];
 }
@@ -3171,11 +3188,11 @@ vErrors.push(err34);
 }
 errors++;
 }
-var _valid10 = _errs92 === errors;
+var _valid10 = _errs94 === errors;
 valid17 = valid17 || _valid10;
-const _errs94 = errors;
-if(data24 !== null){
-const err35 = {instancePath:instancePath+"/mean",schemaPath:"#/properties/mean/anyOf/1/type",keyword:"type",params:{type: "null"}};
+const _errs96 = errors;
+if(data25 !== null){
+const err35 = {instancePath:instancePath+"/median",schemaPath:"#/properties/median/anyOf/1/type",keyword:"type",params:{type: "null"}};
 if(vErrors === null){
 vErrors = [err35];
 }
@@ -3184,10 +3201,10 @@ vErrors.push(err35);
 }
 errors++;
 }
-var _valid10 = _errs94 === errors;
+var _valid10 = _errs96 === errors;
 valid17 = valid17 || _valid10;
 if(!valid17){
-const err36 = {instancePath:instancePath+"/mean",schemaPath:"#/properties/mean/anyOf",keyword:"anyOf",params:{}};
+const err36 = {instancePath:instancePath+"/median",schemaPath:"#/properties/median/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err36];
 }
@@ -3199,77 +3216,17 @@ validate58.errors = vErrors;
 return false;
 }
 else {
-errors = _errs91;
+errors = _errs93;
 if(vErrors !== null){
-if(_errs91){
-vErrors.length = _errs91;
+if(_errs93){
+vErrors.length = _errs93;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs90 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.median !== undefined){
-let data25 = data.median;
-const _errs96 = errors;
-const _errs97 = errors;
-let valid18 = false;
-const _errs98 = errors;
-if(!((typeof data25 == "number") && (isFinite(data25)))){
-const err37 = {instancePath:instancePath+"/median",schemaPath:"#/properties/median/anyOf/0/type",keyword:"type",params:{type: "number"}};
-if(vErrors === null){
-vErrors = [err37];
-}
-else {
-vErrors.push(err37);
-}
-errors++;
-}
-var _valid11 = _errs98 === errors;
-valid18 = valid18 || _valid11;
-const _errs100 = errors;
-if(data25 !== null){
-const err38 = {instancePath:instancePath+"/median",schemaPath:"#/properties/median/anyOf/1/type",keyword:"type",params:{type: "null"}};
-if(vErrors === null){
-vErrors = [err38];
-}
-else {
-vErrors.push(err38);
-}
-errors++;
-}
-var _valid11 = _errs100 === errors;
-valid18 = valid18 || _valid11;
-if(!valid18){
-const err39 = {instancePath:instancePath+"/median",schemaPath:"#/properties/median/anyOf",keyword:"anyOf",params:{}};
-if(vErrors === null){
-vErrors = [err39];
-}
-else {
-vErrors.push(err39);
-}
-errors++;
-validate58.errors = vErrors;
-return false;
-}
-else {
-errors = _errs97;
-if(vErrors !== null){
-if(_errs97){
-vErrors.length = _errs97;
-}
-else {
-vErrors = null;
-}
-}
-}
-var valid0 = _errs96 === errors;
+var valid0 = _errs92 === errors;
 }
 else {
 var valid0 = true;
@@ -3277,8 +3234,8 @@ var valid0 = true;
 if(valid0){
 if(data.methods_ref !== undefined){
 let data26 = data.methods_ref;
-const _errs102 = errors;
-if(errors === _errs102){
+const _errs98 = errors;
+if(errors === _errs98){
 if(typeof data26 === "string"){
 if(!pattern3.test(data26)){
 validate58.errors = [{instancePath:instancePath+"/methods_ref",schemaPath:"#/properties/methods_ref/pattern",keyword:"pattern",params:{pattern: "^[0-9a-f]{64}$"}}];
@@ -3290,7 +3247,7 @@ validate58.errors = [{instancePath:instancePath+"/methods_ref",schemaPath:"#/pro
 return false;
 }
 }
-var valid0 = _errs102 === errors;
+var valid0 = _errs98 === errors;
 }
 else {
 var valid0 = true;
@@ -3298,12 +3255,12 @@ var valid0 = true;
 if(valid0){
 if(data.n_draws !== undefined){
 let data27 = data.n_draws;
-const _errs104 = errors;
+const _errs100 = errors;
 if(!(((typeof data27 == "number") && (!(data27 % 1) && !isNaN(data27))) && (isFinite(data27)))){
 validate58.errors = [{instancePath:instancePath+"/n_draws",schemaPath:"#/properties/n_draws/type",keyword:"type",params:{type: "integer"}}];
 return false;
 }
-if(errors === _errs104){
+if(errors === _errs100){
 if((typeof data27 == "number") && (isFinite(data27))){
 if(data27 <= 0 || isNaN(data27)){
 validate58.errors = [{instancePath:instancePath+"/n_draws",schemaPath:"#/properties/n_draws/exclusiveMinimum",keyword:"exclusiveMinimum",params:{comparison: ">", limit: 0}}];
@@ -3311,7 +3268,7 @@ return false;
 }
 }
 }
-var valid0 = _errs104 === errors;
+var valid0 = _errs100 === errors;
 }
 else {
 var valid0 = true;
@@ -3319,12 +3276,72 @@ var valid0 = true;
 if(valid0){
 if(data.new_plat !== undefined){
 let data28 = data.new_plat;
-const _errs106 = errors;
-const _errs107 = errors;
-let valid19 = false;
-const _errs108 = errors;
+const _errs102 = errors;
+const _errs103 = errors;
+let valid18 = false;
+const _errs104 = errors;
 if(!((typeof data28 == "number") && (isFinite(data28)))){
-const err40 = {instancePath:instancePath+"/new_plat",schemaPath:"#/properties/new_plat/anyOf/0/type",keyword:"type",params:{type: "number"}};
+const err37 = {instancePath:instancePath+"/new_plat",schemaPath:"#/properties/new_plat/anyOf/0/type",keyword:"type",params:{type: "number"}};
+if(vErrors === null){
+vErrors = [err37];
+}
+else {
+vErrors.push(err37);
+}
+errors++;
+}
+var _valid11 = _errs104 === errors;
+valid18 = valid18 || _valid11;
+const _errs106 = errors;
+if(data28 !== null){
+const err38 = {instancePath:instancePath+"/new_plat",schemaPath:"#/properties/new_plat/anyOf/1/type",keyword:"type",params:{type: "null"}};
+if(vErrors === null){
+vErrors = [err38];
+}
+else {
+vErrors.push(err38);
+}
+errors++;
+}
+var _valid11 = _errs106 === errors;
+valid18 = valid18 || _valid11;
+if(!valid18){
+const err39 = {instancePath:instancePath+"/new_plat",schemaPath:"#/properties/new_plat/anyOf",keyword:"anyOf",params:{}};
+if(vErrors === null){
+vErrors = [err39];
+}
+else {
+vErrors.push(err39);
+}
+errors++;
+validate58.errors = vErrors;
+return false;
+}
+else {
+errors = _errs103;
+if(vErrors !== null){
+if(_errs103){
+vErrors.length = _errs103;
+}
+else {
+vErrors = null;
+}
+}
+}
+var valid0 = _errs102 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.no_value_reason !== undefined){
+let data29 = data.no_value_reason;
+const _errs108 = errors;
+const _errs109 = errors;
+let valid19 = false;
+const _errs110 = errors;
+if(typeof data29 !== "string"){
+const err40 = {instancePath:instancePath+"/no_value_reason",schemaPath:"#/properties/no_value_reason/anyOf/0/type",keyword:"type",params:{type: "string"}};
 if(vErrors === null){
 vErrors = [err40];
 }
@@ -3333,11 +3350,11 @@ vErrors.push(err40);
 }
 errors++;
 }
-var _valid12 = _errs108 === errors;
+var _valid12 = _errs110 === errors;
 valid19 = valid19 || _valid12;
-const _errs110 = errors;
-if(data28 !== null){
-const err41 = {instancePath:instancePath+"/new_plat",schemaPath:"#/properties/new_plat/anyOf/1/type",keyword:"type",params:{type: "null"}};
+const _errs112 = errors;
+if(data29 !== null){
+const err41 = {instancePath:instancePath+"/no_value_reason",schemaPath:"#/properties/no_value_reason/anyOf/1/type",keyword:"type",params:{type: "null"}};
 if(vErrors === null){
 vErrors = [err41];
 }
@@ -3346,10 +3363,10 @@ vErrors.push(err41);
 }
 errors++;
 }
-var _valid12 = _errs110 === errors;
+var _valid12 = _errs112 === errors;
 valid19 = valid19 || _valid12;
 if(!valid19){
-const err42 = {instancePath:instancePath+"/new_plat",schemaPath:"#/properties/new_plat/anyOf",keyword:"anyOf",params:{}};
+const err42 = {instancePath:instancePath+"/no_value_reason",schemaPath:"#/properties/no_value_reason/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err42];
 }
@@ -3361,30 +3378,30 @@ validate58.errors = vErrors;
 return false;
 }
 else {
-errors = _errs107;
+errors = _errs109;
 if(vErrors !== null){
-if(_errs107){
-vErrors.length = _errs107;
+if(_errs109){
+vErrors.length = _errs109;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs106 === errors;
+var valid0 = _errs108 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
-if(data.no_value_reason !== undefined){
-let data29 = data.no_value_reason;
-const _errs112 = errors;
-const _errs113 = errors;
-let valid20 = false;
+if(data.oos_status !== undefined){
+let data30 = data.oos_status;
 const _errs114 = errors;
-if(typeof data29 !== "string"){
-const err43 = {instancePath:instancePath+"/no_value_reason",schemaPath:"#/properties/no_value_reason/anyOf/0/type",keyword:"type",params:{type: "string"}};
+const _errs115 = errors;
+let valid20 = false;
+const _errs116 = errors;
+if(typeof data30 !== "string"){
+const err43 = {instancePath:instancePath+"/oos_status",schemaPath:"#/properties/oos_status/anyOf/0/type",keyword:"type",params:{type: "string"}};
 if(vErrors === null){
 vErrors = [err43];
 }
@@ -3393,11 +3410,8 @@ vErrors.push(err43);
 }
 errors++;
 }
-var _valid13 = _errs114 === errors;
-valid20 = valid20 || _valid13;
-const _errs116 = errors;
-if(data29 !== null){
-const err44 = {instancePath:instancePath+"/no_value_reason",schemaPath:"#/properties/no_value_reason/anyOf/1/type",keyword:"type",params:{type: "null"}};
+if(!((data30 === "out_of_sample") || (data30 === "pseudo_out_of_sample"))){
+const err44 = {instancePath:instancePath+"/oos_status",schemaPath:"#/properties/oos_status/anyOf/0/enum",keyword:"enum",params:{allowedValues: schema24.properties.oos_status.anyOf[0].enum}};
 if(vErrors === null){
 vErrors = [err44];
 }
@@ -3408,8 +3422,9 @@ errors++;
 }
 var _valid13 = _errs116 === errors;
 valid20 = valid20 || _valid13;
-if(!valid20){
-const err45 = {instancePath:instancePath+"/no_value_reason",schemaPath:"#/properties/no_value_reason/anyOf",keyword:"anyOf",params:{}};
+const _errs118 = errors;
+if(data30 !== null){
+const err45 = {instancePath:instancePath+"/oos_status",schemaPath:"#/properties/oos_status/anyOf/1/type",keyword:"type",params:{type: "null"}};
 if(vErrors === null){
 vErrors = [err45];
 }
@@ -3417,34 +3432,11 @@ else {
 vErrors.push(err45);
 }
 errors++;
-validate58.errors = vErrors;
-return false;
 }
-else {
-errors = _errs113;
-if(vErrors !== null){
-if(_errs113){
-vErrors.length = _errs113;
-}
-else {
-vErrors = null;
-}
-}
-}
-var valid0 = _errs112 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.oos_status !== undefined){
-let data30 = data.oos_status;
-const _errs118 = errors;
-const _errs119 = errors;
-let valid21 = false;
-const _errs120 = errors;
-if(typeof data30 !== "string"){
-const err46 = {instancePath:instancePath+"/oos_status",schemaPath:"#/properties/oos_status/anyOf/0/type",keyword:"type",params:{type: "string"}};
+var _valid13 = _errs118 === errors;
+valid20 = valid20 || _valid13;
+if(!valid20){
+const err46 = {instancePath:instancePath+"/oos_status",schemaPath:"#/properties/oos_status/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err46];
 }
@@ -3452,9 +3444,34 @@ else {
 vErrors.push(err46);
 }
 errors++;
+validate58.errors = vErrors;
+return false;
 }
-if(!((data30 === "out_of_sample") || (data30 === "pseudo_out_of_sample"))){
-const err47 = {instancePath:instancePath+"/oos_status",schemaPath:"#/properties/oos_status/anyOf/0/enum",keyword:"enum",params:{allowedValues: schema24.properties.oos_status.anyOf[0].enum}};
+else {
+errors = _errs115;
+if(vErrors !== null){
+if(_errs115){
+vErrors.length = _errs115;
+}
+else {
+vErrors = null;
+}
+}
+}
+var valid0 = _errs114 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.p10 !== undefined){
+let data31 = data.p10;
+const _errs120 = errors;
+const _errs121 = errors;
+let valid21 = false;
+const _errs122 = errors;
+if(!((typeof data31 == "number") && (isFinite(data31)))){
+const err47 = {instancePath:instancePath+"/p10",schemaPath:"#/properties/p10/anyOf/0/type",keyword:"type",params:{type: "number"}};
 if(vErrors === null){
 vErrors = [err47];
 }
@@ -3463,11 +3480,11 @@ vErrors.push(err47);
 }
 errors++;
 }
-var _valid14 = _errs120 === errors;
+var _valid14 = _errs122 === errors;
 valid21 = valid21 || _valid14;
-const _errs122 = errors;
-if(data30 !== null){
-const err48 = {instancePath:instancePath+"/oos_status",schemaPath:"#/properties/oos_status/anyOf/1/type",keyword:"type",params:{type: "null"}};
+const _errs124 = errors;
+if(data31 !== null){
+const err48 = {instancePath:instancePath+"/p10",schemaPath:"#/properties/p10/anyOf/1/type",keyword:"type",params:{type: "null"}};
 if(vErrors === null){
 vErrors = [err48];
 }
@@ -3476,10 +3493,10 @@ vErrors.push(err48);
 }
 errors++;
 }
-var _valid14 = _errs122 === errors;
+var _valid14 = _errs124 === errors;
 valid21 = valid21 || _valid14;
 if(!valid21){
-const err49 = {instancePath:instancePath+"/oos_status",schemaPath:"#/properties/oos_status/anyOf",keyword:"anyOf",params:{}};
+const err49 = {instancePath:instancePath+"/p10",schemaPath:"#/properties/p10/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err49];
 }
@@ -3491,30 +3508,30 @@ validate58.errors = vErrors;
 return false;
 }
 else {
-errors = _errs119;
+errors = _errs121;
 if(vErrors !== null){
-if(_errs119){
-vErrors.length = _errs119;
+if(_errs121){
+vErrors.length = _errs121;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs118 === errors;
+var valid0 = _errs120 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
-if(data.p10 !== undefined){
-let data31 = data.p10;
-const _errs124 = errors;
-const _errs125 = errors;
-let valid22 = false;
+if(data.p90 !== undefined){
+let data32 = data.p90;
 const _errs126 = errors;
-if(!((typeof data31 == "number") && (isFinite(data31)))){
-const err50 = {instancePath:instancePath+"/p10",schemaPath:"#/properties/p10/anyOf/0/type",keyword:"type",params:{type: "number"}};
+const _errs127 = errors;
+let valid22 = false;
+const _errs128 = errors;
+if(!((typeof data32 == "number") && (isFinite(data32)))){
+const err50 = {instancePath:instancePath+"/p90",schemaPath:"#/properties/p90/anyOf/0/type",keyword:"type",params:{type: "number"}};
 if(vErrors === null){
 vErrors = [err50];
 }
@@ -3523,11 +3540,11 @@ vErrors.push(err50);
 }
 errors++;
 }
-var _valid15 = _errs126 === errors;
+var _valid15 = _errs128 === errors;
 valid22 = valid22 || _valid15;
-const _errs128 = errors;
-if(data31 !== null){
-const err51 = {instancePath:instancePath+"/p10",schemaPath:"#/properties/p10/anyOf/1/type",keyword:"type",params:{type: "null"}};
+const _errs130 = errors;
+if(data32 !== null){
+const err51 = {instancePath:instancePath+"/p90",schemaPath:"#/properties/p90/anyOf/1/type",keyword:"type",params:{type: "null"}};
 if(vErrors === null){
 vErrors = [err51];
 }
@@ -3536,10 +3553,10 @@ vErrors.push(err51);
 }
 errors++;
 }
-var _valid15 = _errs128 === errors;
+var _valid15 = _errs130 === errors;
 valid22 = valid22 || _valid15;
 if(!valid22){
-const err52 = {instancePath:instancePath+"/p10",schemaPath:"#/properties/p10/anyOf",keyword:"anyOf",params:{}};
+const err52 = {instancePath:instancePath+"/p90",schemaPath:"#/properties/p90/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err52];
 }
@@ -3551,30 +3568,32 @@ validate58.errors = vErrors;
 return false;
 }
 else {
-errors = _errs125;
+errors = _errs127;
 if(vErrors !== null){
-if(_errs125){
-vErrors.length = _errs125;
+if(_errs127){
+vErrors.length = _errs127;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs124 === errors;
+var valid0 = _errs126 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
-if(data.p90 !== undefined){
-let data32 = data.p90;
-const _errs130 = errors;
-const _errs131 = errors;
-let valid23 = false;
+if(data.p_gt0 !== undefined){
+let data33 = data.p_gt0;
 const _errs132 = errors;
-if(!((typeof data32 == "number") && (isFinite(data32)))){
-const err53 = {instancePath:instancePath+"/p90",schemaPath:"#/properties/p90/anyOf/0/type",keyword:"type",params:{type: "number"}};
+const _errs133 = errors;
+let valid23 = false;
+const _errs134 = errors;
+if(errors === _errs134){
+if((typeof data33 == "number") && (isFinite(data33))){
+if(data33 > 1 || isNaN(data33)){
+const err53 = {instancePath:instancePath+"/p_gt0",schemaPath:"#/properties/p_gt0/anyOf/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1}};
 if(vErrors === null){
 vErrors = [err53];
 }
@@ -3583,11 +3602,9 @@ vErrors.push(err53);
 }
 errors++;
 }
-var _valid16 = _errs132 === errors;
-valid23 = valid23 || _valid16;
-const _errs134 = errors;
-if(data32 !== null){
-const err54 = {instancePath:instancePath+"/p90",schemaPath:"#/properties/p90/anyOf/1/type",keyword:"type",params:{type: "null"}};
+else {
+if(data33 < 0 || isNaN(data33)){
+const err54 = {instancePath:instancePath+"/p_gt0",schemaPath:"#/properties/p_gt0/anyOf/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0}};
 if(vErrors === null){
 vErrors = [err54];
 }
@@ -3596,10 +3613,10 @@ vErrors.push(err54);
 }
 errors++;
 }
-var _valid16 = _errs134 === errors;
-valid23 = valid23 || _valid16;
-if(!valid23){
-const err55 = {instancePath:instancePath+"/p90",schemaPath:"#/properties/p90/anyOf",keyword:"anyOf",params:{}};
+}
+}
+else {
+const err55 = {instancePath:instancePath+"/p_gt0",schemaPath:"#/properties/p_gt0/anyOf/0/type",keyword:"type",params:{type: "number"}};
 if(vErrors === null){
 vErrors = [err55];
 }
@@ -3607,36 +3624,13 @@ else {
 vErrors.push(err55);
 }
 errors++;
-validate58.errors = vErrors;
-return false;
-}
-else {
-errors = _errs131;
-if(vErrors !== null){
-if(_errs131){
-vErrors.length = _errs131;
-}
-else {
-vErrors = null;
 }
 }
-}
-var valid0 = _errs130 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.p_gt0 !== undefined){
-let data33 = data.p_gt0;
+var _valid16 = _errs134 === errors;
+valid23 = valid23 || _valid16;
 const _errs136 = errors;
-const _errs137 = errors;
-let valid24 = false;
-const _errs138 = errors;
-if(errors === _errs138){
-if((typeof data33 == "number") && (isFinite(data33))){
-if(data33 > 1 || isNaN(data33)){
-const err56 = {instancePath:instancePath+"/p_gt0",schemaPath:"#/properties/p_gt0/anyOf/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1}};
+if(data33 !== null){
+const err56 = {instancePath:instancePath+"/p_gt0",schemaPath:"#/properties/p_gt0/anyOf/1/type",keyword:"type",params:{type: "null"}};
 if(vErrors === null){
 vErrors = [err56];
 }
@@ -3645,9 +3639,10 @@ vErrors.push(err56);
 }
 errors++;
 }
-else {
-if(data33 < 0 || isNaN(data33)){
-const err57 = {instancePath:instancePath+"/p_gt0",schemaPath:"#/properties/p_gt0/anyOf/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0}};
+var _valid16 = _errs136 === errors;
+valid23 = valid23 || _valid16;
+if(!valid23){
+const err57 = {instancePath:instancePath+"/p_gt0",schemaPath:"#/properties/p_gt0/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err57];
 }
@@ -3655,11 +3650,36 @@ else {
 vErrors.push(err57);
 }
 errors++;
-}
-}
+validate58.errors = vErrors;
+return false;
 }
 else {
-const err58 = {instancePath:instancePath+"/p_gt0",schemaPath:"#/properties/p_gt0/anyOf/0/type",keyword:"type",params:{type: "number"}};
+errors = _errs133;
+if(vErrors !== null){
+if(_errs133){
+vErrors.length = _errs133;
+}
+else {
+vErrors = null;
+}
+}
+}
+var valid0 = _errs132 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.p_meaningful !== undefined){
+let data34 = data.p_meaningful;
+const _errs138 = errors;
+const _errs139 = errors;
+let valid24 = false;
+const _errs140 = errors;
+if(errors === _errs140){
+if((typeof data34 == "number") && (isFinite(data34))){
+if(data34 > 1 || isNaN(data34)){
+const err58 = {instancePath:instancePath+"/p_meaningful",schemaPath:"#/properties/p_meaningful/anyOf/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1}};
 if(vErrors === null){
 vErrors = [err58];
 }
@@ -3668,12 +3688,9 @@ vErrors.push(err58);
 }
 errors++;
 }
-}
-var _valid17 = _errs138 === errors;
-valid24 = valid24 || _valid17;
-const _errs140 = errors;
-if(data33 !== null){
-const err59 = {instancePath:instancePath+"/p_gt0",schemaPath:"#/properties/p_gt0/anyOf/1/type",keyword:"type",params:{type: "null"}};
+else {
+if(data34 < 0 || isNaN(data34)){
+const err59 = {instancePath:instancePath+"/p_meaningful",schemaPath:"#/properties/p_meaningful/anyOf/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0}};
 if(vErrors === null){
 vErrors = [err59];
 }
@@ -3682,10 +3699,10 @@ vErrors.push(err59);
 }
 errors++;
 }
-var _valid17 = _errs140 === errors;
-valid24 = valid24 || _valid17;
-if(!valid24){
-const err60 = {instancePath:instancePath+"/p_gt0",schemaPath:"#/properties/p_gt0/anyOf",keyword:"anyOf",params:{}};
+}
+}
+else {
+const err60 = {instancePath:instancePath+"/p_meaningful",schemaPath:"#/properties/p_meaningful/anyOf/0/type",keyword:"type",params:{type: "number"}};
 if(vErrors === null){
 vErrors = [err60];
 }
@@ -3693,36 +3710,13 @@ else {
 vErrors.push(err60);
 }
 errors++;
-validate58.errors = vErrors;
-return false;
-}
-else {
-errors = _errs137;
-if(vErrors !== null){
-if(_errs137){
-vErrors.length = _errs137;
-}
-else {
-vErrors = null;
 }
 }
-}
-var valid0 = _errs136 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.p_meaningful !== undefined){
-let data34 = data.p_meaningful;
+var _valid17 = _errs140 === errors;
+valid24 = valid24 || _valid17;
 const _errs142 = errors;
-const _errs143 = errors;
-let valid25 = false;
-const _errs144 = errors;
-if(errors === _errs144){
-if((typeof data34 == "number") && (isFinite(data34))){
-if(data34 > 1 || isNaN(data34)){
-const err61 = {instancePath:instancePath+"/p_meaningful",schemaPath:"#/properties/p_meaningful/anyOf/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1}};
+if(data34 !== null){
+const err61 = {instancePath:instancePath+"/p_meaningful",schemaPath:"#/properties/p_meaningful/anyOf/1/type",keyword:"type",params:{type: "null"}};
 if(vErrors === null){
 vErrors = [err61];
 }
@@ -3731,9 +3725,10 @@ vErrors.push(err61);
 }
 errors++;
 }
-else {
-if(data34 < 0 || isNaN(data34)){
-const err62 = {instancePath:instancePath+"/p_meaningful",schemaPath:"#/properties/p_meaningful/anyOf/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0}};
+var _valid17 = _errs142 === errors;
+valid24 = valid24 || _valid17;
+if(!valid24){
+const err62 = {instancePath:instancePath+"/p_meaningful",schemaPath:"#/properties/p_meaningful/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err62];
 }
@@ -3741,11 +3736,36 @@ else {
 vErrors.push(err62);
 }
 errors++;
-}
-}
+validate58.errors = vErrors;
+return false;
 }
 else {
-const err63 = {instancePath:instancePath+"/p_meaningful",schemaPath:"#/properties/p_meaningful/anyOf/0/type",keyword:"type",params:{type: "number"}};
+errors = _errs139;
+if(vErrors !== null){
+if(_errs139){
+vErrors.length = _errs139;
+}
+else {
+vErrors = null;
+}
+}
+}
+var valid0 = _errs138 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.proxy_variance_share !== undefined){
+let data35 = data.proxy_variance_share;
+const _errs144 = errors;
+const _errs145 = errors;
+let valid25 = false;
+const _errs146 = errors;
+if(errors === _errs146){
+if((typeof data35 == "number") && (isFinite(data35))){
+if(data35 > 1 || isNaN(data35)){
+const err63 = {instancePath:instancePath+"/proxy_variance_share",schemaPath:"#/properties/proxy_variance_share/anyOf/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1}};
 if(vErrors === null){
 vErrors = [err63];
 }
@@ -3754,12 +3774,9 @@ vErrors.push(err63);
 }
 errors++;
 }
-}
-var _valid18 = _errs144 === errors;
-valid25 = valid25 || _valid18;
-const _errs146 = errors;
-if(data34 !== null){
-const err64 = {instancePath:instancePath+"/p_meaningful",schemaPath:"#/properties/p_meaningful/anyOf/1/type",keyword:"type",params:{type: "null"}};
+else {
+if(data35 < 0 || isNaN(data35)){
+const err64 = {instancePath:instancePath+"/proxy_variance_share",schemaPath:"#/properties/proxy_variance_share/anyOf/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0}};
 if(vErrors === null){
 vErrors = [err64];
 }
@@ -3768,10 +3785,10 @@ vErrors.push(err64);
 }
 errors++;
 }
-var _valid18 = _errs146 === errors;
-valid25 = valid25 || _valid18;
-if(!valid25){
-const err65 = {instancePath:instancePath+"/p_meaningful",schemaPath:"#/properties/p_meaningful/anyOf",keyword:"anyOf",params:{}};
+}
+}
+else {
+const err65 = {instancePath:instancePath+"/proxy_variance_share",schemaPath:"#/properties/proxy_variance_share/anyOf/0/type",keyword:"type",params:{type: "number"}};
 if(vErrors === null){
 vErrors = [err65];
 }
@@ -3779,36 +3796,13 @@ else {
 vErrors.push(err65);
 }
 errors++;
-validate58.errors = vErrors;
-return false;
-}
-else {
-errors = _errs143;
-if(vErrors !== null){
-if(_errs143){
-vErrors.length = _errs143;
-}
-else {
-vErrors = null;
 }
 }
-}
-var valid0 = _errs142 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.proxy_variance_share !== undefined){
-let data35 = data.proxy_variance_share;
+var _valid18 = _errs146 === errors;
+valid25 = valid25 || _valid18;
 const _errs148 = errors;
-const _errs149 = errors;
-let valid26 = false;
-const _errs150 = errors;
-if(errors === _errs150){
-if((typeof data35 == "number") && (isFinite(data35))){
-if(data35 > 1 || isNaN(data35)){
-const err66 = {instancePath:instancePath+"/proxy_variance_share",schemaPath:"#/properties/proxy_variance_share/anyOf/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1}};
+if(data35 !== null){
+const err66 = {instancePath:instancePath+"/proxy_variance_share",schemaPath:"#/properties/proxy_variance_share/anyOf/1/type",keyword:"type",params:{type: "null"}};
 if(vErrors === null){
 vErrors = [err66];
 }
@@ -3817,9 +3811,10 @@ vErrors.push(err66);
 }
 errors++;
 }
-else {
-if(data35 < 0 || isNaN(data35)){
-const err67 = {instancePath:instancePath+"/proxy_variance_share",schemaPath:"#/properties/proxy_variance_share/anyOf/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0}};
+var _valid18 = _errs148 === errors;
+valid25 = valid25 || _valid18;
+if(!valid25){
+const err67 = {instancePath:instancePath+"/proxy_variance_share",schemaPath:"#/properties/proxy_variance_share/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err67];
 }
@@ -3827,11 +3822,34 @@ else {
 vErrors.push(err67);
 }
 errors++;
-}
-}
+validate58.errors = vErrors;
+return false;
 }
 else {
-const err68 = {instancePath:instancePath+"/proxy_variance_share",schemaPath:"#/properties/proxy_variance_share/anyOf/0/type",keyword:"type",params:{type: "number"}};
+errors = _errs145;
+if(vErrors !== null){
+if(_errs145){
+vErrors.length = _errs145;
+}
+else {
+vErrors = null;
+}
+}
+}
+var valid0 = _errs144 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.proxy_zoning !== undefined){
+let data36 = data.proxy_zoning;
+const _errs150 = errors;
+const _errs151 = errors;
+let valid26 = false;
+const _errs152 = errors;
+if(typeof data36 !== "boolean"){
+const err68 = {instancePath:instancePath+"/proxy_zoning",schemaPath:"#/properties/proxy_zoning/anyOf/0/type",keyword:"type",params:{type: "boolean"}};
 if(vErrors === null){
 vErrors = [err68];
 }
@@ -3840,12 +3858,11 @@ vErrors.push(err68);
 }
 errors++;
 }
-}
-var _valid19 = _errs150 === errors;
+var _valid19 = _errs152 === errors;
 valid26 = valid26 || _valid19;
-const _errs152 = errors;
-if(data35 !== null){
-const err69 = {instancePath:instancePath+"/proxy_variance_share",schemaPath:"#/properties/proxy_variance_share/anyOf/1/type",keyword:"type",params:{type: "null"}};
+const _errs154 = errors;
+if(data36 !== null){
+const err69 = {instancePath:instancePath+"/proxy_zoning",schemaPath:"#/properties/proxy_zoning/anyOf/1/type",keyword:"type",params:{type: "null"}};
 if(vErrors === null){
 vErrors = [err69];
 }
@@ -3854,10 +3871,10 @@ vErrors.push(err69);
 }
 errors++;
 }
-var _valid19 = _errs152 === errors;
+var _valid19 = _errs154 === errors;
 valid26 = valid26 || _valid19;
 if(!valid26){
-const err70 = {instancePath:instancePath+"/proxy_variance_share",schemaPath:"#/properties/proxy_variance_share/anyOf",keyword:"anyOf",params:{}};
+const err70 = {instancePath:instancePath+"/proxy_zoning",schemaPath:"#/properties/proxy_zoning/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err70];
 }
@@ -3869,30 +3886,30 @@ validate58.errors = vErrors;
 return false;
 }
 else {
-errors = _errs149;
+errors = _errs151;
 if(vErrors !== null){
-if(_errs149){
-vErrors.length = _errs149;
+if(_errs151){
+vErrors.length = _errs151;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs148 === errors;
+var valid0 = _errs150 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
-if(data.proxy_zoning !== undefined){
-let data36 = data.proxy_zoning;
-const _errs154 = errors;
-const _errs155 = errors;
-let valid27 = false;
+if(data.residential_parcels !== undefined){
+let data37 = data.residential_parcels;
 const _errs156 = errors;
-if(typeof data36 !== "boolean"){
-const err71 = {instancePath:instancePath+"/proxy_zoning",schemaPath:"#/properties/proxy_zoning/anyOf/0/type",keyword:"type",params:{type: "boolean"}};
+const _errs157 = errors;
+let valid27 = false;
+const _errs158 = errors;
+if(!(((typeof data37 == "number") && (!(data37 % 1) && !isNaN(data37))) && (isFinite(data37)))){
+const err71 = {instancePath:instancePath+"/residential_parcels",schemaPath:"#/properties/residential_parcels/anyOf/0/type",keyword:"type",params:{type: "integer"}};
 if(vErrors === null){
 vErrors = [err71];
 }
@@ -3901,11 +3918,10 @@ vErrors.push(err71);
 }
 errors++;
 }
-var _valid20 = _errs156 === errors;
-valid27 = valid27 || _valid20;
-const _errs158 = errors;
-if(data36 !== null){
-const err72 = {instancePath:instancePath+"/proxy_zoning",schemaPath:"#/properties/proxy_zoning/anyOf/1/type",keyword:"type",params:{type: "null"}};
+if(errors === _errs158){
+if((typeof data37 == "number") && (isFinite(data37))){
+if(data37 < 0 || isNaN(data37)){
+const err72 = {instancePath:instancePath+"/residential_parcels",schemaPath:"#/properties/residential_parcels/anyOf/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0}};
 if(vErrors === null){
 vErrors = [err72];
 }
@@ -3914,10 +3930,13 @@ vErrors.push(err72);
 }
 errors++;
 }
+}
+}
 var _valid20 = _errs158 === errors;
 valid27 = valid27 || _valid20;
-if(!valid27){
-const err73 = {instancePath:instancePath+"/proxy_zoning",schemaPath:"#/properties/proxy_zoning/anyOf",keyword:"anyOf",params:{}};
+const _errs160 = errors;
+if(data37 !== null){
+const err73 = {instancePath:instancePath+"/residential_parcels",schemaPath:"#/properties/residential_parcels/anyOf/1/type",keyword:"type",params:{type: "null"}};
 if(vErrors === null){
 vErrors = [err73];
 }
@@ -3925,34 +3944,11 @@ else {
 vErrors.push(err73);
 }
 errors++;
-validate58.errors = vErrors;
-return false;
 }
-else {
-errors = _errs155;
-if(vErrors !== null){
-if(_errs155){
-vErrors.length = _errs155;
-}
-else {
-vErrors = null;
-}
-}
-}
-var valid0 = _errs154 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.residential_parcels !== undefined){
-let data37 = data.residential_parcels;
-const _errs160 = errors;
-const _errs161 = errors;
-let valid28 = false;
-const _errs162 = errors;
-if(!(((typeof data37 == "number") && (!(data37 % 1) && !isNaN(data37))) && (isFinite(data37)))){
-const err74 = {instancePath:instancePath+"/residential_parcels",schemaPath:"#/properties/residential_parcels/anyOf/0/type",keyword:"type",params:{type: "integer"}};
+var _valid20 = _errs160 === errors;
+valid27 = valid27 || _valid20;
+if(!valid27){
+const err74 = {instancePath:instancePath+"/residential_parcels",schemaPath:"#/properties/residential_parcels/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err74];
 }
@@ -3960,60 +3956,21 @@ else {
 vErrors.push(err74);
 }
 errors++;
-}
-if(errors === _errs162){
-if((typeof data37 == "number") && (isFinite(data37))){
-if(data37 < 0 || isNaN(data37)){
-const err75 = {instancePath:instancePath+"/residential_parcels",schemaPath:"#/properties/residential_parcels/anyOf/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0}};
-if(vErrors === null){
-vErrors = [err75];
-}
-else {
-vErrors.push(err75);
-}
-errors++;
-}
-}
-}
-var _valid21 = _errs162 === errors;
-valid28 = valid28 || _valid21;
-const _errs164 = errors;
-if(data37 !== null){
-const err76 = {instancePath:instancePath+"/residential_parcels",schemaPath:"#/properties/residential_parcels/anyOf/1/type",keyword:"type",params:{type: "null"}};
-if(vErrors === null){
-vErrors = [err76];
-}
-else {
-vErrors.push(err76);
-}
-errors++;
-}
-var _valid21 = _errs164 === errors;
-valid28 = valid28 || _valid21;
-if(!valid28){
-const err77 = {instancePath:instancePath+"/residential_parcels",schemaPath:"#/properties/residential_parcels/anyOf",keyword:"anyOf",params:{}};
-if(vErrors === null){
-vErrors = [err77];
-}
-else {
-vErrors.push(err77);
-}
-errors++;
 validate58.errors = vErrors;
 return false;
 }
 else {
-errors = _errs161;
+errors = _errs157;
 if(vErrors !== null){
-if(_errs161){
-vErrors.length = _errs161;
+if(_errs157){
+vErrors.length = _errs157;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs160 === errors;
+var valid0 = _errs156 === errors;
 }
 else {
 var valid0 = true;
@@ -4021,8 +3978,8 @@ var valid0 = true;
 if(valid0){
 if(data.run_hash !== undefined){
 let data38 = data.run_hash;
-const _errs166 = errors;
-if(errors === _errs166){
+const _errs162 = errors;
+if(errors === _errs162){
 if(typeof data38 === "string"){
 if(!pattern3.test(data38)){
 validate58.errors = [{instancePath:instancePath+"/run_hash",schemaPath:"#/properties/run_hash/pattern",keyword:"pattern",params:{pattern: "^[0-9a-f]{64}$"}}];
@@ -4034,7 +3991,7 @@ validate58.errors = [{instancePath:instancePath+"/run_hash",schemaPath:"#/proper
 return false;
 }
 }
-var valid0 = _errs166 === errors;
+var valid0 = _errs162 === errors;
 }
 else {
 var valid0 = true;
@@ -4042,8 +3999,8 @@ var valid0 = true;
 if(valid0){
 if(data.scenario !== undefined){
 let data39 = data.scenario;
-const _errs168 = errors;
-if(errors === _errs168){
+const _errs164 = errors;
+if(errors === _errs164){
 if(typeof data39 === "string"){
 if(func2(data39) < 1){
 validate58.errors = [{instancePath:instancePath+"/scenario",schemaPath:"#/properties/scenario/minLength",keyword:"minLength",params:{limit: 1}}];
@@ -4055,7 +4012,7 @@ validate58.errors = [{instancePath:instancePath+"/scenario",schemaPath:"#/proper
 return false;
 }
 }
-var valid0 = _errs168 === errors;
+var valid0 = _errs164 === errors;
 }
 else {
 var valid0 = true;
@@ -4063,8 +4020,8 @@ var valid0 = true;
 if(valid0){
 if(data.schema_version !== undefined){
 let data40 = data.schema_version;
-const _errs170 = errors;
-if(errors === _errs170){
+const _errs166 = errors;
+if(errors === _errs166){
 if(typeof data40 === "string"){
 if(!pattern8.test(data40)){
 validate58.errors = [{instancePath:instancePath+"/schema_version",schemaPath:"#/properties/schema_version/pattern",keyword:"pattern",params:{pattern: "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"}}];
@@ -4076,7 +4033,7 @@ validate58.errors = [{instancePath:instancePath+"/schema_version",schemaPath:"#/
 return false;
 }
 }
-var valid0 = _errs170 === errors;
+var valid0 = _errs166 === errors;
 }
 else {
 var valid0 = true;
@@ -4084,12 +4041,47 @@ var valid0 = true;
 if(valid0){
 if(data.se !== undefined){
 let data41 = data.se;
-const _errs172 = errors;
-const _errs173 = errors;
-let valid29 = false;
-const _errs174 = errors;
+const _errs168 = errors;
+const _errs169 = errors;
+let valid28 = false;
+const _errs170 = errors;
 if(!((typeof data41 == "number") && (isFinite(data41)))){
-const err78 = {instancePath:instancePath+"/se",schemaPath:"#/properties/se/anyOf/0/type",keyword:"type",params:{type: "number"}};
+const err75 = {instancePath:instancePath+"/se",schemaPath:"#/properties/se/anyOf/0/type",keyword:"type",params:{type: "number"}};
+if(vErrors === null){
+vErrors = [err75];
+}
+else {
+vErrors.push(err75);
+}
+errors++;
+}
+var _valid21 = _errs170 === errors;
+valid28 = valid28 || _valid21;
+const _errs172 = errors;
+if(typeof data41 !== "string"){
+const err76 = {instancePath:instancePath+"/se",schemaPath:"#/properties/se/anyOf/1/type",keyword:"type",params:{type: "string"}};
+if(vErrors === null){
+vErrors = [err76];
+}
+else {
+vErrors.push(err76);
+}
+errors++;
+}
+if("SE pending" !== data41){
+const err77 = {instancePath:instancePath+"/se",schemaPath:"#/properties/se/anyOf/1/const",keyword:"const",params:{allowedValue: "SE pending"}};
+if(vErrors === null){
+vErrors = [err77];
+}
+else {
+vErrors.push(err77);
+}
+errors++;
+}
+var _valid21 = _errs172 === errors;
+valid28 = valid28 || _valid21;
+if(!valid28){
+const err78 = {instancePath:instancePath+"/se",schemaPath:"#/properties/se/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err78];
 }
@@ -4097,12 +4089,34 @@ else {
 vErrors.push(err78);
 }
 errors++;
+validate58.errors = vErrors;
+return false;
 }
-var _valid22 = _errs174 === errors;
-valid29 = valid29 || _valid22;
+else {
+errors = _errs169;
+if(vErrors !== null){
+if(_errs169){
+vErrors.length = _errs169;
+}
+else {
+vErrors = null;
+}
+}
+}
+var valid0 = _errs168 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.side !== undefined){
+let data42 = data.side;
+const _errs174 = errors;
+const _errs175 = errors;
+let valid29 = false;
 const _errs176 = errors;
-if(typeof data41 !== "string"){
-const err79 = {instancePath:instancePath+"/se",schemaPath:"#/properties/se/anyOf/1/type",keyword:"type",params:{type: "string"}};
+if(typeof data42 !== "string"){
+const err79 = {instancePath:instancePath+"/side",schemaPath:"#/properties/side/anyOf/0/type",keyword:"type",params:{type: "string"}};
 if(vErrors === null){
 vErrors = [err79];
 }
@@ -4111,8 +4125,8 @@ vErrors.push(err79);
 }
 errors++;
 }
-if("SE pending" !== data41){
-const err80 = {instancePath:instancePath+"/se",schemaPath:"#/properties/se/anyOf/1/const",keyword:"const",params:{allowedValue: "SE pending"}};
+if(!((data42 === "today") || (data42 === "bill"))){
+const err80 = {instancePath:instancePath+"/side",schemaPath:"#/properties/side/anyOf/0/enum",keyword:"enum",params:{allowedValues: schema24.properties.side.anyOf[0].enum}};
 if(vErrors === null){
 vErrors = [err80];
 }
@@ -4123,8 +4137,9 @@ errors++;
 }
 var _valid22 = _errs176 === errors;
 valid29 = valid29 || _valid22;
-if(!valid29){
-const err81 = {instancePath:instancePath+"/se",schemaPath:"#/properties/se/anyOf",keyword:"anyOf",params:{}};
+const _errs178 = errors;
+if(data42 !== null){
+const err81 = {instancePath:instancePath+"/side",schemaPath:"#/properties/side/anyOf/1/type",keyword:"type",params:{type: "null"}};
 if(vErrors === null){
 vErrors = [err81];
 }
@@ -4132,34 +4147,11 @@ else {
 vErrors.push(err81);
 }
 errors++;
-validate58.errors = vErrors;
-return false;
 }
-else {
-errors = _errs173;
-if(vErrors !== null){
-if(_errs173){
-vErrors.length = _errs173;
-}
-else {
-vErrors = null;
-}
-}
-}
-var valid0 = _errs172 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.side !== undefined){
-let data42 = data.side;
-const _errs178 = errors;
-const _errs179 = errors;
-let valid30 = false;
-const _errs180 = errors;
-if(typeof data42 !== "string"){
-const err82 = {instancePath:instancePath+"/side",schemaPath:"#/properties/side/anyOf/0/type",keyword:"type",params:{type: "string"}};
+var _valid22 = _errs178 === errors;
+valid29 = valid29 || _valid22;
+if(!valid29){
+const err82 = {instancePath:instancePath+"/side",schemaPath:"#/properties/side/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err82];
 }
@@ -4167,56 +4159,21 @@ else {
 vErrors.push(err82);
 }
 errors++;
-}
-if(!((data42 === "today") || (data42 === "bill"))){
-const err83 = {instancePath:instancePath+"/side",schemaPath:"#/properties/side/anyOf/0/enum",keyword:"enum",params:{allowedValues: schema24.properties.side.anyOf[0].enum}};
-if(vErrors === null){
-vErrors = [err83];
-}
-else {
-vErrors.push(err83);
-}
-errors++;
-}
-var _valid23 = _errs180 === errors;
-valid30 = valid30 || _valid23;
-const _errs182 = errors;
-if(data42 !== null){
-const err84 = {instancePath:instancePath+"/side",schemaPath:"#/properties/side/anyOf/1/type",keyword:"type",params:{type: "null"}};
-if(vErrors === null){
-vErrors = [err84];
-}
-else {
-vErrors.push(err84);
-}
-errors++;
-}
-var _valid23 = _errs182 === errors;
-valid30 = valid30 || _valid23;
-if(!valid30){
-const err85 = {instancePath:instancePath+"/side",schemaPath:"#/properties/side/anyOf",keyword:"anyOf",params:{}};
-if(vErrors === null){
-vErrors = [err85];
-}
-else {
-vErrors.push(err85);
-}
-errors++;
 validate58.errors = vErrors;
 return false;
 }
 else {
-errors = _errs179;
+errors = _errs175;
 if(vErrors !== null){
-if(_errs179){
-vErrors.length = _errs179;
+if(_errs175){
+vErrors.length = _errs175;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs178 === errors;
+var valid0 = _errs174 === errors;
 }
 else {
 var valid0 = true;
@@ -4224,7 +4181,7 @@ var valid0 = true;
 if(valid0){
 if(data.source_status !== undefined){
 let data43 = data.source_status;
-const _errs184 = errors;
+const _errs180 = errors;
 if(typeof data43 !== "string"){
 validate58.errors = [{instancePath:instancePath+"/source_status",schemaPath:"#/properties/source_status/type",keyword:"type",params:{type: "string"}}];
 return false;
@@ -4233,7 +4190,7 @@ if(!(((((((((((((data43 === "found") || (data43 === "none_levied")) || (data43 =
 validate58.errors = [{instancePath:instancePath+"/source_status",schemaPath:"#/properties/source_status/enum",keyword:"enum",params:{allowedValues: schema24.properties.source_status.enum}}];
 return false;
 }
-var valid0 = _errs184 === errors;
+var valid0 = _errs180 === errors;
 }
 else {
 var valid0 = true;
@@ -4241,12 +4198,47 @@ var valid0 = true;
 if(valid0){
 if(data.stamp !== undefined){
 let data44 = data.stamp;
-const _errs186 = errors;
-const _errs187 = errors;
-let valid31 = false;
-const _errs188 = errors;
+const _errs182 = errors;
+const _errs183 = errors;
+let valid30 = false;
+const _errs184 = errors;
 if(typeof data44 !== "string"){
-const err86 = {instancePath:instancePath+"/stamp",schemaPath:"#/properties/stamp/anyOf/0/type",keyword:"type",params:{type: "string"}};
+const err83 = {instancePath:instancePath+"/stamp",schemaPath:"#/properties/stamp/anyOf/0/type",keyword:"type",params:{type: "string"}};
+if(vErrors === null){
+vErrors = [err83];
+}
+else {
+vErrors.push(err83);
+}
+errors++;
+}
+if(!((((data44 === "backtest_passed") || (data44 === "backtest_not_passed")) || (data44 === "builder_response_not_backtested")) || (data44 === "method_variant_not_backtested"))){
+const err84 = {instancePath:instancePath+"/stamp",schemaPath:"#/properties/stamp/anyOf/0/enum",keyword:"enum",params:{allowedValues: schema24.properties.stamp.anyOf[0].enum}};
+if(vErrors === null){
+vErrors = [err84];
+}
+else {
+vErrors.push(err84);
+}
+errors++;
+}
+var _valid23 = _errs184 === errors;
+valid30 = valid30 || _valid23;
+const _errs186 = errors;
+if(data44 !== null){
+const err85 = {instancePath:instancePath+"/stamp",schemaPath:"#/properties/stamp/anyOf/1/type",keyword:"type",params:{type: "null"}};
+if(vErrors === null){
+vErrors = [err85];
+}
+else {
+vErrors.push(err85);
+}
+errors++;
+}
+var _valid23 = _errs186 === errors;
+valid30 = valid30 || _valid23;
+if(!valid30){
+const err86 = {instancePath:instancePath+"/stamp",schemaPath:"#/properties/stamp/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err86];
 }
@@ -4254,9 +4246,51 @@ else {
 vErrors.push(err86);
 }
 errors++;
+validate58.errors = vErrors;
+return false;
 }
-if(!((((data44 === "backtest_passed") || (data44 === "backtest_not_passed")) || (data44 === "builder_response_not_backtested")) || (data44 === "method_variant_not_backtested"))){
-const err87 = {instancePath:instancePath+"/stamp",schemaPath:"#/properties/stamp/anyOf/0/enum",keyword:"enum",params:{allowedValues: schema24.properties.stamp.anyOf[0].enum}};
+else {
+errors = _errs183;
+if(vErrors !== null){
+if(_errs183){
+vErrors.length = _errs183;
+}
+else {
+vErrors = null;
+}
+}
+}
+var valid0 = _errs182 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.stamp_scope !== undefined){
+let data45 = data.stamp_scope;
+const _errs188 = errors;
+if(typeof data45 !== "string"){
+validate58.errors = [{instancePath:instancePath+"/stamp_scope",schemaPath:"#/properties/stamp_scope/type",keyword:"type",params:{type: "string"}}];
+return false;
+}
+if(!((data45 === "level") || (data45 === "difference"))){
+validate58.errors = [{instancePath:instancePath+"/stamp_scope",schemaPath:"#/properties/stamp_scope/enum",keyword:"enum",params:{allowedValues: schema24.properties.stamp_scope.enum}}];
+return false;
+}
+var valid0 = _errs188 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.threshold !== undefined){
+let data46 = data.threshold;
+const _errs190 = errors;
+const _errs191 = errors;
+let valid31 = false;
+const _errs192 = errors;
+if(!((typeof data46 == "number") && (isFinite(data46)))){
+const err87 = {instancePath:instancePath+"/threshold",schemaPath:"#/properties/threshold/anyOf/0/type",keyword:"type",params:{type: "number"}};
 if(vErrors === null){
 vErrors = [err87];
 }
@@ -4265,11 +4299,11 @@ vErrors.push(err87);
 }
 errors++;
 }
-var _valid24 = _errs188 === errors;
+var _valid24 = _errs192 === errors;
 valid31 = valid31 || _valid24;
-const _errs190 = errors;
-if(data44 !== null){
-const err88 = {instancePath:instancePath+"/stamp",schemaPath:"#/properties/stamp/anyOf/1/type",keyword:"type",params:{type: "null"}};
+const _errs194 = errors;
+if(data46 !== null){
+const err88 = {instancePath:instancePath+"/threshold",schemaPath:"#/properties/threshold/anyOf/1/type",keyword:"type",params:{type: "null"}};
 if(vErrors === null){
 vErrors = [err88];
 }
@@ -4278,10 +4312,10 @@ vErrors.push(err88);
 }
 errors++;
 }
-var _valid24 = _errs190 === errors;
+var _valid24 = _errs194 === errors;
 valid31 = valid31 || _valid24;
 if(!valid31){
-const err89 = {instancePath:instancePath+"/stamp",schemaPath:"#/properties/stamp/anyOf",keyword:"anyOf",params:{}};
+const err89 = {instancePath:instancePath+"/threshold",schemaPath:"#/properties/threshold/anyOf",keyword:"anyOf",params:{}};
 if(vErrors === null){
 vErrors = [err89];
 }
@@ -4293,94 +4327,17 @@ validate58.errors = vErrors;
 return false;
 }
 else {
-errors = _errs187;
+errors = _errs191;
 if(vErrors !== null){
-if(_errs187){
-vErrors.length = _errs187;
+if(_errs191){
+vErrors.length = _errs191;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs186 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.stamp_scope !== undefined){
-let data45 = data.stamp_scope;
-const _errs192 = errors;
-if(typeof data45 !== "string"){
-validate58.errors = [{instancePath:instancePath+"/stamp_scope",schemaPath:"#/properties/stamp_scope/type",keyword:"type",params:{type: "string"}}];
-return false;
-}
-if(!((data45 === "level") || (data45 === "difference"))){
-validate58.errors = [{instancePath:instancePath+"/stamp_scope",schemaPath:"#/properties/stamp_scope/enum",keyword:"enum",params:{allowedValues: schema24.properties.stamp_scope.enum}}];
-return false;
-}
-var valid0 = _errs192 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.threshold !== undefined){
-let data46 = data.threshold;
-const _errs194 = errors;
-const _errs195 = errors;
-let valid32 = false;
-const _errs196 = errors;
-if(!((typeof data46 == "number") && (isFinite(data46)))){
-const err90 = {instancePath:instancePath+"/threshold",schemaPath:"#/properties/threshold/anyOf/0/type",keyword:"type",params:{type: "number"}};
-if(vErrors === null){
-vErrors = [err90];
-}
-else {
-vErrors.push(err90);
-}
-errors++;
-}
-var _valid25 = _errs196 === errors;
-valid32 = valid32 || _valid25;
-const _errs198 = errors;
-if(data46 !== null){
-const err91 = {instancePath:instancePath+"/threshold",schemaPath:"#/properties/threshold/anyOf/1/type",keyword:"type",params:{type: "null"}};
-if(vErrors === null){
-vErrors = [err91];
-}
-else {
-vErrors.push(err91);
-}
-errors++;
-}
-var _valid25 = _errs198 === errors;
-valid32 = valid32 || _valid25;
-if(!valid32){
-const err92 = {instancePath:instancePath+"/threshold",schemaPath:"#/properties/threshold/anyOf",keyword:"anyOf",params:{}};
-if(vErrors === null){
-vErrors = [err92];
-}
-else {
-vErrors.push(err92);
-}
-errors++;
-validate58.errors = vErrors;
-return false;
-}
-else {
-errors = _errs195;
-if(vErrors !== null){
-if(_errs195){
-vErrors.length = _errs195;
-}
-else {
-vErrors = null;
-}
-}
-}
-var valid0 = _errs194 === errors;
+var valid0 = _errs190 === errors;
 }
 else {
 var valid0 = true;
@@ -4388,8 +4345,8 @@ var valid0 = true;
 if(valid0){
 if(data.units_basis !== undefined){
 let data47 = data.units_basis;
-const _errs200 = errors;
-if(errors === _errs200){
+const _errs196 = errors;
+if(errors === _errs196){
 if(typeof data47 === "string"){
 if(func2(data47) < 1){
 validate58.errors = [{instancePath:instancePath+"/units_basis",schemaPath:"#/properties/units_basis/minLength",keyword:"minLength",params:{limit: 1}}];
@@ -4401,7 +4358,7 @@ validate58.errors = [{instancePath:instancePath+"/units_basis",schemaPath:"#/pro
 return false;
 }
 }
-var valid0 = _errs200 === errors;
+var valid0 = _errs196 === errors;
 }
 else {
 var valid0 = true;
@@ -4513,7 +4470,7 @@ return errors === 0;
 validate64.evaluated = {"dynamicProps":true,"dynamicItems":false};
 
 export const validateAnswers = validate52;
-const schema19 = {"$defs":{"AnswersFile":{"additionalProperties":false,"description":"answers.json: the run's methods map once, then every Figure (A2-M2).","properties":{"figures":{"items":{"$ref":"#/$defs/Figure"},"type":"array"},"methods":{"additionalProperties":{"type":"string"},"minProperties":1,"type":"object"},"methods_ref":{"pattern":"^[0-9a-f]{64}$","type":"string"},"run_hash":{"pattern":"^[0-9a-f]{64}$","type":"string"},"schema_version":{"pattern":"^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$","type":"string"}},"required":["schema_version","run_hash","methods","methods_ref","figures"],"title":"AnswersFile","type":"object"},"CountyFigure":{"additionalProperties":false,"description":"A county Figure: its backtest pass (None: not yet backtested) and tier.","properties":{"backtest_by_class":{"anyOf":[{"additionalProperties":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"type":"object"},{"type":"null"}],"default":null},"backtest_pass":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"badges":{"items":{"enum":["mostly_pooled","rail_only","builder_response_at_floor","zoning_today_not_found","adu_response_estimate","proxy_zoning"],"type":"string"},"type":"array"},"band_basis":{"enum":["count_predictive","parameter_uncertainty_only"],"type":"string"},"baseline_status":{"anyOf":[{"enum":["backtest_passed","backtest_not_passed","builder_response_not_backtested","method_variant_not_backtested"],"type":"string"},{"type":"null"}],"default":null},"beta_source":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null},"bill_direction":{"anyOf":[{"enum":["relaxing","restricting","mixed"],"type":"string"},{"type":"null"}],"default":null,"description":"None until rules carry a direction (A1-1, V13)"},"cannot_say":{"items":{"minLength":1,"type":"string"},"minItems":1,"type":"array"},"ceiling_binding":{"anyOf":[{"type":"boolean"},{"type":"null"}],"default":null},"clause_ids":{"items":{"type":"string"},"type":"array"},"county_fips":{"pattern":"^[0-9]{5}$","type":"string"},"coverage_tier":{"enum":["tier_1","tier_2","tier_3","excluded","not_computed"],"type":"string"},"defaults_ref":{"anyOf":[{"pattern":"^[0-9a-f]{64}$","type":"string"},{"type":"null"}],"default":null},"district_ids":{"items":{"type":"string"},"type":"array"},"flip_input":{"anyOf":[{"$ref":"#/$defs/FlipInput"},{"type":"null"}],"default":null},"floor_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"labels":{"items":{"type":"string"},"type":"array"},"level":{"const":"county","type":"string"},"mean":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"median":{"anyOf":[{"type":"number"},{"type":"null"}],"description":"on a difference Figure the signed change in homes (A1-1)"},"methods_ref":{"pattern":"^[0-9a-f]{64}$","type":"string"},"n_draws":{"description":"number of simulated futures","exclusiveMinimum":0,"type":"integer"},"new_plat":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"no_value_reason":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null},"oos_status":{"anyOf":[{"enum":["out_of_sample","pseudo_out_of_sample"],"type":"string"},{"type":"null"}],"default":null},"p10":{"anyOf":[{"type":"number"},{"type":"null"}]},"p90":{"anyOf":[{"type":"number"},{"type":"null"}]},"p_gt0":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"p_meaningful":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"proxy_variance_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"proxy_zoning":{"anyOf":[{"type":"boolean"},{"type":"null"}],"default":null},"residential_parcels":{"anyOf":[{"minimum":0,"type":"integer"},{"type":"null"}],"default":null},"run_hash":{"pattern":"^[0-9a-f]{64}$","type":"string"},"scenario":{"minLength":1,"type":"string"},"schema_version":{"pattern":"^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$","type":"string"},"se":{"anyOf":[{"type":"number"},{"const":"SE pending","type":"string"}],"default":"SE pending"},"side":{"anyOf":[{"enum":["today","bill"],"type":"string"},{"type":"null"}],"description":"level Figures only: which side's homes; None on a difference"},"source_status":{"enum":["found","none_levied","estimate","proxy","benchmark","mar_point","not_found","not_computed","partial","synthetic","simulated","capacity_only","exact_point"],"type":"string"},"stamp":{"anyOf":[{"enum":["backtest_passed","backtest_not_passed","builder_response_not_backtested","method_variant_not_backtested"],"type":"string"},{"type":"null"}],"description":"the face stamp; None: none applies yet"},"stamp_scope":{"enum":["level","difference"],"type":"string"},"threshold":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"units_basis":{"minLength":1,"type":"string"}},"required":["schema_version","scenario","stamp_scope","side","median","p10","p90","n_draws","units_basis","band_basis","stamp","source_status","cannot_say","run_hash","methods_ref","level","county_fips","backtest_pass","coverage_tier"],"title":"CountyFigure","type":"object"},"Figure":{"description":"One Figure, state or county by its level key.","discriminator":{"propertyName":"level"},"oneOf":[{"$ref":"#/$defs/StateFigure"},{"$ref":"#/$defs/CountyFigure"}],"title":"Figure","type":"object"},"FlipInput":{"additionalProperties":false,"description":"The one input whose change flips a ranking (D-3.5, sensitivity job B14).","properties":{"flip_value":{"type":"number"},"inside_cited_range":{"type":"boolean"},"key":{"minLength":1,"type":"string"}},"required":["key","flip_value","inside_cited_range"],"title":"FlipInput","type":"object"},"StateFigure":{"additionalProperties":false,"description":"A state Figure: the pooled gate and the counties left out (D-3.14).","properties":{"badges":{"items":{"enum":["mostly_pooled","rail_only","builder_response_at_floor","zoning_today_not_found","adu_response_estimate","proxy_zoning"],"type":"string"},"type":"array"},"band_basis":{"enum":["count_predictive","parameter_uncertainty_only"],"type":"string"},"baseline_status":{"anyOf":[{"enum":["backtest_passed","backtest_not_passed","builder_response_not_backtested","method_variant_not_backtested"],"type":"string"},{"type":"null"}],"default":null},"beta_source":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null},"bill_direction":{"anyOf":[{"enum":["relaxing","restricting","mixed"],"type":"string"},{"type":"null"}],"default":null,"description":"None until rules carry a direction (A1-1, V13)"},"cannot_say":{"items":{"minLength":1,"type":"string"},"minItems":1,"type":"array"},"ceiling_binding":{"anyOf":[{"type":"boolean"},{"type":"null"}],"default":null},"clause_ids":{"items":{"type":"string"},"type":"array"},"coverage_tier":{"enum":["tier_1","tier_2","tier_3","excluded","not_computed"],"type":"string"},"defaults_ref":{"anyOf":[{"pattern":"^[0-9a-f]{64}$","type":"string"},{"type":"null"}],"default":null},"district_ids":{"items":{"type":"string"},"type":"array"},"estimated_counties":{"items":{"pattern":"^[0-9]{5}$","type":"string"},"type":"array"},"excluded_counties":{"items":{"pattern":"^[0-9]{5}$","type":"string"},"type":"array"},"excluded_parcel_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"flip_input":{"anyOf":[{"$ref":"#/$defs/FlipInput"},{"type":"null"}],"default":null},"floor_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"labels":{"items":{"type":"string"},"type":"array"},"level":{"const":"state","type":"string"},"mean":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"median":{"anyOf":[{"type":"number"},{"type":"null"}],"description":"on a difference Figure the signed change in homes (A1-1)"},"methods_ref":{"pattern":"^[0-9a-f]{64}$","type":"string"},"n_draws":{"description":"number of simulated futures","exclusiveMinimum":0,"type":"integer"},"new_plat":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"no_value_reason":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null},"oos_status":{"anyOf":[{"enum":["out_of_sample","pseudo_out_of_sample"],"type":"string"},{"type":"null"}],"default":null},"p10":{"anyOf":[{"type":"number"},{"type":"null"}]},"p90":{"anyOf":[{"type":"number"},{"type":"null"}]},"p_gt0":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"p_meaningful":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"pooled_gate_passed":{"type":"boolean"},"proxy_variance_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"run_hash":{"pattern":"^[0-9a-f]{64}$","type":"string"},"scenario":{"minLength":1,"type":"string"},"schema_version":{"pattern":"^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$","type":"string"},"se":{"anyOf":[{"type":"number"},{"const":"SE pending","type":"string"}],"default":"SE pending"},"side":{"anyOf":[{"enum":["today","bill"],"type":"string"},{"type":"null"}],"description":"level Figures only: which side's homes; None on a difference"},"source_status":{"enum":["found","none_levied","estimate","proxy","benchmark","mar_point","not_found","not_computed","partial","synthetic","simulated","capacity_only","exact_point"],"type":"string"},"stamp":{"anyOf":[{"enum":["backtest_passed","backtest_not_passed","builder_response_not_backtested","method_variant_not_backtested"],"type":"string"},{"type":"null"}],"description":"the face stamp; None: none applies yet"},"stamp_scope":{"enum":["level","difference"],"type":"string"},"threshold":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"tier_counts":{"additionalProperties":{"type":"integer"},"propertyNames":{"enum":["tier_1","tier_2","tier_3","excluded","not_computed"]},"type":"object"},"units_basis":{"minLength":1,"type":"string"}},"required":["schema_version","scenario","stamp_scope","side","median","p10","p90","n_draws","units_basis","band_basis","stamp","source_status","cannot_say","run_hash","methods_ref","level","pooled_gate_passed","coverage_tier","estimated_counties","excluded_counties"],"title":"StateFigure","type":"object"}},"$id":"figure.v1.json","$ref":"#/$defs/AnswersFile","$schema":"https://json-schema.org/draft/2020-12/schema","description":"Generated by `b2p schemas export` from b2p.figure (session V09); do not edit. The root is answers.json; $defs.Figure is one state or county Figure. schema_version 1.0.0; readers refuse another major.","title":"Bill2Parcel Figure schema v1"};
+const schema19 = {"$defs":{"AnswersFile":{"additionalProperties":false,"description":"answers.json: the run's methods map once, then every Figure (A2-M2).","properties":{"figures":{"items":{"$ref":"#/$defs/Figure"},"type":"array"},"methods":{"additionalProperties":{"type":"string"},"minProperties":1,"type":"object"},"methods_ref":{"pattern":"^[0-9a-f]{64}$","type":"string"},"run_hash":{"pattern":"^[0-9a-f]{64}$","type":"string"},"schema_version":{"pattern":"^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$","type":"string"}},"required":["schema_version","run_hash","methods","methods_ref","figures"],"title":"AnswersFile","type":"object"},"CountyFigure":{"additionalProperties":false,"description":"A county Figure: its backtest pass (None: not yet backtested) and tier.","properties":{"backtest_by_class":{"anyOf":[{"additionalProperties":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"type":"object"},{"type":"null"}],"default":null},"backtest_pass":{"description":"null (not yet backtested) until V26 defines the pass rule","type":"null"},"badges":{"items":{"enum":["mostly_pooled","rail_only","builder_response_at_floor","zoning_today_not_found","adu_response_estimate","proxy_zoning"],"type":"string"},"type":"array"},"band_basis":{"enum":["count_predictive","parameter_uncertainty_only"],"type":"string"},"baseline_status":{"anyOf":[{"enum":["backtest_passed","backtest_not_passed","builder_response_not_backtested","method_variant_not_backtested"],"type":"string"},{"type":"null"}],"default":null},"beta_source":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null},"bill_direction":{"anyOf":[{"enum":["relaxing","restricting","mixed"],"type":"string"},{"type":"null"}],"default":null,"description":"None until rules carry a direction (A1-1, V13)"},"cannot_say":{"items":{"minLength":1,"type":"string"},"minItems":1,"type":"array"},"ceiling_binding":{"anyOf":[{"type":"boolean"},{"type":"null"}],"default":null},"clause_ids":{"items":{"type":"string"},"type":"array"},"county_fips":{"pattern":"^(09|12|49)[0-9]{3}$","type":"string"},"coverage_tier":{"enum":["tier_1","tier_2","tier_3","excluded","not_computed"],"type":"string"},"defaults_ref":{"anyOf":[{"pattern":"^[0-9a-f]{64}$","type":"string"},{"type":"null"}],"default":null},"district_ids":{"items":{"type":"string"},"type":"array"},"flip_input":{"anyOf":[{"$ref":"#/$defs/FlipInput"},{"type":"null"}],"default":null},"floor_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"labels":{"items":{"type":"string"},"type":"array"},"level":{"const":"county","type":"string"},"mean":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"median":{"anyOf":[{"type":"number"},{"type":"null"}],"description":"on a difference Figure the signed change in homes (A1-1)"},"methods_ref":{"pattern":"^[0-9a-f]{64}$","type":"string"},"n_draws":{"description":"number of simulated futures","exclusiveMinimum":0,"type":"integer"},"new_plat":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"no_value_reason":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null},"oos_status":{"anyOf":[{"enum":["out_of_sample","pseudo_out_of_sample"],"type":"string"},{"type":"null"}],"default":null},"p10":{"anyOf":[{"type":"number"},{"type":"null"}]},"p90":{"anyOf":[{"type":"number"},{"type":"null"}]},"p_gt0":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"p_meaningful":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"proxy_variance_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"proxy_zoning":{"anyOf":[{"type":"boolean"},{"type":"null"}],"default":null},"residential_parcels":{"anyOf":[{"minimum":0,"type":"integer"},{"type":"null"}],"default":null},"run_hash":{"pattern":"^[0-9a-f]{64}$","type":"string"},"scenario":{"minLength":1,"type":"string"},"schema_version":{"pattern":"^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$","type":"string"},"se":{"anyOf":[{"type":"number"},{"const":"SE pending","type":"string"}],"default":"SE pending"},"side":{"anyOf":[{"enum":["today","bill"],"type":"string"},{"type":"null"}],"description":"level Figures only: which side's homes; None on a difference"},"source_status":{"enum":["found","none_levied","estimate","proxy","benchmark","mar_point","not_found","not_computed","partial","synthetic","simulated","capacity_only","exact_point"],"type":"string"},"stamp":{"anyOf":[{"enum":["backtest_passed","backtest_not_passed","builder_response_not_backtested","method_variant_not_backtested"],"type":"string"},{"type":"null"}],"description":"the face stamp; None: none applies yet"},"stamp_scope":{"enum":["level","difference"],"type":"string"},"threshold":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"units_basis":{"minLength":1,"type":"string"}},"required":["schema_version","scenario","stamp_scope","side","median","p10","p90","n_draws","units_basis","band_basis","stamp","source_status","cannot_say","run_hash","methods_ref","level","county_fips","backtest_pass","coverage_tier"],"title":"CountyFigure","type":"object"},"Figure":{"description":"One Figure, state or county by its level key.","discriminator":{"propertyName":"level"},"oneOf":[{"$ref":"#/$defs/StateFigure"},{"$ref":"#/$defs/CountyFigure"}],"title":"Figure","type":"object"},"FlipInput":{"additionalProperties":false,"description":"The one input whose change flips a ranking (D-3.5, sensitivity job B14).","properties":{"flip_value":{"type":"number"},"inside_cited_range":{"type":"boolean"},"key":{"minLength":1,"type":"string"}},"required":["key","flip_value","inside_cited_range"],"title":"FlipInput","type":"object"},"StateFigure":{"additionalProperties":false,"description":"A state Figure: the pooled gate and the counties left out (D-3.14).","properties":{"badges":{"items":{"enum":["mostly_pooled","rail_only","builder_response_at_floor","zoning_today_not_found","adu_response_estimate","proxy_zoning"],"type":"string"},"type":"array"},"band_basis":{"enum":["count_predictive","parameter_uncertainty_only"],"type":"string"},"baseline_status":{"anyOf":[{"enum":["backtest_passed","backtest_not_passed","builder_response_not_backtested","method_variant_not_backtested"],"type":"string"},{"type":"null"}],"default":null},"beta_source":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null},"bill_direction":{"anyOf":[{"enum":["relaxing","restricting","mixed"],"type":"string"},{"type":"null"}],"default":null,"description":"None until rules carry a direction (A1-1, V13)"},"cannot_say":{"items":{"minLength":1,"type":"string"},"minItems":1,"type":"array"},"ceiling_binding":{"anyOf":[{"type":"boolean"},{"type":"null"}],"default":null},"clause_ids":{"items":{"type":"string"},"type":"array"},"coverage_tier":{"enum":["tier_1","tier_2","tier_3","excluded","not_computed"],"type":"string"},"defaults_ref":{"anyOf":[{"pattern":"^[0-9a-f]{64}$","type":"string"},{"type":"null"}],"default":null},"district_ids":{"items":{"type":"string"},"type":"array"},"estimated_counties":{"items":{"pattern":"^(09|12|49)[0-9]{3}$","type":"string"},"type":"array"},"excluded_counties":{"items":{"pattern":"^(09|12|49)[0-9]{3}$","type":"string"},"type":"array"},"excluded_parcel_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"flip_input":{"anyOf":[{"$ref":"#/$defs/FlipInput"},{"type":"null"}],"default":null},"floor_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"labels":{"items":{"type":"string"},"type":"array"},"level":{"const":"state","type":"string"},"mean":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"median":{"anyOf":[{"type":"number"},{"type":"null"}],"description":"on a difference Figure the signed change in homes (A1-1)"},"methods_ref":{"pattern":"^[0-9a-f]{64}$","type":"string"},"n_draws":{"description":"number of simulated futures","exclusiveMinimum":0,"type":"integer"},"new_plat":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"no_value_reason":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null},"oos_status":{"anyOf":[{"enum":["out_of_sample","pseudo_out_of_sample"],"type":"string"},{"type":"null"}],"default":null},"p10":{"anyOf":[{"type":"number"},{"type":"null"}]},"p90":{"anyOf":[{"type":"number"},{"type":"null"}]},"p_gt0":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"p_meaningful":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"pooled_gate_passed":{"const":false,"description":"false until V26 defines the pooled backtest gate","type":"boolean"},"proxy_variance_share":{"anyOf":[{"maximum":1,"minimum":0,"type":"number"},{"type":"null"}],"default":null},"run_hash":{"pattern":"^[0-9a-f]{64}$","type":"string"},"scenario":{"minLength":1,"type":"string"},"schema_version":{"pattern":"^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$","type":"string"},"se":{"anyOf":[{"type":"number"},{"const":"SE pending","type":"string"}],"default":"SE pending"},"side":{"anyOf":[{"enum":["today","bill"],"type":"string"},{"type":"null"}],"description":"level Figures only: which side's homes; None on a difference"},"source_status":{"enum":["found","none_levied","estimate","proxy","benchmark","mar_point","not_found","not_computed","partial","synthetic","simulated","capacity_only","exact_point"],"type":"string"},"stamp":{"anyOf":[{"enum":["backtest_passed","backtest_not_passed","builder_response_not_backtested","method_variant_not_backtested"],"type":"string"},{"type":"null"}],"description":"the face stamp; None: none applies yet"},"stamp_scope":{"enum":["level","difference"],"type":"string"},"threshold":{"anyOf":[{"type":"number"},{"type":"null"}],"default":null},"tier_counts":{"additionalProperties":{"type":"integer"},"propertyNames":{"enum":["tier_1","tier_2","tier_3","excluded","not_computed"]},"type":"object"},"units_basis":{"minLength":1,"type":"string"}},"required":["schema_version","scenario","stamp_scope","side","median","p10","p90","n_draws","units_basis","band_basis","stamp","source_status","cannot_say","run_hash","methods_ref","level","pooled_gate_passed","coverage_tier","estimated_counties","excluded_counties"],"title":"StateFigure","type":"object"}},"$id":"figure.v1.json","$ref":"#/$defs/AnswersFile","$schema":"https://json-schema.org/draft/2020-12/schema","description":"Generated by `b2p schemas export` from b2p.figure (session V09); do not edit. The root is answers.json; $defs.Figure is one state or county Figure. schema_version 1.0.0; readers refuse another major.","title":"Bill2Parcel Figure schema v1"};
 const schema20 = {"additionalProperties":false,"description":"answers.json: the run's methods map once, then every Figure (A2-M2).","properties":{"figures":{"items":{"$ref":"#/$defs/Figure"},"type":"array"},"methods":{"additionalProperties":{"type":"string"},"minProperties":1,"type":"object"},"methods_ref":{"pattern":"^[0-9a-f]{64}$","type":"string"},"run_hash":{"pattern":"^[0-9a-f]{64}$","type":"string"},"schema_version":{"pattern":"^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$","type":"string"}},"required":["schema_version","run_hash","methods","methods_ref","figures"],"title":"AnswersFile","type":"object"};
 
 function validate54(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){

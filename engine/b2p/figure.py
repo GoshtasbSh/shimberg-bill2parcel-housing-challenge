@@ -19,7 +19,9 @@ from pydantic import (
     Field,
     RootModel,
     StringConstraints,
+    StrictInt,
     TypeAdapter,
+    field_validator,
     model_validator,
 )
 from pydantic.json_schema import models_json_schema
@@ -102,7 +104,7 @@ class _Figure(BaseModel):
     p90: float | None
     mean: float | None = None
     se: float | Literal["SE pending"] = SE_PENDING
-    n_draws: int = Field(gt=0, description="number of simulated futures")
+    n_draws: StrictInt = Field(gt=0, description="number of simulated futures")
     units_basis: str = Field(min_length=1)
     band_basis: BandBasis
     stamp: Stamp | None = Field(description="the face stamp; None: none applies yet")
@@ -171,12 +173,24 @@ class StateFigure(_Figure):
     """A state Figure: the pooled gate and the counties left out (D-3.14)."""
 
     level: Literal["state"]
-    pooled_gate_passed: bool
+    # No pooled gate rule exists until V26, so the only honest value is false; V26
+    # widens this to a strict bool when it defines the rule (project-lead gate).
+    pooled_gate_passed: Literal[False] = Field(
+        description="false until V26 defines the pooled backtest gate"
+    )
     coverage_tier: CoverageTier
     estimated_counties: list[CountyFips]
     excluded_counties: list[CountyFips]
     excluded_parcel_share: Share | None = None
     tier_counts: dict[CoverageTier, int] = Field(default_factory=dict)
+
+    @field_validator("pooled_gate_passed", mode="before")
+    @classmethod
+    def _gate_is_a_bool(cls, value: object) -> object:
+        # Literal[False] alone takes 0 (0 == False); the schema and ajv take only false.
+        if not isinstance(value, bool):
+            raise ValueError("pooled_gate_passed is a JSON boolean")
+        return value
 
 
 class CountyFigure(_Figure):
@@ -184,10 +198,14 @@ class CountyFigure(_Figure):
 
     level: Literal["county"]
     county_fips: CountyFips
-    backtest_pass: bool | None
+    # No backtest pass rule exists until V26, so the key is required and null (not yet
+    # backtested); V26 widens it to a strict bool or null (project-lead gate).
+    backtest_pass: None = Field(
+        description="null (not yet backtested) until V26 defines the pass rule"
+    )
     backtest_by_class: dict[str, bool | None] | None = None
     coverage_tier: CoverageTier
-    residential_parcels: int | None = Field(default=None, ge=0)
+    residential_parcels: StrictInt | None = Field(default=None, ge=0)
     proxy_zoning: bool | None = None
 
     @model_validator(mode="after")

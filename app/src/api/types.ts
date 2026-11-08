@@ -1054,7 +1054,8 @@ export interface components {
             backtest_by_class: {
                 [key: string]: boolean | null;
             } | null;
-            backtest_pass: boolean | null;
+            /** @description null (not yet backtested) until V26 defines the pass rule */
+            backtest_pass: null;
             badges?: ("mostly_pooled" | "rail_only" | "builder_response_at_floor" | "zoning_today_not_found" | "adu_response_estimate" | "proxy_zoning")[];
             /** @enum {string} */
             band_basis: "count_predictive" | "parameter_uncertainty_only";
@@ -2094,7 +2095,11 @@ export interface components {
             p_gt0: number | null;
             /** @default null */
             p_meaningful: number | null;
-            pooled_gate_passed: boolean;
+            /**
+             * @description false until V26 defines the pooled backtest gate
+             * @constant
+             */
+            pooled_gate_passed: false;
             /** @default null */
             proxy_variance_share: number | null;
             run_hash: string;

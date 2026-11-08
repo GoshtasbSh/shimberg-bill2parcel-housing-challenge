@@ -66,14 +66,8 @@
           "default": null
         },
         "backtest_pass": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "description": "null (not yet backtested) until V26 defines the pass rule",
+          "type": "null"
         },
         "badges": {
           "items": {
@@ -167,7 +161,7 @@
           "type": "array"
         },
         "county_fips": {
-          "pattern": "^[0-9]{5}$",
+          "pattern": "^(09|12|49)[0-9]{3}$",
           "type": "string"
         },
         "coverage_tier": {
@@ -670,14 +664,14 @@
         },
         "estimated_counties": {
           "items": {
-            "pattern": "^[0-9]{5}$",
+            "pattern": "^(09|12|49)[0-9]{3}$",
             "type": "string"
           },
           "type": "array"
         },
         "excluded_counties": {
           "items": {
-            "pattern": "^[0-9]{5}$",
+            "pattern": "^(09|12|49)[0-9]{3}$",
             "type": "string"
           },
           "type": "array"
@@ -844,6 +838,8 @@
           "default": null
         },
         "pooled_gate_passed": {
+          "const": false,
+          "description": "false until V26 defines the pooled backtest gate",
           "type": "boolean"
         },
         "proxy_variance_share": {

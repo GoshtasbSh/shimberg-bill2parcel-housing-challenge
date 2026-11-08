@@ -50,12 +50,43 @@ function minimumProblem(f: Obj, where: string): string | null {
   if (!inVocab("coverage_tier", f.coverage_tier)) return `${where}coverage_tier is missing or not in vocab`;
   if (!inVocab("source_status", f.source_status)) return `${where}source_status is missing or not in vocab`;
   if (!inVocab("stamp_scope", f.stamp_scope)) return `${where}stamp_scope is missing or not in vocab`;
-  if (f.level === "state") return typeof f.pooled_gate_passed === "boolean" ? null : `${where}state Figure has no pooled_gate_passed`;
+  // Until V26 defines the gate rules the only honest values are pooled_gate_passed false and backtest_pass null (engine figure.py).
+  if (f.level === "state") {
+    if (typeof f.pooled_gate_passed !== "boolean") return `${where}state Figure has no pooled_gate_passed`;
+    return f.pooled_gate_passed === false ? crossFieldProblem(f, where) : `${where}pooled_gate_passed is true before V26 defines the gate`;
+  }
   if (f.level === "county") {
     if (!Object.hasOwn(f, "backtest_pass")) return `${where}county Figure has no backtest_pass key`;
-    return f.backtest_pass === null || typeof f.backtest_pass === "boolean" ? null : `${where}backtest_pass is not true, false or null`;
+    if (f.backtest_pass !== null) return `${where}backtest_pass is not null before V26 defines the pass rule`;
+    if (f.coverage_tier === "excluded" && f.no_value_reason == null) return `${where}an excluded county Figure needs its no_value_reason`;
+    return crossFieldProblem(f, where);
   }
   return `${where}level is not state or county`;
+}
+
+const BACKTEST_STAMPS = new Set(["backtest_passed", "backtest_not_passed"]);
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const present = (v: unknown): boolean => v !== null && v !== undefined;
+
+/** The cross-field rules of the engine's _Figure._consistent (engine/b2p/figure.py), in the same order; JSON Schema cannot say them. */
+function crossFieldProblem(f: Obj, where: string): string | null {
+  const numbers = [f.median, f.p10, f.p90];
+  if (present(f.no_value_reason)) {
+    if (numbers.some(present)) return `${where}with no_value_reason, median, p10, p90 are null`;
+  } else if (!numbers.every(isNum)) return `${where}without no_value_reason, median, p10, p90 are set`;
+  else if (!((f.p10 as number) <= (f.median as number) && (f.median as number) <= (f.p90 as number))) return `${where}need p10 <= median <= p90`;
+  if (f.stamp_scope === "level") {
+    if (!present(f.side)) return `${where}a level Figure names its side, today or bill`;
+    if (present(f.p_gt0) || present(f.p_meaningful)) return `${where}p_gt0 and p_meaningful belong to difference Figures`;
+  } else {
+    if (present(f.side)) return `${where}a difference Figure has no side`;
+    if (typeof f.stamp === "string" && BACKTEST_STAMPS.has(f.stamp)) return `${where}a difference Figure carries no backtest stamp`;
+    if (present(f.new_plat)) return `${where}new_plat belongs to level Figures`;
+  }
+  if (f.stamp === "backtest_passed" && f.band_basis === "parameter_uncertainty_only") return `${where}a passed stamp never sits on a band_basis of parameter_uncertainty_only`;
+  if (present(f.baseline_status) && !(typeof f.baseline_status === "string" && BACKTEST_STAMPS.has(f.baseline_status))) return `${where}baseline_status is a backtest stamp or null`;
+  if (present(f.p_meaningful) && !present(f.threshold)) return `${where}p_meaningful needs its threshold`;
+  return null;
 }
 
 function run(validate: StandaloneValidate, input: unknown): string | null {

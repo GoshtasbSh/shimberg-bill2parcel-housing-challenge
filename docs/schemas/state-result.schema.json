@@ -122,7 +122,7 @@
     },
     "excluded_counties": {
       "items": {
-        "pattern": "^[0-9]{5}$",
+        "pattern": "^(09|12|49)[0-9]{3}$",
         "type": "string"
       },
       "title": "Excluded Counties",
