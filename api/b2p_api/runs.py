@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import duckdb
+import numpy as np
 from b2p.public import (
     BETA_SWEEP_FILE,
     BetaSweepRow,
