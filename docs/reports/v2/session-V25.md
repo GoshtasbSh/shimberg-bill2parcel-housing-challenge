@@ -179,3 +179,50 @@ Commit 6b969cd1, test first. No hot-path change, so no bench.
 - Full suite: not run here; it runs at the gate after V23 (lead).
 
 LEAD ITEMS A B BUILT
+
+## Bounded reap after a failed spawn setup (lead item, 2026-11-16)
+
+Original commit 88a664ef, now e16bc62.
+- `supervisor.spawn` reaps a child whose setup failed with a WNOHANG loop of at most `GONE_WAIT_S` (`_reap_within`). At the deadline it logs "outlived SIGKILL" and goes on, so it never blocks the API.
+- The spawn-failure test lowers `GONE_WAIT_S` to 0.5 s and uses a child that only a kill can end. It fails with a clear message, and its finally block kills any survivor.
+- The no-killpg mutant now fails in 5.5 s instead of hanging. Targeted (supervisor, live, orphans): 50 passed.
+
+## RECOVERY after the UF Dropbox outage (2026-11-22 02:23 EST)
+
+Dropbox wiped `.git`, `data/` and `worktrees/`. The lead's replay rebuilt v3/V25 with 5 of 10 commits, and those were not sound:
+- 3d274af overwrote `api/b2p_api/supervisor.py` with the content of `live.py`.
+- BN-1 fix and BN FIX lost most of their tests.
+That tip is kept as tag `v25-replay-broken-3d274af`.
+
+Rebuilt by this session:
+- Reset to the PREP commit d80f908 (byte-identical to the old 46d18914 report) and merged main 9bcf58b (de70c52).
+- Replayed this session's own transcript in order:
+  - exact Write and Edit inputs;
+  - the Bash python edits, `cat >>` appends and ruff format and fix runs;
+  - mutant `sed`/`cp` steps and errored calls skipped;
+  - one commit at each original point with its original subject. Hooks ran; none skipped.
+- One manual step: main's `app.py` lifespan has new V27 lines after `runner.stop()`. So the BN-2 `runs.close_standby()` line went in by hand at the same place, with the same text.
+
+| old | new | subject |
+|---|---|---|
+| 46d18914 | d80f908 | V25 PREP plan (read only) |
+| 1ea78417 | 3477125 | BN-1 live worker shell |
+| 735b3b11 | 281c789 | BN-1 fix |
+| 9f2c87d8 | eb87e8d | BN-2 standby run child |
+| 2831a09f | 384931a | BN-3 bench/api_p95.py |
+| 01bfcd9d | 7aa822e | BN BUILT report |
+| 8b473305 | 7304cfe | BN FIX (6 files +315/-15, same as the original) |
+| c54b5aa8 | 85a31ae | BN FIX BUILT report |
+| 6b969cd1 | 1fcd226 | lead items A and B |
+| 33857361 | 018b952 | report: lead items A and B |
+| 88a664ef | e16bc62 | bounded reap after a failed spawn setup |
+
+Checks after the rebuild (load 79 to 162, Proxima busy, not judged):
+- Targeted pytest (test_live, test_supervisor, test_orphans, test_runs, test_jobs, test_memcap, bench test_api_p95): 185 passed, 1 skipped.
+  - The original was 179 plus 1 skip. The 6 extra tests come from main's restored test files: test_runs has 56 tests on main, against 71 now with V25's 15 added.
+- `make lint`: ruff clean, mypy no issues in 141 files, import and call lint pass.
+- `make lint` stops at `NOTICE is stale; run b2p data notice`. NOTICE and data.lock equal main's, so this comes from main's data change 9bcf58b, not from V25. Left to the lead (data rule).
+- Not run, per the lead: full suite, e2e, bench. The full suite runs at the gate after V23.
+- Unrecoverable: none. Every file change and commit came back from the transcript.
+
+RECOVERED
