@@ -74,7 +74,7 @@ Compiled Live Local Act rules files (rules/livelocal*.yaml) run on the same path
   - The low end 0 is Freemark 2020.
 - The model's own mechanical response at beta 0 is e0 = 0.5126 (protocol `beta_floor`, smooth_max). This is above the whole prior, so beta is held at its floor and every headline carries the label "builder response at floor" (D-1.39).
 - Registered point: beta 0. A labelled sweep over [0, beta_cap] is shown beside every headline (protocol `beta_rule`, lead decision 2026-11-19).
-- beta_cap = 10 / sd(g) = 0.082005 (estimate; protocol `thresholds.beta_cap`, re-measured on the current parcels).
+- beta_cap = 10 / sd(g) = 0.082005 (estimate; protocol `thresholds.beta_cap`, re-measured on the current parcels, FGIO snapshot 2026-11-16; see the erratum in section 3).
 
 **A6. Demand caps supply.**
 - County five-year units are capped by a household-growth ceiling: (BEBR medium 2030 - estimate 2025) / 5 / average household size 2025 (`ceiling_units_per_year`, estimate; bebr-projections manifest).
@@ -121,6 +121,8 @@ The layer index (layers/index.yaml) lists 31 layers. Each has a manifest with it
 | housing-units-pep | Census PEP housing units | data.lock |
 | transit-gtfs, transit-ntad, roads-tiger | GTFS feeds, NTAD, TIGER/Line 2025 roads | data.lock |
 | flood-nfhl, nfip-policies, oir-premiums, millage-dor | FEMA, NFIP, Florida OIR, DOR | data.lock |
+
+Erratum: validation/protocol.yaml (sha 685392f1, approved and registered, so not edited) calls this parcel vintage "FGIO parcels 2026-11-18" in `option_class_rule` (the e0, beta_cap_note and floor strings); the true FGIO snapshot is 2026-11-16 per data.lock (last_edit_date). The lead records the erratum; the measured values are unaffected.
 
 Cleaning steps (docs/data.md has each in full):
 1. **One row per parcel.** FGIO stores some parcels as several polygons with the same id. They are merged into one row; the lot area is the area of the union. Alachua: 118,535 polygon rows; 7,898 parcels merged from 17,495 rows; 101,040 single-row parcels.
