@@ -204,6 +204,17 @@
             "title": "Level",
             "type": "number"
           },
+          "lock_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lock Sha"
+          },
           "rule_id": {
             "title": "Rule Id",
             "type": "string"
@@ -219,6 +230,10 @@
           "schema": {
             "title": "Schema",
             "type": "string"
+          },
+          "synthetic": {
+            "title": "Synthetic",
+            "type": "boolean"
           }
         },
         "required": [
@@ -230,7 +245,9 @@
           "rules_hash",
           "counties",
           "affected",
-          "run_id"
+          "run_id",
+          "lock_sha",
+          "synthetic"
         ],
         "title": "Amendment",
         "type": "object"

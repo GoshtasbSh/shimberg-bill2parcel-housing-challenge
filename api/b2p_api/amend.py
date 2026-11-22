@@ -47,7 +47,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from b2p_api import store
-from b2p_api.app import ApiError, Refusal, Settings, settings_of
+from b2p_api.app import SAMPLE_LABEL, ApiError, Refusal, Settings, settings_of
 from b2p_api.jobs import Job, JobCancelled, JobContext, RunnerDep
 from b2p_api.review import committed_path
 from b2p_api.runs import read_manifest, run_dir, simulate, submit_pins
@@ -103,6 +103,10 @@ class Amendment(BaseModel):
     counties: list[int]
     affected: list[int]
     run_id: str
+    # RUNBOOK V25 (TL5, lead 2026-10-18): the data.lock the base run and the amendment
+    # read, and the synthetic-store stamp, as every grid and cache entry carries them
+    lock_sha: str | None
+    synthetic: bool
 
 
 def level_of(level: float) -> float:
@@ -252,6 +256,13 @@ def run_amendment(
             "nonce": ctx.job_id,
         },
     )
+    lock = read_manifest(dest / amended_id).lock_sha
+    if lock != m.lock_sha:
+        raise Refusal(
+            409, "amendment_lock_differs",
+            "The amendment read another data.lock than the base run, so the two do "
+            "not pair draw by draw.", [str(m.lock_sha), str(lock)],
+        )  # fmt: skip
     record = Amendment.model_validate(
         {
             "schema": SCHEMA,
@@ -263,6 +274,8 @@ def run_amendment(
             "counties": counties,
             "affected": lever.affected,
             "run_id": amended_id,
+            "lock_sha": m.lock_sha,
+            "synthetic": s.label == SAMPLE_LABEL,
         }
     )
     # the Figure first: a saved record means a whole amendment (a crash between the

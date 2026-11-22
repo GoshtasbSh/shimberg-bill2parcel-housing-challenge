@@ -6,6 +6,7 @@ county; on an exposed bind it answers 403 (test_exposure.py).
 """
 
 import dataclasses
+import json
 import time
 from pathlib import Path
 from typing import Any
@@ -170,6 +171,13 @@ def test_an_amendment_reruns_the_affected_counties_with_the_clause_edited(
     assert again.status_code == 200, "a saved amendment is read, not run again"
     assert again.json()["run_id"] == amended
     assert again.json()["affected"] == lever["affected"]
+    # RUNBOOK V25 (TL5, lead 2026-10-18): every cache entry records its lock_sha and
+    # a synthetic-store one carries synthetic: true
+    from b2p_api.app import SAMPLE_LABEL
+
+    saved = json.loads(record.read_text(encoding="utf-8"))
+    assert saved["lock_sha"] == base.lock_sha
+    assert saved["synthetic"] is (settings.label == SAMPLE_LABEL)
     # the amended Figure (D-3.1): today, bill and amended columns, amended edited
     assert (record.parent / "figure.json").is_file(), "saved for the static export"
     fig = client.get(CLAUSE_ROUTE.format(pid, rid) + "/figure", params=body)
@@ -485,3 +493,59 @@ def test_minus_zero_names_the_same_amendment_folder_as_zero(tmp_path: Path) -> N
     assert amend.amend_dir(tmp_path, "r1", -0.0) == amend.amend_dir(tmp_path, "r1", 0.0)
     assert amend.amend_dir(tmp_path, "r1", 0.0).name == "0.0"
     assert repr(amend.level_of(-0.0)) == "0.0"
+
+
+def test_an_amendment_on_another_data_lock_is_refused_and_not_saved(
+    client: TestClient,
+    base_run: tuple[str, str],
+    settings: Settings,
+    job_waiter: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Item 3 (lead 2026-11-22): an amendment whose run read another data.lock than
+    the base run is not comparable draw by draw; the job fails, nothing is saved."""
+    from b2p_api import amend
+
+    pid, rid = base_run
+    real = amend.read_manifest
+
+    def other(folder: Path) -> Any:
+        m = real(folder)
+        if folder.name != rid:
+            return m.model_copy(update={"lock_sha": "e" * 64})
+        return m
+
+    monkeypatch.setattr(amend, "read_manifest", other)
+    lever = _clauses(client, pid, rid)[0]
+    level = next(x for x in lever["levels"] if x != lever["default"])
+    r = client.post(
+        CLAUSE_ROUTE.format(pid, rid),
+        json={"rule_id": lever["rule_id"], "level": level},
+    )
+    job = job_waiter(client, r.json()["id"])
+    assert job["state"] == "failed", job
+    assert job["error"]["code"] == "amendment_lock_differs", job
+    assert client.get(CLAUSE_ROUTE.format(pid, rid)).json() == []
+
+
+def test_a_synthetic_store_amendment_is_stamped_synthetic(
+    client: TestClient,
+    base_run: tuple[str, str],
+    settings: Settings,
+    job_waiter: Any,
+) -> None:
+    """RUNBOOK V25 (TL5): a test fails if a synthetic-store output lacks the stamp."""
+    from b2p_api.app import SAMPLE_LABEL
+
+    pid, rid = base_run
+    lever = _clauses(client, pid, rid)[0]
+    level = next(x for x in lever["levels"] if x != lever["default"])
+    r = client.post(
+        CLAUSE_ROUTE.format(pid, rid),
+        json={"rule_id": lever["rule_id"], "level": level},
+    )
+    assert job_waiter(client, r.json()["id"])["state"] == "done"
+    (saved,) = client.get(CLAUSE_ROUTE.format(pid, rid)).json()
+    synthetic = settings.label == SAMPLE_LABEL or "synthetic" in settings.label
+    assert synthetic, f"the test store is synthetic: {settings.label!r}"
+    assert saved["synthetic"] is True

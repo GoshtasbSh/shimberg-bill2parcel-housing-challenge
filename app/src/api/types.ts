@@ -1007,6 +1007,8 @@ export interface components {
             counties: number[];
             /** Level */
             level: number;
+            /** Lock Sha */
+            lock_sha: string | null;
             /** Rule Id */
             rule_id: string;
             /** Rules Hash */
@@ -1015,6 +1017,8 @@ export interface components {
             run_id: string;
             /** Schema */
             schema: string;
+            /** Synthetic */
+            synthetic: boolean;
         };
         /**
          * AnswersFile
