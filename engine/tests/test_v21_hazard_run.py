@@ -4,6 +4,7 @@
 # merged, and the fitted parameters checked and read per draw (D-1.3). Session V21
 # made them; every number is planted, never real.
 import math
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -156,6 +157,8 @@ def _fitted(**over: Any) -> SimpleNamespace:
         "shock_sd": dict.fromkeys(CLASSES, 0.3),
         "planted": True,
         "labels": ["planted fixture, never real"],
+        # D-1.42 (V21 WP2): every fitted file carries the new-plat line; planted 0
+        "new_plat_units_per_year": [0.0] * C,
     }
     base.update(over)
     return SimpleNamespace(**base)
@@ -177,7 +180,6 @@ def test_per_draw_alpha_is_read_draw_by_draw() -> None:
     rows = np.arange(64 * C, dtype=float).reshape(64, C) / 100.0 - 5.0
     f = _fitted(
         alpha_draws={"12001": rows.tolist()}, draws_seed=42, draws_points=4,
-        e_prior={"kind": "uniform", "low": 0.0, "high": 1.0, "source": "planted"},
         shock_shares=[0.5, 0.3, 0.2], shock_shares_label="planted",
     )  # fmt: skip
     p = hazard_run.params_of(f, n=64, seed=42, points=4)
@@ -204,10 +206,26 @@ def test_per_draw_alpha_of_other_draws_is_refused(
         hazard_run.params_of(_fitted(**base), n=64, seed=42, points=4)
 
 
-def test_a_per_class_shock_sd_is_refused_until_built() -> None:
-    sd = dict.fromkeys(CLASSES, 0.3) | {CLASSES[-1]: 0.5}
-    with pytest.raises(ValueError, match="per-class shock sd"):
+def test_the_shock_sd_is_one_pooled_float() -> None:
+    p = hazard_run.params_of(_real(shock_sd=0.25), n=64, seed=42, points=4)
+    assert p.shock_sd == 0.25
+
+
+def test_shock_sd_by_class_is_a_diagnostic_never_used() -> None:
+    f = _real(shock_sd=0.25, shock_sd_by_class=[0.1, 0.2, 0.3, 0.4])
+    assert hazard_run.params_of(f, n=64, seed=42, points=4).shock_sd == 0.25
+
+
+def test_differing_class_values_are_refused_as_not_pooled() -> None:
+    sd = dict(zip(CLASSES, [0.1, 0.2, 0.3, 0.4], strict=True))
+    with pytest.raises(ValueError, match="pooled"):
         hazard_run.params_of(_fitted(shock_sd=sd), n=64, seed=42, points=4)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), -0.1, float("inf")])
+def test_a_real_file_with_a_bad_shock_sd_is_refused(bad: float) -> None:
+    with pytest.raises(ValueError, match="shock_sd"):
+        hazard_run.params_of(_real(shock_sd=bad), n=64, seed=42, points=4)
 
 
 def test_the_uniform_e_prior_maps_uniforms_linearly() -> None:
@@ -220,16 +238,130 @@ def test_an_unknown_e_prior_kind_is_refused() -> None:
         hazard_run.e_ppf_of({"kind": "beta"})
 
 
-def test_a_missing_e_prior_on_a_real_file_is_refused() -> None:
-    f = _fitted(
-        planted=False, alpha_draws={"12001": [[0.0] * C] * 64}, draws_seed=42,
-        draws_points=4, shock_shares=[1.0, 0.0, 0.0], shock_shares_label="x",
-    )  # fmt: skip
+def _real(**over: Any) -> SimpleNamespace:
+    base: dict[str, Any] = {
+        "planted": False, "alpha_draws": {"12001": [[0.0] * C] * 64},
+        "draws_seed": 42, "draws_points": 4, "shock_shares": [0.0, 0.0, 1.0],
+        "shock_shares_label": "not identified on 1 county (A3)",
+    }  # fmt: skip
+    base.update(over)
+    return _fitted(**base)
+
+
+def test_a_real_file_with_every_field_is_read() -> None:
+    p = hazard_run.params_of(_real(), n=64, seed=42, points=4)
+    assert p.shares == (0.0, 0.0, 1.0) and not p.planted
+    assert "not identified on 1 county (A3)" in p.labels
+
+
+def test_a_real_file_without_shock_shares_is_refused() -> None:
+    with pytest.raises(ValueError, match="shock_shares"):
+        hazard_run.params_of(_real(shock_shares=None), n=64, seed=42, points=4)
+
+
+def _protocol_with(tmp: Path, extra: str) -> tuple[Path, Path]:
+    import hashlib
+
+    path = tmp / "protocol.yaml"
+    path.write_text("version: 1\n" + extra, encoding="utf-8")
+    sha_path = tmp / "protocol.sha256"
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    sha_path.write_text(f"{digest}  protocol.yaml\n", encoding="utf-8")
+    return path, sha_path
+
+
+E_PRIOR = (
+    "e_prior:\n  kind: uniform\n  low: 0.0\n  high: 0.4\n"
+    "  source: planted\n  label: estimate, one study (D-1.4(c))\n"
+)
+
+
+def test_the_e_prior_is_read_from_the_registered_protocol(tmp_path: Path) -> None:
+    path, sha = _protocol_with(tmp_path, E_PRIOR)
+    prior, labels = hazard_run.e_prior_of(path, sha, planted=False, e_range=(0, 1))
+    assert prior["kind"] == "uniform" and prior["high"] == 0.4
+    assert labels == ["e prior: estimate, one study (D-1.4(c))"]
+
+
+def test_a_real_run_without_an_e_prior_in_the_protocol_is_refused(
+    tmp_path: Path,
+) -> None:
+    path, sha = _protocol_with(tmp_path, "")
     with pytest.raises(ValueError, match="e_prior"):
-        hazard_run.params_of(f, n=64, seed=42, points=4)
+        hazard_run.e_prior_of(path, sha, planted=False, e_range=(0, 1))
+
+
+def test_a_planted_run_without_an_e_prior_gets_a_labelled_stand_in(
+    tmp_path: Path,
+) -> None:
+    path, sha = _protocol_with(tmp_path, "")
+    prior, labels = hazard_run.e_prior_of(path, sha, planted=True, e_range=(0.1, 0.9))
+    assert (prior["low"], prior["high"]) == (0.1, 0.9)
+    assert labels == ["planted e prior: uniform over the map's e range"]
+
+
+def test_an_e_prior_marked_not_found_refuses_a_real_run(tmp_path: Path) -> None:
+    path, sha = _protocol_with(tmp_path, "e_prior: NOT FOUND\n")
+    with pytest.raises(ValueError, match="e_prior"):
+        hazard_run.e_prior_of(path, sha, planted=False, e_range=(0, 1))
+    prior, labels = hazard_run.e_prior_of(path, sha, planted=True, e_range=(0, 1))
+    assert prior["kind"] == "uniform" and labels
+
+
+def test_an_edited_protocol_is_refused(tmp_path: Path) -> None:
+    path, sha = _protocol_with(tmp_path, E_PRIOR)
+    path.write_text(path.read_text(encoding="utf-8") + "# edit\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        hazard_run.e_prior_of(path, sha, planted=False, e_range=(0, 1))
 
 
 def test_the_planted_shock_shares_default_is_labelled() -> None:
     p = hazard_run.params_of(_fitted(), n=64, seed=42, points=4)
     assert math.isclose(sum(p.shares), 1.0)
     assert any("shock shares" in x for x in p.labels)
+
+
+# --- checker items 3 and 4 --------------------------------------------------------
+
+
+def _p(planted: bool) -> Any:
+    return hazard_run.params_of(
+        _real() if not planted else _fitted(), n=64, seed=42, points=4
+    )
+
+
+def test_a_run_is_planted_only_when_every_county_is() -> None:
+    assert hazard_run.planted_run({"12001": _p(True), "12003": _p(True)}) is True
+    assert hazard_run.planted_run({"12001": _p(False)}) is False
+
+
+def test_a_mix_of_planted_and_real_files_is_refused() -> None:
+    with pytest.raises(ValueError, match="planted and real"):
+        hazard_run.planted_run({"12001": _p(True), "12003": _p(False)})
+
+
+@pytest.mark.parametrize(
+    "text", ["e_prior: NOT FOUND (research running)\n", "e_prior: 0.3\n"]
+)
+def test_an_e_prior_that_is_not_a_mapping_gives_a_clear_refusal(
+    tmp_path: Path, text: str
+) -> None:
+    path, sha = _protocol_with(tmp_path, text)
+    with pytest.raises(ValueError, match="refused: validation/protocol.yaml e_prior"):
+        hazard_run.e_prior_of(path, sha, planted=False, e_range=(0, 1))
+
+
+# --- WP2 (checker on WP1 FIX): legacy per-class shock sd lists ---------------------
+
+
+def test_a_none_in_a_legacy_per_class_shock_sd_is_refused_clearly() -> None:
+    with pytest.raises(ValueError, match="None"):
+        hazard_run._pooled_sd("12001", [0.2, None, 0.2], planted=False)
+
+
+def test_dropped_nan_classes_are_named_in_a_label() -> None:
+    by = dict(zip(CLASSES, [0.2] * len(CLASSES), strict=True))
+    by[CLASSES[1]] = float("nan")
+    sd, labels = hazard_run._pooled_sd("12001", by, planted=False)
+    assert sd == 0.2
+    assert any("NaN" in x and CLASSES[1] in x for x in labels)
