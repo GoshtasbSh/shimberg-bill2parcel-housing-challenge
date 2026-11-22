@@ -337,3 +337,54 @@ def test_the_variant_stamps_sit_beside_the_2_x_headline(
     notes = _manifest(off)["fit_notes"]
     assert layerset.SENSITIVITY_LABEL in notes
     assert layerset.fallbacks()["flood-nfhl"].text in notes
+
+
+# ---- lead re-check 2026-11-22: reproduce --from-atoms of a variant ------------------
+
+
+def test_from_atoms_reproduces_a_method_variant(variant: Path, data: Path) -> None:
+    # (a) the variant's stamps are in its se.json fit notes; the remake adds them too
+    report = runs.reproduce_from_atoms(variant, data)
+    assert report.mismatched == [] and report.matches
+
+
+def test_from_atoms_reproduces_a_layer_variant(parent: Path, data: Path) -> None:
+    off = run_variant(parent, "-flood-nfhl", data=data)
+    report = runs.reproduce_from_atoms(off, data)
+    assert report.mismatched == [] and report.matches
+
+
+@pytest.fixture(scope="module")
+def plat_parent(
+    data: Path, assumptions: Path, mp: pytest.MonkeyPatch,
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Path:  # fmt: skip
+    """A planted parent whose new plats (2,000 a year, planted) exceed the sample's
+    BEBR ceiling (1,389.2 a year): the ceiling binds under bebr_identity and not
+    under none, so the method map changes the outputs."""
+    from b2p import fitted
+
+    tmp = tmp_path_factory.mktemp("plat-fitted")
+    path, sha_path = _protocol(tmp, 0.12)
+    mp.setattr(runs, "FITTED_DIR", tmp / "fitted")
+    mp.setattr(runs, "FITTED_PROTOCOL", (path, sha_path))
+    f = dataclasses.replace(
+        planted("12001"), new_plat_units_per_year=[2000.0, 0.0, 0.0, 0.0]
+    )
+    sha = fitted.write(f, tmp / "fitted", path, sha_path).stem.split("-")[1]
+    return run_simulation(
+        [11], SCENARIOS, tmp_path_factory.mktemp("plat-runs"), draws=DRAWS, seed=7,
+        data=data, assumptions=assumptions, fitted={"12001": sha},
+        allow_planted=True,
+    )  # fmt: skip
+
+
+def test_from_atoms_rebuilds_a_method_variant_with_its_own_map(
+    plat_parent: Path, data: Path
+) -> None:
+    # (b) the remake read the defaults (resolve_methods(s)), not the run's map
+    v = run_variant(plat_parent, method=NONE, data=data)
+    assert (v / "state.json").read_bytes() != (plat_parent / "state.json").read_bytes()
+    report = runs.reproduce_from_atoms(v, data)
+    assert report.mismatched == [] and report.matches
+    assert runs.reproduce_from_atoms(plat_parent, data).matches

@@ -1685,10 +1685,19 @@ def reproduce_from_atoms(
         if i.role == "fitted"
     )
     loaded_fitted, _ = _fitted_inputs(m.counties, fitted, planted)
+    # V25b re-check (lead 2026-11-22): the run's own methods map (a method variant
+    # is rebuilt with its map, never the defaults) and its variant stamps, added to
+    # the fit notes as the run added them (run_simulation, "beside every headline")
+    run_methods = dict(m.methods) if m.methods else resolve_methods(s)
+    stamps = [
+        *layerset.labels(tuple(m.layer_variant.layers_off) if m.layer_variant else ()),
+        *registry.variant_labels(run_methods),
+    ]
     sim, _, adu_refused, meaningful, notes, rolled, _, merged = _hazard_sim(
-        s, fips, loaded_fitted, [found], ceilings, resolve_methods(s), m.draws,
+        s, fips, loaded_fitted, [found], ceilings, run_methods, m.draws,
         m.seed, r_ranges,
     )  # fmt: skip
+    notes = [*notes, *stamps]
     chosen = cast(Metric, m.outcome_metric)
     county, state, adu_rows, plat_rows, se_rows = _v2_results(
         sim, flags, counts, funnels, ids, chosen, stamp_share, adu_refused,
