@@ -10,7 +10,10 @@ const dir = process.env.B2P_STATIC_E2E_DIR ?? "";
 const index = JSON.parse(readFileSync(join(dir, "site", "publish.json"), "utf8")) as { runs: Array<{ run_id: string; files: Record<string, string> }> };
 const bills = JSON.parse(readFileSync(join(dir, "site", "bills.json"), "utf8")) as { bills: Array<{ run_id: string }> };
 const RUN = bills.bills[0]?.run_id ?? "";
-const run = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "run.json"), "utf8")) as { places: Array<{ fips: string; name: string }> };
+const run = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "run.json"), "utf8")) as {
+  places: Array<{ fips: string; name: string }>;
+  figures: Array<{ level: string; badges?: string[]; labels?: string[] }>;
+};
 const COUNTY = run.places[0];
 const RESULTS = `/fl/published/${RUN.slice(0, 8)}?run_hash=${RUN}`;
 const desktop = (name: string) => name.startsWith("static-desktop");
@@ -57,6 +60,15 @@ test("results: the statewide Figure, its uncapped supply line and builder-respon
   await expect(page.getByText(/uncapped supply potential \(before the demand ceiling\)/).first()).toBeVisible();
   await expect(page.getByText(/Builder response/).first()).toBeVisible();
   await expect(page.getByText(/FIXTURE/)).toHaveCount(0);
+});
+
+test("results: the builder-floor label shows from the Figure's builder_response_at_floor badge (V27 item d)", async ({ page }) => {
+  const floored = run.figures.find((f) => f.level === "state" && f.badges?.includes("builder_response_at_floor"));
+  const label = floored?.labels?.find((l) => l.startsWith("builder response at floor"));
+  expect(label, "the synthetic run is on the floor (make_site.py FLOOR_E0)").toBeTruthy();
+  await page.goto(RESULTS);
+  await settle(page);
+  await expect(page.getByText(label ?? "").first()).toBeVisible();
 });
 
 test("county page: the county Figure, its place table and the county CSV from the published Figures", async ({ page }, info) => {
