@@ -1428,6 +1428,15 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="re-simulate from the run's atom tables only (D-4.9), no parcels",
     )
+    # Session V34 WP1 (D-4.9): the release folder, built locally and never uploaded.
+    rel = sub.add_parser("release", help="release asset commands (never uploads)")
+    rel_sub = rel.add_subparsers(dest="action", required=True)
+    rb = rel_sub.add_parser(
+        "build", help="write data.lock, NOTICE and the shippable assets to a new folder"
+    )
+    rb.add_argument(
+        "--out", type=Path, required=True, help="a folder that must not exist"
+    )
     fp = sub.add_parser("fingerprint", help="numeric fingerprint commands (ARCH-5)")
     fp_sub = fp.add_subparsers(dest="action", required=True)
     cmp = fp_sub.add_parser(
@@ -1490,6 +1499,10 @@ def main(argv: list[str] | None = None) -> int:
         return _reproduce(args.folder, args.from_atoms)
     if args.command == "calibrate":
         return _calibrate(args.folder, args.data)
+    if args.command == "release":
+        from b2p import release
+
+        return release.cli(args.out)
     if args.command == "fingerprint":
         return _fingerprint_compare(args.a, args.b, args.rule)
     for path in export_schemas(args.dir):
