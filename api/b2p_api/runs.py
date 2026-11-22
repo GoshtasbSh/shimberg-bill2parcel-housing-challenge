@@ -5,7 +5,9 @@ Session 08 made it. A run is refused up front with every blocking reason at once
 checked again when the job starts; run folders are written by the engine and never
 changed afterwards, so publish and archive live in project.json only. The parcel search
 and inspector live in parcels.py. Session V08 (ARCH-16) moved the engine run of a run
-job into a supervised child process that can be cancelled.
+job into a supervised child process that can be cancelled. Session V21 adds the
+demand-limited labels of a 2.x run's state rows to the run detail (team lead decision
+2026-11-22).
 """
 
 from __future__ import annotations
@@ -298,6 +300,9 @@ class RunDetail(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     # V21 (lead, V20-fit): classes that add 0 units in some draws (manifest.fit_notes)
     fit_notes: list[str] = Field(default_factory=list)
+    # V21 (team lead decision 2026-11-22): "<scenario>: <label>" per demand-limited
+    # state row; the rows in state carry the share and the uncapped supply bands
+    demand_limited_labels: list[str] = Field(default_factory=list)
 
 
 class InputCheck(BaseModel):
@@ -949,17 +954,23 @@ def get_run(project_id: str, run_id: str, s: SettingsDep) -> RunDetail:
     project = store.read_project(s, project_id)
     reasons = stale_reasons(m, current_snapshots(s), assumption_facts(s))
     sweep_status, sweep = beta_sweep_of(folder)
+    state = _results(folder, "state.json", _STATE)
     return RunDetail(
         manifest=m,
         status=run_status(project, run_id),
         stale=bool(reasons),
         stale_reasons=reasons,
-        state=_results(folder, "state.json", _STATE),
+        state=state,
         label=s.label,
         beta_sweep_status=sweep_status,
         beta_sweep=sweep,
         warnings=list(m.warnings),
         fit_notes=list(m.fit_notes),
+        demand_limited_labels=[
+            f"{r.scenario}: {r.demand_limited_label}"
+            for r in state
+            if r.demand_limited_label is not None
+        ],
     )
 
 

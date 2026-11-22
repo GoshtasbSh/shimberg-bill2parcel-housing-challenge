@@ -3,7 +3,6 @@
 import copy
 import json
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -11,6 +10,7 @@ from typing import Any
 import pytest
 import yaml
 from b2p.cli import export_schemas, main
+from b2p.io import spawn
 
 ROOT = Path(__file__).resolve().parents[2]
 ADU = ROOT / "rules" / "adu-benchmark.yaml"
@@ -222,12 +222,13 @@ def test_committed_result_schemas_hold_bill_and_today_levels(name: str) -> None:
 
 
 def test_console_script_b2p_validate_runs() -> None:
+    # V21: posix_spawn, never fork (a fork after native libraries can crash on
+    # macOS); spawn takes no cwd, so the project and the rule file are absolute
+    rule = str(ROOT / "rules" / "adu-benchmark.yaml")
     if shutil.which("uv"):
-        cmd = ["uv", "run", "b2p", "validate", "rules/adu-benchmark.yaml"]
+        cmd = ["uv", "run", "--project", str(ROOT), "b2p", "validate", rule]
     else:
-        cmd = [sys.executable, "-m", "b2p.cli", "validate", "rules/adu-benchmark.yaml"]
-    result = subprocess.run(  # noqa: S603 (fixed argument list)
-        cmd, cwd=ROOT, capture_output=True, text=True, check=False
-    )
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.startswith("OK rules adu-benchmark")
+        cmd = [sys.executable, "-m", "b2p.cli", "validate", rule]
+    result = spawn(cmd, timeout=300)
+    assert result.returncode == 0, result.stderr.decode()
+    assert result.stdout.decode().startswith("OK rules adu-benchmark")

@@ -252,6 +252,19 @@
             "title": "Beta",
             "type": "number"
           },
+          "ceiling_binds_share": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ceiling Binds Share"
+          },
           "county_fips": {
             "anyOf": [
               {
@@ -263,6 +276,28 @@
               }
             ],
             "title": "County Fips"
+          },
+          "demand_limited": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Limited"
+          },
+          "demand_limited_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Limited Label"
           },
           "label": {
             "title": "Label",
@@ -327,6 +362,36 @@
           "scenario": {
             "title": "Scenario",
             "type": "string"
+          },
+          "uncapped_bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uncapped_delta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uncapped_today": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -1528,6 +1593,59 @@
           "coverage_tier"
         ],
         "title": "CountyResult",
+        "type": "object"
+      },
+      "DemandLimitedSummary": {
+        "additionalProperties": false,
+        "description": "One scenario's demand-limited summary in a 2.x run manifest (team lead\ndecision 2026-11-22): the state share of draws where the ceiling binds, the flag\nand its label, the threshold read and the threshold's label (None when the\nassumption set registers demand_limited_binding_share).",
+        "properties": {
+          "ceiling_binds_share": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Ceiling Binds Share",
+            "type": "number"
+          },
+          "demand_limited": {
+            "title": "Demand Limited",
+            "type": "boolean"
+          },
+          "demand_limited_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Limited Label"
+          },
+          "threshold": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Threshold",
+            "type": "number"
+          },
+          "threshold_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold Label"
+          }
+        },
+        "required": [
+          "ceiling_binds_share",
+          "demand_limited",
+          "demand_limited_label",
+          "threshold",
+          "threshold_label"
+        ],
+        "title": "DemandLimitedSummary",
         "type": "object"
       },
       "DeveloperParking": {
@@ -3474,6 +3592,13 @@
             "title": "Beta Sweep Status",
             "type": "string"
           },
+          "demand_limited_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Demand Limited Labels",
+            "type": "array"
+          },
           "fit_notes": {
             "items": {
               "type": "string"
@@ -3637,6 +3762,20 @@
             "format": "date",
             "title": "Data Snapshot Date",
             "type": "string"
+          },
+          "demand_limited": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/DemandLimitedSummary"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Limited"
           },
           "draws": {
             "exclusiveMinimum": 0.0,
@@ -4941,6 +5080,41 @@
             "title": "Buildout",
             "type": "array"
           },
+          "ceiling_binds_share": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ceiling Binds Share"
+          },
+          "demand_limited": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Limited"
+          },
+          "demand_limited_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Limited Label"
+          },
           "excluded_counties": {
             "items": {
               "pattern": "^(09|12|49)[0-9]{3}$",
@@ -5032,6 +5206,36 @@
             },
             "title": "Tornado",
             "type": "array"
+          },
+          "uncapped_bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uncapped_delta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uncapped_today": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

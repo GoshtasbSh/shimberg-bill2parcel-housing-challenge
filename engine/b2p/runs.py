@@ -14,6 +14,9 @@ version, the tree hash and the methods map; never a path or a time). Its WP2 reu
 an existing run folder of the same run_hash after b2p.reuse verifies it, builds in
 .tmp-<run_hash>-<nonce> and publishes without ever replacing a folder. Session V09
 adds methods_ref and the per-scenario approved and not simulated rules to the manifest.
+Session V21 writes the demand-limited fields of a 2.x run's state, SE and sweep rows
+and the manifest's per-scenario summary (team lead decision 2026-11-22); a 1.x run's
+files leave them out, so its bytes are unchanged.
 """
 
 import dataclasses
@@ -54,6 +57,8 @@ from b2p import fitted as fitted_files
 from b2p import io as b2p_io
 from b2p import methods as registry
 from b2p.aggregate import (
+    DEMAND_FIELDS,
+    DEMAND_LIMITED_DEFAULT,
     METRICS,
     CountyFlags,
     Metric,
@@ -61,6 +66,7 @@ from b2p.aggregate import (
     beta_sweep_results,
     county_counts,
     county_results,
+    demand_limited_share,
     new_plat_results,
     no_estimate_share,
     one_county_set,
@@ -86,6 +92,7 @@ from b2p.draws import RQMC_REPLICATES, check_draws, draw_frame, simulation_setti
 from b2p.hardcost import run_fallback_shares
 from b2p.histograms import Histograms, HistogramSettings, build, merge
 from b2p.manifests import (
+    DemandLimitedSummary,
     FunnelStage,
     InputHash,
     InputRef,
@@ -444,10 +451,13 @@ def _v2_results(
     adu_refused: str | None,
     meaningful: tuple[float, float] | None,
     notes: Sequence[str] = (),
+    demand_threshold: float = DEMAND_LIMITED_DEFAULT,
 ) -> tuple[list[Any], list[Any], list[Any], list[Any], list[Any]]:
     """The county, state, ADU, new-plat and SE results of a 2.x run from its
     simulation, its fit notes (V21) and its deterministic context; the run and
-    reproduce --from-atoms (V23 WP3) both call it, so both give the same bytes."""
+    reproduce --from-atoms (V23 WP3) both call it, so both give the same bytes.
+    demand_threshold is the run's demand-limited threshold (V21, team lead decision
+    2026-11-22; aggregate.demand_limited_share of the assumption set)."""
     county = county_results(sim, None, flags, chosen, counts=counts)
     # V21: the 1.x tornado moves one key at a time with others at the median; under
     # the hazard alpha is fitted per draw (D-1.3), so a median point has no alpha.
@@ -455,8 +465,9 @@ def _v2_results(
     # printed, never an invented one (STATUS "V21 WP1 answers" (2)).
     tornadoes: dict[str, list[Any]] = {sc: [] for sc in ids}
     state = state_results(
-        sim, flags, funnels, tornadoes, chosen, partial_share=stamp_share
-    )
+        sim, flags, funnels, tornadoes, chosen, partial_share=stamp_share,
+        demand_threshold=demand_threshold,
+    )  # fmt: skip
     adu_rows = adu_results(sim, list(ids), refused=adu_refused, flags=flags)
     excluded: dict[str, str] = {}
     for (c, _), f in sorted(flags.items()):
@@ -464,8 +475,9 @@ def _v2_results(
             excluded.setdefault(c, f.no_estimate_reason)
     plat_rows = new_plat_results(sim, list(ids), refused=excluded)
     se_rows = se_results(
-        sim, list(ids), meaningful=meaningful, refused=excluded, notes=list(notes)
-    )
+        sim, list(ids), meaningful=meaningful, refused=excluded, notes=list(notes),
+        demand_threshold=demand_threshold,
+    )  # fmt: skip
     return county, state, adu_rows, plat_rows, se_rows
 
 
@@ -475,7 +487,11 @@ def _content(
     """The result files of a run by name, in write order (RESULT_FILES, then the
     2.x files): the run and reproduce --from-atoms (V23 WP3) both write these."""
     content: dict[str, Any] = {
-        "state.json": [r.model_dump(mode="json") for r in state],
+        # a 1.x row has no demand field (V21): left out, so its bytes are unchanged
+        "state.json": [
+            r.model_dump(mode="json", exclude=None if v2 else set(DEMAND_FIELDS))
+            for r in state
+        ],
         "counties.json": [r.model_dump(mode="json") for r in county],
         "funnel.json": {
             r.scenario: [f.model_dump(mode="json") for f in r.funnel] for r in state
@@ -973,6 +989,8 @@ def _run_simulation(
         place_key = True
         share = no_estimate_share(s)
         stamp_share, stamp_label = partial_share(s)  # V21 WP3 part 2 (D-2.6)
+        # team lead decision 2026-11-22: the demand-limited threshold (2.x only)
+        limit_share, limit_label = demand_limited_share(s)
         files = _file_inputs(rule_paths, ids, assumptions_path, root)
         layers, snapshots = _layer_inputs()
         methods = resolve_methods(s)
@@ -1177,6 +1195,8 @@ def _run_simulation(
             )  # fmt: skip
             lines.extend(f"label: {x}" for x in labels)
             lines.extend(f"note: {x}" for x in notes)
+            if limit_label is not None:
+                lines.append(f"label: {limit_label}")
             mark = tick("hazard draws and simulation", mark)
             place_body = places.table_bytes(rolled)
             place_ipc = places.ipc_bytes(rolled)
@@ -1203,7 +1223,7 @@ def _run_simulation(
             funnels = {sc: _merged_funnel(funnel_parts[sc], sc) for sc in ids}
             county, state, adu_rows, plat_rows, se_rows = _v2_results(
                 sim, flags, counts, funnels, ids, chosen, stamp_share, adu_refused,
-                meaningful, notes,
+                meaningful, notes, limit_share,
             )  # fmt: skip
             # V23 WP3 (B15b, D-4.9): the rest of reproduce --from-atoms
             atom_bodies[atomstore.REPLAY_FILE] = atomstore.replay_bytes(
@@ -1325,9 +1345,32 @@ def _run_simulation(
             near_ties=ties.records(),
             near_ties_window_rel=ties.window,
             store_fingerprint=store_print,
+            demand_limited=(
+                {
+                    r.scenario: DemandLimitedSummary(
+                        ceiling_binds_share=r.ceiling_binds_share,
+                        demand_limited=r.demand_limited,
+                        demand_limited_label=r.demand_limited_label,
+                        threshold=limit_share,
+                        threshold_label=limit_label,
+                    )
+                    for r in state
+                    if r.ceiling_binds_share is not None
+                    and r.demand_limited is not None
+                }
+                if v2
+                else None
+            ),
         )
-        (scratch / "manifest.json").write_bytes(
-            canonical_bytes(manifest.model_dump(mode="json"))
+        (scratch / "manifest.json").write_bytes(  # a 1.x manifest has no summary
+            canonical_bytes(
+                manifest.model_dump(
+                    mode="json",
+                    exclude={"demand_limited"}
+                    if manifest.demand_limited is None
+                    else None,
+                )  # fmt: skip
+            )
         )
         lines.append(f"total: {manifest.duration_s:.3f} s")
         lines.append(footer_line(manifest))
@@ -1553,7 +1596,7 @@ def reproduce_from_atoms(
     chosen = cast(Metric, m.outcome_metric)
     county, state, adu_rows, plat_rows, se_rows = _v2_results(
         sim, flags, counts, funnels, ids, chosen, stamp_share, adu_refused,
-        meaningful, notes,
+        meaningful, notes, demand_limited_share(s)[0],
     )  # fmt: skip
     made: dict[str, bytes] = {
         name: canonical_bytes(c)
@@ -1785,7 +1828,8 @@ def run_sweep(run: Path, data: Path | None = None) -> Path:
         else str(getattr(loaded[fips[0]], "beta_sweep_label", "") or "")
     )
     rows = beta_sweep_results(sweeps, list(m.scenarios), label=label,
-                              refused=excluded)  # fmt: skip
+                              refused=excluded,
+                              demand_threshold=demand_limited_share(s)[0])  # fmt: skip
     body = canonical_bytes([r.model_dump(mode="json") for r in rows])
     meta = {
         "run_id": m.run_id,

@@ -245,3 +245,23 @@ def test_lse_shares_with_no_option_slot_at_all() -> None:
     """b2p.smooth passes atoms with zero slots (K = 0): lse -inf, empty shares."""
     lse, share = methods.lse_shares(np.zeros((3, 5, 0)), np.zeros((5, 0), dtype=bool))
     assert lse.shape == (3, 5) and (lse == -np.inf).all() and share.shape == (3, 5, 0)
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
+def test_lse_shares_refuses_a_valid_slot_with_nan_or_plus_inf(bad: float) -> None:
+    """A valid option whose v is NaN or +inf (a planted g) is refused, never passed
+    on as a NaN share or a certain hazard; -inf (an unfit class) stays allowed."""
+    x = _arrays(6)
+    v = (
+        x["alpha"][:, x["county"][:, None], x["cls"]]
+        + x["beta"][:, None, None] * x["g"]
+    )
+    i, j = np.argwhere(x["valid"])[0]
+    v[3, i, j] = bad
+    with pytest.raises(ValueError, match="refused: a valid option"):
+        methods.lse_shares(v, x["valid"])
+    v[3, i, j] = -np.inf
+    lse, share = methods.lse_shares(v, x["valid"])
+    assert np.isfinite(share).all()
+    v2 = np.where(x["valid"][None], v, np.nan)  # NaN in invalid slots is masked
+    methods.lse_shares(v2, x["valid"])

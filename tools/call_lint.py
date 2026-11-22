@@ -29,6 +29,9 @@ from typing import NamedTuple
 REPO = Path(__file__).resolve().parents[1]
 # Production code folders under the repo; files in tests folders are skipped.
 ROOTS = ("engine/b2p", "api/b2p_api", "layers", "tools", "bench")
+# V21 (V23 checker finding, lead 2026-11-22): the test folders a rule set may also
+# check (RuleSet.tests); only the spawn rules do.
+TEST_ROOTS = ("engine/tests", "api/tests", "bench/tests")
 
 Hit = tuple[int, int, str]  # first line, last line, message
 Check = Callable[[ast.AST], Iterator[Hit]]
@@ -43,6 +46,8 @@ class RuleSet(NamedTuple):
     allow: dict[str, tuple[str, str]]  # key: (file, why)
     # V21: the only folders the rule set checks (None: every production root)
     roots: tuple[str, ...] | None = None
+    # V21: True when the rule set also checks the files of TEST_ROOTS
+    tests: bool = False
 
 
 def _module_aliases(tree: ast.AST, module: str) -> set[str]:
@@ -232,12 +237,59 @@ def _spawn_hits(tree: ast.AST) -> Iterator[Hit]:
                     yield *_span(node), f"calls {module}.{node.attr}; {_SPAWN_USE}"
 
 
+# V21 (V23 checker finding, lead 2026-11-22): a test that forks after pyarrow,
+# DuckDB or threads ran in the pytest process can crash on macOS (SIGSEGV), so the
+# spawn rules cover the tests too. These test files still start processes another
+# way, each for the reason given; a new raw start anywhere else in the tests fails.
+_POSIX = (
+    "starts its child with os.posix_spawn directly (no fork), to test the API "
+    "supervisor"
+)
+_LIVE = (
+    "keeps a live child (Popen) that it signals, kills or waits on; b2p.io.spawn "
+    "runs a process to its end"
+)
+_CWD = "runs git or a tool in a folder (cwd); b2p.io.spawn takes no cwd"
+_RUN = (
+    "runs a process to its end with subprocess.run; to convert to b2p.io.spawn "
+    "(follow-up of the V23 checker finding)"
+)
+SPAWN_TEST_EXEMPT: dict[str, str] = {
+    "api/tests/test_key_handling.py": _POSIX,
+    "api/tests/test_orphans.py": _POSIX,
+    "api/tests/test_supervisor.py": _POSIX,
+    "bench/tests/test_lock.py": _LIVE,
+    "bench/tests/test_scale.py": _LIVE,
+    "engine/tests/test_arcgis_pbf.py": _LIVE,
+    "engine/tests/test_registry_fetch_ignored_signals.py": _LIVE,
+    "engine/tests/test_registry_fetch_stop.py": _LIVE,
+    "engine/tests/test_registry_fetch_stop_downloads.py": _LIVE,
+    "engine/tests/test_retention.py": _LIVE,
+    "engine/tests/test_reuse.py": _LIVE,
+    "engine/tests/test_treehash.py": _LIVE,
+    "bench/tests/test_engine_tree.py": _CWD,
+    "engine/tests/test_make_docs.py": _CWD,
+    "engine/tests/test_pipeline.py": _CWD,
+    "engine/tests/test_v21_runjson.py": _CWD,
+    "api/tests/test_openapi.py": _RUN,
+    "engine/tests/test_compiler_ingest_pdf.py": _RUN,
+    "engine/tests/test_dated_rule_files.py": _RUN,
+    "engine/tests/test_download_tls.py": _RUN,
+    "engine/tests/test_io.py": _RUN,
+    "engine/tests/test_pdf_form_caps.py": _RUN,
+    "engine/tests/test_public.py": _RUN,
+    "engine/tests/test_states.py": _RUN,
+    "engine/tests/test_v21_checkpoint.py": _RUN,
+}
 SPAWN = RuleSet(
     name="spawn",
     check=_spawn_hits,
-    exempt=frozenset({"engine/b2p/io.py", "api/b2p_api/supervisor.py"}),
+    exempt=frozenset(
+        {"engine/b2p/io.py", "api/b2p_api/supervisor.py", *SPAWN_TEST_EXEMPT}
+    ),
     allow={},
-    roots=("engine/b2p/", "api/b2p_api/"),
+    roots=("engine/b2p/", "api/b2p_api/", *(f"{t}/" for t in TEST_ROOTS)),
+    tests=True,
 )
 RULES: tuple[RuleSet, ...] = (IO, HTTP, SPAWN)
 
@@ -258,8 +310,9 @@ def _check(
     shown = rel.as_posix()
     tree: ast.AST | None = None
     problems: list[tuple[int, str]] = []
+    in_tests = shown.startswith(tuple(f"{t}/" for t in TEST_ROOTS))
     for rules in RULES:
-        if shown in rules.exempt:
+        if shown in rules.exempt or (in_tests and not rules.tests):
             continue
         if rules.roots is not None and not shown.startswith(rules.roots):
             continue
@@ -299,6 +352,13 @@ def production_files(root: Path) -> Iterator[Path]:
                 yield rel
 
 
+def test_files(root: Path) -> Iterator[Path]:
+    """Yield every .py file under the test roots, relative to root (V21)."""
+    for folder in TEST_ROOTS:
+        for path in sorted((root / folder).rglob("*.py")):
+            yield path.relative_to(root)
+
+
 ALLOW_FILES = sorted({f for rules in RULES for f, _ in rules.allow.values()})
 
 
@@ -306,7 +366,7 @@ def check_tree(root: Path) -> list[str]:
     """Return every banned call under root, then every allowlist entry left unused."""
     used: set[tuple[str, str]] = set()
     problems: list[str] = []
-    for rel in production_files(root):
+    for rel in (*production_files(root), *test_files(root)):
         problems += _check((root / rel).read_text(encoding="utf-8"), rel, used)
     for rules in RULES:
         for key, (file, _) in rules.allow.items():

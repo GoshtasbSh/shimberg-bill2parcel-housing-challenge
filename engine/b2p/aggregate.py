@@ -5,7 +5,10 @@ percentile of draws) of that outcome and of the bill and today levels behind it,
 build-out bands, the funnel's last stage and county flags read
 from the deterministic run folder, and moves one assumption at a time for the tornado.
 Session 05 made it. Session V09 added the gate fields (coverage tier, backtest pass,
-pooled gate, residential parcels, excluded counties and their parcel share).
+pooled gate, residential parcels, excluded counties and their parcel share). Session
+V21 added the demand-limited fields of the 2.x headline rows (team lead decision
+2026-11-22): the ceiling binding share, the flag at an estimate threshold and the
+uncapped supply potential.
 """
 
 import json
@@ -201,6 +204,91 @@ def _by_group(h: Histograms, values: Array) -> dict[tuple[str, str, str], float]
     return out
 
 
+# Team lead decision 2026-11-22: the share of draws at or above which a 2.x headline
+# is demand-limited. No published source sets it; the key joins the assumption set
+# at the V21 merge to main, until then this planted value is read, labelled.
+DEMAND_LIMITED_KEY = "demand_limited_binding_share"
+DEMAND_LIMITED_DEFAULT = 0.5
+DEMAND_LIMITED_PLANTED = (
+    "demand_limited_binding_share 0.5 (design choice, no published source; team lead "
+    "decision 2026-11-22): estimate, not registered (joins the assumption set at the "
+    "V21 merge to main)"
+)
+# The fields demand_fields fills (manifests.DemandFields); a 1.x row leaves them out.
+DEMAND_FIELDS: Final = (
+    "ceiling_binds_share",
+    "demand_limited",
+    "demand_limited_label",
+    "uncapped_today",
+    "uncapped_bill",
+    "uncapped_delta",
+)
+
+
+def demand_limited_share(s: AssumptionSet) -> tuple[float, str | None]:
+    """Return demand_limited_binding_share of the set and None, or the planted 0.5
+    and its label when the set has no such key; a value outside (0, 1] raises."""
+    item = next((a for a in s.assumptions if a.key == DEMAND_LIMITED_KEY), None)
+    if item is None:
+        return DEMAND_LIMITED_DEFAULT, DEMAND_LIMITED_PLANTED
+    value = float(item.value)  # type: ignore[arg-type]
+    if not 0.0 < value <= 1.0:
+        raise ValueError(
+            f"{DEMAND_LIMITED_KEY} must lie above 0 and at most 1: {value}"
+        )
+    return value, None
+
+
+def demand_label(share: float) -> str:
+    """The fixed label of a demand-limited row, its binding share formatted."""
+    return (
+        f"demand-limited: the BEBR household ceiling binds in {share:.1%} of draws; "
+        "the headline is the ceiling minus today, not the parcels' supply"
+    )
+
+
+def demand_fields(
+    sim: Simulated, counties: Sequence[str], scenario: str, threshold: float
+) -> dict[str, Any]:
+    """Return the DemandFields of one scenario over counties (team lead decision
+    2026-11-22), empty off the 2.x path (no uncapped units).
+
+    ceiling_binds_share is the share of draws in which the bill total over the
+    counties is capped: a draw counts when the ceiling binds on the bill group
+    (county, scenario, bill) of any of the counties (Simulated.cap_binds, the flags
+    new_plat_results reads); one county gives that county's share. demand_limited is
+    share >= threshold. uncapped_bill and uncapped_today are the median and 80%
+    interval of each side's five-year units before the ceiling (new plats included)
+    summed per draw over the counties, uncapped_delta those of bill minus today
+    paired by draw, noise snapped to 0 as every other band."""
+    if sim.uncapped is None or sim.cap_binds is None:
+        return {}
+    binds = np.asarray(sim.cap_binds, dtype=bool)
+    n = binds.shape[1]
+    where = {(g.county_fips, g.scenario, g.side): i for i, g in enumerate(sim.groups)}
+    sides = _sides(sim, np.asarray(sim.uncapped, dtype=np.float64), list(counties),
+                   [scenario])  # fmt: skip
+    hit = np.zeros(n, dtype=bool)
+    bill, today = np.zeros(n), np.zeros(n)
+    for c in counties:
+        i = where.get((c, scenario, "bill"))
+        if i is not None:
+            hit |= binds[i]
+        b, t = sides[(c, scenario)]
+        bill, today = bill + b, today + t
+    share = float(hit.mean()) if n else 0.0
+    limited = share >= threshold
+    median, p10, p90 = _floats(_snap(_bands(bill - today), today))
+    return {
+        "ceiling_binds_share": share,
+        "demand_limited": limited,
+        "demand_limited_label": demand_label(share) if limited else None,
+        "uncapped_today": _level(today),
+        "uncapped_bill": _level(bill),
+        "uncapped_delta": Level(median=median, p10=p10, p90=p90),
+    }
+
+
 # D-1.41: every ADU Figure carries this units basis and label (AduResult types them).
 ADU_UNITS_BASIS: Final = "ADUs built (most are not counted in Census permits)"
 ADU_LABEL: Final = "ADU response: estimate, not backtested"
@@ -262,10 +350,12 @@ def beta_sweep_results(
     *,
     label: str,
     refused: Mapping[str, str] | None = None,
+    demand_threshold: float = DEMAND_LIMITED_DEFAULT,
 ) -> list[BetaSweepRow]:
     """Return the bill minus today five-year permits band (median, p10, p90) per
     sweep beta, scenario and county, then the state (the per-draw sum over the
-    counties not refused), in beta order (V21 3b)."""
+    counties not refused), in beta order (V21 3b). Each estimated row carries the
+    demand fields of its county or the state at that beta (demand_fields)."""
     out: list[BetaSweepRow] = []
     for b, sim in sweeps:
         counties = sorted({g.county_fips for g in sim.groups})
@@ -275,6 +365,7 @@ def beta_sweep_results(
             sides = _sides(sim, levels, counties, [s])
             total = np.zeros(n)
             today_all = np.zeros(n)
+            kept: list[str] = []
             for c in counties:
                 reason = None if refused is None else refused.get(c)
                 if reason is not None:
@@ -287,9 +378,21 @@ def beta_sweep_results(
                 bill, today = sides[(c, s)]
                 total += bill - today
                 today_all += today
-                out.append(_sweep_row(s, "county", c, b, bill - today, label, today))
-            out.append(_sweep_row(s, "state", None, b, total, label, today_all))
+                kept.append(c)
+                row = _sweep_row(s, "county", c, b, bill - today, label, today)
+                out.append(_with(row, demand_fields(sim, [c], s, demand_threshold)))
+            row = _sweep_row(s, "state", None, b, total, label, today_all)
+            out.append(_with(row, demand_fields(sim, kept, s, demand_threshold)))
     return out
+
+
+def _with[R: (BetaSweepRow, SeResult, StateResult)](
+    row: R, fields: dict[str, Any]
+) -> R:
+    """row with the demand fields set (validated again), row itself when empty."""
+    if not fields:
+        return row
+    return type(row).model_validate({**dict(row), **fields})
 
 
 def _sweep_row(
@@ -311,12 +414,14 @@ def se_results(
     meaningful: tuple[float, float] | None,
     refused: Mapping[str, str] | None = None,
     notes: Sequence[str] = (),
+    demand_threshold: float = DEMAND_LIMITED_DEFAULT,
 ) -> list[SeResult]:
     """Return the RQMC standard errors (V21 WP2, D-4.7, FI-26) of the bill minus
     today five-year permits per county and scenario, then the state per scenario
     (the sum over the counties not refused), sorted by scenario. meaningful is
     (share of today's total, minimum homes) of D-3.16 from the registered protocol;
-    None leaves p_meaningful out."""
+    None leaves p_meaningful out. Each state row carries the state's demand fields
+    (demand_fields over the same counties); county rows leave them None."""
     from b2p import rqmc
 
     if sim.replicate is None:
@@ -329,11 +434,13 @@ def se_results(
         sides = _sides(sim, levels, counties, [s])
         b_all = np.zeros(n)
         t_all = np.zeros(n)
+        kept: list[str] = []
         for c in counties:
             reason = None if refused is None else refused.get(c)
             if reason is not None:
                 out.append(_se_row(s, c, n, reason))
                 continue
+            kept.append(c)
             b, t = sides[(c, s)]
             b_all += b
             t_all += t
@@ -350,19 +457,11 @@ def se_results(
                     meaningful[1] if meaningful else None,
                 )  # fmt: skip
             )
-        out.append(
-            _se_of(
-                rqmc,
-                s,
-                "state",
-                None,
-                b_all - t_all,
-                t_all,
-                sim.replicate,
-                meaningful,
-                None,
-            )  # fmt: skip
-        )
+        state = _se_of(
+            rqmc, s, "state", None, b_all - t_all, t_all, sim.replicate,
+            meaningful, None,
+        )  # fmt: skip
+        out.append(_with(state, demand_fields(sim, kept, s, demand_threshold)))
     if notes:  # V21 (lead): the fit notes beside the SEs; the state row has all
         out = [
             r.model_copy(update={"fit_notes": [
@@ -704,8 +803,14 @@ def state_results(
     tornadoes: Mapping[str, Sequence[TornadoBar]],
     metric: Metric,
     partial_share: float | None = None,
+    demand_threshold: float = DEMAND_LIMITED_DEFAULT,
 ) -> list[StateResult]:
     """Return one state result per scenario in flags.
+
+    demand_threshold (team lead decision 2026-11-22): on the 2.x path each result
+    carries demand_fields over its estimated counties, demand_limited when the share
+    of draws where the bill total is capped is at least this; a 1.x simulation
+    leaves those fields None.
 
     partial_share (D-2.6): when the excluded counties hold more than this share of
     the state's residential parcels, every result is stamped partial (not a
@@ -793,6 +898,7 @@ def state_results(
                     if partial and share is not None and partial_share is not None
                     else None
                 ),
+                **demand_fields(sim, kept, s, demand_threshold),
             )
         )
     return out

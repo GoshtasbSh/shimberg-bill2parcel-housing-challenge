@@ -739,7 +739,10 @@ class JobContext:
 
     def queue(self, kind: Kind, work: Work, pins: Sequence[str] = ()) -> Job:
         """Queue a follow-on job of this job's project (V21 3b: a 2.x run queues its
-        beta sweep); it runs after the jobs already queued."""
+        beta sweep); it runs after the jobs already queued. It is called from the
+        worker thread, which carries no exposure.CURRENT_USER (threads do not inherit
+        context variables), so the follow-on job holds no per-user quota slot: the
+        user's own run already held one (test_job_quota.py pins this)."""
         with self._runner._lock:
             project_id = self._runner._jobs[self.job_id].project_id
         return self._runner.submit(kind, project_id, work, pins)

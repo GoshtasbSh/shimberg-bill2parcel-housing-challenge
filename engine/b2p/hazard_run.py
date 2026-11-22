@@ -300,10 +300,12 @@ def simulate(
     every group of the county, today and bill alike (so its bill minus today is 0),
     and kept as Simulated.new_plat (groups, classes); the ceiling covers the total,
     so the parcel part is capped at max(0, ceiling - 5 x new_plat) (lead decision
-    "Ceiling covers new plats"), and Simulated.cap_binds (groups, draws) says where
-    the cap bound. cells (V23) also returns each geo-cell row of found per draw,
-    before the ceiling (Simulated.cell_units, cell_adu), from the same evaluate
-    pass; the group outputs are byte-identical either way. Raise
+    "Ceiling covers new plats"), Simulated.cap_binds (groups, draws) says where
+    the cap bound and Simulated.uncapped (groups, draws) holds the units before it,
+    new plats included (team lead decision 2026-11-22). cells (V23) also returns
+    each geo-cell row of found per draw, before the ceiling (Simulated.cell_units,
+    cell_adu), from the same evaluate pass; the group outputs are byte-identical
+    either way. Raise
     ValueError when the ceiling method runs and a county has no ceiling."""
     atoms, groups = regroup(found) if regrouped is None else regrouped
     limit, plat, over = _limits(groups, annual, run, new_plat)
@@ -355,8 +357,10 @@ def _simulated(
         # the new plats alone exceed the ceiling: it binds in every draw, also
         # where the uncapped parcel part is exactly 0 (lead, WP2 check)
         binds = binds | over[:, None]
+    uncapped = ev.uncapped  # evaluate's own sum before the cap: no extra pass
     if plat is not None:
         total += plat.sum(axis=1)[:, None]
+        uncapped = uncapped + plat.sum(axis=1)[:, None]
     n = total.shape[1]
     nan = np.full((len(groups), n, 1), np.nan)
     return Simulated(
@@ -373,6 +377,7 @@ def _simulated(
         plat_over_ceiling=over,
         cell_units=ev.sub_units,
         cell_adu=ev.sub_adu,
+        uncapped=np.ascontiguousarray(uncapped, dtype=np.float64),
     )
 
 
@@ -727,6 +732,12 @@ def _alpha_by_beta(
     return tuple(out), [label] if label else []
 
 
+# The column of a schema 4 file's alpha_smooth_by_beta that holds the pooled 2-4 alpha
+# (b2p.fit_write.smooth_target writes the pooled target there; its 3-4 units column is
+# -inf). Read by name, never by the order of option_class_rule (lead, 2026-11-22).
+SMOOTH_POOLED_COLUMN = "2-units"
+
+
 def _smooth_alpha(
     fips: str, f: Any, n: int, alpha: Array,
     by_beta: tuple[tuple[float, Array], ...] | None, planted: bool,
@@ -772,11 +783,17 @@ def _smooth_alpha(
         raise ValueError(f"refused: {fips} {name} lacks the point beta {point}")
     rule = protocol.option_class_rule()
     pooled = [CLASSES.index(k) for k, v in rule.items() if v == protocol.POOLED_2_4]
+    src = CLASSES.index(SMOOTH_POOLED_COLUMN)
+    if pooled and src not in pooled:
+        raise ValueError(
+            f"refused: the file's pooled column {SMOOTH_POOLED_COLUMN!r} is not a "
+            "pooled class of option_class_rule"
+        )
 
     def filled(a: Array) -> Array:
         out = np.array(a, dtype=np.float64)
         if pooled:
-            out[:, pooled] = out[:, [pooled[0]]]
+            out[:, pooled] = out[:, [src]]
         return out
 
     swept = tuple((b, filled(rows[b])) for b in want)

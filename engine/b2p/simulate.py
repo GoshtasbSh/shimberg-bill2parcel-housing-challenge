@@ -104,6 +104,10 @@ class Simulated:
     # ADUs, from the same evaluate pass; None unless simulate was asked for cells
     cell_units: Array | None = None
     cell_adu: Array | None = None
+    # V21 (team lead decision 2026-11-22): the five-year units per group and draw
+    # before the demand ceiling, new plats included, (groups, draws), on the 2.x
+    # path only; the uncapped supply potential beside a demand-limited headline.
+    uncapped: Array | None = None
 
     def index(self, county_fips: str, scenario: str, side: str) -> int:
         """Return the position of a group; raise ValueError when it is not there."""

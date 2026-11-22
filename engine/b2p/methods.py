@@ -195,6 +195,13 @@ def lse_shares(v: Array, valid: Array) -> tuple[Array, Array]:
     top = e[..., 0].copy()
     for j in range(1, k):
         np.maximum(top, e[..., j], out=top)
+    # a valid option with v NaN or +inf (a non-finite g or alpha) is refused: np.maximum
+    # carries a NaN into top, so the check reads top only (cheap, (..,) not (.., K))
+    if np.isnan(top).any() or np.isposinf(top).any():
+        raise ValueError(
+            "refused: a valid option has v = alpha + beta x g that is NaN or +inf; "
+            "an unfit class is -inf, never NaN (check the alpha and the margins)"
+        )
     shift = np.where(np.isfinite(top), top, 0.0)
     e -= shift[..., None]
     np.exp(e, out=e)  # exp(-inf) = 0: invalid and unfit slots add nothing

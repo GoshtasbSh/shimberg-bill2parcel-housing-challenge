@@ -851,8 +851,14 @@ export interface components {
         BetaSweepRow: {
             /** Beta */
             beta: number;
+            /** Ceiling Binds Share */
+            ceiling_binds_share?: number | null;
             /** County Fips */
             county_fips: string | null;
+            /** Demand Limited */
+            demand_limited?: boolean | null;
+            /** Demand Limited Label */
+            demand_limited_label?: string | null;
             /** Label */
             label: string;
             /**
@@ -872,6 +878,9 @@ export interface components {
             p90: number | null;
             /** Scenario */
             scenario: string;
+            uncapped_bill?: components["schemas"]["Level"] | null;
+            uncapped_delta?: components["schemas"]["Level"] | null;
+            uncapped_today?: components["schemas"]["Level"] | null;
         };
         /**
          * BillInfo
@@ -1202,6 +1211,25 @@ export interface components {
             /** Scenario */
             scenario: string;
             today?: components["schemas"]["Level"] | null;
+        };
+        /**
+         * DemandLimitedSummary
+         * @description One scenario's demand-limited summary in a 2.x run manifest (team lead
+         *     decision 2026-11-22): the state share of draws where the ceiling binds, the flag
+         *     and its label, the threshold read and the threshold's label (None when the
+         *     assumption set registers demand_limited_binding_share).
+         */
+        DemandLimitedSummary: {
+            /** Ceiling Binds Share */
+            ceiling_binds_share: number;
+            /** Demand Limited */
+            demand_limited: boolean;
+            /** Demand Limited Label */
+            demand_limited_label: string | null;
+            /** Threshold */
+            threshold: number;
+            /** Threshold Label */
+            threshold_label: string | null;
         };
         /**
          * DeveloperParking
@@ -1932,6 +1960,8 @@ export interface components {
              * @enum {string}
              */
             beta_sweep_status: "not_applicable" | "computing" | "ready";
+            /** Demand Limited Labels */
+            demand_limited_labels?: string[];
             /** Fit Notes */
             fit_notes?: string[];
             /** Label */
@@ -1987,6 +2017,10 @@ export interface components {
              * Format: date
              */
             data_snapshot_date: string;
+            /** Demand Limited */
+            demand_limited?: {
+                [key: string]: components["schemas"]["DemandLimitedSummary"];
+            } | null;
             /** Draws */
             draws: number;
             /** Duration S */
@@ -2335,6 +2369,12 @@ export interface components {
             bill?: components["schemas"]["Level"] | null;
             /** Buildout */
             buildout: components["schemas"]["YearBand"][];
+            /** Ceiling Binds Share */
+            ceiling_binds_share?: number | null;
+            /** Demand Limited */
+            demand_limited?: boolean | null;
+            /** Demand Limited Label */
+            demand_limited_label?: string | null;
             /** Excluded Counties */
             excluded_counties: string[];
             /** Excluded Parcel Share */
@@ -2363,6 +2403,9 @@ export interface components {
             top_driver: string | null;
             /** Tornado */
             tornado: components["schemas"]["TornadoBar"][];
+            uncapped_bill?: components["schemas"]["Level"] | null;
+            uncapped_delta?: components["schemas"]["Level"] | null;
+            uncapped_today?: components["schemas"]["Level"] | null;
         };
         /**
          * StepLog

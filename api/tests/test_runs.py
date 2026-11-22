@@ -1963,3 +1963,42 @@ def test_a_published_run_stays_done_when_the_next_standby_setup_fails(
     job = wait_job(client, start_run(client, run_project)["id"])
     assert job["state"] == "done", job
     assert calls["n"] == 2
+
+
+def test_run_detail_shows_a_demand_limited_headline(
+    client: TestClient, settings: Settings, run_project: str
+) -> None:
+    """Team lead decision 2026-11-22: a 2.x state row's demand fields and the
+    manifest's summary reach the run detail; a 1.x run has none (planted numbers)."""
+    pid = run_project
+    a = run_done(client, pid, seed=17)
+    detail = client.get(f"/api/projects/{pid}/runs/{a}").json()
+    assert detail["demand_limited_labels"] == []
+    assert detail["manifest"]["demand_limited"] is None
+    assert all(r["demand_limited"] is None for r in detail["state"])
+    folder = run_folder(settings, pid, a)
+    label = (
+        "demand-limited: the BEBR household ceiling binds in 97% of draws; the "
+        "headline is the ceiling minus today, not the parcels' supply"
+    )
+    band = {"median": 5.0, "p10": 1.0, "p90": 9.0}
+    path = folder / "state.json"
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    rows[0].update(
+        ceiling_binds_share=0.97, demand_limited=True, demand_limited_label=label,
+        uncapped_today=band, uncapped_bill=band, uncapped_delta=band,
+    )  # fmt: skip
+    path.write_text(json.dumps(rows), encoding="utf-8")
+    mpath = folder / "manifest.json"
+    m = json.loads(mpath.read_text(encoding="utf-8"))
+    m["demand_limited"] = {rows[0]["scenario"]: {
+        "ceiling_binds_share": 0.97, "demand_limited": True,
+        "demand_limited_label": label, "threshold": 0.5,
+        "threshold_label": "planted, never real",
+    }}  # fmt: skip
+    mpath.write_text(json.dumps(m), encoding="utf-8")
+    detail = client.get(f"/api/projects/{pid}/runs/{a}").json()
+    assert detail["demand_limited_labels"] == [f"{rows[0]['scenario']}: {label}"]
+    got = detail["state"][0]
+    assert got["demand_limited"] is True and got["uncapped_delta"] == band
+    assert detail["manifest"]["demand_limited"][rows[0]["scenario"]]["threshold"] == 0.5
