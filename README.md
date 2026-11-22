@@ -3,6 +3,10 @@
 
 # Bill2Parcel
 
+Bill2Parcel reads a Florida state housing bill, turns each clause into a development rule a person approves, and estimates how many homes the bill could add over five years, statewide and by county and place, with an uncertainty range. Florida is the state pack (`states/fl.yaml`); the engine runs per county and sums to the state. Real data covers Alachua County today; the statewide run waits for the team lead's written approval (scope below).
+
+It implements the challenge's five benchmark scenarios (`rules/adu-benchmark.yaml`, `rules/fees-benchmark.yaml`, `rules/missing-middle-benchmark.yaml`, `rules/parking-benchmark.yaml`, `rules/transit-benchmark.yaml`) and the Florida Live Local Act (`rules/livelocal.yaml` and its session-law files).
+
 <!-- make docs: scope begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
 Bill2Parcel is an open-source tool that turns a state housing bill into development rules, each tied to a verbatim quote and clause of the bill, and tests those rules on Florida parcels. A person approves every rule before it is used.
 
@@ -16,12 +20,46 @@ Scope today:
 - `make figma-diff` is a maintainer check: it needs the private design pack (`docs/design/figma-v2/`) and skips with a notice in the public repo.
 <!-- make docs: scope end -->
 
-## Quick start
+## Command contract
 
-```sh
-make setup   # installs Python and Node dependencies and the Chromium browser for tests
-make test    # runs the engine, api, app and end-to-end tests
-```
+Run from a clean checkout. Each command is a Makefile target.
+
+| Step | Command | Notes |
+| --- | --- | --- |
+| Setup | `make setup` | Checks Node, uv and pnpm, then `uv sync`, `pnpm -C app install --frozen-lockfile` and Playwright Chromium; sets the git hooks path |
+| Data | `make fetch-sample` | Fetches every layer for Alachua (county 11) into `data/`, plus the small statewide Census tables. The parcel File Geodatabase is a manual step (below) |
+| Run | `make run` | One simulation run of the five benchmarks for Alachua into `workspace/runs` |
+| Run (no data) | `make reproduce-sample` | Builds a clearly synthetic store in a temporary folder, runs, calibrates and reproduces it; downloads nothing |
+| Reproduce | `make reproduce` | Re-runs the newest run in `workspace/runs` and compares its hashes |
+| Tool (local) | `make api`, then `pnpm -C app dev` | The API on 127.0.0.1:8000 (synthetic sample unless `B2P_WORKSPACE` is set) and the app on http://localhost:5173 |
+| Static site | `make publish` | Writes the judged static site to `publish/` (each project's published run, `bills.json`, `publish.json`); refused while `k` is null in `assumptions/publish.yaml` |
+| Static app | `pnpm -C app build:static` | Builds the public pages without the workbench into `app/dist-static/`; serve the folder with any static file server, for example `python3 -m http.server -d app/dist-static 8080`. The static data adapter that reads `publish/` is not built yet (V28), so this build shows its own data source |
+| Test | `make test` | Engine, API and app unit tests, then the Playwright end-to-end tests |
+| Lint | `make lint` | ruff, mypy, import and call lints, NOTICE, generated types and docs |
+
+### Environment (pinned)
+
+- Node 22.22.2 or newer (`NODE_MIN` in the Makefile, `engines` in `app/package.json`, `.nvmrc` 22). If the shell's node is older, make uses the newest Node 22 installed with nvm.
+- pnpm 10.34.6 (`packageManager` in `app/package.json`; `corepack enable` under Node 22).
+- uv 0.12.23 (the version CI pins in `.github/workflows/ci.yml`) and Python 3.12 (`requires-python` in `pyproject.toml`; uv installs it).
+- gitleaks for the pre-commit hook (`brew install gitleaks`), else commits are refused.
+- macOS or Linux with `make`. No Dockerfile yet.
+
+### Manual step: the parcel File Geodatabase
+
+The FGIO statewide parcels come as a File Geodatabase downloaded by hand (docs/data.md, parcels-fgio):
+
+1. Download the statewide parcels as a File Geodatabase from https://geodata.floridagio.gov/datasets/FGIO::florida-statewide-parcels/about.
+2. Unzip it into the gitignored `data/` folder as `data/Parcels.gdb` (or set `B2P_FGIO_GDB` to another `.gdb` folder; set `B2P_FGIO_LAYER` when the layer is not `CADASTRAL_DOR`).
+3. Run `uv run b2p data fetch parcels-fgio` (or `make fetch-sample`). Without the geodatabase the fetch prints these steps and the layer stays without data.
+
+### No UF account?
+
+The default model host, UF NaviGator, needs a UF account and key. Nothing else does:
+
+- Simulation, reproduce, calibration, the static site and every number need no model and no account.
+- The five benchmarks and the fixture bills compile offline with the recorded answers.
+- To compile a new bill, choose `--provider none` and write the rules by hand (`docs/hand-written-rules.md`), or use your own key with `--provider anthropic`, `--provider openai-compatible` (an allowlisted host) or a local model (`--provider local` with `B2P_LOCAL_MODE=1`). Your key is read from `B2P_USER_LLM_KEY` or a hidden prompt and never stored (Disclosure section below).
 
 ## Make targets
 
@@ -30,13 +68,31 @@ make test    # runs the engine, api, app and end-to-end tests
 | `make setup` | Checks Node 22, installs dependencies and Playwright Chromium. If the shell's node is older than 22.22.2, make uses the newest Node 22 installed with nvm by itself (no `nvm use 22` needed, the nvm default is left alone) |
 | `make test` | Runs all smoke tests |
 | `make guard` | Fails if a forbidden path (private plans, secrets, data files) is tracked |
-| `make public-gates` | Turns on GitHub secret scanning and push protection after the repository is made public |
+| `make public-gates` | Turns on GitHub secret scanning, push protection and private vulnerability reporting after the repository is made public |
 | `make api` | Serves the API on 127.0.0.1:8000; without `B2P_WORKSPACE` it first seeds the synthetic sample when `workspace/sample/projects` is absent |
 | `make api-sample` | Builds the synthetic sample workspace in `workspace/sample` (refused when `B2P_WORKSPACE` or `B2P_DATA_DIR` is set) |
 | `make types` | Regenerates `app/src/api/types.ts` from the API schema; `make lint` fails when the committed file is stale |
 | `make docs` | Writes the parts of `docs/method.md`, this README and `docs/method/ADDING-A-METHOD.md` that come from code (after the methods registry gate) and `app/src/content/model-sources.ts`; `make lint` fails when they are stale |
 | `make release` | Builds the release folder in `OUT` (default `workspace/release`, which must not exist): `data.lock`, `NOTICE`, `release.json`, `SHA256SUMS` and one tar per shippable source and county. Nothing is uploaded; counsel-held, fetch-only, public-record and lock-only rows never ship |
 | `make publish` | Writes the static judged site to `PUBLISH_OUT` (default `publish`) from `PUBLISH_WORKSPACE` (default `workspace`): each project's published run, `bills.json` and `publish.json`; refused while `k` is null in `assumptions/publish.yaml` |
+| `make sbom` | CycloneDX SBOMs of the Python workspace and the app in `sbom/` (CI; cdxgen is fetched by npx) |
+| `make sbom-local` | The same SBOMs built offline in `sbom/local/`, every licence filled from the installed package metadata or flagged, with `sbom/local/licences.md` |
+
+## Deliverables and documentation
+
+| Document | What it holds |
+| --- | --- |
+| [docs/method.md](docs/method.md) | The model, equations, assumption keys and their sources (partly generated by `make docs`) |
+| [docs/data.md](docs/data.md) | Every data layer: source, licence, fetch, refresh, output and limits |
+| [docs/DATA_PROVENANCE.md](docs/DATA_PROVENANCE.md) | The challenge's dataset inventory, generated from `data.lock` and the layer manifests |
+| [docs/DISCLOSURES.md](docs/DISCLOSURES.md) | AI tools, models, external services, dependency licence exceptions and copied code |
+| [NOTICE](NOTICE) | The licence text of every data source, quoted verbatim from `data.lock` |
+| [SECURITY.md](SECURITY.md) | How to report a vulnerability privately; secret handling |
+| [docs/method/ADDING-A-METHOD.md](docs/method/ADDING-A-METHOD.md) | Steps to add a method to the engine's methods registry |
+| [docs/hand-written-rules.md](docs/hand-written-rules.md) | Writing a bill's rules by hand (provider none) |
+| [docs/defaults-review.md](docs/defaults-review.md), [docs/glossary.md](docs/glossary.md) | Provisional defaults for review; terms |
+| `sbom/` (`make sbom`, `make sbom-local`) | CycloneDX SBOMs (not committed; CI uploads them) |
+| Model and Assumptions Overview, Policy Scenario Comparison, presentation and demo video | Not written yet |
 
 ## Publishing the judged site
 
@@ -64,6 +120,9 @@ The API (Session 08) is a FastAPI server over the engine, bound to 127.0.0.1 onl
 
 ## Disclosure of AI and external services
 
+The full disclosures, in the challenge template's format, are in [docs/DISCLOSURES.md](docs/DISCLOSURES.md).
+
+
 - Provider choice (Amendment A1-2): the person running a compile chooses where the model call goes: UF NaviGator (the team's own default), Anthropic Claude, an OpenAI-compatible host on the allowlist (`engine/b2p/compiler/llm_hosts.yaml`, only the team lead adds a host), a local loopback model (only with `B2P_LOCAL_MODE=1`), or none. The compiler refuses any other base URL. With none, no model is called and no key is read; write the rules by hand (`docs/hand-written-rules.md`).
 - Key handling: the CLI (`b2p compile --provider anthropic|openai-compatible|local`) reads your key only from the `B2P_USER_LLM_KEY` environment variable or, with `--key-prompt`, from a hidden prompt; it never reads a key from `.env` or any file for these providers, and never stores, prints or logs it. The API takes the key per request in the `X-B2P-LLM-Key` header and holds it in memory only for that job. The NaviGator path keeps the team's own `B2P_LLM_BASE_URL`, `B2P_LLM_API_KEY` and `B2P_LLM_MODEL` (real values in `.env`, never committed; `.env.example` lists the names only).
 - Model hosts a call may reach (terms pages opened by the session lead on 2026-11-14):
@@ -80,15 +139,18 @@ The API (Session 08) is a FastAPI server over the engine, bound to 127.0.0.1 onl
 - Role of the model: it only proposes rules together with verbatim quotes from the bill, and a human approves each rule. The model never computes a number or a result.
 - Tests: tests use a fake provider replaying recorded UF NaviGator answers (plus 4 hand-planted test answers), so they need no key and make no network calls to a model.
 - External services: GitHub Actions, Dependabot, CodeQL once the repository is public, the model hosts in the table above (only the one you choose is called), and the public data sources that `b2p data fetch` (`make fetch-sample`, `make fetch`) downloads from their own URLs (listed in `NOTICE` and `docs/data.md`).
-- Fonts: Albert Sans and JetBrains Mono are bundled with the app through the @fontsource packages, so no Google Fonts call or other font request is made at runtime.
+- Fonts: Inter (variable) and JetBrains Mono are bundled with the app through the @fontsource packages (OFL-1.1), so no Google Fonts call or other font request is made at runtime.
 - AI coding assistants: Claude Code was used to write code in this repository, under human review.
 
 ## Security
 
+Report a vulnerability privately as [SECURITY.md](SECURITY.md) says.
+
+
 - The repository is private for now.
 - A pre-commit hook in `.githooks/` refuses staged private paths and data files and runs gitleaks on staged changes. Enable it with `git config core.hooksPath .githooks`.
-- When the repository becomes public, CodeQL runs in CI, and `make public-gates` turns on GitHub secret scanning and push protection.
+- When the repository becomes public, CodeQL runs in CI, and `make public-gates` turns on GitHub secret scanning, push protection and private vulnerability reporting.
 
 ## License
 
-Apache-2.0, see `LICENSE`.
+Apache-2.0, see `LICENSE`. We chose it because the challenge recommends it and because its express patent grant protects agencies and firms that later adopt or build on the tool; MIT and BSD lack that grant, and copyleft licences are not allowed for submissions. Data keep their own terms (`NOTICE`, `docs/DATA_PROVENANCE.md`), and every dependency licence is in the SBOM (`docs/DISCLOSURES.md`).

@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: docs geo-context setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval release api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample publish
+.PHONY: docs geo-context setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval release api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample publish sbom-local
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -69,19 +69,21 @@ lint: guard
 	# Session V34 (ARCH-26): the generated docs must equal make docs (git diff empty).
 	@$(MAKE) --no-print-directory docs >/dev/null
 	@git diff --exit-code --stat docs/method.md docs/method/ADDING-A-METHOD.md README.md \
-		app/src/content/model-sources.ts \
+		app/src/content/model-sources.ts docs/DATA_PROVENANCE.md \
 		|| { echo "generated docs are stale; run make docs and commit them." >&2; exit 1; }
-	@untracked=$$(git ls-files --others --exclude-standard docs/method/ADDING-A-METHOD.md) && test -z "$$untracked" \
+	@untracked=$$(git ls-files --others --exclude-standard docs/method/ADDING-A-METHOD.md docs/DATA_PROVENANCE.md) && test -z "$$untracked" \
 		|| { echo "generated docs are not committed: $$untracked" >&2; exit 1; }
 	pnpm -C app typecheck
 	pnpm -C app lint:hex
 
 # Session V34 (ARCH-26, A2-M8): write the docs that come from code: the marked blocks of
 # docs/method.md and README.md, docs/method/ADDING-A-METHOD.md (tools/make_docs.py, which
-# first runs the methods registry gate) and app/src/content/model-sources.ts.
+# first runs the methods registry gate), app/src/content/model-sources.ts and
+# docs/DATA_PROVENANCE.md (tools/data_provenance.py, from data.lock and the manifests; TL-5).
 docs:
 	uv run python -I tools/make_docs.py
 	uv run python -I tools/how_sources.py
+	uv run python -I tools/data_provenance.py
 
 # Session V04: rewrite engine/b2p/uv_lock.sha256 after uv.lock changes (lint checks it).
 uv-lock-digest:
@@ -110,6 +112,14 @@ sbom:
 	npx -y @cdxgen/cdxgen@13.3.0 -t js --no-install-deps --spec-version 1.6 -o sbom/app.cdx.json app
 	uv run python -c 'import json,sys; [sys.exit(f"sbom: {p} is not CycloneDX") for p in ("sbom/python.cdx.json","sbom/app.cdx.json") if json.load(open(p)).get("bomFormat")!="CycloneDX"]; print("sbom: python.cdx.json and app.cdx.json are CycloneDX")'
 
+# Session V34 (TL-5): the same two SBOMs built offline (uv export --frozen --offline and
+# app/pnpm-lock.yaml) in sbom/local/, every licence filled from the installed package
+# metadata or flagged (NOT FOUND, copyleft, bundled GNU code), with sbom/local/licences.md.
+# NODE_MODULES (default app/node_modules) is read only; nothing is fetched.
+NODE_MODULES ?= app/node_modules
+sbom-local:
+	uv run --offline python -I tools/sbom_local.py --node-modules "$(NODE_MODULES)"
+
 public-gates:
 	@vis=$$(gh repo view --json visibility -q .visibility) || exit 1; \
 	if [ "$$vis" != "PUBLIC" ]; then echo "public-gates: repo is $$vis; secret scanning and push protection need it public (or paid Secret Protection). Refusing." >&2; exit 1; fi
@@ -117,6 +127,9 @@ public-gates:
 		-f 'security_and_analysis[secret_scanning][status]=enabled' \
 		-f 'security_and_analysis[secret_scanning_push_protection][status]=enabled' \
 		--jq '.security_and_analysis'
+	# Session V34 (TL-5, template REPO_SETUP_GUIDE step 5): private vulnerability reporting (SECURITY.md).
+	gh api -X PUT 'repos/{owner}/{repo}/private-vulnerability-reporting' --silent
+	gh api 'repos/{owner}/{repo}/private-vulnerability-reporting' --jq '"private vulnerability reporting enabled: \(.enabled)"'
 
 # Session 02: fetch every layer. A3 (team lead, 2026-11-06): b2p data fetch --all with no
 # county list fetches Alachua (11) only; all counties only with B2P_STATEWIDE=1 (server only).

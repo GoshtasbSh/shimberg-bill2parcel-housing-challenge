@@ -122,8 +122,12 @@ def _scope(row: LockRow, root: Path, pin: Pin) -> Path:
     return folder / f"co_no={co_no:02d}"
 
 
-def decide(row: LockRow, root: Path, pin: Pin) -> Decision:
-    """Return the row's decision: counsel, class, lock-only, allowlist, then data."""
+def withheld(row: LockRow) -> Decision | None:
+    """Return the row's withheld decision from data.lock and the repo alone, else None.
+
+    The order is counsel, class, lock-only, allowlist; no data folder is read, so
+    tools/data_provenance.py can say what ships without the data (V34, 2026-11-22).
+    """
     if row.source.startswith(COUNSEL_PREFIXES):
         return Decision(row, "withheld", "counsel", "counsel")
     if not ships(row.licence_class):
@@ -135,6 +139,14 @@ def decide(row: LockRow, root: Path, pin: Pin) -> Decision:
     if row.source not in SHIPPABLE_LAYERS:
         why = "not in the reviewed shippable allowlist (release.SHIPPABLE_LAYERS)"
         return Decision(row, "withheld", why, "not-allowlisted")
+    return None
+
+
+def decide(row: LockRow, root: Path, pin: Pin) -> Decision:
+    """Return the row's decision: counsel, class, lock-only, allowlist, then data."""
+    held = withheld(row)
+    if held is not None:
+        return held
     scope = _scope(row, root, pin)
     if not scope.is_dir() or not members(scope):
         why = f"its data.lock row ships but {scope} is missing"
