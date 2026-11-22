@@ -84,7 +84,7 @@ Boundary: `tools/import_lint.py` fails `make lint` when the API imports any b2p 
 | `content/` | Static copy of the public pages, not data | `app/src/content/home.ts` |
 | `gate/` | Render gate (ARCH-17): validate a figure, then render or refuse | `app/src/gate/FigureGate.tsx` |
 | `charts/`, `map/`, `kit/`, `layout/` | Charts in a shared frame, inline SVG Florida map, UI kit, desktop and phone shells | `charts/ChartFrame.tsx`, `map/FloridaMap.tsx`, `kit/Card.tsx`, `layout/DesktopShell.tsx` |
-| `data/`, `fixtures/` | DataSource context, fixture source as default; design and synthetic fixtures | `data/context.tsx`, `fixtures/source.ts` |
+| `data/`, `fixtures/` | DataSource context: the fixture source in dev and workbench builds, the static adapter in `--mode static` (the choice folds at build time); design and synthetic fixtures | `data/context.tsx`, `data/staticSource.ts`, `fixtures/source.ts` |
 | `workbench/` | Workbench shell and pages (Check, Draft, Project, Results, Review) | `workbench/Shell.tsx` |
 | `gallery/`, `figma/`, `study/` | Component gallery, Figma pixel-gate hooks, user study | `gallery/Gallery.tsx`, `figma/state.ts`; `study/` header NOT FOUND |
 
@@ -109,6 +109,7 @@ b2p run simulate (cli.py)
   -> API reads:   api/b2p_api/runs.py run_dir, read_manifest, cached (CACHE_MAX)
   -> static site: b2p publish (cli.py, publish.py) -> bills.json, publish.json, source.json, run.json (publish.py)
                   app build:static (app/package.json) -> dist-static, no workbench (app/vite.config.ts)
+                  dist-static/data/ <- the publish output; staticSource.ts reads it (siteFetcher: BASE_URL + data/)
 ```
 
 - Reproduce: `b2p reproduce <manifest>` (`cli.py`) calls `runs.reproduce` (`runs.py`). With `--from-atoms` (`cli.py`) it calls `runs.reproduce_from_atoms` (`runs.py`), which re-simulates from `atoms/` and `atoms/replay.json` without parcels, store or rules.
@@ -116,6 +117,7 @@ b2p run simulate (cli.py)
 - Release: `b2p release build` (`cli.py`, `Makefile`) builds data.lock, NOTICE, release.json, SHA256SUMS and one tar per source and county; it never uploads (`release.py`).
 - Publish is refused while `k` is null in `assumptions/publish.yaml` (`publish.py`).
 - The static build is checked to make no `/api` request (`app/src/static-build.test.ts`).
+- Static reader: `app/src/data/staticSource.ts` reads `publish.json` first, fetches only the files it lists, and checks each file's bytes against its sha256 before parsing; `createSource` (`app/src/data/source.ts`) then checks run_hash, schema and the figure validator. A missing or malformed `publish.json` is an empty site. `main.tsx` calls `staticSource.boot` before the first render to find the default published run (`app/src/data/defaultRun.ts`).
 
 ## 4. Job lanes (D-4.2)
 
@@ -132,7 +134,8 @@ b2p run simulate (cli.py)
 ## 5. AI-assisted code and how it was checked
 
 ### 5.0 What the repository records
-- `README.md`, section "Disclosure of AI and external services", last bullet: "Claude Code was used to write code in this repository, under human review."
+- `README.md`, section "Disclosure of AI and external services", bullet "AI coding assistants": OpenAI Codex, Cline (with OmniRoute and UF NaviGator models, and with Claude through the Anthropic API) and Claude Code wrote code in this repository, under human review.
+- `docs/DISCLOSURES.md`, section "AI-Assisted Code Generation": the same four tools, each with what STATUS.md says it was used for and its terms page or NOT FOUND.
 - `README.md`, same section: the model used inside the product (bill compiler) only proposes rules with verbatim quotes, a human approves each, and it never computes a number or a result. Tests replay recorded answers with a fake provider and make no model call.
 - `CLAUDE.md`: the file that instructs every Claude Code session in this repository.
 - NOT FOUND: a per-file or per-module record of which lines were AI-written. The session reports in `docs/reports/v2/` (53 `session-*.md` files plus `STATUS.md`) name the files each build session changed and how it was checked; they are the nearest record of which code came from which AI-assisted session.
@@ -140,7 +143,7 @@ b2p run simulate (cli.py)
 ### 5.1 Per-session map (merged build sessions)
 
 One row per merged build session, from the MERGED rows of `docs/reports/v2/STATUS.md` (line in the last column; STATUS.md is append-only) and the session reports.
-- Venues: sessions ran in more than one AI coding tool, each under human review. Claude Code, Codex (for example F4) and Cline with Claude or with UF NaviGator through OmniRoute were all used (STATUS rows "Tool mix (correction)" and "<id> venue"). The Venue column gives the planned venue from those rows, dated 2026-11-10 or later. NOT FOUND means no venue row exists. A planned venue is not a record of the tool that wrote each line.
+- Venues: sessions ran in more than one AI coding tool, each under human review. The tools are the four that `docs/DISCLOSURES.md` lists: OpenAI Codex (for example F4), Cline with OmniRoute and UF NaviGator models, Claude via the Anthropic API in Cline (for example V05c), and Claude Code (STATUS rows "Tool mix (correction)" and "<id> venue"). The Venue column gives the planned venue from those rows, dated 2026-11-10 or later. NOT FOUND means no venue row exists. A planned venue is not a record of the tool that wrote each line.
 - Modules: the top paths of the merge diff where the merge sha resolves, else the paths the session report names most.
 - Checker: the STATUS wording ("Sonnet checker", "lead checker") or the agent role the report names.
 - Mutation: "yes" when STATUS or the report records a mutation check.
