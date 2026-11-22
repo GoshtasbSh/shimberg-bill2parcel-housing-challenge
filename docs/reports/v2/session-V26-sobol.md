@@ -57,14 +57,57 @@ Recommendation: (a), R = 8 as D-4.7 says.
 
 **Q8. Scratch store.** For the bench: `worktrees/V26-sobol-scratch/data`, an rsync of the store files of bill2parcel/data (about 182 MB, without Parcels.gdb, .run-roots and tmp/), with Parcels.gdb linked, and a copy of data.lock. Runs never point at bill2parcel/data. OK?
 
+### Lead decisions (2026-11-22)
+- Q1: Sobol now; the one-way list is a later WP (variants with stamps; a refit only with the lead's OK).
+- Q2: groups as proposed plus G7 r_dev_u (14) for parking; left-out inputs listed by name with reason in the output.
+- Q3: beta 0 only; the output says "at the registered beta 0, cost and finance inputs do not enter the start rate; sensitivity at beta > 0 needs a refit per point and is not computed".
+- Q4: (a), the registered D-4.7 replicate SE, R = 8, t(R-1).
+- Q5: yes; both thresholds labelled estimate.
+- Q6: yes.
+- Q7: yes; coordinate the analyses field with V34 (local_041d32c4, RunManifest.analyses id@semver on v3/F7 9a3358a+); the job writes its own record, the run manifest lists it only when the job ran.
+- Q8: OK (store files only, Parcels.gdb linked, removed at merge).
+
 ### TEAM LEAD REVIEW
 
-| Item | Proposed value | Status | Source |
+| Item | Value | Status | Source |
 |---|---|---|---|
-| Groups G1-G6 | as in Q2 | design choice | D-1.25 (dependent inputs one group) |
+| Groups G1-G7 | as in Q2 plus G7 r_dev_u | design choice, lead approved | D-1.25 (dependent inputs one group) |
 | Point | beta 0 | registered | protocol beta_rule |
-| R, n | 8, 512 | estimate | D-4.7 (R = 8 for Sobol SEs); n design choice |
+| R, n | 8, 512 | R registered, n estimate | D-4.7; n design choice |
 | Convergence thresholds | 0.05 change, 0.10 half-width | estimate, design choice | none |
 | Job seed | 20261122 | design choice | none |
+| Interval | index +/- t(7, 0.975) x SE = 2.365 SE | registered statistic | D-4.7, A2-M13 |
+| Fixed columns | every dims column not in a group at 0.5 | design choice | test: left-out columns do not move the headline |
 
-BLOCKED: waiting for the lead's answers to Q1 to Q8 before code
+## Built (tests first, one commit each)
+- cdbb2f0 WP-A: `b2p.sensitivity.Model` (state five-year bill minus today per scenario on any uniform matrix and county z, the run's draw-free alpha); `hazard_draws.build(uniforms=, county_z=)`; `runs.load_hazard_run` (the sweep job's loader, shared; sweep bytes unchanged).
+- 443c649 WP-C and WP-D: `validation/sensitivity-addendum.yaml`; addendum checks; design map; t(R-1) intervals; nested-prefix convergence; the record `<runs>/analyses/<run_hash>/sobol_saltelli_jansen@1.0.0.json` (schema sensitivity.v1); cache reuse, another addendum under the same version refused, a constant output "not computed".
+- 572f412 WP-B: `b2p sensitivity --run <folder> [--addendum]`; API job kind `sensitivity` (supervised child, `sensitivity_failed`), `POST` and `GET /projects/{id}/runs/{run_id}/sensitivity` (409 not_a_2x_run, 404 no_sensitivity); `docs/schemas/sensitivity.v1.json`; openapi.json and types.ts regenerated.
+- 239e163 bench fix: an effect that is 0 within rounding (b2p.rqmc.sign_tol of today, the run's own zero rule) is not computed, never decomposed.
+- Mutation checks: ignoring the given county z fails 2 tests; a 1.96 interval multiplier fails 1; comparing the first prefix instead of the last two fails 1.
+
+## Findings for the lead
+- **Main drift (not this branch):** `docs/schemas/layer-manifest.schema.json` lacks the `source_files` field added in a8cc12e (V20-vac lows). `engine/tests/test_cli.py::test_exported_schemas_match_committed_schemas` fails at base c1b53b1 too, and `make lint`'s schema diff would fail. I did not regenerate it here (out of scope); one `uv run b2p schemas export docs/schemas` on main fixes it.
+- **The store sample has no valid option** (permits 0 in every draw), so the run-folder tests see constant outputs ("not computed"); the nonzero checks use synthetic atoms, and the Alachua bench checks the real reproduction.
+- **G6 (ADU rate) is 0 by construction** on the permits headline: ADUs are never part of permits. Kept as approved, labelled in the addendum.
+- **API child duplication:** `sensitivity_child` copies the sweep child's pattern; V25b's `_engine_child` (not merged) folds both; resolve at merge.
+
+- **My cost estimate was wrong.** The PREP borrowed 0.53 s per 1,024 draws from V30-perf; the real `hazard.evaluate` on Alachua costs about 9 to 18 s per 1,024 rows at load 19 to 55 (profile: all time in `hazard.evaluate` block sums, none in the wrapper). The job is about 6 minutes, not 40 s.
+
+## Bench (DIAGNOSTIC, not judged: load average 19 to 55, no quiet window)
+Scratch store `worktrees/V26-sobol-scratch/data` (store files, 185 MB; Parcels.gdb linked); script `worktrees/V26-sobol-scratch/bench/bench.sh`. One Alachua 2.x run: 1,024 draws, seed 42, fitted 12001-f3349e13, default methods.
+- The run: total 32.4 s, of it "hazard draws and simulation" 13.1 s. The run path is unchanged by this branch (the sweep loader refactor and the given-uniform branch of `hazard_draws.build` are not on it).
+- `model_of` (the run read again): 24.6 s. `Model.outcome` on the run's own 1,024 rows: 17.7 to 21.2 s; profiled once at 8.9 s.
+- **Reproduction on real data is exact**: per scenario the state effect and today equal the run's `outcome_draws.parquet` with max difference 0 (missing middle mean 3,991, transit 3,181).
+- `run_sensitivity` with the registered addendum: 347 s for 36,864 model rows (106 rows per second), load 42 to 55.
+- Results (diagnostic, real fitted file, beta 0): missing middle and transit, effect and meaningful: G5 demand shocks S 0.97 to 0.995, T 0.97 to 0.995, every other group exactly 0; converged (change at most 0.012, half-width at most 0.046). Fees, ADU and parking: effect 0 within rounding, not computed (bench fix commit); meaningful constant, not computed.
+- First bench showed indices on rounding noise for fees, ADU and parking (mean about 1e-14); fixed test first (commit below).
+
+## NOT DONE
+- V34 coordination: message sent (queued, not confirmed read): the shape of `RunManifest.analyses` and where the listing goes after the job. No manifest change on this branch.
+- A quiet-window cost per job (judged number); the job's speed (all in `hazard.evaluate`; at beta 0 with the cost groups at 0 a cheaper path may exist, a perf WP for the lead to decide).
+- The one-way list (Q1: later WP).
+- Full `make test lint` (only under the lock). Ran: ruff, format, mypy engine api tools bench, import and call lints, the V26 engine and API tests, test_cli, test_public, test_v21_run_v2, api test_runs and test_jobs: all pass except the main drift test above.
+- Scratch store and `worktrees/V26-sobol-scratch` stay for the lead's re-bench; removed at merge.
+
+BLOCKED: waiting for the lead's re-check of 239e163 and V34's answer on the RunManifest.analyses shape
