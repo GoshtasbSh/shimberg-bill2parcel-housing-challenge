@@ -212,14 +212,20 @@ def rebuild(tables: Mapping[str, pa.Table], replay: Mapping[str, Any]) -> AtomSe
         raise ValueError(
             f"replay schema {replay.get('schema_version')} is not {SCHEMA_VERSION}"
         )
-    t = pa.concat_tables([tables[f] for f in sorted(tables)])
     n = int(meta["size"])
-    where = np.asarray(t.column("atom").to_numpy(), dtype=np.int64)
-    if t.num_rows != n or not np.array_equal(np.sort(where), np.arange(n)):
+    t = pa.concat_tables([tables[f] for f in sorted(tables)]) if tables else None
+    have = 0 if t is None else t.num_rows
+    where = (
+        np.zeros(0, np.int64) if t is None
+        else np.asarray(t.column("atom").to_numpy(), dtype=np.int64)
+    )  # fmt: skip
+    if have != n or not np.array_equal(np.sort(where), np.arange(n)):
         raise ValueError("the atom tables do not hold each atom of the run once")
     order = np.argsort(where, kind="stable")
 
     def col(name: str, dtype: Any) -> Array:
+        if t is None:  # a run with no atom writes no table (zero lots kept)
+            return np.zeros(0, dtype=dtype)
         x = t.column(name).to_numpy(zero_copy_only=False)
         return np.asarray(x, dtype=dtype)[order]
 
@@ -237,7 +243,10 @@ def rebuild(tables: Mapping[str, pa.Table], replay: Mapping[str, Any]) -> AtomSe
         RowKey(
             x[0], x[1], x[2], GeoCell(x[3], x[4], x[5]), x[6], (x[7], x[8]), int(x[9])
         )  # fmt: skip
-        for x in zip(*(t.column(c).to_pylist() for c in KEY_COLUMNS), strict=True)
+        for x in zip(
+            *((t.column(c).to_pylist() if t is not None else []) for c in KEY_COLUMNS),
+            strict=True,
+        )
     ]
     row = np.asarray([index[k] for k in key], dtype=np.dtype(dt["row"]))[order]
     county = np.asarray(

@@ -168,3 +168,30 @@ def test_the_band_snaps_rounding_noise_to_zero() -> None:
         "median": 0.0,
         "p90": 0.0,
     }
+
+
+def test_a_run_refused_midway_closes_the_maps_it_opened(
+    run: Path,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The atom table maps first; a place table with another sha is then refused,
+    and the map already opened is closed, never leaked (V23 WP3 lead edge)."""
+    import shutil
+
+    cp = tmp_path / "mid" / run.name
+    shutil.copytree(run, cp)
+    path = cp / places.PLACE_FILE
+    path.write_bytes(path.read_bytes() + b"x")
+    opened: list = []
+    real = pa.memory_map
+
+    def spy(*a: object, **k: object) -> object:
+        m = real(*a, **k)
+        opened.append(m)
+        return m
+
+    monkeypatch.setattr(livestore.pa, "memory_map", spy)
+    with pytest.raises(ValueError, match="sha"):
+        livestore.LiveStore(budget_bytes=10**9).open(cp)
+    assert opened and all(m.closed for m in opened)

@@ -269,7 +269,7 @@ Items with the GO:
   - the run's percentiles (10, 50, 90, running maximum) and its rounding-noise snap (`rqmc.sign_tol`).
 - The place table gains `new_plat` (the group's five-year new-plat line, repeated on each place row, counted once per group), so the county is rebuilt from the store alone.
 
-Tests (`test_v23_livestore.py`, 10):
+Tests (`test_v23_livestore.py`, 9 at WP2: 8 functions, one in two cases; corrected at WP3):
 - zero-copy map (allocated bytes stay below 1 MB) and one map per run_hash;
 - release = live by decoded sha;
 - the band from the live and the release store equals counties.json (p10, median, p90) for each scenario;
@@ -349,6 +349,7 @@ What D-4.9 asks: a third party with no parcels re-runs the simulation from the p
   2. Check the assumption set and fitted files against their input hashes, and the replay ceilings against the run's ceiling input.
   3. Rebuild the atoms, then run the run's own code from `_hazard_sim`: the draws, hazard, place rollup, county, state, ADU, new-plat and SE results and the outcome draws.
   4. Compare each output's sha: 10 files (state, counties, funnel, adu, new_plat, se, outcome_draws, places, atoms/12001.parquet, replay).
+  - The 10 compared shas exclude the `deterministic/*` outputs (the per-chunk option tables and histogram inputs). Those are made from parcels and are not remade here; the Figures read none of them.
   - Nothing reads parcels, rules or the store. The tests replace `run_atoms`, `build`, `read_ceilings` and `read_parcels` with functions that fail.
   - `out` gets the remade files and the manifest, so `figure.answers_from_run` reads the Figures from it.
 - CLI: `b2p reproduce --from-atoms <run>` (exit 0 when it matches; it prints "from atoms").
@@ -416,5 +417,32 @@ WP3 BUILT
 ### NEXT
 - Lead check of WP3; the judged A/B and `make bench` in the lead's quiet window at the gate.
 - Merge order: V21 first, then V23. At the V21 merge, resolve `_hazard_sim` (V21 5 values, V23 7) in the run path, `run_sweep` and `reproduce_from_atoms`, then run the full suite under the lock.
+
+
+### WP3 lead edges (lead after checker PASS on 0f4b338d, 2026-11-19)
+Each item has its test first.
+1. Zero-atom run.
+   - Before: a run whose lots give no atom writes no atom table, only `atoms/replay.json`, and from-atoms refused it ("no atom tables").
+   - Now: only the replay file is required. `atomstore.rebuild` gives an empty atom set when there is no table, and the run reproduces (an empty result, every sha equal).
+   - Test: `test_a_zero_atom_run_reproduces_from_atoms` (red, then green).
+2. Clean CLI errors.
+   - A failed place gate (`places.check` ValueError) and a missing fitted file were already clean: exit 1, one line, no traceback. Both are now pinned by tests.
+   - A replay file with a missing key raised `KeyError` with a traceback (red). Now the whole replay context is parsed up front, and a bad key or shape is refused as "the replay file cannot be read (...)".
+3. Resume from a checkpoint written before V23: it is recomputed, never read.
+   - A checkpoint is read only when its `code_id` (the b2p package tree hash) is the running code's, so a pre-V23 file is ignored ("other engine code") and the chunk built again.
+   - Test: `test_a_checkpoint_from_code_before_v23_is_never_read_the_chunk_is_rebuilt` plants such a file, with a body that would break the run if read. The resumed run's outputs equal the fresh run's.
+   - A mutant that drops the code_id check fails the test.
+4. Live store.
+   - Before: a run refused part way (the place table's sha differs after the atom table is mapped) left that map open.
+   - Now: `_map_run` closes every map it opened before it raises.
+   - Test: `test_a_run_refused_midway_closes_the_maps_it_opened` (red, then green).
+5. Report: the note on `deterministic/*` is in the WP3 section above, and the live-store test count is corrected (9 at WP2, 10 now).
+
+Checks (targeted pytest only, no lock, 19:27 EST, load 7):
+- `tests/test_v23_*.py tests/test_v21_checkpoint.py tests/test_v21_run_v2.py tests/test_atoms.py`: `142 passed, 2 skipped`.
+- The local Alachua test, with its env set: `1 passed`.
+- ruff, format, mypy, call_lint and import_lint are clean.
+
+Carryover: D-4.9's "CI builds the Alachua atom table from a REST fetch at test time" stays local-only (team-lead rule: no new CI runs). The local test `test_alachua_atoms_reproduce_byte_equal` covers real Alachua. The item stays open until the team lead allows a CI job for it.
 
 READY: unblocks V24, V25, V30, V34

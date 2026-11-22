@@ -143,6 +143,17 @@ def budget_bytes_default() -> int:
 
 
 def _map_run(run: Path, run_hash: str, manifest: dict[str, Any]) -> Mapped:
+    """Return the run's live tables; a run refused part way closes the maps it
+    already opened (none is leaked) and raises."""
+    mapped = Mapped(run=run, run_hash=run_hash, tables={})
+    try:
+        return _fill(run, run_hash, manifest, mapped)
+    except BaseException:
+        mapped.close()
+        raise
+
+
+def _fill(run: Path, run_hash: str, manifest: dict[str, Any], mapped: Mapped) -> Mapped:
     outs = manifest["outputs"]
     names = _store_names(manifest)
     meta_path = live_path(run, LIVE_META)
@@ -153,7 +164,6 @@ def _map_run(run: Path, run_hash: str, manifest: dict[str, Any]) -> Mapped:
     ok_meta = meta.get("run_hash") == run_hash
     files = meta.get("files", {}) if ok_meta else {}
     record: dict[str, Any] = {"run_hash": run_hash, "files": {}}
-    mapped = Mapped(run=run, run_hash=run_hash, tables={})
     (run / LIVE_DIR).mkdir(exist_ok=True)
     for name in names:
         want = str(outs[name])

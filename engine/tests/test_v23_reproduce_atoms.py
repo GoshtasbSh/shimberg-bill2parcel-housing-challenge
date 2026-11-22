@@ -207,3 +207,120 @@ def test_from_atoms_refuses_replay_ceilings_that_are_not_the_runs(
     cp = _copy_with(run, tmp_path, lambda m: None, more)
     with pytest.raises(runs.ReproduceError, match="ceiling"):
         runs.reproduce_from_atoms(cp, data)
+
+
+def test_a_zero_atom_run_reproduces_from_atoms(
+    data: Path,  # noqa: F811
+    assumptions: Path,  # noqa: F811
+    sha: str,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A run whose lots give no atom writes no atom table, only the replay file;
+    reproduce --from-atoms succeeds on it (an empty result), never refuses."""
+    import dataclasses
+
+    import numpy as np
+    from b2p import hazard_run
+    from test_v21_run_v2 import go
+
+    real = runs.run_atoms
+
+    def empty(*a: object, **k: object) -> object:
+        f = real(*a, **k)
+        none = np.zeros(0, np.int64)
+        return dataclasses.replace(
+            f,
+            atoms=hazard_run.take(f.atoms, none),
+            split=None if f.split is None else f.split[:0],
+            adu_split=None if f.adu_split is None else f.adu_split[:0],
+        )
+
+    monkeypatch.setattr(runs, "run_atoms", empty)
+    zero = go(tmp_path / "runs", data, assumptions, sha)
+    outs = json.loads((zero / "manifest.json").read_text(encoding="utf-8"))["outputs"]
+    assert atomstore.REPLAY_FILE in outs
+    assert not [k for k in outs if k.startswith("atoms/") and k.endswith(".parquet")]
+    _no_parcels(monkeypatch)
+    report = runs.reproduce_from_atoms(zero, data)
+    assert report.matches, report.mismatched
+    assert atomstore.REPLAY_FILE in report.compared
+
+
+def _cli_err(argv: list[str], capsys: pytest.CaptureFixture[str]) -> str:
+    rc = cli.main(argv)
+    err = capsys.readouterr().err
+    assert rc == 1 and "Traceback" not in err, err
+    return err
+
+
+def test_the_cli_reports_a_failed_place_gate_cleanly(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from b2p import places
+
+    def gate(*_a: object, **_k: object) -> float:
+        raise ValueError("place rollup exactness gate: gap 1 above 1e-09")
+
+    monkeypatch.setenv("B2P_DATA_DIR", str(data))
+    monkeypatch.setattr(places, "check", gate)
+    assert "exactness gate" in _cli_err(["reproduce", "--from-atoms", str(run)], capsys)
+
+
+def test_the_cli_reports_a_missing_fitted_file_cleanly(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("B2P_DATA_DIR", str(data))
+    monkeypatch.setattr(runs, "FITTED_DIR", tmp_path / "no-fit")
+    assert "fitted" in _cli_err(["reproduce", "--from-atoms", str(run)], capsys)
+
+
+def test_the_cli_reports_a_replay_file_without_a_key_cleanly(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    cp = _copy_with(
+        run, tmp_path, lambda m: None, lambda body: body["run"].pop("ceilings")
+    )
+    monkeypatch.setenv("B2P_DATA_DIR", str(data))
+    assert "replay" in _cli_err(["reproduce", "--from-atoms", str(cp)], capsys)
+
+
+def test_a_checkpoint_from_code_before_v23_is_never_read_the_chunk_is_rebuilt(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    assumptions: Path,  # noqa: F811
+    sha: str,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A chunk checkpoint carries the engine code id (the b2p tree hash); one made
+    by code before V23 (atoms with no split terms or transit key) is ignored and
+    the chunk recomputed, so the resumed run is byte-equal to a fresh one."""
+    from b2p import checkpoint
+    from test_v21_run_v2 import go
+
+    out = tmp_path / "runs"
+    ck = checkpoint.folder(out, run.name)
+    ck.mkdir(parents=True)
+    with monkeypatch.context() as mp:
+        mp.setattr(checkpoint, "code_id", lambda: "tree-hash-before-v23")
+        # a body that breaks the run if it were read: no atom set at all
+        checkpoint.write(ck, run.name, ["12001"], {"det": "gone", "atoms": None})
+    caplog.set_level("WARNING")
+    again = go(out, data, assumptions, sha)
+    assert "other engine code" in caplog.text
+    want = json.loads((run / "manifest.json").read_text(encoding="utf-8"))["outputs"]
+    got = json.loads((again / "manifest.json").read_text(encoding="utf-8"))["outputs"]
+    assert got == want
