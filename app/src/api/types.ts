@@ -2301,6 +2301,10 @@ export interface components {
             counties?: number[] | null;
             /** Draws */
             draws?: number | null;
+            /** Fitted */
+            fitted?: {
+                [key: string]: string;
+            } | null;
             /**
              * Metric
              * @default permits_authorized

@@ -472,6 +472,52 @@ def _fitted_inputs(
     return loaded, inputs
 
 
+def resolve_fitted(
+    numbers: Sequence[int],
+    given: Mapping[str, str] | None,
+    *,
+    allow_planted: bool = False,
+) -> dict[str, str]:
+    """Return {fips: sha} for a 2.x run of these counties: each county's one
+    registered fitted-parameter file (b2p.fitted.registered over FITTED_DIR), or the
+    given sha when it is in that registered set. Refuse (ValueError) a county with no
+    registered file, several with no override, an override outside the set and an
+    override for a county outside the run. Session V28b (lead F7-7): the workbench run
+    job's default, the same files `b2p run simulate --fitted` would name."""
+    want = dict(given or {})
+    fips_of = sorted(COUNTY_FIPS[n] for n in numbers)
+    extra = sorted(set(want) - set(fips_of))
+    if extra:
+        raise ValueError(f"refused: fitted files of counties outside the run: {extra}")
+    path, sha_path = FITTED_PROTOCOL
+    out: dict[str, str] = {}
+    for fips in fips_of:
+        shas = fitted_files.registered(
+            fips, FITTED_DIR, path, sha_path, allow_planted=allow_planted
+        )
+        sha = want.get(fips)
+        if sha is not None:
+            if sha not in shas:
+                raise ValueError(
+                    f"refused: {sha} is not a registered fitted-parameter file of "
+                    f"county {fips} ({FITTED_SHOWN})"
+                )
+            out[fips] = sha
+        elif len(shas) == 1:
+            out[fips] = shas[0]
+        elif not shas:
+            raise ValueError(
+                f"refused: no registered fitted-parameter file of county {fips} in "
+                f"{FITTED_SHOWN}"
+            )
+        else:
+            raise ValueError(
+                f"refused: {len(shas)} registered fitted-parameter files of county "
+                f"{fips}; name one (fitted={{{fips!r}: sha}})"
+            )
+    return out
+
+
 def _saved_chunk(ck: Path, run_id: str, fips: list[str]) -> dict[str, Any] | None:
     """The chunk's checkpoint (b2p.checkpoint) when it and the deterministic folder
     it names are whole and unchanged, else None (the chunk is built again)."""

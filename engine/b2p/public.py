@@ -146,6 +146,7 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "DETERMINISTIC",
         "RESULT_FILES",
         "check_inputs",
+        "resolve_fitted",  # V28b (lead F7-7): a workbench 2.x run's fitted files
         "run_simulation",
         "require_sweep",
         "run_sweep",
@@ -294,6 +295,7 @@ if TYPE_CHECKING:
         RESULT_FILES,
         check_inputs,
         require_sweep,
+        resolve_fitted,
         run_simulation,
         run_sweep,
         sweep_of,
@@ -445,6 +447,7 @@ __all__ = [
     "registry",
     "rules_hash",
     "run_label",
+    "resolve_fitted",
     "run_simulation",
     "runnable_problems",
     "serialize_draft",

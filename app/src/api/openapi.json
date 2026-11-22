@@ -4453,6 +4453,24 @@
             ],
             "title": "Draws"
           },
+          "fitted": {
+            "anyOf": [
+              {
+                "maxProperties": 67,
+                "patternProperties": {
+                  "^12\\d{3}$": {
+                    "pattern": "^[0-9a-f]{64}$",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fitted"
+          },
           "metric": {
             "default": "permits_authorized",
             "enum": [
