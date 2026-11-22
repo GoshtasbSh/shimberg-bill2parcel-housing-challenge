@@ -114,6 +114,10 @@ Not findings (checked): the 390 px "Menu" button is 1x1 px until keyboard focus 
 - Perf: the added work per run is one `ref()` and one pydantic string check, 2.17 us (timeit, 200,000 calls); `b2p.analyses` imports only modules runs.py already loads. No stage changed, so no bench run (nil by construction).
 - Open: the real public DataSource (V27-static) must carry `analyses` from the manifest into run.json; until then the field is [] in every fixture, so D7 shows none.
 
+### F7-12 (b) (lead decision 2026-11-22: never show a claim that is not true)
+- `app/src/content/features.ts`: repro_one_command now checks the recorded fresh-clone walk (`docs/reports/v2/fresh-clone-reproduce.md` holding "fresh clone reproduce: matches"), so the D7 "one command" title and the D1 "Run every number yourself" line are off until (a) is proven. repro_run stays built (the RUN command, the three output lines, "Same answer"). `app/src/pages/public/pages.test.tsx` asserts both are off.
+- (a) is the next item: `make fetch-sample` from data.lock URLs with sha checks, `make reproduce RUN=` taking the published run folder, a timed fresh-clone walk under worktrees/, then the record file turns the claim on.
+
 ### Masks (item 9)
 masks.json on main: 330 entries, 155 large_area; none PENDING. Every entry has an approver and date (team lead 2026-11-02, -06, -08, -09, -14; project lead 2026-11-08, -09 rulings). Per frame: d1 14, d2 76, d2-loading 41, d2-zoom200 2, d2b 6, d2c 54, d3 2, d5 2, d8 12, m2 2, m3 16, m8 1, m10 12, m12 10, m13 14, m16 11, spec-focus-states 4, w2 1, w3 8, w3c 2, w3d 2, w3e 2, w6 2, components 34. The full table (frame, theme, area_pct, large_area, reason, approver, date) is below.
 

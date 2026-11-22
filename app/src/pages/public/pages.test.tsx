@@ -31,6 +31,8 @@ describe("D7 Reproduce (production copy)", () => {
     const c = open(`/fl/hb9999/9999/reproduce?run_hash=${OK}`);
     const h1 = await screen.findByRole("heading", { level: 1 });
     expect(h1).toHaveAttribute("tabindex", "-1");
+    // F7-12: no "with one command" title until the fresh-clone walk is recorded (repro_one_command).
+    expect(h1).toHaveTextContent(/^Reproduce$/);
     const lines = [...c.querySelectorAll(".pg-term-line")].map((l) => l.textContent);
     // Session F7 (Q1, lead decision 2026-11-22): make reproduce takes RUN, so repro_run is built: its command and the three facts
     // b2p reproduce prints (engine/b2p/cli.py _reproduce) show, with "outputs match" (never "answers.json matches").
@@ -143,8 +145,8 @@ describe("D1 home (review round 1, B1)", () => {
     await waitFor(() => expect(c.querySelector(".hm-grid")).not.toBeNull());
     // Session F3 (WP1) registered /fl/:bill/:run (features.ts home_county_table), so the D1 Counties card now states it.
     expect(c.textContent).toContain("every county is in the table");
-    // Session F7 (Q1): make reproduce takes RUN, so the one-command reproduce claim (repro_one_command) is built and shows.
-    expect(c.textContent).toContain("Run every number yourself");
+    // Session F7 (F7-12): the one-command claim waits for the recorded fresh-clone walk (features.ts repro_one_command).
+    expect(c.textContent).not.toContain("Run every number yourself");
   });
 });
 

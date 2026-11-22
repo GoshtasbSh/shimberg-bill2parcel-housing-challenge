@@ -24,7 +24,9 @@ export const FEATURES = {
   repro_clone: { session: "S00", check: { make: "setup" } },
   repro_setup: { session: "S00", check: { make: "setup" } },
   repro_run: { session: "V23", check: { make: "reproduce", uses: "RUN" } },
-  repro_one_command: { session: "V23", check: { make: "reproduce", uses: "RUN" } },
+  // Session F7 (F7-12, lead decision 2026-11-22: never a claim that is not true): "one command, every number" holds only once a fresh
+  // clone (clone, cd, make setup, make fetch-sample, make reproduce RUN=) has been walked and recorded, so the check is that record.
+  repro_one_command: { session: "F7", check: { file: "docs/reports/v2/fresh-clone-reproduce.md", contains: "fresh clone reproduce: matches" } },
   repro_inputs: { session: "V03", check: { file: "data.lock" } },
   repro_seed: { session: "V04", check: { file: "engine/b2p/runhash.py" } },
   repro_no_ai: { session: "S05", check: { cli: "reproduce" } },
