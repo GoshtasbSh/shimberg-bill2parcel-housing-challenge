@@ -8,6 +8,7 @@ import contextlib
 import io
 import logging
 import math
+import os
 import shutil
 import subprocess
 import tempfile
@@ -183,6 +184,15 @@ def _extract(reader: PdfReader, name: str) -> str:
     return "\n".join(texts)
 
 
+# V32 F6: the OCR tools get only these variables (each when set), never the caller's
+# model keys, tokens or proxies; a CLI compile otherwise passes its whole shell env.
+OCR_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "TESSDATA_PREFIX")
+
+
+def _ocr_env() -> dict[str, str]:
+    return {k: os.environ[k] for k in OCR_ENV if os.environ.get(k)}
+
+
 def _run(args: list[str], timeout: float) -> bytes:
     """Run one OCR tool with list args and a timeout, mapping failures to unreadable.
 
@@ -191,7 +201,7 @@ def _run(args: list[str], timeout: float) -> bytes:
     macOS. Python opens its own descriptors non-inheritable, so none leak.
     """
     try:
-        done = spawn(args, timeout=timeout, check=True)  # posix_spawn (b2p.io)
+        done = spawn(args, timeout=timeout, check=True, env=_ocr_env())  # posix_spawn
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError) as exc:
         raise IngestError("unreadable", "OCR could not read this PDF") from exc
     return done.stdout
