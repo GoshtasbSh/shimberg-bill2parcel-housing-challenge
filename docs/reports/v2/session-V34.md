@@ -248,3 +248,57 @@ Targeted checks after the merge, with the default data dir (not the scratch expo
 - No full suite or e2e, per the lead.
 
 Nothing was lost for good.
+
+## WP1 BUILT (release assets, 2026-11-22)
+
+Built after the lead message "Lead GO WP1" (V23, V21 and V20-fit merged on main 9d49a68). Branch v3/V34 was fast-forwarded to main 9d49a68, which already holds WP2. graphify was linked and queried first. Only targeted tests ran; no full suite, no e2e.
+
+### What was built
+
+- **engine/b2p/release.py** (new): `plan`, `decide`, `build`, `members`, `tar_size` and `cli`.
+  - Each current data.lock row is decided in this order:
+    1. Counsel: source ids starting `parcels-`, `nal-`, `sdf-`, `atom` or `income-limits-fhfc` are withheld, whatever their class (RUNBOOK-v2 §4 item 30).
+    2. Class: only permissive and attribution ship (`manifests.ships`). This leaves out fetch-only rows (impact-fees, transit-gtfs, transit-gtfs-flix-us, oir-premiums, bebr-projections) and public-record rows.
+    3. Lock-only: a source with no `layers/<source>/manifest.yaml` has no layer object. Vintage raw-file rows, geo build rows and the Flix row are never assets.
+    4. Data: a shipping row whose county folder is missing refuses the build.
+  - Each asset is an uncompressed GNU tar of exactly the Parquet files that data.lock fingerprints, one per source and county (`<source>-<fips|statewide>.tar`). Headers are fixed (mtime 0, uid 0, mode 644, no names), so the bytes are deterministic.
+  - Each file is read once. The content fingerprint (snapshot_of's scheme), the tar sha256 and the size are computed while the tar is written. A fingerprint other than the lock row's sha256 refuses the whole release.
+  - The tar size is computed from the file sizes before any read. An asset of 2 GiB or more is refused before a byte is read.
+  - The release is built in a temporary sibling folder and moved into place with `b2p.io.move_dir_new`. `--out` must not exist. On any problem nothing is written, and no temp folder is left.
+  - Other refusals: a data/current link naming another lock, and any data.lock row with a licence problem.
+  - The folder holds `data.lock` (byte copy), `NOTICE` (`render_notice` of the same lock, equal to the repo NOTICE), `release.json` (assets with lock sha256, file sha256, bytes and members; every withheld row with its reason; no timestamps), `SHA256SUMS` and `assets/`.
+  - Nothing is uploaded. The CLI says so on its last line.
+- **engine/b2p/cli.py**: `b2p release build --out <dir>`.
+- **Makefile**: `make release` (`OUT ?= workspace/release`, which is gitignored) and `release` in .PHONY.
+
+### Tests written first (red, then green)
+
+engine/tests/test_release.py, 25 tests. It failed to collect first (no module). Then 12 failed on a wrong county number in the fixture: CO_NO 11 is Alachua. Then all 25 passed.
+- Tests 10 to 14 from the PREP plan.
+- The lead's WP1 note: `test_fetch_only_layers_are_left_out_of_every_asset[impact-fees]` and `[transit-gtfs]`. Each layer's data is present and its sha matches, yet no asset, tar member or manifest asset ships it, and release.json lists it as withheld for "licence class fetch-only".
+- Over the committed data.lock, no fetch-only, public-record or counsel row is planned as an asset.
+- Determinism (same bytes after an mtime change), the size estimate equals the written tar (including a GNU long-name member), atom tables in runs/ are never read, the out folder must be new, the current-link check, the CLI and the make target.
+- Mutation check: disabling each gate turns tests red. Counsel: 8 failed. Class: 4 failed. Sha check: 1 failed. Size cap: 1 failed. Lock-only: 1 failed.
+- Test 15 (Get the data) needs no new test. Existing e2e already asserts that "Get the data" renders nowhere outside figma mode (results.spec.ts:33, :261; why.spec.ts:54). WP1 builds no app link, because no counsel-held asset is allowed.
+
+### Evidence (2026-11-22, main 9d49a68 plus this commit)
+
+- Targeted pytest: test_release, test_sample_and_docs, test_fit_write, test_notice, test_datalock and test_make_docs, 122 passed.
+- ruff, format, mypy, import lint and call lint: clean. `make docs` leaves git diff empty.
+- Real Alachua data, read only (bill2parcel/data, lock identical to the repo's), output to the session scratchpad:
+  - 13 assets, all fingerprints equal data.lock, 16,762,880 bytes in all. The largest is places-census-statewide at 6.9 MB.
+  - 104 rows withheld. All are counsel, fetch-only, public-record or lock-only; impact-fees and transit-gtfs are withheld as fetch-only.
+  - `shasum -c SHA256SUMS`: all OK. The release NOTICE equals the repo NOTICE.
+- Builder timing only (shared Mac, load average 64, not a judged bench): real 0.90 s, user 0.42 s. No engine stage changed, so `make bench` has no stage to compare. Lead to judge if wanted.
+- WP1 touched no app file, so the D6, D7, M12 and M1 gates were not rerun. They are as at the WP2 merge.
+
+### FOR THE TEAM LEAD
+
+- counties-census, places-census, permits-bps and construction-cost-bps are statewide files in data.lock (no county), so they ship as `-statewide` assets, not per county. All are permissive Census files and far under the cap. Say if you want them withheld until Phase S.
+- The geo build rows (geo-cb-*, geo-tl-*) are permissive, but they have no layer object, so they are treated as lock-only and `b2p geo build` refetches them.
+- Lifting the counsel hold is a code change to `COUNSEL_PREFIXES` after counsel answers. There is no env switch.
+- The V27 row says make publish and its bench wait for V34. They are not in this WP; say if V34 should take them.
+
+### OTHER-TEAM
+
+Counsel items (a) to (c), the Zenodo upload, any push, and statewide steps are untouched.
