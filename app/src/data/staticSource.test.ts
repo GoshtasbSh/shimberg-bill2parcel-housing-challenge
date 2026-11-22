@@ -141,6 +141,20 @@ describe("static adapter units", () => {
     expect((await staticSource(fetcher(otherSite)).ledger(H)).status).toBe("refused");
   });
 
+  it("an unlisted sweep or ledger is absent; a listed one that fails its sha or parse is refused, not absent (lead fix 2)", async () => {
+    for (const unit of ["sweep", "ledger"] as const) {
+      const name = unit === "sweep" ? "beta_sweep.json" : "ledger.json";
+      const s0 = site();
+      const pub = JSON.parse(new TextDecoder().decode(s0["publish.json"] ?? new Uint8Array())) as { runs: Array<{ files: Record<string, string> }> };
+      delete pub.runs[0].files[name];
+      const absent = await staticSource(fetcher({ ...s0, "publish.json": enc(pub) }))[unit](H);
+      expect(absent.status === "refused" && absent.absent).toBe(true);
+      const bad = await staticSource(fetcher(site({ files: { [`runs/${H}/${name}`]: new TextEncoder().encode("{not json") } })))[unit](H);
+      expect(bad.status).toBe("refused");
+      expect(bad.status === "refused" && bad.absent).toBeFalsy();
+    }
+  });
+
   it("a run file not listed in publish.json is never fetched and its unit is refused", async () => {
     const files = site();
     const index = JSON.parse(new TextDecoder().decode(files["publish.json"] as Uint8Array<ArrayBuffer>));

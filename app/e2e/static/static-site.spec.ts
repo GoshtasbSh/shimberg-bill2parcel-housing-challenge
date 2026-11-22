@@ -175,6 +175,22 @@ test("a run.json whose bytes differ from publish.json's sha is refused, and no n
   await expect(page.getByText(/homes permitted/)).toHaveCount(0);
 });
 
+test("a published beta_sweep.json or ledger.json whose bytes differ from its sha says the file failed its check (lead fix 2)", async ({ page }) => {
+  for (const name of ["beta_sweep.json", "ledger.json"]) {
+    await page.route(`**/data/runs/*/${name}`, async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, body: `${await res.text()} ` }); // one byte more: still JSON, only the sha check refuses it
+    });
+  }
+  await page.goto(`/fl/published/${RUN.slice(0, 8)}/compare?run_hash=${RUN}`);
+  await settle(page);
+  await expect(page.getByText("Ranking across builder response: the published beta sweep failed its check, so no ranking is shown.")).toBeVisible();
+  await page.goto(`/fl/published/${RUN.slice(0, 8)}/why?run_hash=${RUN}`);
+  await settle(page);
+  await expect(page.getByText("Clause ledger: the published file failed its check, so no rows are shown")).toBeVisible();
+  await expect(page.getByText(/Clause ledger: not computed/)).toHaveCount(0);
+});
+
 test("no write route: the static build has no workbench page and makes no request outside data/", async ({ page }) => {
   const seen = track(page);
   await page.goto(`/workbench?run_hash=${RUN}`);

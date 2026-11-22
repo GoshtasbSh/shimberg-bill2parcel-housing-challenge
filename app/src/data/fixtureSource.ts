@@ -85,7 +85,9 @@ export function fixtureLoader(opts: FixtureSourceOptions = {}): UnitLoader {
         cache.set(run_hash, p);
       }
       const f = await p;
-      return { found: true, data: unit(f, req), fixture: true, superseded_by: f.superseded_by };
+      const data = unit(f, req);
+      // V27: a synthetic run without a sweep publishes none: absent, "not computed".
+      return { found: true, data, fixture: true, superseded_by: f.superseded_by, ...(req.unit === "sweep" && data === null ? { absent: true } : {}) };
     },
     laterField: (key, frame) => laterField(key, frame),
     latestKnown: () => LATEST,

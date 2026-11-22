@@ -139,6 +139,9 @@ export function staticLoader(fetchBytes: Fetcher = siteFetcher()): StaticLoader 
       if (!files) return { found: false, latest_run_of_bill: i.latest };
       let data: unknown;
       const own = OWN_FILE[req.unit];
+      const listed = req.unit === "sweep" ? SWEEP_FILE : own;
+      // An unlisted file: the run publishes no such unit ("not computed"); a listed one that fails its sha or parse is refused.
+      if (listed && !Object.hasOwn(files, listed)) return { found: true, data: null, fixture: false, superseded_by: null, absent: true };
       if (own) data = await readFile(fetchBytes, run_hash, files, own);
       else if (req.unit === "sweep") {
         // beta_sweep.json is the engine's bare row list; its sha in publish.json ties it to this run, so the run_hash is the route's.

@@ -146,6 +146,17 @@ const ROWS = [
   row("bill1", 0.08, 40, { level: "county", county_fips: "12001" }), row("bill1", 0.08, 50), row("bill2", 0.08, null),
 ];
 
+describe("absent units (lead fix 2 after 7c9c6ea)", () => {
+  it("a loader's absent unit is refused with absent: true and is never parsed", async () => {
+    const r = await createSource(loader(() => ({ found: true, data: { run_hash: H, rows: ROWS }, fixture: false, superseded_by: null, absent: true }))).sweep(H);
+    expect(r).toEqual({ status: "refused", refused: true, schema_version: null, run_hash: H, absent: true });
+  });
+  it("a unit that fails its check is refused without absent", async () => {
+    const r = await createSource(loader(() => found(null))).sweep(H);
+    expect(r.status === "refused" && r.absent).toBeFalsy();
+  });
+});
+
 describe("beta sweep unit (V27, D-3.16 e)", () => {
   it("state rows become the BetaSweep: points by beta from 0, medians by scenario, cap = the top beta, rule = the label", async () => {
     const l = loader(() => found({ run_hash: H, rows: ROWS }));
