@@ -182,3 +182,41 @@ def test_group_outputs_are_byte_identical_with_cells() -> None:
     assert a.permits.tobytes() == b.permits.tobytes()
     assert a.adu.tobytes() == b.adu.tobytes()
     assert a.cap_binds.tobytes() == b.cap_binds.tobytes()
+
+
+def _with_transit_siblings(found: AtomSet) -> AtomSet:
+    """found with every row split in two that differ only in the transit class,
+    each atom's lots shared half and half (planted)."""
+    rows = [dataclasses.replace(r, transit=t) for r in found.rows for t in (0, 3)]
+    a = found.atoms
+    two = np.repeat(np.arange(a.size), 2)
+    new_row = np.asarray(a.row)[two] * 2 + np.tile([0, 1], a.size)
+    by = np.argsort(new_row, kind="stable")
+    split = hazard_run.take(a, two[by], row=new_row[by], n_rows=len(rows))
+    split = dataclasses.replace(split, parcels=np.asarray(split.parcels) / 2.0)
+    return AtomSet(atoms=split, rows=rows, lots={}, missing={})
+
+
+def test_rows_differing_only_in_transit_merge_before_evaluate() -> None:
+    found, u = _found(), _draws(5, 64, 2)
+    sib = _with_transit_siblings(found)
+    a0, g0 = hazard_run.regroup(found)
+    a1, g1 = hazard_run.regroup(sib)
+    assert g0 == g1
+    assert a1.size <= a0.size  # the transit split costs evaluate no atom
+    assert hazard_run.cell_rows(sib).size == a1.size
+    e0 = hazard.evaluate(a0, u, methods=NO_CAP).units.sum(axis=1)
+    e1 = hazard.evaluate(a1, u, methods=NO_CAP).units.sum(axis=1)
+    assert np.abs(e1 - e0).max() <= 1e-12 * max(np.abs(e0).max(), 1.0)
+
+
+def test_the_rollup_of_transit_siblings_equals_the_rollup_without_them() -> None:
+    found, u = _found(), _draws(7, 64, 2)
+    annual = {"12001": 3.0, "12003": 1e9}
+    sib = _with_transit_siblings(found)
+    s0, s1 = _sim(found, u, annual, CEILING), _sim(sib, u, annual, CEILING)
+    r0 = places.rollup(found, annual, CEILING, s0)
+    r1 = places.rollup(sib, annual, CEILING, s1)
+    assert places.check(r1, s1) <= places.GATE_REL
+    assert r0.rows == r1.rows
+    assert np.abs(r1.units - r0.units).max() <= 1e-9 * max(np.abs(r0.units).max(), 1)

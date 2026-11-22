@@ -78,10 +78,10 @@ class PlaceRollup:
 
 def place_rows(found: AtomSet) -> tuple[list[PlaceRow], Array]:
     """Return the sorted rollup rows (county, scenario, side, place) of the atom
-    set's rows and, per atom-set row (a geo cell), the index of its place row."""
-    keys = [
-        PlaceRow(r.county_fips, r.scenario, r.side, r.cell.place) for r in found.rows
-    ]
+    set's geo cells (hazard_run.cell_keys) and, per cell, the index of its place
+    row."""
+    cells, _ = hazard_run.cell_keys(found)
+    keys = [PlaceRow(r.county_fips, r.scenario, r.side, r.cell.place) for r in cells]
     rows = sorted(set(keys))
     index = {k: i for i, k in enumerate(rows)}
     return rows, np.array([index[k] for k in keys], dtype=np.int64)
@@ -116,7 +116,7 @@ def rollup(
     if sim.cell_units is None or sim.cell_adu is None:
         raise ValueError("the place rollup needs simulate(..., cells=True)")
     rows, of_cell = place_rows(found)
-    if sim.cell_units.shape[0] != len(found.rows):
+    if sim.cell_units.shape[0] != of_cell.size:
         raise ValueError("the simulation's cells are not the rows of these atoms")
     where: dict[tuple[str, str, str], int] = {
         (g.county_fips, g.scenario, g.side): i for i, g in enumerate(sim.groups)
