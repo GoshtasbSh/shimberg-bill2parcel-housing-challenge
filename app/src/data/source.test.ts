@@ -64,6 +64,24 @@ describe("result variants", () => {
     const r = await createSource(loader(() => found(shellData({ figures })))).shell(H);
     expect(r).toEqual({ status: "refused", refused: true, schema_version: "2.0.0", run_hash: H });
   });
+  // Session V27 (checker S1, S2): the unit head's own schema_version is checked, apart from each Figure's.
+  it("refused: a unit head with no schema_version, or one that is not major.minor.patch, names no schema_version", async () => {
+    for (const schema_version of [undefined, "", "1.0", "v1.0.0", 1]) {
+      const r = await createSource(loader(() => found(shellData({ schema_version })))).shell(H);
+      expect(r).toEqual({ status: "refused", refused: true, schema_version: null, run_hash: H });
+    }
+  });
+  it("refused: a unit head of an unknown major (99.0.0, 2.0.0, 0.9.0) is refused even when every Figure passes", async () => {
+    for (const schema_version of ["99.0.0", "2.0.0", "0.9.0"]) {
+      const r = await createSource(loader(() => found(shellData({ schema_version })))).shell(H);
+      expect(r).toEqual({ status: "refused", refused: true, schema_version, run_hash: H });
+      const unit = { run_hash: H, schema_version, methods_ref: answers.methods_ref, county_fips: "12001", figures: [] };
+      expect((await createSource(loader(() => found(unit))).county(H, "12001")).status).toBe("refused");
+    }
+  });
+  it("ok: a unit head of the known major with another minor or patch (1.9.3) passes", async () => {
+    expect((await createSource(loader(() => found(shellData({ schema_version: "1.9.3" })))).shell(H)).status).toBe("ok");
+  });
   it("refused: a Figure missing coverage_tier is refused", async () => {
     const figures = shellData().figures.map(({ coverage_tier: _drop, ...f }) => f);
     expect((await createSource(loader(() => found(shellData({ figures })))).shell(H)).status).toBe("refused");

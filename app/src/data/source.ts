@@ -113,9 +113,12 @@ class Refusal extends Error {
   }
 }
 
-function head(d: unknown, run_hash: string): Obj & { run_hash: string; schema_version: string; methods_ref: string } {
+/** The unit head: its run_hash, a major.minor.patch schema_version of the major the app knows (D-3.5, the validator's SCHEMA_MAJOR,
+ *  never a copy) and a methods_ref. An unknown major is refused even when every Figure passes (Session V27, checker S2). */
+function head(v: Validate, d: unknown, run_hash: string): Obj & { run_hash: string; schema_version: string; methods_ref: string } {
   if (!isObj(d) || d.run_hash !== run_hash) throw new Refusal();
-  if (!isStr(d.schema_version) || !SEMVER.test(d.schema_version) || !isRunHash(d.methods_ref)) throw new Refusal(isStr(d.schema_version) && SEMVER.test(d.schema_version) ? d.schema_version : null);
+  const sv = isStr(d.schema_version) && SEMVER.test(d.schema_version) ? d.schema_version : null;
+  if (sv === null || Number(sv.split(".")[0]) !== v.SCHEMA_MAJOR || !isRunHash(d.methods_ref)) throw new Refusal(sv);
   return d as Obj & { run_hash: string; schema_version: string; methods_ref: string };
 }
 
@@ -148,20 +151,20 @@ const entries = (v: unknown): Entry[] => {
 type Parse<T> = (v: Validate, data: unknown, run_hash: string) => T;
 
 const parseShell: Parse<ShellUnit> = (v, d, run_hash) => {
-  const h = head(d, run_hash);
+  const h = head(v, d, run_hash);
   if (!Array.isArray(h.places)) throw new Refusal(h.schema_version);
   return { run_hash, schema_version: h.schema_version, methods_ref: h.methods_ref, state: figures(v, h.figures, h, isState), places: h.places.map(place),
     ...(isStr(h.noteCitation) ? { noteCitation: h.noteCitation } : {}) };
 };
 
 const parseCounty = (fips: string): Parse<CountyUnit> => (v, d, run_hash) => {
-  const h = head(d, run_hash);
+  const h = head(v, d, run_hash);
   if (h.county_fips !== fips) throw new Refusal(h.schema_version);
   return { run_hash, schema_version: h.schema_version, methods_ref: h.methods_ref, county_fips: fips, figures: figures(v, h.figures, h, countyOf(fips)) };
 };
 
 const parseGrid = (fips: string, grid_index: number): Parse<GridUnit> => (v, d, run_hash) => {
-  const h = head(d, run_hash);
+  const h = head(v, d, run_hash);
   if (h.county_fips !== fips || h.grid_index !== grid_index) throw new Refusal(h.schema_version);
   return { run_hash, schema_version: h.schema_version, methods_ref: h.methods_ref, county_fips: fips, grid_index, figures: figures(v, h.figures, h, anyFigure) };
 };
