@@ -1064,3 +1064,48 @@ would understate beta by about that factor.
 
 **What this is not.** It is not a study mixture: one reform cannot carry one (D-1.4 (c)). It is
 not a measured Florida elasticity, and every Figure that uses beta says so (D-1.4 labels).
+
+## 20. The 2.x hazard run: draw columns, ADU class and new-plat line (Session V21)
+
+Session V21 added this section (WP2). It describes the 2.x path (assumption set major version 2, the fitted logistic hazard of D-1.1); the 1.x sections above are unchanged.
+
+**Draw columns.** The 2.x run draws 16 scrambled Sobol replicates of 2^k points over d_max = 64 columns (D-4.7, TL4). The columns are append-only; a column is never reused or moved.
+
+| Columns | What | Where it is read |
+|---|---|---|
+| 0 to 13 | the drawn assumption keys of fl-2026q3 1.11.0 in file order (validation/protocol.yaml `dims.columns`) | b2p.draws.values |
+| 14 | `r_dev_u`, benchmark 4's one comonotone uniform (D-1.43) | b2p.hazard_draws._r_dev |
+| 15 | e, the study elasticity, through the e prior (D-1.4 (c)) | b2p.hazard_draws.build |
+| 16 | the state shock; 17 to 26 one per RPC (D-1.23) | b2p.hazard_draws._shocks |
+| 27 | `adu_rate_u`, the annual ADU rate per eligible lot (D-1.41) | b2p.hazard_run.adu_rate_draws |
+| 48 to 63 | reserved for method parameters | none yet |
+
+Column 27 is a code constant (`b2p.hazard_draws.ADU_RATE_COLUMN`), like e and the shocks, because `dims.columns` lists only assumption keys (lead decision "V21 ADU and new-plat answers" (c)).
+
+**ADU class (D-1.41).** The ADU is a fifth outcome class with its own hazard P_a = sigmoid(alpha_ADU + beta g_ADU), never in the max-g option set, never in the BPS permits or the alpha fit. Expected five-year ADUs on a lot = (1 - (1 - P_a)^5) x (1 - P_r)^5.
+- The annual ADU rate per eligible lot is pre-registered as `adu_rate {kind uniform, low, high, point, source, label}` in validation/protocol.yaml and drawn from column 27.
+- Per draw and county, alpha_ADU solves sum w sigmoid(alpha + beta g_ADU) = rate x sum w over today's ADU-eligible lots (weights = parcels). The method is the alpha fit's safeguarded Newton root on an exact bracket.
+- Only today's lots calibrate, never a bill's. The county's alpha applies to lots a bill newly makes eligible.
+- A county with no eligible lot today takes the alpha pooled over its region's (RPC) eligible lots, else over the state's, labelled "ADU alpha from region (no eligible lots today, D-1.3 zero-history rule)".
+- Until adu_rate is registered, a real run has alpha_ADU = -inf, prints "ADU alpha not fitted: 0 ADUs (adu_rate NOT FOUND)" and publishes no ADU number. A planted run draws the planted uniform 0.002 to 0.02, labelled "never real".
+- Output: `adu.json`, one row per county and scenario, with units basis "ADUs built (most are not counted in Census permits)" and label "ADU response: estimate, not backtested".
+
+**New-plat line (D-1.42).** The fitted file carries `new_plat_units_per_year`, 4 floats in class order: the fit-year mean BPS x (1 - s_exist) per class, labelled by `new_plat_label`.
+- The five-year output adds 5 x that line to both sides' parcel-model units, so today's total = parcel hazard + new-plat line. The demand ceiling covers that total (D-1.14; lead decision "Ceiling covers new plats"): the parcel part is capped at max(0, ceiling - 5 x new_plat), and rows where the cap binds are labelled "demand ceiling binds (new plats included, D-1.14)". The bill minus today can then shrink.
+- The line is shown on its own in `new_plat.json` (units per class, total, bill minus today 0, units basis "homes on newly platted land: trend held fixed; the bill's parcel rules do not change it").
+- A real fitted file without the field is refused. A planted file without it gets 0 per class, labelled "planted new-plat line: 0 per class, never real".
+- Where 5 x new_plat alone is above the ceiling, the parcel part is 0, the ceiling binds in every draw (also where the uncapped parcel part is 0) and the row reads "new plats alone exceed the demand ceiling; parcel part 0 (D-1.14)".
+
+## 21. County checkpoints and resume (Session V21 WP3, ARCH-14)
+
+A simulation run keeps one checkpoint per county chunk, so a run killed part way (a statewide run is many chunks) resumes without building the finished chunks again, to the same bytes as a fresh run.
+- **Where:** `<runs folder>/.ckpt-<run_id>/`. The name is not a run id, so run listings skip it. Each chunk's deterministic folder is written into `.ckpt-<run_id>/deterministic/` and hard-linked into the run folder at publish. The checkpoint folder is removed once the run is published.
+- **What:** `chunk-<fips,...>.ckpt` holds what the chunk built from the parcels: the histogram piece, the 2.x atom set and the near ties, plus the sha256 of every file of its deterministic folder. Flags, funnels, r_dev ranges and inputs are read again from that folder. The hazard simulation is never checkpointed; it runs once over all counties after the chunks, so the ADU region pooling stays exact.
+- **Key:** the header holds the run hash, the chunk's county fips, the format version, the engine code id (the ARCH-4 package tree hash) and the body's sha256 and length. With one county per chunk the key is exactly (run hash, fips). A file is written whole (`io.atomic_write`: temporary file, fsync, rename). A file is never read when it is missing, partial, of another run hash, fips, format or engine code, or fails its sha256, or when its deterministic folder changed; the chunk is then built again.
+- **Safety:** the body is a NumPy .npz read with `allow_pickle=False` and a JSON tree whose classes come from an allowlist, so a checkpoint cannot run code. Floats keep their exact bits. Mostly-zero arrays (the histogram bins) are stored as positions and values of their nonzero bit patterns; compression was measured and rejected (0.44 to 0.54 s against 0.05 s, lead decision (c)).
+- **Sweep:** at each run start, checkpoint folders in the same runs folder whose newest file is older than `B2P_CHECKPOINT_SWEEP_DAYS` days (default 7, a positive number) are removed.
+
+## 22. One county set, the fail rule and the partial stamp (Session V21 WP3 part 2, D-2.6)
+- **One county set per run.** A county with no estimate in any scenario (at least no_estimate_county_share of its in-scope parcels are no_estimate under the bill) is left out of every scenario. Its rows in the other scenarios read "left out of every scenario: no estimate in <scenario> (<reason>); one county set per run (D-2.6)". Every state total, county row, ADU, new-plat and SE row uses that one set.
+- **Fail rule.** A county with no data (no parcels in the store) fails the whole run; no partial statewide number is written. A model reason (no_estimate) only excludes the county, as above.
+- **Partial stamp.** When the excluded counties hold more than partial_state_excluded_parcel_share of the run's residential parcels (5%, a "design choice, estimate" in D-2.6), every state result is stamped partial (StateResult.partial with its label). A partial state Figure must carry source_status "partial". The app starts every headline sentence of a partial result with "partial" and draws the stamp; the API's run diff marks a delta partial when either run is. Until the key joins the assumption set (the V21 merge to main), the run reads 0.05 and labels it "estimate, not registered".

@@ -3,6 +3,7 @@
 # (fit-year mean BPS x (1 - s_exist) per class), 5 x that added to both sides' parcel
 # model units, its own line with bill minus today 0, and the refusals. Session V21
 # made them; every number is random or planted, never real.
+import dataclasses
 import math
 from types import SimpleNamespace
 from typing import Any
@@ -20,11 +21,12 @@ C = len(CLASSES)
 
 
 def _file(**extra: Any) -> SimpleNamespace:
-    return SimpleNamespace(
-        county_fips="12001", alpha={"12001": dict.fromkeys(CLASSES, -6.0)},
-        e_to_beta=[(0.0, 0.0), (1.0, 1.0)], shock_sd=0.2, labels=[],
-        alpha_draws=None, shock_shares=(1.0, 0.0, 0.0), **extra,
-    )  # fmt: skip
+    base: dict[str, Any] = {
+        "county_fips": "12001", "alpha": {"12001": dict.fromkeys(CLASSES, -6.0)},
+        "e_to_beta": [(0.0, 0.0), (1.0, 1.0)], "shock_sd": 0.2, "labels": [],
+        "alpha_draws": None, "shock_shares": (1.0, 0.0, 0.0),
+    }  # fmt: skip
+    return SimpleNamespace(**{**base, **extra})
 
 
 def _params(f: Any) -> hazard_run.Params:
@@ -121,4 +123,98 @@ def test_new_plat_rows_are_their_own_line_with_bill_minus_today_zero() -> None:
     excluded = new_plat_results(sim, ["x"], refused={"12003": "excluded county"})
     assert excluded[1].units is None and excluded[1].no_estimate_reason == (
         "excluded county"
+    )
+
+
+# --- the demand ceiling covers new plats (lead decision "Ceiling covers new plats") --
+
+from b2p import methods  # noqa: E402
+
+CAP = methods.resolve(methods.default_methods())  # bebr_identity
+
+
+def _run(seed: int, annual: float, line: Any) -> tuple[Any, Any, Any]:
+    atoms, groups = _two_sides(seed)
+    found = _set(atoms, groups)
+    u = _draws(seed, 32, 2)
+    lim = {g.county_fips: annual for g in groups}
+    free = hazard_run.simulate(found, u, lim, NO_CAP)
+    capped = hazard_run.simulate(found, u, lim, CAP, new_plat=line)
+    return groups, free, capped
+
+
+def test_the_parcel_part_is_capped_at_the_ceiling_less_the_new_plats() -> None:
+    line = {"12001": (1.0, 0.0, 0.0, 2.0), "12003": (0.5, 0.5, 0.0, 0.0)}
+    groups, free, capped = _run(31, 4.0, line)
+    assert capped.cap_binds is not None and capped.cap_binds.any()
+    for i, g in enumerate(groups):
+        plat = 5.0 * sum(line[g.county_fips])
+        room = max(0.0, 5.0 * 4.0 - plat)
+        parcel = np.minimum(free.permits[i, :, 0], room)
+        assert np.allclose(capped.permits[i, :, 0], parcel + plat, rtol=1e-12)
+        assert (capped.permits[i, :, 0] <= max(5.0 * 4.0, plat) * (1 + 1e-12)).all()
+        binds = free.permits[i, :, 0] > room
+        assert np.array_equal(capped.cap_binds[i], binds)
+
+
+def test_new_plats_above_the_ceiling_leave_no_room_for_the_parcels() -> None:
+    from b2p.aggregate import NEW_PLATS_EXCEED, new_plat_results
+
+    assert NEW_PLATS_EXCEED == (
+        "new plats alone exceed the demand ceiling; parcel part 0 (D-1.14)"
+    )
+    line = {"12001": (10.0, 0.0, 0.0, 0.0), "12003": (10.0, 0.0, 0.0, 0.0)}
+    groups, _, capped = _run(32, 4.0, line)
+    assert np.allclose(capped.permits[:, :, 0], 50.0, rtol=0, atol=1e-9)
+    # the ceiling binds in every draw, also where the uncapped parcel part is 0
+    assert capped.cap_binds is not None and capped.cap_binds.all()
+    rows = new_plat_results(capped, ["x"])
+    assert rows and all(
+        r.ceiling_note == NEW_PLATS_EXCEED and r.ceiling_binds_share == 1.0
+        for r in rows
+    )
+
+
+def test_an_uncapped_parcel_part_of_zero_is_still_labelled() -> None:
+    """No atom can build (alpha -inf): the uncapped parcel part is exactly 0, and
+    the new plats alone exceed the ceiling, so every draw is labelled binding."""
+    atoms, groups = _two_sides(34)
+    found = _set(atoms, groups)
+    u = _draws(34, 16, 2)
+    u = dataclasses.replace(u, alpha=np.full_like(np.asarray(u.alpha), -np.inf))
+    line = {g.county_fips: (10.0, 0.0, 0.0, 0.0) for g in groups}
+    lim = {g.county_fips: 4.0 for g in groups}
+    free = hazard_run.simulate(found, u, lim, NO_CAP)
+    assert not free.permits.any()
+    capped = hazard_run.simulate(found, u, lim, CAP, new_plat=line)
+    assert capped.cap_binds is not None and capped.cap_binds.all()
+    loose = hazard_run.simulate(found, u, {g.county_fips: 1e12 for g in groups}, CAP,
+                                new_plat=line)  # fmt: skip
+    assert loose.cap_binds is not None and not loose.cap_binds.any()
+
+
+def test_a_ceiling_that_does_not_bind_changes_nothing() -> None:
+    line = {"12001": (1.0, 0.0, 0.0, 2.0), "12003": (0.5, 0.5, 0.0, 0.0)}
+    groups, free, capped = _run(33, 1e12, line)
+    assert capped.cap_binds is not None and not capped.cap_binds.any()
+    for i, g in enumerate(groups):
+        plat = 5.0 * sum(line[g.county_fips])
+        assert np.array_equal(capped.permits[i, :, 0], free.permits[i, :, 0] + plat)
+
+
+def test_rows_where_the_ceiling_binds_are_labelled() -> None:
+    from b2p.aggregate import CEILING_BINDS, new_plat_results
+
+    assert CEILING_BINDS == "demand ceiling binds (new plats included, D-1.14)"
+    line = {"12001": (1.0, 0.0, 0.0, 2.0), "12003": (0.5, 0.5, 0.0, 0.0)}
+    _, _, capped = _run(31, 4.0, line)
+    rows = new_plat_results(capped, ["x"])
+    assert all(r.ceiling_binds_share is not None for r in rows)
+    for r in rows:
+        assert (r.ceiling_note == CEILING_BINDS) == (r.ceiling_binds_share > 0)
+    assert any(r.ceiling_note == CEILING_BINDS for r in rows)
+    _, _, loose = _run(33, 1e12, line)
+    assert all(
+        r.ceiling_binds_share == 0.0 and r.ceiling_note is None
+        for r in new_plat_results(loose, ["x"])
     )
