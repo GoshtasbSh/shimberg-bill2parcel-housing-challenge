@@ -403,23 +403,37 @@ def register_e0(
     atoms: str,
     path: Path = PROTOCOL,
     sha_path: Path = SHA_FILE,
+    remeasure: str | None = None,
 ) -> str:
     """Write a measured e0 (b2p.fit.floor) for its method id into beta_floor and
     re-register the sha; return the new sha. Refuse an edited file, a method id not
-    in methods_default and an e0 already measured (D-1.39: never changed after)."""
+    in methods_default and an e0 already measured (D-1.39: never changed after).
+    remeasure (a team-lead reason, 2026-11-22: the parcel data changed) replaces a
+    measured row only: the old numbers stay under superseded, the reason beside them,
+    and a method that left methods_default but has a row may be re-measured."""
     check(path, sha_path)
     text = path.read_text(encoding="utf-8")
     data: dict[str, Any] = dict(parse_yaml(text, path.name))
-    if floor.method not in data["methods_default"].values():
+    if text.count(_SECTION) != 1 or list(data)[-1] != "beta_floor":
+        raise ValueError("refused: beta_floor must be the last section of the file")
+    rows = dict(data["beta_floor"])
+    old = dict(rows.get(floor.method) or {})
+    why = (remeasure or "").strip()
+    measured = old.get("e0") is not None
+    known = floor.method in data["methods_default"].values() or (bool(why) and measured)
+    if not known:
         raise ValueError(
             f"refused: {floor.method} is not a methods_default id; e0 is stored per "
             "registered method (A2-M6)"
         )
-    if text.count(_SECTION) != 1 or list(data)[-1] != "beta_floor":
-        raise ValueError("refused: beta_floor must be the last section of the file")
-    rows = dict(data["beta_floor"])
-    if (rows.get(floor.method) or {}).get("e0") is not None:
+    if measured and not why:
         raise ValueError(f"refused: e0 of {floor.method} is already measured")
+    if why and not measured:
+        raise ValueError(f"refused: nothing to re-measure, {floor.method} has no e0")
+    superseded = list(old.get("superseded") or [])
+    if why:
+        keep = ("e0", "capacity_bound", "option_switch", "fit_years", "atoms")
+        superseded.append({k: old[k] for k in keep if k in old})
     rows[floor.method] = {
         "status": "measured",
         "e0": float(floor.e0),
@@ -436,6 +450,8 @@ def register_e0(
         "fit_years": [int(y) for y in fit_years],
         "atoms": atoms,
     }
+    if why:
+        rows[floor.method] |= {"remeasure": why, "superseded": superseded}
     head = text.split(_SECTION)[0]
     body = yaml.safe_dump({"beta_floor": rows}, sort_keys=False, allow_unicode=True,
                           width=100)  # fmt: skip
