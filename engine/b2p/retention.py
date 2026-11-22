@@ -39,7 +39,7 @@ from b2p.datalock import (
     pinned,
     replace_path,
 )
-from b2p.io import move_dir_new
+from b2p.io import move_dir_new, spawn
 
 SWEEP_TTL = dt.timedelta(hours=24)
 SWEEP_TTL_NOTE = (

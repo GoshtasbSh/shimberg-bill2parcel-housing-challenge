@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from b2p.download import REPO, data_dir, snapshot_of
-from b2p.io import atomic_write, move_dir
+from b2p.io import atomic_write, move_dir, spawn
 from b2p.manifests import (
     CountyFips,
     LayerManifest,
