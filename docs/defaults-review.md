@@ -840,6 +840,13 @@ meant to be changed in the UI settings; no value lives in code.
   `make run`) is compared; a `stock` or `completions` run keeps its observed side but
   every county shows no error and the reason "run metric is stock; the backtest needs
   permits_authorized", because the Census counts permits, not units built or standing.
+- Ceiling window (V20-overlap, 2026-11-22): years inside the run's demand ceiling
+  window are left out of the observed mean and listed per county
+  (`years_excluded`, `ceiling_window`). The ceiling floor (D-1.14) read the permits of
+  those years, so they shaped the modeled level and are not out-of-sample. A county
+  whose window lies wholly inside the ceiling window is not compared, with the reason
+  "every observed year is inside the run's ceiling window (in-sample)". calibrate
+  refuses a store whose ceiling no longer hashes to the run's recorded ceiling.
 - Current value and source: 2015 and 2025, eleven years. Estimate (lead decision D6
   and ruling R3, 2026-10-11); 2025 is the latest annual county file in the
   `permits-bps` layer.
@@ -1011,6 +1018,12 @@ draws, five years), labeled Alachua sample:
   engine predicts 0 a year with no bill (90th percentile 9.6), so the error is -1,971
   (-100 percent). This is a coverage gap, not a fit: at the default costs no parcel is
   feasible (section 4), and no value is tuned from the backtest.
+- Dated note (V20-overlap, 2026-11-22; run 01406e66, scratch store of V20-vac): the
+  ceiling window is 2021 to 2025, so the observed mean now covers 2015 to 2020 only:
+  1,672.2 units a year (was 1,971.0 over 2015 to 2025). The engine's today-side median
+  is 1.8 a year (90th percentile 4.3), error -1,670.4 (-99.9 percent; was -1,969.2,
+  -99.9 percent). The ceiling never binds on this today side, so the change is in the
+  observed side only.
 - Proxy accuracy: of 107,801 parcels with both a verified and a proxy zoning class,
   63,268 match (58.7 percent); leaving out verified class "other", 62,610 of 85,215
   (73.5 percent). The proxy never predicts two-family (1,000 parcels), because the
