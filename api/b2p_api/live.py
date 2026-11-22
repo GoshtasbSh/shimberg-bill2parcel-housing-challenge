@@ -162,12 +162,18 @@ class LiveWorker:
         if self._started:
             self.restarts += 1
         self._started = True
-        child = supervisor.spawn(
-            ["-I", "-c", self.code],
-            env=self.env,
-            stdin=True,
-            mem_cap_mb=self.mem_cap_mb,
-        )
+        try:
+            child = supervisor.spawn(
+                ["-I", "-c", self.code],
+                env=self.env,
+                stdin=True,
+                mem_cap_mb=self.mem_cap_mb,
+            )
+        except (OSError, RuntimeError) as exc:
+            # EAGAIN, ENOMEM, too many open files, a thread that cannot start: spawn
+            # has already killed any child and closed its fds. The request becomes a
+            # job; the next request tries a fresh start.
+            raise LiveFallback("start_failed", repr(exc)) from None
         self._child = child
         if self._closed:  # BN FIX 6: close() came while this spawn ran
             self._stop(child)

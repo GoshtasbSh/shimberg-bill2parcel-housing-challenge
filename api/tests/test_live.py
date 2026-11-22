@@ -401,3 +401,29 @@ def test_a_close_that_lands_during_the_spawn_stops_the_new_child(
     assert hit.value.reason == "closed"
     assert made and group_gone(made[0].pgid)
     assert w._child is None
+
+
+@pytest.mark.parametrize(
+    "exc", [OSError(35, "Resource temporarily unavailable"), RuntimeError("no thread")]
+)
+def test_a_spawn_failure_becomes_a_start_failed_fallback(
+    monkeypatch: pytest.MonkeyPatch, exc: Exception
+) -> None:
+    # Lead item: a spawn OSError or RuntimeError (EAGAIN, a thread that cannot
+    # start) is a job fallback, never an uncaught error out of the live lane.
+    w = worker(ECHO)
+
+    def spawn(*args: Any, **kw: Any) -> supervisor.Child:
+        raise exc
+
+    monkeypatch.setattr(live.supervisor, "spawn", spawn)
+    try:
+        with pytest.raises(live.LiveFallback) as hit:
+            w.evaluate({})
+        assert hit.value.reason == "start_failed"
+        assert hit.value.detail == repr(exc)
+        assert w._child is None
+        monkeypatch.undo()
+        assert w.evaluate({"after": 1})["echo"] == {"after": 1}  # next start works
+    finally:
+        w.close()
