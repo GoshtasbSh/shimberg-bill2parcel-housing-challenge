@@ -326,4 +326,15 @@ Target declared before any measure of this case (lead rule). The lead runs the j
 - Tests first (3 new in bench/tests/test_cases.py, all failed before the code): order after the sweep case and shared skip; skip without a run or its sweep; the run and sweep are symlinks (no copy), project and fixture k written, wall and the five byte counts recorded, the run folder untouched.
 - Smoke after the target was written (one sample each, in process, NOT judged, load 20.3, 2026-11-22): simulate_v2 15.7 s, sweep_v2 28.9 s, publish_v2 process wall 1.365 s; run.json 18,055 B, beta_sweep.json 48,131 B, places_unit.json 0 B (V30 not merged), site 66,520 B, first load 18,367 B. This is a smoke run to show the case works, not a result.
 
+## Lead checker fixes on 8027c02 (H1 to H4, 2026-11-22)
+
+Checker verdict PASS (8 of 9 mutants caught, no wrong output). Each fix has its failing test first.
+
+- H1 (b73f898): publish reads the beta sweep and the place unit through one leaf check. A leaf that is a link, or that resolves outside its run or sweep folder, is refused even when its sha matches. Only the leaf is checked, so a linked run or sweep folder (the publish bench links them) still publishes. Tests cover a link out of the run (place unit and sweep), a link to a file inside the run, and linked run and sweep folders. One bug was found and fixed on the way: ExportRefused is a ValueError, so the sweep's unreadable catch hid the link refusal; it is now re-raised.
+- H2 (b73f898): the run_files name guard is tested. A hook returning {"../x": b"1"} is refused, and no site, temp folder or x file is left.
+- H3 (merge 0e9b8b8 of main bf48ae3 with V30, then 3a15713): a 2.x run whose manifest lists no places_unit.json is refused. A 2.x run ships the place unit its V30 writer made, unchanged. The PLACES_UNIT_FILE pin now runs with no skip.
+- H4: no bench test reads worktrees/.fulltest.lock. Real-repo git state was read by test_engine_tree (git_state), test_lock (the default lock_path, `git rev-parse` with check=True) and test_scale (label_row and run_labels). A slow or busy shared .git makes those calls time out or fail; the objects were online-only in Dropbox at the time. bench/tests/conftest.py now points bench.machine.REPO and bench.lock.REPO at a throwaway git repo made once per test run. Two tests in test_isolation.py failed before the fixture. scale._engine_sha still asks the real tree, but a timeout there is None and is accepted.
+- Mutants killed: 5 of 5 (leaf check removed; is_symlink part removed; run_files guard removed; 2.x-without-unit refusal removed, which failed before the code; isolation fixture removed).
+- Counts: targeted engine tests 213 passed, 1 skipped; bench tests 184 passed; api publish tests 11 passed; make lint rc 0; make guard rc 0. No full suite (the lead holds the lock).
+
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead -> V27 (resume)
