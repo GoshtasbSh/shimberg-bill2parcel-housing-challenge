@@ -123,6 +123,27 @@ describe("D1 desktop at / (synthetic FixtureSource)", () => {
     expect(hrefs.filter((h) => h.startsWith("/workbench/"))).toEqual([]);
     expect(hrefs).toContain("/");
   });
+  // V28b (lead 2026-11-22): the :bill alias comes from the active DataSource, so a real (static or API) source never links the
+  // fixture's alias; a source that names no bill leaves those links out.
+  it("takes the bill alias from the active DataSource, never the fixture's", async () => {
+    phone(false);
+    const named = render(
+      <DataSourceProvider source={createSource({ ...planted([{}]), bill: () => "sb0007" })}>
+        <MemoryRouter initialEntries={["/?run_hash=" + RUN]}>
+          <App />
+        </MemoryRouter>
+      </DataSourceProvider>,
+    );
+    await screen.findByRole("heading", { level: 1, name: HOME.title });
+    const live = [...named.container.querySelectorAll("a[href^='/fl/']")].map((a) => a.getAttribute("href") ?? "");
+    expect(live.length).toBeGreaterThan(0);
+    for (const h of live) expect(h, h).toMatch(/^\/fl\/sb0007\//);
+    named.unmount();
+    const { container } = show(planted([{}]), "/?run_hash=" + RUN);
+    await screen.findByRole("heading", { level: 1, name: HOME.title });
+    const hrefs = [...container.querySelectorAll("a[href]")].map((a) => a.getAttribute("href") ?? "");
+    expect(hrefs.filter((h) => h.includes("hb9999"))).toEqual([]);
+  });
   it("pending: the busy state and no number before the data passed the validator", () => {
     phone(false);
     const never: UnitLoader = { load: () => new Promise(() => {}), laterField: () => undefined };

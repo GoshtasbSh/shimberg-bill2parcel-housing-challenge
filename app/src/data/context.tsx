@@ -4,6 +4,7 @@
 import { createContext, useContext } from "react";
 import { useSearchParams } from "react-router";
 import { laterField } from "../fixtures/laterField";
+import { fixtureBill } from "./defaultRun";
 import type { DataSource } from "./source";
 
 const Ctx = createContext<DataSource | null>(null);
@@ -51,6 +52,7 @@ export function lazyFixtureSource(load: () => Promise<{ FixtureSource: () => Dat
     methods: call("methods"),
     places: call("places"),
     laterField: (key, frame) => laterField(key, frame),
+    bill: fixtureBill,
   };
 }
 
