@@ -153,3 +153,21 @@ def test_int_levels_round_half_to_even(value: int, want: tuple[float, ...]) -> N
     rf = _with_value("d009", value)
     lever = next(lv for lv in clauses.clause_levers(rf) if lv.rule_id == "d009")
     assert lever.levels == want
+
+
+def test_a_field_the_engine_does_not_read_is_no_clause_lever() -> None:
+    """V25 sb1730 trace (lead 2026-11-22): a slider on a field the 2.x path never
+    reads cannot move a number, so it is no lever. floor_area_ratio is recorded, not
+    simulated (its reference table livelocal-max-far is NOT FOUND, D-1.26), and
+    affordability_term_years has no consumer (the set-aside is valued as a perpetual
+    rent mix, D-1.21); the consumed fields stay levers."""
+    rf = load_rules(BILL)
+    ids = {lv.rule_id: lv.field for lv in clauses.clause_levers(rf)}
+    assert "floor_area_ratio" not in ids.values()
+    assert "affordability_term_years" not in ids.values()
+    assert {
+        "affordability_share",
+        "height_max_stories",
+        "parking_reduction_share",
+    } <= set(ids.values())
+    assert clauses.NOT_READ["affordability_term_years"].strip()

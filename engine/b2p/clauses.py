@@ -37,7 +37,7 @@ from b2p.figure import units_basis
 from b2p.hazard_run import ADU_FROM_REGION, ADU_FROM_STATE
 from b2p.outcome_draws import STATE, OutcomeDraws, paired_band
 from b2p.places import PLACE_FILE
-from b2p.rules import RulesFile, read_yaml, value_problems
+from b2p.rules import RulesFile, read_yaml, unconsumed_fields, value_problems
 
 CLAUSES_FILE = (
     Path(__file__).resolve().parents[2] / "assumptions" / "clause_levers.yaml"
@@ -152,19 +152,34 @@ def _is_number(value: object) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool)
 
 
+# Registered fields the 2.x run path never reads, with the reason (V25 sb1730 trace,
+# lead 2026-11-22): a slider on one could not move any number, so it is no lever. A
+# field the registry does not know (rules.unconsumed_fields) is skipped too.
+NOT_READ: dict[str, str] = {
+    "affordability_term_years": (
+        "the set-aside is valued as a perpetual rent mix in a cap-rate residual "
+        "(D-1.21, b2p.setaside.blended_rent); the restriction term enters no number"
+    ),
+}
+
+
 def clause_levers(
     rf: RulesFile,
     multipliers: Iterable[float] | None = None,
     bounds: Bounds | None = None,
 ) -> list[ClauseLever]:
     """Return the clause levers of rf in rule order (see the module text); every
-    level is clamped to the field's bounds (lead Q1, 2026-11-22)."""
+    level is clamped to the field's bounds (lead Q1, 2026-11-22). A rule on a field
+    the engine does not read (NOT_READ, rules.unconsumed_fields) is no lever."""
     mults = tuple(load_multipliers() if multipliers is None else multipliers)
     table = load_bounds() if bounds is None else bounds
+    unread = set(unconsumed_fields(rf)) | set(NOT_READ)
     out: list[ClauseLever] = []
     for rule in rf.rules:
         if rule.kind != "parameter" or rule.status not in ("approved", "edited"):
             continue
+        if rule.field in unread:
+            continue  # the engine reads no such field: a slider would move nothing
         value0 = rule.value
         if not isinstance(value0, int | float) or isinstance(value0, bool):
             continue
