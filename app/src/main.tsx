@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import App from "./App";
 import { setStaticLatest } from "./data/defaultRun";
+import { APP_BASENAME } from "./routes/basename";
 import { installFigmaMode } from "./figma/install";
 import { enableStudy } from "./study/entry";
 
@@ -22,7 +23,7 @@ if (!rootElement) throw new Error("Root element #root is missing from index.html
 
 const app = (
   <StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename={APP_BASENAME}>
       <App />
       {Study && <Suspense fallback={null}><Study /></Suspense>}
     </BrowserRouter>
