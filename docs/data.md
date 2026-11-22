@@ -30,7 +30,7 @@ A layer is `connected` when it is statewide or holds all 67 county partitions, `
 
 - Raw downloads (zips) are deleted after conversion to Parquet. The parcel File Geodatabase is read in place and never copied.
 - Session 02 fetched real data for Alachua only (DOR county 11, FIPS 12001). No statewide parcel or NAL fetch was run, to keep disk use small.
-- After the Alachua sample run and the parcels-fgio re-fetch with the merge rule (2025 polygons / 2026 preliminary roll, Alachua sample) the data folder used 29 MB (`du -sh`): parcels-fgio 17 MB, places-census 6.6 MB, counties-census 3.1 MB, nal-dor 2.1 MB, the parcel to place lookup 460 KB and `b2p.duckdb` 268 KB.
+- After the Alachua sample run and the parcels-fgio re-fetch with the merge rule (2025 polygons / 2026 preliminary roll, Alachua sample) the data folder used 29 MB (`du -sh`, 2026-10-03, pre-outage; not remeasured): parcels-fgio 17 MB, places-census 6.6 MB, counties-census 3.1 MB, nal-dor 2.1 MB, the parcel to place lookup 460 KB and `b2p.duckdb` 268 KB.
 
 ## counties-census
 
@@ -491,6 +491,14 @@ outside_any_place: 50,224
 - 57,710 parcels lie in one of 9 municipalities (Gainesville 39,021, Alachua 6,240, Newberry 4,916, High Springs 4,147, Hawthorne 1,224, Archer 783, Waldo 646, Micanopy 470, La Crosse 263); 50,224 are outside every municipality.
 - The 67 county names in the TIGER/Line 2025 file match the DOR county number to FIPS table the store uses (`b2p.store.COUNTY_FIPS`). Since session V06 that table is read from the state pack `states/fl.yaml` (`counties`); its values are unchanged and still follow FIPS = 12000 + 2 * (co_no - 10) - 1, except Miami-Dade, county 23, which is 12086.
 - The zips were deleted after conversion; `tmp/` was empty after the run.
+
+The figures above are the 2026-10-03 sample run on the pre-outage data (2025 .gdb copy, 2026P roll) and are kept as a record. Current Alachua data (re-fetched after the 2026-11-21 Dropbox outage; read-only queries of `data/b2p.duckdb` and `data.lock` on 2026-11-22, stale-number audit):
+
+- parcels-fgio snapshot 2026-11-16 (data.lock last_edit_date, fetched 2026-11-22T04:43:14Z), 108,938 parcels; nal-dor snapshot 2026-10-16, 109,374 rows, all from the 2026 Final roll (roll `final`, assessment year 2026).
+- Join counts: polygons 108,938; attributes 109,374; joined 108,923; polygons_without_attributes 15; attributes_without_polygon 451; outside_any_place 50,493.
+- 118,535 polygon rows; 7,898 parcels were merged from 17,495 rows (at most 51 rows for one parcel) and 101,040 came from a single row.
+- `lot_area_m2` over the 108,938 parcels: median 1,560.6, minimum 2.3, maximum 8,896,587.2 square metres; no parcel lacks an area.
+- 58,445 parcels lie in one of 9 municipalities (Gainesville 39,057, Alachua 6,653, Newberry 5,075, High Springs 4,262, Hawthorne 1,232, Archer 785, Waldo 646, Micanopy 472, La Crosse 263); 50,493 are outside every municipality.
 
 ## roads-tiger
 

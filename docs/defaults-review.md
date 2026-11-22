@@ -17,6 +17,8 @@ Files: `assumptions/fl-2026q3.yaml` version 1.6.0 and `assumptions/baseline-zoni
 copied from those files or from a measured run on the Alachua County sample (107,934
 parcels); a number with no source there is labeled estimate.
 
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). Every Alachua count, timing and result on this page (sections 4 and 10, the 107,934-parcel figures) is such a 1.x measurement; the current real 2.x run is in docs/method.md section 24.
+
 ## Contents
 
 1. [How to read this page](#1-how-to-read-this-page)
@@ -114,7 +116,7 @@ These are the four questions from the Session 04 report and what was decided on
 
 ## 4. What the results look like with the current values
 
-Measured on the Alachua sample (107,934 parcels), five handbook benchmark scenarios:
+Historical (1.x engine, pre-outage parcels, not rerun). Measured on the Alachua sample (107,934 parcels), five handbook benchmark scenarios:
 
 - Feasible parcels: 0 in every benchmark, today and under the bill, with the current
   defaults (Session 04 report; the follow-up run of 2026-10-11 gives 0 again).

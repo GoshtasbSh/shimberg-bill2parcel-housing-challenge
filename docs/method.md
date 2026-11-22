@@ -456,6 +456,8 @@ fallback above (coverage, stories, parking).
 
 ## 11. Performance (Alachua, 107,934 parcels, five benchmarks)
 
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). The current real 2.x run is in section 24.
+
 The parcels view is read once (22 columns, Arrow). Every step is numpy or Arrow
 vector arithmetic over whole columns; text columns are built once per distinct value.
 Today is computed once. Today and the scenarios run in worker threads, four scenarios at once (numpy,
@@ -520,6 +522,8 @@ the upper ends come from draws where costs fall or rents rise. These are estimat
 provisional defaults, not forecasts.
 
 ## 12. Break-even histograms (Session 05)
+
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). The current real 2.x run is in section 24.
 
 The simulation never reads parcels. `engine/b2p/histograms.py` (`build`) reads one
 deterministic run folder once and condenses it into per-stratum histograms; every draw
@@ -610,6 +614,8 @@ The model in force is the hazard model of section 20 (D-1.1; the take-up rates a
 
 ## 14. Simulation (Session 05)
 
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). The current real 2.x run is in section 24.
+
 `engine/b2p/simulate.py` runs the draws over the break-even histograms of section 12
 and never reads a parcel table; its only inputs are the histograms, the draw frame of
 section 13, the assumption set, the county ceilings and the horizon.
@@ -679,6 +685,8 @@ section 13, the assumption set, the county ceilings and the horizon.
 
 ## 15. Aggregation and tornado (Session 05)
 
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). The current real 2.x run is in section 24.
+
 `engine/b2p/aggregate.py` turns the simulated series of section 14 into county and
 state results; it reads no parcel table except the per-county flags below.
 
@@ -739,6 +747,8 @@ state results; it reads no parcel table except the per-county flags below.
   others a 90th percentile near 0 and no top driver.
 
 ## 16. Run and reproduce (Session 05)
+
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). The current real 2.x run is in section 24.
 
 `engine/b2p/runs.py` writes one simulation run folder and reproduces it.
 `b2p run simulate --counties 11` (`make run`, data from `B2P_DATA_DIR`, default
@@ -1074,6 +1084,14 @@ The smooth best-hazard rule and the BEBR demand ceiling stay. Where the ceiling 
 - **Threshold.** `demand_limited_binding_share` is read from the assumption set when the key is there. The key is in assumptions/fl-2026q3.yaml and its 2.x file (0.5, estimate: design choice, no published source; team lead decision 2026-11-22; Session V30, 2026-11-22); a set without it falls back to 0.5 and prints the label "estimate, not registered".
 - **Uncapped supply potential.** `uncapped_today` and `uncapped_bill` are the median and 80% interval of each side's five-year units before the ceiling (new plats included), summed per draw over the estimated counties; `uncapped_delta` is bill minus today paired by draw. They come from the hazard evaluator's own pre-cap sum (`Simulated.uncapped`), with no extra evaluate pass.
 - **Where.** The six fields are on every 2.x state row (`state.json`), the state rows of `se.json` and every beta sweep row (`beta_sweep.json`). The run manifest's `demand_limited` holds per scenario the share, flag, label, threshold and threshold label. The API run detail carries the state rows and `demand_limited_labels`. A state Figure puts the label in `labels`, the flag in `ceiling_binding` and the uncapped band in `cannot_say`. A 1.x run writes none of them, so its files are unchanged.
+
+## 24. Current real Alachua 2.x run (stale-number audit, 2026-11-22; DIAGNOSTIC until the gate)
+- Run `7b5b4f43` (main e63a0f8, clean tree): `b2p run simulate --counties 11 --draws 1024 --seed 42 --assumptions assumptions/fl-2026q3-v2.yaml --fitted 12001=f3349e13...`, the 2.x assumption set, fitted file `validation/fitted/12001-f3349e13...json` (schema 4, real Alachua fit, fit years 2016-2019), data snapshot 2026-11-21 (parcels-fgio 2026-11-16, nal-dor 2026-10-16), option rule smooth_max (the default), beta 0 (registered point) with the sweep on [0, beta_cap].
+- Builder floor: e0 0.512592832849 against the prior's high end 0.4741 (run manifest `builder_floor`); the run prints "builder response at floor".
+- Five-year permits authorized, bill minus today, median (80% interval): missing-middle 246.2 (0.0 to 2,663.5), transit 246.2 (0.0 to 2,223.7), adu, fees and parking 0.0 (0.0 to 0.0).
+- Demand-limited (section 23): the BEBR ceiling binds in 96.7% of missing-middle draws (`ceiling_binds_share` 0.9668), and in 88.7% of transit draws (0.8867), so both headlines are labelled demand-limited; adu, fees and parking 47.1% (0.4707, not flagged).
+- Speed (builder machine, load 8 to 16, not judged): 31.07 s wall, 2.64 GB peak (`/usr/bin/time -l`); inside the run 28.37 s: deterministic and histograms 20.91 s, hazard draws and simulation 6.05 s, place rollup and atom store 0.18 s (62,880 atoms), aggregation 0.13 s, write 0.02 s.
+- Proxy accuracy now (`b2p data proxy-accuracy --county 11`, 1.6 s): 63,746 of 108,795 parcels match (58.6%); verified class not other 63,034 of 85,879 (73.4%); 1,005 verified two_family parcels never match.
 
 <!-- make docs: equations begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
 ## 20. Model equations and code map
