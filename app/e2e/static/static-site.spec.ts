@@ -8,7 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 const dir = process.env.B2P_STATIC_E2E_DIR ?? "";
 const index = JSON.parse(readFileSync(join(dir, "site", "publish.json"), "utf8")) as { runs: Array<{ run_id: string; files: Record<string, string> }> };
-const bills = JSON.parse(readFileSync(join(dir, "site", "bills.json"), "utf8")) as { bills: Array<{ run_id: string }> };
+const bills = JSON.parse(readFileSync(join(dir, "site", "bills.json"), "utf8")) as { bills: Array<{ run_id: string; project_id: string }> };
 const RUN = bills.bills[0]?.run_id ?? "";
 const run = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "run.json"), "utf8")) as {
   places: Array<{ fips: string; name: string }>;
@@ -50,6 +50,22 @@ test("home opens the latest published run from data/, with no fixture banner and
   expect(seen.some((p) => p.startsWith("/api"))).toBe(false);
   expect(seen).toContain("/data/publish.json");
   expect(seen).toContain(`/data/runs/${RUN}/run.json`);
+});
+
+test("home links carry the published bill's alias and every one opens a real page (lead fix 1 after 7c9c6ea)", async ({ page }) => {
+  const alias = bills.bills[0]?.project_id ?? "";
+  await page.goto("/");
+  await settle(page);
+  const hrefs = [...new Set(await page.locator("a[href^='/fl/']").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? "")))];
+  expect(hrefs.length).toBeGreaterThan(0);
+  for (const href of hrefs) expect(href.startsWith(`/fl/${alias}/`), href).toBe(true);
+  for (const href of hrefs) {
+    await page.goto(href);
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1 }), href).toHaveCount(1);
+    await expect(page.getByText("This run is not in this workspace"), href).toHaveCount(0);
+    await expect(page.getByText("No numbers are shown from this run"), href).toHaveCount(0);
+  }
 });
 
 test("results: the statewide Figure, its uncapped supply line and builder-response label, from the published run", async ({ page }) => {
@@ -157,6 +173,22 @@ test("a run.json whose bytes differ from publish.json's sha is refused, and no n
   await settle(page);
   await expect(page.getByText("No numbers are shown from this run")).toBeVisible();
   await expect(page.getByText(/homes permitted/)).toHaveCount(0);
+});
+
+test("a published beta_sweep.json or ledger.json whose bytes differ from its sha says the file failed its check (lead fix 2)", async ({ page }) => {
+  for (const name of ["beta_sweep.json", "ledger.json"]) {
+    await page.route(`**/data/runs/*/${name}`, async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, body: `${await res.text()} ` }); // one byte more: still JSON, only the sha check refuses it
+    });
+  }
+  await page.goto(`/fl/published/${RUN.slice(0, 8)}/compare?run_hash=${RUN}`);
+  await settle(page);
+  await expect(page.getByText("Ranking across builder response: the published beta sweep failed its check, so no ranking is shown.")).toBeVisible();
+  await page.goto(`/fl/published/${RUN.slice(0, 8)}/why?run_hash=${RUN}`);
+  await settle(page);
+  await expect(page.getByText("Clause ledger: the published file failed its check, so no rows are shown")).toBeVisible();
+  await expect(page.getByText(/Clause ledger: not computed/)).toHaveCount(0);
 });
 
 test("no write route: the static build has no workbench page and makes no request outside data/", async ({ page }) => {

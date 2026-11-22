@@ -400,4 +400,26 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 - The real Alachua republish (rules.json and ledger.json on the real run) was not re-checked: this session's tool policy blocked reading bill2parcel/data. If a rules file changed since that run, publish now refuses it by design. Lead to run: `B2P_DATA_DIR=<real data> uv run python -c ...` through bench case AlachuaPublishV2.
 - Not done here: the static levers.json and clauses.json units (they live on v3/V27-wp1c with WP1c's files), grids (WP1c after V25).
 
+
+## Lead fixes after the 7c9c6ea merge (branch v3/V27-fix from main 7c9c6ea)
+| Fix | Commit | What |
+|---|---|---|
+| 1 | 6a29daa | In static mode defaultBill is the first published bill's alias (its project_id, slug checked), set at boot with the latest run, never the fixture bill.json alias. Static e2e: every /fl/ link on home carries that alias and opens a page with one h1, no unknown-run and no refusal text; with the fixture alias the test fails (mutant killed). Bytes: main's static first route was already 92,180 B, over the 92,160 B cap after the V30-fix merge. context.tsx now drops the figma-only laterField import outside figma mode, which removes a split chunk: static 92,180 to 92,098 B, default 92,102 to 92,100 B. |
+| 2 | ca7da20 | Checker note a. An unlisted unit file is absent (Refused.absent): the page says "not computed". A listed beta_sweep.json or ledger.json that fails its sha or parse is a plain refusal: compare says "the published beta sweep failed its check, so no ranking is shown", why says "Clause ledger: the published file failed its check, so no rows are shown". Unit tests and a static e2e (one byte added, sha refuses). gz default 92,104 B, static 92,089 B. |
+| 3 | 3c081e7 | csvCell's leading-formula guard is tested per character (+, -, tab, CR, and a CR not at the start); the CR mutant is killed. |
+
+- Checks: vitest src/data, compare, results, charts 435 passed; static e2e 29 passed, 3 skipped; make lint rc 0. Full suite not run (lead lock).
+
+
+## Lead jobs 2026-11-22 evening (v3/V27-fix)
+
+| Job | Commit | What |
+|---|---|---|
+| Static perf budget | df0f9da | src/perf-budget.test.ts also builds `--mode static` and holds its first-route JS gzip to the 92,160 B cap. A cap of 92,000 fails it (92,089 B then). |
+| Headroom | 2e59f66, then (lead) the polyfill change reverted | Default / static first-route gz: base 92,104 / 92,089. (1) ENTRY_SHARED takes only react, react-dom, react-router and scheduler from node_modules, so the lazy validator's ajv runtime leaves the first route: 91,947 / 91,925. (2) Brand and FixtureBanner in their own kit files (Marks.tsx and Panel.tsx re-export them), so PublicBars and PageState no longer pull Seal, TierChip, SourceMarker, Headline and Callout into the first route: 91,114 / 91,107. Headroom 1,046 / 1,053 B. The modulepreload polyfill stays (lead: old Safari and Firefox must not fetch chunks serially; turning it off saved 265 B). A new test pins the marks and the ajv runtime out of both first routes (moving Brand back fails it). |
+| Ledger sha (lead option 1) | 7ba4f24 | RunManifest.ledgers: {rules input path: sha256 of <stem>-clause-ledger.csv} recorded at run time, a recorded input not in run_hash (it changes no number). Publish ships ledger.json only when every ledger it finds has the recorded sha; a ledger with no sha, another sha, or gone since the run leaves ledger.json out, so the page says "not computed". A run with no ledger has no ledgers key (manifest bytes unchanged). Tests: engine/tests/test_publish_rules.py (15, including a real livelocal run and a mixed run that kills the all-or-nothing mutant). Bench (run_simulation, synthetic, adu-benchmark + livelocal, 16 draws, 5 timed each, load 26 to 50, not judged): 0.329 s before, 0.360 s after, noise; _ledger_shas alone 0.233 ms per run. |
+
+- Vocab gate (lead, main red from 10ee19b): pages/compare/exports.ts takes "change in homes", "No value" and "not computed" from vocab.ts and emptyValue.ts; src/api/vocab-literals.test.ts passes.
+- Checks: perf-budget 9 passed; vitest src/kit, src/data, gallery, App 436 passed; engine publish_rules 15, publish_run + manifests + runs + v23 reproduce 100 passed; static e2e 29 passed, 3 skipped; tsc clean.
+
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)

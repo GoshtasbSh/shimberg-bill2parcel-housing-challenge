@@ -242,7 +242,8 @@ def _rules_files(manifest: Any, run: str) -> dict[str, bytes]:
     it (b2p.compiler.ledger), with its rules_file id, when one exists. A changed,
     missing or linked rules file, a linked ledger, a ledger whose header is not the
     ledger columns or a row naming a rule the file lacks is refused. No rules input:
-    no files; no ledger beside any rules file: no ledger.json."""
+    no files; no ledger beside any rules file, or any ledger without the sha the run
+    recorded (manifest ledgers, V27 lead decision): no ledger.json."""
     import csv
     import io
 
@@ -256,6 +257,11 @@ def _rules_files(manifest: Any, run: str) -> dict[str, bytes]:
     inputs = [i for i in manifest.inputs if i.role == "rules"]
     if not inputs:
         return {}
+    # V27 (lead decision 2026-11-22): a ledger ships only with the sha the run
+    # recorded (manifest ledgers); one the run did not record, or with another sha,
+    # leaves ledger.json out (the page says "not computed"), never unverified rows.
+    recorded = manifest.ledgers or {}
+    verified = True
     data = data_dir()
     for i in inputs:
         path = resolve_input(i.path, data)
@@ -279,10 +285,16 @@ def _rules_files(manifest: Any, run: str) -> dict[str, bytes]:
             for r in rf.rules
         ]
         ledger, _ = ledger_paths(path)
+        want = recorded.get(i.path)
         if not ledger.exists() and not ledger.is_symlink():
+            verified = verified and want is None  # recorded but gone since the run
             continue
         try:
-            text = _leaf(ledger.parent, ledger.name, "clause ledger", run).decode()
+            raw = _leaf(ledger.parent, ledger.name, "clause ledger", run)
+            if want is None or hashlib.sha256(raw).hexdigest() != want:
+                verified = False  # written or edited after the run: never shipped
+                continue
+            text = raw.decode()
         except ExportRefused:
             raise
         except (OSError, ValueError) as err:
@@ -306,7 +318,7 @@ def _rules_files(manifest: Any, run: str) -> dict[str, bytes]:
                 )
             entries.append({**row, "rules_file": rf.id})
     files = {RULES_FILE: dumps({"run_hash": run, "rules": rules})}
-    if entries:
+    if entries and verified:
         files[LEDGER_FILE] = dumps({"run_hash": run, "entries": entries})
     return files
 
