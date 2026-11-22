@@ -400,4 +400,14 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 - The real Alachua republish (rules.json and ledger.json on the real run) was not re-checked: this session's tool policy blocked reading bill2parcel/data. If a rules file changed since that run, publish now refuses it by design. Lead to run: `B2P_DATA_DIR=<real data> uv run python -c ...` through bench case AlachuaPublishV2.
 - Not done here: the static levers.json and clauses.json units (they live on v3/V27-wp1c with WP1c's files), grids (WP1c after V25).
 
+
+## Lead fixes after the 7c9c6ea merge (branch v3/V27-fix from main 7c9c6ea)
+| Fix | Commit | What |
+|---|---|---|
+| 1 | 6a29daa | In static mode defaultBill is the first published bill's alias (its project_id, slug checked), set at boot with the latest run, never the fixture bill.json alias. Static e2e: every /fl/ link on home carries that alias and opens a page with one h1, no unknown-run and no refusal text; with the fixture alias the test fails (mutant killed). Bytes: main's static first route was already 92,180 B, over the 92,160 B cap after the V30-fix merge. context.tsx now drops the figma-only laterField import outside figma mode, which removes a split chunk: static 92,180 to 92,098 B, default 92,102 to 92,100 B. |
+| 2 | ca7da20 | Checker note a. An unlisted unit file is absent (Refused.absent): the page says "not computed". A listed beta_sweep.json or ledger.json that fails its sha or parse is a plain refusal: compare says "the published beta sweep failed its check, so no ranking is shown", why says "Clause ledger: the published file failed its check, so no rows are shown". Unit tests and a static e2e (one byte added, sha refuses). gz default 92,104 B, static 92,089 B. |
+| 3 | 3c081e7 | csvCell's leading-formula guard is tested per character (+, -, tab, CR, and a CR not at the start); the CR mutant is killed. |
+
+- Checks: vitest src/data, compare, results, charts 435 passed; static e2e 29 passed, 3 skipped; make lint rc 0. Full suite not run (lead lock).
+
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)
