@@ -10,7 +10,8 @@ const gz = (p) => gzipSync(readFileSync(p), { level: 9 }).length;
 /** First-route bytes of a built dist directory. */
 export function measureDist(dist) {
   const html = readFileSync(join(dist, "index.html"), "utf8");
-  const refs = [...html.matchAll(/(?:src|href)="\/?(assets\/[^"]+)"/g)].map((m) => m[1]);
+  // V23 deploy: a `--base /<path>/` build links "/<path>/assets/...", so any same-site path prefix (or "./") before assets/ is allowed.
+  const refs = [...html.matchAll(/(?:src|href)="(?:\.\/|(?:\/[^"/:]+)*\/)?(assets\/[^"]+)"/g)].map((m) => m[1]);
   const js = refs.filter((r) => r.endsWith(".js"));
   const css = refs.filter((r) => r.endsWith(".css"));
   const assets = readdirSync(join(dist, "assets"));
