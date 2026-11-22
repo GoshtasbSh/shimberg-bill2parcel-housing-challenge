@@ -74,4 +74,64 @@ Not buildable now: evaluate over the store (V23), r_dev and beta levers (hazard.
 
 OTHER-TEAM (lead does not act): any push; Phase S statewide re-bake and real statewide p95 (server, TL10, v3-g); counsel on exporting grids for the public site (B10c, V27).
 
-PREP DONE (waiting for "GO V25" after V23 merges)
+
+## BN BUILT (BUILDABLE NOW, lead GO 2026-11-16, STATUS "A-wave prep answers")
+
+Lead answers Q1-Q6 all (a). Main merged first (593a3d17). Only BN-1 to BN-3 built; the rest waits for V23 and the full "GO V25". No checker agent run (prompt rule). Builder timings carry uptime load and are not judged.
+
+### Commits
+- 1ea78417 BN-1: `api/b2p_api/live.py` `LiveWorker`, `api/tests/test_live.py`.
+- 735b3b11 BN-1 fix: `close()` waited for a busy request up to its time limit (found writing BN-3; red test first, then fixed: kill the group first, close pipes under the lock).
+- 9f2c87d8 BN-2: standby run child in `api/b2p_api/runs.py`, close at API stop in `api/b2p_api/app.py`, tests in `api/tests/test_runs.py`.
+- 2831a09f BN-3: `bench/api_p95.py`, `bench/tests/test_api_p95.py`.
+
+### BN-1 live worker shell (no route, stub evaluate)
+- One child per `LiveWorker`, started by `supervisor.spawn` (posix_spawn, own group, engine allowlist env), watchdog-only memory cap (no RLIMIT_AS), kept between requests.
+- Protocol: one JSON line per request (`id`, `op`, `args`), one JSON line per reply (`ok` or `error`). The child sends `ready` after start.
+- `LiveFallback` (caller turns it into a job), never a partial answer: `time_limit`, `busy`, `memory_cap`, `crashed`, `bad_reply` (reply over its byte cap or not JSON), `start_failed`, `closed`. The worker is killed on each and respawned on the next request.
+- `LiveError` for a refusal; the worker stays up.
+- Defaults, each `estimate`: time limit 1.0 s (about 6.7 x the 150 ms p95 target); start 30 s; cap `LIVE_MEM_MB` = 1,024 + 256 MB (lead Q4); reply cap 64 MiB.
+- Default handlers: `ping`; `evaluate` refuses "not built yet: it waits for the V23 store".
+- Tests: 14 pass. Mutants: 5 of 5 killed (no kill on stop, reply cap check off, memory reason lost, restart count, close wait).
+
+### BN-2 standby run child (V08 CARRYOVER)
+- One pre-imported run child waits for the next run. It is spawned at run submit and after each finished run, so the engine import (about 0.6 s, V08) overlaps the wait.
+- Single use. Taken only when its code, memory cap and environment equal the run's; otherwise it is stopped and a fresh tokened child is spawned.
+- Only for a child whose code starts with `STANDBY_SAFE`: it reads its arguments before any work. `RUN_CHILD` now imports `b2p.public.run_simulation` before it reads stdin. Planted test children without the marker never wait as standby.
+- An idle standby exits when the API goes away (stdin EOF), and `close_standby()` runs at API stop.
+- Behaviour change (TEAM NOTE): a run in a standby has no `--b2p-job=<id>` argv token, so its job record shows `token ""`. At restore only the leader start time proves the group. A standby is kept only when its start time is known. The V08 test that asserted the token now accepts "" with a start time.
+- Tests: 9 new pass. Mutants: 2 of 2 killed once a direct take test was added (the first survivor was the take-side key check).
+- Targeted suites test_runs, test_orphans, test_jobs, test_memcap: 122 passed, 1 skipped.
+
+### BENCH (BN-2, `uv run python -m bench.api_jobs`, synthetic sample, 8 queued runs x 256 draws, not judged)
+| | load (1 min) | run_mean_s, 3 reps | median |
+|---|---|---|---|
+| before (593a3d17) | 26.1 / 37.5 / 44.1 | 6.42 / 3.79 / 4.43 | 4.43 s |
+| after (9f2c87d8 tree) | 67.0 / 59.1 / 57.6 | 2.72 / 2.92 / 3.14 | 2.92 s |
+- About 1.5 s less per run job (median) at a higher load: kept. The shared Mac makes the size of the gain noisy; a judged measure belongs on the quiet window.
+- Idle standby footprint: about 90 MB (phys_footprint, one sample). It exists only between runs: a run takes it at its start and the next one is spawned after the run ends.
+
+### BN-3 `bench/api_p95.py` (synthetic temp sample, never the data folder)
+- Phases: idle, during 8 queued runs, during a live worker running a stub evaluate that spins one core. Each busy p95 is compared with idle against `RATIO_MAX` 1.25 (N7, `estimate`). Output stamped `label: synthetic`, `judged: false`, with the load.
+- One run 2026-11-16 01:05 EST, load 16.0, 200 reads each: idle p95 1.757 ms; run p95 4.637 ms (2.64 x); live stub p95 15.545 ms (8.85 x). Both over 1.25 here. That is a shared Mac at load 16, not a verdict. The live phase is a separate process, so its effect on API reads is CPU contention. The real check needs the judged machine and the real evaluate (WP2).
+- Tests: 9 pass (percentile, ratio, within flag, refusals of empty or bad samples, stub label).
+
+### CHECKS
+- `make test lint` once, under the fulltest lock, 02:05-02:23 EST at 2831a09f, scratch exports set, load 7.9 at start. Exit 0.
+  - pytest: 6027 passed, 18 skipped.
+  - vitest: 57 files, 765 passed, 20 skipped.
+  - playwright: 158 passed.
+  - ruff: all checks passed. mypy: no issues in 122 files.
+
+### NOT DONE (waits for V23 and the full GO)
+- evaluate over the mapped store and its route (openapi.json is edited by V21 and V11e).
+- Lower run cap so run + API + live stay at 8 GB (Q4 a), measured with the store.
+- D-3.1 `_minus` removal (V21 aggregate).
+- r_dev and beta levers (V21 hazard), grids, amendment jobs.
+
+### LOW
+- A restore of a standby-run job logs the existing "record names token ''" warning before it proves the group by start time (jobs.py unchanged on purpose: V08 checker BUG-1 logic).
+- If a standby dies between take and the args write, that run fails as `internal` (the next submit spawns fresh). Rare: only an external kill.
+- BN-3 code was drafted together with its tests, not strictly test first.
+
+BN BUILT
