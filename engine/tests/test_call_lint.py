@@ -244,3 +244,75 @@ def test_shutil_move_is_red_in_every_form() -> None:
 
 def test_shutil_move_is_green_in_b2p_io() -> None:
     assert check("import shutil\nshutil.move(a, b)\n", Path("engine/b2p/io.py")) == []
+
+
+# --- rule set spawn (V21, lead decision after V23's SIGSEGV): no fork --------------
+
+
+def test_subprocess_and_fork_are_red_in_engine_and_api_code() -> None:
+    src = (
+        "import os\nimport subprocess\nfrom subprocess import Popen\n"
+        "subprocess.run(['git'])\nsubprocess.check_output(['x'])\nos.fork()\n"
+        "os.system('x')\nos.posix_spawn('/bin/x', ['x'], {})\n"
+    )
+    for rel in (ENGINE, Path("api/b2p_api/runs.py")):
+        problems = check(src, rel)
+        joined = " ".join(problems)
+        for name in ("subprocess.Popen", "subprocess.run", "subprocess.check_output",
+                     "os.fork", "os.system", "os.posix_spawn"):  # fmt: skip
+            assert name in joined, (rel, name)
+        assert all("use b2p.io.spawn" in p for p in problems)
+
+
+def test_spawn_is_free_in_b2p_io_the_supervisor_tools_and_bench() -> None:
+    src = (
+        "import os\nimport subprocess\nsubprocess.run(['x'])\n"
+        "os.posix_spawn('/x', [], {})\n"
+    )
+    for rel in ("engine/b2p/io.py", "api/b2p_api/supervisor.py",
+                "tools/call_lint.py", "bench/cases/__init__.py"):  # fmt: skip
+        assert check(src, Path(rel)) == [], rel
+
+
+def test_subprocess_error_types_stay_green() -> None:
+    src = (
+        "import subprocess\n"
+        "try:\n    pass\nexcept (subprocess.SubprocessError, OSError):\n    pass\n"
+    )
+    assert check(src) == []
+
+
+def test_the_repo_has_no_spawn_outside_b2p_io() -> None:
+    assert [p for p in lint.check_tree(ROOT) if "b2p.io.spawn" in p] == []
+
+
+# --- V21 (V23 checker finding, lead 2026-11-22): the spawn rules cover tests too ------
+
+
+def test_a_raw_process_start_in_a_test_file_is_flagged(tmp_path: Path) -> None:
+    """A test that forks after pyarrow, DuckDB or threads ran in the same pytest
+    process can crash on macOS (SIGSEGV), so tests start processes with
+    b2p.io.spawn too; a new raw start in a test file is flagged."""
+    tests = tmp_path / "engine" / "tests"
+    tests.mkdir(parents=True)
+    (tests / "test_x.py").write_text(
+        "import subprocess\nsubprocess.run(['git', 'status'])\n", encoding="utf-8"
+    )
+    problems = [p for p in lint.check_tree(tmp_path) if "unused" not in p]
+    assert any(
+        "engine/tests/test_x.py:2" in p and "b2p.io.spawn" in p for p in problems
+    )
+
+
+def test_the_cli_tests_start_their_processes_with_spawn() -> None:
+    for name in ("test_cli_imports.py", "test_cli.py"):
+        rel = Path("engine/tests") / name
+        assert name not in {Path(f).name for f in lint.SPAWN_TEST_EXEMPT}
+        source = (ROOT / rel).read_text(encoding="utf-8")
+        assert lint.check_source(source, rel) == [], name
+
+
+def test_every_exempt_test_file_names_its_reason_and_exists() -> None:
+    for file, why in lint.SPAWN_TEST_EXEMPT.items():
+        assert (ROOT / file).is_file(), file
+        assert why.strip(), file

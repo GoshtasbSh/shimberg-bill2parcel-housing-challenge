@@ -19,8 +19,10 @@ gate (ARCH-12b, A2-M7) and the chunk contract (D-4.1: fixed blocks of 4,096 atom
 global index, block sums merged in block order).
 """
 
+import os
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 
@@ -32,7 +34,13 @@ from b2p import methods as registry
 from b2p.draws import DrawFrame, RentSplit, cap_factor
 from b2p.histograms import NFIN, FinanceTerms, financed_g
 from b2p.methods import Resolved, five_year
-from b2p.options import BPS_CLASSES, COST_GROUPS, cost_group_index, spec
+from b2p.options import (
+    BPS_CLASSES,
+    COST_GROUPS,
+    R_DEV_CLASSES,
+    cost_group_index,
+    spec,
+)
 
 Array = npt.NDArray[Any]
 
@@ -68,6 +76,9 @@ Z_AXES: tuple[str, ...] = ("beta", "shock")
 # key). G_FIELDS are the evaluator's g inputs in the order of Bounds.signs.
 G_FIELDS: tuple[str, ...] = ("cost", "k", "rate", "ltc", "premium", "wind", "cap_rate")
 _ALL_GROUPS = tuple(range(len(COST_GROUPS)))
+# V21 WP2 (lead decision "For-sale stack in simulation"): with the fixed for-sale
+# keys, these axes move rental slots only; a for-sale slot reads the fixed values.
+RENTAL_ONLY_AXES: frozenset[str] = frozenset({"soft_cost_share", "builder_margin"})
 AXIS_FIELDS: dict[str, tuple[str, tuple[int, ...]]] = {
     "hard_cost_per_sqft": ("cost", (COST_GROUPS.index("adu"),)),
     "hard_cost_scale_1_to_4_units": ("cost", (COST_GROUPS.index("classes_1_4"),)),
@@ -161,6 +172,9 @@ EQUATIONS: tuple[dict[str, str], ...] = (
 # _TILE_DRAWS; a speed setting only, every value is the same at any tile size.
 ATOM_CHUNK = 4096
 _TILE_DRAWS = 16
+# V21 WP1 FIX2: threads per block for the draw tiles; a speed setting only (every
+# value is the same at any count). Four leaves cores for the API and the store.
+EVAL_THREADS = min(4, os.cpu_count() or 1)
 
 
 class Adu(NamedTuple):
@@ -172,6 +186,48 @@ class Adu(NamedTuple):
     carry: Array
     cap: Array
     valid: Array
+
+
+class RDevTerms(NamedTuple):
+    """Developer-provided parking on the hazard path (V21 WP2, D-1.43, benchmark 4):
+    per atom and slot the local spaces per unit before r_dev (base), the fees and
+    the review cost (USD), and dep, True where the slot's parking depends on r_dev
+    (base below the class high); per slot the cost per space (cps) and the r_dev
+    class index into R_DEV_CLASSES (rcls); the same for the ADU option. A dependent
+    slot's other cost is (fees + units x max(max(base, r), 0) x cps) + review at the
+    draw's r, the pipeline's operation order (b2p.rdev._price)."""
+
+    base: Array
+    fees: Array
+    review: Array
+    dep: Array
+    cps: Array
+    rcls: Array
+    adu_base: Array
+    adu_fees: Array
+    adu_review: Array
+    adu_dep: Array
+    adu_cps: float
+    adu_rcls: int
+    adu_units: Array | None = None  # (A,) ADU units per lot; None reads 1
+
+    def take(self, idx: Array) -> "RDevTerms":
+        """The terms of the atoms at idx."""
+        return self._replace(
+            base=np.asarray(self.base)[idx], fees=np.asarray(self.fees)[idx],
+            review=np.asarray(self.review)[idx], dep=np.asarray(self.dep)[idx],
+            adu_base=np.asarray(self.adu_base)[idx],
+            adu_fees=np.asarray(self.adu_fees)[idx],
+            adu_review=np.asarray(self.adu_review)[idx],
+            adu_dep=np.asarray(self.adu_dep)[idx],
+            adu_units=None if self.adu_units is None
+            else np.asarray(self.adu_units)[idx],
+        )  # fmt: skip
+
+    def dependent(self) -> Array:
+        """Per atom: True when any slot or its ADU option depends on r_dev."""
+        dep = np.asarray(self.dep, bool).any(axis=1)
+        return np.asarray(dep | np.asarray(self.adu_dep, bool), dtype=bool)
 
 
 @dataclass(frozen=True, eq=False)
@@ -207,6 +263,7 @@ class Atoms:
     valid: Array
     tau: float
     adu: Adu | None = None
+    rdev: RDevTerms | None = None  # V21 WP2: benchmark-4 parking (D-1.43)
 
     def __post_init__(self) -> None:
         a = np.asarray(self.row).shape[0]
@@ -275,6 +332,23 @@ class Atoms:
                     "refused: a valid ADU option needs hard and other cost of at "
                     "least 0 and a total above 0 (g_ADU = RLV / total ADU cost)"
                 )
+        if self.rdev is not None:
+            r = self.rdev
+            if (
+                any(
+                    np.asarray(x).shape != (a, k)
+                    for x in (r.base, r.fees, r.review, r.dep)
+                )
+                or any(
+                    np.asarray(x).shape != (a,)
+                    for x in (r.adu_base, r.adu_fees, r.adu_review, r.adu_dep)
+                )
+                or np.asarray(r.cps).shape != (k,)
+                or np.asarray(r.rcls).shape != (k,)
+            ):
+                raise ValueError("r_dev terms need one value per atom and slot")
+            if self.adu is None and np.asarray(r.adu_dep).any():
+                raise ValueError("r_dev ADU terms need the ADU option")
 
     @property
     def size(self) -> int:
@@ -308,6 +382,14 @@ class Draws:
     shock: Array
     beta: Array
     alpha_adu: Array
+    # V21 WP2 (D-1.43): r_dev (n, len(R_DEV_CLASSES)) spaces per unit per class,
+    # from the one comonotone column-14 uniform; None when the run has no r_dev.
+    r_dev: Array | None = None
+    # V21 WP2 (lead decision "For-sale stack in simulation"): a for-sale slot's cost
+    # multiplier (n, len(COST_GROUPS)) and its 1 + fixed margin (b2p.draws
+    # FOR_SALE_KEYS); None: every slot reads cost and k.
+    cost_fs: Array | None = None
+    k_fs: float | None = None
 
     def __post_init__(self) -> None:
         n = np.asarray(self.beta).shape[0] if np.asarray(self.beta).ndim == 1 else -1
@@ -339,6 +421,21 @@ class Draws:
             raise ValueError("the drawn and the default cap rate must be above 0")
         if not (np.asarray(self.k) > 0.0).all() or (np.asarray(self.ltc) > 1.0).any():
             raise ValueError("finance k must be above 0 and loan-to-cost at most 1")
+        if self.r_dev is not None:
+            r = np.asarray(self.r_dev)
+            if r.shape != (n, len(R_DEV_CLASSES)) or not np.isfinite(r).all():
+                raise ValueError(
+                    f"r_dev must be finite with shape ({n}, {len(R_DEV_CLASSES)})"
+                )
+        if (self.cost_fs is None) != (self.k_fs is None):
+            raise ValueError("cost_fs and k_fs come together (the for-sale stack)")
+        if self.cost_fs is not None:
+            c = np.asarray(self.cost_fs)
+            if c.shape != (n, len(COST_GROUPS)) or not np.isfinite(c).all():
+                raise ValueError(f"cost_fs must be finite with shape ({n}, groups)")
+            k_fs = float(self.k_fs)  # type: ignore[arg-type]
+            if not (np.isfinite(k_fs) and k_fs > 0.0):
+                raise ValueError("k_fs (1 + the for-sale margin) must be above 0")
 
     @property
     def n(self) -> int:
@@ -368,6 +465,17 @@ class Draws:
         if cost.ndim == 1:
             cost = np.repeat(cost[:, None], len(COST_GROUPS), axis=1)
         f = frame.finance()
+        cost_fs, k_fs = frame.cost_mult_for_sale, frame.margin_k_for_sale
+        sale_k0 = terms.sale_k0()  # V21 WP2: the k0_of value _agree_fin reads
+        if k_fs is None and f is None and sale_k0 is not None:
+            # deterministic terms, as simulate._for_sale_of: the frame's own cost
+            # and the terms' for-sale margin
+            cost_fs, k_fs = cost, sale_k0
+        elif k_fs is not None and sale_k0 is not None and k_fs != sale_k0:
+            raise ValueError(
+                f"the frame's for-sale margin {k_fs} differs from the run's "
+                f"for-sale margin {sale_k0} (FinanceTerms.k0_of)"
+            )
         a = np.asarray(alpha, dtype=np.float64)
         a = np.broadcast_to(a, (n, *a.shape[-2:]))
         zero = np.zeros(a.shape[:2])
@@ -388,6 +496,8 @@ class Draws:
                 if alpha_adu is None
                 else np.broadcast_to(alpha_adu, zero.shape)
             ),
+            cost_fs=cost_fs,
+            k_fs=k_fs,
         )
 
 
@@ -411,11 +521,16 @@ class Evaluated(NamedTuple):
     """evaluate's result. units (rows, len(CLASSES), n) is the expected five-year
     redevelopment units per row, BPS class and draw, after the demand ceiling;
     uncapped (rows, n) their sum over classes before it; adu (rows, n) the expected
-    five-year ADUs, never part of the BPS sum or the ceiling (D-1.41)."""
+    five-year ADUs, never part of the BPS sum or the ceiling (D-1.41). V23: when
+    evaluate is given sub rows, sub_units (n_sub, n) holds each sub row's units summed
+    over classes before the ceiling and sub_adu (n_sub, n) its ADUs, from the same
+    pass (A2-10 place rollup, D-4.4 geo-cell outputs); None otherwise."""
 
     units: Array
     uncapped: Array
     adu: Array
+    sub_units: Array | None = None
+    sub_adu: Array | None = None
 
 
 def _checked(overrides: Overrides | None) -> Overrides:
@@ -445,6 +560,31 @@ def margins(atoms: Atoms, u: Draws, overrides: Overrides | None = None) -> Array
             t = slice(dlo, dlo + _TILE_DRAWS)
             g = block.g(u, t, ov, _rent(u, t, block.millage, ov))
             out[t, block.at] = np.where(block.valid[None], g, np.nan)
+    return out
+
+
+def adu_margins(atoms: Atoms, u: Draws, overrides: Overrides | None = None) -> Array:
+    """Return g_ADU per draw and atom, shape (n, A): the ADU's financed residual
+    over its total cost, exactly as evaluate computes it (_adu_g with the block's
+    rents and r_dev terms); NaN where the lot has no ADU option. The ADU alpha root
+    reads it (V21 WP2, D-1.41)."""
+    ov = _checked(overrides)
+    out = np.full((u.n, atoms.size), np.nan)
+    d = atoms.adu
+    if d is None:
+        return out
+    valid = np.asarray(d.valid, dtype=bool)
+    for lo in range(0, atoms.size, ATOM_CHUNK):
+        at = slice(lo, lo + ATOM_CHUNK)
+        v = valid[at]
+        if not v.any():
+            continue
+        block = _Block(atoms, at, ov)
+        for dlo in range(0, u.n, _TILE_DRAWS):
+            t = slice(dlo, dlo + _TILE_DRAWS)
+            rq = _rent(u, t, block.millage, ov)
+            ga = _adu_g(d, at, v, block.tau, u, t, ov, rq, atoms.rdev)
+            out[t, at] = np.where(v[None], ga, np.nan)
     return out
 
 
@@ -576,7 +716,9 @@ def inspect_lot(
         whole = slice(0, u.n)
         rq = _rent(u, whole, np.asarray(atoms.millage)[at], ov)
         try:
-            g_adu = _adu_g(atoms.adu, at, np.ones(1, bool), atoms.tau, u, whole, ov, rq)
+            g_adu = _adu_g(
+                atoms.adu, at, np.ones(1, bool), atoms.tau, u, whole, ov, rq, atoms.rdev
+            )
         except ValueError:  # no total ADU cost above 0 at some draw: no margin
             continue
         out[i] = (g_adu[:, 0] >= 0.0).sum() / u.n
@@ -605,7 +747,22 @@ class _Block:
         self.carry = np.where(self.valid, np.asarray(atoms.carry, np.float64)[at], 0)
         self.cap = np.where(self.valid, np.asarray(atoms.cap, np.float64)[at], 0)
         self.tau = float(atoms.tau)
+        self.fee = fee
+        # V21 WP2 (D-1.43): the block's r_dev terms, only when a slot depends on r
+        self.rdev = None
+        if atoms.rdev is not None and np.asarray(atoms.rdev.dep, bool)[at].any():
+            rd = atoms.rdev.take(at)
+            self.rdev = rd
+            # read once per block, not per tile (V21 WP2, performance)
+            self.rd_rcls = np.asarray(rd.rcls, dtype=np.int64)
+            self.rd_base = np.asarray(rd.base, np.float64)[None]
+            self.rd_cps = np.asarray(rd.cps, dtype=np.float64)[None, None, :]
+            self.rd_fees = np.asarray(rd.fees, np.float64)[None]
+            self.rd_review = np.asarray(rd.review, np.float64)[None]
+            self.rd_keep = ~np.asarray(rd.dep, bool)[None]
+            self.rd_stored = np.ascontiguousarray(fin[None, :, :, 2])
         self.all_rent = not self.for_sale.any()
+        self.any_sale = bool((self.for_sale & self.valid).any())
         self.invalid = ~self.valid
         self.some_invalid = bool(self.invalid.any())
 
@@ -622,21 +779,82 @@ class _Block:
             r3 = np.where(sale, 1.0, r[:, :, None])
             q3 = np.where(sale, 1.0, q[:, :, None])
         c = u.cost[t][:, self.group]
+        k = u.k[t, None, None]
+        if u.cost_fs is not None and self.any_sale:
+            # V21 WP2: a for-sale slot reads the fixed soft share and margin
+            sale = self.for_sale[None]
+            c = np.where(sale, np.asarray(u.cost_fs)[t][:, self.group], c)
+            k = np.where(sale, float(u.k_fs or 1.0), k)
         if ov.cost_scale != 1.0:
             c = c * ov.cost_scale
+        other = None if self.rdev is None else self._rdev_other(u, t)
         s = financed_g(
             self.fin, self.carry[None], self.cap[None], self.tau, c, r3,
-            u.k[t, None, None], u.rate[t, None, None], u.ltc[t, None, None], q3,
-            u.wind[t, None, None],
+            k, u.rate[t, None, None], u.ltc[t, None, None], q3,
+            u.wind[t, None, None], other=other,
         )  # fmt: skip
         s /= self.acq
         if self.some_invalid:
             s[:, self.invalid] = -np.inf
         return s
 
+    def _rdev_other(self, u: Draws, t: slice) -> Array:
+        """The other cost (fin column 2) per draw of t, (d, m, K): a dependent slot's
+        re-priced at the draw's r_dev in the pipeline's operation order (b2p.rdev.
+        _price: (fees + units max(max(base, r), 0) cps) + review), the fee override
+        added as for every slot; other slots keep their stored numbers. In place on
+        one buffer: each step is the same IEEE operation (a x b == b x a, a + b ==
+        b + a), so the bits equal the plain expression (V21 WP2, performance)."""
+        if u.r_dev is None:
+            raise ValueError(
+                "refused: the atoms carry r_dev terms (benchmark 4) but the draws "
+                "have no r_dev (Draws.r_dev)"
+            )
+        r = np.asarray(u.r_dev, dtype=np.float64)[t][:, self.rd_rcls][:, None, :]
+        o = np.maximum(self.rd_base, r)
+        np.maximum(o, 0.0, out=o)
+        o *= self.units[None]
+        o *= self.rd_cps
+        o += self.rd_fees
+        o += self.rd_review
+        if self.fee != 0.0:
+            o += self.fee * self.units[None]
+        np.copyto(o, self.rd_stored, where=self.rd_keep)
+        return o
+
+
+def _adu_rdev_other(
+    rd: RDevTerms, at: Any, valid: Array, fin: Array, ov: Overrides, u: Draws,
+    t: slice,
+) -> Array:  # fmt: skip
+    """The ADU's other cost per draw of t, (d, m): re-priced at r_dev where its
+    parking depends on r (D-1.43), the stored number elsewhere."""
+    if u.r_dev is None:
+        raise ValueError(
+            "refused: the atoms carry r_dev terms (benchmark 4) but the draws have "
+            "no r_dev (Draws.r_dev)"
+        )
+    dep = np.asarray(rd.adu_dep, bool)[at] & valid
+    units = (
+        np.ones(dep.shape)
+        if rd.adu_units is None
+        else np.asarray(rd.adu_units, np.float64)[at]
+    )
+    units = np.where(valid, units, 0.0)
+    r = np.asarray(u.r_dev, dtype=np.float64)[t][:, int(rd.adu_rcls)][:, None]
+    per_unit = np.maximum(np.asarray(rd.adu_base, np.float64)[at][None], r)
+    spaces = units[None] * np.maximum(per_unit, 0.0)
+    other = (np.asarray(rd.adu_fees, np.float64)[at][None] + spaces * rd.adu_cps) + (
+        np.asarray(rd.adu_review, np.float64)[at][None]
+    )
+    other = other + ov.fee_per_unit * ov.fee_multiplier
+    stored = (fin[:, 2] + ov.fee_per_unit * ov.fee_multiplier)[None]
+    return np.where(dep[None], other, stored)
+
 
 def _adu_g(d: Adu, at: slice, valid: Array, tau: float, u: Draws, t: slice,
-           ov: Overrides, rq: tuple[Array, Array]) -> Array:  # fmt: skip
+           ov: Overrides, rq: tuple[Array, Array],
+           rdev: RDevTerms | None = None) -> Array:  # fmt: skip
     """Return g_ADU per draw of t and atom of the block, (d, m): the financed
     residual over the total ADU cost k T + phi x loan (ADU_MARGIN_LABEL); 0 where
     the lot has no ADU option (valid False). Raise ValueError when a valid ADU's
@@ -646,9 +864,11 @@ def _adu_g(d: Adu, at: slice, valid: Array, tau: float, u: Draws, t: slice,
     fin = np.where(valid[:, None], np.asarray(d.fin, dtype=np.float64)[at], 0.0)
     carry = np.where(valid, np.asarray(d.carry, dtype=np.float64)[at], 0.0)[None]
     cap = np.where(valid, np.asarray(d.cap, dtype=np.float64)[at], 0.0)[None]
-    other = fin[:, 2] + ov.fee_per_unit * ov.fee_multiplier
+    other = (fin[:, 2] + ov.fee_per_unit * ov.fee_multiplier)[None]
+    if rdev is not None and np.asarray(rdev.adu_dep, bool)[at].any():
+        other = _adu_rdev_other(rdev, at, valid, fin, ov, u, t)
     k, rate, ltc = u.k[t, None], u.rate[t, None], u.ltc[t, None]
-    total = (u.cost[t, ADU_GROUP, None] * ov.cost_scale) * fin[None, :, 1] + other[None]
+    total = (u.cost[t, ADU_GROUP, None] * ov.cost_scale) * fin[None, :, 1] + other
     value = r * fin[None, :, 0] - (
         q * fin[None, :, 4] + (q * u.wind[t, None]) * fin[None, :, 5]
     )
@@ -774,11 +994,19 @@ def _bounds_at(atoms: Atoms, u: Draws, ov: Overrides, at: Any) -> Bounds:
     v, h, o, f, i_f, i_w = (fin[..., j] for j in range(NFIN))
     cost = np.asarray(u.cost, dtype=np.float64)
     c_lo, c_hi = cost.min(axis=0)[b.group], cost.max(axis=0)[b.group]
+    k_lo, k_hi = float(u.k.min()), float(u.k.max())
+    k_box: _Iv = (k_lo, k_hi)
+    if u.cost_fs is not None and b.any_sale:  # V21 WP2: each slot's own stack
+        fs = np.asarray(u.cost_fs, dtype=np.float64)
+        sale = b.for_sale
+        c_lo = np.where(sale, fs.min(axis=0)[b.group], c_lo)
+        c_hi = np.where(sale, fs.max(axis=0)[b.group], c_hi)
+        kf = float(u.k_fs or 1.0)
+        k_box = (np.where(sale, kf, k_lo), np.where(sale, kf, k_hi))
     cs = ov.cost_scale
     c_box = (c_lo * cs, c_hi * cs) if cs != 1.0 else (c_lo, c_hi)
     p0, p1 = float(u.premium.min()), float(u.premium.max())
     s0, s1 = float(u.cap_rate.min()), float(u.cap_rate.max())
-    k_box = (float(u.k.min()), float(u.k.max()))
     rt_box = (float(u.rate.min()), float(u.rate.max()))
     l_box = (float(u.ltc.min()), float(u.ltc.max()))
     w_box = (float(u.wind.min()), float(u.wind.max()))
@@ -817,7 +1045,7 @@ def _bounds_at(atoms: Atoms, u: Draws, ov: Overrides, at: Any) -> Bounds:
     signs = [_join(_sign(pa), _sign(pb), use_a, use_b) for pa, pb in partials]
     sure = np.logical_and.reduce([s != 2 for s in signs]) & b.valid
     down = [s == -1 for s in signs]  # take the high end for the lowest g
-    box_c = (cost.min(axis=0)[b.group], cost.max(axis=0)[b.group])
+    box_c = (c_lo, c_hi)
     boxes: tuple[_Iv, ...] = (box_c, k_box, rt_box, l_box, (p0, p1), w_box, (s0, s1))
 
     def corner(high: bool) -> Array:
@@ -913,11 +1141,15 @@ def registry_signs(
     b = bounds(atoms, u, overrides)
     group = np.asarray(atoms.group, dtype=np.int64)
     out: dict[str, Array] = {}
+    sale = np.asarray(atoms.for_sale, dtype=bool)
     for axis in G_AXES:
         field, groups = AXIS_FIELDS[axis]
         own = b.signs[..., G_FIELDS.index(field)]
         if field == "cost":
             own = np.where(np.isin(group, groups), own, 0).astype(np.int8)
+        if u.cost_fs is not None and axis in RENTAL_ONLY_AXES:
+            # V21 WP2: the fixed for-sale stack; soft and margin never enter
+            own = np.where(sale, 0, own).astype(np.int8)
         out[axis] = own
     return out
 
@@ -929,6 +1161,20 @@ def lane(settle_walls: Sequence[float]) -> str:
 
 
 def _settle(
+    atoms: Atoms, u: Draws, ov: Overrides, rule: Any, gate: bool = True
+) -> Settled:
+    """The interval settle (below); V21 WP2: an atom whose parking depends on r_dev
+    is never settled (its g moves with the draw's r, D-1.43)."""
+    st = _settle_core(atoms, u, ov, rule, gate)
+    if atoms.rdev is None:
+        return st
+    dep = atoms.rdev.dependent()
+    if not dep.any():
+        return st
+    return st._replace(p1=st.p1 & ~dep, p0=st.p0 & ~dep, skip=st.skip & ~dep)
+
+
+def _settle_core(
     atoms: Atoms, u: Draws, ov: Overrides, rule: Any, gate: bool = True
 ) -> Settled:
     a = atoms.size
@@ -1000,9 +1246,9 @@ def _can_settle(
     g0 = b.g(u, t, ov, _rent(u, t, b.millage, ov))[0]  # (m, K), -inf if invalid
     ok = b.valid
     cls = b.cls
-    f_lo = np.where(g0 >= 0.0, b0 * g0, b1 * g0)
-    f_hi = np.where(g0 >= 0.0, b1 * g0, b0 * g0)
-    with np.errstate(invalid="ignore"):
+    with np.errstate(invalid="ignore"):  # beta 0 x g -inf (an invalid slot): masked
+        f_lo = np.where(g0 >= 0.0, b0 * g0, b1 * g0)
+        f_hi = np.where(g0 >= 0.0, b1 * g0, b0 * g0)
         up = np.where(ok, az_lo[cls] + f_lo, -np.inf).max(axis=1)
         down = np.where(ok, az_hi[cls] + f_hi, np.inf).min(axis=1)
     return np.asarray((up > zs - _GATE_SLACK) | (down < -zs + _GATE_SLACK))
@@ -1036,11 +1282,34 @@ class BlockSum(NamedTuple):
     rows: Array
     units: Array
     adu: Array
+    # V23: the sub rows the block's atoms reach, in order, with their units summed
+    # over classes (s, n) and ADUs (s, n); None without sub rows
+    sub_rows: Array | None = None
+    sub_units: Array | None = None
+    sub_adu: Array | None = None
+
+
+def block_bounds(atoms: Atoms) -> Array:
+    """The block boundaries (B + 1,): each row's atoms in blocks of ATOM_CHUNK from
+    the row's first atom, so a block never holds two rows and two rows with the same
+    atoms in the same order sum in the same order, byte for byte (V21 WP2, A2 gate:
+    a variant identical to its parent gives delta 0 in every draw)."""
+    n = atoms.size
+    if n == 0:
+        return np.zeros(1, dtype=np.int64)
+    row = np.asarray(atoms.row, dtype=np.int64)
+    s = np.flatnonzero(np.r_[True, row[1:] != row[:-1]])
+    e = np.r_[s[1:], n]
+    count = -(-(e - s) // ATOM_CHUNK)
+    starts = np.repeat(s, count) + ATOM_CHUNK * (
+        np.arange(int(count.sum())) - np.repeat(np.cumsum(count) - count, count)
+    )
+    return np.asarray(np.r_[starts, n], dtype=np.int64)
 
 
 def block_count(atoms: Atoms) -> int:
-    """The number of blocks of ATOM_CHUNK atoms (by global index) the atoms make."""
-    return -(-atoms.size // ATOM_CHUNK)
+    """The number of blocks the atoms make (block_bounds)."""
+    return int(block_bounds(atoms).size - 1)
 
 
 def _counties_ok(atoms: Atoms, u: Draws) -> None:
@@ -1050,18 +1319,169 @@ def _counties_ok(atoms: Atoms, u: Draws) -> None:
         raise ValueError(f"atom counties must index the {counties} counties of alpha")
 
 
+def g_free(
+    atoms: Atoms, u: Draws, overrides: Overrides | None = None, rule: Any = None
+) -> Array | None:
+    """Return the atoms (A,) whose g need not be priced per draw, or None (V21 fast
+    path, lead decision 2026-11-19 item (2)). Only the max_g rule (settle_allowed):
+    an atom with no valid option has P = 0 at every beta, whatever g is. At beta 0
+    in every draw, z = alpha + shock + 0 x g of the max-g option: an atom with one
+    valid option picks that option in every draw once its g is finite, which the
+    box bounds certify (sure on that slot, g_lo and g_hi finite; ARCH-12 FA11'), so
+    its P needs no g. An atom whose r_dev moves its g (D-1.43) is always priced.
+
+    The smooth best-hazard rule (methods.smooth_max, team lead 2026-11-19): at beta
+    0, v_k = alpha[class_k] + 0 x g_k for every valid option, so an atom whose valid
+    options all have a certified finite g needs no g, however many options it has;
+    an atom with no valid option has P = 0 at every beta."""
+    smooth = rule is registry.smooth_max
+    if not (smooth or settle_allowed(rule)) or atoms.size == 0:
+        return None
+    valid = np.asarray(atoms.valid, dtype=bool)
+    if not valid.shape[1]:
+        return None
+    nv = valid.sum(axis=1)
+    free = nv == 0
+    if (np.asarray(u.beta) == 0.0).all():
+        one = nv >= 1 if smooth else nv == 1
+        if atoms.rdev is not None:
+            one &= ~atoms.rdev.dependent()
+        at = np.flatnonzero(one)
+        if at.size:
+            bd = _bounds_at(atoms, u, _checked(overrides), at)
+            if smooth:
+                fin = bd.sure & np.isfinite(bd.g_lo) & np.isfinite(bd.g_hi)
+                ok = (fin | ~valid[at]).all(axis=1)
+            else:
+                slot = valid[at].argmax(axis=1)
+                r = np.arange(at.size)
+                lo, hi = bd.g_lo[r, slot], bd.g_hi[r, slot]
+                ok = bd.sure[r, slot] & np.isfinite(lo) & np.isfinite(hi)
+            free[at[ok]] = True
+    return free if free.any() else None
+
+
+def _free_units(
+    alpha: Array, shock: Array, county: Array, cls: Array, units: Array, none: Array,
+    n_cls: int,
+) -> tuple[Array, Array]:  # fmt: skip
+    """max_g's (by_class, keep) for g_free atoms at the draws of alpha (d, ...): the
+    same operations in the same order, with beta x g = 0 (a finite g at beta 0, or
+    no valid option, where P is set to 0 as max_g does). One slot per atom: cls,
+    units (units x parcels of the option) and county per atom."""
+    d, m = alpha.shape[0], county.size
+    z = np.zeros((d, m))  # max_g: g x beta = +-0 here; x + (+-0) = x for x != 0
+    z += alpha[np.arange(d)[:, None], county[None, :], cls[None, :]]
+    z += shock[:, county]
+    p = expit(z, out=z)
+    if none.any():
+        p[:, none] = 0.0
+    five, keep = five_year(p)
+    five *= units[None, :]
+    by_class = np.zeros((d, m, n_cls))
+    pick = np.broadcast_to(cls[None, :, None], (d, m, 1))
+    np.put_along_axis(by_class, pick, five[:, :, None], axis=2)
+    return by_class, keep
+
+
+class _FreeSplit:
+    """A block's atoms split into the priced ones (a sub-block, g per draw) and the
+    g_free ones (_free_units), scattered back in block order per draw tile."""
+
+    def __init__(
+        self, atoms: Atoms, ov: Overrides, block: _Block, idx: Array, f_at: Array,
+        weighted: Array,
+    ) -> None:  # fmt: skip
+        self.fpos = np.flatnonzero(f_at)
+        self.gpos = np.flatnonzero(~f_at)
+        self.m = f_at.size
+        self.sub = _Block(atoms, idx[self.gpos], ov) if self.gpos.size else None
+        self.w_sub = weighted[self.gpos]
+        valid = block.valid[self.fpos]
+        slot = valid.argmax(axis=1)
+        r = np.arange(self.fpos.size)
+        self.f_cls = block.cls[self.fpos][r, slot]
+        self.f_units = weighted[self.fpos][r, slot]
+        self.f_county = block.county[self.fpos]
+        self.f_none = ~valid.any(axis=1)
+        # smooth_max: the rule itself runs on the free atoms with g = 0 (beta 0 x a
+        # certified finite g is +-0, so v = alpha in the same bytes; invalid slots
+        # are masked by valid on both paths)
+        self.f_valid = valid
+        self.f_cls_k = block.cls[self.fpos]
+        self.f_w_k = weighted[self.fpos]
+        self.zeros = np.zeros((_TILE_DRAWS, self.fpos.size, valid.shape[1]))
+
+    @staticmethod
+    def of(
+        atoms: Atoms, ov: Overrides, block: _Block | None, at: Any, full: slice,
+        pos: Array | None, free: Array | None, weighted: Array | None,
+    ) -> "_FreeSplit | None":  # fmt: skip
+        """The split of the block's evaluated atoms, or None (no free mask, or too
+        few free atoms: below SETTLE_BLOCK_SHARE the scatter costs more than it
+        saves, the V18 WP3 timing, so the block is priced whole; same bytes)."""
+        if free is None or block is None or weighted is None:
+            return None
+        idx = np.arange(full.start, full.stop) if pos is None else np.asarray(at)
+        f_at = free[idx]
+        if not f_at.any() or f_at.sum() < SETTLE_BLOCK_SHARE * f_at.size:
+            return None
+        return _FreeSplit(atoms, ov, block, idx, f_at, weighted)
+
+    def tile(
+        self, u: Draws, t: slice, ov: Overrides, rq: tuple[Array, Array], rule: Any,
+        alpha: Array, shock: Array, beta: Array, d: int,
+    ) -> tuple[Array, Array]:  # fmt: skip
+        n_cls = len(CLASSES)
+        by_class = np.empty((d, self.m, n_cls))
+        keep = np.empty((d, self.m))
+        if self.sub is not None:
+            g = self.sub.g(u, t, ov, (rq[0][:, self.gpos], rq[1][:, self.gpos]))
+            bc, kp = rule(
+                g, alpha[t], shock[t], beta[t], self.sub.county, self.w_sub,
+                self.sub.cls, self.sub.valid,
+            )  # fmt: skip
+            by_class[:, self.gpos] = bc
+            keep[:, self.gpos] = kp
+        if rule is registry.smooth_max:
+            bc, kp = rule(
+                self.zeros[:d], alpha[t], shock[t], beta[t], self.f_county,
+                self.f_w_k, self.f_cls_k, self.f_valid,
+            )  # fmt: skip
+        else:
+            bc, kp = _free_units(
+                alpha[t], shock[t], self.f_county, self.f_cls, self.f_units,
+                self.f_none, n_cls,
+            )  # fmt: skip
+        by_class[:, self.fpos] = bc
+        keep[:, self.fpos] = kp
+        return by_class, keep
+
+
 def _block_sum(
-    atoms: Atoms, u: Draws, ov: Overrides, rule: Any, b: int, st: Settled | None
-) -> BlockSum:
+    atoms: Atoms, u: Draws, ov: Overrides, rule: Any, b: int, st: Settled | None,
+    bounds: Array, free: Array | None = None, sub: Array | None = None,
+) -> BlockSum:  # fmt: skip
     """The sums of block b: every atom of the block, settled ones included at their
     exact value (P = 1: units x parcels of the best option; P = 0 and skip: 0),
-    summed per row in atom order the same way every time (D-4.1 items 2-3)."""
+    summed per row in atom order the same way every time (D-4.1 items 2-3). free
+    (A,) marks the atoms whose g is never priced (g_free): their units are the
+    option rule's bytes computed without g. sub (V23), each atom's sub row
+    (contiguous runs), adds the per-sub-row sums of the same per-atom values; the
+    row sums are computed exactly as without it."""
     n, n_cls = u.n, len(CLASSES)
-    full = slice(b * ATOM_CHUNK, min((b + 1) * ATOM_CHUNK, atoms.size))
+    full = slice(int(bounds[b]), int(bounds[b + 1]))
     m = full.stop - full.start
     row = np.asarray(atoms.row, dtype=np.int64)[full]
     first = np.flatnonzero(np.r_[True, row[1:] != row[:-1]])
     out_rows = row[first]
+    s_first = s_rows = s_units = s_adu = None
+    if sub is not None:
+        srow = np.asarray(sub, dtype=np.int64)[full]
+        s_first = np.flatnonzero(np.r_[True, srow[1:] != srow[:-1]])
+        s_rows = srow[s_first]
+        s_units = np.zeros((s_rows.size, n))
+        s_adu = np.zeros((s_rows.size, n))
     alpha = np.asarray(u.alpha, dtype=np.float64)
     shock = np.asarray(u.shock, dtype=np.float64)
     alpha_adu = np.asarray(u.alpha_adu, dtype=np.float64)
@@ -1097,14 +1517,18 @@ def _block_sum(
     a_valid = (
         None if atoms.adu is None or not has else np.asarray(atoms.adu.valid, bool)[at]
     )
-    for dlo in range(0, n, _TILE_DRAWS):
+    fast = _FreeSplit.of(atoms, ov, block, at, full, pos, free, weighted)
+
+    def tile(dlo: int) -> None:  # one draw tile: it writes only its own draws
         t = slice(dlo, dlo + _TILE_DRAWS)
         d = beta[t].size
         keep = None
         rq = None
         if block is not None:
             rq = _rent(u, t, block.millage, ov)
-        if slots and block is not None:
+        if slots and block is not None and fast is not None and rq is not None:
+            by_class, keep = fast.tile(u, t, ov, rq, rule, alpha, shock, beta, d)
+        elif slots and block is not None:
             g = block.g(u, t, ov, rq)  # type: ignore[arg-type]
             by_class, keep = rule(
                 g, alpha[t], shock[t], beta[t], block.county, weighted,
@@ -1120,6 +1544,8 @@ def _block_sum(
         if slots:
             sums = np.add.reduceat(by_class, first, axis=1)
             units[:, :, t] = sums.transpose(1, 2, 0)
+            if s_units is not None and s_first is not None:  # V23: per sub row
+                s_units[:, t] = np.add.reduceat(by_class.sum(axis=2), s_first, axis=1).T
         if block is not None and keep is None:  # no redevelopment slot: P_r = 0
             keep = np.ones((d, w.size))
         if (
@@ -1130,7 +1556,7 @@ def _block_sum(
             and rq is not None
             and keep is not None
         ):
-            ga = _adu_g(atoms.adu, at, a_valid, block.tau, u, t, ov, rq)
+            ga = _adu_g(atoms.adu, at, a_valid, block.tau, u, t, ov, rq, atoms.rdev)
             z = alpha_adu[t][:, block.county] + beta[t, None] * ga
             p = np.where(a_valid[None, :], expit(z), 0.0)
             lots = five_year(p)[0]
@@ -1141,7 +1567,22 @@ def _block_sum(
                 whole_adu[:, pos] = lots
                 lots = whole_adu
             adu[:, t] = np.add.reduceat(lots, first, axis=1).T
-    return BlockSum(b, out_rows, units, adu)
+            if s_adu is not None and s_first is not None:
+                s_adu[:, t] = np.add.reduceat(lots, s_first, axis=1).T
+
+    # V21 WP1 FIX2 (performance): the draw tiles are independent (each reads the
+    # block and its own draws and writes its own draw columns), so they run on
+    # EVAL_THREADS threads; numpy releases the GIL in the array work, and every
+    # value is computed by the same operations as on one thread (bit-identical).
+    starts = range(0, n, _TILE_DRAWS)
+    if EVAL_THREADS > 1 and len(starts) > 1:
+        with ThreadPoolExecutor(min(EVAL_THREADS, len(starts))) as pool:
+            for _ in pool.map(tile, starts):
+                pass
+    else:
+        for dlo in starts:
+            tile(dlo)
+    return BlockSum(b, out_rows, units, adu, s_rows, s_units, s_adu)
 
 
 def block_sums(
@@ -1153,23 +1594,70 @@ def block_sums(
     settled: Settled | None = None,
     settle: bool = True,
     blocks: range | None = None,
+    free: Any = True,
+    sub: Array | None = None,
 ) -> list[BlockSum]:
     """Return the sums of the given blocks (default: every block), one BlockSum per
     block in block order: the work of one chunk (D-4.1: a chunk is whole blocks).
     settled is the run's settle, computed once from the global draw frame so that
     no verdict depends on a chunk; None computes it here (settle True) or settles
-    nothing (settle False). merge_blocks adds the sums in block order."""
+    nothing (settle False). merge_blocks adds the sums in block order. free is the
+    g_free mask (A,): True computes it here, None or False prices every atom (the
+    full pass; the same bytes)."""
     ov = _checked(overrides)
     run = registry.resolve(registry.default_methods()) if methods is None else methods
     _counties_ok(atoms, u)
     st = settled
     if st is None and settle:
         st = _settle(atoms, u, ov, run.option_rule)
-    nb = block_count(atoms)
+    bounds = block_bounds(atoms)
+    nb = int(bounds.size - 1)
     todo = range(nb) if blocks is None else blocks
     if len(todo) and (todo[0] < 0 or todo[-1] >= nb or todo.step != 1):
         raise ValueError(f"blocks must be a step-1 range within 0..{nb}")
-    return [_block_sum(atoms, u, ov, run.option_rule, b, st) for b in todo]
+    mask = g_free(atoms, u, ov, run.option_rule) if free is True else free
+    mask = None if mask is None or mask is False else np.asarray(mask, dtype=bool)
+    rule_ok = settle_allowed(run.option_rule) or run.option_rule is registry.smooth_max
+    if mask is not None and not rule_ok:
+        raise ValueError(
+            "refused: a free mask (g_free) holds only under the settled max_g option "
+            "rule or smooth_max; any other rule prices every atom"
+        )
+    if mask is not None and mask.shape != (atoms.size,):
+        raise ValueError(f"free must be one bool per atom ({atoms.size})")
+    return [
+        _block_sum(atoms, u, ov, run.option_rule, b, st, bounds, mask, sub)
+        for b in todo
+    ]
+
+
+def merge_sub(parts: Sequence[BlockSum], n_sub: int, n: int) -> tuple[Array, Array]:
+    """Return (sub_units (n_sub, n), sub_adu (n_sub, n)): the blocks' sub-row sums
+    added in block order from zeros (V23), as merge_blocks adds the row sums."""
+    units = np.zeros((n_sub, n))
+    adu = np.zeros((n_sub, n))
+    for p in sorted(parts, key=lambda p: p.block):
+        if p.sub_rows is None or p.sub_units is None or p.sub_adu is None:
+            raise ValueError("refused: a block sum without its sub-row sums")
+        units[p.sub_rows] += p.sub_units
+        adu[p.sub_rows] += p.sub_adu
+    return units, adu
+
+
+def check_sub(sub: Array, size: int, n_sub: int) -> Array:
+    """Return sub as int64 after checking it (V23): one sub row per atom, each in
+    0..n_sub-1, every sub row one contiguous run of atoms (so a block sums it in atom
+    order with np.add.reduceat). Raise ValueError otherwise."""
+    s = np.asarray(sub, dtype=np.int64)
+    if s.shape != (size,):
+        raise ValueError(f"sub must hold one sub row per atom ({size}), got {s.shape}")
+    if s.size:
+        if s.min() < 0 or s.max() >= n_sub:
+            raise ValueError(f"sub rows must lie in 0..{n_sub - 1}")
+        runs = s[np.flatnonzero(np.r_[True, s[1:] != s[:-1]])]
+        if np.unique(runs).size != runs.size:
+            raise ValueError("every sub row must be one contiguous run of atoms")
+    return s
 
 
 def merge_blocks(parts: Sequence[BlockSum], n_rows: int, n: int) -> tuple[Array, Array]:
@@ -1198,6 +1686,9 @@ def evaluate(
     methods: Resolved | None = None,
     settle: bool = True,
     chunk_blocks: int | None = None,
+    fast: bool = True,
+    sub: Array | None = None,
+    n_sub: int = 0,
 ) -> Evaluated:
     """Return the expected five-year units per row, class and draw (ARCH-11).
 
@@ -1215,8 +1706,19 @@ def evaluate(
     at once) is how many whole blocks one chunk holds. The settle is computed once
     for all chunks, and the block sums are added in block order, so the units are
     byte-identical at any chunk size.
+
+    V21 (lead decision 2026-11-19, item (2)): fast (default True) skips the per-draw
+    g of the g_free atoms, computed once here for all chunks; fast=False prices
+    every atom. Both give the same bytes (test_v21_fastpath.py).
+
+    V23: sub (atoms,) gives each atom a sub row in 0..n_sub-1 (a geo cell inside its
+    row, one contiguous run of atoms each); the result then also holds each sub
+    row's units summed over classes before the ceiling and its ADUs, from the same
+    per-atom values, and the row outputs are byte-identical to a call without sub.
     """
     ov = _checked(overrides)
+    if sub is not None:
+        sub = check_sub(sub, atoms.size, n_sub)
     run = registry.resolve(registry.default_methods()) if methods is None else methods
     cap_rule = run.demand_ceiling
     n, rows = u.n, atoms.n_rows
@@ -1238,15 +1740,19 @@ def evaluate(
     st = _settle(atoms, u, ov, run.option_rule) if settle else None
     if st is not None and not (st.p1.any() or st.p0.any() or st.skip.any()):
         st = None  # nothing settled: the exact dense path, no per-block work
+    free = g_free(atoms, u, ov, run.option_rule) if fast else None
     nb = block_count(atoms)
     size = nb if chunk_blocks is None else chunk_blocks
     parts: list[BlockSum] = []
     for lo in range(0, nb, max(size, 1)):
         parts += block_sums(
             atoms, u, ov, methods=run, settled=st, settle=False,
-            blocks=range(lo, min(lo + size, nb)),
+            blocks=range(lo, min(lo + size, nb)), free=free, sub=sub,
         )  # fmt: skip
     units, adu = merge_blocks(parts, rows, n)
+    s_units = s_adu = None
+    if sub is not None:
+        s_units, s_adu = merge_sub(parts, n_sub, n)
     if not (np.isfinite(units).all() and np.isfinite(adu).all()):
         raise ValueError(
             "refused: the atoms and draws give a non-finite number of units; "
@@ -1258,7 +1764,114 @@ def evaluate(
         share = np.ones_like(uncapped)
         np.divide(capped, uncapped, out=share, where=uncapped > 0.0)
         units *= share[:, None, :]
-    return Evaluated(units, uncapped, adu)
+    return Evaluated(units, uncapped, adu, s_units, s_adu)
+
+
+def _block_sum_variants(
+    atoms: Atoms, u: Draws, ov: Overrides, rule: Any, b: int, bounds: Array,
+    variants: Sequence[tuple[Array, Array]],
+) -> list[BlockSum]:  # fmt: skip
+    """The dense sums of block b for every (alpha, beta) variant: _block_sum with no
+    settle, g priced once per draw tile and each variant read through the same
+    option rule (the same operations, so each variant has the bytes of its own
+    dense pass). ADUs are not summed (zeros)."""
+    n, n_cls = u.n, len(CLASSES)
+    full = slice(int(bounds[b]), int(bounds[b + 1]))
+    row = np.asarray(atoms.row, dtype=np.int64)[full]
+    first = np.flatnonzero(np.r_[True, row[1:] != row[:-1]])
+    out_rows = row[first]
+    shock = np.asarray(u.shock, dtype=np.float64)
+    weight = np.asarray(atoms.parcels, dtype=np.float64)
+    slots = np.asarray(atoms.valid).shape[1]
+    units = [np.zeros((out_rows.size, n_cls, n)) for _ in variants]
+    block = _Block(atoms, full, ov)
+    weighted = block.units * weight[full][:, None]
+    alphas = [np.asarray(a, dtype=np.float64) for a, _ in variants]
+    betas = [np.asarray(be, dtype=np.float64) for _, be in variants]
+
+    def tile(dlo: int) -> None:  # one draw tile: it writes only its own draws
+        t = slice(dlo, dlo + _TILE_DRAWS)
+        if not slots:
+            return
+        rq = _rent(u, t, block.millage, ov)
+        g = block.g(u, t, ov, rq)
+        for v in range(len(variants)):
+            by_class, _ = rule(
+                g, alphas[v][t], shock[t], betas[v][t], block.county, weighted,
+                block.cls, block.valid,
+            )  # fmt: skip
+            sums = np.add.reduceat(by_class, first, axis=1)
+            units[v][:, :, t] = sums.transpose(1, 2, 0)
+
+    starts = range(0, n, _TILE_DRAWS)
+    if EVAL_THREADS > 1 and len(starts) > 1:
+        with ThreadPoolExecutor(min(EVAL_THREADS, len(starts))) as pool:
+            for _ in pool.map(tile, starts):
+                pass
+    else:
+        for dlo in starts:
+            tile(dlo)
+    adu = np.zeros((out_rows.size, n))
+    return [BlockSum(b, out_rows, x, adu) for x in units]
+
+
+def evaluate_variants(
+    atoms: Atoms,
+    u: Draws,
+    variants: Sequence[tuple[Array, Array]],
+    overrides: Overrides | None = None,
+    *,
+    ceiling: Array | None = None,
+    methods: Resolved | None = None,
+) -> list[Evaluated]:
+    """Return evaluate's units for each (alpha (n, counties, classes), beta (n,))
+    variant of u, dense (no settle), with g priced once per draw tile for all of
+    them (V21 3b, the beta sweep job; lead decision (a)). Each variant's units and
+    uncapped are the bytes of evaluate(settle=False) of that variant, so within
+    1e-12 of a settled evaluate; adu is not computed (zeros)."""
+    ov = _checked(overrides)
+    run = registry.resolve(registry.default_methods()) if methods is None else methods
+    cap_rule = run.demand_ceiling
+    n, rows = u.n, atoms.n_rows
+    _counties_ok(atoms, u)
+    for a, be in variants:
+        if np.asarray(a).shape != np.asarray(u.alpha).shape or np.asarray(be).shape != (
+            n,
+        ):
+            raise ValueError(
+                "each variant needs alpha like u.alpha and one beta per draw"
+            )
+    if ceiling is None:
+        if cap_rule is not registry.none:
+            raise ValueError(
+                "the demand ceiling method needs a five-year ceiling per row"
+            )
+        limit = np.full(rows, np.inf)
+    else:
+        limit = np.asarray(ceiling, dtype=np.float64)
+        if limit.shape != (rows,) or np.isnan(limit).any() or (limit < 0).any():
+            raise ValueError(f"ceiling must be one value >= 0 per row ({rows})")
+    bounds = block_bounds(atoms)
+    per_block = [
+        _block_sum_variants(atoms, u, ov, run.option_rule, b, bounds, variants)
+        for b in range(bounds.size - 1)
+    ]
+    out: list[Evaluated] = []
+    for v in range(len(variants)):
+        units, adu = merge_blocks([p[v] for p in per_block], rows, n)
+        if not np.isfinite(units).all():
+            raise ValueError(
+                "refused: the atoms and draws give a non-finite number of units; "
+                "check the atoms' USD values and the draws' multipliers"
+            )
+        uncapped = units.sum(axis=1)
+        capped = cap_rule(uncapped, limit)
+        if capped is not uncapped:
+            share = np.ones_like(uncapped)
+            np.divide(capped, uncapped, out=share, where=uncapped > 0.0)
+            units *= share[:, None, :]
+        out.append(Evaluated(units, uncapped, adu))
+    return out
 
 
 def group_atoms(atoms: Atoms) -> Atoms:
@@ -1266,6 +1879,38 @@ def group_atoms(atoms: Atoms) -> Atoms:
     is their sum (an atom is every lot with the same row, county, millage, option
     slots and ADU option). The merged atoms keep the order of first appearance, so
     rows stay sorted. evaluate gives the same units for both within rounding."""
+    return group_atoms_keep(atoms, None)[0]
+
+
+def _groups(key: Array) -> tuple[Array, Array]:
+    """Return (index, inverse) of the distinct rows of key: index the first row of
+    each group in sorted order, inverse each row's group (V21 WP1 FIX2: one stable
+    lexsort over the key columns replaces np.unique over the rows' bytes; equal rows
+    (no NaN, -0.0 read as 0.0) form one group either way, and each group's first
+    row is its first in the sort)."""
+    a = key.shape[0]
+    if not a:
+        return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64)
+    by = np.lexsort(key.T[::-1])
+    srt = key[by]
+    new = np.empty(a, dtype=bool)
+    new[0] = True
+    np.any(srt[1:] != srt[:-1], axis=1, out=new[1:])
+    inverse = np.empty(a, dtype=np.int64)
+    inverse[by] = np.cumsum(new) - 1
+    return by[new], inverse
+
+
+def group_atoms_keep(
+    atoms: Atoms, extra: Array | Callable[[Array, Array], Array | None] | None
+) -> tuple[Atoms, Array]:
+    """Return group_atoms(atoms) and keep, the index of each merged atom's first
+    atom in atoms. extra (atoms, e), when given, adds e key columns that evaluate
+    never reads (V23: the split cost terms of the atom table), so atoms whose
+    extra columns differ never merge and keep's rows carry them exactly. extra may
+    instead be a function of the evaluate grouping (index, inverse) that returns
+    the extra columns only when they differ inside a group, else None (V23 WP2
+    performance: the caller checks in its own order, without the wide copy)."""
     a = atoms.size
     ok = np.asarray(atoms.valid, dtype=bool)
 
@@ -1290,9 +1935,46 @@ def group_atoms(atoms: Atoms) -> Atoms:
             np.where(v, np.asarray(d.cap, np.float64), 0.0)[:, None],
             v.astype(np.float64)[:, None],
         ]
+    if atoms.rdev is not None:  # V21 WP2: parking terms of dependent slots
+        rd = atoms.rdev
+        dep = np.asarray(rd.dep, dtype=bool)
+        adep = np.asarray(rd.adu_dep, dtype=bool)
+        cols += [
+            dep.astype(np.float64),
+            *(np.where(dep, np.asarray(x, np.float64), 0.0)
+              for x in (rd.base, rd.fees, rd.review)),
+            adep.astype(np.float64)[:, None],
+            *(np.where(adep, np.asarray(x, np.float64), 0.0)[:, None]
+              for x in (rd.adu_base, rd.adu_fees, rd.adu_review)),
+        ]  # fmt: skip
+        if rd.adu_units is not None:
+            cols.append(
+                np.where(adep, np.asarray(rd.adu_units, np.float64), 0.0)[:, None]
+            )
     key = np.ascontiguousarray(np.concatenate(cols, axis=1) + 0.0)  # -0.0 -> 0.0
-    void = key.view(np.dtype((np.void, key.dtype.itemsize * key.shape[1]))).ravel()
-    _, index, inverse = np.unique(void, return_index=True, return_inverse=True)
+    index, inverse = _groups(key)
+    if callable(extra):
+        wide = extra(index, inverse)
+        if wide is not None:
+            index, inverse = _groups(
+                np.ascontiguousarray(
+                    np.concatenate(
+                        [key, np.asarray(wide, np.float64).reshape(a, -1) + 0.0],
+                        axis=1,
+                    )
+                )
+            )
+    elif extra is not None:
+        # V23 (performance): group on the evaluate key first; the extra columns
+        # split a group only when they differ inside it (checked exactly), so the
+        # wider sort runs only then and the result is the same either way
+        x = np.ascontiguousarray(
+            np.asarray(extra, dtype=np.float64).reshape(a, -1) + 0.0
+        )
+        if a and not np.array_equal(x, x[index[inverse]]):
+            index, inverse = _groups(
+                np.ascontiguousarray(np.concatenate([key, x], axis=1))
+            )
     order = np.argsort(index, kind="stable")
     rank = np.empty_like(order)
     rank[order] = np.arange(order.size)
@@ -1303,7 +1985,7 @@ def group_atoms(atoms: Atoms) -> Atoms:
         minlength=keep.size,
     )
     adu = atoms.adu
-    return Atoms(
+    grouped = Atoms(
         row=np.asarray(atoms.row)[keep],
         n_rows=atoms.n_rows,
         county=np.asarray(atoms.county)[keep],
@@ -1326,4 +2008,6 @@ def group_atoms(atoms: Atoms) -> Atoms:
             np.asarray(adu.cap)[keep],
             np.asarray(adu.valid)[keep],
         ),
+        rdev=None if atoms.rdev is None else atoms.rdev.take(keep),
     )
+    return grouped, keep

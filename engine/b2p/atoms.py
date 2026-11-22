@@ -12,6 +12,7 @@ any part never share an atom. Session V18 (WP3) added fold_patterns: at most two
 patterns per scenario keep their own rows, the rest fold into "other" (D-1.32).
 """
 
+import dataclasses
 import io
 import json
 from collections.abc import Mapping, Sequence
@@ -26,12 +27,19 @@ import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
 from b2p.fees import fee_context
-from b2p.hazard import CLASSES, Adu, Atoms, group_atoms
+from b2p.hazard import (
+    CLASSES,
+    Adu,
+    Atoms,
+    RDevTerms,
+    group_atoms,
+    group_atoms_keep,
+)
 from b2p.histograms import NFIN, TODAY, FinanceTerms, GeoCell, geo_cells
-from b2p.options import BPS_CLASSES, cost_group_index, spec
+from b2p.options import BPS_CLASSES, R_DEV_CLASSES, cost_group_index, spec
 from b2p.pipeline import RUN_OPTIONS, read_parcels
 from b2p.proforma import VALUATIONS
-from b2p.store import COUNTY_FIPS
+from b2p.store import COUNTY_FIPS, connect
 
 Array = npt.NDArray[Any]
 
@@ -71,6 +79,34 @@ _SIDE = {
         "status": "status_bill",
     },
 }
+# V23 (B9, FI-13): the split cost terms of each side, stored in the atom table so a
+# slider can move one term exactly; evaluate reads their sum ("other") only.
+_SPLIT = {
+    "today": ("cost_fees_today", "cost_parking_today", "cost_review_today"),
+    "bill": ("cost_fees", "cost_parking", "cost_review"),
+}
+SPLIT_TERMS: tuple[str, ...] = ("fees", "parking", "review")
+
+# V23 (B12 atom field, prep answer 2): the transit class of a lot as one bitmask of
+# the V22 walking-network columns (session-V22 COLUMN CONTRACT; every comparison
+# inclusive). Thresholds are exact statute-mile fractions: 1 mi = 1,609.344 m
+# (international mile, NIST SP 811 B.8), so 1/4 mi = 402.336 m, 1/2 mi = 804.672 m.
+TRANSIT_QUARTER_MI = 1  # walk to the nearest NTAD stop <= 1/4 mi
+TRANSIT_HUB_HALF_MI = 2  # statutory hub <= 1/2 mi
+TRANSIT_HUB_LISTED_HALF_MI = 4  # hub or listed bus transfer station <= 1/2 mi
+TRANSIT_TOD_HALF_MI = 8  # benchmark 3 TOD major stop <= 1/2 mi
+TRANSIT_WITHIN_1MI = 16  # any NTAD stop <= 1 mi (walk_dist_m, on its basis)
+# walk_dist_basis is not "network". V22 COLUMN CONTRACT: the basis is "network /
+# straight-line: no roads-tiger data / no transit-ntad data / no parcel point", and
+# transit_stop_quarter_mi is walk_dist_m <= 402.336 on any basis, so the distance
+# bits above stay set on a straight-line distance and this bit labels it; with no
+# data or no point the distances are NULL and only this bit is set
+TRANSIT_NO_DATA = 32
+_MI = 1609.344
+TRANSIT_COLUMNS: tuple[str, ...] = (
+    "walk_dist_basis", "walk_dist_m", "hub_dist_m", "hub_listed_dist_m",
+    "tod_major_dist_m",
+)  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -84,6 +120,7 @@ class RowKey:
     cell: GeoCell
     pattern: str
     fee_area: tuple[str, str | None]
+    transit: int = 0  # V23: the TRANSIT_* bitmask of the row's lots
 
 
 @dataclass(frozen=True, eq=False)
@@ -102,6 +139,12 @@ class AtomSet:
     # side after side in the order lots lists them), so two runs pair lot by lot;
     # None for grouped atoms.
     lot: Array | None = None
+    # V23 (B9, FI-13): per atom and redevelopment slot the split cost terms
+    # (SPLIT_TERMS, USD; 0 in an empty slot), and the ADU's (atoms, 3); they are
+    # extra grouping keys, so every lot of an atom has these exact values. None
+    # where the run files lack the columns or after fold_patterns.
+    split: Array | None = None
+    adu_split: Array | None = None
 
 
 # D-1.32: at most this many rule patterns per scenario keep their own output rows;
@@ -182,6 +225,80 @@ def atom_order(row: Array) -> Array:
     return np.argsort(row, kind="stable")
 
 
+def distinct_rows(key: Array) -> tuple[Array, Array]:
+    """Return the sorted distinct rows of an (n, c) int64 key and each row's index
+    into them: np.unique(key, axis=0, return_inverse=True) by one lexsort (V21 WP1
+    FIX, performance; same rows and indices)."""
+    key = np.ascontiguousarray(key, dtype=np.int64)
+    n = key.shape[0]
+    order = np.lexsort(key.T[::-1])
+    srt = key[order]
+    new = np.empty(n, dtype=bool)
+    new[0] = True
+    np.any(srt[1:] != srt[:-1], axis=1, out=new[1:])
+    inverse = np.empty(n, dtype=np.intp)
+    inverse[order] = np.cumsum(new) - 1
+    return srt[new], inverse
+
+
+def pattern_codes(text: Array, patterns: dict[str, int]) -> Array:
+    """Return each lot's rule-pattern code, adding new patterns to patterns in the
+    order of first appearance (V21 WP1 FIX2: one np.unique instead of a dict lookup
+    per lot; the same codes)."""
+    text = np.asarray(text, dtype=object)
+    if text.size == 0:
+        return np.zeros(0, dtype=np.int64)
+    uniq, first, inverse = np.unique(text, return_index=True, return_inverse=True)
+    code_of = np.empty(uniq.size, dtype=np.int64)
+    for j in np.argsort(first, kind="stable"):
+        code_of[j] = patterns.setdefault(str(uniq[j]), len(patterns))
+    return code_of[inverse.reshape(-1)]
+
+
+def longest_text(rules: Array) -> Array:
+    """Return per column of rules (slots x lots) the longest text, the first slot
+    on a tie (as max(..., key=len)); V21 WP1 FIX2: lengths of the distinct texts,
+    one argmax."""
+    rules = np.asarray(rules, dtype=object)
+    k, n = rules.shape
+    if n == 0:
+        return np.zeros(0, dtype=object)
+    uniq, inverse = np.unique(rules.ravel(), return_inverse=True)
+    size = np.fromiter((len(x) for x in uniq), dtype=np.int64, count=uniq.size)
+    pick = np.argmax(size[inverse.reshape(k, n)], axis=0)
+    return rules[pick, np.arange(n)]
+
+
+def transit_bits(table: pa.Table) -> Array:
+    """Return each row's TRANSIT_* bitmask (uint8) from the V22 columns of table;
+    a NULL distance sets no bit, and a table without the columns is no data."""
+    n = table.num_rows
+    names = set(table.column_names)
+    if "walk_dist_basis" not in names:
+        return np.full(n, TRANSIT_NO_DATA, dtype=np.uint8)
+
+    def within(name: str, limit: float) -> Array:
+        if name not in names:
+            return np.zeros(n, dtype=bool)
+        col = pc.cast(table.column(name), pa.float64())
+        hit = pc.fill_null(pc.less_equal(col, limit), False)
+        return np.asarray(hit.to_numpy(zero_copy_only=False), dtype=bool)
+
+    basis = pc.fill_null(pc.cast(table.column("walk_dist_basis"), pa.string()), "")
+    off = ~np.asarray(
+        pc.equal(basis, "network").to_numpy(zero_copy_only=False), dtype=bool
+    )
+    bits = (
+        within("walk_dist_m", _MI / 4) * TRANSIT_QUARTER_MI
+        + within("hub_dist_m", _MI / 2) * TRANSIT_HUB_HALF_MI
+        + within("hub_listed_dist_m", _MI / 2) * TRANSIT_HUB_LISTED_HALF_MI
+        + within("tod_major_dist_m", _MI / 2) * TRANSIT_TOD_HALF_MI
+        + within("walk_dist_m", _MI) * TRANSIT_WITHIN_1MI
+        + off * TRANSIT_NO_DATA
+    )
+    return np.asarray(bits, dtype=np.uint8)
+
+
 def keyed_atoms(
     key: Array,
     millage: Array,
@@ -193,14 +310,40 @@ def keyed_atoms(
     adu: Adu,
     finance: FinanceTerms | None,
     group: bool = True,
+    rdev: RDevTerms | None = None,
 ) -> tuple[Atoms, Array]:
+    """Return the grouped atoms of n lots and the distinct row keys they use
+    (keyed_atoms_split without split cost terms)."""
+    atoms, rows, _ = keyed_atoms_split(
+        key, millage, county, slot_fin, slot_units, slot_sale, slot_valid, adu,
+        finance, group, rdev,
+    )  # fmt: skip
+    return atoms, rows
+
+
+def keyed_atoms_split(
+    key: Array,
+    millage: Array,
+    county: Array,
+    slot_fin: Array,
+    slot_units: Array,
+    slot_sale: Array,
+    slot_valid: Array,
+    adu: Adu,
+    finance: FinanceTerms | None,
+    group: bool = True,
+    rdev: RDevTerms | None = None,
+    split: tuple[Array, Array] | None = None,
+) -> tuple[Atoms, Array, tuple[Array, Array] | None]:
     """Return the grouped atoms of n lots and the distinct row keys they use.
 
     key (n, c) int64 holds each lot's row key parts (any c columns: side, county,
     geo cell, pattern, fee area); rows are the sorted distinct keys. slot_* are
     (n, len(SLOTS)) per redevelopment slot (slot_fin (n, len(SLOTS), NFIN));
     adu is the ADU option per lot. Lots with equal keys and equal numbers merge;
-    group False keeps one atom per lot (the upper bound of the count).
+    group False keeps one atom per lot (the upper bound of the count). split (V23),
+    the lots' split cost terms (n, len(SLOTS), 3) and the ADU's (n, 3), are extra
+    grouping keys (0 in an empty slot); the third result is them per atom.
     """
     key = np.ascontiguousarray(key, dtype=np.int64)
     n = key.shape[0]
@@ -208,8 +351,7 @@ def keyed_atoms(
         rows = np.zeros((0, key.shape[1] if key.ndim == 2 else 0), dtype=np.int64)
         row = np.zeros(0, dtype=np.int64)
     else:
-        rows, row = np.unique(key, axis=0, return_inverse=True)
-        row = row.reshape(-1)
+        rows, row = distinct_rows(key)
     order = atom_order(row)
     k = len(SLOTS)
     carry = (
@@ -244,7 +386,42 @@ def keyed_atoms(
             np.asarray(adu.valid, dtype=bool)[order],
         ),
     )
-    return (group_atoms(atoms) if group else atoms), rows
+    if rdev is not None:  # V21 WP2 (D-1.43): the lots' r_dev terms, in atom order
+        atoms = dataclasses.replace(atoms, rdev=rdev.take(order))
+    if split is None:
+        return (group_atoms(atoms) if group else atoms), rows, None
+    s0 = np.asarray(split[0], np.float64)
+    s1 = np.asarray(split[1], np.float64)
+    v_lot = np.asarray(slot_valid, dtype=bool)
+    a_lot = np.asarray(adu.valid, dtype=bool)
+
+    def per(lots: Array) -> tuple[Array, Array]:
+        """The split terms of the given lots, 0 in an empty slot or ADU."""
+        return (
+            np.where(v_lot[lots][:, :, None], s0[lots], 0.0),
+            np.where(a_lot[lots][:, None], s1[lots], 0.0),
+        )
+
+    if not group:
+        return atoms, rows, per(order)
+
+    def wide(index: Array, inverse: Array) -> Array | None:
+        # V23 WP2 (performance): each lot against its group's first lot, in lot
+        # order (one gather, no copy of the split terms into atom order); valid is
+        # in the evaluate key, so masking by the lot's own flags is exact
+        pos = np.empty(n, dtype=np.int64)
+        pos[order] = np.arange(n)
+        rep = order[index[inverse[pos]]]
+        bad = np.any((s0 != s0[rep]) & v_lot[:, :, None]) or np.any(
+            (s1 != s1[rep]) & a_lot[:, None]
+        )
+        if not bad:
+            return None
+        s_slot, s_adu = per(order)
+        return np.concatenate([s_slot.reshape(n, -1), s_adu], axis=1)
+
+    grouped, keep = group_atoms_keep(atoms, wide)
+    return grouped, rows, per(order[keep])
 
 
 def _col(table: pa.Table, name: str, dtype: Any, k: int, n: int) -> Array:
@@ -261,13 +438,16 @@ def _col(table: pa.Table, name: str, dtype: Any, k: int, n: int) -> Array:
 
 def _side_lots(
     path: Path, side: str, n: int, finance: FinanceTerms | None, ids: pa.Array
-) -> tuple[Array, Array, Array, Array, Array, Adu, Array, int]:
+) -> tuple[Array, Array, Array, Array, Array, Adu, Array, int, Any]:
     """Return one file side's lots: slot fin, units, for-sale and valid flags (each
     per lot and redevelopment slot), the ADU option, the effective millage, the rule
-    pattern text code per lot and the count of missing_inputs slots."""
+    pattern text code per lot, the count of missing_inputs slots and (V23) the
+    split cost terms per lot and slot (n, slots, 3) with the ADU's (n, 3), or None
+    when the file lacks the columns."""
     names = _SIDE[side]
     schema = pq.read_schema(path).names
     want = ["co_no", "parcel_id", "option", *names.values(), "effective_millage"]
+    want += list(_SPLIT[side])
     if side == "bill":
         want.append("causing_rules")
     table = pq.read_table(path, columns=[c for c in want if c in schema])
@@ -326,12 +506,17 @@ def _side_lots(
         text = pc.fill_null(pc.cast(table.column("causing_rules"), pa.string()), "")
         rules = np.asarray(text.to_numpy(zero_copy_only=False), dtype=object)
         rules = rules.reshape(k, n)
-        pattern_text = np.array(
-            [max(rules[:, i], key=len) for i in range(n)], dtype=object
-        )
+        pattern_text = longest_text(rules)
     else:
         pattern_text = np.full(n, "", dtype=object)
     adu = Adu(fin[j], np.zeros(n), np.ones(n), adu_ok)
+    split = None
+    if all(c in schema for c in _SPLIT[side]):
+        terms = np.stack(
+            [np.nan_to_num(_col(table, c, np.float64, k, n)) for c in _SPLIT[side]],
+            axis=2,
+        )  # (k, n, 3)
+        split = (terms[keep].transpose(1, 0, 2), terms[j])
     return (
         fin[keep].transpose(1, 0, 2),
         units[keep].T,
@@ -341,7 +526,85 @@ def _side_lots(
         adu,
         pattern_text,
         missing,
+        split,
     )
+
+
+def _side_rdev(
+    folder: Path, path: Path, side: str, n: int, valid: Array, adu: Adu
+) -> RDevTerms | None:
+    """Return one side's r_dev terms (V21 WP2, D-1.43) when its scenario folder has
+    rdev.json (benchmark 4), else None. A slot depends on r_dev when it is valid and
+    its local spaces per unit (rdev.parquet) are below its class's high, the test of
+    b2p.histograms; fees and review are the options file's cost_fees and
+    cost_review (the _today twins on a today side)."""
+    meta_path = folder / "rdev.json"
+    if side == "today" and folder.name == TODAY:
+        return None
+    if not meta_path.is_file():
+        return None
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    if list(meta["options"]) != list(RUN_OPTIONS):
+        raise ValueError(f"{meta_path}: options differ from the run's")
+    k = len(RUN_OPTIONS)
+    sfx = "" if side == "bill" else "_today"
+    base = pq.read_table(
+        folder / "rdev.parquet", columns=[f"parking_min_per_unit{sfx}"]
+    )
+    base_k = _col(base, f"parking_min_per_unit{sfx}", np.float64, k, n)
+    cost = pq.read_table(path, columns=[f"cost_fees{sfx}", f"cost_review{sfx}"])
+    fees = _col(cost, f"cost_fees{sfx}", np.float64, k, n)
+    review = _col(cost, f"cost_review{sfx}", np.float64, k, n)
+    units = _col(pq.read_table(path, columns=[_SIDE[side]["units"]]),
+                 _SIDE[side]["units"], np.float64, k, n)  # fmt: skip
+    rcls = np.array(
+        [R_DEV_CLASSES.index(spec(o).r_dev_class) for o in RUN_OPTIONS], np.int64
+    )
+    high = np.asarray(meta["high"], dtype=np.float64)[rcls][:, None]
+    cps = np.asarray(meta["cost_per_space"], dtype=np.float64)
+    j = RUN_OPTIONS.index(ADU)
+    keep = [i for i, o in enumerate(RUN_OPTIONS) if o != ADU]
+    below = np.where(np.isfinite(base_k), base_k, np.inf) < high
+    dep = below[keep].T & np.asarray(valid, dtype=bool)
+    adu_dep = below[j] & np.asarray(adu.valid, dtype=bool)
+    clean = np.where(np.isfinite(base_k), base_k, 0.0)
+    return RDevTerms(
+        base=clean[keep].T, fees=np.nan_to_num(fees[keep].T),
+        review=np.nan_to_num(review[keep].T), dep=dep, cps=cps[keep], rcls=rcls[keep],
+        adu_base=clean[j], adu_fees=np.nan_to_num(fees[j]),
+        adu_review=np.nan_to_num(review[j]), adu_dep=adu_dep, adu_cps=float(cps[j]),
+        adu_rcls=int(rcls[j]), adu_units=np.nan_to_num(units[j]),
+    )  # fmt: skip
+
+
+def _cat_rdev(parts: list[RDevTerms | None], valid: list[Array]) -> RDevTerms | None:
+    """The sides' r_dev terms appended in side order; a side without r_dev gets no
+    dependent slot. None when no side has r_dev."""
+    have = [p for p in parts if p is not None]
+    if not have:
+        return None
+    first = have[0]
+    filled = []
+    for p, v in zip(parts, valid, strict=True):
+        if p is not None:
+            filled.append(p)
+            continue
+        n, k = np.asarray(v).shape
+        z2, z1 = np.zeros((n, k)), np.zeros(n)
+        filled.append(first._replace(
+            base=z2, fees=z2, review=z2, dep=np.zeros((n, k), bool), adu_base=z1,
+            adu_fees=z1, adu_review=z1, adu_dep=np.zeros(n, bool), adu_units=np.ones(n),
+        ))  # fmt: skip
+
+    def cat(name: str) -> Array:
+        return np.concatenate([np.asarray(getattr(r, name)) for r in filled])
+
+    return first._replace(
+        base=cat("base"), fees=cat("fees"), review=cat("review"), dep=cat("dep"),
+        adu_base=cat("adu_base"), adu_fees=cat("adu_fees"),
+        adu_review=cat("adu_review"), adu_dep=cat("adu_dep"),
+        adu_units=cat("adu_units"),
+    )  # fmt: skip
 
 
 def run_atoms(
@@ -349,15 +612,19 @@ def run_atoms(
     data: Path | None = None,
     place_key: bool = False,
     group: bool = True,
+    table: pa.Table | None = None,
 ) -> AtomSet:
     """Return the atoms of a deterministic run folder: today once, then every
     scenario's bill side and its own today when it has one (b2p.histograms.build
     reads the same files). data is the store the run read (default: run.json's);
-    group False keeps one atom per lot and side (the upper bound of the count)."""
+    group False keeps one atom per lot and side (the upper bound of the count). table
+    is the parcels table the run already read (V21: a simulation chunk passes it, so
+    the parcels are read once); None reads it from the store."""
     run = json.loads((run_folder / "run.json").read_text(encoding="utf-8"))
     store = data if data is not None else Path(run["parcels"]["store"]).parent
     counties = [int(c) for c in run["counties"]]
-    table = read_parcels(store, counties)
+    if table is None:
+        table = read_parcels(store, counties)
     n = table.num_rows
     ids = pc.cast(table.column("parcel_id"), pa.string()).combine_chunks()
     co_no = np.asarray(table.column("co_no").to_numpy(), dtype=np.int64)
@@ -365,6 +632,7 @@ def run_atoms(
     county = np.searchsorted(np.array(sorted(set(counties))), co_no)
     cells, cell = geo_cells(table, place_key)
     fees = fee_context(table, None)
+    transit = _transit_of(table, store, counties)
     block = run.get("financing")
     finance = None if block is None else FinanceTerms.from_report(block)
     sides = [(TODAY, "today", run_folder / "today.parquet")]
@@ -378,22 +646,33 @@ def run_atoms(
     patterns: dict[str, int] = {"": 0}
     lots: dict[tuple[str, str], int] = {}
     missing: dict[tuple[str, str], int] = {}
+    rdev_parts: list[RDevTerms | None] = []
+    splits: list[Any] = []
     for s_i, (scenario, side, path) in enumerate(sides):
-        fin, units, sale, valid, eff, adu, text, miss = _side_lots(
+        fin, units, sale, valid, eff, adu, text, miss, split = _side_lots(
             path, side, n, finance, ids
         )
-        code = np.array([patterns.setdefault(t, len(patterns)) for t in text])
-        key = np.stack([np.full(n, s_i), county, cell, code, fees.area], axis=1).astype(
-            np.int64
-        )
+        rdev_parts.append(_side_rdev(run_folder / scenario, path, side, n, valid, adu))
+        code = pattern_codes(text, patterns)
+        splits.append(split)
+        key = np.stack(
+            [np.full(n, s_i), county, cell, code, fees.area, transit], axis=1
+        ).astype(np.int64)
         parts.append((key, eff, county, fin, units, sale, valid, adu))
         lots[(scenario, side)] = n
         missing[(scenario, side)] = miss
     cat = [np.concatenate([p[i] for p in parts]) for i in range(7)]
     adu = Adu(*(np.concatenate([p[7][i] for p in parts]) for i in range(4)))
-    atoms, rows = keyed_atoms(
-        cat[0], cat[1], cat[2], cat[3], cat[4], cat[5], cat[6], adu, finance, group
-    )
+    split = None
+    if all(x is not None for x in splits):
+        split = (
+            np.concatenate([x[0] for x in splits]),
+            np.concatenate([x[1] for x in splits]),
+        )
+    atoms, rows, per_atom = keyed_atoms_split(
+        cat[0], cat[1], cat[2], cat[3], cat[4], cat[5], cat[6], adu, finance, group,
+        _cat_rdev(rdev_parts, [p[6] for p in parts]), split,
+    )  # fmt: skip
     text_of = {v: t for t, v in patterns.items()}
     keys = [
         RowKey(
@@ -403,6 +682,7 @@ def run_atoms(
             cell=cells[int(r[2])],
             pattern=text_of[int(r[3])],
             fee_area=fees.areas[int(r[4])],
+            transit=int(r[5]),
         )
         for r in rows
     ]
@@ -410,7 +690,49 @@ def run_atoms(
     if not group:
         _, inverse = np.unique(cat[0], axis=0, return_inverse=True)
         lot = atom_order(inverse.reshape(-1))
-    return AtomSet(atoms, keys, lots, missing, lot)
+    return AtomSet(
+        atoms, keys, lots, missing, lot,
+        split=None if per_atom is None else per_atom[0],
+        adu_split=None if per_atom is None else per_atom[1],
+    )  # fmt: skip
+
+
+def _transit_of(table: pa.Table, store: Path, counties: Sequence[int]) -> Array:
+    """Return each lot's TRANSIT_* bitmask (V23): from table when it holds the V22
+    columns, else from the store's parcel_joins rows of the same lots (matched on
+    county and parcel id). A store without those columns gives no data."""
+    if all(c in table.column_names for c in TRANSIT_COLUMNS):
+        return transit_bits(table)
+    numbers = ", ".join(str(int(c)) for c in sorted(set(counties)))
+    try:
+        con = connect(store)
+    except FileNotFoundError:
+        return transit_bits(pa.table({"co_no": table.column("co_no")}))
+    try:
+        cols = {str(r[0]) for r in con.sql("DESCRIBE parcel_joins").fetchall()}
+        if not set(TRANSIT_COLUMNS) <= cols:
+            return transit_bits(pa.table({"co_no": table.column("co_no")}))
+        # Column names are constants and county numbers validated integers.
+        joins = con.sql(
+            f"SELECT co_no, parcel_id, {', '.join(TRANSIT_COLUMNS)} "  # noqa: S608
+            f"FROM parcel_joins WHERE co_no IN ({numbers})"
+        ).to_arrow_table()
+    finally:
+        con.close()
+
+    def lot_key(t: pa.Table) -> pa.Array:
+        return pc.binary_join_element_wise(
+            pc.cast(t.column("co_no"), pa.string()),
+            pc.cast(t.column("parcel_id"), pa.string()),
+            "\x1f",
+        )
+
+    at = pc.index_in(lot_key(table), value_set=lot_key(joins))
+    if at.null_count:
+        raise ValueError(
+            f"refused: {at.null_count} lots of the run have no parcel_joins row"
+        )
+    return transit_bits(joins.take(at))
 
 
 def atom_table(atoms: Atoms) -> pa.Table:
@@ -506,6 +828,16 @@ def cap_decision(
 
 __all__ = [
     "ADU",
+    "SPLIT_TERMS",
+    "TRANSIT_COLUMNS",
+    "TRANSIT_HUB_HALF_MI",
+    "TRANSIT_HUB_LISTED_HALF_MI",
+    "TRANSIT_NO_DATA",
+    "TRANSIT_QUARTER_MI",
+    "TRANSIT_TOD_HALF_MI",
+    "TRANSIT_WITHIN_1MI",
+    "keyed_atoms_split",
+    "transit_bits",
     "BPS_CLASSES",
     "CAP_BYTES",
     "NFIN",

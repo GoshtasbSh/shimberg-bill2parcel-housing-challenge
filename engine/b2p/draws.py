@@ -28,6 +28,7 @@ from b2p.assumptions import (
     LognormalPct,
     NormalAbs,
     Uniform,
+    major,
     stochastic_keys,
 )
 from b2p.options import COST_GROUP_KEYS, COST_GROUPS, REGISTRY
@@ -135,6 +136,12 @@ class DrawFrame:
     loan_to_cost: Array | None = None
     # V14b WP2 (D-1.18): the wind insurance multiplier per draw (None: not drawn).
     wind_mult: Array | None = None
+    # V21 WP2 (lead decision "For-sale stack in simulation"): with the fixed keys
+    # FOR_SALE_KEYS in the set, a for-sale option's cost multiplier (n, groups),
+    # hard x (1 + fixed soft) over its set value, and its 1 + fixed margin; None
+    # without them (every option then reads cost_mult and margin_k).
+    cost_mult_for_sale: Array | None = None
+    margin_k_for_sale: float | None = None
 
     def finance(self) -> FinanceDraws | None:
         """Return the finance draws, or None when the frame has none."""
@@ -287,14 +294,27 @@ def draws_max(s: AssumptionSet) -> int:
     return _whole(item.value, "simulation_draws_max", 1)
 
 
+# V21 (D-4.7, TL4): a 2.x run draws R = 16 scrambled Sobol replicates of m = 2^k points
+# (k >= 2), so each replicate keeps Sobol balance (b2p.hazard_draws).
+RQMC_REPLICATES = 16
+
+
 def check_draws(s: AssumptionSet, draws: int) -> int:
-    """Return draws; raise ValueError when it exceeds simulation_draws_max."""
+    """Return draws; raise ValueError when it exceeds simulation_draws_max, or, in a
+    2.x set, when it is not 16 x 2^k with k >= 2 (D-4.7, TL4)."""
     most = draws_max(s)
     if draws > most:
         raise ValueError(
             f"refused: {draws:,} draws exceed simulation_draws_max ({most:,}) of "
             f"assumption set {s.id} {s.version}"
         )
+    if major(s) >= 2:
+        m, rest = divmod(draws, RQMC_REPLICATES)
+        if rest or m < 4 or m & (m - 1):
+            raise ValueError(
+                f"refused: {draws:,} draws; assumption set {s.id} {s.version} takes "
+                "16 x 2^k draws with k >= 2 (16 scrambled Sobol replicates, D-4.7)"
+            )
     return draws
 
 
@@ -312,8 +332,34 @@ def simulation_settings(s: AssumptionSet) -> tuple[int, int]:
     return draws, seed
 
 
+# V21 (TL7, D-4.10): a 2.x set retires the take-up and veto keys, so its frame maps
+# only these; take_up and veto are NaN and never read (the hazard holds them).
+# V21 WP2 (lead decision "For-sale stack in simulation", 2026-11-16): the fixed
+# for-sale soft cost share and builder margin (V11e, fl-2026q3 1.12.x). For-sale
+# options use them in every draw; rental options keep the drawn soft and margin.
+FOR_SALE_KEYS: tuple[str, str] = ("soft_cost_share_for_sale", "builder_margin_for_sale")
+
+HAZARD_FRAME_KEYS: tuple[str, ...] = tuple(
+    k for k in FRAME_KEYS if k not in PROBABILITY_KEYS
+)
+
+
+def _frame_keys(s: AssumptionSet) -> tuple[str, ...]:
+    return HAZARD_FRAME_KEYS if major(s) >= 2 else FRAME_KEYS
+
+
 def _check_frame_keys(s: AssumptionSet) -> dict[str, Assumption]:
     by_key = {a.key: a for a in s.assumptions}
+    if major(s) >= 2:
+        missing = [k for k in HAZARD_FRAME_KEYS if k not in by_key]
+        if missing:
+            raise ValueError(
+                f"assumption set {s.id} {s.version} lacks draw keys: "
+                f"{', '.join(missing)}"
+            )
+        for key in HAZARD_FRAME_KEYS:
+            _scalar(by_key[key])
+        return by_key
     missing = [k for k in (*FRAME_KEYS, "veto_expected_value") if k not in by_key]
     if missing:
         raise ValueError(
@@ -335,7 +381,8 @@ def _frame(
     s: AssumptionSet, by_key: dict[str, Assumption], v: Mapping[str, Array], n: int
 ) -> DrawFrame:
     """Map drawn values (default for a key not in v) to one DrawFrame of n draws."""
-    base = {key: _scalar(by_key[key]) for key in FRAME_KEYS}
+    keys = _frame_keys(s)
+    base = {key: _scalar(by_key[key]) for key in keys}
     cost_parts = (*COST_GROUP_KEYS.values(), "cap_rate")
     if not all(base[key] > 0.0 for key in cost_parts):
         raise ValueError(f"{', '.join(cost_parts)} defaults must be above 0")
@@ -343,7 +390,7 @@ def _frame(
         raise ValueError("rent_premium_new_build default must be above -1")
     x = {
         key: np.asarray(v[key], dtype=np.float64) if key in v else np.full(n, base[key])
-        for key in FRAME_KEYS
+        for key in keys
     }
 
     if not (x["cap_rate"] > 0.0).all():
@@ -361,6 +408,16 @@ def _frame(
         ],
         axis=1,
     )
+    sale = _for_sale_terms(s, by_key)
+    cost_fs = None
+    if sale is not None:  # V21 WP2: the for-sale soft share is fixed in every draw
+        cost_fs = np.stack(
+            [
+                build(x[k], sale[0]) / build(base[k], sale[0])
+                for k in (COST_GROUP_KEYS[g] for g in COST_GROUPS)
+            ],
+            axis=1,
+        )
     if not ((x["loan_to_cost"] >= 0.0) & (x["loan_to_cost"] <= 1.0)).all():
         raise ValueError("a drawn or overridden loan_to_cost must be from 0 to 1")
     if not (x["wind_insurance_multiplier"] >= 0.0).all():
@@ -376,15 +433,55 @@ def _frame(
         rent_mult=np.asarray(rent, dtype=np.float64),
         cap_rate=x["cap_rate"],
         interest_rate=x["interest_rate"],
-        take_up=np.clip(np.stack([x[k] for k in TAKE_UP_KEYS], axis=1), 0.0, 1.0),
-        veto=np.clip(x["local_veto_probability"], 0.0, 1.0),
+        take_up=(
+            np.clip(np.stack([x[k] for k in TAKE_UP_KEYS], axis=1), 0.0, 1.0)
+            if keys is FRAME_KEYS
+            else np.full((n, len(TAKE_UP_KEYS)), np.nan)
+        ),
+        veto=(
+            np.clip(x["local_veto_probability"], 0.0, 1.0)
+            if keys is FRAME_KEYS
+            else np.full(n, np.nan)
+        ),
         keys=stochastic_keys(s),
         premium_mult=np.asarray(premium, dtype=np.float64),
         cap_base=float(base["cap_rate"]),
         margin_k=np.asarray(1.0 + x["builder_margin"], dtype=np.float64),
         loan_to_cost=np.asarray(x["loan_to_cost"], dtype=np.float64),
         wind_mult=np.asarray(x["wind_insurance_multiplier"], dtype=np.float64),
+        cost_mult_for_sale=(
+            None if cost_fs is None else np.asarray(cost_fs, dtype=np.float64)
+        ),
+        margin_k_for_sale=None if sale is None else 1.0 + sale[1],
     )
+
+
+def _for_sale_terms(
+    s: AssumptionSet, by_key: Mapping[str, Assumption]
+) -> tuple[float, float] | None:
+    """The fixed for-sale soft share and margin (FOR_SALE_KEYS), or None when the set
+    has neither. One without the other, or a drawn one, is refused."""
+    have = [k in by_key for k in FOR_SALE_KEYS]
+    if not any(have):
+        return None
+    if not all(have):
+        missing = [k for k, h in zip(FOR_SALE_KEYS, have, strict=True) if not h]
+        raise ValueError(
+            f"assumption set {s.id} {s.version} has one for-sale key without the "
+            f"other; missing: {', '.join(missing)}"
+        )
+    drawn = [k for k in FOR_SALE_KEYS if k in stochastic_keys(s)]
+    if drawn:
+        raise ValueError(
+            f"{', '.join(drawn)}: the for-sale soft share and margin are fixed, not "
+            "drawn (lead decision 'For-sale stack in simulation')"
+        )
+    soft, margin = (_scalar(by_key[k]) for k in FOR_SALE_KEYS)
+    if not (soft >= 0.0 and margin > -1.0):
+        raise ValueError(
+            "soft_cost_share_for_sale >= 0 and builder_margin_for_sale > -1"
+        )
+    return float(soft), float(margin)
 
 
 def frame_of(s: AssumptionSet, v: Mapping[str, Array], n: int) -> DrawFrame:

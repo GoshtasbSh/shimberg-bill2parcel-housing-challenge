@@ -1,0 +1,958 @@
+# Florida assumption set 2.0.0 (the fitted hazard, Session V21) for the pro forma and hazard steps, third quarter 2026.
+# Session 01 made it; every value is an unverified estimate to calibrate in Session 06,
+# except the two Session 03 entries that cite the rent (ACS since V12) and Florida Housing limit files.
+# Distributions marked other than fixed are sampled by the simulation in file order.
+# Changelog: 1.0.0 (Session 01, 2026-10-03) first set; 1.1.0 (Session 04, 2026-10-10) adds the
+# pro forma keys operating_expense_share through breakeven_multiplier_max as provisional defaults
+# the user will review; each may be overridden from the UI settings panel; 1.2.0 (Session 04,
+# 2026-10-10) moves the eligibility, envelope and pro forma settings base_use_codes_adu through
+# adu_fee_per_unit_usd out of engine code into this set, so no provisional default lives in code;
+# 1.3.0 (Session 04 follow-up, 2026-10-10) adds the switch not_found_as_missing_input (true), so a
+# needed NOT FOUND baseline zoning value with no rule value is a missing input, not a fallback;
+# 1.4.0 (Session 05, 2026-10-11) adds the simulation keys histogram_bins (200) and
+# option_choice_max_residual (true), then simulation_draws (1000), simulation_seed (42) and
+# veto_expected_value (true), then no_estimate_county_share (0.5), then simulation_horizon_years
+# (5) and simulation_counties_per_chunk (4), as provisional defaults the user will review in the
+# UI settings;
+# the annual_take_up_rate unit now reads share of feasible units per year (value unchanged);
+# 1.5.0 (Session 05 final fix, 2026-10-11) renames option_choice_max_residual to
+# option_choice_max_surplus (value true unchanged; the option is now chosen by residual minus
+# threshold, lead ruling R10b) and adds simulation_draws_max (100000), the most draws a run or a
+# reproduced manifest may ask for, as a provisional default the user will review in the UI settings.
+# 1.6.0 (Session 06 WP2, 2026-10-11) replaces annual_take_up_rate (0.004, lognormal_pct 60) with
+# one rate per option group, take_up_rate_adu (0.0058, p10 0.0048, p90 0.0070),
+# take_up_rate_missing_middle (0.00055, p10 0.0002, p90 0.0015) and take_up_rate_multifamily
+# (0.01, p10 0.0041, p90 0.0245), drawn from the new lognormal_bounds distribution; the bounds cite
+# evidence/studies.yaml; provisional defaults a housing reviewer edits (docs/defaults-review.md 12).
+# 1.6.0 (Session 06 WP3, 2026-10-11, version unchanged) adds backtest_first_year (2015) and
+# backtest_last_year (2025), the window of the Census permits backtest; not drawn, so draws unchanged;
+# provisional defaults a housing reviewer edits (docs/defaults-review.md 13.10).
+# 1.7.0 (Session V12, 2026-11-07, D-1.15, A52-A54) retires the HUD rents layer: the HUD rent edition
+# key (fiscal year 2027) is replaced by market_rent_acs_vintage (2024, the ACS 2020-2024
+# 5-year release of the rents-acs layer), and rent_premium_new_build is re-based on data: the pro
+# forma now takes each parcel's county premium from rents-acs (B25111 E002 / E001 - 1); this key is
+# the Alachua value (0.3547, range 0.2329 to 0.4766 from its 90% margins) and the draws sweep each
+# county's premium by the ratio (1 + drawn) / (1 + this value). A changed assumptions file changes
+# run hashes (V06 L-2), as expected here.
+# 1.8.0 (Session V13, 2026-11-08, D-1.11, D-1.13, ARCH-9) adds hard_cost_scale_1_to_4_units (normal_abs 1.0 +/- 0.15)
+# and hard_cost_scale_5_plus_units (s, uniform 1.0 to 1.4), the estimate sweeps around the BPS county x class
+# value per unit that now prices every unit option; hard_cost_per_sqft prices the ADU only. It adds the
+# townhouse option's settings base_use_codes_townhouse, min_units_townhouse, max_units_townhouse and
+# structured_parking_townhouse (estimates). Two new drawn keys change every Sobol draw, as expected.
+# 1.9.0 (Session V13 WP2, 2026-11-08, D-1.20, ARCH-9) removes fee_per_unit_default_usd and
+# adu_fee_per_unit_usd (both the handbook $50,000): fees now come per option and parcel from the
+# impact-fees layer (b2p.fees), a missing part is flagged, never filled; $50,000 lives only in
+# rules/fees-benchmark.yaml (handbook benchmark 5). Not drawn, so draws unchanged.
+# 1.10.0 (Session V14b, 2026-11-09, D-1.17, D-1.19, A1-5a row 11) adds construction financing: loan =
+# min(loan_to_cost x cost_total, loan_to_value_cap_* x value), carry = 0.5 x interest_rate x loan x
+# (construction_months_* + 2) / 12, loan closing taxes from the state pack. New keys prime_rate_h15
+# (H.15, 0.07), interest_rate_spread (estimate 0.01), loan_to_cost (estimate 0.70, uniform 0.60-0.80,
+# a new drawn key), loan_to_value_cap_1_to_4_units (0.85) and _5_plus_units (0.80, 12 CFR 365 App. A,
+# PROXY), construction_months_1_unit (6.6), _2_to_4_units (7.8), _5_plus_units (14.7, Census SOC South
+# 2025); interest_rate moves from 0.07 to 0.08 (prime + spread) and is now consumed by the carry; the
+# builder margin multiplies the whole cost_total (D-1.19). A new drawn key changes every Sobol draw.
+# 1.11.0 (Session V14b WP2, 2026-11-09, D-1.18, TL9) makes insurance an annual operating cost off the
+# NOI: flood from the nfip-policies layer, wind from the oir-premiums layer (fetch-only) times the new
+# drawn key wind_insurance_multiplier (estimate 1.0, uniform 0.5-1.5); operating_expense_share is now
+# labelled excluding insurance (TL9). A new drawn key changes every Sobol draw.
+# 1.12.0 (Session V11e WP2b, 2026-11-15, D-1.13) adds the single_family_detached option's settings
+# base_use_codes, min_units, max_units and structured_parking (estimates). No drawn key, so the
+# Sobol draws are unchanged.
+# 1.13.0 (Session V29 AR9, 2026-11-16) adds the cited key residential_use_codes, the FDOR NAL User's
+# Guide Residential codes; the engine's residential_parcels (the per-1,000 map denominator) counts them.
+# No drawn key, so the Sobol draws are unchanged.
+# 2.0.0 (Session V21 WP1, 2026-11-15, D-4.10, D-4.7, TL4 and TL7 approved 2026-11-15) is the
+# fitted-hazard set: the run path is P = logistic(alpha + shock + beta x g) per atom (D-1.1), with
+# alpha and beta read from the fitted-parameter file validation/fitted/<fips>-<sha>.json. It retires
+# take_up_rate_adu, take_up_rate_missing_middle, take_up_rate_multifamily, take_up_ramp,
+# local_veto_probability and veto_expected_value (alpha fitted on observed permits already holds
+# take-up and veto) and the switches option_choice_max_surplus and demand_ceiling_enabled (now
+# b2p.methods slots at their pre-registered defaults, A2-M1); simulation_draws becomes 1024 (16 x 64).
+# The 1.x file fl-2026q3.yaml stays as it is, so every old run reproduces by its version; this
+# file is derived from the latest 1.x by b2p.assumptions.derive_v2 (a test keeps them equal).
+id: fl-2026q3
+version: 2.0.0
+derived_from: "fl-2026q3 1.13.1 sha256 a0f3d75378cea41828825f9fb981e65cd42a0a681463433481af51d4261ac254"
+title: Florida default assumptions, 2026 Q3
+assumptions:
+  - key: hard_cost_per_sqft
+    value: 200
+    unit: USD per sqft
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: normal_abs
+      spread: 30
+    note: "estimate, calibrate in Session 06; since V13 it prices the ADU only (BPS has no ADU class); every other option takes the BPS county x class value per unit (D-1.11)"
+  - key: hard_cost_scale_1_to_4_units
+    value: 1.0
+    unit: ratio
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: normal_abs
+      spread: 0.15
+    note: "estimate (V13, D-1.11): multiplier on the BPS county value per unit of the 1-unit, 2-units and 3-4 units classes (duplex, triplex_fourplex, townhouse); own anchor NOT FOUND; 1.0 is the BPS value unscaled; the spread 0.15 keeps the relative spread the old hard_cost_per_sqft sweep had (30 / 200); team lead to review"
+  - key: hard_cost_scale_5_plus_units
+    value: 1.0
+    unit: ratio
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "Census BPS methodology https://www.census.gov/construction/bps/methodology.html (read 2026-10-04): valuations may frequently differ from the true cost of construction"
+      verified: false
+    distribution:
+      kind: uniform
+      low: 1.0
+      high: 1.4
+    note: "estimate (V13, D-1.11): the one statewide scale s on the BPS value per unit of the 5+ units class only (small_apartments, transit_multifamily); the deterministic run is at 1.0 (BPS unscaled); the sweep starts at 1.0 because BPS valuation understates cost (D-1.11); the top 1.4 is a design range, no source, about as wide as the old hard_cost_per_sqft p10 to p90 (0.81 to 1.19); s_FHFC is never shipped (counsel item); team lead to review"
+  - key: soft_cost_share
+    value: 0.25
+    unit: ratio
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: uniform
+      low: 0.20
+      high: 0.30
+    note: "estimate; soft cost share of hard cost, excluding all financing (D-1.17, G92): construction interest (carry) and loan closing taxes are their own pro forma lines since V14b"
+  - key: builder_margin
+    value: 0.15
+    unit: ratio
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: uniform
+      low: 0.10
+      high: 0.20
+    note: estimate, calibrate in Session 06
+  - key: soft_cost_share_for_sale
+    value: 0.0514
+    unit: ratio
+    step: pro_forma
+    source:
+      kind: citation
+      ref: "NAHB Eye on Housing, Eric Lynch, Cost of Constructing a Home in 2024 (2025-01-23), https://eyeonhousing.org/2025/01/cost-of-constructing-a-home-in-2024/ (read 2026-11-16): \"Construction costs account for 64.4% of the average price of a home\"; \"At 5.7% in 2024, overhead and general expenses rose when compared to 2022 (5.1%).\"; \"The average builder profit margin was 11.0% in 2024\"; \"The remainder of the average home sale price consisted of sales commission (2.8%),\" \"financing costs (1.5%), and marketing costs (0.8%).\"; BPS basis: Census BPS https://www.census.gov/construction/bps/methodology.html and https://www.census.gov/construction/bps/definitions.html"
+      verified: false
+    note: "derived (V11e WP2d, LEAD DECISION 'For-sale cost stack' 2026-11-16), not read off the page: the soft share of a for-sale option (valuation for_sale) over its BPS hard cost. BPS valuation is the structure contract value, taken as construction plus overhead, so soft covers only the selling costs BPS does not carry: (marketing 0.8 + sales commission 2.8) / (construction 64.4 + overhead 5.7) = 3.6 / 70.1 = 0.05136, rounded 0.0514 (NAHB 2024 shares of the sale price). The match with the 2022 overhead share 5.1% is a coincidence. Financing 1.5% is left out because the construction carry (D-1.17) models it. Fixed (not drawn); for-sale stack not in draws yet (V21 WP2). Sensitivity: the old rent-path soft share 0.25."
+  - key: builder_margin_for_sale
+    value: 0.1569
+    unit: ratio
+    step: pro_forma
+    source:
+      kind: citation
+      ref: "NAHB Eye on Housing, Eric Lynch, Cost of Constructing a Home in 2024 (2025-01-23), https://eyeonhousing.org/2025/01/cost-of-constructing-a-home-in-2024/ (read 2026-11-16): \"Construction costs account for 64.4% of the average price of a home\"; \"At 5.7% in 2024, overhead and general expenses rose when compared to 2022 (5.1%).\"; \"The average builder profit margin was 11.0% in 2024\"; \"The remainder of the average home sale price consisted of sales commission (2.8%),\" \"financing costs (1.5%), and marketing costs (0.8%).\"; BPS basis: Census BPS https://www.census.gov/construction/bps/methodology.html and https://www.census.gov/construction/bps/definitions.html"
+      verified: false
+    note: "derived (V11e WP2d; V11e-fix LEAD DECISION 'review-table fixes' 2026-11-16): one rule for every cost stack: the BPS valuation is read as EXCLUDING builder profit (as in the V11e 5+ class check), so the for-sale margin is the NAHB 2024 profit over the cost rows BPS stands for, from the quoted rows only: profit 11.0 / (construction 64.4 + overhead 5.7) = 11.0 / 70.1 = 0.15692, rounded 0.1569. Sensitivities from quoted numbers: 0.1708 = 11.0 / 64.4 (BPS read as construction only); 0 = profit inside the BPS valuation (the V11e WP2d reading); and the rent-path margin 0.15. Fixed (not drawn); for-sale stack not in draws yet (V21 WP2)."
+  - key: cap_rate
+    value: 0.055
+    unit: ratio
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: normal_abs
+      spread: 0.005
+    note: estimate, calibrate in Session 06
+  - key: prime_rate_h15
+    value: 0.07
+    unit: ratio per year
+    step: pro_forma
+    source:
+      kind: citation
+      ref: "Board of Governors of the Federal Reserve System, H.15 Selected Interest Rates, Data Download Program, series H15/H15/RIFSPBLP_N.M (Average majority prime rate charged by banks on short-term loans to business, monthly average), 2026-10 = 7.00 percent per year, https://www.federalreserve.gov/datadownload/Output.aspx?rel=H15&series=d7e27b7b09a3a7feae95b9c61781fcd8&lastobs=12&from=&to=&filetype=csv&label=include&layout=seriescolumn&type=package (Monthly Averages package); opened 2026-11-09"
+      verified: true
+    distribution:
+      kind: fixed
+    note: "the bank prime loan rate, latest monthly average (October 2026); interest_rate = this + interest_rate_spread (V14b, D-1.17)"
+  - key: interest_rate_spread
+    value: 0.01
+    unit: ratio per year
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "estimate (V14b): no official construction-loan spread over prime was found (the Federal Reserve Survey of Terms of Business Lending, the last federal series of loan rates by type, ended in 2017); one percentage point is a round pick inside the prime plus 0.5 to 2 points that lenders commonly quote, not a measured value; the interest_rate draw (normal_abs 0.01) spans that band"
+  - key: interest_rate
+    value: 0.08
+    unit: ratio per year
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "prime_rate_h15 (0.07, H.15 bank prime loan rate, monthly average 2026-10, opened 2026-11-09) + interest_rate_spread (0.01, estimate)"
+      verified: false
+    distribution:
+      kind: normal_abs
+      spread: 0.01
+    note: "construction loan rate = H.15 prime + spread (V14b, D-1.17); consumed by the carry, drawn independently of the cap rate until V21 (copula rho is V21, not this session)"
+  - key: loan_to_cost
+    value: 0.70
+    unit: ratio of cost_total (hard incl. soft, fees, parking, review; excludes margin, carry and loan taxes)
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "06-DESIGN D-1.17: LTC estimate swept 0.60-0.80"
+      verified: false
+    distribution:
+      kind: uniform
+      low: 0.60
+      high: 0.80
+    note: "estimate (V14b): 0.70 is the midpoint of the design's 0.60-0.80 sweep; loan = min(loan_to_cost x cost_total, loan-to-value cap x value)"
+  - key: loan_to_value_cap_1_to_4_units
+    value: 0.85
+    unit: ratio of value
+    step: pro_forma
+    source:
+      kind: citation
+      ref: "12 CFR Part 365 Appendix A, Interagency Guidelines for Real Estate Lending Policies, Supervisory Loan-to-Value Limits table, row Construction: 1- to 4-family residential, 85 percent; eCFR https://www.ecfr.gov/current/title-12/chapter-III/subchapter-B/part-365/appendix-Appendix%20A%20to%20Part%20365 (text read through the eCFR renderer https://www.ecfr.gov/api/renderer/v1/content/enhanced/current/title-12?part=365), opened 2026-11-09"
+      verified: true
+    distribution:
+      kind: fixed
+    note: "PROXY (V14b, D-1.17 FI-5): a bank supervisory loan-to-value limit, not a market loan term; applies to every option of 1 to 4 units (ADU, townhouse, 2-unit, 3-4 unit)"
+  - key: loan_to_value_cap_5_plus_units
+    value: 0.80
+    unit: ratio of value
+    step: pro_forma
+    source:
+      kind: citation
+      ref: "12 CFR Part 365 Appendix A, Interagency Guidelines for Real Estate Lending Policies, Supervisory Loan-to-Value Limits table, row Construction: Commercial, multifamily, and other nonresidential, 80 percent (footnote 2: multifamily construction includes condominiums and cooperatives); eCFR https://www.ecfr.gov/current/title-12/chapter-III/subchapter-B/part-365/appendix-Appendix%20A%20to%20Part%20365 (text read through the eCFR renderer https://www.ecfr.gov/api/renderer/v1/content/enhanced/current/title-12?part=365), opened 2026-11-09"
+      verified: true
+    distribution:
+      kind: fixed
+    note: "PROXY (V14b, D-1.17 FI-5): a bank supervisory loan-to-value limit, not a market loan term; applies to every 5+ unit option"
+  - key: construction_months_1_unit
+    value: 6.6
+    unit: months from start to completion
+    step: pro_forma
+    source:
+      kind: citation
+      ref: "U.S. Census Bureau and HUD, Survey of Construction, Average Length of Time from Start to Completion of New Privately Owned Residential Buildings, sheet South, Annual Data, year 2025, https://www.census.gov/construction/nrc/xls/avg_starttocomp_cust.xlsx (linked from https://www.census.gov/construction/nrc/data/time.html), opened 2026-11-09, column Buildings with 1 unit, Total: 6.6"
+      verified: true
+    distribution:
+      kind: fixed
+    note: "construction months of the 1-unit options (ADU, townhouse) in the carry (V14b, A1-5a row 11); the South region holds Florida"
+  - key: construction_months_2_to_4_units
+    value: 7.8
+    unit: months from start to completion
+    step: pro_forma
+    source:
+      kind: citation
+      ref: "U.S. Census Bureau and HUD, Survey of Construction, Average Length of Time from Start to Completion of New Privately Owned Residential Buildings, sheet South, Annual Data, year 2025, https://www.census.gov/construction/nrc/xls/avg_starttocomp_cust.xlsx (linked from https://www.census.gov/construction/nrc/data/time.html), opened 2026-11-09, column Buildings with 2 units or more, 2 to 4 units: 7.8"
+      verified: true
+    distribution:
+      kind: fixed
+    note: "construction months of the 2-unit and 3-4 unit options in the carry (V14b, A1-5a row 11)"
+  - key: construction_months_5_plus_units
+    value: 14.7
+    unit: months from start to completion
+    step: pro_forma
+    source:
+      kind: citation
+      ref: "U.S. Census Bureau and HUD, Survey of Construction, Average Length of Time from Start to Completion of New Privately Owned Residential Buildings, sheet South, Annual Data, year 2025, https://www.census.gov/construction/nrc/xls/avg_starttocomp_cust.xlsx (linked from https://www.census.gov/construction/nrc/data/time.html), opened 2026-11-09, column Buildings with 2 units or more, Total 2: 14.7 (the table has no 5+ total since 1999; its 5 to 9, 10 to 19 and 20+ columns read 13.2, 15.3 and 18.4)"
+      verified: true
+    distribution:
+      kind: fixed
+    note: "construction months of the 5+ unit options in the carry (V14b, A1-5a row 11); the published 2+ total is used because no 5+ total is published; the 13.2 to 18.4 size columns bracket it (team note: a size-specific pick is open)"
+  - key: rent_premium_new_build
+    value: 0.3547
+    unit: ratio
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "Alachua sample, rents-acs layer (ACS 2020-2024 5-year B25111, county 12001, fetched 2026-11-07 by Range from https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25111.dat): E002 built 2020 or later 1,814 (MOE 158) over E001 all 1,339 (MOE 30) minus 1 = 0.3547; the uniform range 0.2329 to 0.4766 is that value minus and plus MOE(R) = sqrt(158^2 + R^2 x 30^2) / 1,339, the ratio formula of the Census handbook 'Understanding and Using American Community Survey Data' (2020) chapter 8, applied to a ratio of medians (an approximation). A ratio of medians mixes age with unit mix and location, so it is an estimate of the new-build premium, not a measured one."
+      verified: false
+    distribution:
+      kind: uniform
+      low: 0.2329
+      high: 0.4766
+    note: "estimate; the pro forma uses each parcel's own county premium from rents-acs (NULL there means a missing input, never this value); the draws scale it by (1 + drawn) / (1 + 0.3547), so for Alachua the drawn value is the premium"
+  - key: market_rent_acs_vintage
+    value: 2024
+    unit: end year of the ACS 5-year period 2020-2024 whose county median gross rents each parcel takes from the rents-acs layer
+    step: pro_forma
+    source:
+      kind: citation
+      ref: "U.S. Census Bureau, American Community Survey 2020-2024 5-year estimates, table-based summary files: table B25031 Median Gross Rent by Bedrooms https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25031.dat and table B25111 Median Gross Rent by Year Structure Built https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25111.dat (Last-Modified 2026-01-29); cell labels from https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/documentation/ACS20245YR_Table_Shells.txt; opened 2026-11-07"
+      verified: true
+    distribution:
+      kind: fixed
+    note: rents are per county in the rents-acs layer (B25031 cells 002 to 006 for 0 to 4 bedrooms, with margins of error); this key names the vintage read
+  - key: income_rent_limits_year
+    value: 2026
+    unit: year of the Florida Housing income and rent limits each parcel takes from the income-limits-fhfc layer
+    step: pro_forma
+    source:
+      kind: citation
+      ref: "Florida Housing Finance Corporation 2026 income and rent limits PDF, header \"HUD release: 5/1/2026, Effective: 5/1/2026\", https://www.floridahousing.org/docs/default-source/developers-and-property-managers/compliance/limits/florida-housing-rental-programs---2026-income-and-rent-limits-(eff-5-1-2026).pdf?sfvrsn=21bc8923_1; opened 2026-10-04"
+      verified: true
+    distribution:
+      kind: fixed
+    note: limits are per county in the income-limits-fhfc layer; not for public display without Florida Housing written consent
+  - key: completion_lag_years_adu
+    value: 1
+    unit: years
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: estimate, calibrate in Session 06
+  - key: completion_lag_years_missing_middle
+    value: 2
+    unit: years
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: estimate, calibrate in Session 06
+  - key: completion_lag_years_multifamily
+    value: 3
+    unit: years
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: estimate, calibrate in Session 06
+  - key: operating_expense_share
+    value: 0.3
+    unit: share of effective gross rent, excluding insurance
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "Terner Center Housing Policy Simulator operating expense parameter, per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "excluding insurance (TL9, V14b): insurance is its own annual cost (D-1.18); whether Terner's 0.30 includes insurance is NOT FOUND (N7); provisional default, user to review (S04); estimate"
+  - key: wind_insurance_multiplier
+    value: 1.0
+    unit: ratio of the OIR average homeowners premium including wind (per dwelling)
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "06-DESIGN D-1.18: OIR homeowners average premium including wind per dwelling, PROXY for apartments, swept 0.5-1.5x"
+      verified: false
+    distribution:
+      kind: uniform
+      low: 0.5
+      high: 1.5
+    note: "estimate (V14b): 1.0 is the midpoint of the design's 0.5-1.5 sweep; wind per unit = OIR county average x this multiplier; with no oir-premiums data wind is NOT FOUND and the key moves nothing"
+  - key: vacancy_rate
+    value: 0.05
+    unit: share of gross rent
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "Terner Center Housing Policy Simulator vacancy parameter, per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate"
+  - key: demolition_cost_per_sqft
+    value: 0
+    unit: USD per sqft of existing living area
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "Session 04 research B: Alachua and Gainesville demolition cost per sqft NOT FOUND (read 2026-10-10)"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); NOT FOUND for Alachua, so 0 and every teardown row is flagged demolition cost not included; candidates for the UI setting: 10.50 or 4.26665 USD per sqft, Town of Davie ITB RM-22-64 tabulation 2022 (https://www.davie-fl.gov/DocumentCenter/View/18877), Broward 2022 single bid, not Alachua"
+  - key: parking_cost_surface_per_space
+    value: 6600
+    unit: USD per space
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "Terner Center Housing Policy Simulator surface parking cost, per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; used for adu, duplex and triplex_fourplex"
+  - key: parking_cost_structured_per_space
+    value: 35500
+    unit: USD per space
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "Terner Center Housing Policy Simulator structured parking cost, per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; used for small_apartments and transit_multifamily"
+  - key: review_cost_discretionary_usd
+    value: 6942
+    unit: USD per project
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "Gainesville Code of Ordinances Appendix A Schedule of Fees, LAND DEVELOPMENT CODE (2) c. Zoning map change $4,514.50 plus d.3 Rapid plan review $2,427.50, https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=APXASCFERACH (read 2026-10-10)"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); derived estimate, the sum of two cited Gainesville fees for a project that is not by right; alternative for the UI setting: Alachua County rezoning, special use permit or special exception $5,900 (Development Services Fee Schedule FY2027, https://growth-management.alachuacounty.us/Development/DevelopmentServicesFeeSchedule); a 50 percent reduction applies in the Gainesville enterprise zone and County NE and SE urban clusters (not modeled); excludes consultant, survey, advertising and impact fees"
+  - key: unit_sqft_adu
+    value: 600
+    unit: sqft per unit
+    step: pro_forma
+    source:
+      kind: citation
+      ref: "Housing Challenge handbook https://housingchallenge.turnout.rocks/handbook.html (fetched 2026-10-04), Benchmark Policy Scenarios, 1. Accessory Dwelling Units (ADUs): Assume detached and semi-detached ADUs of at least 600 square feet are allowed, and no additional parking is required."
+      verified: true
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); the benchmark minimum size"
+  - key: unit_sqft_multi
+    value: 1000
+    unit: sqft per unit
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: "MBTA Communities compliance model unit size convention, per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate"
+  - key: bedrooms_adu
+    value: 1
+    unit: bedrooms per unit
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; picks the 1-bedroom rent"
+  - key: bedrooms_multi
+    value: 2
+    unit: bedrooms per unit
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; picks the 2-bedroom rent"
+  - key: breakeven_multiplier_min
+    value: 0.1
+    unit: ratio
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; lower clip of the break-even multipliers"
+  - key: breakeven_multiplier_max
+    value: 10
+    unit: ratio
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; upper clip of the break-even multipliers"
+  - key: base_use_codes_adu
+    value: [1]
+    unit: DOR land use codes
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; an ADU goes beside a single family house (001); codes are written as numbers, 1 is 001"
+  - key: base_use_codes_duplex
+    value: [0, 1, 2]
+    unit: DOR land use codes
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; duplex rebuilds a vacant residential, single family or mobile home lot (000, 001, 002)"
+  - key: base_use_codes_triplex_fourplex
+    value: [0, 1, 2]
+    unit: DOR land use codes
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; triplex_fourplex rebuilds a vacant residential, single family or mobile home lot (000, 001, 002)"
+  - key: base_use_codes_small_apartments
+    value: [0, 1, 2, 8]
+    unit: DOR land use codes
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; small_apartments rebuilds a vacant or small residential lot, including multi-family fewer than 10 units (000, 001, 002, 008)"
+  - key: base_use_codes_transit_multifamily
+    value: [0, 1, 2, 8]
+    unit: DOR land use codes
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; transit_multifamily rebuilds a vacant or small residential lot, including multi-family fewer than 10 units (000, 001, 002, 008)"
+  - key: base_use_codes_townhouse
+    value: [0, 1, 2]
+    unit: DOR land use codes
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes), as listed in layers/zoning-proxy/lookup.yaml"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (V13); estimate; townhouse rebuilds a vacant residential, single family or mobile home lot (000, 001, 002), the duplex list; team lead to review"
+  - key: base_use_codes_single_family_detached
+    value: [0]
+    unit: DOR land use codes
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential), as listed in layers/zoning-proxy/lookup.yaml"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (V11e); V11e WP2b (lead decision \"V11e WP2b answers\" 2026-11-15); estimate; a new detached house on vacant residential land (000) only; rebuilds on built lots wait for a cited teardown rule"
+  - key: vacant_use_codes
+    value: [0]
+    unit: DOR land use codes
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; a NULL living area on these codes means no dwelling (0 sqft), not a missing input; in Alachua the NAL living area is NULL on 8,279 of 8,286 code 000 parcels (S04 count)"
+  - key: residential_use_codes
+    value: [0, 1, 2, 4, 5, 6, 7, 8, 9]
+    unit: DOR land use codes
+    step: eligibility
+    source:
+      kind: citation
+      ref: "Florida Department of Revenue, Property Tax Oversight, 2026 User's Guide: Department Property Tax Data Files (2026_NAL_SDF_NAP_Users_Guide.pdf, dated 2026-07-24), Field 8 DOR_UC, land use code table, heading Residential, printed p.5 (PDF p.8), https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/User%20Guides/2026%20Users%20guide%20and%20quick%20reference/2026_NAL_SDF_NAP_Users_Guide.pdf; opened 2026-11-16"
+      verified: true
+    distribution:
+      kind: fixed
+    note: "denominator of the per-1,000 residential parcel map rate (ARCH-20, V29 AR9, lead decision 2026-11-16, team lead may override); every code under the FDOR Residential heading (000 to 009 except 003, multi-family 10 units or more, which the guide lists under Commercial)"
+  - key: min_units_duplex
+    value: 2
+    unit: units per lot
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; fewest units that make duplex"
+  - key: min_units_triplex_fourplex
+    value: 3
+    unit: units per lot
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; fewest units that make triplex_fourplex"
+  - key: min_units_small_apartments
+    value: 5
+    unit: units per lot
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; fewest units that make small_apartments"
+  - key: min_units_transit_multifamily
+    value: 5
+    unit: units per lot
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; fewest units that make transit_multifamily"
+  - key: min_units_townhouse
+    value: 2
+    unit: units per lot
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Census BPS definitions https://www.census.gov/construction/bps/definitions.html (opened 2026-11-08): townhouses separated by a ground-to-roof wall are 1-unit"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (V13); estimate; fewest units that make a townhouse row: 2 attached units (one unit alone is a detached house); team lead to review"
+  - key: min_units_single_family_detached
+    value: 1
+    unit: units per lot
+    step: eligibility
+    source:
+      kind: estimate
+      ref: "Census BPS definitions https://www.census.gov/construction/bps/definitions.html (opened 2026-11-08): a single-family detached house is 1-unit"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (V11e); V11e WP2b (lead decision \"V11e WP2b answers\" 2026-11-15); estimate; one detached house"
+  - key: max_units_duplex
+    value: 2
+    unit: units per lot
+    step: envelope
+    source:
+      kind: estimate
+      ref: "Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; most units of duplex: Census class 2 units"
+  - key: max_units_triplex_fourplex
+    value: 4
+    unit: units per lot
+    step: envelope
+    source:
+      kind: estimate
+      ref: "Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; most units of triplex_fourplex: Census class 3 and 4 units"
+  - key: max_units_small_apartments
+    value: 9
+    unit: units per lot
+    step: envelope
+    source:
+      kind: estimate
+      ref: "Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; most units of small_apartments: DOR use code 008 is multi-family fewer than 10 units; ACS structure class 5 to 9"
+  - key: max_units_transit_multifamily
+    value: 0
+    unit: units per lot
+    step: envelope
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; most units of transit_multifamily: 0 means no option maximum (unit caps, density and volume still apply)"
+  - key: max_units_townhouse
+    value: 0
+    unit: units per lot
+    step: envelope
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (V13); estimate; most units of townhouse: 0 means no option maximum (unit caps, density and volume still apply); team lead to review"
+  - key: max_units_single_family_detached
+    value: 1
+    unit: units per lot
+    step: envelope
+    source:
+      kind: estimate
+      ref: "Census BPS definitions https://www.census.gov/construction/bps/definitions.html (opened 2026-11-08): a single-family detached house is 1-unit"
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (V11e); V11e WP2b (lead decision \"V11e WP2b answers\" 2026-11-15); estimate; one detached house per lot"
+  - key: coverage_not_found
+    value: 1.0
+    unit: share of lot area
+    step: envelope
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; lot coverage used where the baseline or rule lot coverage is NOT FOUND (1.0 is the whole lot)"
+  - key: stories_not_found
+    value: 1
+    unit: stories
+    step: envelope
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; story limit used where the baseline or rule height is NOT FOUND (the lowest building)"
+  - key: existing_stories
+    value: 1
+    unit: stories
+    step: envelope
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; stories of the existing house, turning its living area into a footprint for the ADU fit test"
+  - key: adu_per_lot
+    value: 1
+    unit: ADUs per lot
+    step: envelope
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; ADUs that one lot holds when an ADU fits"
+  - key: parking_not_found
+    value: 0
+    unit: parking spaces per unit
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; spaces per unit where the parking minimum has no value (no rule and NOT FOUND baseline)"
+  - key: structured_parking_adu
+    value: false
+    unit: switch
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; true prices adu parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more)"
+  - key: structured_parking_duplex
+    value: false
+    unit: switch
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; true prices duplex parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more)"
+  - key: structured_parking_triplex_fourplex
+    value: false
+    unit: switch
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; true prices triplex_fourplex parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more)"
+  - key: structured_parking_small_apartments
+    value: true
+    unit: switch
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; true prices small_apartments parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more)"
+  - key: structured_parking_transit_multifamily
+    value: true
+    unit: switch
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S04); estimate; true prices transit_multifamily parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more)"
+  - key: structured_parking_townhouse
+    value: false
+    unit: switch
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (V13); estimate; townhouse parking is priced at parking_cost_surface_per_space (false), as the small options; team lead to review"
+  - key: structured_parking_single_family_detached
+    value: false
+    unit: switch
+    step: pro_forma
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (V11e); V11e WP2b (lead decision \"V11e WP2b answers\" 2026-11-15); estimate; a detached house's parking is priced at parking_cost_surface_per_space (false), as the townhouse"
+  - key: not_found_as_missing_input
+    value: true
+    unit: switch
+    step: eligibility
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "lead recommendation approved by user 2026-10-10; set false to use the *_not_found fallbacks; provisional default, user to review (S04)"
+  - key: histogram_bins
+    value: 200
+    unit: bins per axis
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S05); change in the UI settings; log-spaced bins per axis of the break-even cost and rent histograms over [breakeven_multiplier_min, breakeven_multiplier_max]; 1.0 is always an exact edge"
+  - key: simulation_draws
+    value: 1024
+    unit: draws
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "design choice (D-4.7, TL4 approved 2026-11-15): 16 independent scrambled Sobol replicates of 64 points, 1,024 draws, so every replicate keeps Sobol balance and the standard errors come from the replicate spread; a 2.x run takes only 16 x 2^k draws (k >= 2)"
+  - key: simulation_draws_max
+    value: 100000
+    unit: draws
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S05); change in the UI settings; the most draws a run may ask for (the --draws flag, simulation_draws, or a manifest given to reproduce); a larger count is refused before anything runs, so a crafted manifest cannot exhaust memory"
+  - key: simulation_seed
+    value: 42
+    unit: seed
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S05); change in the UI settings; seed of the scrambled Sobol draws (the CLI flag --seed overrides it); the same seed and inputs give the same results"
+  - key: no_estimate_county_share
+    value: 0.5
+    unit: share of in-scope parcels
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S05); change in the UI settings; a county shows no estimate (its reason instead of numbers, and it is left out of the state totals) when at least this share of its in-scope parcels have the status no_estimate under the bill, such as Monroe under the critical state concern exemption; must lie above 0 and at most 1"
+  - key: simulation_horizon_years
+    value: 5
+    unit: years
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S05); change in the UI settings; years of take-up a simulation run covers (the run manifest allows 5 or 10); lead ruling 7 runs five years, the ten-year horizon is optional and not tested yet"
+  - key: simulation_counties_per_chunk
+    value: 4
+    unit: counties per chunk
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S05); change in the UI settings; counties a simulation run reads and runs at once (the CLI flag --chunk overrides it); results do not depend on it, only memory and time do; Session 05 WP6 measures it on the Alachua sample"
+  - key: backtest_first_year
+    value: 2015
+    unit: calendar year
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S06); window of the Census permits backtest: first year whose observed permits (permits-bps layer) are averaged against the engine's today-side annual permits; a whole year, at most backtest_last_year"
+  - key: backtest_last_year
+    value: 2025
+    unit: calendar year
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "provisional default, user to review (S06); window of the Census permits backtest: last year whose observed permits are averaged; a whole year, at least backtest_first_year; 2025 is the latest annual county file in the permits-bps layer"

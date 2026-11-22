@@ -38,7 +38,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
-from b2p.assumptions import AssumptionSet
+from b2p.assumptions import AssumptionSet, major
 from b2p.pipeline import RUN_OPTIONS, read_parcels
 from b2p.proforma import CLIP_FLAGS, VALUATIONS
 from b2p.rdev import RDevPath, class_of_options, concat, group_of_options
@@ -133,6 +133,10 @@ class HistogramSettings:
     def from_assumptions(cls, s: AssumptionSet) -> "HistogramSettings":
         """Return the settings the assumption set gives; raise ValueError on a gap."""
         values = {a.key: a.value for a in s.assumptions}
+        if major(s) >= 2:
+            # V21 (A2-M1): a 2.x set has no switch; its option rule is the
+            # pre-registered max_g (b2p.methods), the max-surplus pick.
+            values["option_choice_max_surplus"] = True
         needed = (
             "histogram_bins",
             "option_choice_max_surplus",
@@ -183,15 +187,34 @@ class FinanceTerms:
     cap: dict[str, float]
     # V14b WP2 (D-1.18): the deterministic wind insurance multiplier.
     w0: float = 1.0
+    # V21 WP2 (lead decision "For-sale stack in simulation"): 1 + the fixed for-sale
+    # margin (builder_margin_for_sale), read by for-sale atoms at the deterministic
+    # terms; None: the run has no for-sale stack (every atom reads k0).
+    k0_for_sale: float | None = None
     # V11e (lead decision "for-sale k0 in histograms"): the deterministic margin
     # factor of each option valued for sale (run.json financing.for_sale_stack);
-    # every other option takes k0. Read only by the deterministic agreement check;
-    # the draws keep k0 (for-sale stack not in draws yet, V21 WP2).
+    # every other option takes k0. Read by the deterministic agreement check and,
+    # since V21 WP2, by the simulation's deterministic for-sale atoms (simulate
+    # _k0_for_sale), so both paths read the same value.
     k0_by_option: dict[str, float] = field(default_factory=dict)
 
     def k0_of(self, option: str) -> float:
         """Return the deterministic margin factor of option."""
         return self.k0_by_option.get(option, self.k0)
+
+    def sale_k0(self) -> float | None:
+        """Return the one deterministic for-sale margin factor (V21 WP2: the value
+        k0_of gives every option of the for-sale stack), None without a stack. The
+        stack has one margin, so two values are refused. Draws.from_frame and the
+        simulation read it here, so they never diverge from _agree_fin."""
+        ks = set(self.k0_by_option.values())
+        if not ks:
+            return None
+        if len(ks) != 1:
+            raise ValueError(
+                f"the for-sale stack has one for-sale margin: {sorted(ks)}"
+            )
+        return float(next(iter(ks)))
 
     @classmethod
     def from_report(cls, block: dict[str, Any]) -> "FinanceTerms":
@@ -401,6 +424,7 @@ def rule_sign(bc: Array) -> Array:
 def financed_g(
     fin: Array, alpha: Any, cap: Any, tau: float,
     c: Any, r: Any, k: Any, rate: Any, ltc: Any, q: Any = 1.0, w: Any = 1.0,
+    other: Any = None,
 ) -> Array:  # fmt: skip
     """Return the financed residual minus the floor (V14b, D-1.17, D-1.19) of atoms
     with coefficients fin (..., 4: value, hard, other, floor) at cost multiplier c,
@@ -412,11 +436,14 @@ def financed_g(
     this one expression, so they round alike. V14b WP2 (D-1.18): with six columns
     (FIN_COLUMNS) the value is r V - (q I_flood + (q w) I_wind), q the cap factor
     and w the wind multiplier, the pro forma's value - (flood + w0 wind) at r = q =
-    1, w = w0; with four columns there is no insurance term, with five no wind."""
-    v, h, o, f = fin[..., 0], fin[..., 1], fin[..., 2], fin[..., 3]
+    1, w = w0; with four columns there is no insurance term, with five no wind.
+    other, when given, replaces column 2 (the r_dev path re-prices only that column,
+    V21 WP2; the same operations, so the same bits as a copy of fin with it)."""
+    v, h, f = fin[..., 0], fin[..., 1], fin[..., 3]
+    o = fin[..., 2] if other is None else other
     ins = fin.shape[-1] > 4
     shape = np.broadcast_shapes(
-        *(np.shape(x) for x in (v, alpha, cap, c, r, k, rate, ltc)),
+        *(np.shape(x) for x in (v, o, alpha, cap, c, r, k, rate, ltc)),
         *((np.shape(q), np.shape(w)) if ins else ()),
     )
     # In place, two buffers per line; each step is the same IEEE operation as

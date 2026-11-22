@@ -6,6 +6,7 @@ import { vocabLabel } from "../../api/vocab";
 import type { StateFigure } from "../../api/figure";
 import { FIGMA_ONLY, HOME, TEMPLATES } from "../../content/home";
 import { backtestStampKind, backtestText, figuresBacktestState } from "../../data/backtest";
+import { partialPrefix } from "../../data/partial";
 import type { RunUnit, ShellUnit } from "../../data/source";
 import { Card } from "../../kit/Card";
 import { FuturesStrip } from "../../kit/FuturesStrip";
@@ -34,7 +35,7 @@ export function about(n: number): string {
 /** The statewide sentence from the Figure (median and 8-in-10 range), or the vocab "No value" when the Figure has no median. */
 export function statewideSentence(f: StateFigure): string {
   if (f.median === null || f.p10 === null || f.p90 === null) return `${vocabLabel("empty_value", "no_value")}: ${f.no_value_reason ?? vocabLabel("source_status", f.source_status)}`;
-  return TEMPLATES.statewide(about(f.median), about(f.p10), about(f.p90));
+  return partialPrefix(f) + TEMPLATES.statewide(about(f.median), about(f.p10), about(f.p90));
 }
 
 const STAMP_KIND: Record<NonNullable<StateFigure["stamp"]>, StampKind> = {

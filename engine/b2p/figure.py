@@ -5,7 +5,9 @@ Session V09 made it. A Figure is a state or county Figure (the `level` key), car
 the vocabulary-typed status fields of b2p.vocab, the gate fields the app checks before
 it renders (pooled_gate_passed, backtest_pass, coverage_tier) and cannot_say, which is
 never empty. `b2p schemas export` writes figure.v1.json from these models; the app's
-figure.ts and the API's Figure component are generated from that one file.
+figure.ts and the API's Figure component are generated from that one file. Session
+V21 puts a 2.x state row's demand-limited label in labels, the flag in
+ceiling_binding and its uncapped supply band in cannot_say (no schema change).
 """
 
 import json
@@ -201,6 +203,9 @@ class StateFigure(_Figure):
     excluded_counties: list[CountyFips]
     excluded_parcel_share: Share | None = None
     tier_counts: dict[CoverageTier, int] = Field(default_factory=dict)
+    # V21 WP3 part 2 (D-2.6): a partial state Figure (StateResult.partial) carries
+    # source_status "partial", so no reader shows it as an unstamped headline.
+    partial: bool = False
 
     @field_validator("pooled_gate_passed", mode="before")
     @classmethod
@@ -209,6 +214,12 @@ class StateFigure(_Figure):
         if not isinstance(value, bool):
             raise ValueError("pooled_gate_passed is a JSON boolean")
         return value
+
+    @model_validator(mode="after")
+    def _partial_is_stamped(self) -> "StateFigure":
+        if self.partial and self.source_status != "partial":
+            raise ValueError('a partial state Figure has source_status "partial"')
+        return self
 
 
 class CountyFigure(_Figure):
@@ -536,6 +547,22 @@ def county_figure(
     )
 
 
+def uncapped_line(delta: Any, bill: Any, today: Any) -> str:
+    """The cannot_say line of a 2.x state Figure's uncapped supply potential (team
+    lead decision 2026-11-22): bill minus today before the demand ceiling, paired by
+    draw, and each side's level, in five-year homes. Each band is a Level or its
+    dict."""
+
+    def band(x: Any) -> str:
+        v = x if isinstance(x, dict) else x.model_dump()
+        return f"{v['median']:,.0f} (80% interval {v['p10']:,.0f} to {v['p90']:,.0f})"
+
+    return (
+        "uncapped supply potential (before the demand ceiling): bill minus today "
+        f"{band(delta)} five-year homes; bill {band(bill)}, today {band(today)}"
+    )
+
+
 def state_figure(
     row: StateResult,
     counties: Sequence[CountyResult],
@@ -562,9 +589,22 @@ def state_figure(
     # A state has no tier of its own: it takes its estimated counties' tier when they
     # all share one, else not_computed; tier_counts gives the whole spread (D-3.18).
     tier: CoverageTier = shared.pop() if len(shared) == 1 else "not_computed"
+    labels: list[str] = []
+    if row.demand_limited_label is not None:
+        labels.append(row.demand_limited_label)
+    if (
+        row.uncapped_delta is not None
+        and row.uncapped_bill is not None
+        and (row.uncapped_today is not None)
+    ):
+        lines.append(
+            uncapped_line(row.uncapped_delta, row.uncapped_bill, row.uncapped_today)
+        )
     return StateFigure(
         **fields,
         level="state",
+        labels=labels,
+        ceiling_binding=row.demand_limited,
         median=row.median,
         p10=row.p10,
         p90=row.p90,

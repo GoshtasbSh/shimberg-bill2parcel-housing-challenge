@@ -208,7 +208,9 @@
      "excluded_counties": [],
      "excluded_parcel_share": null
     }
-   ]
+   ],
+   "beta_sweep_status": "not_applicable",
+   "beta_sweep": null
   },
   "GET /api/projects/{project_id}/runs/{run_id}/counties 200": [
    {

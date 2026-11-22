@@ -54,11 +54,22 @@ export const METHOD_ROWS: readonly MethodRow[] = [
     "method": "max_g",
     "version": "1.0.0",
     "status": "design choice, no published source",
-    "default": true,
+    "default": false,
     "backtested": false,
     "citation": "",
     "formula": "pick = argmax_i g_i (first slot on ties); P = logistic(alpha[class of pick] + shock + beta x g_pick) (A1-5a row 3, binary logit); units = units_pick x (1 - (1 - P)^5) (A1-5a row 4)",
     "gloss": "Each lot builds at most one option: the one with the best margin in that simulated future."
+  },
+  {
+    "slot": "option_rule",
+    "method": "smooth_max",
+    "version": "2.0.0",
+    "status": "design choice, no published source",
+    "default": true,
+    "backtested": false,
+    "citation": "",
+    "formula": "v_i = alpha[class of i] + beta x g_i over the valid options; P = logistic(log sum_i exp(v_i) + shock) (choice scale 1, estimate); units = (1 - (1 - P)^5) x sum_i share_i units_i, share = softmax(v), each share to its option's class",
+    "gloss": "Each lot's chance of building weighs every allowed option, the better ones more; its homes are shared across those options."
   },
   {
     "slot": "option_rule",

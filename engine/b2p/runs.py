@@ -14,8 +14,12 @@ version, the tree hash and the methods map; never a path or a time). Its WP2 reu
 an existing run folder of the same run_hash after b2p.reuse verifies it, builds in
 .tmp-<run_hash>-<nonce> and publishes without ever replacing a folder. Session V09
 adds methods_ref and the per-scenario approved and not simulated rules to the manifest.
+Session V21 writes the demand-limited fields of a 2.x run's state, SE and sweep rows
+and the manifest's per-scenario summary (team lead decision 2026-11-22); a 1.x run's
+files leave them out, so its bytes are unchanged.
 """
 
+import dataclasses
 import datetime as dt
 import gc
 import hashlib
@@ -34,17 +38,43 @@ from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
+import pyarrow as pa  # type: ignore[import-untyped]
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
-from b2p import __version__, numprint, retention, reuse, states
+from b2p import (
+    __version__,
+    atomstore,
+    checkpoint,
+    hazard_run,
+    numprint,
+    places,
+    protocol,
+    retention,
+    reuse,
+    states,
+)
+from b2p import fitted as fitted_files
+from b2p import io as b2p_io
+from b2p import methods as registry
 from b2p.aggregate import (
+    DEMAND_FIELDS,
+    DEMAND_LIMITED_DEFAULT,
     METRICS,
     CountyFlags,
     Metric,
+    adu_results,
+    beta_sweep_results,
+    county_counts,
     county_results,
+    demand_limited_share,
+    new_plat_results,
     no_estimate_share,
+    one_county_set,
     outcome_draws,
+    partial_share,
     read_county_flags,
     read_funnel,
+    se_results,
     state_results,
     tornado,
 )
@@ -52,14 +82,17 @@ from b2p.assumptions import (
     AssumptionSet,
     assumptions_hash,
     load_assumptions,
+    major,
     stochastic_keys,
 )
+from b2p.atoms import CAP_BYTES, AtomSet, run_atoms
 from b2p.datalock import lock_sha_of
 from b2p.download import REPO, data_dir
-from b2p.draws import check_draws, draw_frame, simulation_settings
+from b2p.draws import RQMC_REPLICATES, check_draws, draw_frame, simulation_settings
 from b2p.hardcost import run_fallback_shares
 from b2p.histograms import Histograms, HistogramSettings, build, merge
 from b2p.manifests import (
+    DemandLimitedSummary,
     FunnelStage,
     InputHash,
     InputRef,
@@ -69,6 +102,7 @@ from b2p.manifests import (
     footer_line,
     is_active,
     load_layer,
+    load_run_manifest,
 )
 from b2p.outcome_draws import (
     OUTCOME_DRAWS_FILE,
@@ -83,6 +117,7 @@ from b2p.pipeline import (
     baseline_file,
     checked_counties,
     git_commit,
+    git_dirty_soon,
     load_scenarios,
     read_parcels,
     rules_path,
@@ -94,13 +129,25 @@ from b2p.registry import layers_dir
 from b2p.rules import content_hash, rules_hash
 from b2p.runhash import methods_ref, resolve_methods, run_hash, run_identity
 from b2p.scenario import baseline_digest
-from b2p.simulate import Simulated, feasible_units, simulate
+from b2p.simulate import Simulated, feasible_units, frame_for_sale, simulate
 from b2p.store import COUNTY_FIPS, STORE, connect
 from b2p.treehash import package_tree_hash
 
 log = logging.getLogger("b2p.runs")
 
 RESULT_FILES: tuple[str, ...] = ("state.json", "counties.json", "funnel.json")
+# V21 WP2 (D-1.41): the 2.x path also writes the ADU class, its own file, so the
+# 1.x result bytes never change.
+ADU_FILE = "adu.json"
+NEW_PLAT_FILE = "new_plat.json"  # V21 WP2 (D-1.42): the new-plat line, 2.x only
+SE_FILE = "se.json"  # V21 WP2 (D-4.7, FI-26): the RQMC standard errors, 2.x only
+# V21 3b (team lead "e0 denominator and beta"): the bill minus today band at each
+# sweep beta beside the headline (point beta 0), 2.x only.
+BETA_SWEEP_FILE = "beta_sweep.json"
+# V21 3b (lead decision (c)): the sweep job writes <runs>/<run_id>-sweep/ beside the
+# run (not a run id, so run listings skip it), whole, with its own sweep.json.
+SWEEP_SUFFIX = "-sweep"
+SWEEP_MANIFEST = "sweep.json"
 DETERMINISTIC = "deterministic"  # subfolder holding the per-chunk deterministic runs
 HORIZONS: tuple[int, ...] = (5, 10)  # the run manifest allows these two
 # Significant digits of every float in the results JSON: the same inputs give the same
@@ -109,6 +156,12 @@ FLOAT_DIGITS = 12
 # A manifest input path under the data root starts with this, so no manifest holds the
 # data folder (often in a home directory); reproduce reads it against its data root.
 DATA_PREFIX = "$B2P_DATA_DIR/"
+# V21 (D-4.10): where a 2.x run reads each county's fitted-parameter file and the
+# registered protocol it was written under; read at call time, so tests point them
+# at a planted folder. A manifest names the file as FITTED_SHOWN/<fips>-<sha>.json.
+FITTED_DIR = fitted_files.FITTED
+FITTED_PROTOCOL = (protocol.PROTOCOL, protocol.SHA_FILE)
+FITTED_SHOWN = "validation/fitted"
 
 
 class ReproduceError(ValueError):
@@ -305,7 +358,7 @@ def cap_fix_report(h: Histograms, frame: Any, sim: Simulated) -> dict[str, Any]:
         return out
     units, _ = feasible_units(
         h, frame.cost_mult, frame.rent_mult, r_dev_u=frame.r_dev_u,
-        finance=frame.finance(),
+        finance=frame.finance(), for_sale=frame_for_sale(frame),
     )  # fmt: skip
     where = {name: i for i, name in enumerate(names)}
     by_group = np.zeros((len(names), n))
@@ -318,6 +371,290 @@ def cap_fix_report(h: Histograms, frame: Any, sim: Simulated) -> dict[str, Any]:
 
 def _chunk_key(chunk: Sequence[int]) -> str:
     return ",".join(str(n) for n in chunk)
+
+
+def _fitted_name(fips: str, sha: str) -> str:
+    return f"{fips}-{sha}.json"
+
+
+def _fitted_inputs(
+    numbers: Sequence[int], fitted: Mapping[str, str] | None, allow_planted: bool
+) -> tuple[dict[str, Any], list[InputHash]]:
+    """Return each run county's loaded fitted-parameter file (b2p.fitted.load:
+    missing, edited, unregistered or, without allow_planted, planted files are
+    refused) and its run input (role "fitted", key the county fips, sha256 the
+    file's content sha, which is in its name)."""
+    given = dict(fitted or {})
+    loaded: dict[str, Any] = {}
+    inputs: list[InputHash] = []
+    for fips in sorted(COUNTY_FIPS[n] for n in numbers):
+        sha = given.get(fips)
+        if sha is None:
+            raise ValueError(
+                f"refused: a 2.x run needs the fitted-parameter file of county {fips} "
+                "(fitted={fips: sha}, b2p.fitted)"
+            )
+        path, sha_path = FITTED_PROTOCOL
+        loaded[fips] = fitted_files.load(
+            fips, sha, FITTED_DIR, path, sha_path, allow_planted=allow_planted
+        )
+        inputs.append(
+            InputHash(
+                path=f"{FITTED_SHOWN}/{_fitted_name(fips, sha)}",
+                role="fitted",
+                key=fips,
+                sha256=sha,
+            )
+        )
+    extra = sorted(set(given) - set(loaded))
+    if extra:
+        raise ValueError(f"refused: fitted files of counties outside the run: {extra}")
+    return loaded, inputs
+
+
+def _saved_chunk(ck: Path, run_id: str, fips: list[str]) -> dict[str, Any] | None:
+    """The chunk's checkpoint (b2p.checkpoint) when it and the deterministic folder
+    it names are whole and unchanged, else None (the chunk is built again)."""
+    saved = checkpoint.read(ck, run_id, fips)
+    if not isinstance(saved, dict):
+        return None
+    det = ck / DETERMINISTIC / str(saved.get("det"))
+    if not det.is_dir() or checkpoint.file_shas(det) != saved.get("det_files"):
+        log.warning("checkpoint of %s ignored: its deterministic folder changed", fips)
+        return None
+    return saved
+
+
+def _rdev_ranges(
+    det: Path, seen: tuple[list[float], list[float]] | None
+) -> tuple[list[float], list[float]] | None:
+    """The r_dev (low, high) per class of the chunk's benchmark-4 scenarios
+    (<scenario>/rdev.json, D-1.43), checked equal across scenarios and chunks."""
+    out = seen
+    for meta_path in sorted(det.glob("*/rdev.json")):
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        got = ([float(x) for x in meta["low"]], [float(x) for x in meta["high"]])
+        if out is not None and got != out:
+            raise ValueError(f"refused: {meta_path} r_dev ranges differ from the run's")
+        out = got
+    return out
+
+
+def _v2_results(
+    sim: Simulated,
+    flags: Mapping[tuple[str, str], CountyFlags],
+    counts: Any,
+    funnels: Mapping[str, Sequence[Any]],
+    ids: Sequence[str],
+    chosen: Metric,
+    stamp_share: float | None,
+    adu_refused: str | None,
+    meaningful: tuple[float, float] | None,
+    notes: Sequence[str] = (),
+    demand_threshold: float = DEMAND_LIMITED_DEFAULT,
+) -> tuple[list[Any], list[Any], list[Any], list[Any], list[Any]]:
+    """The county, state, ADU, new-plat and SE results of a 2.x run from its
+    simulation, its fit notes (V21) and its deterministic context; the run and
+    reproduce --from-atoms (V23 WP3) both call it, so both give the same bytes.
+    demand_threshold is the run's demand-limited threshold (V21, team lead decision
+    2026-11-22; aggregate.demand_limited_share of the assumption set)."""
+    county = county_results(sim, None, flags, chosen, counts=counts)
+    # V21: the 1.x tornado moves one key at a time with others at the median; under
+    # the hazard alpha is fitted per draw (D-1.3), so a median point has no alpha.
+    # The group Sobol indices of D-1.25 (V26) replace it; until then no bar is
+    # printed, never an invented one (STATUS "V21 WP1 answers" (2)).
+    tornadoes: dict[str, list[Any]] = {sc: [] for sc in ids}
+    state = state_results(
+        sim, flags, funnels, tornadoes, chosen, partial_share=stamp_share,
+        demand_threshold=demand_threshold,
+    )  # fmt: skip
+    adu_rows = adu_results(sim, list(ids), refused=adu_refused, flags=flags)
+    excluded: dict[str, str] = {}
+    for (c, _), f in sorted(flags.items()):
+        if f.no_estimate_reason is not None:
+            excluded.setdefault(c, f.no_estimate_reason)
+    plat_rows = new_plat_results(sim, list(ids), refused=excluded)
+    se_rows = se_results(
+        sim, list(ids), meaningful=meaningful, refused=excluded, notes=list(notes),
+        demand_threshold=demand_threshold,
+    )  # fmt: skip
+    return county, state, adu_rows, plat_rows, se_rows
+
+
+def _content(
+    state: Sequence[Any], county: Sequence[Any], v2: tuple[Any, Any, Any] | None
+) -> dict[str, Any]:
+    """The result files of a run by name, in write order (RESULT_FILES, then the
+    2.x files): the run and reproduce --from-atoms (V23 WP3) both write these."""
+    content: dict[str, Any] = {
+        # a 1.x row has no demand field (V21): left out, so its bytes are unchanged
+        "state.json": [
+            r.model_dump(mode="json", exclude=None if v2 else set(DEMAND_FIELDS))
+            for r in state
+        ],
+        "counties.json": [r.model_dump(mode="json") for r in county],
+        "funnel.json": {
+            r.scenario: [f.model_dump(mode="json") for f in r.funnel] for r in state
+        },
+    }
+    out = {name: content[name] for name in RESULT_FILES}
+    if v2 is not None:
+        adu_rows, plat_rows, se_rows = v2
+        out[ADU_FILE] = [r.model_dump(mode="json") for r in adu_rows]
+        out[NEW_PLAT_FILE] = [r.model_dump(mode="json") for r in plat_rows]
+        out[SE_FILE] = [r.model_dump(mode="json") for r in se_rows]
+    return out
+
+
+def _replay_context(
+    flags: Mapping[tuple[str, str], CountyFlags],
+    counts: Any,
+    funnels: Mapping[str, Sequence[Any]],
+    r_ranges: tuple[list[float], list[float]] | None,
+    ceilings: Mapping[str, float],
+    stamp_share: float | None,
+    ids: Sequence[str],
+    adu_refused: str | None,
+    meaningful: tuple[float, float] | None,
+) -> dict[str, Any]:
+    """The run's deterministic context for the replay file (V23 WP3, D-4.9): no
+    parcel id, only counts, reasons, ceilings and ranges."""
+    feasible, affected = counts
+    return {
+        "flags": [
+            [c, sc, f.no_estimate_reason, f.proxy_zoning, int(f.residential_parcels)]
+            for (c, sc), f in sorted(flags.items())
+        ],
+        "feasible": [[*k, float(v)] for k, v in feasible.items()],
+        "affected": [[*k, float(v)] for k, v in affected.items()],
+        "funnels": {
+            sc: [x.model_dump(mode="json") for x in stages]
+            for sc, stages in funnels.items()
+        },
+        "r_ranges": None if r_ranges is None else [list(x) for x in r_ranges],
+        "ceilings": {k: float(v) for k, v in ceilings.items()},
+        "stamp_share": stamp_share,
+        "ids": list(ids),
+        "adu_refused": adu_refused,
+        "meaningful": None if meaningful is None else list(meaningful),
+    }
+
+
+@dataclass(frozen=True)
+class _Hazard:
+    """The 2.x hazard inputs of a run (V21 3b): one builder for the run and its
+    beta sweep job, so both read the same draws, atoms and beta."""
+
+    params: dict[str, Any]
+    hd: Any
+    found: AtomSet
+    regrouped: tuple[Any, list[Any]]
+    beta: float | None
+    labels: list[str]
+
+
+def _hazard_setup(
+    s: AssumptionSet,
+    fips: Sequence[str],
+    loaded: Mapping[str, Any],
+    parts: Sequence[AtomSet],
+    n_draws: int,
+    seed: int,
+    r_ranges: tuple[list[float], list[float]] | None = None,
+) -> _Hazard:
+    """The fitted parameters per county, the e prior and the registered beta, the
+    hazard draws and the merged, regrouped atoms of a 2.x run."""
+    points = n_draws // RQMC_REPLICATES
+    params = {
+        c: hazard_run.params_of(
+            loaded[c],
+            n=n_draws,
+            seed=seed,
+            points=points,
+            option_rule=resolve_methods(s)["option_rule"],
+        )  # fmt: skip
+        for c in fips
+    }
+    first = params[fips[0]]
+    e_range = (first.e_to_beta[0][0], first.e_to_beta[-1][0])
+    prior, prior_labels = hazard_run.e_prior_of(
+        *FITTED_PROTOCOL, planted=hazard_run.planted_run(params),
+        e_range=e_range,
+    )  # fmt: skip
+    beta, beta_labels = hazard_run.beta_of(
+        *FITTED_PROTOCOL, planted=hazard_run.planted_run(params)
+    )  # V21 3b: the registered point beta (team lead "e0 denominator and beta")
+    hd = hazard_run.draws_for(
+        s, fips, params, prior, seed=seed, points=points, r_dev=r_ranges, beta=beta
+    )
+    found = hazard_run.merge(parts, fips)
+    return _Hazard(
+        params, hd, found, hazard_run.regroup(found), beta,
+        prior_labels + beta_labels,
+    )  # fmt: skip
+
+
+def _hazard_sim(
+    s: AssumptionSet,
+    fips: Sequence[str],
+    loaded: Mapping[str, Any],
+    parts: Sequence[AtomSet],
+    ceilings: Mapping[str, float],
+    methods: Mapping[str, str],
+    n_draws: int,
+    seed: int,
+    r_ranges: tuple[list[float], list[float]] | None = None,
+) -> tuple[
+    Simulated, list[str], str | None, tuple[float, float] | None, list[str],
+    places.PlaceRollup, float, AtomSet,
+]:  # fmt: skip
+    """Return the 2.x simulation (b2p.hazard_run), the labels the run prints, the
+    reason no ADU number is published (None when the ADU class is fitted), the
+    meaningful-effect thresholds, the fit notes (unfit or zero-target classes), and
+    the place rollup (A2-10, V23) with its exactness-gate gap (b2p.places.check
+    raises above the gate), and the merged atom set the hazard read (V23: the atom
+    tables and the replay file are made from it, so no second merge; b2p.atomstore,
+    V23). The beta sweep is its own job (run_sweep)."""
+    hz = _hazard_setup(s, fips, loaded, parts, n_draws, seed, r_ranges)
+    params, hd, found, regrouped = hz.params, hz.hd, hz.found, hz.regrouped
+    # D-1.41 (lead decision "ADU alpha"): alpha_ADU per draw from the drawn rate;
+    # without a registered adu_rate a real run fits no ADU and publishes none.
+    rate_prior, adu_labels = hazard_run.adu_rate_of(
+        *FITTED_PROTOCOL, planted=hazard_run.planted_run(params)
+    )
+    u = hd.u
+    refused: str | None = hazard_run.ADU_NOT_FITTED
+    if rate_prior is not None:
+        rate = hazard_run.adu_rate_draws(hd.uniforms, rate_prior)
+        alpha_adu, more = hazard_run.fit_alpha_adu(
+            *regrouped, u, rate, county_order=fips
+        )
+        u = dataclasses.replace(u, alpha_adu=alpha_adu)
+        adu_labels += more
+        refused = None
+    resolved = registry.resolve(methods)
+    sim = hazard_run.simulate(
+        found, u, ceilings, resolved, regrouped=regrouped,
+        new_plat={c: params[c].new_plat for c in fips}, cells=True,
+    )  # fmt: skip
+    sim = dataclasses.replace(sim, replicate=hd.replicate)  # D-4.7: RQMC SEs
+    # A2-10 (V23, STATUS "A2-10 rollup owner"): per place and draw, gated against
+    # the county per draw before anything is written
+    rolled = places.rollup(found, ceilings, resolved, sim)
+    gap = places.check(rolled, sim)
+    meaningful, se_labels = hazard_run.meaningful_of(*FITTED_PROTOCOL)
+    labels = sorted({f"{c}: {x}" for c in fips for x in params[c].labels})
+    notes = hazard_run.fit_notes(params, fips)
+    return (
+        sim,
+        labels + hz.labels + adu_labels + se_labels,
+        refused,
+        meaningful,
+        notes,
+        rolled,
+        gap,
+        found,
+    )
 
 
 def _file_inputs(
@@ -540,6 +877,8 @@ def run_simulation(
     chunk: int | None = None,
     assumptions: Path | None = None,
     nonce: str | None = None,
+    fitted: Mapping[str, str] | None = None,
+    allow_planted: bool = False,
 ) -> Path:
     """Run the simulation and return the run folder <out>/<run_id> (_run_simulation).
 
@@ -563,6 +902,8 @@ def run_simulation(
             chunk,
             assumptions,
             nonce,
+            fitted,
+            allow_planted,
         )
     finally:
         if owned:
@@ -580,8 +921,16 @@ def _run_simulation(
     chunk: int | None = None,
     assumptions: Path | None = None,
     nonce: str | None = None,
+    fitted: Mapping[str, str] | None = None,
+    allow_planted: bool = False,
 ) -> Path:
     """Run the simulation and return the run folder <out>/<run_id>.
+
+    A 2.x assumption set runs the fitted hazard (V21, D-4.10): fitted maps each
+    county fips to the sha of its fitted-parameter file (b2p.fitted), whose sha is
+    a run input (role "fitted"); a planted file runs only with allow_planted. The
+    outcome is the five-year permitted units (D-1.1), so the metric must be
+    permits_authorized and the horizon 5.
 
     draws, seed and chunk default to simulation_draws, simulation_seed and
     simulation_counties_per_chunk of the assumption set (default fl-2026q3.yaml); the
@@ -594,6 +943,7 @@ def _run_simulation(
     job id, else a fresh uuid4 hex is used.
     """
     started = _now()
+    dirty = git_dirty_soon()  # V21 WP2: off the critical path
     total = time.perf_counter()
     lines: list[str] = []
 
@@ -638,10 +988,32 @@ def _run_simulation(
         # measured on disk), inside the D-4.4 256 MB cap; route (b) stays an option.
         place_key = True
         share = no_estimate_share(s)
+        stamp_share, stamp_label = partial_share(s)  # V21 WP3 part 2 (D-2.6)
+        # team lead decision 2026-11-22: the demand-limited threshold (2.x only)
+        limit_share, limit_label = demand_limited_share(s)
         files = _file_inputs(rule_paths, ids, assumptions_path, root)
         layers, snapshots = _layer_inputs()
         methods = resolve_methods(s)
+        v2 = major(s) >= 2
+        loaded_fitted: dict[str, Any] = {}
+        if v2:
+            if metric != "permits_authorized":
+                raise ValueError(
+                    f"refused: metric {metric} is {hazard_run.NOT_DEFINED}"
+                )
+            if horizon != hazard_run.PERIOD_YEARS:
+                raise ValueError(
+                    f"refused: horizon {horizon}; a 2.x run is the five-year total "
+                    "(D-1.1)"
+                )
+            loaded_fitted, fitted_inputs = _fitted_inputs(
+                numbers, fitted, allow_planted
+            )
+            files = files + fitted_inputs
         con, lock_sha, listed, stamp = opening.result()
+        # V21 (lead): a fitted file fitted on another data.lock is a warning, never a
+        # refusal (its inputs are the fit's only)
+        fit_warnings = fit_lock_warnings(loaded_fitted, lock_sha)
     except BaseException:
         _discard_store(opening)
         raise
@@ -686,11 +1058,16 @@ def _run_simulation(
         if final.resolve().parent != out.resolve():
             raise ValueError(f"refused: run folder {final} would leave {out}")
         scratch = reuse.scratch_path(out, run_id, nonce)
+        # V21 WP3 (ARCH-14): the chunk checkpoints of this run, kept across a kill;
+        # old checkpoint folders of other runs here are swept first.
+        checkpoint.sweep(out)
+        ck = checkpoint.folder(out, run_id)
         lines.append(
             f"run {run_id}: counties {_chunk_key(numbers)}, "
             f"scenarios {', '.join(ids)}, {n_draws:,} draws, seed {n_seed}, "
             f"metric {metric}, horizon {horizon} years, {size} counties per chunk"
         )
+        lines.extend(f"warning: {w}" for w in fit_warnings)
         # Raises if another run holds this name; then nothing is removed. The mkdir
         # and the draft (one small file pinning the data generation while the run
         # reads it) are made under the generation lock held shared (review round 5,
@@ -700,6 +1077,8 @@ def _run_simulation(
         if con is not None:
             con.close()
         raise
+    ck_fd = checkpoint.hold(ck)  # identical runs share it (released below)
+    published = False
     try:
         mark = time.perf_counter()
         h: Histograms | None = None
@@ -712,18 +1091,28 @@ def _run_simulation(
         rules_simulated: dict[str, ScenarioRules] = {}
         hard_cells: list[dict[str, Any]] = []
         hard_year: Any = None
+        found_parts: list[AtomSet] = []
+        r_ranges: tuple[list[float], list[float]] | None = None
+        det_names: list[str] = []
         for i, part in enumerate(_chunks(numbers, size)):
             _check_store(listed, stamp)  # also covers gc between open and the pin
-            det, read = run_deterministic_with_parcels(
-                part,
-                [str(p) for p in rule_paths],
-                scratch / DETERMINISTIC,
-                root,
-                assumptions=assumptions_path,
-                draft=False,  # this run's own draft covers its chunks
-                store_lock=lock_sha,  # read up front; the chunk refuses another
-                con=con,  # the run's one store connection (None: no stamp)
-            )
+            part_fips = [COUNTY_FIPS[n] for n in part]
+            saved = _saved_chunk(ck, run_id, part_fips)
+            read: Any = None
+            if saved is not None:
+                det = ck / DETERMINISTIC / str(saved["det"])
+            else:
+                det, read = run_deterministic_with_parcels(
+                    part,
+                    [str(p) for p in rule_paths],
+                    ck / DETERMINISTIC,  # kept with the checkpoints (V21 WP3)
+                    root,
+                    assumptions=assumptions_path,
+                    draft=False,  # this run's own draft covers its chunks
+                    store_lock=lock_sha,  # read up front; the chunk refuses another
+                    con=con,  # the run's one store connection (None: no stamp)
+                )
+            det_names.append(det.name)
             run = json.loads((det / "run.json").read_text(encoding="utf-8"))
             if i == 0:
                 retention.note_store_lock(
@@ -738,6 +1127,15 @@ def _run_simulation(
                 }
             if run.get("lock_sha") != lock_sha:
                 raise ValueError(REBUILT)
+            found: AtomSet | None = None
+            if v2:  # V21: the hazard reads the chunk's atoms (b2p.atoms)
+                found = (
+                    saved["atoms"]
+                    if saved is not None
+                    else run_atoms(det, root, place_key=place_key, table=read)
+                )
+                found_parts.append(found)
+                r_ranges = _rdev_ranges(det, r_ranges)
             parcels.append(_parcels_input(part, str(run["parcels"]["hash"])))
             hard = run.get("hard_cost") or {}
             hard_cells += hard.get("cells", [])
@@ -746,9 +1144,21 @@ def _run_simulation(
             for group, names in sorted(run["outputs"].items()):
                 for name, sha in sorted(names.items()):
                     outputs[f"{DETERMINISTIC}/{i}/{group}/{name}"] = str(sha)
-            piece = build(
-                det, ids, hsettings, root, read, place_key=place_key, ties=ties
-            )
+            if saved is None:
+                chunk_ties = numprint.Ties(ties.window)
+                piece = build(
+                    det, ids, hsettings, root, read, place_key=place_key,
+                    ties=chunk_ties,
+                )  # fmt: skip
+                near = chunk_ties.records()
+                checkpoint.write(
+                    ck, run_id, part_fips,
+                    {"det": det.name, "det_files": checkpoint.file_shas(det),
+                     "piece": piece, "atoms": found, "ties": near},
+                )  # fmt: skip
+            else:
+                piece, near = saved["piece"], saved["ties"]
+            ties.absorb(near)
             h = piece if h is None else merge(h, piece)
             flags.update(read_county_flags(det, ids, share))
             for sc in ids:
@@ -756,7 +1166,14 @@ def _run_simulation(
             mark = tick(f"chunk {_chunk_key(part)}: deterministic and histograms", mark)
         if h is None:  # unreachable: checked_counties never returns an empty list
             raise ValueError("no county to run")
+        for name in det_names:  # the published run holds its chunks' folders
+            checkpoint.link_tree(
+                ck / DETERMINISTIC / name, scratch / DETERMINISTIC / name
+            )
         fips = [COUNTY_FIPS[n] for n in numbers]
+        flags = one_county_set(flags)  # D-2.6: one county set per run
+        if stamp_label is not None:
+            lines.append(f"label: {stamp_label}")
         ceilings = read_ceilings(root, fips, con=con)
         # Every store read is done: the files must still carry the open's stamp, so
         # all chunks and the ceilings read one generation. The chunks' store
@@ -765,46 +1182,97 @@ def _run_simulation(
         if con is not None:
             con.close()
         store_print = _store_print_kept(store_prints, listed)
-        frame = draw_frame(s, n_draws, n_seed, r_dev=h.rdev is not None)
-        sim = simulate(h, frame, s, ceilings, horizon, ties)
-        mark = tick("draws and simulation", mark)
-        # No own stage timer: the cap fix count takes under 1 ms on Alachua, a 3-decimal
-        # timer reads 0.000 and the bench baseline rejects a zero median; its time lands
-        # in the next stage.
-        cap_fix = cap_fix_report(h, frame, sim)
         chosen = cast(Metric, metric)
-        county = county_results(sim, h, flags, chosen)
-        tornadoes = {
-            sc: tornado(
-                h,
-                s,
-                ceilings,
-                chosen,
-                horizon,
-                sc,
-                exclude={
-                    c
-                    for (c, x), f in flags.items()
-                    if x == sc and f.no_estimate_reason is not None
-                },
-                ties=ties,
+        notes: list[str] = []  # V21: fit notes (2.x only)
+        place_body = b""
+        atom_bodies: dict[str, bytes] = {}
+        if v2:
+            (
+                sim, labels, adu_refused, meaningful, notes, rolled, gap, merged,
+            ) = _hazard_sim(
+                s, fips, loaded_fitted, found_parts, ceilings, methods, n_draws,
+                n_seed, r_ranges,
+            )  # fmt: skip
+            lines.extend(f"label: {x}" for x in labels)
+            lines.extend(f"note: {x}" for x in notes)
+            if limit_label is not None:
+                lines.append(f"label: {limit_label}")
+            mark = tick("hazard draws and simulation", mark)
+            place_body = places.table_bytes(rolled)
+            place_ipc = places.ipc_bytes(rolled)
+            lines.append(
+                f"place rollup: {len(rolled.rows)} rows, gate gap {gap:.3e} "
+                f"(<= {places.GATE_REL:g}), {place_ipc:,} IPC bytes"
             )
-            for sc in ids
-        }
-        funnels = {sc: _merged_funnel(funnel_parts[sc], sc) for sc in ids}
-        state = state_results(sim, flags, funnels, tornadoes, chosen)
+            # B9 (V23): the atom tables, release Parquet per county; the cap is on
+            # the Arrow IPC bytes of atoms plus places (D-4.4, ARCH-10)
+            tables = atomstore.county_tables(merged)
+            atom_bodies = {c: atomstore.parquet_bytes(t) for c, t in tables.items()}
+            by_county = {c: len(atomstore.ipc_file(t)) for c, t in tables.items()}
+            over, store_layout = atomstore.layout(by_county, place_ipc)
+            lines.append(
+                f"atom store: {sum(t.num_rows for t in tables.values()):,} atoms, "
+                f"{sum(by_county.values()):,} IPC bytes + {place_ipc:,} place bytes, "
+                f"cap {CAP_BYTES:,}: {store_layout}"
+                + (" (live lane refused for the shard over the cap)" if over else "")
+            )
+            mark = tick("place rollup and atom store", mark)
+            cap_fix = None
+            counts = county_counts(h)
+            lines.append(f"label: {hazard_run.TORNADO_LABEL}")
+            funnels = {sc: _merged_funnel(funnel_parts[sc], sc) for sc in ids}
+            county, state, adu_rows, plat_rows, se_rows = _v2_results(
+                sim, flags, counts, funnels, ids, chosen, stamp_share, adu_refused,
+                meaningful, notes, limit_share,
+            )  # fmt: skip
+            # V23 WP3 (B15b, D-4.9): the rest of reproduce --from-atoms
+            atom_bodies[atomstore.REPLAY_FILE] = atomstore.replay_bytes(
+                merged, fips,
+                _replay_context(
+                    flags, counts, funnels, r_ranges, ceilings, stamp_share, ids,
+                    adu_refused, meaningful,
+                ),
+            )  # fmt: skip
+            mark = tick("aggregation", mark)
+        else:
+            frame = draw_frame(s, n_draws, n_seed, r_dev=h.rdev is not None)
+            sim = simulate(h, frame, s, ceilings, horizon, ties)
+            mark = tick("draws and simulation", mark)
+            # No own stage timer: the cap fix count takes under 1 ms on Alachua, a
+            # 3-decimal timer reads 0.000 and the bench baseline rejects a zero median;
+            # its time lands in the next stage.
+            cap_fix = cap_fix_report(h, frame, sim)
+            county = county_results(sim, h, flags, chosen)
+            tornadoes = {
+                sc: tornado(
+                    h,
+                    s,
+                    ceilings,
+                    chosen,
+                    horizon,
+                    sc,
+                    exclude={
+                        c
+                        for (c, x), f in flags.items()
+                        if x == sc and f.no_estimate_reason is not None
+                    },
+                    ties=ties,
+                )
+                for sc in ids
+            }
+            funnels = {sc: _merged_funnel(funnel_parts[sc], sc) for sc in ids}
+            state = state_results(
+                sim, flags, funnels, tornadoes, chosen, partial_share=stamp_share
+            )
+            mark = tick("aggregation and tornado", mark)
+        # V30 (main): the per-draw outcome table of every run, 1.x and 2.x alike
         frame_sha = frame_hash(n_seed, n_draws, stochastic_keys(s))
         per_draw = outcome_draws(sim, flags, chosen, frame_sha)
-        mark = tick("aggregation and tornado", mark)
-        content = {
-            "state.json": [r.model_dump(mode="json") for r in state],
-            "counties.json": [r.model_dump(mode="json") for r in county],
-            "funnel.json": {
-                r.scenario: [f.model_dump(mode="json") for f in r.funnel] for r in state
-            },
-        }
+        content = _content(
+            state, county, (adu_rows, plat_rows, se_rows) if v2 else None
+        )
         prints: dict[str, Any] = {}
-        for name in RESULT_FILES:
+        for name in content:
             body = canonical_bytes(content[name])
             (scratch / name).write_bytes(body)
             outputs[name] = hashlib.sha256(body).hexdigest()
@@ -819,11 +1287,25 @@ def _run_simulation(
         prints[OUTCOME_DRAWS_FILE] = json.loads(
             canonical_bytes(numprint.table_print(draws_table))
         )
+        if v2:  # A2-10 (V23): the per-place per-draw table, hashed like the others
+            (scratch / places.PLACE_FILE).write_bytes(place_body)
+            outputs[places.PLACE_FILE] = hashlib.sha256(place_body).hexdigest()
+            (scratch / atomstore.ATOM_DIR).mkdir(exist_ok=True)
+            for fp, body in sorted(atom_bodies.items()):  # D-4.9: sha in the manifest
+                name = (
+                    fp if fp == atomstore.REPLAY_FILE
+                    else f"{atomstore.ATOM_DIR}/{fp}.parquet"
+                )  # fmt: skip
+                (scratch / name).write_bytes(body)
+                outputs[name] = hashlib.sha256(body).hexdigest()
         tick("write results", mark)
         manifest = RunManifest(
             run_id=run_id,
             engine_version=__version__,
             git_commit=git_commit(),
+            git_dirty=dirty.result(),
+            warnings=fit_warnings,
+            fit_notes=notes,
             rules=[
                 InputRef(id=r.id, version=r.version, hash=rules_hash(r)) for r in loaded
             ],
@@ -863,9 +1345,32 @@ def _run_simulation(
             near_ties=ties.records(),
             near_ties_window_rel=ties.window,
             store_fingerprint=store_print,
+            demand_limited=(
+                {
+                    r.scenario: DemandLimitedSummary(
+                        ceiling_binds_share=r.ceiling_binds_share,
+                        demand_limited=r.demand_limited,
+                        demand_limited_label=r.demand_limited_label,
+                        threshold=limit_share,
+                        threshold_label=limit_label,
+                    )
+                    for r in state
+                    if r.ceiling_binds_share is not None
+                    and r.demand_limited is not None
+                }
+                if v2
+                else None
+            ),
         )
-        (scratch / "manifest.json").write_bytes(
-            canonical_bytes(manifest.model_dump(mode="json"))
+        (scratch / "manifest.json").write_bytes(  # a 1.x manifest has no summary
+            canonical_bytes(
+                manifest.model_dump(
+                    mode="json",
+                    exclude={"demand_limited"}
+                    if manifest.demand_limited is None
+                    else None,
+                )  # fmt: skip
+            )
         )
         lines.append(f"total: {manifest.duration_s:.3f} s")
         lines.append(footer_line(manifest))
@@ -889,7 +1394,11 @@ def _run_simulation(
             drop_draft=True,
             store=store_now,
         )
+        published = True  # the checkpoints are done; removed below when alone
     finally:
+        # A run that ends unpublished (failed, cancelled) still removes the folder
+        # when the run is published (an identical twin did): nothing is left to resume.
+        checkpoint.release(ck, ck_fd, remove=published or os.path.isdir(final))
         if con is not None:  # closed once the ceilings are read; again is a no-op
             con.close()
         shutil.rmtree(scratch, ignore_errors=True)
@@ -937,6 +1446,13 @@ def _current(m: RunManifest, data: Path) -> dict[tuple[str, str | None], InputHa
         fips = [COUNTY_FIPS[n] for n in m.counties]
         ceiling = _ceiling_input(read_ceilings(data, fips))
         now.append(ceiling.model_copy(update={"path": by_role["ceilings"][0].path}))
+    for item in by_role.get("fitted", []):  # V21: content-addressed by its name
+        path = FITTED_DIR / Path(item.path).name
+        if path.is_file():
+            body = path.read_bytes()
+            now.append(
+                item.model_copy(update={"sha256": hashlib.sha256(body).hexdigest()})
+            )
     now.extend(_layer_inputs()[0])
     return {(i.role, i.key): i for i in now}
 
@@ -957,6 +1473,167 @@ def current_store_hashes(
                 read_ceilings(data, fips)
             ).sha256
     return now
+
+
+def reproduce_from_atoms(
+    manifest_path: Path, data: Path | None = None, out: Path | None = None
+) -> ReproduceReport:
+    """Re-simulate a 2.x run from its atom tables and replay file and compare every
+    output they make (B15b, D-4.9, V23 WP3).
+
+    No parcel, rule or store is read: the atoms (atoms/<fips>.parquet) and the
+    replay file (atoms/replay.json) are checked against their sha in the run
+    manifest, the assumption set and fitted files against their input hashes, and
+    the replay's ceilings against the run's ceiling input. The draws, the hazard,
+    the place rollup and the results are then made again (the run's own code) and
+    each output's sha compared. out, when given, receives the remade files and the
+    run's manifest, so the Figures can be read from it (figure.answers_from_run).
+    """
+    path = _manifest_path(manifest_path)
+    run_dir = path.parent
+    try:
+        m = RunManifest.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError) as exc:
+        raise ReproduceError(f"cannot read the run manifest {path}: {exc}") from exc
+    tables_named = sorted(
+        k for k in m.outputs
+        if k.startswith(f"{atomstore.ATOM_DIR}/") and k.endswith(".parquet")
+    )  # fmt: skip
+    if atomstore.REPLAY_FILE not in m.outputs:  # a zero-atom run has no table
+        raise ReproduceError(
+            f"run {m.run_id} has no atom tables or replay file to reproduce from"
+        )
+    bodies: dict[str, bytes] = {}
+    for name in [*tables_named, atomstore.REPLAY_FILE]:
+        try:
+            body = (run_dir / name).read_bytes()
+        except OSError as exc:
+            raise ReproduceError(f"cannot read {name}: {exc}") from exc
+        have = hashlib.sha256(body).hexdigest()
+        if have != m.outputs[name]:
+            raise ReproduceError(
+                f"refused: {name} sha {have} differs from the run manifest's "
+                f"{m.outputs[name]}"
+            )
+        bodies[name] = body
+    root = (data or data_dir()).resolve()
+    _confine(m, root)
+    named = [i for i in m.inputs if i.role == "assumptions"]
+    if len(named) != 1:
+        raise ReproduceError(f"{path} must name exactly one assumption set file")
+    kept = m.model_copy(
+        update={
+            "inputs": [
+                i for i in m.inputs
+                if i.role in ("assumptions", "assumption_key", "fitted")
+            ]
+        }
+    )  # fmt: skip
+    changed = [  # layer snapshots are the parcels' side: not read here
+        x for x in check_inputs(kept, root) if not x.startswith("added layer_snapshot")
+    ]
+    if changed:
+        raise ReproduceError(
+            f"run {m.run_id} cannot be reproduced from atoms; inputs changed:\n"
+            + "\n".join(f"  {line}" for line in changed)
+        )
+    s = load_assumptions(resolve_input(named[0].path, root))
+    if major(s) < 2:
+        raise ReproduceError(f"run {m.run_id} is not a 2.x run")
+    fips = [COUNTY_FIPS[n] for n in m.counties]
+    try:  # a replay file without a key or with a wrong shape is refused by name
+        replay = json.loads(bodies[atomstore.REPLAY_FILE])
+        tables = {
+            Path(n).stem: pq.read_table(pa.BufferReader(bodies[n]))
+            for n in tables_named
+        }
+        found = atomstore.rebuild(tables, replay)
+        ctx = replay["run"]
+        replay_fips = list(replay["atoms"]["fips"])
+        ceilings = {str(k): float(v) for k, v in ctx["ceilings"].items()}
+        r_ranges = (
+            None if ctx["r_ranges"] is None
+            else ([float(x) for x in ctx["r_ranges"][0]],
+                  [float(x) for x in ctx["r_ranges"][1]])
+        )  # fmt: skip
+        flags = {
+            (str(c), str(sc)): CountyFlags(reason, bool(proxy), int(res))
+            for c, sc, reason, proxy, res in ctx["flags"]
+        }
+        counts = (
+            {(a, b, c): float(v) for a, b, c, v in ctx["feasible"]},
+            {(a, b, c): float(v) for a, b, c, v in ctx["affected"]},
+        )
+        funnels = {
+            sc: [FunnelStage.model_validate(x) for x in stages]
+            for sc, stages in ctx["funnels"].items()
+        }
+        ids = list(ctx["ids"])
+        stamp_share = ctx["stamp_share"]
+    except (AttributeError, KeyError, IndexError, TypeError, ValueError) as exc:
+        raise ReproduceError(
+            f"run {m.run_id}: the replay file cannot be read ({type(exc).__name__}: "
+            f"{exc})"
+        ) from exc
+    if replay_fips != fips:
+        raise ReproduceError(f"run {m.run_id}: the replay file names other counties")
+    ceiling_was = [i for i in m.inputs if i.role == "ceilings"]
+    if ceiling_was and _ceiling_input(ceilings).sha256 != ceiling_was[0].sha256:
+        raise ReproduceError(
+            f"run {m.run_id}: the replay ceilings differ from the run's ceiling input"
+        )
+    fitted = {str(i.key): i.sha256 for i in m.inputs if i.role == "fitted"}
+    planted = any(
+        json.loads((FITTED_DIR / Path(i.path).name).read_bytes()).get("planted")
+        for i in m.inputs
+        if i.role == "fitted"
+    )
+    loaded_fitted, _ = _fitted_inputs(m.counties, fitted, planted)
+    sim, _, adu_refused, meaningful, notes, rolled, _, merged = _hazard_sim(
+        s, fips, loaded_fitted, [found], ceilings, resolve_methods(s), m.draws,
+        m.seed, r_ranges,
+    )  # fmt: skip
+    chosen = cast(Metric, m.outcome_metric)
+    county, state, adu_rows, plat_rows, se_rows = _v2_results(
+        sim, flags, counts, funnels, ids, chosen, stamp_share, adu_refused,
+        meaningful, notes, demand_limited_share(s)[0],
+    )  # fmt: skip
+    made: dict[str, bytes] = {
+        name: canonical_bytes(c)
+        for name, c in _content(state, county, (adu_rows, plat_rows, se_rows)).items()
+    }
+    made[places.PLACE_FILE] = places.table_bytes(rolled)
+    for fp, t in atomstore.county_tables(merged).items():
+        made[f"{atomstore.ATOM_DIR}/{fp}.parquet"] = atomstore.parquet_bytes(t)
+    made[atomstore.REPLAY_FILE] = atomstore.replay_bytes(
+        found, fips,
+        _replay_context(
+            flags, counts, funnels, r_ranges, ceilings, stamp_share, ids,
+            adu_refused, meaningful,
+        ),
+    )  # fmt: skip
+    scratch = Path(tempfile.mkdtemp(prefix="b2p-from-atoms-"))
+    try:
+        per_draw = outcome_draws(
+            sim, flags, chosen, frame_hash(m.seed, m.draws, stochastic_keys(s))
+        )
+        draws_path = write_outcome_draws(scratch, per_draw, outcome_table(per_draw))
+        made[OUTCOME_DRAWS_FILE] = draws_path.read_bytes()
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    keys = sorted(made)
+    mismatched = [
+        k for k in keys if m.outputs.get(k) != hashlib.sha256(made[k]).hexdigest()
+    ]
+    if out is not None:
+        out.mkdir(parents=True, exist_ok=True)
+        (out / atomstore.ATOM_DIR).mkdir(exist_ok=True)
+        for name, body in made.items():
+            b2p_io.atomic_write(out / name, body)
+        b2p_io.atomic_write(out / "manifest.json", path.read_bytes())
+    return ReproduceReport(
+        run_id=m.run_id, rerun_id=m.run_id, compared=keys, mismatched=mismatched
+    )
 
 
 def check_inputs(m: RunManifest, data: Path) -> list[str]:
@@ -1005,6 +1682,182 @@ def _confine(m: RunManifest, data: Path) -> None:
         )
 
 
+def fit_lock_warnings(loaded: Mapping[str, Any], lock_sha: str | None) -> list[str]:
+    """The warnings of fitted files fitted on another data.lock than the run's
+    (lead, 2026-11-16): recorded, never refused; the fit inputs are the fit's only."""
+    run_on = lock_sha or "no data lock"
+    return [
+        f"{c}: fitted on data lock {f.data_lock_sha}, run on {run_on}"
+        for c, f in sorted(loaded.items())
+        if getattr(f, "data_lock_sha", None) not in (None, lock_sha)
+    ]
+
+
+def sweep_folder(run: Path) -> Path:
+    """The beta sweep folder of a run folder: <runs>/<run_id>-sweep."""
+    return run.parent / f"{run.name}{SWEEP_SUFFIX}"
+
+
+def sweep_of(run: Path) -> Path | None:
+    """The run's published beta sweep folder, or None while there is none (the
+    sweep job has not run, or the folder is not whole and of this run)."""
+    folder = sweep_folder(run)
+    try:
+        meta = json.loads((folder / SWEEP_MANIFEST).read_text(encoding="utf-8"))
+        body = (folder / BETA_SWEEP_FILE).read_bytes()
+    except (OSError, ValueError):
+        return None
+    if meta.get("run_id") != run.name:
+        return None
+    if meta.get("beta_sweep_sha256") != hashlib.sha256(body).hexdigest():
+        return None
+    return folder
+
+
+SWEEP_MISSING = (
+    "refused: the 2.x run {run_id} has no beta sweep yet; every headline carries "
+    "its sensitivity to beta (team lead 'e0 denominator and beta'); run "
+    "`b2p run sweep {run}` first"
+)
+
+
+def is_2x_run(run: Path) -> bool:
+    """True when the run folder's manifest names a 2.x assumption set."""
+    m = load_run_manifest(run / "manifest.json")
+    return int(str(m.assumptions.version).split(".")[0]) >= 2
+
+
+def require_sweep(run: Path) -> None:
+    """Refuse (ValueError naming `b2p run sweep`) a 2.x run with no whole beta
+    sweep: static export, publish and report call this first (lead condition 2,
+    V21 3b); a 1.x run passes."""
+    if is_2x_run(run) and sweep_of(run) is None:
+        raise ValueError(SWEEP_MISSING.format(run_id=run.name, run=run))
+
+
+def run_sweep(run: Path, data: Path | None = None) -> Path:
+    """Run the beta sensitivity sweep of a published 2.x run and return its folder
+    (V21 3b; team lead "e0 denominator and beta", lead decision (c) + (a)).
+
+    The run's own inputs are read again (assumptions, fitted files, counties,
+    draws, seed, methods; the store must still be the run's generation and give the
+    run's ceilings), the atoms from the run's deterministic chunk folders. The
+    headline is simulated again (settled, the run's bytes), every other sweep beta
+    in one dense pass with g priced once (within 1e-12 of settled). An existing
+    whole sweep is returned as it is; a 1.x run has none (ValueError)."""
+    m = load_run_manifest(run / "manifest.json")
+    root = (data or data_dir()).resolve()
+    by_role: dict[str, list[InputHash]] = {}
+    for i in m.inputs:
+        by_role.setdefault(i.role, []).append(i)
+    (a_in,) = by_role["assumptions"]
+    s = load_assumptions(resolve_input(a_in.path, root))
+    if major(s) < 2:
+        raise ValueError(
+            "refused: a 1.x run has no beta sweep (the beta rule belongs to the 2.x "
+            "fitted hazard)"
+        )
+    have = sweep_of(run)
+    if have is not None:
+        return have
+    started = time.perf_counter()
+    numbers = list(m.counties)
+    fips = [COUNTY_FIPS[n] for n in numbers]
+    shas = {str(i.key): i.sha256 for i in by_role.get("fitted", [])}
+    loaded: dict[str, Any] = {}
+    path, sha_path = FITTED_PROTOCOL
+    for c in fips:
+        loaded[c] = fitted_files.load(
+            c, shas[c], FITTED_DIR, path, sha_path, allow_planted=True
+        )  # the run itself was gated on planted files; a planted one is labelled
+    con, lock_sha, _, _ = _open_store(root)
+    try:
+        if lock_sha != m.lock_sha:
+            raise ValueError(REBUILT)
+        ceilings = read_ceilings(root, fips, con=con)
+    finally:
+        if con is not None:
+            con.close()
+    (c_in,) = by_role["ceilings"]
+    if _ceiling_input(ceilings).sha256 != c_in.sha256:
+        raise ValueError("refused: the store's ceilings differ from the run's")
+    dets = {
+        tuple(int(c) for c in json.loads((d / "run.json").read_text())["counties"]): d
+        for d in sorted((run / DETERMINISTIC).iterdir())
+        if d.is_dir()
+    }
+    parts: list[AtomSet] = []
+    r_ranges: tuple[list[float], list[float]] | None = None
+    flags: dict[tuple[str, str], CountyFlags] = {}
+    share = no_estimate_share(s)
+    if m.counties_per_chunk is None or m.methods is None:
+        raise ValueError("refused: the run's manifest has no chunk size or methods")
+    for chunk in _chunks(numbers, m.counties_per_chunk):
+        det = dets[tuple(chunk)]
+        # V23 (A2-10): the run's atoms are place-keyed, so the sweep's are too
+        parts.append(run_atoms(det, root, place_key=True))
+        r_ranges = _rdev_ranges(det, r_ranges)
+        flags.update(read_county_flags(det, list(m.scenarios), share))
+    flags = one_county_set(flags)
+    excluded: dict[str, str] = {}
+    for (c, _), f in sorted(flags.items()):
+        if f.no_estimate_reason is not None:
+            excluded.setdefault(c, f.no_estimate_reason)
+    hz = _hazard_setup(s, fips, loaded, parts, m.draws, m.seed, r_ranges)
+    run_methods = registry.resolve(m.methods)
+    plat = {c: hz.params[c].new_plat for c in fips}
+    head = hazard_run.simulate(
+        hz.found, hz.hd.u, ceilings, run_methods, regrouped=hz.regrouped,
+        new_plat=plat,
+    )  # fmt: skip
+    head = dataclasses.replace(head, replicate=hz.hd.replicate)
+    points = (
+        protocol.beta_rule(*FITTED_PROTOCOL).sweep_points
+        if hz.beta is not None
+        else hazard_run.PLANTED_SWEEP_POINTS
+    )
+    inputs, sweep_labels = hazard_run.sweep_inputs(hz.params, fips, points=points)
+    sweeps = hazard_run.beta_sweep(
+        hz.found, hz.hd.u, ceilings, run_methods, inputs, head,
+        beta=-1.0 if hz.beta is None else hz.beta, regrouped=hz.regrouped,
+        new_plat=plat,
+    )  # fmt: skip
+    label = (
+        sweep_labels[0]
+        if sweep_labels
+        else str(getattr(loaded[fips[0]], "beta_sweep_label", "") or "")
+    )
+    rows = beta_sweep_results(sweeps, list(m.scenarios), label=label,
+                              refused=excluded,
+                              demand_threshold=demand_limited_share(s)[0])  # fmt: skip
+    body = canonical_bytes([r.model_dump(mode="json") for r in rows])
+    meta = {
+        "run_id": m.run_id,
+        "betas": [b for b, _ in sweeps],
+        "headline_beta": hz.beta,
+        "label": label,
+        "note": hazard_run.SWEEP_NOTE,
+        "code_id": package_tree_hash(),
+        "beta_sweep_sha256": hashlib.sha256(body).hexdigest(),
+        "wall_s": round(time.perf_counter() - started, 3),
+    }
+    final = sweep_folder(run)
+    scratch = run.parent / f"{retention.TMP}sweep-{m.run_id}-{os.urandom(8).hex()}"
+    scratch.mkdir()
+    try:
+        b2p_io.atomic_write(scratch / BETA_SWEEP_FILE, body)
+        b2p_io.atomic_write(scratch / SWEEP_MANIFEST, canonical_bytes(meta))
+        try:  # exclusive: an identical sweep job that published first wins
+            b2p_io.move_dir_new(scratch, final)
+        except FileExistsError:
+            if sweep_of(run) is None:
+                raise
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    log.info("beta sweep of %s written to %s", m.run_id, final)
+    return final
+
+
 def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
     """Re-hash every input of a run, then re-run it and compare output hashes.
 
@@ -1039,6 +1892,12 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
             + "\n".join(f"  {line}" for line in changed)
         )
     rules = [resolve_input(i.path, root) for i in m.inputs if i.role == "rules"]
+    fitted = {str(i.key): i.sha256 for i in m.inputs if i.role == "fitted"} or None
+    planted = any(
+        json.loads((FITTED_DIR / Path(i.path).name).read_bytes()).get("planted")
+        for i in m.inputs
+        if i.role == "fitted"
+    )
     scratch = Path(tempfile.mkdtemp(prefix="b2p-reproduce-"))
     try:
         again = run_simulation(
@@ -1051,6 +1910,8 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
             data=root,
             chunk=m.counties_per_chunk,
             assumptions=assumptions,
+            fitted=fitted,
+            allow_planted=planted,  # the same file the run read (checked above)
         )
         new = RunManifest.model_validate(
             json.loads((again / "manifest.json").read_text(encoding="utf-8"))

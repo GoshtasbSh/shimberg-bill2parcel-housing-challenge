@@ -1,12 +1,12 @@
 # These tests check that the income-limits-fhfc and millage-dor PDF readers stop a page
 # that draws one form XObject many times, by form calls and by characters while reading.
 # Session 03 made them; the hostile PDF is synthetic and written into tmp_path.
-import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
 
 import pytest
+from b2p.io import spawn
 from synth import REAL_LAYERS
 from synth_pdf import form_calls_pdf
 from synth_script import load_script
@@ -41,10 +41,9 @@ print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * scale - before)
 def _growth(script: Path, reader: str, pdf: Path) -> tuple[str, int]:
     """Return the reader's error message and its peak memory growth in bytes."""
     args = [sys.executable, "-c", _CHILD, str(script), reader, str(pdf)]
-    out = subprocess.run(  # noqa: S603 - this interpreter and test-made paths only
-        args, capture_output=True, text=True, check=True, timeout=120
-    )
-    message, grew = out.stdout.strip().splitlines()[-2:]
+    # V21: posix_spawn via b2p.io.spawn, never fork (call_lint spawn rules)
+    out = spawn(args, timeout=120, check=True)
+    message, grew = out.stdout.decode().strip().splitlines()[-2:]
     return message, int(grew)
 
 

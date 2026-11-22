@@ -5,7 +5,9 @@ Session 08 made it. A run is refused up front with every blocking reason at once
 checked again when the job starts; run folders are written by the engine and never
 changed afterwards, so publish and archive live in project.json only. The parcel search
 and inspector live in parcels.py. Session V08 (ARCH-16) moved the engine run of a run
-job into a supervised child process that can be cancelled.
+job into a supervised child process that can be cancelled. Session V21 adds the
+demand-limited labels of a 2.x run's state rows to the run detail (team lead decision
+2026-11-22).
 """
 
 from __future__ import annotations
@@ -24,12 +26,15 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import duckdb
+import numpy as np
 from b2p.public import (
+    BETA_SWEEP_FILE,
     COUNTY_FIPS,
     DEFAULT_SCENARIOS,
     OUTCOME_DRAWS_FILE,
     RESULT_FILES,
     STORE,
+    BetaSweepRow,
     CountyResult,
     FunnelStage,
     LayerManifest,
@@ -48,6 +53,7 @@ from b2p.public import (
     read_outcome_draws,
     rules_hash,
     runnable_problems,
+    sweep_of,
 )
 from fastapi import APIRouter, Depends
 from pydantic import (
@@ -284,7 +290,9 @@ class RunSummary(BaseModel):
 
 
 class RunDetail(BaseModel):
-    """One run: its frozen manifest, status, cheap staleness and state results."""
+    """One run: its frozen manifest, status, cheap staleness and state results.
+    V21 3b: a 2.x run's beta sensitivity sweep (its own job, queued after the run):
+    "computing" until it exists, then "ready" with its rows; a 1.x run has none."""
 
     manifest: RunManifest
     status: Status
@@ -292,6 +300,16 @@ class RunDetail(BaseModel):
     stale_reasons: list[str]
     state: list[StateResult]
     label: str
+    beta_sweep_status: Literal["not_applicable", "computing", "ready"]
+    beta_sweep: list[BetaSweepRow] | None = None
+    # V21 (lead): what the run warns about without refusing (manifest.warnings),
+    # such as a fitted file fitted on another data.lock
+    warnings: list[str] = Field(default_factory=list)
+    # V21 (lead, V20-fit): classes that add 0 units in some draws (manifest.fit_notes)
+    fit_notes: list[str] = Field(default_factory=list)
+    # V21 (team lead decision 2026-11-22): "<scenario>: <label>" per demand-limited
+    # state row; the rows in state carry the share and the uncapped supply bands
+    demand_limited_labels: list[str] = Field(default_factory=list)
 
 
 class InputCheck(BaseModel):
@@ -308,6 +326,9 @@ class ScenarioDelta(BaseModel):
     median: float | None
     p10: float | None
     p90: float | None
+    # V21 WP3 part 2 (D-2.6): True when either run's state result is stamped
+    # partial, so the delta is never shown as an unstamped headline number.
+    partial: bool = False
     # V30 (checker 2026-11-16): set when the two runs leave out different counties,
     # so the state totals sum other counties.
     note: str | None = None
@@ -719,6 +740,102 @@ def _simulate_in(
     return result
 
 
+# V21 3b (lead decision (c)): the beta sweep child, supervised like the run child.
+SWEEP_CHILD = """\
+import json, os, sys
+events = os.fdopen(os.dup(1), "w", encoding="utf-8")
+os.dup2(2, 1)
+def send(event):
+    events.write(json.dumps(event) + "\\n")
+    events.flush()
+args = json.loads(sys.stdin.buffer.read())
+from pathlib import Path
+from b2p.public import run_sweep
+try:
+    folder = run_sweep(Path(args["run"]), Path(args["data"]))
+except (OSError, ValueError) as exc:
+    send({"error": str(exc)})
+    sys.exit(3)
+send({"result": folder.name})
+"""
+_SWEEP = TypeAdapter(list[BetaSweepRow])
+
+
+def _is_2x(folder: Path) -> bool:
+    """True when the run folder's manifest names a 2.x assumption set (the fitted
+    hazard, which has a beta sweep)."""
+    try:
+        m = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        return int(str(m["assumptions"]["version"]).split(".")[0]) >= 2
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def beta_sweep_of(
+    folder: Path,
+) -> tuple[Literal["not_applicable", "computing", "ready"], list[BetaSweepRow] | None]:
+    """The run's beta sweep status and rows (V21 3b): a 1.x run has none; a 2.x run
+    is "computing" until its whole sweep folder exists (b2p.public.sweep_of)."""
+    if not _is_2x(folder):
+        return "not_applicable", None
+    found = sweep_of(folder)
+    if found is None:
+        return "computing", None
+    return "ready", _SWEEP.validate_json((found / BETA_SWEEP_FILE).read_bytes())
+
+
+def sweep_child(ctx: JobContext, s: Settings, folder: Path) -> str:
+    """Run b2p.public.run_sweep on folder in a supervised child and return the
+    sweep folder name; an engine OSError or ValueError fails the job sweep_failed."""
+    child = supervisor.spawn(
+        ["-I", "-c", supervisor.child_code(SWEEP_CHILD, s.run_mem_mb)],
+        env=supervisor.child_env(s.data_dir, s.layers_dir, engine=True),
+        stdin=True,
+        job=ctx.job_id,
+        mem_cap_mb=s.run_mem_mb,
+    )
+    result: str | None = None
+    error: str | None = None
+
+    def on_line(line: bytes) -> None:
+        nonlocal result, error
+        try:
+            event = json.loads(line)
+        except ValueError:
+            return
+        if isinstance(event, dict) and "result" in event:
+            result = str(event["result"])
+        elif isinstance(event, dict) and "error" in event:
+            error = str(event["error"])
+
+    try:
+        done = supervisor.communicate(
+            child,
+            json.dumps({"run": str(folder), "data": str(s.data_dir)}).encode("utf-8"),
+            on_line=on_line,
+            stderr_tail=RUN_STDERR_TAIL,
+        )
+    except supervisor.ChildOverMemory as over:
+        supervisor.stop_child(child)
+        ctx.fail("memory_cap", OVER_MEMORY.format(cap=over.cap_mb))
+    except BaseException:
+        supervisor.stop_child(child)
+        child.close()
+        raise
+    supervisor.stop_child(child)
+    if result is not None:
+        return result
+    if error is not None:
+        ctx.fail("sweep_failed", sentence(error))
+    raise RuntimeError(f"the sweep child ended with status {done.returncode}")
+
+
+def _sweep_work(ctx: JobContext, s: Settings, folder: Path) -> dict[str, str]:
+    """The beta sweep job of a 2.x run folder."""
+    sweep_child(ctx, s, folder)
+    return {"run_id": folder.name}
+
+
 def _run_work(
     ctx: JobContext, s: Settings, project_id: str, req: RunRequest, record: RulesVersion
 ) -> dict[str, str]:
@@ -746,6 +863,8 @@ def _run_work(
             "nonce": ctx.job_id,
         },
     )
+    if _is_2x(out / run_id):  # V21 3b (lead decision (c)): the sweep follows
+        ctx.queue("sweep", functools.partial(_sweep_work, s=s, folder=out / run_id))
     prepare_standby(s)  # V25 BN-2: the next run's child imports while none runs
     return {
         "run_id": run_id,
@@ -878,13 +997,24 @@ def get_run(project_id: str, run_id: str, s: SettingsDep) -> RunDetail:
     _, folder, m = project_run(s, project_id, run_id)
     project = store.read_project(s, project_id)
     reasons = stale_reasons(m, current_snapshots(s), assumption_facts(s))
+    sweep_status, sweep = beta_sweep_of(folder)
+    state = _results(folder, "state.json", _STATE)
     return RunDetail(
         manifest=m,
         status=run_status(project, run_id),
         stale=bool(reasons),
         stale_reasons=reasons,
-        state=_results(folder, "state.json", _STATE),
+        state=state,
         label=s.label,
+        beta_sweep_status=sweep_status,
+        beta_sweep=sweep,
+        warnings=list(m.warnings),
+        fit_notes=list(m.fit_notes),
+        demand_limited_labels=[
+            f"{r.scenario}: {r.demand_limited_label}"
+            for r in state
+            if r.demand_limited_label is not None
+        ],
     )
 
 
@@ -1054,7 +1184,12 @@ def diff_runs(project_id: str, run_id: str, against: str, s: SettingsDep) -> Run
     def band(key: tuple[str, str]) -> tuple[float, float, float] | None:
         if key not in da.diff or key not in db.diff:
             return None
-        return paired_band(da.diff[key], db.diff[key])
+        # V21: rounding noise is not a number (the run's own rule, rqmc.sign_tol)
+        today = [x[key] for x in (da.today, db.today) if key in x]
+        return paired_band(
+            da.diff[key], db.diff[key],
+            today=np.concatenate(today) if today else None,
+        )  # fmt: skip
 
     both = [sc for sc in m.scenarios if sc in o.scenarios]
     left_a = {
@@ -1064,6 +1199,10 @@ def diff_runs(project_id: str, run_id: str, against: str, s: SettingsDep) -> Run
     left_b = {
         r.scenario: set(r.excluded_counties)
         for r in _results(other_folder, "state.json", _STATE)
+    }
+    partial_a = {r.scenario: r.partial for r in _results(folder, "state.json", _STATE)}
+    partial_b = {
+        r.scenario: r.partial for r in _results(other_folder, "state.json", _STATE)
     }
 
     def note(sc: str) -> str | None:
@@ -1080,12 +1219,20 @@ def diff_runs(project_id: str, run_id: str, against: str, s: SettingsDep) -> Run
     scenarios: list[ScenarioDelta] = []
     for sc in both:
         q = band((sc, ""))
+        stamped = partial_a.get(sc, False) or partial_b.get(sc, False)
         scenarios.append(
-            none.model_copy(update={"scenario": sc, "note": note(sc)})
+            none.model_copy(
+                update={"scenario": sc, "note": note(sc), "partial": stamped}
+            )
             if q is None
             else ScenarioDelta(
-                scenario=sc, median=q[0], p10=q[1], p90=q[2], note=note(sc)
-            )
+                scenario=sc,
+                median=q[0],
+                p10=q[1],
+                p90=q[2],
+                note=note(sc),
+                partial=stamped,
+            )  # fmt: skip
         )
     wanted = set(both)
     a_rows = {

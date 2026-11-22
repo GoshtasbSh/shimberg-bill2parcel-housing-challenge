@@ -243,6 +243,172 @@
         "title": "BetaRow",
         "type": "object"
       },
+      "BetaSweepRow": {
+        "additionalProperties": false,
+        "description": "One sweep beta's bill minus today five-year permits band of a county or the\nstate on the 2.x path (V21 3b; team lead \"e0 denominator and beta\"): the median,\np10 and p90 over the draws with every draw at that beta and alpha refitted at it.\nnote says beta is not identified; label names where the sweep came from.",
+        "properties": {
+          "beta": {
+            "minimum": 0.0,
+            "title": "Beta",
+            "type": "number"
+          },
+          "ceiling_binds_share": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ceiling Binds Share"
+          },
+          "county_fips": {
+            "anyOf": [
+              {
+                "pattern": "^(09|12|49)[0-9]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "County Fips"
+          },
+          "demand_limited": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Limited"
+          },
+          "demand_limited_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Limited Label"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "county",
+              "state"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median"
+          },
+          "no_estimate_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Estimate Reason"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "p10": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P10"
+          },
+          "p90": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "uncapped_bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uncapped_delta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uncapped_today": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "scenario",
+          "level",
+          "county_fips",
+          "beta",
+          "median",
+          "p10",
+          "p90",
+          "note",
+          "label",
+          "no_estimate_reason"
+        ],
+        "title": "BetaSweepRow",
+        "type": "object"
+      },
       "BillInfo": {
         "description": "The stored bill; original_name is for display only and never used as a path.",
         "properties": {
@@ -1429,6 +1595,59 @@
         "title": "CountyResult",
         "type": "object"
       },
+      "DemandLimitedSummary": {
+        "additionalProperties": false,
+        "description": "One scenario's demand-limited summary in a 2.x run manifest (team lead\ndecision 2026-11-22): the state share of draws where the ceiling binds, the flag\nand its label, the threshold read and the threshold's label (None when the\nassumption set registers demand_limited_binding_share).",
+        "properties": {
+          "ceiling_binds_share": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Ceiling Binds Share",
+            "type": "number"
+          },
+          "demand_limited": {
+            "title": "Demand Limited",
+            "type": "boolean"
+          },
+          "demand_limited_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Limited Label"
+          },
+          "threshold": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Threshold",
+            "type": "number"
+          },
+          "threshold_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold Label"
+          }
+        },
+        "required": [
+          "ceiling_binds_share",
+          "demand_limited",
+          "demand_limited_label",
+          "threshold",
+          "threshold_label"
+        ],
+        "title": "DemandLimitedSummary",
+        "type": "object"
+      },
       "DeveloperParking": {
         "additionalProperties": false,
         "description": "Session V14a (D-1.43): spaces per unit builders provide without a mandate,\nr_dev per class over b2p.options.R_DEV_CLASSES. No agency source gives it, so the\nblock is labelled estimate with source NOT FOUND. One uniform u moves every class\n(comonotone): r = low + u x (high - low); the deterministic run takes u =\ndeterministic_quantile. It applies on both sides of the scenario.",
@@ -1750,7 +1969,8 @@
               "parcels",
               "ceilings",
               "layer_snapshot",
-              "state_pack"
+              "state_pack",
+              "fitted"
             ],
             "title": "Role",
             "type": "string"
@@ -1830,7 +2050,8 @@
               "compile",
               "run",
               "refresh",
-              "calibrate"
+              "calibrate",
+              "sweep"
             ],
             "title": "Kind",
             "type": "string"
@@ -3346,8 +3567,45 @@
         "type": "object"
       },
       "RunDetail": {
-        "description": "One run: its frozen manifest, status, cheap staleness and state results.",
+        "description": "One run: its frozen manifest, status, cheap staleness and state results.\nV21 3b: a 2.x run's beta sensitivity sweep (its own job, queued after the run):\n\"computing\" until it exists, then \"ready\" with its rows; a 1.x run has none.",
         "properties": {
+          "beta_sweep": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BetaSweepRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta Sweep"
+          },
+          "beta_sweep_status": {
+            "enum": [
+              "not_applicable",
+              "computing",
+              "ready"
+            ],
+            "title": "Beta Sweep Status",
+            "type": "string"
+          },
+          "demand_limited_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Demand Limited Labels",
+            "type": "array"
+          },
+          "fit_notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fit Notes",
+            "type": "array"
+          },
           "label": {
             "title": "Label",
             "type": "string"
@@ -3381,6 +3639,13 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -3389,7 +3654,8 @@
           "stale",
           "stale_reasons",
           "state",
-          "label"
+          "label",
+          "beta_sweep_status"
         ],
         "title": "RunDetail",
         "type": "object"
@@ -3497,6 +3763,20 @@
             "title": "Data Snapshot Date",
             "type": "string"
           },
+          "demand_limited": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/DemandLimitedSummary"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Limited"
+          },
           "draws": {
             "exclusiveMinimum": 0.0,
             "title": "Draws",
@@ -3522,6 +3802,13 @@
               }
             ],
             "title": "Fingerprint"
+          },
+          "fit_notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fit Notes",
+            "type": "array"
           },
           "frame_hash": {
             "anyOf": [
@@ -3550,6 +3837,17 @@
               }
             ],
             "title": "Git Commit"
+          },
+          "git_dirty": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Git Dirty"
           },
           "hard_cost": {
             "anyOf": [
@@ -3758,6 +4056,13 @@
               }
             ],
             "title": "Tree Hash"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -3990,6 +4295,11 @@
               }
             ],
             "title": "P90"
+          },
+          "partial": {
+            "default": false,
+            "title": "Partial",
+            "type": "boolean"
           },
           "scenario": {
             "title": "Scenario",
@@ -4580,6 +4890,10 @@
             ],
             "default": null
           },
+          "partial": {
+            "default": false,
+            "type": "boolean"
+          },
           "pooled_gate_passed": {
             "const": false,
             "description": "false until V26 defines the pooled backtest gate",
@@ -4766,6 +5080,41 @@
             "title": "Buildout",
             "type": "array"
           },
+          "ceiling_binds_share": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ceiling Binds Share"
+          },
+          "demand_limited": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Limited"
+          },
+          "demand_limited_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Limited Label"
+          },
           "excluded_counties": {
             "items": {
               "pattern": "^(09|12|49)[0-9]{3}$",
@@ -4806,6 +5155,22 @@
             "title": "P90",
             "type": "number"
           },
+          "partial": {
+            "default": false,
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "partial_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partial Label"
+          },
           "pooled_gate_passed": {
             "title": "Pooled Gate Passed",
             "type": "boolean"
@@ -4841,6 +5206,36 @@
             },
             "title": "Tornado",
             "type": "array"
+          },
+          "uncapped_bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uncapped_delta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uncapped_today": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -7974,7 +8369,7 @@
     },
     "/api/projects/{project_id}/runs/{run_id}/exports/{kind}": {
       "get": {
-        "description": "Answer 501 for every export kind until Session 12; no file is ever served.",
+        "description": "Answer 501 for every export kind until Session 12; no file is ever served.\nV21 3b (lead condition 2): a 2.x run with no beta sweep answers 409\nsweep_missing first, naming `b2p run sweep`.",
         "operationId": "export_run_api_projects__project_id__runs__run_id__exports__kind__get",
         "parameters": [
           {

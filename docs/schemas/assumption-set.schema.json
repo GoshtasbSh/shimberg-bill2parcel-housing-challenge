@@ -254,6 +254,18 @@
       "title": "Assumptions",
       "type": "array"
     },
+    "derived_from": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Derived From"
+    },
     "id": {
       "pattern": "^[a-z0-9][a-z0-9-]*$",
       "title": "Id",
