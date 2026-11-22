@@ -68,6 +68,19 @@ Main fecd521 was merged into the branch as d017787, with no conflicts.
   5. scenario.py `_parking` skips a null-valued rule silently. It prints no value, so it is not this class.
   - Checked and not bugs: fees (fee_complete and fee_missing travel with the partial sum), set-aside (utility allowance 0 labelled), proforma NaN costs (ok False, not computed), baseline_build (kinds and notes), eligibility (not_found and proxy_flag set).
 
+## Lead follow-up 3: items #1 and #4 closed (e8789e5, 2026-11-22)
+
+- #1 insurance. Real Alachua parcels with a NULL county_fips: 0 of 108,938 (one county_fips, 12001).
+  - A parcel whose wired source (nfip-policies or oir-premiums) has no value for its county and group now has `InsuranceTerms.found` False.
+  - The pro forma then leaves the option not computed (`ok`, set before the teardown and floor terms) instead of pricing $0 insurance. `ProForma.insurance_found` records it.
+  - A source that is not wired at all stays the run-level insurance_source stamp ("flood insurance: NOT FOUND", "wind insurance: NOT FOUND", or "insurance: not modeled"), not a per-parcel refusal.
+  - Real Alachua: per_parcel gives found False on 0 parcels for all 7 options (NFIP single_family and multi_unit and OIR wind all present). The pro forma `ok` is therefore unchanged and outputs are equal by construction; no full rerun was made (load average 60 to 75).
+  - The V19 golden fixture gains only the new field's hash (70 pro forma entries, meta note v20_overlap); every other hash is equal.
+- #4 at_most. On a NaN current value that is NOT FOUND, at_most now keeps the value NaN and the NOT FOUND flag. A no-limit NaN (found) still takes the operand.
+  - The test was shown to fail on the old line (it gave 4.0).
+  - No shipped rules file uses at_most, so outputs are unchanged.
+- Tests: test_v20_refused_values (10); insurance, proforma, livelocal (5 files), scenario, pipeline, rdev, v21_rdev, hazard, envelope and eligibility, 407 in total, all passing. Ruff is clean.
+
 ## Real Alachua (run 01406e66, fl-2026q3.yaml, 1,000 draws, seed 42; calibrate on copies of manifest.json and counties.json)
 
 | | before (main 9bd3ace) | after (this branch) |
