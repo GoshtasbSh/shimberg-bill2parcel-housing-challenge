@@ -355,3 +355,94 @@ def test_a_pooled_alpha_county_widens_the_amendment_to_every_run_county(
     assert amend._counties(one, folder, [11, 12]) == ([11], [11]), "not affected"
     monkeypatch.setattr(amend, "pooled_adu_counties", lambda run: None)
     assert amend._counties(one, folder, [11, 12]) == ([11, 12], [11])
+
+
+def test_a_failed_figure_leaves_no_amendment_record(
+    client: TestClient,
+    base_run: tuple[str, str],
+    settings: Settings,
+    job_waiter: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Checker B1 (2026-11-22): figure.json is written before amendment.json, so a
+    Figure that fails leaves no record and the level is made again later."""
+    from b2p_api import amend
+    from b2p_api.app import Refusal
+
+    def broken(*a: Any, **k: Any) -> bytes:
+        raise Refusal(409, "amendment_unpaired", "planted failure")
+
+    pid, rid = base_run
+    lever = _clauses(client, pid, rid)[0]
+    level = next(x for x in lever["levels"] if x != lever["default"])
+    monkeypatch.setattr(amend, "_figure", broken)
+    r = client.post(
+        CLAUSE_ROUTE.format(pid, rid),
+        json={"rule_id": lever["rule_id"], "level": level},
+    )
+    job = job_waiter(client, r.json()["id"])
+    assert job["state"] == "failed", job
+    folder = runs.store.project_dir(settings, pid) / "runs" / rid
+    assert not list((folder / "amendments").rglob("amendment.json"))
+    assert client.get(CLAUSE_ROUTE.format(pid, rid)).json() == []
+
+
+def test_an_amendment_counts_in_the_users_job_quota(
+    settings: Settings,
+    tmp_path: Path,
+    project_maker: Any,
+    job_waiter: Any,
+) -> None:
+    """Checker B2 (2026-11-22, ARCH-24 (e)): with login on, a user who holds a job
+    is refused 429 job_quota on POST .../amendments and nothing is queued. One API
+    holds a workspace, so this test builds its own logged-in app."""
+    import json
+    import os
+    import threading
+
+    from argon2 import PasswordHasher
+    from b2p_api.jobs import JobContext, RunnerDep
+
+    creds = tmp_path / "creds" / "users.json"
+    creds.parent.mkdir()
+    hasher = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
+    secret = "fixture-password-not-real"  # noqa: S105 (test fixture)
+    users = {"fixture-user": hasher.hash(secret)}
+    creds.write_text(json.dumps({"users": users}), encoding="utf-8")
+    os.chmod(creds, 0o600)
+    gate = threading.Event()
+    app = create_app(dataclasses.replace(settings, credentials=creds))
+
+    @app.post("/api/quota-probe")
+    def probe(runner: RunnerDep) -> dict[str, str]:
+        def work(_: JobContext) -> dict[str, str]:
+            assert gate.wait(30)
+            return {}
+
+        return {"id": runner.submit("refresh", None, work).id}
+
+    with TestClient(
+        app, base_url="https://127.0.0.1", headers={"X-B2P-Client": "app"}
+    ) as c:
+        body = {"user": "fixture-user", "password": secret}
+        assert c.post("/api/login", json=body).status_code == 204
+        pid = project_maker(c)
+        r = c.post(f"/api/projects/{pid}/runs", json=BODY)
+        assert r.status_code == 202, r.text
+        run = job_waiter(c, r.json()["id"])
+        assert run["state"] == "done", run
+        rid = str(run["result"]["run_id"])
+        for j in _jobs(c):  # the run's follow-on jobs hold no quota; let them end
+            job_waiter(c, j["id"])
+        lever = _clauses(c, pid, rid)[0]
+        level = next(x for x in lever["levels"] if x != lever["default"])
+        assert c.post("/api/quota-probe").status_code == 200
+        before = len(_jobs(c))
+        r = c.post(
+            CLAUSE_ROUTE.format(pid, rid),
+            json={"rule_id": lever["rule_id"], "level": level},
+        )
+        assert r.status_code == 429, r.text
+        assert r.json()["code"] == "job_quota"
+        assert len(_jobs(c)) == before, "nothing queued"
+        gate.set()
