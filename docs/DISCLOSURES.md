@@ -7,9 +7,15 @@ AI-assisted development is welcome in the challenge (template docs/DISCLOSURES.m
 
 # AI-Assisted Code Generation
 
-- **Claude Code** (Anthropic) was used to write code in this repository, under human review (README, Disclosure of AI and external services). The team lead reviews, tests and answers for all submitted code.
-- Terms that govern the generated output (the Claude Code plan and terms page that apply to the team's use): NOT FOUND in the repository. TEAM LEAD REVIEW: cite the terms page and the date read.
-- Other coding assistants: NOT FOUND in the repository. TEAM LEAD REVIEW: name any other tool used in a material way (for example Codex) with its terms.
+Several AI coding tools wrote code in this repository, all under human review; the team lead reviews, tests and answers for all submitted code. `docs/reports/v2/STATUS.md` records the venue (tool) of each build session in its Decisions table (rows "<session> venue" and "Tool mix (correction)", 2026-11-10). Terms below are the pages already opened and cited in this repository; a tool whose terms page has not been opened reads NOT FOUND.
+
+| Tool | Used for (STATUS.md) | Terms |
+| --- | --- | --- |
+| OpenAI Codex | builds most sessions and runs checkers and routine gates ("Tool mix (correction)", 2026-11-10); for example V16 ("v3-h", "V16 independent checks") and F4 ("F4 venue") | NOT FOUND (which Codex plan and terms page applies is not recorded). TEAM LEAD REVIEW: cite it with the date read |
+| Cline with OmniRoute and UF NaviGator models | additive work ("Tool mix (correction)"; the NAVIGATOR parts of the HYBRID venues, for example "V10 venue" and "V30 venue") | Cline terms: NOT FOUND. OmniRoute terms: NOT FOUND. UF NaviGator: UF Policy 12-002 Acceptable Use https://policy.ufl.edu/policy/acceptable-use-policy/ and UF Policy 1-006 Responsible Use of AI https://policy.ufl.edu/?p=11289 (opened 2026-11-14; standalone NaviGator API terms NOT FOUND) |
+| Claude via the Anthropic API, in Cline | V05c and PA ("V05c venue", "PA venue": Cline with a Claude API key) | Anthropic Commercial Terms of Service https://www.anthropic.com/legal/commercial-terms (effective 2025-06-17; opened 2026-11-14) |
+| Claude Code (Anthropic) | the lead and review sessions, the CLAUDE parts of the HYBRID venues ("V10 venue", "V30 venue"; each venue row: "Every gate stays Claude") and the short final reviews of critical engine and security sessions ("Tool mix (correction)") | NOT FOUND (which Claude Code plan and terms page applies is not recorded). TEAM LEAD REVIEW: cite it with the date read |
+
 - The language model in the product never computes a number: it only proposes rules with verbatim quotes from the bill, and a person approves each rule (README).
 
 # Pretrained Models, Weights, and Embeddings
