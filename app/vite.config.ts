@@ -31,14 +31,19 @@ function featureDefines(figma: boolean): Record<string, string> {
 }
 
 function fontPreload(): Plugin {
+  let base = "/";
   return {
     name: "b2p-font-preload",
     apply: "build",
+    // V23 deploy: the preload follows `--base` like Vite's own links, so a sub-path build (GitHub Pages project site) has no 404.
+    configResolved(c) {
+      base = c.base;
+    },
     transformIndexHtml: {
       order: "post",
       handler(_html, ctx) {
         const file = Object.keys(ctx.bundle ?? {}).find((f) => /inter-latin-wght-normal-[\w-]+\.woff2$/.test(f));
-        return file ? [{ tag: "link", attrs: { rel: "preload", as: "font", type: "font/woff2", crossorigin: "", href: `/${file}` }, injectTo: "head" }] : [];
+        return file ? [{ tag: "link", attrs: { rel: "preload", as: "font", type: "font/woff2", crossorigin: "", href: `${base}${file}` }, injectTo: "head" }] : [];
       },
     },
   };
