@@ -105,8 +105,32 @@ class Amendment(BaseModel):
     run_id: str
 
 
+def level_of(level: float) -> float:
+    """The level as a float with -0.0 made 0.0 (checker B4): one folder per level."""
+    return float(level) + 0.0
+
+
 def amend_dir(folder: Path, rule_id: str, level: float) -> Path:
-    return folder / AMEND_DIR / rule_id / f"{float(level)!r}"
+    return folder / AMEND_DIR / rule_id / f"{level_of(level)!r}"
+
+
+def _lever_of(
+    levers: list[ClauseLeverOut], rule_id: str, level: float
+) -> tuple[ClauseLeverOut, float]:
+    """The registered lever of rule_id and the normalised level; refuse 400
+    no_clause_lever or not_a_level before anything reads an amendment folder."""
+    lever = next((lv for lv in levers if lv.rule_id == rule_id), None)
+    if lever is None:
+        raise Refusal(
+            400, "no_clause_lever", "The run's bill has no such clause lever.",
+            [lv.rule_id for lv in levers],
+        )  # fmt: skip
+    if not math.isfinite(level) or float(level) not in lever.levels:
+        raise Refusal(
+            400, "not_a_level", "Only the registered levels of a clause can be run.",
+            [repr(x) for x in lever.levels],
+        )  # fmt: skip
+    return lever, level_of(level)
 
 
 def _bill(s: Settings, project: store.Project, folder: Path) -> RulesFile:
@@ -234,7 +258,7 @@ def run_amendment(
             "base_run_id": folder.name,
             "base_run_hash": m.run_hash,
             "rule_id": rule_id,
-            "level": float(level),
+            "level": level_of(level),
             "rules_hash": rules_hash(edited),
             "counties": counties,
             "affected": lever.affected,
@@ -316,11 +340,12 @@ def amendment_figure(
     rule_id: Annotated[str, Query(max_length=64)],
     level: Annotated[float, Query(allow_inf_nan=False)],
 ) -> AmendedFigure:
-    """The amended Figure of a saved amendment (404 no_amendment when none)."""
+    """The amended Figure of a saved amendment: 400 for an unknown clause or level
+    (checked before any folder is read), 404 no_amendment when none is saved."""
     folder, rf, levers = _levers(s, project_id, run_id)
+    lever, level = _lever_of(levers, rule_id, level)
     saved = _saved(folder, rule_id, level)
-    lever = next((lv for lv in levers if lv.rule_id == rule_id), None)
-    if saved is None or lever is None:
+    if saved is None:
         raise Refusal(404, "no_amendment", "No saved amendment of this clause level.")
     path = amend_dir(folder, rule_id, level) / FIGURE
     try:
@@ -341,24 +366,14 @@ def amend(
     """Answer one amendment: a saved one (200), else 202 with the run job making it.
     An unknown clause or level is refused 400 before any job is queued."""
     folder, rf, levers = _levers(s, project_id, run_id)
-    lever = next((lv for lv in levers if lv.rule_id == body.rule_id), None)
-    if lever is None:
-        raise Refusal(
-            400, "no_clause_lever", "The run's bill has no such clause lever.",
-            [lv.rule_id for lv in levers],
-        )  # fmt: skip
-    if not math.isfinite(body.level) or float(body.level) not in lever.levels:
-        raise Refusal(
-            400, "not_a_level", "Only the registered levels of a clause can be run.",
-            [repr(x) for x in lever.levels],
-        )  # fmt: skip
-    saved = _saved(folder, body.rule_id, body.level)
+    lever, level = _lever_of(levers, body.rule_id, body.level)
+    saved = _saved(folder, body.rule_id, level)
     if saved is not None:
         return Response(
             content=saved.model_dump_json(by_alias=True), media_type="application/json"
         )
     work = functools.partial(
-        _amend_work, s=s, folder=folder, rf=rf, lever=lever, level=float(body.level)
+        _amend_work, s=s, folder=folder, rf=rf, lever=lever, level=level
     )
     job = runner.submit("run", project_id, work, pins=submit_pins(s))
     return Response(

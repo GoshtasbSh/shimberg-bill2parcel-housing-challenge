@@ -446,3 +446,42 @@ def test_an_amendment_counts_in_the_users_job_quota(
         assert r.json()["code"] == "job_quota"
         assert len(_jobs(c)) == before, "nothing queued"
         gate.set()
+
+
+@pytest.mark.parametrize(
+    ("rule", "level", "code"),
+    [("../x", 1.0, "no_clause_lever"), (None, 0.123, "not_a_level")],
+)
+def test_the_figure_route_checks_the_lever_before_any_folder_read(
+    client: TestClient,
+    base_run: tuple[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    rule: str | None,
+    level: float,
+    code: str,
+) -> None:
+    """Checker B3 (2026-11-22): GET .../amendments/figure refuses an unknown clause
+    or level 400 before it reads any amendment folder (defence in depth)."""
+    from b2p_api import amend
+
+    pid, rid = base_run
+    rule = rule or _clauses(client, pid, rid)[0]["rule_id"]
+    read: list[Any] = []
+    monkeypatch.setattr(amend, "_saved", lambda *a: read.append(a))
+    r = client.get(
+        CLAUSE_ROUTE.format(pid, rid) + "/figure",
+        params={"rule_id": rule, "level": level},
+    )
+    assert r.status_code == 400, r.text
+    assert r.json()["code"] == code
+    assert read == [], "no folder read before the lever check"
+
+
+def test_minus_zero_names_the_same_amendment_folder_as_zero(tmp_path: Path) -> None:
+    """Checker B4 (2026-11-22): an int rule of value 1 has the level 0.0 (round of
+    0.5), and -0.0 must not make a second folder or record."""
+    from b2p_api import amend
+
+    assert amend.amend_dir(tmp_path, "r1", -0.0) == amend.amend_dir(tmp_path, "r1", 0.0)
+    assert amend.amend_dir(tmp_path, "r1", 0.0).name == "0.0"
+    assert repr(amend.level_of(-0.0)) == "0.0"

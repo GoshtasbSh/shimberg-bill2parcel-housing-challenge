@@ -574,7 +574,8 @@ export interface paths {
         };
         /**
          * Amendment Figure
-         * @description The amended Figure of a saved amendment (404 no_amendment when none).
+         * @description The amended Figure of a saved amendment: 400 for an unknown clause or level
+         *     (checked before any folder is read), 404 no_amendment when none is saved.
          */
         get: operations["amendment_figure_api_projects__project_id__runs__run_id__amendments_figure_get"];
         put?: never;
