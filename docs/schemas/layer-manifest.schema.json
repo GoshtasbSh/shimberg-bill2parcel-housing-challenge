@@ -151,6 +151,14 @@
         }
       ]
     },
+    "source_files": {
+      "items": {
+        "pattern": "^https://\\S+$",
+        "type": "string"
+      },
+      "title": "Source Files",
+      "type": "array"
+    },
     "source_url": {
       "anyOf": [
         {

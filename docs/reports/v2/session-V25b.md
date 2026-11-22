@@ -193,7 +193,7 @@ Tests after this part: test_v25b_variant 32, plus test_registry, test_cli and te
 | 1b Main bug found | 8f0837a | reuse of any existing 2.x run folder was refused |
 | 2 Delta Figure | a00c0a9 | `b2p.variant_delta`: median and p10-p90 of the per-draw paired difference on common draws, mean, D-4.7 replicate SEs on 2.x; `variant_kind` and its label |
 | 3 API | ccf4e5e | `POST /api/projects/{p}/runs/{run}/variants` (job kind `variant`) and `GET /api/projects/{p}/runs/{run}/delta`; types regenerated |
-| 4 docs/method.md section 25 and this report | the docs commit after 5999215 | variant runs, both axes, delta Figure, job lane |
+| 4 docs/method.md section 26 (25 before the main merge; main has its own 25) and this report | the docs commit after 5999215 | variant runs, both axes, delta Figure, job lane |
 
 ### Item 1: method axis
 - `b2p.methods.variant_map(parent, "<slot>=<id>[@<version>]")` returns the parent's map with one slot changed. It refuses: no `=`, a comma (two slots), an unknown slot, an unregistered id (mnl is not registered, A2-M10), a version that is not the registered one, `max_units` (no hazard callable), an uncited entry (the registry gate on that one entry), and a slot already at that method.

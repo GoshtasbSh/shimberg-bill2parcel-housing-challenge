@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FIGMA_RUN_HASH } from "../../data/defaultRun";
 import { DEST, fill, isBuilt, linkTo } from "./links";
 
@@ -40,5 +40,22 @@ describe("links.ts", () => {
   });
   it("the figma-mode default run is the F1 harness run_hash (app/e2e/figma/lib/pack.ts)", () => {
     expect(FIGMA_RUN_HASH).toBe(createHash("sha256").update("bill2parcel design fixture (not a run)").digest("hex"));
+  });
+});
+
+// Session V23 (deploy): a build made with `--base /<path>/` draws every in-site link under that path, since these are plain anchors.
+describe("linkTo under a --base path (V23 deploy)", () => {
+  it("prefixes the filled href with the build's base", async () => {
+    vi.resetModules();
+    vi.stubEnv("BASE_URL", "/b2p-sub/");
+    try {
+      const m = await import("./links");
+      const run = "a".repeat(64);
+      expect(m.linkTo("d6", { run_hash: run })).toBe("/b2p-sub/how-it-works");
+      expect(m.linkTo("d5", { bill: "hb1", run: "r1", run_hash: run })).toBe(`/b2p-sub/fl/hb1/r1/rules?run_hash=${run}`);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 });

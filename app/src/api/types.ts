@@ -2242,6 +2242,10 @@ export interface components {
             /** Layer Snapshots */
             layer_snapshots: components["schemas"]["LayerSnapshotRef"][];
             layer_variant?: components["schemas"]["LayerVariant"] | null;
+            /** Ledgers */
+            ledgers?: {
+                [key: string]: string;
+            } | null;
             /** Lock Sha */
             lock_sha?: string | null;
             /**

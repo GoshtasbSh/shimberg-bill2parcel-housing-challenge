@@ -47,12 +47,5 @@ export function Seal({ overline, status, detail, icon: Glyph = IconCircleSlash, 
   );
 }
 
-/** The Bill2Parcel word mark with its three dots; "2" takes the accent. */
-export function Brand({ figmaKey }: FigmaKeyed): React.JSX.Element {
-  return (
-    <span className="brand" {...fk(figmaKey)}>
-      <span className="brand-dots" aria-hidden="true" {...fk(figmaKey, "Frame[0]")}><i {...fk(figmaKey, "Frame[0]/Ellipse[0]")} /><i {...fk(figmaKey, "Frame[0]/Ellipse[1]")} /><i {...fk(figmaKey, "Frame[0]/Ellipse[2]")} /></span>
-      <span className="brand-word" {...fk(figmaKey, "Bill2Parcel[0]")}>Bill<b>2</b>Parcel</span>
-    </span>
-  );
-}
+// Session V27 (first-route bytes): Brand lives in Brand.tsx so the first route (PublicBars) does not carry the lazy pages' marks.
+export { Brand } from "./Brand";

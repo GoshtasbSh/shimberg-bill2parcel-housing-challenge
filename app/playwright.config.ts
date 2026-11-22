@@ -16,7 +16,8 @@ const baseURL = `http://127.0.0.1:${port}`;
 const withApi = process.env.E2E_API === "1";
 // Copied from the api/tests/walkthrough.sh header: the API isolated from the repo .env and any real workspace or data folder.
 const apiEnv = "env -u B2P_LLM_BASE_URL -u B2P_LLM_API_KEY -u B2P_LLM_MODEL -u B2P_DATA_DIR -u B2P_LAYERS_DIR -u B2P_WORKSPACE B2P_API_ENV_FILE=/nonexistent";
-const ignore = ["figma/**", "api/**", "study/**"];
+// Session V27: static/** is the judged static site's own run (playwright.static.config.ts, pnpm e2e:static).
+const ignore = ["figma/**", "api/**", "study/**", "static/**"];
 
 export default defineConfig({
   testDir: "./e2e",

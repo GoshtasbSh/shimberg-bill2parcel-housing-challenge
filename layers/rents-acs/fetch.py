@@ -1,5 +1,6 @@
 """This script fetches ACS 2020-2024 5-year median gross rents per county: by bedrooms
-(table B25031) and by year structure built (table B25111), with margins of error.
+(table B25031) and by year structure built (table B25111), with margins of error, and
+(V20-vac) the D-1.14 demand-ceiling inputs B25002, B25004, B26001 and B01003.
 
 It reads only the county lines of the two nationwide table-based summary files with
 HTTP Range requests (b2p.acs_summary; team lead rule A3, never the whole nation), turns
@@ -30,9 +31,19 @@ VINTAGE = "2020-2024"
 # bedroom, 004 2 bedrooms, 005 3 bedrooms, 006 4 bedrooms, 007 5 or more bedrooms;
 # B25111 "Median Gross Rent by Year Structure Built" 001 Total, 002 Built 2020 or
 # later, 003 to 011 the older bands down to Built 1939 or earlier.
+# V20-vac (D-1.14, team lead approval 2026-11-22), same shells: B25002 "Occupancy
+# Status" 001 Total, 002 Occupied, 003 Vacant; B25004 "Vacancy Status" 001 Total, 002
+# For rent, 003 Rented, not occupied, 004 For sale only, 005 Sold, not occupied, 006
+# For seasonal, recreational, or occasional use, 007 For migrant workers, 008 Other
+# vacant; B26001 "Group Quarters Population" 001 Total; B01003 "Total Population"
+# 001 Total. b2p.ceiling reads them for the demand ceiling's v and GQ share.
 TABLES = (
     ("B25031", "acsdt5y2024-b25031.dat", 7),
     ("B25111", "acsdt5y2024-b25111.dat", 11),
+    ("B25002", "acsdt5y2024-b25002.dat", 3),
+    ("B25004", "acsdt5y2024-b25004.dat", 8),
+    ("B26001", "acsdt5y2024-b26001.dat", 1),
+    ("B01003", "acsdt5y2024-b01003.dat", 1),
 )
 # Bedrooms 0 to 4 are B25031 cells 002 to 006 (the label mapping above).
 BEDROOM_CELL = {n: n + 2 for n in range(5)}

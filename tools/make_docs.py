@@ -44,6 +44,14 @@ EQUATION_CODE: Mapping[str, tuple[str, ...]] = {
         "b2p.methods.bebr_identity",
     ),
     "The bill's effect": ("b2p.hazard.evaluate",),
+    # V30 fresh e2e F5: the smooth_max@2.0.0 equations (b2p.methods, MethodSpec.how).
+    "Every allowed option weighs in": ("b2p.methods.smooth_max",),
+    "Chance of a permit each year, over all options": ("b2p.methods.smooth_max",),
+    "Homes over five years, shared across options": (
+        "b2p.methods.smooth_max",
+        "b2p.methods.five_year",
+        "b2p.methods.bebr_identity",
+    ),
 }
 
 
@@ -155,7 +163,7 @@ def block_versions(s: Sources) -> str:
             "built with `from_assumptions`, which raises `ValueError` naming every "
             "missing key (`b2p.scenario.setting_values`).",
             f"- Methods (AMENDMENT-A2 A2-M1): the default map is {defaults} "
-            "(`b2p.methods.DEFAULTS`; section 20).",
+            "(`b2p.methods.DEFAULTS`; section 25).",
         ]
     )
 
@@ -209,7 +217,7 @@ def block_take_up(s: Sources) -> str:
         [
             "## 13. Draws and the legacy take-up path",
             "",
-            "The model in force is the hazard model of section 20 (D-1.1; the take-up "
+            "The model in force is the hazard model of section 25 (D-1.1; the take-up "
             "rates and the local veto are retired by D-4.10, since they double-count "
             "what the hazard fits). Until the V21 assumption-set major version, "
             "`b2p run simulate` still runs the legacy run path (`b2p.histograms`, "
@@ -224,15 +232,17 @@ def block_take_up(s: Sources) -> str:
 
 def block_equations(s: Sources) -> str:
     lines = [
-        "## 20. Model equations and code map",
+        "## 25. Model equations and code map",
         "",
-        "Each equation is read from `b2p.hazard.EQUATIONS`, with the code that "
+        "Each equation is read from `b2p.hazard.equations()` (EQUATIONS, with "
+        "equations 2 to 4 from the default option rule's registry entry), with the "
+        "code that "
         "computes it. The How it works page shows the same rows "
         "(`app/src/content/model-sources.ts`, written by `tools/how_sources.py`).",
         "",
     ]
     rows = []
-    for eq in hazard.EQUATIONS:
+    for eq in hazard.equations():
         code = EQUATION_CODE.get(eq["title"])
         if code is None:
             raise ValueError(f"equation map: no code for {eq['title']!r}")

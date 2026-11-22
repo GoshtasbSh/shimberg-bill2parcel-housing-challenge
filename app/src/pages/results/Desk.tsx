@@ -40,6 +40,7 @@ import { about, gateOf, headlineOf, isPartial, mapClassOf, nameOf, partialPrefix
 import { Actions, citation, CountyTable, FIGMA, frameOf, pick, useAnnounce, WhyLink, type Frame, type TableCopy } from "./parts";
 import type { PageResult } from "../../data/PageState";
 import type { StateFigure } from "../../api/figure";
+import { withBase } from "../../routes/basename";
 
 
 export type View = "map" | "table";
@@ -406,7 +407,7 @@ export function ZoomBar({ f, params, view, onView }: { f: Frame; params: RoutePa
   ];
   return (
     <header className="rs-zbar" {...key(f.k("Frame[0]"))}>
-      <a className="ps-brand-link" href="/" aria-label={SHELL.brand}><Brand figmaKey={f.k("Frame[0]/Brand[0]")} /></a>
+      <a className="ps-brand-link" href={withBase("/")} aria-label={SHELL.brand}><Brand figmaKey={f.k("Frame[0]/Brand[0]")} /></a>
       <span className="rs-fill" aria-hidden="true" />
       <button type="button" className="rs-menu" aria-expanded={open} aria-controls="rs-zmenu" aria-label={SHELL.menuLabel} onClick={() => setOpen((o) => !o)}>
         <IconMenu size={24} {...key(f.k("Frame[0]/Icon/menu[0]"))} />

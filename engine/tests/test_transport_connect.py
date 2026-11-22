@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from b2p import download as dl
+from b2p import transport
 from synth import Routes, local_server
 
 BLACKHOLED = [f"192.0.2.{i}" for i in range(1, 7)]
@@ -77,6 +78,9 @@ def test_a_redirect_hop_connects_only_in_the_time_left(tmp_path: Path) -> None:
     began = time.monotonic()
     with (
         local_server({}, SlowRedirect) as url,
+        # V32 F4: the hop to localhost is another host, allowed here as a layer's
+        # manifest host would allow it, so the hop's connect time is what is tested
+        transport.layer_hosts(["http://localhost/"]),
         pytest.raises(dl.DeadlinePassed, match="deadline"),
     ):
         fetch(url + "/8080", tmp_path, 0.6)

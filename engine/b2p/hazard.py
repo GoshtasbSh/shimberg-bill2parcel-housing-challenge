@@ -592,8 +592,21 @@ def _cited(ids: tuple[str, ...] | str) -> str:
     return "; ".join(registry.CITATIONS[c] for c in ids)
 
 
+def equations() -> list[dict[str, str]]:
+    """The model's five equations as How it works and the method doc show them (V30
+    fresh e2e F5): EQUATIONS, with equations 2 to 4 (choice, yearly chance, five-year
+    homes) taken from the default option rule's registry entry when it names its own
+    (b2p.methods MethodSpec.how), so the page follows the registered default."""
+    rid, version = registry.default_methods()["option_rule"].split("@")
+    spec = registry.REGISTRY["option_rule"].get(rid)
+    out = [dict(e) for e in EQUATIONS]
+    if spec is not None and spec.version == version and spec.how:
+        out[1:4] = [dict(e) for e in spec.how]
+    return out
+
+
 def how_sources() -> dict[str, list[dict[str, Any]]]:
-    """Return the How it works sources: EQUATIONS and one row per registry entry
+    """Return the How it works sources: equations() and one row per registry entry
     (slot, method, version, status, default, backtested, citation, formula, gloss).
     status is "sourced" or the design-choice label; backtested is False for every
     entry until session V26 registers the pass rule (validation/protocol.yaml)."""
@@ -615,7 +628,7 @@ def how_sources() -> dict[str, list[dict[str, Any]]]:
                     "gloss": entry.gloss,
                 }
             )
-    return {"equations": [dict(e) for e in EQUATIONS], "methods": rows}
+    return {"equations": equations(), "methods": rows}
 
 
 # The parcel inspector (ARCH-11, retires p_profit): one atom per option row of a lot.

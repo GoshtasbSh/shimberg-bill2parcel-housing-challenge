@@ -39,6 +39,7 @@ import pyarrow.compute as pc  # type: ignore[import-untyped]
 from b2p import states
 from b2p.assumptions import AssumptionSet
 from b2p.eligibility import PREMIUM_COLUMN, RENT_COLUMNS, existing_living_area
+from b2p.envelope import ADU_SIZE_CAPS, adu_cap
 from b2p.fees import NO_DATA, FeeContext, resolve
 from b2p.insurance import NOT_MODELED, InsuranceTerms
 from b2p.options import BUILD_OPTIONS, COST_GROUP_KEYS, spec
@@ -651,8 +652,12 @@ def proforma(
 
     if adu:
         sqft: Array | float = p["unit_sqft_adu"]
-        if "adu_max_size_sqft" in fields:  # V12 FI-23: a recorded size cap today
-            sqft = np.fmin(np.asarray(fields["adu_max_size_sqft"], np.float64), sqft)
+        # V12 FI-23 the side's recorded size cap; V20-check also today's, never
+        # lifted: the best allowed size while value is not size-scaled (the
+        # envelope's adu_size reads the same two caps)
+        for key in ADU_SIZE_CAPS:
+            if key in fields:
+                sqft = np.fmin(adu_cap(key, fields[key]), sqft)
         hard = u * (sqft * p["hard_cost_per_sqft"] * (1.0 + soft))
     else:  # V13 D-1.11: BPS value per unit x the class group's scale
         scale = p[COST_GROUP_KEYS[spec(option).cost_group]]

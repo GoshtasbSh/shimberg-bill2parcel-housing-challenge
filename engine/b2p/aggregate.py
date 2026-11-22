@@ -253,9 +253,10 @@ def demand_fields(
     """Return the DemandFields of one scenario over counties (team lead decision
     2026-11-22), empty off the 2.x path (no uncapped units).
 
-    ceiling_binds_share is the share of draws in which the bill total over the
-    counties is capped: a draw counts when the ceiling binds on the bill group
-    (county, scenario, bill) of any of the counties (Simulated.cap_binds, the flags
+    ceiling_binds_share is the share of draws in which the ceiling caps today or
+    the bill (D-3.5; V20-check, lead item 3): a draw counts when the ceiling binds on
+    the bill group (county, scenario, bill) or on the scenario's today group (its
+    own, else the shared one) of any of the counties (Simulated.cap_binds, the flags
     new_plat_results reads); one county gives that county's share. demand_limited is
     share >= threshold. uncapped_bill and uncapped_today are the median and 80%
     interval of each side's five-year units before the ceiling (new plats included)
@@ -271,9 +272,12 @@ def demand_fields(
     hit = np.zeros(n, dtype=bool)
     bill, today = np.zeros(n), np.zeros(n)
     for c in counties:
-        i = where.get((c, scenario, "bill"))
-        if i is not None:
-            hit |= binds[i]
+        own = (c, scenario, "today")  # the scenario's own today, else the shared
+        today_key = own if own in where else (c, TODAY, "today")
+        for key in ((c, scenario, "bill"), today_key):
+            i = where.get(key)
+            if i is not None:
+                hit |= binds[i]
         b, t = sides[(c, scenario)]
         bill, today = bill + b, today + t
     share = float(hit.mean()) if n else 0.0

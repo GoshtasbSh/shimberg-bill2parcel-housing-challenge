@@ -337,4 +337,89 @@ Checker verdict PASS (8 of 9 mutants caught, no wrong output). Each fix has its 
 - Mutants killed: 5 of 5 (leaf check removed; is_symlink part removed; run_files guard removed; 2.x-without-unit refusal removed, which failed before the code; isolation fixture removed).
 - Counts: targeted engine tests 213 passed, 1 skipped; bench tests 184 passed; api publish tests 11 passed; make lint rc 0; make guard rc 0. No full suite (the lead holds the lock).
 
-CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead -> V27 (resume)
+## Static adapter: the judged static build reads the published site (lead GO 2026-11-22, branch v3/V27-static from main e63a0f8)
+
+The judged static build (`pnpm build:static`) now loads what `make publish` writes, through a static DataSource. FixtureSource stays for dev builds and tests only. Each step had failing tests first and is its own commit.
+
+- Step 1 (9acb1ac, engine): run.json gains `schema_version`, `places` and `run`. `places` is the run's counties in FIPS order, named from states/fl.yaml (Census cb_2025 NAME plus "County"); a county the state pack does not list is refused. `run` holds run_id, lock_sha, seed and engine_version from the manifest. Each publish.json run entry gains `files`, the sha256 of every file written in its folder. 3 tests.
+- Step 2 (8fa0985, app): `app/src/data/staticSource.ts` is a UnitLoader over data/:
+  - publish.json is the root: a run is known only when it is listed there, and a run_id that is no run_hash is never used in a path.
+  - A run file is fetched only when listed, and its sha256 is checked before JSON.parse; anything else is refused.
+  - run.json is fetched once per run and gives the shell, county, run and methods units; places_unit.json gives the places unit.
+  - Grids, rules and ledger are not published yet. They are refused, never made up: the why page shows "Clause ledger: not computed".
+  - Every result has fixture false. The default run is the first published bill's run, read before the first render.
+  - context.tsx and main.tsx fold per build mode. dist-static has no fixture chunk, fixture run hash or fixture name (static-build.test.ts, mutant caught). The adapter is a lazy chunk.
+  - 16 unit tests.
+- Step 3 (2b3804c): `playwright.static.config.ts` (port B2P_E2E_STATIC_PORT, default 4397, strictPort, never reused). It publishes a synthetic 2.x run with the real publish code (`app/e2e/static/make_site.py`: planted fitted file, beta sweep, fixture k 5), builds `--mode static`, puts the site under dist/data and serves it. `make test` now runs `pnpm -C app e2e:static`. The spec checks, at desktop and phone sizes:
+  - home opens the latest published run from data/, with no FIXTURE banner and no /api request;
+  - results shows the statewide Figure with its uncapped-supply (demand ceiling) line and the builder-response label;
+  - the county page shows its Figure and the place table (from places_unit.json), and the county CSV downloads and names the county and run;
+  - the why and compare pages render;
+  - an unknown run fetches nothing under runs/;
+  - a run.json changed after publish (still valid JSON) is refused with no number shown (mutant without the sha check caught);
+  - /workbench has no write UI and no request leaves data/.
+- Step 4 (local only, not committed): a real Alachua 2.x run (alachua_simulate_v2, fitted 12001, 1,024 draws, plus its sweep), published with fixture k 5 to the scratchpad. Site 78,366 B, run.json 19,730 B, beta_sweep.json 48,131 B, places_unit.json 9,831 B. The same e2e passes over it: `B2P_STATIC_SITE=<site> pnpm -C app e2e:static`, 15 passed, 1 skipped. Machine load about 88 (the lead's full suite), so no timing here is a measure.
+- Bytes (first-route JS gzip, perf-bytes.mjs, same machine, base = main e63a0f8 app):
+  - default build 92,090 -> 92,099 (+9 B; cap 92,160, 61 B left). Moving the setter into the static chunk made the static build worse, so it was reverted;
+  - static build 92,130 -> 92,050 (-80 B, the fixture source gone).
+  - The adapter itself is a lazy chunk in both builds.
+- Not covered yet, needs owners:
+  - the builder-response-at-floor label: neither run has floor_share set, and the label only shows for a floor run (vitest covers the component);
+  - the compare ranking across builder response: it says "not computed (it needs the beta sweep of the run)", because beta_sweep.json is published but no DataSource unit reads it yet;
+  - the comparison PDF: the compare page's PDF/CSV row shows only in the figma mode;
+  - rules, ledger and lever grids are not published.
+- Counts: app 252 vitest passed (2 skipped) in src/data plus the static-build and perf-budget files; static e2e 15 passed, 1 skipped (the CSV check runs on desktop only); engine publish tests 20 passed; make lint 0. No full suite (the lead holds the lock).
+
+## Publish path for a judge or team (lead 2026-11-22, from the V30 fresh-clone e2e)
+
+The V30 fresh e2e found two things. `make publish` refused while k was null, which is documented. With a test-only k it wrote "0 published runs": how a run gets `published_run_id` was not documented, and a CLI run could not be published at all.
+
+- `b2p publish-run RUN --workspace W --title T` (or `--project ID`), commit 20cbbe7, `engine/b2p/publish.add_published_run`:
+  - It checks the run exactly as publish checks it, and writes nothing on a refusal.
+  - It copies the run and its beta sweep folder into `projects/<id>/runs/` with `b2p.io.move_dir_new`.
+  - It sets `published_run_id` and replaces project.json in one step with `b2p.io.atomic_write`, keeping every field the API owns.
+  - It refuses an archived run, a new project without a title, and a different run already under the same id.
+- README "Publishing the judged site" documents the whole path: make a run, mark it (the CLI above, or the API's `POST /api/projects/{project_id}/runs/{run_id}/publish`), `make publish` (k null refuses; a test-only k through `PUBLISH_CONFIG`), then build:static with the output under `data/`.
+- Tests first: 7 new, 6 failed before the code, and 4 mutants were killed (archive check, publish checks, overwrite guard, and the first run of the overwrite mutant before its test was added). The end-to-end test goes CLI run, `b2p publish-run`, `b2p publish` refused with k null, `b2p publish` with the test-only k (1 published run, bills.json, run.json). `app/e2e/static/make_site.py` now marks its run the same way, and the static e2e is still 15 passed, 1 skipped.
+- k stays counsel-gated: the repo file holds `k: null` and every publish path refuses on it.
+
+
+## Judged-site gaps (lead order 2026-11-22, branch v3/V27-static, tests first)
+| Item | Commit | What |
+|---|---|---|
+| S1, S2 | add221c | The unit head's own schema_version is tested (missing, not major.minor.patch). A head of an unknown major (99.0.0, 2.0.0, 0.9.0) is refused even when every Figure passes; the major comes from the validator's SCHEMA_MAJOR, never a copy. |
+| (a), (b) | 10ee19b | New DataSource unit `sweep`: the engine's beta_sweep.json rows become the chart's BetaSweep (state rows, point 0 first, one label as the rule, "planted" marks test data; a twice-given point, a text or negative number, two labels or no beta 0 refuse it). The static adapter reads the listed file, sha checked. Compare shows the ranking across builder response from it (D-3.16 e) and, outside figma mode, "Download the comparison (PDF)" and "(CSV)": the shown rows and ranks with the run_hash. The PDF is a plain PDF 1.4 written in the browser (no library); its xref offsets are tested. |
+| (d) | 5d22c0d | Why floor_share was unset: it is a Figure field the engine declares but never writes. The floor source is the `builder_response_at_floor` badge plus the engine's label (b2p.figure, from manifest.builder_floor), and the app already shows it from the badge (data/demand.tsx). The real Alachua run carries it (smooth_max@2.0.0 e0 0.5126 above the e prior high 0.4741). The synthetic e2e run lacked it because its planted protocol had no e0 for smooth_max@2.0.0; make_site.py now plants one above the planted e range, and the static e2e checks the label shows. |
+| S3 | 54d990d | The engine's synthetic sample gives zero permit bands (only the ADU file moves), so a planted consistent site (nonzero state and county bands, shas listed) is routed under data/ on the real static build: the shown numbers equal about(run.json value) on desktop and phone, and the county CSV holds the exact values. |
+| (c) engine | 7418594 | make publish writes rules.json (every rule of each rules file the run simulated, the file checked against the manifest's sha, each rule with its rules_file and scenario) and ledger.json (the rows of `<stem>-clause-ledger.csv` beside the file). A changed, missing or linked rules file, a linked ledger, a wrong header or a row naming an unknown rule refuses the publish. Cost: +0.87 ms per run (median of 20, one rules file). |
+| (c) app | 1b6d600 | The static adapter reads both files. The synthetic e2e run adds the livelocal scenario, so the judged site shows the bill's rule quotes and the 76-row ledger ("x of 76"); the real livelocal ledger passes the rule-id check. |
+
+- First-route gz: default 92,099 to 92,118 B (+19, the `sweep` delegate), static 92,050 to 92,075 B (+25). Cap 92,160 B; 42 B left on default.
+- Checks: vitest src/data, compare, charts, exports green; static e2e 25 passed, 3 skipped (phone-only skips); engine publish tests 64 passed; make lint rc 0. Full suite not run (the lead holds the lock).
+- vitest e2e/figma/lib/runner.test.ts fails here with "Unknown file extension .ts" (node runs e2e/figma/run.ts without a loader): environment, not this change.
+- The real Alachua republish (rules.json and ledger.json on the real run) was not re-checked: this session's tool policy blocked reading bill2parcel/data. If a rules file changed since that run, publish now refuses it by design. Lead to run: `B2P_DATA_DIR=<real data> uv run python -c ...` through bench case AlachuaPublishV2.
+- Not done here: the static levers.json and clauses.json units (they live on v3/V27-wp1c with WP1c's files), grids (WP1c after V25).
+
+
+## Lead fixes after the 7c9c6ea merge (branch v3/V27-fix from main 7c9c6ea)
+| Fix | Commit | What |
+|---|---|---|
+| 1 | 6a29daa | In static mode defaultBill is the first published bill's alias (its project_id, slug checked), set at boot with the latest run, never the fixture bill.json alias. Static e2e: every /fl/ link on home carries that alias and opens a page with one h1, no unknown-run and no refusal text; with the fixture alias the test fails (mutant killed). Bytes: main's static first route was already 92,180 B, over the 92,160 B cap after the V30-fix merge. context.tsx now drops the figma-only laterField import outside figma mode, which removes a split chunk: static 92,180 to 92,098 B, default 92,102 to 92,100 B. |
+| 2 | ca7da20 | Checker note a. An unlisted unit file is absent (Refused.absent): the page says "not computed". A listed beta_sweep.json or ledger.json that fails its sha or parse is a plain refusal: compare says "the published beta sweep failed its check, so no ranking is shown", why says "Clause ledger: the published file failed its check, so no rows are shown". Unit tests and a static e2e (one byte added, sha refuses). gz default 92,104 B, static 92,089 B. |
+| 3 | 3c081e7 | csvCell's leading-formula guard is tested per character (+, -, tab, CR, and a CR not at the start); the CR mutant is killed. |
+
+- Checks: vitest src/data, compare, results, charts 435 passed; static e2e 29 passed, 3 skipped; make lint rc 0. Full suite not run (lead lock).
+
+
+## Lead jobs 2026-11-22 evening (v3/V27-fix)
+
+| Job | Commit | What |
+|---|---|---|
+| Static perf budget | df0f9da | src/perf-budget.test.ts also builds `--mode static` and holds its first-route JS gzip to the 92,160 B cap. A cap of 92,000 fails it (92,089 B then). |
+| Headroom | 2e59f66, then (lead) the polyfill change reverted | Default / static first-route gz: base 92,104 / 92,089. (1) ENTRY_SHARED takes only react, react-dom, react-router and scheduler from node_modules, so the lazy validator's ajv runtime leaves the first route: 91,947 / 91,925. (2) Brand and FixtureBanner in their own kit files (Marks.tsx and Panel.tsx re-export them), so PublicBars and PageState no longer pull Seal, TierChip, SourceMarker, Headline and Callout into the first route: 91,114 / 91,107. Headroom 1,046 / 1,053 B. The modulepreload polyfill stays (lead: old Safari and Firefox must not fetch chunks serially; turning it off saved 265 B). A new test pins the marks and the ajv runtime out of both first routes (moving Brand back fails it). |
+| Ledger sha (lead option 1) | 7ba4f24 | RunManifest.ledgers: {rules input path: sha256 of <stem>-clause-ledger.csv} recorded at run time, a recorded input not in run_hash (it changes no number). Publish ships ledger.json only when every ledger it finds has the recorded sha; a ledger with no sha, another sha, or gone since the run leaves ledger.json out, so the page says "not computed". A run with no ledger has no ledgers key (manifest bytes unchanged). Tests: engine/tests/test_publish_rules.py (15, including a real livelocal run and a mixed run that kills the all-or-nothing mutant). Bench (run_simulation, synthetic, adu-benchmark + livelocal, 16 draws, 5 timed each, load 26 to 50, not judged): 0.329 s before, 0.360 s after, noise; _ledger_shas alone 0.233 ms per run. |
+
+- Vocab gate (lead, main red from 10ee19b): pages/compare/exports.ts takes "change in homes", "No value" and "not computed" from vocab.ts and emptyValue.ts; src/api/vocab-literals.test.ts passes.
+- Checks: perf-budget 9 passed; vitest src/kit, src/data, gallery, App 436 passed; engine publish_rules 15, publish_run + manifests + runs + v23 reproduce 100 passed; static e2e 29 passed, 3 skipped; tsc clean.
+
+CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)

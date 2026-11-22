@@ -8,18 +8,15 @@ Florida Housing terms forbid republishing, so the table stays in the local data 
 import datetime as dt
 import os
 import re
-import time
 from pathlib import Path
 from typing import Any
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
-import pypdf
 from b2p.download import download, is_loopback_url, safe_child, snapshot_of, source_date
 from b2p.manifests import Snapshot
-from b2p.pdf_forms import Refused, TooSlow, guarded_decoding, page_cost
+from b2p.pdf_forms import capped_page_texts
 from b2p.registry import data_dir
-from pypdf.errors import PyPdfError
 
 # The 2026 table (eff. 5/1/2026), as listed in S03-sources.md and opened 2026-10-04.
 DEFAULT_BASE = "https://www.floridahousing.org"
@@ -78,81 +75,22 @@ _EFFECTIVE = re.compile(r"Effective:\s+(\d{1,2})/(\d{1,2})/(\d{4})")
 _MEDIAN = re.compile(r"Median:\s+(\d{1,3}(?:,\d{3})*)$")
 
 
-class _Cap(ValueError):
-    """A reading cap was passed; its message is kept as it is."""
-
-
-# Errors pypdf can raise on a broken file; each becomes a clear 'not a readable PDF'.
-_BROKEN = (PyPdfError, OSError, KeyError, TypeError, ValueError, IndexError,
-           AttributeError, RecursionError, ZeroDivisionError)  # fmt: skip
-
-
 def page_texts(path: Path) -> list[str]:
     """Return the text of every page of a PDF; refuse a file that is not a PDF.
 
     pypdf's plain mode is used: its layout mode runs two neighbouring rents together
-    on 10 rows of the 2026 file (for example "1,0501,172" on page 8).
+    on 10 rows of the 2026 file (for example "1,0501,172" on page 8). The bounds are
+    the shared b2p.pdf_forms.capped_page_texts (V32 F1), with this file's caps.
     """
-    with path.open("rb") as handle:
-        if handle.read(5) != b"%PDF-":
-            raise ValueError(f"{path.name} is not a PDF; the old data is kept")
-    deadline = time.monotonic() + MAX_SECONDS
-    try:  # every stream pypdf decodes is checked first (b2p.pdf_forms)
-        with guarded_decoding(deadline):
-            return _capped_texts(pypdf.PdfReader(path), path.name, deadline)
-    except _Cap:
-        raise
-    except Refused as exc:  # TooManyForms and TooManyFonts too
-        raise _Cap(f"{path.name} {exc}") from exc
-    except TooSlow as exc:
-        late = f"{path.name}: reading took longer than {MAX_SECONDS} seconds"
-        raise _Cap(late) from exc
-    except _BROKEN as exc:
-        raise ValueError(f"{path.name} is not a readable PDF: {exc}") from exc
-
-
-def _capped_texts(reader: pypdf.PdfReader, name: str, deadline: float) -> list[str]:
-    """Return each page's text within the page, content, text and time caps."""
-    late = f"{name}: reading took longer than {MAX_SECONDS} seconds"
-    if len(reader.pages) > MAX_PAGES:
-        raise _Cap(f"{name} has more than {MAX_PAGES} pages")
-    content = 0
-    for page in reader.pages:  # forms and fonts too: pypdf builds them before reading
-        left = MAX_CONTENT - content
-        args = (page, left, MAX_FORM_CALLS, MAX_PAGE_FONTS)
-        content += page_cost(*args, deadline=deadline)
-        if content > MAX_CONTENT:
-            raise _Cap(
-                f"{name} has more than {MAX_CONTENT} content bytes, fonts included"
-            )
-        if time.monotonic() > deadline:
-            raise _Cap(late)
-    state: dict[str, Any] = {"cap": None, "chars": 0, "forms": 0}
-
-    def stop(message: str) -> None:
-        state["cap"] = message
-        raise _Cap(message)
-
-    def check(op: bytes, *_: Any) -> None:
-        if state["cap"]:  # pypdf may swallow the error inside a form XObject
-            raise _Cap(state["cap"])
-        if time.monotonic() > deadline:
-            stop(late)
-        state["forms"] += op == b"Do"
-        if state["forms"] > MAX_FORM_CALLS:
-            stop(f"{name} draws forms more than {MAX_FORM_CALLS} times")
-
-    def count(text: str, *_: Any) -> None:
-        state["chars"] += len(text)  # a form's text is counted twice: a safe overcount
-        if state["chars"] > MAX_TEXT:
-            stop(f"{name} holds more than {MAX_TEXT} characters")
-
-    out = []
-    for page in reader.pages:  # a page with no operators never calls check
-        out.append(page.extract_text(visitor_operand_before=check, visitor_text=count))
-        if state["cap"] or time.monotonic() > deadline:
-            raise _Cap(state["cap"] or late)
-    return out
+    return capped_page_texts(
+        path,
+        max_pages=MAX_PAGES,
+        max_content=MAX_CONTENT,
+        max_page_fonts=MAX_PAGE_FONTS,
+        max_text=MAX_TEXT,
+        max_seconds=MAX_SECONDS,
+        max_form_calls=MAX_FORM_CALLS,
+    )
 
 
 def _split_row(line: str, where: str) -> tuple[str, int, str, list[int]] | None:

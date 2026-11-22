@@ -1,0 +1,16 @@
+# The measured single-family accuracy of the proxy zoning on Alachua, the counts behind
+# the proxy_zoning gloss in engine/b2p/vocab.yaml (test_proxy_gloss checks they agree).
+# Session V21 made it (stale-number audit 2026-11-22, lead decision of that day).
+version: 1
+county_fips: "12001"
+measured: "2026-11-22"
+command: "b2p data proxy-accuracy --county 11"
+data: "bill2parcel/data as of the real run 7b5b4f43 (parcels-fgio snapshot 2026-11-16, nal-dor 2026-10-16); docs/method.md section 24"
+compared: "parcels with both a zoning-verified class and a proxy class: 108,795"
+single_family:
+  both_single_family: 39202   # verified single_family and proxy single_family
+  proxy_single_family: 70432  # every parcel the proxy calls single_family (column sum of the confusion table)
+  verified_single_family: 43086  # every parcel verified single_family (row sum)
+  precision: "39,202 of 70,432 (55.7%)"
+  recall: "39,202 of 43,086 (91.0%)"
+label: "Alachua only; not measured in any other county"

@@ -15,6 +15,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "playwright test",
+    "e2e:static": "playwright test -c playwright.static.config.ts",
     "typecheck": "tsc --noEmit",
     "types": "openapi-typescript -o src/api/types.ts",
     "types:figure": "node scripts/figure-types.mjs",

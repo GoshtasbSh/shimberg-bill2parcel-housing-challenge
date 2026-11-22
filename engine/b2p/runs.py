@@ -44,6 +44,7 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p import (
     __version__,
     atomstore,
+    ceiling,
     checkpoint,
     hazard_run,
     layerset,
@@ -87,7 +88,8 @@ from b2p.assumptions import (
     stochastic_keys,
 )
 from b2p.atoms import CAP_BYTES, AtomSet, run_atoms
-from b2p.datalock import lock_sha_of
+from b2p.ceiling import CeilingBasis
+from b2p.datalock import lock_path, lock_sha_of, read_lock
 from b2p.download import REPO, data_dir
 from b2p.draws import RQMC_REPLICATES, check_draws, draw_frame, simulation_settings
 from b2p.hardcost import run_fallback_shares
@@ -176,6 +178,50 @@ class ReproduceError(ValueError):
 # Outputs a run written before they existed does not record (V30 F3, G1): reproduce
 # from atoms skips them when the manifest has no sha, never any other output.
 OPTIONAL_OUTPUTS = frozenset({places.PLACE_UNIT_FILE})
+
+
+def summary_lines(
+    state: Sequence[Mapping[str, Any]],
+    adu: Sequence[Mapping[str, Any]] | None,
+    floor: str | None,
+    metric: str,
+) -> list[str]:
+    """The run's headline summary (V30 fresh e2e F4, F13): per state row its median
+    and 80% interval; when the row is demand-limited, its label and the uncapped
+    supply line (b2p.figure.uncapped_line); each county's ADU line of that scenario;
+    and once, the builder-response floor label every 2.x headline carries. A 1.x row
+    gives the first line only. b2p run simulate prints these and run.log records
+    them."""
+    from b2p.figure import uncapped_line
+
+    def band(r: Mapping[str, Any]) -> str:
+        if r.get("median") is None:
+            return f"no estimate ({r.get('no_estimate_reason') or 'no value'})"
+        return (
+            f"median {r['median']:,.1f} "
+            f"(80% interval {r['p10']:,.1f} to {r['p90']:,.1f})"
+        )
+
+    out: list[str] = []
+    for row in state:
+        out.append(f"{row['scenario']}: {metric} {band(row)}")
+        if row.get("demand_limited") and row.get("demand_limited_label"):
+            out.append(f"  {row['demand_limited_label']}")
+            sides = [
+                row.get(k)
+                for k in ("uncapped_delta", "uncapped_bill", "uncapped_today")
+            ]
+            if all(sides):
+                out.append("  " + uncapped_line(*sides))
+        for a in adu or []:
+            if a.get("scenario") == row["scenario"]:
+                out.append(
+                    f"  county {a['county_fips']} {a['units_basis']}: {band(a)}; "
+                    f"{a['label']}"
+                )
+    if floor:
+        out.append(f"every headline: {floor}")
+    return out
 
 
 @dataclass(frozen=True)
@@ -292,36 +338,71 @@ def canonical_bytes(value: Any) -> bytes:
     return (text + "\n").encode("utf-8")
 
 
-def read_ceilings(data: Path, fips: Sequence[str], con: Any = None) -> dict[str, float]:
-    """Return ceiling_units_per_year per county FIPS from the store's projections.
-
-    The parcels view takes the smallest ceiling of a county, so this does too; a
-    county without one (or a store without the layer) is left out. con is an open
-    store connection the caller owns (a simulation's one connection); None opens
-    and closes one here.
-    """
+def ceiling_bases(
+    data: Path, fips: Sequence[str], con: Any = None, origin: int | None = None
+) -> dict[str, CeilingBasis]:
+    """Return each county's demand ceiling basis from the store (b2p.ceiling: the
+    BEBR identity floored at the observed permits of the L years before origin,
+    D-1.14). A county without a ceiling (or a store without the layer) is left out.
+    con is an open store connection the caller owns; None opens and closes one."""
     own = con is None
     if own:
         con = connect(data)
     try:
-        views = {
-            str(r[0])
-            for r in con.sql(
-                "SELECT view_name FROM duckdb_views() WHERE NOT internal"
-            ).fetchall()
-        }
-        if "bebr_projections" not in views:
-            return {}
-        rows = con.execute(
-            "SELECT county_fips, min(ceiling_units_per_year) FROM bebr_projections "
-            "WHERE ceiling_units_per_year IS NOT NULL AND county_fips IN "
-            "(SELECT unnest(?)) GROUP BY 1 ORDER BY 1",
-            [list(fips)],
-        ).fetchall()
+        return ceiling.bases(con, fips, origin)
     finally:
         if own:
             con.close()
-    return {str(c): float(v) for c, v in rows}
+
+
+def lock_dates(lock: Path | None = None) -> dict[str, dt.date | None]:
+    """Return each data.lock source's latest last_edit_date (the vintage the store
+    holds); None when any of its rows is NOT FOUND (fail closed, V20-backtest)."""
+    out: dict[str, dt.date | None] = {}
+    undated: set[str] = set()
+    for row in read_lock(lock or lock_path()).entries:
+        if not isinstance(row.last_edit_date, dt.date):
+            undated.add(row.source)
+            continue
+        have = out.get(row.source)
+        day = row.last_edit_date
+        out[row.source] = day if have is None else max(have, day)
+    return {**out, **dict.fromkeys(undated)}
+
+
+def origin_ceiling_bases(
+    data: Path,
+    fips: Sequence[str],
+    origin: int,
+    con: Any = None,
+    lock: Path | None = None,
+) -> dict[str, CeilingBasis]:
+    """Return each county's demand ceiling as of backtest origin t (ceiling.origin_
+    bases, D-1.14 with the D-1.38 vintage rule): the floor of years <= t - 1, and the
+    BEBR identity and ACS terms only when their data.lock date (lock, default the
+    repo's data.lock) is before January 1 of t. con as in ceiling_bases."""
+    dates = lock_dates(lock)
+    own = con is None
+    if own:
+        con = connect(data)
+    try:
+        return ceiling.origin_bases(con, fips, origin, dates)
+    finally:
+        if own:
+            con.close()
+
+
+def read_ceilings(
+    data: Path, fips: Sequence[str], con: Any = None, origin: int | None = None
+) -> dict[str, float]:
+    """Return ceiling_units_per_year per county FIPS: the BEBR identity, never below
+    the observed permits of the L years before origin (ceiling_bases, D-1.14)."""
+    return {c: b.annual for c, b in ceiling_bases(data, fips, con, origin).items()}
+
+
+def ceiling_input_of(found: Mapping[str, CeilingBasis]) -> InputHash:
+    """The run's ceilings input (D-1.38 vintage input) of the bases' ceilings."""
+    return _ceiling_input({c: b.annual for c, b in found.items()})
 
 
 def _layer_inputs() -> tuple[list[InputHash], list[LayerSnapshotRef]]:
@@ -675,6 +756,20 @@ def _hazard_sim(
         gap,
         found,
     )
+
+
+def _ledger_shas(rule_paths: Sequence[Path], data: Path) -> dict[str, str] | None:
+    """Return {rules input path: sha256 of the clause ledger beside it} for each rules
+    file with a regular-file ledger (b2p.compiler.ledger.ledger_paths), or None when
+    none has one (V27, lead decision 2026-11-22: a recorded input, not in run_hash)."""
+    from b2p.compiler.ledger import ledger_paths
+
+    out: dict[str, str] = {}
+    for p in rule_paths:
+        ledger = ledger_paths(p)[0]
+        if ledger.is_file() and not ledger.is_symlink():
+            out[_shown_in(p, data)] = _sha256(ledger)
+    return out or None
 
 
 def _file_inputs(
@@ -1224,7 +1319,11 @@ def _run_simulation(
         )
         variant_labels = [*variant_labels, *method_labels]
         lines.extend(f"label: {x}" for x in variant_labels)
-        ceilings = read_ceilings(root, fips, con=con)
+        # V20-check (D-1.14): the BEBR identity floored at observed permits; the
+        # basis of each county (L, window, binding side) goes into run.log
+        found_ceilings = ceiling_bases(root, fips, con=con)
+        ceilings = {c: b.annual for c, b in found_ceilings.items()}
+        lines.extend(b.line() for _, b in sorted(found_ceilings.items()))
         # Every store read is done: the files must still carry the open's stamp, so
         # all chunks and the ceilings read one generation. The chunks' store
         # fingerprint holds for this run only when no write landed since either.
@@ -1452,14 +1551,17 @@ def _run_simulation(
                 if method_labels
                 else None
             ),  # fmt: skip
+            ledgers=_ledger_shas(rule_paths, root),
         )
         # A 1.x manifest has no demand summary; a run off the floor (every 1.x run)
-        # no builder_floor key (V30 G2), so those manifests' bytes do not change.
+        # no builder_floor key (V30 G2), and a run with no clause ledger no ledgers
+        # key (V27), so those manifests' bytes do not change.
         left_out = {
             k
             for k in (
                 "demand_limited",
                 "builder_floor",
+                "ledgers",
                 "layer_variant",
                 "method_variant",
             )
@@ -1467,6 +1569,17 @@ def _run_simulation(
         }
         (scratch / "manifest.json").write_bytes(
             canonical_bytes(manifest.model_dump(mode="json", exclude=left_out or None))
+        )
+        # V30 fresh e2e F4, F13: the headline summary b2p run simulate prints, with
+        # the demand-limited, ADU and floor lines, recorded before the footer.
+        lines.extend(
+            f"summary: {x}"
+            for x in summary_lines(
+                [r.model_dump(mode="json") for r in state],
+                [r.model_dump(mode="json") for r in adu_rows] if v2 else None,
+                None if builder_floor is None else builder_floor.label,
+                chosen,
+            )
         )
         lines.append(f"total: {manifest.duration_s:.3f} s")
         lines.append(footer_line(manifest))

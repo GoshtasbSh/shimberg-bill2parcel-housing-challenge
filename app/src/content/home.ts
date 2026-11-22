@@ -26,7 +26,12 @@ export const HOME = {
     fees: { overline: "Fees", question: "What happens to local impact-fee revenue?", body: `${cap(vocabLabel("source_status", "not_computed"))} yet in this run.` },
     who: { overline: "Who benefits", question: "Who benefits from the affordable units?" },
     // "Every number ... no AI model and no account" holds only once one command reproduces a run (features.ts repro_one_command).
-    reproduce: { overline: "Reproduce", question: __B2P_FEATURE__.repro_one_command ? "Run every number yourself, with no AI model and no account." : null },
+    reproduce: {
+      overline: "Reproduce",
+      question: __B2P_FEATURE__.repro_one_command ? "Run every number yourself, with no AI model and no account." : null,
+      // V30 fresh e2e F15: what the reproduce page holds today (its commands and the run's data lock and seed), so the card is never empty.
+      lead: "The commands, data lock and seed that rebuild this run.",
+    },
   },
   audience: [
     { overline: "Built for", body: "Legislative and housing-finance staff reading a state bill." },

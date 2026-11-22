@@ -7,6 +7,9 @@ run number is labeled with the run's geography ("Alachua sample" for an Alachua 
 reproduce ignores the file: it compares the manifest outputs only. Session 06 WP4 made
 it; the Session 07 recheck made it read the compiler accuracy from the committed,
 hash-checked evaluation (evidence/compiler-accuracy.json) without compiling anything.
+V20-overlap reads the run's demand ceiling windows from the store (ceiling_windows),
+refusing a store whose ceiling changed since the run, so the backtest leaves those
+years out.
 """
 
 import hashlib
@@ -14,6 +17,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from b2p import ceiling
 from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
 from b2p.backtest import backtest, backtest_window, observed_permits
 from b2p.compiler.evaluation import ARTIFACT, FIXTURES, fixture_hashes
@@ -21,9 +25,9 @@ from b2p.compiler.extract import PROMPT_VERSION
 from b2p.download import REPO, data_dir
 from b2p.evidence import EVIDENCE, load_evidence, priors_payload
 from b2p.io import atomic_write
-from b2p.manifests import CountyResult, Level, RunManifest
+from b2p.manifests import CountyResult, InputHash, Level, RunManifest
 from b2p.parcels_view import proxy_accuracy
-from b2p.runs import canonical_bytes, resolve_input
+from b2p.runs import canonical_bytes, ceiling_input_of, resolve_input
 from b2p.store import COUNTY_FIPS, connect
 
 OUT = "calibration.json"
@@ -115,6 +119,24 @@ def _today(m: RunManifest, rows: list[CountyResult]) -> dict[str, Level | None]:
     return {COUNTY_FIPS[n]: by_fips.get(COUNTY_FIPS[n]) for n in m.counties}
 
 
+def ceiling_windows(
+    con: Any, fips: list[str], recorded: InputHash | None
+) -> dict[str, tuple[int, int]]:
+    """Return the run's demand ceiling window per county (years the D-1.14 floor read),
+    read from the store as the run read it. recorded is the run's ceilings input; None
+    (a run that recorded none) gives no window. Raise CalibrateError when the store's
+    ceilings no longer hash to it: the windows could differ from the run's."""
+    if recorded is None:
+        return {}
+    found = ceiling.bases(con, fips)
+    if ceiling_input_of(found).sha256 != recorded.sha256:
+        raise CalibrateError(
+            "the store's demand ceiling changed since the run, so its ceiling window "
+            "is not known; make a new run first"
+        )
+    return {f: b.window for f, b in found.items() if b.window is not None}
+
+
 def _backtest(
     m: RunManifest, s: AssumptionSet, rows: list[CountyResult], root: Path, label: str
 ) -> dict[str, Any]:
@@ -133,13 +155,16 @@ def _backtest(
         observed = (
             observed_permits(con, sorted(modeled), first, last) if has_permits else {}
         )
+        recorded = next((i for i in m.inputs if i.role == "ceilings"), None)
+        windows = ceiling_windows(con, sorted(modeled), recorded)
     except duckdb.Error as exc:
         raise CalibrateError(f"cannot read the permits in the store: {exc}") from exc
     finally:
         con.close()
     result = backtest(
-        modeled, m.horizon_years, observed, first, last, label, m.outcome_metric
-    )
+        modeled, m.horizon_years, observed, first, last, label, m.outcome_metric,
+        windows,
+    )  # fmt: skip
     result["scenario"] = m.scenarios[0]
     result["permits_layer"] = "present" if has_permits else "missing from the store"
     return result

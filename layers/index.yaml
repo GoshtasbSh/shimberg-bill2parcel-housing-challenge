@@ -6,6 +6,7 @@
 # Session V14a added sdf-dor (DOR sales data file, D-1.16 and D-1.44).
 # Session V14b added nfip-policies (OpenFEMA NFIP policies) and oir-premiums (OIR, fetch-only), D-1.18.
 # Session V22 added roads-tiger and transit-ntad for the walk network distance (D-1.29).
+# Session V20-vac: rents-acs and permits-bps also feed the demand ceiling (take_up, D-1.14).
 # Session V11b added parcels-fgio-rest, the REST pbf parcel fetch (D-2.2), used by no step yet.
 # Session V11b added parcels-mapdata-dor and databook-dor, the backtest vintage inputs (D-1.38).
 # Session V15 added census-vintages, the ACS and BPS vintage inputs of the backtest (D-1.38).
@@ -27,8 +28,8 @@ layers:
     name: Property insurance cost
     consumer_steps: [pro_forma]
   - id: rents-acs
-    name: ACS 2020-2024 5-year median gross rent by bedrooms (B25031) and year built (B25111), per county
-    consumer_steps: [pro_forma]
+    name: ACS 2020-2024 5-year median gross rent by bedrooms (B25031) and year built (B25111), occupancy and vacancy status (B25002, B25004), group quarters and total population (B26001, B01003), per county
+    consumer_steps: [pro_forma, take_up]
   - id: income-limits-fhfc
     name: Florida Housing income and rent limits, 2026 (effective 2026-05-01)
     consumer_steps: [pro_forma]
@@ -37,7 +38,7 @@ layers:
     consumer_steps: [pro_forma]
   - id: permits-bps
     name: Census Building Permits Survey, Florida county annual permits 2015 to 2025
-    consumer_steps: [calibration]
+    consumer_steps: [calibration, take_up]
   - id: flood-nfhl
     name: FEMA National Flood Hazard Layer flood zones
     consumer_steps: [map, eligibility]

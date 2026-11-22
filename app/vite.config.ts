@@ -31,21 +31,28 @@ function featureDefines(figma: boolean): Record<string, string> {
 }
 
 function fontPreload(): Plugin {
+  let base = "/";
   return {
     name: "b2p-font-preload",
     apply: "build",
+    // V23 deploy: the preload follows `--base` like Vite's own links, so a sub-path build (GitHub Pages project site) has no 404.
+    configResolved(c) {
+      base = c.base;
+    },
     transformIndexHtml: {
       order: "post",
       handler(_html, ctx) {
         const file = Object.keys(ctx.bundle ?? {}).find((f) => /inter-latin-wght-normal-[\w-]+\.woff2$/.test(f));
-        return file ? [{ tag: "link", attrs: { rel: "preload", as: "font", type: "font/woff2", crossorigin: "", href: `/${file}` }, injectTo: "head" }] : [];
+        return file ? [{ tag: "link", attrs: { rel: "preload", as: "font", type: "font/woff2", crossorigin: "", href: `${base}${file}` }, injectTo: "head" }] : [];
       },
     },
   };
 }
 
-/** Modules the first route loads that lazy pages share: node_modules, figmaKey and the icons of the D1/M1 bars (F5 follow-up 1). */
-const ENTRY_SHARED = /node_modules|src\/kit\/figmaKey|src\/kit\/figma-icons\/(circle-slash|chevron-down|command|file-text|grid|map|menu|moon|search)\.tsx/;
+/** Modules the first route loads that lazy pages share: node_modules, figmaKey and the icons of the D1/M1 bars (F5 follow-up 1).
+ * Session V27 (first-route bytes): only the runtime packages the first route needs (react, react-dom, react-router, scheduler), so
+ * a package only a lazy chunk imports (the ajv runtime of the lazy V09 validator) no longer lands in the first route (-157 B gz). */
+const ENTRY_SHARED = /node_modules\/(react|react-dom|react-router|scheduler)\/|src\/kit\/figmaKey|src\/kit\/figma-icons\/(circle-slash|chevron-down|command|file-text|grid|map|menu|moon|search)\.tsx/;
 
 // Session V28 (BN-3, ARCH-18 / D-4.12): the static judged build (`vite build --mode static`) loads an empty workbench registry in
 // place of src/routes/workbench.tsx, so no workbench page, no API client and no "/api" string reaches dist-static/.

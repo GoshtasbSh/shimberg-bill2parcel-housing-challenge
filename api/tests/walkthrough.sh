@@ -19,6 +19,7 @@ mkdir -p "$OUT"
 SAMPLE_LAYERS="$REPO/workspace/sample/layers"
 BILL="$REPO/engine/tests/fixtures/compiler/bills/synthetic-adu.txt"
 BENCHMARKS='["adu-benchmark","fees-benchmark","missing-middle-benchmark","parking-benchmark","transit-benchmark"]'
+BENCHMARKS_2='["adu-benchmark","fees-benchmark","missing-middle-benchmark","parking-benchmark"]'
 SENTINEL="sk-walkthrough-sentinel"
 REVIEWER="Walkthrough checker"
 N=0
@@ -181,7 +182,9 @@ call run1-counties GET "/api/projects/$PID/runs/$RUN1/counties?scenario=adu-benc
 expect 200
 
 step "10. a second run, then its diff against the first"
-json_post run2 POST "/api/projects/$PID/runs" "{\"benchmarks\":$BENCHMARKS,\"draws\":16,\"seed\":4}"
+# The diff pairs the runs draw by draw, so the second run keeps the first one's seed and draw
+# count (the same simulated futures) and differs by its benchmark set (V30 fresh e2e F2).
+json_post run2 POST "/api/projects/$PID/runs" "{\"benchmarks\":$BENCHMARKS_2,\"draws\":16,\"seed\":3}"
 expect 202
 wait_job "$(py 'd["id"]' "$BODY")"
 RUN2=$(py 'd["result"]["run_id"]' "$BODY")

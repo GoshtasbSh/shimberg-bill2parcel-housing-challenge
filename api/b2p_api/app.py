@@ -512,18 +512,24 @@ class HostGuard(TrustedHostMiddleware):
 
 
 class CrossSiteGuard:
-    """Refuses a write with neither an allowed Origin nor the app client header."""
+    """Refuses a write with neither an allowed Origin nor the app client header, and
+    any request a browser marks Sec-Fetch-Site: cross-site without an allowed Origin.
+    V32 F10: a web page can make the browser GET any URL (an img tag, no Origin), and
+    the parcel inspector GET may call the summary model and write its cache; the
+    app's own requests are same-origin (or proxied) and curl sends no such header."""
 
     def __init__(self, app: ASGIApp, origins: Sequence[str]) -> None:
         self.app = app
         self.origins = frozenset(origins)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and scope["method"] not in SAFE_METHODS:
+        if scope["type"] == "http":
             headers = Headers(scope=scope)
-            if (
-                headers.get("origin") not in self.origins
-                and headers.get(CLIENT_HEADER) != "app"
+            allowed = headers.get("origin") in self.origins
+            write = scope["method"] not in SAFE_METHODS
+            cross = headers.get("sec-fetch-site") == "cross-site"
+            if (write and not allowed and headers.get(CLIENT_HEADER) != "app") or (
+                cross and not allowed
             ):
                 error = ApiError(
                     code="cross_site",

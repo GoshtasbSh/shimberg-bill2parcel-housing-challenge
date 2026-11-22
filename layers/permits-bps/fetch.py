@@ -2,7 +2,8 @@
 
 It downloads co{YYYY}a.txt for each year, keeps the 67 Florida county rows, writes the
 permitted buildings and units by structure type to one Parquet file and deletes the
-downloads. Session 03 made it; b2p data fetch permits-bps runs it.
+downloads. Session 03 made it; b2p data fetch permits-bps runs it. V20-vac adds the
+period column ('annual') so the demand ceiling knows each year is complete.
 """
 
 import csv
@@ -45,6 +46,10 @@ COLUMNS = [
     "year", "county_fips", "county_name", "structure",
     "bldgs", "units", "bldgs_reported", "units_reported",
 ]  # fmt: skip
+# V20-vac: every row says the kind of file it came from. Only annual county files
+# (co{YYYY}a.txt, a whole calendar year) are read, so every row is 'annual'; the
+# demand ceiling's floor counts a year only when all its rows are (b2p.ceiling).
+PERIOD = "annual"
 
 
 def _whole(value: str, where: str) -> int:
@@ -101,7 +106,8 @@ def _records(rows: list[list[str]], year: int, name: str) -> list[dict[str, obje
             imp, rep = IMPUTED + 3 * i, REPORTED + 3 * i
             values = [_whole(row[c], where) for c in (imp, imp + 1, rep, rep + 1)]
             head = [year, FLORIDA + row[2], row[5].strip(), structure]
-            out.append(dict(zip(COLUMNS, head + values, strict=True)))
+            record = dict(zip(COLUMNS, head + values, strict=True))
+            out.append(record | {"period": PERIOD})
     return out
 
 
@@ -147,7 +153,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
 def _schema() -> pa.Schema:
     counts = [(c, pa.int64()) for c in COLUMNS[4:]]
     text = [(c, pa.string()) for c in COLUMNS[1:4]]
-    return pa.schema([("year", pa.int16()), *text, *counts])
+    return pa.schema([("year", pa.int16()), *text, *counts, ("period", pa.string())])
 
 
 def _remove_empty(folder: Path, root: Path) -> None:
