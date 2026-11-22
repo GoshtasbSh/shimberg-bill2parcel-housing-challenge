@@ -110,8 +110,11 @@ _NAMES: dict[str, tuple[str, ...]] = {
     "b2p.io": ("atomic_path", "atomic_write", "move_dir", "move_file", "write_once"),
     # V30 (WP1, D-3.1): the per-draw outcomes the run diff pairs draw by draw.
     "b2p.outcome_draws": ("OUTCOME_DRAWS_FILE", "paired_band", "read_outcome_draws"),
+    # V30 (A2-10 UI): the place rollup unit file the API serves.
+    "b2p.places": ("PLACE_UNIT_FILE",),
     "b2p.manifests": (
         "CountyResult",
+        "Level",
         "FunnelStage",
         "LayerForm",
         "LayerManifest",
@@ -275,6 +278,7 @@ if TYPE_CHECKING:
         FunnelStage,
         LayerForm,
         LayerManifest,
+        Level,
         ParcelResult,
         RunManifest,
         Snapshot,
@@ -290,6 +294,7 @@ if TYPE_CHECKING:
     from b2p.numprint import Comparison, compare_runs, load_rule
     from b2p.outcome_draws import OUTCOME_DRAWS_FILE, paired_band, read_outcome_draws
     from b2p.pipeline import RUN_OPTIONS
+    from b2p.places import PLACE_UNIT_FILE
     from b2p.retention import (
         DraftError,
         discard_scratch,
@@ -488,4 +493,6 @@ __all__ = [
     "OUTCOME_DRAWS_FILE",  # V30 WP1: the per-draw outcomes (b2p.outcome_draws)
     "paired_band",
     "read_outcome_draws",
+    "PLACE_UNIT_FILE",  # V30 A2-10 UI: the place rollup unit (b2p.places)
+    "Level",  # V30 A2-10 UI: the place unit bands reuse the engine Level
 ]

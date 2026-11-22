@@ -18,6 +18,8 @@ type RunFile = {
   grids: Record<string, Array<{ figures: unknown[] }>>;
   rules: unknown[];
   ledger: unknown[];
+  /** V30 (A2-10 UI): the b2p.places.place_unit output, when the synthetic run has one. */
+  place_rollup?: unknown;
 };
 
 const PREFIX = "../fixtures/synthetic/public/";
@@ -59,6 +61,8 @@ function unit(f: RunFile, req: UnitRequest): unknown {
       return { run_hash: f.run_hash, rules: f.rules };
     case "ledger":
       return { run_hash: f.run_hash, entries: f.ledger };
+    case "places":
+      return f.place_rollup;
   }
 }
 

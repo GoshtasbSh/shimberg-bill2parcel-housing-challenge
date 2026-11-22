@@ -6,6 +6,7 @@ import { vocabLabel } from "../../api/vocab";
 import type { StateFigure } from "../../api/figure";
 import { FIGMA_ONLY, HOME, TEMPLATES } from "../../content/home";
 import { backtestStampKind, backtestText, figuresBacktestState } from "../../data/backtest";
+import { DemandNote } from "../../data/demand";
 import { partialPrefix } from "../../data/partial";
 import type { RunUnit, ShellUnit } from "../../data/source";
 import { Card } from "../../kit/Card";
@@ -155,6 +156,7 @@ export function D1Body({ shell, info, nodes, k, to, fixture }: BodyProps): React
           <Txt as="h2" id="hm-answer-h" cls="t-label-overline hm-over" k={k(`${A}/${HOME.answerOverline}[0]`)}>{HOME.answerOverline}</Txt>
           {stampKind && stampText ? <Stamp kind={stampKind} figmaKey={k(`${A}/Stamp[0]`)}>{stampText}</Stamp> : null}
           {answer ? <Txt cls="t-heading-h3 hm-answer-text" k={answer.key}>{answer.value}</Txt> : head ? <p className="t-heading-h3 hm-answer-text">{statewideSentence(head)}</p> : null}
+          {!FIGMA && head ? <DemandNote figure={head} /> : null}
           {FIGMA ? <FuturesStrip figmaBoxes figmaKey={k(`${A}/Futures strip (20 dots)[0]`)} columns={FRAME_COLUMNS} zeroLabel={zero?.value} bracketLabel={HOME.bracket} thresholdLabel={HOME.threshold} /> : null}
           <OpenLink href={to("d2")} text={HOME.openAnswerMap} k={k(`${A}/Frame[0]`)} />
         </section>

@@ -94,6 +94,7 @@ from b2p.draws import RQMC_REPLICATES, check_draws, draw_frame, simulation_setti
 from b2p.hardcost import run_fallback_shares
 from b2p.histograms import Histograms, HistogramSettings, build, merge
 from b2p.manifests import (
+    BuilderFloor,
     DemandLimitedSummary,
     FunnelStage,
     InputHash,
@@ -168,6 +169,11 @@ FITTED_SHOWN = "validation/fitted"
 
 class ReproduceError(ValueError):
     """An input changed since the run, or the run folder cannot be reproduced."""
+
+
+# Outputs a run written before they existed does not record (V30 F3, G1): reproduce
+# from atoms skips them when the manifest has no sha, never any other output.
+OPTIONAL_OUTPUTS = frozenset({places.PLACE_UNIT_FILE})
 
 
 @dataclass(frozen=True)
@@ -309,6 +315,16 @@ def _canonical(value: Any) -> Any:
             raise ValueError(f"a result number is not finite: {value}")
         return float(f"{value:.{FLOAT_DIGITS}g}") + 0.0
     return value
+
+
+def _place_unit_bytes(rolled: Any, per_draw: Any, data: Path, run_hash: str) -> bytes:
+    """The place rollup unit of a 2.x run (places.place_unit) as canonical JSON: the
+    rollup's place table, the place names of the run's data folder and the run's
+    per-draw county outcomes, so every county total is checked against the run."""
+    unit = places.place_unit(
+        places.place_table(rolled), places.place_names(data), run_hash, per_draw.diff
+    )
+    return canonical_bytes(unit)
 
 
 def canonical_bytes(value: Any) -> bytes:
@@ -1274,6 +1290,7 @@ def _run_simulation(
         store_print = _store_print_kept(store_prints, listed)
         chosen = cast(Metric, metric)
         notes: list[str] = []  # V21: fit notes (2.x only)
+        builder_floor: BuilderFloor | None = None  # V30 F1 (2.x only)
         place_body = b""
         atom_bodies: dict[str, bytes] = {}
         if v2:
@@ -1287,6 +1304,16 @@ def _run_simulation(
             lines.extend(f"note: {x}" for x in notes)
             if limit_label is not None:
                 lines.append(f"label: {limit_label}")
+            # Lead F1 (2026-11-22, D-1.39 (d)): the option rule's registered e0
+            # against the top of the fitted files' e range (their e_to_beta).
+            builder_floor, no_floor = hazard_run.floor_of(
+                *FITTED_PROTOCOL, methods["option_rule"],
+                max(e for c in fips for e, _ in loaded_fitted[c].e_to_beta),
+            )  # fmt: skip
+            if builder_floor is not None:
+                lines.append(f"label: {builder_floor.label}")
+            if no_floor is not None:
+                lines.append(f"note: {no_floor}")
             mark = tick("hazard draws and simulation", mark)
             place_body = places.table_bytes(rolled)
             place_ipc = places.ipc_bytes(rolled)
@@ -1380,6 +1407,12 @@ def _run_simulation(
         if v2:  # A2-10 (V23): the per-place per-draw table, hashed like the others
             (scratch / places.PLACE_FILE).write_bytes(place_body)
             outputs[places.PLACE_FILE] = hashlib.sha256(place_body).hexdigest()
+            # V30 (checker 2026-11-22): the unit the app reads, from the same rollup
+            # and the run's own outcome draws, hashed and fingerprinted like the others
+            unit_body = _place_unit_bytes(rolled, per_draw, root, run_id)
+            (scratch / places.PLACE_UNIT_FILE).write_bytes(unit_body)
+            outputs[places.PLACE_UNIT_FILE] = hashlib.sha256(unit_body).hexdigest()
+            prints[places.PLACE_UNIT_FILE] = numprint.json_print(json.loads(unit_body))
             (scratch / atomstore.ATOM_DIR).mkdir(exist_ok=True)
             for fp, body in sorted(atom_bodies.items()):  # D-4.9: sha in the manifest
                 name = (
@@ -1451,16 +1484,17 @@ def _run_simulation(
                 if v2
                 else None
             ),
+            builder_floor=builder_floor,
         )
-        (scratch / "manifest.json").write_bytes(  # a 1.x manifest has no summary
-            canonical_bytes(
-                manifest.model_dump(
-                    mode="json",
-                    exclude={"demand_limited"}
-                    if manifest.demand_limited is None
-                    else None,
-                )  # fmt: skip
-            )
+        # A 1.x manifest has no demand summary; a run off the floor (every 1.x run)
+        # no builder_floor key (V30 G2), so those manifests' bytes do not change.
+        left_out = {
+            k
+            for k in ("demand_limited", "builder_floor")
+            if getattr(manifest, k) is None
+        }
+        (scratch / "manifest.json").write_bytes(
+            canonical_bytes(manifest.model_dump(mode="json", exclude=left_out or None))
         )
         lines.append(f"total: {manifest.duration_s:.3f} s")
         lines.append(footer_line(manifest))
@@ -1761,9 +1795,15 @@ def reproduce_from_atoms(
         per_draw = r.per_draw
         draws_path = write_outcome_draws(scratch, per_draw, outcome_table(per_draw))
         made[OUTCOME_DRAWS_FILE] = draws_path.read_bytes()
+        made[places.PLACE_UNIT_FILE] = _place_unit_bytes(
+            rolled, per_draw, root, str(m.run_hash)
+        )
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-    keys = sorted(made)
+    # V30 F3 and G1: only an output on the allow-list (OPTIONAL_OUTPUTS, added after
+    # runs already existed) may be missing from an older manifest and is then not
+    # compared; a missing sha of any other output made here is a mismatch.
+    keys = sorted(k for k in made if k in m.outputs or k not in OPTIONAL_OUTPUTS)
     mismatched = [
         k for k in keys if m.outputs.get(k) != hashlib.sha256(made[k]).hexdigest()
     ]

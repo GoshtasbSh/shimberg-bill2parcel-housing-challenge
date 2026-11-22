@@ -73,3 +73,61 @@ def test_a_2x_run_writes_each_county_atom_table_with_its_sha(
     log = (run / "run.log").read_text(encoding="utf-8")
     line = next(x for x in log.splitlines() if x.startswith("atom store:"))
     assert "one file" in line
+
+
+def test_the_v30_place_unit_of_a_2x_run_totals_to_its_county_outcome(
+    run: Path,  # noqa: F811
+) -> None:
+    # V30 (A2-10 UI): the unit the app reads sums its places, unincorporated land and
+    # new plats per draw to exactly the run's own county outcome (outcome_draws).
+    from b2p.outcome_draws import read_outcome_draws
+
+    d = read_outcome_draws(run)
+    assert d is not None
+    unit = places.place_unit(
+        pq.read_table(run / places.PLACE_FILE), {}, "h" * 64, d.diff
+    )
+    assert unit["counties"]
+    for c in unit["counties"]:
+        assert c["matches_county"] is True, (c["scenario"], c["county"])
+
+
+def test_every_2x_run_writes_the_places_unit_with_its_sha(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+) -> None:
+    # V30 (checker 2026-11-22): the run writer itself writes the unit the app reads,
+    # hashed like every output, every county total equal to the run's own outcome,
+    # and the place names read from the run's places-census layer.
+    import json
+
+    from b2p.outcome_draws import read_outcome_draws
+    from b2p.runs import canonical_bytes
+
+    m = load_run_manifest(run / "manifest.json")
+    body = (run / places.PLACE_UNIT_FILE).read_bytes()
+    assert m.outputs[places.PLACE_UNIT_FILE] == hashlib.sha256(body).hexdigest()
+    assert places.PLACE_UNIT_FILE in (m.fingerprint or {})["outputs"]
+    unit = json.loads(body)
+    assert (unit["run_hash"], unit["unit"]) == (m.run_hash, "places")
+    assert unit["counties"]
+    assert all(c["matches_county"] is True for c in unit["counties"])
+    names = places.place_names(data)
+    assert names, "the synthetic store has a places-census layer"
+    assert {p["name"] for c in unit["counties"] for p in c["places"]} <= set(
+        names.values()
+    )
+    d = read_outcome_draws(run)
+    assert d is not None
+    table = pq.read_table(run / places.PLACE_FILE)
+    again = places.place_unit(table, names, str(m.run_hash), d.diff)
+    assert canonical_bytes(again) == body
+
+
+def test_the_places_unit_is_compared_by_reproduce(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+) -> None:
+    report = reproduce(run / "manifest.json", data=data)
+    assert places.PLACE_UNIT_FILE in report.compared
+    assert report.matches, report.mismatched

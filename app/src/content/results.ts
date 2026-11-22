@@ -93,6 +93,19 @@ export const RESULTS_PHONE = {
  *  numbers, rule ids, clause text and every "could not check" line come from Figures (cannot_say) or, in the Vite mode figma only,
  *  from the design fixture. TEAM NOTE: every string here is new at F3 and needs the team lead's OK. */
 export const RESULTS_COUNTY = {
+  // V30 (A2-10 UI): the cities and towns table under the county Figure (wording editable here).
+  placesTitle: (county: string) => `Cities and towns in ${county}`,
+  placesCaption: `${vocabLabel("terms", "change_in_homes").replace(/^./, (c) => c.toUpperCase())} over five years by place, bill minus today in each simulated future`,
+  placesColPlace: "Place",
+  placesColChange: "Median change",
+  placesColRange: "8 in 10 futures",
+  placesUnnamed: (code: string) => `Place ${code}`,
+  placesUnincorporated: (county: string) => `Unincorporated ${county}`,
+  placesNewPlats: "New subdivisions (not yet in any place)",
+  placesCounty: "County total",
+  placesAddUp: "Places, unincorporated land and new subdivisions add up to the county in every simulated future.",
+  placesNoAddUp: "These rows do not add up to the county in every simulated future; treat them with caution.",
+  placesNotComputed: () => `Cities and towns: ${vocabLabel("source_status", "not_computed")}`,
   why: "Why this number",
   close: "Close why this number",
   showingWhy: "Showing: why this number",

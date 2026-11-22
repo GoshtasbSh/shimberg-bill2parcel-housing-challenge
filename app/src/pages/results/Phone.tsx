@@ -5,6 +5,7 @@
 // WP2 (Session F3): the M3 source marker is a button that opens the "Why this number" view (M4, County.tsx WhyPhone); its close
 // button returns to the half sheet.
 import { backtestStampKind, backtestText, figuresBacktestState } from "../../data/backtest";
+import { DemandNote } from "../../data/demand";
 import { Suspense, useRef, useState, type ComponentProps } from "react";
 import { useSearchParams } from "react-router";
 import { vocabLabel } from "../../api/vocab";
@@ -169,6 +170,7 @@ function PeekBody({ c, S, passed }: { c: Ctx; S: string; passed: boolean }): Rea
       {isPartial(head) ? <Stamp kind="estimate">{vocabLabel("source_status", "partial")}</Stamp> : null}
       {FIGMA ? <Stamp kind="illustrative" figmaKey={f.k(`${S}/Stamp[${st + 1}]`)}>{passed ? FRAME_TEXT.illustrative : FRAME_TEXT.illustrativeShort}</Stamp> : null}
       {answer ? <p ref={ref} className="t-heading-h3 rs-ph-answer" {...key(answer.key)}>{answer.value}</p> : null}
+      {!FIGMA && head ? <DemandNote figure={head} /> : null}
       <Actions items={[{ kind: "share" }, { kind: "copy" }, { kind: "why", href: null, onClick: c.onWhy }]} base={`${S}/Frame[1]`} f={f} sayRef={ref} cite={cite(c)} announce={c.announce} iconSize={16} className={passed ? "rs-ph-act tall" : "rs-ph-act"} />
     </>
   );

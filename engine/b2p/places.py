@@ -15,6 +15,7 @@ from __future__ import annotations
 import io
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -35,6 +36,10 @@ UNINCORPORATED = ""
 # below one unit at any county size (design choice, `estimate`).
 GATE_REL = 1e-9
 PLACE_FILE = "places.parquet"
+# V30 (checker 2026-11-22): the place rollup unit the app reads, written by every 2.x
+# run next to PLACE_FILE (place_unit).
+PLACE_UNIT_FILE = "places_unit.json"
+PLACE_LAYER = "places-census"
 TABLE_COLUMNS: tuple[str, ...] = (
     "county_fips", "scenario", "side", "place", "units", "adu", "new_plat",
 )  # fmt: skip
@@ -218,7 +223,129 @@ def ipc_bytes(r: PlaceRollup) -> int:
     return len(sink.getvalue())
 
 
+TODAY_SIDE = "today"
+
+
+def _band(x: Array) -> dict[str, float]:
+    """The median and 80% interval of draws, with a running maximum so p10 <= median
+    <= p90 exactly (as b2p.aggregate bands them)."""
+    q = np.maximum.accumulate(np.percentile(np.asarray(x, np.float64), [10, 50, 90]))
+    return {
+        "median": float(q[1]) + 0.0,
+        "p10": float(q[0]) + 0.0,
+        "p90": float(q[2]) + 0.0,
+    }
+
+
+def place_unit(
+    table: pa.Table,
+    names: Mapping[str, str],
+    run_hash: str,
+    county_diff: Mapping[tuple[str, str], Array] | None = None,
+) -> dict[str, Any]:
+    """Return the place rollup unit the app reads (A2-10 UI, Session V30): per county
+    and bill scenario, each named place's bill minus today five-year permitted units
+    paired by draw, unincorporated land, the county's new-plat line and the county
+    total (their per-draw sum), each as median and 80% interval. A scenario pairs
+    with its own today rows when it has them, else with the shared today; a place
+    missing on one side counts 0. With county_diff (the run's per-draw county
+    outcomes, b2p.outcome_draws) matches_county says whether the total equals the
+    run's county outcome in every draw (GATE_REL); without it the check is None.
+    names maps a place GEOID to its name (None when the layer has none)."""
+    missing = [c for c in TABLE_COLUMNS if c not in table.column_names]
+    if missing:
+        raise ValueError(f"the place table lacks the columns {missing}")
+    rows = table.to_pydict()
+    n = len(rows["county_fips"])
+    units: dict[tuple[str, str, str, str], Array] = {}
+    plat: dict[tuple[str, str, str], float] = {}
+    for i in range(n):
+        key = (
+            rows["county_fips"][i],
+            rows["scenario"][i],
+            rows["side"][i],
+            rows["place"][i],
+        )
+        units[key] = np.asarray(rows["units"][i], np.float64)
+        plat[key[:3]] = float(rows["new_plat"][i])
+    sizes = sorted({len(v) for v in units.values()})
+    if len(sizes) > 1:
+        raise ValueError(
+            f"every place row needs the same number of draws; the table has {sizes}"
+        )
+    draws = sizes[0] if sizes else 0
+    zero = np.zeros(draws)
+    groups = sorted({(c, s) for (c, s, side, _) in units if side == "bill"})
+    out = []
+    for c, s in groups:
+        today_s = s if any(k[:3] == (c, s, TODAY_SIDE) for k in units) else TODAY_SIDE
+        names_here = sorted({k[3] for k in units if k[0] == c and k[1] in (s, today_s)})
+        diff = {
+            p: units.get((c, s, "bill", p), zero)
+            - units.get((c, today_s, TODAY_SIDE, p), zero)
+            for p in names_here
+        }
+        plat_d = plat.get((c, s, "bill"), 0.0) - plat.get((c, today_s, TODAY_SIDE), 0.0)
+        total = sum(diff.values(), zero) + plat_d
+        named = sorted(
+            (p for p in diff if p != UNINCORPORATED),
+            key=lambda p: (-float(np.median(diff[p])), p),
+        )
+        matches: bool | None = None
+        if county_diff is not None and (s, c) in county_diff:
+            run = np.asarray(county_diff[(s, c)], np.float64)
+            if run.shape != total.shape:
+                raise ValueError(
+                    f"the county outcome of {c} {s} has {run.size} draws; the place "
+                    f"table has {total.size}"
+                )
+            gap = np.abs(total - run) / np.maximum(np.abs(run), 1.0)
+            matches = bool(
+                run.shape == total.shape and float(gap.max(initial=0)) <= GATE_REL
+            )
+        out.append(
+            {
+                "county_fips": c,
+                "scenario": s,
+                "places": [
+                    {"place": p, "name": names.get(p), **_band(diff[p])} for p in named
+                ],
+                "unincorporated": _band(diff.get(UNINCORPORATED, zero)),
+                "new_plat": _band(np.full(draws, plat_d)),
+                "county": _band(total),
+                "matches_county": matches,
+            }
+        )
+    return {"run_hash": run_hash, "unit": "places", "counties": out}
+
+
+def place_names(data: Path | None) -> dict[str, str]:
+    """Return place GEOID -> Census name from the places-census layer under data
+    (the run's data folder), or {} when there is no such layer (the unit then names
+    a place by its code); the names come from the layer, never written here."""
+    if data is None:
+        return {}
+    from b2p.datalock import layer_dir
+
+    try:
+        folder = layer_dir(PLACE_LAYER, data)
+    except (OSError, ValueError, KeyError):
+        return {}
+    out: dict[str, str] = {}
+    for f in sorted(folder.rglob("*.parquet")) if folder.is_dir() else []:
+        t = pq.read_table(f, columns=["place_geoid", "name"])
+        for g, n in zip(
+            t["place_geoid"].to_pylist(), t["name"].to_pylist(), strict=True
+        ):
+            if isinstance(g, str) and isinstance(n, str):
+                out[g] = n
+    return out
+
+
 __all__ = [
+    "PLACE_UNIT_FILE",
+    "place_names",
+    "place_unit",
     "GATE_REL",
     "PLACE_FILE",
     "TABLE_COLUMNS",
