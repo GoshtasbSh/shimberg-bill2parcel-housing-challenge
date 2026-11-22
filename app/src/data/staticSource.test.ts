@@ -47,9 +47,14 @@ const srow = (scenario: string, beta: number, median: number) => ({ scenario, le
   note: "n", label: "planted beta sweep: never real", no_estimate_reason: null });
 const SWEEP = [srow("bill1", 0, 1), srow("bill1", 0.05, 3)];
 
+// rules.json and ledger.json as engine/b2p/publish.py _rules_files writes them (V27 item c); planted rows.
+const RULES = { run_hash: H, rules: [{ id: "r1", evidence_quote: "a planted quote", citation: { clause: "1(a)" }, status: "approved", rules_file: "f", scenario: "s" }] };
+const LEDGER = { run_hash: H, entries: [{ clause_id: "c1", citation: "s. 1(a)", rule_ids: "r1", rules_proposed: "1", pending: "0", rejected_by_verifier: "0",
+  approved: "1", edited: "0", rejected_by_reviewer: "0", status: "modelled by r1", rules_file: "f" }] };
+
 /** A published site as path -> bytes, with publish.json listing the sha of each run file (override any file to tamper). */
 function site(over: { files?: Record<string, Uint8Array<ArrayBuffer> | null>; listed?: Record<string, string> } = {}): Record<string, Uint8Array<ArrayBuffer> | null> {
-  const files: Record<string, Uint8Array<ArrayBuffer>> = { "run.json": enc(RUN), "places_unit.json": enc(PLACES), "beta_sweep.json": enc(SWEEP), "source.json": enc({ project_id: "p" }) };
+  const files: Record<string, Uint8Array<ArrayBuffer>> = { "run.json": enc(RUN), "places_unit.json": enc(PLACES), "beta_sweep.json": enc(SWEEP), "rules.json": enc(RULES), "ledger.json": enc(LEDGER), "source.json": enc({ project_id: "p" }) };
   const listed = Object.fromEntries(Object.entries(files).map(([n, b]) => [n, sha(b)]));
   const out: Record<string, Uint8Array<ArrayBuffer> | null> = {
     "bills.json": enc({ bills: [{ project_id: "p", title: "A bill (synthetic)", label: "synthetic", run_id: H }] }),
@@ -117,6 +122,25 @@ describe("static adapter units", () => {
     expect(f).not.toHaveBeenCalledWith(`runs/${H}/beta_sweep.json`);
   });
 
+  it("rules and ledger: the listed rules.json and ledger.json, sha checked (V27 item c)", async () => {
+    const f = fetcher(site());
+    const src = staticSource(f);
+    const rules = await src.rules(H);
+    const ledger = await src.ledger(H);
+    expect(rules.status === "ok" && rules.figure.rules).toEqual(RULES.rules);
+    expect(ledger.status === "ok" && ledger.figure.entries).toEqual(LEDGER.entries);
+    expect(f).toHaveBeenCalledWith(`runs/${H}/rules.json`);
+    expect(f).toHaveBeenCalledWith(`runs/${H}/ledger.json`);
+  });
+
+  it("rules and ledger: a tampered file or one of another run is refused", async () => {
+    const bad = staticSource(fetcher(site({ files: { [`runs/${H}/rules.json`]: enc({ ...RULES, rules: [] }) } })));
+    expect((await bad.rules(H)).status).toBe("refused");
+    const other = { ...LEDGER, run_hash: "b".repeat(64) };
+    const otherSite = site({ files: { [`runs/${H}/ledger.json`]: enc(other) }, listed: { "ledger.json": sha(enc(other)) } });
+    expect((await staticSource(fetcher(otherSite)).ledger(H)).status).toBe("refused");
+  });
+
   it("a run file not listed in publish.json is never fetched and its unit is refused", async () => {
     const files = site();
     const index = JSON.parse(new TextDecoder().decode(files["publish.json"] as Uint8Array<ArrayBuffer>));
@@ -128,10 +152,17 @@ describe("static adapter units", () => {
     expect(f.mock.calls.some(([p]) => p === `runs/${H}/places_unit.json`)).toBe(false);
   });
 
-  it.each(["rules", "ledger", "grid"] as const)("%s is not published yet: refused, never a made-up unit", async (unit) => {
-    const src = staticSource(fetcher(site()));
-    const r = unit === "grid" ? await src.grid(H, "12001", 0) : await src[unit](H);
-    expect(r.status).toBe("refused");
+  it("grid is not published yet: refused, never a made-up unit", async () => {
+    expect((await staticSource(fetcher(site())).grid(H, "12001", 0)).status).toBe("refused");
+  });
+
+  it.each(["rules", "ledger"] as const)("%s not listed in publish.json (a run without it): refused, the file never fetched", async (unit) => {
+    const s0 = site();
+    const pub = JSON.parse(new TextDecoder().decode(s0["publish.json"] ?? new Uint8Array())) as { runs: Array<{ files: Record<string, string> }> };
+    delete pub.runs[0].files[`${unit}.json`];
+    const f = fetcher({ ...s0, "publish.json": enc(pub) });
+    expect((await staticSource(f)[unit](H)).status).toBe("refused");
+    expect(f).not.toHaveBeenCalledWith(`runs/${H}/${unit}.json`);
   });
 });
 

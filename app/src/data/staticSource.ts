@@ -1,5 +1,5 @@
 // The static adapter (D-4.12 judged site, ARCH-18): a UnitLoader over the files `make publish` writes (engine/b2p/publish.py), served
-// next to the static build under data/: bills.json, publish.json and runs/<run_id>/run.json, places_unit.json, beta_sweep.json. Session V27 made it.
+// next to the static build under data/: bills.json, publish.json and runs/<run_id>/run.json, places_unit.json, beta_sweep.json, rules.json, ledger.json. Session V27 made it.
 // publish.json is the root: it lists each published run and the sha256 of every file in its folder; a file is fetched only when listed,
 // and its bytes are checked against that sha before they are parsed. createSource (source.ts) then does the run_hash, schema and
 // V09 validator checks. Nothing here is a fixture: every result has fixture false. The chunk loads on the first unit call (context.tsx).
@@ -14,6 +14,8 @@ const SHA = /^[0-9a-f]{64}$/;
 const RUN_FILE = "run.json";
 const PLACES_FILE = "places_unit.json";
 const SWEEP_FILE = "beta_sweep.json";
+/** Units published as whole files of their own (V27 item c: engine/b2p/publish.py _rules_files), parsed by createSource as they are. */
+const OWN_FILE: Partial<Record<UnitRequest["unit"], string>> = { places: PLACES_FILE, rules: "rules.json", ledger: "ledger.json" };
 
 /** One published run as publish.json lists it: its file shas by name. */
 type Index = { runs: Map<string, Record<string, string>>; latest: string | null };
@@ -78,7 +80,7 @@ async function readFile(fetchBytes: Fetcher, run: string, files: Record<string, 
   }
 }
 
-/** Slice one unit out of run.json; null for a unit the site does not publish yet (rules, ledger, grids), which createSource refuses. */
+/** Slice one unit out of run.json; null for a unit published as its own file or not yet published (grids), which createSource refuses. */
 function unit(r: unknown, req: UnitRequest): unknown {
   if (!isObj(r)) return null;
   const figures = Array.isArray(r.figures) ? (r.figures as unknown[]).filter(isObj) : [];
@@ -125,7 +127,8 @@ export function staticLoader(fetchBytes: Fetcher = siteFetcher()): StaticLoader 
       const files = i.runs.get(run_hash);
       if (!files) return { found: false, latest_run_of_bill: i.latest };
       let data: unknown;
-      if (req.unit === "places") data = await readFile(fetchBytes, run_hash, files, PLACES_FILE);
+      const own = OWN_FILE[req.unit];
+      if (own) data = await readFile(fetchBytes, run_hash, files, own);
       else if (req.unit === "sweep") {
         // beta_sweep.json is the engine's bare row list; its sha in publish.json ties it to this run, so the run_hash is the route's.
         const rows = await readFile(fetchBytes, run_hash, files, SWEEP_FILE);

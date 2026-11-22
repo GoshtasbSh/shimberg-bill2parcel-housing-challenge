@@ -119,6 +119,25 @@ test("compare: the ranking across builder response from the published beta_sweep
   }
 });
 
+test("rules and why: the bill's rules and the clause ledger from the published rules.json and ledger.json (V27 item c)", async ({ page }) => {
+  const files = index.runs.find((r) => r.run_id === RUN)?.files ?? {};
+  expect(Object.keys(files)).toEqual(expect.arrayContaining(["rules.json", "ledger.json"]));
+  const rules = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "rules.json"), "utf8")) as { rules: Array<{ evidence_quote?: string }> };
+  const ledger = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "ledger.json"), "utf8")) as { entries: Array<{ clause_id: string; status: string }> };
+  const seen = track(page);
+  await page.goto(`/fl/published/${RUN.slice(0, 8)}/rules?run_hash=${RUN}`);
+  await settle(page);
+  const quote = rules.rules.find((r) => r.evidence_quote?.trim())?.evidence_quote ?? "";
+  await expect(page.getByText(quote, { exact: false }).first()).toBeVisible();
+  expect(seen).toContain(`/data/runs/${RUN}/rules.json`);
+  await page.goto(`/fl/published/${RUN.slice(0, 8)}/why?run_hash=${RUN}`);
+  await settle(page);
+  const modelled = ledger.entries.filter((e) => e.status.startsWith("modelled by")).length;
+  await expect(page.getByText(`${modelled} of ${ledger.entries.length}`).first()).toBeVisible();
+  await expect(page.getByText(ledger.entries[0].clause_id, { exact: true }).first()).toBeVisible();
+  expect(seen).toContain(`/data/runs/${RUN}/ledger.json`);
+});
+
 test("a run not in publish.json shows the unknown-run page and fetches nothing under runs/", async ({ page }) => {
   const seen = track(page);
   await page.goto(`/fl/published/x?run_hash=${"b".repeat(64)}`);

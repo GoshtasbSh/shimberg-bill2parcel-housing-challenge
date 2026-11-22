@@ -69,7 +69,7 @@ def main(out: Path) -> str:
         written = fitted.write(planted("12001"), runs.FITTED_DIR, protocol, sha_path)
         ws = tmp / "workspace"
         run = runs.run_simulation(
-            [11], SCENARIOS, tmp / "cli-runs", draws=DRAWS, seed=7,
+            [11], [*SCENARIOS, "livelocal"], tmp / "cli-runs", draws=DRAWS, seed=7,
             metric="permits_authorized", data=data, assumptions=_assumptions(data),
             fitted={"12001": written.stem.split("-")[1]}, allow_planted=True,
         )  # fmt: skip
