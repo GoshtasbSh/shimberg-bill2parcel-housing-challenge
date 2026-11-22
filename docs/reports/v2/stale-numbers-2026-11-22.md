@@ -29,6 +29,8 @@ Real 2.x numbers are DIAGNOSTIC until the gate.
 | 10 | docs/method.md:1088 (new) | none: no current 2.x headline in the docs | missing-middle 246.2 (0.0 to 2,663.5); transit 246.2 (0.0 to 2,223.7); adu, fees, parking 0.0; ceiling binds 96.7% / 88.7% / 47.1%; e0 0.512592832849 against e_high 0.4741 | fresh run state output and manifest | added as DIAGNOSTIC |
 | 11 | docs/defaults-review.md:17, 119, 805 | 107,934-parcel measurements; section 4 results; section 10 counts (169 to 21,704 and so on) | not rerun (1.x engine, retired take-up path) | none | banner at defaults-review.md:20 and "Historical" at line 119 |
 
+Note added 2026-11-22 (V20-numbers): row 10's headline values are superseded. After the V20-check fixes (the D-1.14 floor never below observed permits, the ADU size cap as a maximum) and V20-vac (vacancy and group quarters), run 08d346a2 gives missing-middle 4,345.7 (808.8 to 6,381.0) and transit 3,432.4 (792.5 to 5,087.7); the ceiling caps today or the bill in 80.9% / 58.3% / 6.7% of draws. docs/method.md sections 24 and 25 and docs/reports/v2/session-V20-numbers.md hold the current values.
+
 ## Checked, still current (no change)
 
 - docs/method.md section 20 (builder response prior): 0.123, SE 0.034, point 0.3075, high 0.4741. These match validation/protocol.yaml:202-209.

@@ -10,7 +10,7 @@ Main sources:
 - the Alachua fitted file, validation/fitted/12001-f3349e13...json ("fitted file");
 - the 2.x assumption set, assumptions/fl-2026q3-v2.yaml (version 2.0.0, 81 keys);
 - the data page, docs/data.md;
-- the reference run `7b5b4f43` (method §24).
+- the reference run `08d346a2` (method §24 and §25).
 
 ## 1. Purpose and scope
 
@@ -77,7 +77,7 @@ Compiled Live Local Act rules files (rules/livelocal*.yaml) run on the same path
 - beta_cap = 10 / sd(g) = 0.082005 (estimate; protocol `thresholds.beta_cap`, re-measured on the current parcels, FGIO snapshot 2026-11-16; see the erratum in section 3).
 
 **A6. Demand caps supply.**
-- County five-year units are capped by a household-growth ceiling: (BEBR medium 2030 - estimate 2025) / 5 / average household size 2025 (`ceiling_units_per_year`, estimate; bebr-projections manifest).
+- County five-year units are capped by a demand ceiling (D-1.14, method §25): households from BEBR growth, (medium 2030 - estimate 2025) / 5 / average household size 2025 (`ceiling_units_per_year`, estimate), times (1 - group quarters share) / (1 - v), with v the vacant-for-sale-or-rent share (ACS 2020-2024 B25002, B25004, B26001, B01003), and never below the observed BPS permits of the five full years before the run. Alachua: 1,389.2 from BEBR, 1,374.5 with the two terms, 2,329.6 units per year from observed permits 2021-2025 (11,648), so the observed floor sets the ceiling.
 - Where the ceiling binds in at least 50% of draws, the headline is labelled demand-limited (`demand_limited_binding_share` 0.5, estimate; method §23).
 
 **A7. Pro forma values.** The main keys, from the 2.x assumption set:
@@ -158,17 +158,17 @@ Cleaning steps (docs/data.md has each in full):
 
 **Scenario definitions.** A rules file states each changed parameter with a verbatim quote of its source (bill text or handbook), its jurisdiction scope, and its effective and sunset dates. The five benchmarks restate the handbook (`source.kind: synthetic`). Bill files cite their bill number and text hash.
 
-**Reference result (Alachua, DIAGNOSTIC; run 7b5b4f43, method §24).** Five-year permits authorized, bill minus today:
+**Reference result (Alachua, DIAGNOSTIC; run 08d346a2, method §24).** Five-year permits authorized, bill minus today:
 
-| Scenario | Median | 80% interval | Ceiling binds in |
+| Scenario | Median | 80% interval | Ceiling caps today or bill in |
 |---|---|---|---|
-| missing-middle-benchmark | 246.2 | 0.0 to 2,663.5 | 96.7% of draws (demand-limited) |
-| transit-benchmark | 246.2 | 0.0 to 2,223.7 | 88.7% of draws (demand-limited) |
-| adu-benchmark | 0.0 | 0.0 to 0.0 | 47.1% |
-| fees-benchmark | 0.0 | 0.0 to 0.0 | 47.1% |
-| parking-benchmark | 0.0 | 0.0 to 0.0 | 47.1% |
+| missing-middle-benchmark | 4,345.7 | 808.8 to 6,381.0 | 80.9% of draws (demand-limited) |
+| transit-benchmark | 3,432.4 | 792.5 to 5,087.7 | 58.3% of draws (demand-limited) |
+| adu-benchmark | 0.0 | 0.0 to 0.0 | 6.7% |
+| fees-benchmark | 0.0 | 0.0 to 0.0 | 6.7% |
+| parking-benchmark | 0.0 | 0.0 to 0.0 | 6.7% |
 
-The two demand-limited headlines equal the ceiling minus today, not what the parcels could supply. Section 6 gives the uncapped figures.
+In the draws where the bill hits the ceiling, the two demand-limited headlines are the ceiling minus today, not what the parcels could supply; the ceiling is never below observed permits (A6). Section 6 gives the uncapped figures. The ADUs are a separate line (D-1.41): the adu benchmark adds 2.7 ADUs (1.9 to 3.4) over five years.
 
 ## 5. Limitations and known edge cases
 
@@ -176,7 +176,7 @@ The two demand-limited headlines equal the ceiling minus today, not what the par
 - **Builder response at floor.** The study elasticity (high 0.4741) is below the model's mechanical response (e0 0.5126). beta is therefore held at 0, and its effect is shown only in the sweep (A5).
 - **Fit-year zoning NOT FOUND.** The 2016-2019 fit uses today's zoning rules (fitted file `methods` note), so a rule change inside the fit window is not seen.
 - **Thin small-multiplex history.** The 2-4 unit classes are pooled (A4). The 3-4 unit class alone cannot be fitted.
-- **ADU rate is a PROXY.** It comes from Gainesville counts applied countywide and is not backtested (D-1.41). The reference run's ADU benchmark headline is 0.0 at every beta.
+- **ADU rate is a PROXY.** It comes from Gainesville counts applied countywide and is not backtested (D-1.41). The reference run's ADU benchmark permits headline is 0.0 at every beta, because ADUs are their own line (2.7 ADUs, 1.9 to 3.4); the 1.x run gives the adu benchmark 4.8 homes (2.2 to 7.5, run 01406e66).
 - **Proxy zoning.** It is right for 56 in 100 of the parcels it calls single-family (A8). It never predicts two_family: the DOR use codes have no duplex code, so 1,005 verified duplex parcels never match.
 - **NOT FOUND values** are flagged, never filled: the demolition cost, the sale-to-just-value ratio (acquisition uses just value), and some fee parts.
 - **Demand-limited headlines.** Where the BEBR ceiling binds, the headline measures household demand, not the bill's supply effect (A6).
@@ -189,19 +189,19 @@ The two demand-limited headlines equal the ceiling minus today, not what the par
 
 ## 6. Sensitivity notes (what changes when input changes)
 
-- **Uncapped supply (Alachua, run 7b5b4f43).** Without the demand ceiling, the five-year units are a median 19,138.2 (80% interval 8,957.1 to 36,152.9) under the missing-middle bill and 12,745.9 (6,658.2 to 21,775.2) under transit, against 6,700.0 (4,164.2 to 10,839.2) today, new plats included (DIAGNOSTIC; state.json fields `uncapped_bill` and `uncapped_today`, method §23). The ceiling is what holds both headlines at 246.2.
+- **Uncapped supply (Alachua, run 08d346a2).** Without the demand ceiling, the five-year units are a median 19,138.2 (80% interval 8,957.1 to 36,152.9) under the missing-middle bill and 12,745.9 (6,658.2 to 21,775.2) under transit, against 6,700.0 (4,164.2 to 10,839.2) today, new plats included (DIAGNOSTIC; state.json fields `uncapped_bill` and `uncapped_today`, method §23). The ceiling (11,648 over five years) is what holds the headlines at 4,345.7 and 3,432.4 in the median.
 - **Where the rise comes from.** The whole missing-middle rise comes from parcels that gain a valid option: 20,619 parcels go from no option to at least one. Valid options per parcel rise on average from 0.10 today to 0.68 under missing-middle and 0.14 under transit. The smooth rule (A3) adds about 11-12% of the rise (V21 decomposition on run 8f5fccc3, the same fit and data date with the same headlines; docs/reports/v2/session-V21.md).
-- **beta sweep** (`b2p run sweep`, 92 s; beta-sweep output of run 7b5b4f43, DIAGNOSTIC). Five-year permits, bill minus today, median (p90), at each registered beta:
+- **beta sweep** (`b2p run sweep`, 110 s at a load of 22 to 130, not judged; beta-sweep output of run 08d346a2, DIAGNOSTIC). Five-year permits, bill minus today, median (p90), at each registered beta:
 
 | beta | missing-middle | transit | fees | parking | adu |
 |---|---|---|---|---|---|
-| 0 (headline) | 246.2 (2,663.5) | 246.2 (2,223.7) | 0.0 (0.0) | 0.0 (0.0) | 0.0 (0.0) |
-| 0.0205 | 0.0 (2,522.7) | 0.0 (2,114.1) | 30.4 (133.8) | 0.0 (18.1) | 0.0 (0.0) |
-| 0.0410 | 0.0 (2,481.2) | 0.0 (2,045.1) | 45.0 (199.9) | 0.0 (30.3) | 0.0 (0.0) |
-| 0.0615 | 0.0 (2,410.0) | 0.0 (2,000.4) | 55.4 (248.7) | 0.0 (39.3) | 0.0 (0.0) |
-| 0.0820 (beta_cap) | 0.0 (2,337.5) | 0.0 (1,991.7) | 60.8 (296.3) | 0.0 (46.0) | 0.0 (0.0) |
+| 0 (headline) | 4,345.7 (6,381.0) | 3,432.4 (5,087.7) | 0.0 (0.0) | 0.0 (0.0) | 0.0 (0.0) |
+| 0.0205 | 3,697.8 (6,356.2) | 2,833.7 (4,959.0) | 129.2 (272.2) | 19.4 (35.1) | 0.0 (0.0) |
+| 0.0410 | 3,612.5 (6,426.9) | 2,634.4 (4,909.9) | 192.9 (424.5) | 32.8 (61.9) | 0.0 (0.0) |
+| 0.0615 | 3,456.8 (6,470.6) | 2,561.9 (4,841.3) | 245.5 (540.7) | 41.8 (85.6) | 0.0 (0.0) |
+| 0.0820 (beta_cap) | 3,352.2 (6,476.1) | 2,484.5 (4,814.1) | 291.5 (614.2) | 48.7 (107.5) | 0.0 (0.0) |
 
-  The p10 is 0.0 in every row. Read: as builders respond more to the margin, the cost-only bill (fees) gains, and the median of the capacity bills falls to 0 while their upper tail stays. The ranking of the bills therefore depends on beta, which the study evidence does not identify (A5). This is why the sweep is shown beside every headline.
+  The p10 of the capacity bills is 808.8 and 792.5 at beta 0 and 0.0 above it; the fees p10 rises from 32.3 to 71.2. Read: as builders respond more to the margin, the cost-only bills (fees, parking) gain, and the median of the capacity bills falls (missing-middle 4,345.7 to 3,352.2) because today rises toward the ceiling, while their upper tail stays. The ranking of the bills therefore depends on beta, which the study evidence does not identify (A5). This is why the sweep is shown beside every headline.
 - **Group sensitivity.** Sensitivity bars come from the group Sobol job (V26). They rank the drawn assumption groups by their share of the outcome variance.
 - **Editable values.** Every key in section 2 is editable in the assumption set or the UI settings. A changed value gives a new assumption set version and a new run hash, so two runs are never confused.
 

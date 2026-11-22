@@ -22,15 +22,15 @@ This report lists every place in the repository, and in the unmerged branch v3/V
 | 8 | docs/reports/v2/session-V21.md:667 (frozen) | earlier state numbers (mm -474.3 and so on, before the smooth rule) | superseded twice; covered by the note of row 7 | left as history |
 | 9 | docs/reports/v2/STATUS.md:530 (TEAM LEAD DECISION row) | "Headlines are reported as DEMAND-LIMITED" built on the 96.7% / 88.7% run | still true for mm and transit (80.9% / 58.3% bind), no longer zero | lead-owned row, not edited; for the lead |
 | 10 | docs/reports/v2/session-V20-check.md, session-V20-vac.md | the before/after records | current | none |
-| 11 | V21-stale docs/MODEL_AND_ASSUMPTIONS.md:13 | reference run `7b5b4f43` | run `08d346a2` (method section 25) | for V21-stale (file not on this branch) |
-| 12 | V21-stale docs/MODEL_AND_ASSUMPTIONS.md:161-169 | mm 246.2 (0.0 to 2,663.5), 96.7%; transit 246.2 (0.0 to 2,223.7), 88.7%; adu, fees, parking 0.0, 47.1% | mm 4,345.7 (808.8 to 6,381.0), 80.9% (demand-limited); transit 3,432.4 (792.5 to 5,087.7), 58.3% (demand-limited); adu, fees, parking 0.0 (0.0 to 0.0), 6.7% | for V21-stale |
-| 13 | V21-stale docs/MODEL_AND_ASSUMPTIONS.md:171 | "The two demand-limited headlines equal the ceiling minus today" | still the reading where the bill binds; the ceiling is now 2,329.6 per year (11,648 over five years), never below observed permits | for V21-stale (add the floor sentence) |
-| 14 | V21-stale docs/MODEL_AND_ASSUMPTIONS.md:179 | "The reference run's ADU benchmark headline is 0.0 at every beta" | still 0.0 in 2.x (ADUs are their own line, D-1.41); the 2.x ADU line moved 2.674 to 2.695; 1.x adu is 4.8, was -6.4 | for V21-stale (true; may add the ADU line value) |
+| 11 | V21-stale docs/MODEL_AND_ASSUMPTIONS.md:13 | reference run `7b5b4f43` | run `08d346a2` (method section 25) | fixed here (V21-stale merged into this branch) |
+| 12 | V21-stale docs/MODEL_AND_ASSUMPTIONS.md:161-169 | mm 246.2 (0.0 to 2,663.5), 96.7%; transit 246.2 (0.0 to 2,223.7), 88.7%; adu, fees, parking 0.0, 47.1% | mm 4,345.7 (808.8 to 6,381.0), 80.9% (demand-limited); transit 3,432.4 (792.5 to 5,087.7), 58.3% (demand-limited); adu, fees, parking 0.0 (0.0 to 0.0), 6.7% | fixed here |
+| 13 | V21-stale docs/MODEL_AND_ASSUMPTIONS.md:171 | "The two demand-limited headlines equal the ceiling minus today" | still the reading where the bill binds; the ceiling is now 2,329.6 per year (11,648 over five years), never below observed permits | fixed here (floor sentence added) |
+| 14 | V21-stale docs/MODEL_AND_ASSUMPTIONS.md:179 | "The reference run's ADU benchmark headline is 0.0 at every beta" | still 0.0 in 2.x (ADUs are their own line, D-1.41); the 2.x ADU line moved 2.674 to 2.695; 1.x adu is 4.8, was -6.4 | fixed here (ADU line value added) |
 | 15 | V21-stale docs/MODEL_AND_ASSUMPTIONS.md:192 | uncapped mm 19,138.2 (8,957.1 to 36,152.9), transit 12,745.9 (6,658.2 to 21,775.2) | unchanged (run 08d346a2 gives the same uncapped values) | none |
-| 16 | V21-stale docs/MODEL_AND_ASSUMPTIONS.md:194-202 (sweep table) | beta 0: 246.2 (2,663.5) / 246.2 (2,223.7) / 0 / 0 / 0; beta 0.0205 to 0.0820: mm 0.0, transit 0.0, fees 30.4 to 60.8, parking 0.0 | beta 0: 4,345.7 (6,381.0) / 3,432.4 (5,087.7) / 0.0 / 0.0 / 0.0; 0.0205: 3,697.8 (6,356.2) / 2,833.7 (4,959.0) / fees 129.2 (272.2) / parking 19.4 (35.1) / adu 0.0; 0.0410: 3,612.5 (6,426.9) / 2,634.4 (4,909.9) / 192.9 (424.5) / 32.8 (61.9); 0.0615: 3,456.8 (6,470.6) / 2,561.9 (4,841.3) / 245.5 (540.7) / 41.8 (85.6); 0.0820: 3,352.2 (6,476.1) / 2,484.5 (4,814.1) / 291.5 (614.2) / 48.7 (107.5) (sweep of run 08d346a2, wall 110.0 s) | for V21-stale |
-| 17 | V21-stale docs/method.md:1089-1092 (section 24) | run 7b5b4f43; mm 246.2, transit 246.2, binds 96.7% / 88.7% / 47.1% | run 08d346a2 values as in row 12, or point to section 25 | for V21-stale |
-| 18 | V21-stale docs/method.md section 24, atoms | 62,880 atoms | 63,478 (run 08d346a2; the ADU cap fix adds bill-side ADU atoms) | for V21-stale |
-| 19 | V21-stale docs/reports/v2/stale-numbers-2026-11-22.md:29 | row 10 quotes 246.2 / 96.7% | frozen audit; a dated note pointing here | for V21-stale |
+| 16 | V21-stale docs/MODEL_AND_ASSUMPTIONS.md:194-202 (sweep table) | beta 0: 246.2 (2,663.5) / 246.2 (2,223.7) / 0 / 0 / 0; beta 0.0205 to 0.0820: mm 0.0, transit 0.0, fees 30.4 to 60.8, parking 0.0 | beta 0: 4,345.7 (6,381.0) / 3,432.4 (5,087.7) / 0.0 / 0.0 / 0.0; 0.0205: 3,697.8 (6,356.2) / 2,833.7 (4,959.0) / fees 129.2 (272.2) / parking 19.4 (35.1) / adu 0.0; 0.0410: 3,612.5 (6,426.9) / 2,634.4 (4,909.9) / 192.9 (424.5) / 32.8 (61.9); 0.0615: 3,456.8 (6,470.6) / 2,561.9 (4,841.3) / 245.5 (540.7) / 41.8 (85.6); 0.0820: 3,352.2 (6,476.1) / 2,484.5 (4,814.1) / 291.5 (614.2) / 48.7 (107.5) (sweep of run 08d346a2, wall 110.0 s) | fixed here |
+| 17 | V21-stale docs/method.md:1089-1092 (section 24) | run 7b5b4f43; mm 246.2, transit 246.2, binds 96.7% / 88.7% / 47.1% | run 08d346a2 values as in row 12, or point to section 25 | fixed here |
+| 18 | V21-stale docs/method.md section 24, atoms | 62,880 atoms | 63,478 (run 08d346a2; the ADU cap fix adds bill-side ADU atoms) | fixed here |
+| 19 | V21-stale docs/reports/v2/stale-numbers-2026-11-22.md:29 | row 10 quotes 246.2 / 96.7% | frozen audit; a dated note pointing here | fixed here |
 
 ## Checked, no change
 
@@ -40,12 +40,12 @@ This report lists every place in the repository, and in the unmerged branch v3/V
 - docs/glossary.md "change in homes ... can be negative when a bill tightens rules": still true (a relaxing benchmark is no longer negative).
 - No deck or video notes are in the repository.
 
-## Conflict note for v3/V21-stale
+## Merge with v3/V21-stale (lead request 2026-11-22)
 
-This branch does not create docs/MODEL_AND_ASSUMPTIONS.md or method section 24. Its method.md edit is one bullet of section 23 (line 1072, outside V21-stale's hunk after line 1075) and a new section 25 at the end of the file; its data.md edits are in the rents-acs, permits-bps and bebr-projections sections, outside V21-stale's hunks (data.md lines 30 and 492). Rows 11 to 19 are for whoever lands V21-stale: apply them there, or after both merge.
+v3/V20-vac (a8cc12e, the checker lows) and v3/V21-stale (b4c589c) are merged into this branch, both without conflict, and rows 11 to 19 are applied here: docs/MODEL_AND_ASSUMPTIONS.md (reference run, A6 ceiling, result table, ADU line, uncapped note, sweep table and its reading), docs/method.md section 24 (run 08d346a2) and a dated note under row 10 of stale-numbers-2026-11-22.md. STATUS.md:530 is the lead's.
 
 ## Tests
 
-`tools/make_docs.py --check` exit 0; engine/tests/test_sample_and_docs.py and the docs tests pass (45). No code changed.
+`tools/make_docs.py --check` exit 0; the docs tests pass (see the merge commit). No engine code changed on this branch beyond the merged V20-vac commits.
 
 READY: unblocks V21-stale-numbers
