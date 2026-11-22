@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from b2p.compiler import ingest, pdf
 from b2p.compiler.ingest import IngestError
+from b2p.io import spawn
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import (
     ArrayObject,
@@ -205,10 +206,9 @@ def test_either_compiler_module_imports_first_in_a_fresh_interpreter(
     first: str,
 ) -> None:
     code = f"import {first}; import b2p.compiler.ingest as i; i._pdf_bill"
-    result = subprocess.run(  # noqa: S603 (fixed argument list)
-        [sys.executable, "-c", code], capture_output=True, text=True, check=False
-    )
-    assert result.returncode == 0, result.stderr
+    # V21: posix_spawn via b2p.io.spawn, never fork (call_lint spawn rules)
+    result = spawn([sys.executable, "-c", code], timeout=120)
+    assert result.returncode == 0, result.stderr.decode()
 
 
 def test_ocr_tools_are_started_with_posix_spawn_not_fork(

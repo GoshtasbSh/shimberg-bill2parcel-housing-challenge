@@ -5,6 +5,7 @@
 import { Fragment, useId, useState } from "react";
 import { useParams } from "react-router";
 import { vocabLabel } from "../api/vocab";
+import { isPartial, partialPrefix } from "../data/partial";
 import type { CountyResult, FunnelStage, RunDetail, StateResult } from "../api/workbench";
 import { Button } from "../kit/Controls";
 import { FIGMA_ICONS } from "../kit/figma-icons";
@@ -26,7 +27,7 @@ const FIG = `${C}/Frame[0]/Figure (live)[0]`;
 export const num = (n: number): string => Math.round(n).toLocaleString("en-US");
 
 export function headline(s: StateResult): string {
-  return NEW_COPY.headline(num(Math.abs(s.median)), num(s.p10), num(s.p90), s.median < 0);
+  return partialPrefix(s) + NEW_COPY.headline(num(Math.abs(s.median)), num(s.p10), num(s.p90), s.median < 0);
 }
 
 /**
@@ -96,6 +97,37 @@ function Funnel({ stages }: { stages: FunnelStage[] }): React.JSX.Element {
   );
 }
 
+/**
+ * V21 3b (lead decision (c)): a 2.x run's sensitivity to beta beside the headline. "computing" until the sweep job wrote it (never a
+ * blank); then the state band at each sweep beta with the engine's own note; a 1.x run has none. Numbers only as the engine sent them.
+ */
+export function SweepBlock({ run, scenario }: { run: RunDetail; scenario: string }): React.JSX.Element | null {
+  if (run.beta_sweep_status !== "computing" && run.beta_sweep_status !== "ready") return null;
+  if (run.beta_sweep_status === "computing" || !run.beta_sweep) return <p className="wb-fnote">{NEW_COPY.sweepComputing}</p>;
+  const rows = run.beta_sweep.filter((r) => r.scenario === scenario && r.level === "state");
+  const note = rows[0]?.note ?? null;
+  return (
+    <>
+      <table className="wb-table" aria-label={NEW_COPY.sweepTitle}>
+        <caption>{NEW_COPY.sweepTitle}</caption>
+        <thead>
+          <tr>{NEW_COPY.sweepHead.map((h) => <th key={h} scope="col">{h}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.beta}>
+              <td>{String(r.beta)}</td>
+              <td>{r.median === null ? (r.no_estimate_reason ?? "") : num(r.median)}</td>
+              <td>{r.p10 === null || r.p90 === null ? "" : `${num(r.p10)} to ${num(r.p90)}`}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {note ? <p className="wb-fnote">{note}</p> : null}
+    </>
+  );
+}
+
 /** One scenario's figure: the band, the strip, the county rows (map and table) and the funnel; counties and funnel load per scenario. */
 function useScenario({ projectId, run, scenario, k }: { projectId: string; run: RunDetail; scenario: string; k: (p?: string) => string | undefined }): { figure: React.ReactNode; map: React.ReactNode; tables: React.ReactNode } {
   const api = useApi();
@@ -112,7 +144,10 @@ function useScenario({ projectId, run, scenario, k }: { projectId: string; run: 
       <div className="wb-stamps">
         <Stamp kind="not-backtested" figmaKey={k(`${FIG}/Stamp[0]`)}>{vocabLabel("stamp", "builder_response_not_backtested")}</Stamp>
         {FIGMA ? null : <Stamp kind={backtestStampKind(runBt)}>{runBacktestText(runBt)}</Stamp>}
+        {isPartial(s) ? <Stamp kind="estimate">{vocabLabel("source_status", "partial")}</Stamp> : null}
       </div>
+      {isPartial(s) && s.partial_label ? <p className="wb-fnote">{s.partial_label}</p> : null}
+      {(run.fit_notes ?? []).map((n) => <p key={n} className="wb-fnote">{n}</p>)}
       <div className="wb-fover" {...fk(k(`${FIG}/Frame[0]`))}>
         <span className="wb-over" {...fk(k(`${FIG}/Frame[0]/${over}[0]`))}>{over}</span>
       </div>
@@ -124,6 +159,7 @@ function useScenario({ projectId, run, scenario, k }: { projectId: string; run: 
         </p>
       ) : null}
       <RunStrip s={s} figmaKey={k(`${FIG}/Futures strip (20 dots)[0]`)} />
+      <SweepBlock run={run} scenario={scenario} />
       {FIGMA ? <p className="wb-fnote" {...fk(k(`${FIG}/${RUN_FIGMA.holds}[0]`))}>{RUN_FIGMA.holds}</p> : null}
     </>
   ) : (

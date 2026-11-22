@@ -17,6 +17,7 @@ import pytest
 from b2p import fit, fitted, protocol
 from b2p import fit_write as fw
 from b2p.hazard import CLASSES
+from b2p.options import R_DEV_CLASSES
 from test_fit_floor import neutral, pair, target_of
 from test_fitted import METHOD, _protocol, alpha_rows, planted
 
@@ -111,7 +112,7 @@ def test_assemble_builds_a_valid_real_file(tmp_path: Path) -> None:
     by = {repr(b): np.asarray(alpha_rows())[:, None, :] for b in BETAS}
     f = fw.assemble(
         county="12001", by_beta=by, seed=7, points=4, shock_sd=0.79,
-        pooled={k: np.asarray(v)[:, :, 1] for k, v in by.items()},
+        pooled={k: np.asarray(v)[:, :, 1] for k, v in by.items()}, smooth_by=by,
         shock_sd_by_class=[0.26, 0.96, math.nan, 1.03],
         target_new_plat=[99.8, 0.5, 0.0, 410.6],
         nb_k=[0.025, 0.7, 0.0, 0.37], upb=[1.0, 2.0, 3.0, 43.7],
@@ -123,7 +124,7 @@ def test_assemble_builds_a_valid_real_file(tmp_path: Path) -> None:
     assert list(f.alpha_draws) == ["12001"]
     assert np.array_equal(np.asarray(f.alpha_draws["12001"]), np.asarray(alpha_rows()),
                           equal_nan=True)  # fmt: skip
-    assert f.methods == {METHOD: fw.METHOD_LABEL}
+    assert f.methods == {METHOD: fw.METHOD_LABEL, fw.SMOOTH_METHOD: fitted.SMOOTH_LABEL}
     fitted._check(f)  # a valid real file except the protocol binding
 
 
@@ -144,7 +145,7 @@ def test_an_unfit_cell_is_written_as_null_and_read_back_as_nan(tmp_path: Path) -
     assert raw["alpha_draws"]["12001"][5][0] is None
     assert raw["alpha_draws_by_beta"]["0.0"]["12001"][5][0] is None
     assert raw["alpha_unfit_label"] == fitted.UNFIT_LABEL
-    assert raw["schema"] == fitted.SCHEMA == 3
+    assert raw["schema"] == fitted.SCHEMA == 4
     got = fitted.load("12001", out.stem.split("-")[1], tmp_path / "fitted", path, sha,
                       allow_planted=True)  # fmt: skip
     assert np.array_equal(got.alpha_array(), np.asarray(alpha_rows()), equal_nan=True)
@@ -345,3 +346,20 @@ def test_a_pooled_plus_inf_is_refused(tmp_path: Path) -> None:
     by["0.02"]["12001"][0] = math.inf
     with pytest.raises(ValueError, match="\\+inf"):
         fitted.write(_real(alpha_pooled_2_4_by_beta=by), tmp_path / "fitted", path, sha)
+
+
+def test_draws_subset_slices_every_per_draw_field() -> None:
+    """V21 merge: draws carry the for-sale cost stack (cost_fs) and r_dev (V21 WP2);
+    a draw subset must slice them with the other per-draw fields."""
+    u = neutral(8)
+    rng = np.random.default_rng(3)
+    u = dataclasses.replace(
+        u, cost_fs=rng.uniform(0.9, 1.2, np.asarray(u.cost).shape), k_fs=1.1,
+        r_dev=rng.uniform(0.0, 1.0, (u.n, len(R_DEV_CLASSES))),
+    )  # fmt: skip
+    idx = np.array([1, 4, 6])
+    sub = fw.draws_subset(u, idx)
+    assert sub.n == 3
+    assert np.array_equal(sub.cost_fs, np.asarray(u.cost_fs)[idx])
+    assert np.array_equal(sub.r_dev, np.asarray(u.r_dev)[idx])
+    assert fw.draws_subset(neutral(8), idx).cost_fs is None

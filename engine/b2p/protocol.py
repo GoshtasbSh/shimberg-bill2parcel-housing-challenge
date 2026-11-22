@@ -354,6 +354,40 @@ def option_class_rule(
     return {k: got[k] for k in _HAZARD_CLASS}
 
 
+SMOOTH_PICK = (
+    "smooth best hazard (log-sum-exp over valid options, softmax class shares)"
+)
+OPTION_RULE_VERSION = "2.0.0"
+
+
+@dataclass(frozen=True)
+class OptionRule:
+    version: str
+    pick: str
+    choice_scale: float
+    hazard_class: dict[str, str]
+
+
+def option_rule(path: Path = PROTOCOL, sha_path: Path = SHA_FILE) -> OptionRule:
+    """Return the registered option rule 2.0.0 (team lead decision 2026-11-19): the
+    smooth best-hazard pick, choice scale 1 and the hazard class map; refuse another
+    version, pick or scale (and everything option_class_rule refuses)."""
+    hc = option_class_rule(path, sha_path)
+    data: Any = parse_yaml(path.read_text(encoding="utf-8"), path.name)
+    raw = data["option_class_rule"]
+    version = str(raw.get("version"))
+    if version != OPTION_RULE_VERSION:
+        raise ValueError(
+            f"option_class_rule version must be {OPTION_RULE_VERSION}: {version!r}"
+        )
+    if raw.get("pick") != SMOOTH_PICK:
+        raise ValueError(f"option_class_rule pick must be {SMOOTH_PICK!r}")
+    scale = (raw.get("choice_scale") or {}).get("value")
+    if scale != 1.0:
+        raise ValueError(f"option_class_rule choice_scale must be 1.0: {scale!r}")
+    return OptionRule(version, SMOOTH_PICK, 1.0, hc)
+
+
 def _num(x: float) -> float | str | None:
     """A class elasticity for YAML: NaN (no units today) is null, -inf (the class
     empties at +10%) is the text "class emptied"."""
@@ -369,23 +403,48 @@ def register_e0(
     atoms: str,
     path: Path = PROTOCOL,
     sha_path: Path = SHA_FILE,
+    remeasure: str | None = None,
+    superseded: str | None = None,
+    on: str | None = None,
 ) -> str:
     """Write a measured e0 (b2p.fit.floor) for its method id into beta_floor and
     re-register the sha; return the new sha. Refuse an edited file, a method id not
-    in methods_default and an e0 already measured (D-1.39: never changed after)."""
+    in methods_default and an e0 already measured (D-1.39: never changed after).
+    remeasure (a team-lead reason, 2026-11-22: the parcel data changed) replaces a
+    measured row only, with superseded (the label of the old value) and on (the ISO
+    date): the old numbers stay under superseded with label, date and reason, and a
+    method that left methods_default but has a row may be re-measured."""
     check(path, sha_path)
     text = path.read_text(encoding="utf-8")
     data: dict[str, Any] = dict(parse_yaml(text, path.name))
-    if floor.method not in data["methods_default"].values():
+    if text.count(_SECTION) != 1 or list(data)[-1] != "beta_floor":
+        raise ValueError("refused: beta_floor must be the last section of the file")
+    rows = dict(data["beta_floor"])
+    old = dict(rows.get(floor.method) or {})
+    why = (remeasure or "").strip()
+    measured = old.get("e0") is not None
+    known = floor.method in data["methods_default"].values() or (bool(why) and measured)
+    if not known:
         raise ValueError(
             f"refused: {floor.method} is not a methods_default id; e0 is stored per "
             "registered method (A2-M6)"
         )
-    if text.count(_SECTION) != 1 or list(data)[-1] != "beta_floor":
-        raise ValueError("refused: beta_floor must be the last section of the file")
-    rows = dict(data["beta_floor"])
-    if (rows.get(floor.method) or {}).get("e0") is not None:
+    if measured and not why:
         raise ValueError(f"refused: e0 of {floor.method} is already measured")
+    if why and not measured:
+        raise ValueError(f"refused: nothing to re-measure, {floor.method} has no e0")
+    label = (superseded or "").strip()
+    date = (on or "").strip()
+    if why and not (label and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date)):
+        raise ValueError(
+            "refused: a re-measure needs a superseded label and an ISO date "
+            "(YYYY-MM-DD)"
+        )
+    history = list(old.get("superseded") or [])
+    if why:
+        keep = ("e0", "capacity_bound", "option_switch", "fit_years", "atoms")
+        entry: dict[str, Any] = {"label": label, "date": date, "reason": why}
+        history.append(entry | {k: old[k] for k in keep if k in old})
     rows[floor.method] = {
         "status": "measured",
         "e0": float(floor.e0),
@@ -402,6 +461,8 @@ def register_e0(
         "fit_years": [int(y) for y in fit_years],
         "atoms": atoms,
     }
+    if why:
+        rows[floor.method] |= {"remeasure": why, "superseded": history}
     head = text.split(_SECTION)[0]
     body = yaml.safe_dump({"beta_floor": rows}, sort_keys=False, allow_unicode=True,
                           width=100)  # fmt: skip

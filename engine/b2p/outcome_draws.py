@@ -133,11 +133,21 @@ def read_outcome_draws(folder: Path) -> OutcomeDraws | None:
     return out
 
 
-def paired_band(a: Array, b: Array) -> tuple[float, float, float]:
+def paired_band(
+    a: Array, b: Array, today: Array | None = None
+) -> tuple[float, float, float]:
     """Return the median, 10th and 90th percentile of a minus b per draw (D-3.1); a
-    running maximum keeps p10 <= median <= p90 exactly, as in b2p.aggregate."""
+    running maximum keeps p10 <= median <= p90 exactly, as in b2p.aggregate. With
+    today (V21, lead: rounding noise is not a number), a value within
+    rqmc.sign_tol of the largest |today| is exactly 0, as the run's own results."""
     q = np.percentile(
         np.asarray(a, np.float64) - np.asarray(b, np.float64), _PERCENTILES
     )
     q = np.maximum.accumulate(q) + 0.0
+    if today is not None:
+        from b2p import rqmc
+
+        t = np.asarray(today, dtype=np.float64)
+        tol = rqmc.sign_tol(float(np.abs(t).max()) if t.size else 0.0)
+        q = np.where(np.abs(q) <= tol, 0.0, q)
     return float(q[1]), float(q[0]), float(q[2])

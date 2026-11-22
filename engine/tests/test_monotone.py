@@ -17,7 +17,10 @@ import yaml
 from b2p import hazard
 from b2p.hazard import Atoms, Draws, Overrides
 from b2p.options import COST_GROUPS
+from test_hazard import pin_max_g  # noqa: F401 (the fixture)
 from test_settle import NO_CAP, draws, synthetic
+
+pytestmark = pytest.mark.usefixtures("pin_max_g")
 
 ROOT = Path(__file__).resolve().parents[2]
 PROTOCOL = yaml.safe_load((ROOT / "validation" / "protocol.yaml").read_text("utf-8"))
@@ -180,6 +183,7 @@ def far() -> tuple[Atoms, Draws]:
 def test_an_untested_axis_blocks_the_settle(monkeypatch: pytest.MonkeyPatch) -> None:
     a, u = far()
     assert hazard.settle(a, u).p1.any()
+    every = hazard.MONOTONE_TESTS
     for axis in [*AXES, *hazard.STEP_AXES]:
         tests = {k: v for k, v in hazard.MONOTONE_TESTS.items() if k != axis}
         monkeypatch.setattr(hazard, "MONOTONE_TESTS", tests)
@@ -188,7 +192,8 @@ def test_an_untested_axis_blocks_the_settle(monkeypatch: pytest.MonkeyPatch) -> 
         fast = hazard.evaluate(a, u, methods=NO_CAP)
         dense = hazard.evaluate(a, u, methods=NO_CAP, settle=False)
         assert fast.units.tobytes() == dense.units.tobytes()
-    monkeypatch.undo()
+    # restore the tests only (undo would also drop the pin_max_g fixture, V21)
+    monkeypatch.setattr(hazard, "MONOTONE_TESTS", every)
     assert hazard.settle(a, u).p1.any()
 
 

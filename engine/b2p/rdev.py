@@ -403,8 +403,9 @@ def _choices(p: RDevPath, rows: Array, u_points: Array) -> tuple[Array, Array]:
 
 
 def box_status(
-    p: RDevPath, c: Array, rent: "Array | Any", u: Array, fd: Any = None
-) -> BoxStatus:
+    p: RDevPath, c: Array, rent: "Array | Any", u: Array, fd: Any = None,
+    exact: Array | None = None,
+) -> BoxStatus:  # fmt: skip
     """Return the BoxStatus of every path parcel over the box spanned by the draws
     (cost c (n,) or (n, groups), rent (n,) or a RentSplit, r_dev uniforms u (n,)).
 
@@ -454,6 +455,9 @@ def box_status(
         always, never = _verdicts(
             corners, t["floor"], t["value"], t["hard"], c_lo, c_hi, r_lo2, r_hi2
         )
+    if exact is not None:  # V21 WP2: these options are read per draw, never settled
+        always = always & ~exact
+        never = never & ~exact
     cand = p.allowed & (p.units > 0) & p.computed
     w = best[0]
     has = w >= 0
@@ -597,14 +601,19 @@ def sums(
     rent: Any,
     u: Array | None,
     fd: Any = None,
+    for_sale: tuple[Array, float] | None = None,
     dedupe: bool = True,
 ) -> tuple[Array, Array]:
     """Return feasible units and parcels per output row and draw (n_rows, n) of the
     path parcels: row_of (K, P) maps an option and parcel to its output row (a
     stratum, or a stratum and cell pair). u None reads every draw at q0. fd (V14b,
     b2p.draws.FinanceDraws) is read by a financed path (None: its deterministic
-    terms at every draw). dedupe (V11e) prices parcels whose every term and output
-    row are identical once, weighted by their count (byte-identical sums)."""
+    terms at every draw). for_sale (V21 WP2, lead decision "For-sale stack in
+    simulation") is (cost multiplier (n, groups), 1 + fixed margin) for the options
+    valued for sale: those read it in every draw, exactly (a parcel whose option is
+    for sale is never settled by the box). dedupe (V11e) prices parcels whose every
+    term and output row are identical once, weighted by their count (byte-identical
+    sums)."""
     mult: Array | None = None
     if dedupe and p.parcels > 1:
         merged = _merge_identical(p, row_of)
@@ -620,7 +629,15 @@ def sums(
     if p.parcels == 0 or n == 0:
         return units.reshape(n_rows, n), parcels.reshape(n_rows, n).astype(np.int64)
     fd = _fd(p, n, fd)
-    st = box_status(p, c, rent, uu, fd)
+    sale_fs = None
+    if for_sale is not None and p.for_sale is not None and p.sale_mask().any():
+        c_fs = np.asarray(for_sale[0], dtype=np.float64)
+        if c_fs.shape[0] != n:
+            raise ValueError(f"for-sale cost needs one row per draw: {c_fs.shape}, {n}")
+        sale_fs = (_cost_cols(c_fs), float(for_sale[1]))
+    st = box_status(
+        p, c, rent, uu, fd, exact=None if sale_fs is None else p.sale_mask()
+    )
     draws = np.arange(n)
     if st.settled.size:
         rows = row_of[st.settled_option, st.settled]
@@ -644,7 +661,8 @@ def sums(
         o = fixed_opt[lo : lo + step]
         t = _terms(p, o[None, :], rows_[None, :])
         pr = _price(t, _r(p, o[None, :], uu[:, None]), p.k, p.lo, p.hi)
-        _add(units, parcels, p, row_of, n, o[None, :], rows_, pr, ccol, rent, fd, mult)
+        _add(units, parcels, p, row_of, n, o[None, :], rows_, pr, ccol, rent, fd,
+             mult, sale_fs)  # fmt: skip
     for lo in range(0, varies.size, step):
         rows_ = varies[lo : lo + step]
         opt = np.arange(k)[None, :, None]
@@ -658,7 +676,8 @@ def sums(
                 for x in pr
             )
         )
-        _add(units, parcels, p, row_of, n, o, rows_, one, ccol, rent, fd, mult)
+        _add(units, parcels, p, row_of, n, o, rows_, one, ccol, rent, fd, mult,
+             sale_fs)  # fmt: skip
     return units.reshape(n_rows, n), np.rint(parcels).astype(np.int64).reshape(
         n_rows, n
     )
@@ -736,9 +755,11 @@ def _add(
     units: Array, parcels: Array, p: RDevPath, row_of: Array, n: int,
     o: Array, rows: Array, pr: _Priced, ccol: Callable[[Array], Array], rent: Any,
     fd: Any = None, mult: Array | None = None,
+    sale_fs: tuple[Callable[[Array], Array], float] | None = None,
 ) -> None:  # fmt: skip
     """Add the feasible units and parcels of option o (per draw or fixed) at rows;
-    a financed path (V14b) reads histograms.financed_g at the drawn finance fd."""
+    a financed path (V14b) reads histograms.financed_g at the drawn finance fd.
+    sale_fs (V21 WP2) gives the for-sale options their fixed cost stack."""
     from b2p.histograms import feasible_rule, financed_g
 
     o = np.broadcast_to(o, (n, rows.size))
@@ -746,6 +767,10 @@ def _add(
     oc = np.where(has, o, 0)
     comp = p.computed[oc, rows[None, :]] & has
     cost = ccol(p.group[oc])
+    sold = None
+    if sale_fs is not None:
+        sold = p.sale_mask()[oc, rows[None, :]]
+        cost = np.where(sold, sale_fs[0](p.group[oc]), cost)
     rr = _rent_at(rent, p.millage[rows])
     if p.for_sale is not None:  # V14a: for-sale options read value multiplier 1
         rr = np.where(p.sale_mask()[oc, rows[None, :]], 1.0, rr)
@@ -761,6 +786,8 @@ def _add(
              p.floor[oc, rows[None, :]], i_f, i_w], axis=-1,
         )  # fmt: skip
         k_, rate, ltc = (np.asarray(x, dtype=np.float64)[:, None] for x in fd[:3])
+        if sold is not None and sale_fs is not None:
+            k_ = np.where(sold, sale_fs[1], k_)
         q = _q_at(rent, p.millage[rows])
         if p.for_sale is not None:
             q = np.where(p.sale_mask()[oc, rows[None, :]], 1.0, q)

@@ -19,14 +19,15 @@ Never registered (A2-M14, enforced by the registry gate): the old margin g = (RL
 
 | slot | default | registered methods | contract |
 |---|---|---|---|
-| option_rule | max_g@1.0.0 | max_g@1.0.0, max_units@1.0.0 (no callable) | fn(g, alpha, shock, beta, county, units, cls, valid) -> (by_class, keep). g (d, m, k) float64 margin per option, -inf in an invalid slot; alpha (d, counties, c) the class intercepts and shock (d, counties) the draw's shock; beta (d,); county (m,) int64; units (m, k) float64 (the lot's units x the atom's parcels); cls (m, k) int64 class index; valid (m, k) bool. by_class (d, m, c) is the expected five-year units per class; keep (d, m) the probability that a lot is not redeveloped in five years. |
+| option_rule | smooth_max@2.0.0 | max_g@1.0.0, smooth_max@2.0.0, max_units@1.0.0 (no callable) | fn(g, alpha, shock, beta, county, units, cls, valid) -> (by_class, keep). g (d, m, k) float64 margin per option, -inf in an invalid slot; alpha (d, counties, c) the class intercepts and shock (d, counties) the draw's shock; beta (d,); county (m,) int64; units (m, k) float64 (the lot's units x the atom's parcels); cls (m, k) int64 class index; valid (m, k) bool. by_class (d, m, c) is the expected five-year units per class; keep (d, m) the probability that a lot is not redeveloped in five years. |
 | demand_ceiling | bebr_identity@1.0.0 | bebr_identity@1.0.0, none@1.0.0 | fn(total, ceiling) -> capped. total (rows, d) float64 five-year units; ceiling (rows,) float64 five-year ceiling per row; capped (rows, d). |
 
 ## Registered methods
 
 | slot | method | version | default | callable | monotone_in_z | needs_refit | citation | tests | bench row |
 |---|---|---|---|---|---|---|---|---|---|
-| option_rule | max_g | 1.0.0 | yes | `b2p.methods.max_g` | yes | no | design choice, no published source | `engine/tests/test_hazard.py::test_max_g_matches_the_v16_oracle`; `engine/tests/test_hazard.py::test_atoms_match_brute_force_per_parcel` | hazard_evaluate |
+| option_rule | max_g | 1.0.0 | no | `b2p.methods.max_g` | yes | no | design choice, no published source | `engine/tests/test_hazard.py::test_max_g_matches_the_v16_oracle`; `engine/tests/test_hazard.py::test_atoms_match_brute_force_per_parcel` | hazard_evaluate |
+| option_rule | smooth_max | 2.0.0 | yes | `b2p.methods.smooth_max` | no | yes | design choice, no published source | `engine/tests/test_v21_smooth.py::test_the_rule_matches_a_per_atom_oracle_loop`; `engine/tests/test_v21_smooth.py::test_engine_class_units_match_b2p_smooth_with_no_shock` | hazard_evaluate |
 | option_rule | max_units | 1.0.0 | no | `none` | no | yes | design choice, no published source | `engine/tests/test_methods.py::test_the_legacy_max_units_choice_has_no_hazard_callable` | none |
 | demand_ceiling | bebr_identity | 1.0.0 | yes | `b2p.methods.bebr_identity` | yes | no | A1-5a-6: BEBR Estimates of Population 2025 p.6 (P = H x PPH + GQ); Census HVS definitions p.5; CRS IN12628 (2025) p.1 | `engine/tests/test_hazard.py::test_demand_ceiling_caps_the_sum` | hazard_evaluate |
 | demand_ceiling | none | 1.0.0 | no | `b2p.methods.none` | yes | no | design choice, no published source | `engine/tests/test_hazard.py::test_no_ceiling_passes_the_sum` | hazard_evaluate |

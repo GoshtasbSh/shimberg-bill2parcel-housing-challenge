@@ -39,7 +39,7 @@ from b2p.datalock import (
     pinned,
     replace_path,
 )
-from b2p.io import move_dir_new
+from b2p.io import move_dir_new, spawn
 
 SWEEP_TTL = dt.timedelta(hours=24)
 SWEEP_TTL_NOTE = (
@@ -648,20 +648,15 @@ def _git(
     if exe is None:
         raise PinError(f"git ({GIT}) is not on PATH")
     try:
-        got = subprocess.run(  # noqa: S603 - fixed git arguments, no shell
-            [exe, "-C", str(repo), *args],
-            input=stdin,
-            capture_output=True,
-            check=False,
-            timeout=_GIT_TIMEOUT_S,
-            # posix_spawn instead of fork (it needs the absolute path above): on
-            # macOS a fork of a process that loaded the engine's native libraries can
-            # crash the child before exec. env: Python's own copy of the environment
-            # without any GIT_* variable, so GIT_DIR, GIT_WORK_TREE and the like
-            # cannot point the scan at another repository (review round 4, F4).
-            close_fds=False,
+        # b2p.io.spawn: posix_spawn, never fork (on macOS a fork of a process that
+        # loaded the engine's native libraries can crash the child before exec).
+        # env: Python's own copy of the environment without any GIT_* variable, so
+        # GIT_DIR, GIT_WORK_TREE and the like cannot point the scan at another
+        # repository (review round 4, F4).
+        got = spawn(
+            [exe, "-C", str(repo), *args], input=stdin, timeout=_GIT_TIMEOUT_S,
             env=_git_env(),
-        )
+        )  # fmt: skip
     except (OSError, subprocess.SubprocessError) as exc:
         raise PinError(f"git {args[0]} failed in {repo}: {exc}") from None
     if got.returncode != 0:

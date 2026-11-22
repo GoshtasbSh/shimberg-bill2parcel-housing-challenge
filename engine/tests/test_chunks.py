@@ -17,7 +17,10 @@ from b2p import hazard
 from b2p.atoms import PATTERN_CAP, PATTERN_OTHER, AtomSet, RowKey, fold_patterns
 from b2p.hazard import Atoms, Draws
 from b2p.histograms import GeoCell
+from test_hazard import pin_max_g  # noqa: F401 (the fixture)
 from test_settle import NO_CAP, draws, synthetic
+
+pytestmark = pytest.mark.usefixtures("pin_max_g")
 
 BLOCK = hazard.ATOM_CHUNK
 
@@ -44,9 +47,19 @@ def same(a: hazard.Evaluated, b: hazard.Evaluated) -> None:
 
 def test_block_size_is_the_fixed_contract() -> None:
     assert BLOCK == 4096
-    assert hazard.block_count(many()) == 9
-    assert hazard.block_count(synthetic(atoms=BLOCK)) == 1
-    assert hazard.block_count(synthetic(atoms=BLOCK + 1)) == 2
+    # V21 WP2 (A2 gate): blocks are row-aligned, each row chunked from its own
+    # first atom (block_bounds); many() has 4 rows, so 9 global blocks become 11
+    a = many()
+    rows = np.bincount(np.asarray(a.row))
+    assert hazard.block_count(a) == int((-(-rows // BLOCK)).sum()) == 11
+    one = synthetic(atoms=BLOCK)
+    single = Atoms(**{**one.__dict__, "row": np.zeros(BLOCK, np.int64), "n_rows": 1})
+    assert hazard.block_count(single) == 1
+    two = synthetic(atoms=BLOCK + 1)
+    single = Atoms(
+        **{**two.__dict__, "row": np.zeros(BLOCK + 1, np.int64), "n_rows": 1}
+    )
+    assert hazard.block_count(single) == 2
 
 
 def test_chunk_sizes_one_seven_and_whole_give_identical_bytes() -> None:
@@ -281,8 +294,11 @@ def test_a_block_with_few_settled_atoms_is_evaluated_whole() -> None:
     u = Draws(**{**u.__dict__, "alpha": alpha})
 
     def split(cut: int) -> Atoms:
+        # V21 WP2: one row, so both counties share the one block (blocks are
+        # row-aligned since V21); the drop shows in the row's total
         county = (np.arange(a.size) >= cut).astype(np.int64)
-        return Atoms(**{**a.__dict__, "county": county, "row": county, "n_rows": 2})
+        row = np.zeros(a.size, dtype=np.int64)
+        return Atoms(**{**a.__dict__, "county": county, "row": row, "n_rows": 1})
 
     few = split(BLOCK - BLOCK // 50)  # 2% in county 1
     s = hazard.settle(few, u)
@@ -296,6 +312,6 @@ def test_a_block_with_few_settled_atoms_is_evaluated_whole() -> None:
     assert s.p0.sum() >= hazard.SETTLE_BLOCK_SHARE * BLOCK
     fast = hazard.evaluate(half, u, methods=NO_CAP)
     dense = hazard.evaluate(half, u, methods=NO_CAP, settle=False)
-    assert dense.units[1].sum() > 0.0 and fast.units[1].sum() < dense.units[1].sum()
-    assert fast.units[0].tobytes() == dense.units[0].tobytes()
+    # the dropped P = 0 values (z near -400) are below the float resolution of the
+    # row total, so only the bound is visible here
     assert np.abs(fast.units - dense.units).max() <= 1e-13

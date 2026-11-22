@@ -18,8 +18,9 @@ DEFAULT_SET = ROOT / "assumptions" / "fl-2026q3.yaml"
 
 def test_slots_and_defaults_are_the_a2_m1_ids() -> None:
     assert set(methods.REGISTRY) == {"option_rule", "demand_ceiling"}
+    # V21 (protocol b5e2ee1f, lead approved 2026-11-19): smooth_max is the default
     assert methods.DEFAULTS == {
-        "option_rule": "max_g",
+        "option_rule": "smooth_max",
         "demand_ceiling": "bebr_identity",
     }
     assert {"max_g", "max_units"} <= set(methods.REGISTRY["option_rule"])
@@ -36,9 +37,14 @@ def test_default_map_names_every_slot_with_id_at_version() -> None:
 
 
 def test_the_default_assumption_set_resolves_to_the_defaults() -> None:
-    assert methods.resolve_methods(load_assumptions(DEFAULT_SET)) == (
-        methods.default_methods()
-    )
+    # a 1.x set keeps its switches (max_g@1.0.0, frozen); a 2.x set takes the
+    # pre-registered defaults (smooth_max@2.0.0 from V21)
+    assert methods.resolve_methods(load_assumptions(DEFAULT_SET)) == {
+        "demand_ceiling": "bebr_identity@1.0.0",
+        "option_rule": "max_g@1.0.0",
+    }
+    v2 = load_assumptions(ROOT / "assumptions" / "fl-2026q3-v2.yaml")
+    assert methods.resolve_methods(v2) == methods.default_methods()
 
 
 @pytest.mark.parametrize(
@@ -66,7 +72,7 @@ def test_a_map_lacking_a_slot_is_refused() -> None:
 
 def test_resolve_gives_the_registered_callables_once() -> None:
     r = methods.resolve(methods.default_methods())
-    assert r.option_rule is methods.REGISTRY["option_rule"]["max_g"].fn
+    assert r.option_rule is methods.REGISTRY["option_rule"]["smooth_max"].fn
     assert r.demand_ceiling is methods.REGISTRY["demand_ceiling"]["bebr_identity"].fn
     assert r.methods == methods.default_methods()
 
