@@ -393,3 +393,16 @@ Tests: test_clause_assembly 5, test_clauses 7, test_amend 12. The targeted set (
 | Assembly tolerance | 1e-9 absolute | lead decision 2026-11-22 |
 | Amended label | "edited by the clause lever, never approved by a reviewer" | D-3.1 |
 | Level label | `estimate`: bill value times a registered multiplier | assumptions/clause_levers.yaml |
+
+## Merge of main e63a0f8 (lead CONTINUE 2026-11-22)
+- Merge ca02d4a: V30, V27, V30-perf r_dev speedup, V30-config keys. No conflicts.
+- After the merge: ruff, format and mypy (engine api tools bench, 158 files) are clean. make types gives no diff.
+- Targeted tests: 365 passed, 2 skipped. The set: engine clauses, clause assembly, public, import lint, cli imports, levers, v30 config keys, v30 perf guard, parcels chunks; api amend, jobs, evaluate, openapi, memcap; bench tests. The full suite was not run because the lead holds the lock.
+- Lead items 1 to 3 are in WP3 part 6 (a0664df, dd820ce). Item 4: the Q5 targets were written in WP3 part 5, before any measure.
+
+## NEXT
+- Lead: run the checker. Then, in a quiet window, judge the WP2 chunk A/B (alachua_simulate_1024, reproduce, live_p95) and the Q5 walls.
+- V27 WP1c: export the clause levels from the amendments file contract in WP3 part 6.
+- A test store where a clause moves numbers in both counties would make the assembly proof stronger.
+
+READY: unblocks V27, V25b
