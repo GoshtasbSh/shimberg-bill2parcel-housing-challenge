@@ -7,7 +7,9 @@ Figures, Variants run ledger) built from the job's own Figures, so the site serv
 byte for byte what the job computed, with the run's fit notes (V21: classes that add
 0 units in some draws) beside them; a 2.x run without its beta sweep is refused (V21
 lead condition 2) and a 2.x run's sweep goes out as beta_sweep.json, the run's bytes,
-sha checked (lead decision 2026-11-22). `make publish` calls the b2p publish CLI."""
+sha checked (lead decision 2026-11-22), and a run whose manifest lists its place
+unit (V30 A2-10) ships it as places_unit.json the same way, since the public page has
+no API loader. `make publish` calls the b2p publish CLI."""
 
 from __future__ import annotations
 
@@ -37,6 +39,8 @@ MANIFEST_FILE = "publish.json"
 RUNS_DIR = "runs"
 SOURCE_FILE = "source.json"
 RUN_FILE = "run.json"
+# V30's b2p.places.PLACE_UNIT_FILE; a test pins the two equal once V30 is merged.
+PLACES_UNIT_FILE = "places_unit.json"
 SITE_VERSION = 1
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
@@ -111,7 +115,8 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
     (grid_export.run_bundle) of the job's Figures read by answers_from_run, dumped
     unchanged, plus the manifest's fit_notes (an empty list when every class fits),
     and for a 2.x run its beta_sweep.json, the sweep's bytes read once and checked
-    against sweep.json's sha. A 2.x run without its whole beta sweep
+    against sweep.json's sha, and the place unit when the manifest's outputs list it,
+    read once and checked against that sha. A 2.x run without its whole beta sweep
     (runs.require_sweep), a damaged run folder or a payload over RUN_BYTES_MAX is
     refused."""
     del k  # the Figures carry no cell counts; the lever grids that do use it later
@@ -127,7 +132,8 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
 
     try:
         answers = answers_from_run(folder)
-        notes = list(load_run_manifest(folder / "manifest.json").fit_notes)
+        manifest = load_run_manifest(folder / "manifest.json")
+        notes = list(manifest.fit_notes)
     except (OSError, ValueError) as err:
         raise ExportRefused(
             f"refused: run {folder.name!r} of project {project_id!r} is unreadable: "
@@ -155,6 +161,21 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
                 f"refused: the beta sweep of run {folder.name!r} does not match its "
                 "sha; run `b2p run sweep` again"
             )
+    unit: bytes | None = None
+    unit_sha = manifest.outputs.get(PLACES_UNIT_FILE)
+    if unit_sha is not None:  # only a file the manifest vouches for goes out
+        try:
+            unit = (folder / PLACES_UNIT_FILE).read_bytes()
+        except OSError as err:
+            raise ExportRefused(
+                f"refused: the place unit of run {folder.name!r} is unreadable: "
+                f"{type(err).__name__}"
+            ) from None
+        if hashlib.sha256(unit).hexdigest() != unit_sha:
+            raise ExportRefused(
+                f"refused: the place unit of run {folder.name!r} does not match the "
+                "sha in its manifest"
+            )
     figures = [f.model_dump(mode="json") for f in answers.figures]
     bundle = run_bundle(answers.run_hash, answers.methods, figures, [], [])
     bundle["fit_notes"] = notes  # V21: shown beside the headline, never dropped
@@ -164,6 +185,8 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
     }
     if sweep is not None:
         files[BETA_SWEEP_FILE] = sweep
+    if unit is not None:
+        files[PLACES_UNIT_FILE] = unit
     size = sum(len(b) for b in files.values())
     if size > RUN_BYTES_MAX:
         raise ExportRefused(

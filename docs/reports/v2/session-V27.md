@@ -302,4 +302,16 @@ FOR THE TEAM LEAD
 
 Per the lead: stop here. Merge after main's suite, with the V25 carryovers later.
 
+## places_unit.json in the export (lead CONTINUE 2026-11-22 13:05 EST)
+
+Main d981053 merged into v3/V27 (one conflict, the Makefile .PHONY line: main's `release` and V27's `publish` both kept). The public page has no API loader, so the V30 place unit (A2-10) now ships as runs/<run_id>/places_unit.json.
+
+- Contract taken from v3/V30 392900c (not on main yet): every 2.x run writes places_unit.json in its run folder and lists its sha256 in manifest.outputs under that name.
+- publish ships the file only when the run's manifest lists it, reads it once and checks it against that sha. A listed file that is missing or changed is refused, and nothing is written. A file the manifest does not list is never published.
+- The name is the constant publish.PLACES_UNIT_FILE. A test pins it equal to b2p.places.PLACE_UNIT_FILE and skips until V30 is on the branch.
+- Not yet enforced: "a 2.x run without its place unit is refused". On main today no 2.x run writes one, so that refusal would block every 2.x publish. It is added when V30 merges.
+- Tests first (5 new, 4 failed before the code): listed unit goes out byte for byte, unlisted file not published, tampered or missing listed unit refused. Mutants killed: sha check removed, file write removed, unlisted file shipped.
+- Targeted engine tests 197 passed, 2 skipped; bench tests 6 passed. No full suite (lock rule).
+- Bench: publish adds one read and one sha256 of a small JSON per run; no engine path changes. The publish bench case is unchanged and waits for the lead's quiet window.
+
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead -> V27 (resume)

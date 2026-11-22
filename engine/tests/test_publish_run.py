@@ -6,6 +6,7 @@ every number is synthetic (illustrative) and the k here is a fixture value only.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -171,3 +172,64 @@ def test_make_publish_with_a_fixture_k_writes_the_site(
     assert code == 0, err
     assert "1 published runs" in text
     assert (out / RUNS_DIR / job.name / RUN_FILE).is_file()
+
+
+# places_unit.json (lead 2026-11-22, V30 A2-10 place unit): the public page has no API
+# loader, so the run's place unit ships beside run.json, the run's bytes, sha checked
+# against the manifest's outputs entry. The body below is a synthetic fixture only.
+
+UNIT_BODY = b'{"label":"synthetic fixture (illustrative)","unit":"units"}'
+
+
+def _with_unit(ws: Path, job: Path, body: bytes | None, listed: bytes) -> Path:
+    """Put a place unit in the workspace's run copy; list sha256(listed) in its
+    manifest outputs. body None leaves the file out."""
+    run_dir = ws / "projects" / PID / "runs" / job.name
+    if body is not None:
+        (run_dir / publish.PLACES_UNIT_FILE).write_bytes(body)
+    path = run_dir / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    manifest.setdefault("outputs", {})[publish.PLACES_UNIT_FILE] = hashlib.sha256(
+        listed
+    ).hexdigest()
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    return run_dir
+
+
+def test_the_file_name_is_the_v30_writer_s() -> None:
+    places = pytest.importorskip("b2p.places")
+    want = getattr(places, "PLACE_UNIT_FILE", None)
+    if want is None:
+        pytest.skip("V30's place unit writer is not on this branch yet")
+    assert want == publish.PLACES_UNIT_FILE
+
+
+def test_a_listed_place_unit_goes_out_byte_for_byte(tmp_path: Path, job: Path) -> None:
+    ws = _workspace(tmp_path, job)
+    _with_unit(ws, job, UNIT_BODY, UNIT_BODY)
+    out = tmp_path / "site"
+    publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    sent = out / RUNS_DIR / job.name / publish.PLACES_UNIT_FILE
+    assert sent.read_bytes() == UNIT_BODY
+
+
+def test_an_unlisted_place_unit_is_not_published(tmp_path: Path, job: Path) -> None:
+    # Only a file the run's manifest vouches for goes out (a stray file is ignored).
+    ws = _workspace(tmp_path, job)
+    run_dir = ws / "projects" / PID / "runs" / job.name
+    (run_dir / publish.PLACES_UNIT_FILE).write_bytes(UNIT_BODY)
+    files = publish.run_payload(PID, run_dir, FIXTURE_K)
+    assert publish.PLACES_UNIT_FILE not in files
+
+
+@pytest.mark.parametrize("body", [b'{"tampered":true}', None])
+def test_a_tampered_or_missing_listed_place_unit_is_refused(
+    tmp_path: Path, job: Path, body: bytes | None
+) -> None:
+    ws = _workspace(tmp_path, job)
+    _with_unit(ws, job, body, UNIT_BODY)
+    out = tmp_path / "site"
+    with pytest.raises(ExportRefused, match="place unit"):
+        publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    assert not out.exists()
+    assert not list(tmp_path.glob(".site.tmp-*"))
