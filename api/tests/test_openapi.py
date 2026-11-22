@@ -7,7 +7,6 @@ copying them, so the app's types follow the engine.
 
 import inspect
 import json
-import subprocess
 import sys
 from typing import Any
 
@@ -17,6 +16,7 @@ import b2p.evidence
 import b2p.manifests
 import b2p.rules
 import pytest
+from b2p.io import spawn
 from b2p_api.app import Settings, create_app
 from pydantic import BaseModel
 
@@ -143,18 +143,13 @@ def test_the_openapi_command_prints_the_schema_without_starting_the_server(
         "B2P_LAYERS_DIR": str(settings.layers_dir),
         "B2P_API_ENV_FILE": str(settings.env_file),
     }
-    # close_fds=False and no cwd make subprocess use posix_spawn: fork from this test
-    # process, whose DuckDB and pyarrow threads may run, can crash the child on macOS.
-    done = subprocess.run(
+    # b2p.io.spawn takes posix_spawn: a fork from this test process, whose DuckDB and
+    # pyarrow threads may run, can crash the child on macOS.
+    done = spawn(
         [sys.executable, "-m", "b2p_api.app", "openapi"],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=120,
-        close_fds=False,
-    )
-    assert R + "/calibration" in json.loads(done.stdout)["paths"]
+        env=env, timeout=120, check=True,
+    )  # fmt: skip
+    assert R + "/calibration" in json.loads(done.stdout.decode())["paths"]
     assert not (settings.workspace / ".api.lock").exists()
 
 

@@ -8,7 +8,6 @@ import json
 import os
 import re
 import signal
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -17,6 +16,7 @@ from typing import Any
 import numpy as np
 import pytest
 from b2p import checkpoint, histograms, runs
+from b2p.io import spawn
 from b2p.runs import run_simulation
 from synth_store import build_sample, write_illustrative_assumptions
 
@@ -280,10 +280,9 @@ def test_a_kill_in_the_middle_of_a_checkpoint_write_then_resume_equals_fresh(
     )  # fmt: skip
     # close_fds=False lets CPython use posix_spawn (no fork): a fork of this
     # multithreaded test process can crash on macOS before the exec (SIGSEGV seen).
-    child = subprocess.run(  # noqa: S603 (this test's own script)
-        [sys.executable, "-c", script], capture_output=True, timeout=600,
+    child = spawn(  # V21: posix_spawn via b2p.io.spawn
+        [sys.executable, "-c", script], timeout=600,
         env={**os.environ, "PYTHONPATH": "", "PYTHONFAULTHANDLER": "1"},
-        close_fds=False,
     )  # fmt: skip
     assert child.returncode == -signal.SIGKILL, child.stderr.decode()[-2000:]
     ck = next(tmp_path.glob(f"{checkpoint.PREFIX}*"))

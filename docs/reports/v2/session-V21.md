@@ -803,4 +803,8 @@ Reading: the log-sum-exp adds little. The rise comes from about 20,600 parcels w
 - pytest 7,366 passed, 20 skipped; vitest 78 files, 1,077 passed, 28 skipped; lint clean.
 - e2e 515 passed, 340 skipped, 1 failed: `keyboard.spec.ts` (desktop) hit the 30 s test timeout at load about 20. Re-run alone it passed in 1.0 s. No app code changed in this round (types.ts was regenerated only). RC 2 from that one timeout. Lock released.
 
+### The run-to-end test starts converted (lead 2026-11-22; no Figure schema bump, decision recorded)
+- The 9 test files that only ran a process to its end now use `b2p.io.spawn` (10 calls): api test_openapi, engine test_compiler_ingest_pdf, test_dated_rule_files (its spawn_python helper), test_download_tls, test_io, test_pdf_form_caps, test_public (2), test_states and test_v21_checkpoint. They are out of `SPAWN_TEST_EXEMPT`, which keeps 16 files: 3 call os.posix_spawn directly, 9 keep a live Popen child, 4 need a cwd for git. Removing them first made call_lint red (10 calls); after the conversion it is clean. 174 tests passed over the 9 files and test_call_lint; mypy clean (148 files).
+- Lead decision: no Figure schema bump; the demand-limited label, flag and uncapped bands stay in `labels`, `ceiling_binding` and `cannot_say`.
+
 BLOCKED: waiting for the lead: the quiet-window A/B and bench

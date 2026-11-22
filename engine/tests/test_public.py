@@ -2,10 +2,10 @@
 # every listed name resolves to the engine object it names, and importing the door
 # loads no engine module until a name is asked for. Session V01 made them.
 import importlib
-import subprocess
 import sys
 
 import b2p.public as public
+from b2p.io import spawn
 
 HEAVY = (
     "duckdb",
@@ -48,13 +48,9 @@ def test_importing_the_facade_loads_no_engine_module_or_heavy_library() -> None:
         "print(sorted(m for m in sys.modules if m.startswith('b2p.') "
         f"or m in {HEAVY!r}))"
     )
-    out = subprocess.run(  # noqa: S603 - this interpreter and a fixed script
-        [sys.executable, "-I", "-c", code],
-        capture_output=True,
-        text=True,
-        check=True,
-        close_fds=False,  # posix_spawn: a fork after a 2.x run can crash (V21)
-    ).stdout
+    # posix_spawn: a fork after a 2.x run can crash (V21; b2p.io.spawn)
+    out = spawn([sys.executable, "-I", "-c", code], timeout=120, check=True)
+    out = out.stdout.decode()
     assert out.strip() == "['b2p.public']"
 
 
@@ -63,11 +59,7 @@ def test_asking_for_one_name_loads_only_its_engine_module() -> None:
         "import sys\nfrom b2p.public import load_config\n"
         f"print([m for m in {HEAVY!r} if m in sys.modules])"
     )
-    out = subprocess.run(  # noqa: S603 - this interpreter and a fixed script
-        [sys.executable, "-I", "-c", code],
-        capture_output=True,
-        text=True,
-        check=True,
-        close_fds=False,  # posix_spawn: a fork after a 2.x run can crash (V21)
-    ).stdout
+    # posix_spawn: a fork after a 2.x run can crash (V21; b2p.io.spawn)
+    out = spawn([sys.executable, "-I", "-c", code], timeout=120, check=True)
+    out = out.stdout.decode()
     assert out.strip() == "[]"
