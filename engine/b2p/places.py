@@ -36,7 +36,7 @@ UNINCORPORATED = ""
 GATE_REL = 1e-9
 PLACE_FILE = "places.parquet"
 TABLE_COLUMNS: tuple[str, ...] = (
-    "county_fips", "scenario", "side", "place", "units", "adu",
+    "county_fips", "scenario", "side", "place", "units", "adu", "new_plat",
 )  # fmt: skip
 # Parquet options for a deterministic file (no statistics, one row group).
 _PARQUET: dict[str, Any] = {"compression": "zstd", "write_statistics": False}
@@ -172,8 +172,9 @@ def check(r: PlaceRollup, sim: Simulated) -> float:
 
 
 def place_table(r: PlaceRollup) -> pa.Table:
-    """Return the rollup as one table: per row its codes, then units and adu as
-    fixed-size lists of the draws (no parcel id, address or owner)."""
+    """Return the rollup as one table: per row its codes, units and adu as
+    fixed-size lists of the draws, and its group's new-plat line (no parcel id,
+    address or owner)."""
     n = int(r.units.shape[1]) if r.units.ndim == 2 else 0
 
     def draws(x: Array) -> pa.Array:
@@ -188,6 +189,13 @@ def place_table(r: PlaceRollup) -> pa.Table:
             "place": pa.array([x.place for x in r.rows], pa.string()),
             "units": draws(r.units),
             "adu": draws(r.adu),
+            # the row's group five-year new-plat units, repeated on each place row
+            # of the group and counted once per group (the county line)
+            "new_plat": pa.array(
+                np.asarray(r.new_plat, np.float64)[np.asarray(r.group, np.int64)]
+                if r.units.shape[0]
+                else np.zeros(0)
+            ),
         }
     )
 
