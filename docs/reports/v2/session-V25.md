@@ -103,24 +103,24 @@ Lead answers Q1-Q6 all (a). Main merged first (593a3d17). Only BN-1 to BN-3 buil
 - Tests: 9 new pass. Mutants: 2 of 2 killed once a direct take test was added (the first survivor was the take-side key check).
 - Targeted suites test_runs, test_orphans, test_jobs, test_memcap: 122 passed, 1 skipped.
 
-### BENCH (BN-2, `uv run python -m bench.api_jobs`, synthetic sample, 8 queued runs x 256 draws, not judged)
+### BENCH (BN-2, pre-outage, not rerun after rebuild; `uv run python -m bench.api_jobs`, synthetic sample, 8 queued runs x 256 draws, not judged)
 | | load (1 min) | run_mean_s, 3 reps | median |
 |---|---|---|---|
 | before (593a3d17) | 26.1 / 37.5 / 44.1 | 6.42 / 3.79 / 4.43 | 4.43 s |
 | after (9f2c87d8 tree) | 67.0 / 59.1 / 57.6 | 2.72 / 2.92 / 3.14 | 2.92 s |
-- About 1.5 s less per run job (median) at a higher load: kept. The shared Mac makes the size of the gain noisy; a judged measure belongs on the quiet window.
-- Idle standby footprint: about 90 MB (phys_footprint, one sample). It exists only between runs: a run takes it at its start and the next one is spawned after the run ends.
+- (pre-outage, not rerun after rebuild) About 1.5 s less per run job (median) at a higher load: kept. The shared Mac makes the size of the gain noisy; a judged measure belongs on the quiet window.
+- (pre-outage, not rerun after rebuild) Idle standby footprint: about 90 MB (phys_footprint, one sample). It exists only between runs: a run takes it at its start and the next one is spawned after the run ends.
 
 ### BN-3 `bench/api_p95.py` (synthetic temp sample, never the data folder)
 - Phases: idle, during 8 queued runs, during a live worker running a stub evaluate that spins one core. Each busy p95 is compared with idle against `RATIO_MAX` 1.25 (N7, `estimate`). Output stamped `label: synthetic`, `judged: false`, with the load.
-- One run 2026-11-16 01:05 EST, load 16.0, 200 reads each: idle p95 1.757 ms; run p95 4.637 ms (2.64 x); live stub p95 15.545 ms (8.85 x). Both over 1.25 here. That is a shared Mac at load 16, not a verdict. The live phase is a separate process, so its effect on API reads is CPU contention. The real check needs the judged machine and the real evaluate (WP2).
+- (pre-outage, not rerun after rebuild) One run 2026-11-16 01:05 EST, load 16.0, 200 reads each: idle p95 1.757 ms; run p95 4.637 ms (2.64 x); live stub p95 15.545 ms (8.85 x). Both over 1.25 here. That is a shared Mac at load 16, not a verdict. The live phase is a separate process, so its effect on API reads is CPU contention. The real check needs the judged machine and the real evaluate (WP2).
 - Tests: 9 pass (percentile, ratio, within flag, refusals of empty or bad samples, stub label).
 
-### CHECKS
+### CHECKS (pre-outage, not rerun after rebuild)
 - `make test lint` once, under the fulltest lock, 02:05-02:23 EST at 2831a09f, scratch exports set, load 7.9 at start. Exit 0.
-  - pytest: 6027 passed, 18 skipped.
-  - vitest: 57 files, 765 passed, 20 skipped.
-  - playwright: 158 passed.
+  - (pre-outage, not rerun after rebuild) pytest: 6027 passed, 18 skipped.
+  - (pre-outage, not rerun after rebuild) vitest: 57 files, 765 passed, 20 skipped.
+  - (pre-outage, not rerun after rebuild) playwright: 158 passed.
   - ruff: all checks passed. mypy: no issues in 122 files.
 
 ### NOT DONE (waits for V23 and the full GO)
@@ -150,10 +150,10 @@ Mutants: 7 of 8 killed. The survivor is equivalent: dropping the start-time cond
 
 Targeted: test_live, test_orphans, test_runs, test_jobs, test_memcap: 146 passed, 1 skipped.
 
-### CHECKS (BN FIX)
+### CHECKS (BN FIX, pre-outage, not rerun after rebuild)
 - `make test lint` under the fulltest lock, 02:42-02:55 EST at 8b473305, load 10.6.
-  - pytest: 6036 passed, 18 skipped. vitest: 765 passed, 20 skipped.
-  - playwright: 157 passed, 1 failed, so make stopped before lint (EXIT 2). The failure is `[phone-390x844] e2e/results.spec.ts:171` "M2 build condition: the map fits the 390 px frame": `box` was null, so the map was not laid out yet.
+  - (pre-outage, not rerun after rebuild) pytest: 6036 passed, 18 skipped. vitest: 765 passed, 20 skipped.
+  - (pre-outage, not rerun after rebuild) playwright: 157 passed, 1 failed, so make stopped before lint (EXIT 2). The failure is `[phone-390x844] e2e/results.spec.ts:171` "M2 build condition: the map fits the 390 px frame": `box` was null, so the map was not laid out yet.
 - No file under `app/` changed since the green full run at 2831a09f.
 - The spec run alone 3 times at load 9.7-11.9: 3 passed. A load flake, not this change.
 - `make lint` alone after it: exit 0 (ruff all checks passed, mypy no issues in 122 files).
