@@ -1,4 +1,4 @@
-// Unit tests of the D-2.6 partial stamp in the app (Session V21 WP3 part 2, lead GO 2026-11-16): a state result or Figure whose
+// Unit tests of the D-2.6 partial stamp on the Session F3 results pages (Session V21 WP3 part 2, lead GO 2026-11-16): a state result or Figure whose
 // excluded counties hold more than the partial share is never shown as an unstamped headline number. The results answer, the phone
 // answer, the home statewide sentence and the workbench run headline all start with the vocab "partial" label; every number is synthetic.
 import { describe, expect, it } from "vitest";
