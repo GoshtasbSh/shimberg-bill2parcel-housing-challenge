@@ -26,8 +26,16 @@ ANNUAL_BEBR = 100.0
 
 
 def _store(
-    per_year: dict[int, int], *, est: int | None = 2025, medium: int | None = 2030
+    per_year: dict[int, int],
+    *,
+    est: int | None = 2025,
+    medium: int | None = 2030,
+    partial: dict[int, int] | None = None,
+    period: bool = True,
 ) -> duckdb.DuckDBPyConnection:
+    """A synthetic store: per_year rows from annual files (period 'annual'), partial
+    rows from a year-to-date file (period 'year_to_date'); period False leaves the
+    column out (a store whose completeness is unknown)."""
     con = duckdb.connect(":memory:")
     cols = ["county_fips VARCHAR"]
     vals: list[object] = [FIPS]
@@ -46,13 +54,17 @@ def _store(
     con.execute(
         "CREATE TABLE p (year SMALLINT, county_fips VARCHAR, county_name VARCHAR, "
         "structure VARCHAR, bldgs BIGINT, units BIGINT, bldgs_reported BIGINT, "
-        "units_reported BIGINT)"
+        "units_reported BIGINT, period VARCHAR)"
     )
-    con.executemany(
-        "INSERT INTO p VALUES (?, ?, 'Alachua County', '1-unit', ?, ?, ?, ?)",
-        [[y, FIPS, n, n, n, n] for y, n in per_year.items()],
-    )
-    con.execute("CREATE VIEW permits AS SELECT * FROM p")
+    rows = [[y, FIPS, n, n, n, n, "annual"] for y, n in per_year.items()]
+    rows += [[y, FIPS, n, n, n, n, "year_to_date"] for y, n in (partial or {}).items()]
+    if rows:  # executemany refuses an empty list (checker LOW, V20-check)
+        con.executemany(
+            "INSERT INTO p VALUES (?, ?, 'Alachua County', '1-unit', ?, ?, ?, ?, ?)",
+            rows,
+        )
+    view = "SELECT * FROM p" if period else "SELECT * EXCLUDE (period) FROM p"
+    con.execute(f"CREATE VIEW permits AS {view}")  # noqa: S608
     return con
 
 
@@ -204,3 +216,28 @@ def test_a_null_gq_cell_keeps_the_gq_stamp_only() -> None:
     b = _bases(con)
     assert b.gq_share is None and b.terms_note is not None
     assert "group quarters" in b.terms_note and "B25004" not in b.terms_note
+
+
+# V20-vac (checker of V20-check, 2026-11-22): only complete permit years enter the
+# origin and the window. permits-bps rows carry period 'annual' (they come from the
+# Census BPS annual county files co{YYYY}a.txt); a year with any other row is not
+# complete. A store without the column cannot say, so no floor (NOT FOUND).
+
+
+def test_a_partial_latest_year_never_enters_the_window() -> None:
+    # the checker's case: 3 units of 2026 so far must not shift the window
+    b = _bases(_store({y: 200 for y in range(2015, 2026)}, partial={2026: 3}))
+    assert b.origin == 2026 and b.window == (2021, 2025)
+    assert b.observed_total == pytest.approx(1000.0)
+    assert 5 * b.annual == pytest.approx(1000.0)
+
+
+def test_a_store_without_the_period_column_applies_no_floor() -> None:
+    b = _bases(_store({y: 200 for y in range(2015, 2026)}, period=False))
+    assert b.annual == ANNUAL_BEBR and b.window is None
+    assert b.note is not None and "NOT FOUND" in b.note and "complete" in b.note
+
+
+def test_an_empty_permits_table_applies_no_floor() -> None:
+    b = _bases(_store({}))
+    assert b.annual == ANNUAL_BEBR and b.note is not None and "NOT FOUND" in b.note

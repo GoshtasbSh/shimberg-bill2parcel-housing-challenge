@@ -7,8 +7,10 @@ the five-year ceiling is max(L x BEBR annual, observed window total) when L is 5
 the BEBR projection step, read from the projection columns (est_YYYY to the first
 medium_YYYY after it), never hard-coded. The forward origin is the year after the
 county's latest permit year in the store; a backtest passes its origin t, and the
-window then holds years <= t - 1 only. Where L or a full window is not in the store,
-no floor is applied and the basis says why (NOT FOUND).
+window then holds years <= t - 1 only. Only complete years count: a year whose rows
+are not all from an annual BPS file (period 'annual') is left out (V20-vac). Where L
+or a full window is not in the store, no floor is applied and the basis says why
+(NOT FOUND).
 """
 
 from __future__ import annotations
@@ -26,6 +28,16 @@ _MEDIUM = re.compile(r"^medium_(\d{4})$")
 NO_STEP = (
     "floor NOT FOUND: the BEBR projection step (est_YYYY to medium_YYYY) is not in the "
     "store; the BEBR identity alone is the ceiling"
+)
+# V20-vac (checker of V20-check): only complete permit years enter the origin and
+# the window. permits-bps rows carry period 'annual' when they come from the Census
+# BPS annual county file co{YYYY}a.txt (layers/permits-bps); any other period (a
+# monthly or year-to-date file) leaves that year out.
+PERIOD_COLUMN = "period"
+ANNUAL = "annual"
+NO_COMPLETENESS = (
+    "floor NOT FOUND: the store's permits do not say which years are complete (no "
+    "period column); the BEBR identity alone is the ceiling"
 )
 NO_PERMITS = (
     "floor NOT FOUND: no BPS permits for the county in the store; the BEBR identity "
@@ -154,13 +166,21 @@ def bases(
     step = step_years(cols)
     acs = _acs(con, views, [str(r[0]) for r in rows])
     years: dict[str, dict[int, float]] = {}
+    unknown = False
     if "permits" in views:
-        for c, y, u in con.execute(
-            "SELECT county_fips, year, sum(units) FROM permits WHERE units IS NOT NULL "
-            "AND county_fips IN (SELECT unnest(?)) GROUP BY 1, 2",
-            [[str(r[0]) for r in rows]],
-        ).fetchall():
-            years.setdefault(str(c), {})[int(y)] = float(u)
+        pcols = {str(r[0]) for r in con.execute("DESCRIBE permits").fetchall()}
+        if PERIOD_COLUMN not in pcols:
+            unknown = True
+        else:
+            # V20-vac: a year counts only when every row of it comes from an annual
+            # file (period 'annual'); a year-to-date or monthly row makes it partial
+            for c, y, u in con.execute(
+                "SELECT county_fips, year, sum(units) FROM permits WHERE units IS NOT "
+                "NULL AND county_fips IN (SELECT unnest(?)) GROUP BY 1, 2 "
+                "HAVING bool_and(period = ?)",
+                [[str(r[0]) for r in rows], ANNUAL],
+            ).fetchall():
+                years.setdefault(str(c), {})[int(y)] = float(u)
     out: dict[str, CeilingBasis] = {}
     for c, v in rows:
         f = str(c)
@@ -174,7 +194,11 @@ def bases(
         if gq is not None:
             bebr *= 1.0 - gq
         missing = [n for n, x in ((NO_VACANCY, vac), (NO_GQ, gq)) if x is None]
-        b = _basis(f, bebr, step, years.get(f, {}), origin)
+        b = (
+            _no_floor(f, bebr, step, origin, NO_COMPLETENESS)
+            if unknown
+            else _basis(f, bebr, step, years.get(f, {}), origin)
+        )
         out[f] = dataclasses.replace(
             b, terms_note="; ".join(missing) or None, vacancy=vac, gq_share=gq,
             vacancy_variants=variants,
@@ -245,6 +269,12 @@ def _acs(
             for r in rows
         }
     return {}
+
+
+def _no_floor(
+    fips: str, bebr: float, step: int | None, origin: int | None, note: str
+) -> CeilingBasis:
+    return CeilingBasis(fips, bebr, step, origin, None, None, bebr, "bebr", note)
 
 
 def _basis(

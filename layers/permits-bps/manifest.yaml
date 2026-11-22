@@ -15,8 +15,10 @@ fields:
 - units
 - bldgs_reported
 - units_reported
+- period
 consumer_steps:
 - calibration
+- take_up
 refresh_cadence: yearly, when the Census Bureau publishes the next annual county file co{YYYY}a.txt (co2025a.txt had Last-Modified 2026-05-14 when checked on 2026-10-04)
 status: connected
 coverage: statewide
@@ -26,6 +28,7 @@ snapshot:
   rows: 2948
 known_limits:
 - Source files are https://www2.census.gov/econ/bps/County/co2015a.txt to co2025a.txt (11 files, 366,773 to 375,314 bytes each, every one HTTP 200 with 67 Florida county rows of 30 fields when read on 2026-10-04); they are deleted after conversion.
+- 'period (V20-vac, 2026-11-22) is ''annual'' on every row: each row comes from an annual county file co{YYYY}a.txt, a whole calendar year. b2p.ceiling counts a year in the D-1.14 demand-ceiling floor only when all its rows are annual, so a monthly or year-to-date file could never enter the window.'
 - 'Annual files only. The session file asks for monthly permits, but the monthly county files leave out counties that do not report that month: co1806c.txt held 26 Florida counties and no Alachua row, co2206c.txt held all 67 (read 2026-10-04). Monthly series: NOT DONE.'
 - bldgs and units are the "Estimates with Imputation" columns (fields 7 to 18), which the layout document https://www2.census.gov/econ/bps/Documentation/cntyasc.pdf (dated 2022-02-09, read 2026-10-04) says "includes reported data for monthly respondents and imputed data for nonrespondents"; bldgs_reported and units_reported are the "Reported Only" columns (fields 19 to 30), "includes only reported data for respondents".
 - 'Scope per the same document: "building permit statistics on new privately-owned residential construction", "the County totals for all counties in which permit offices are requested to report". By that wording publicly owned construction and work that is not new construction are not counted.'
