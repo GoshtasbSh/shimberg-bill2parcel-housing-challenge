@@ -135,3 +135,28 @@ Lead answers Q1-Q6 all (a). Main merged first (593a3d17). Only BN-1 to BN-3 buil
 - BN-3 code was drafted together with its tests, not strictly test first.
 
 BN BUILT
+
+## BN FIX (lead checker PASS on BN-1 to BN-3, six items, 2026-11-16)
+
+Commit 8b473305. Every item started from a failing test. The two that already passed were made to kill their mutant.
+1. `prepare_standby` catches OSError on spawn, logs it and goes on without a standby. A submit stays 202 and a published run stays done. Tests: `test_a_standby_that_cannot_spawn_never_fails_the_submit_or_the_run`, `test_a_published_run_stays_done_when_the_next_standby_cannot_spawn`.
+2. Reply-id check: `test_a_reply_to_another_request_id_is_never_taken_as_the_answer`. The handler sends a stale id first; the mutant `if False` now fails.
+3. The allowlist test ignores LC_CTYPE (PEP 538 coercion) as well as __CF_USER_TEXT_ENCODING.
+4. Restore: a record with token "", a start time and pgid == pid takes a quiet info path ("standby run child, proved by start time only"), not the "forged or corrupt" warning. A tokenless record with no start time is still never signalled. Tests in `api/tests/test_orphans.py`.
+5. `RUN_CHILD` sends `{"took": true}` right after it reads its arguments. A standby that ends before that line (watchdog kill while idle, external signal) raises `_StandbyLost`, and the job retries once on a fresh tokened child. A standby that ends after `took` is not retried: the job fails as before. Tests: `test_a_standby_killed_before_it_took_the_args_retries_on_a_fresh_child`, `test_a_standby_that_dies_after_it_took_the_args_is_not_retried`.
+6. Live `close()` repeats the group kill while it waits for the lock, at most `LIVE_CLOSE_S` 5.0 s (`estimate`). `_ensure` checks `_closed` right after the spawn and stops the new child. Tests: `test_close_during_a_worker_start_is_bounded_and_leaves_no_child`, `test_a_close_that_lands_during_the_spawn_stops_the_new_child`.
+
+Mutants: 7 of 8 killed. The survivor is equivalent: dropping the start-time condition in item 4 changes only the log line, because with no start time no proof exists and the group is never signalled either way.
+
+Targeted: test_live, test_orphans, test_runs, test_jobs, test_memcap: 146 passed, 1 skipped.
+
+### CHECKS (BN FIX)
+- `make test lint` under the fulltest lock, 02:42-02:55 EST at 8b473305, load 10.6.
+  - pytest: 6036 passed, 18 skipped. vitest: 765 passed, 20 skipped.
+  - playwright: 157 passed, 1 failed, so make stopped before lint (EXIT 2). The failure is `[phone-390x844] e2e/results.spec.ts:171` "M2 build condition: the map fits the 390 px frame": `box` was null, so the map was not laid out yet.
+- No file under `app/` changed since the green full run at 2831a09f.
+- The spec run alone 3 times at load 9.7-11.9: 3 passed. A load flake, not this change.
+- `make lint` alone after it: exit 0 (ruff all checks passed, mypy no issues in 122 files).
+- Not re-run: the full suite as one green pass at 8b473305. Ask if you want it before merge.
+
+BN FIX BUILT
