@@ -2142,6 +2142,10 @@ export interface components {
             inputs?: components["schemas"]["InputHash"][];
             /** Layer Snapshots */
             layer_snapshots: components["schemas"]["LayerSnapshotRef"][];
+            /** Ledgers */
+            ledgers?: {
+                [key: string]: string;
+            } | null;
             /** Lock Sha */
             lock_sha?: string | null;
             /**
