@@ -263,6 +263,24 @@ def _reap(child: Child) -> None:
     child._done.set()
 
 
+def _reap_within(pid: int, seconds: float) -> bool:
+    """Reap pid with WNOHANG polls until seconds pass; True once it is reaped (or
+    was never ours to reap), False at the deadline (V25: a bounded reap)."""
+    end = time.monotonic() + seconds
+    while True:
+        try:
+            done, _ = os.waitpid(pid, os.WNOHANG)
+        except ChildProcessError:
+            return True
+        except InterruptedError:
+            continue
+        if done == pid:
+            return True
+        if time.monotonic() >= end:
+            return False
+        time.sleep(_POLL_S)
+
+
 def spawn(
     args: Sequence[str],
     *,
@@ -338,9 +356,9 @@ def spawn(
             os.killpg(pid, signal.SIGKILL)
         if reaper is not None and reaper.is_alive():
             reaper.join(GONE_WAIT_S)
-        else:
-            with contextlib.suppress(ChildProcessError):
-                os.waitpid(pid, 0)
+        elif not _reap_within(pid, GONE_WAIT_S):
+            # Never block the API forever on a child that outlived SIGKILL.
+            log.error("child %d outlived SIGKILL after a failed spawn setup", pid)
         for end in parent.values():
             if end is not None:
                 with contextlib.suppress(OSError):
