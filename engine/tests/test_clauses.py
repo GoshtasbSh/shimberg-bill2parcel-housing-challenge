@@ -1,0 +1,78 @@
+# These tests check the clause levers of a bill file (D-3.1, B10b; V25 WP3): every
+# approved or edited numeric parameter rule is a lever with 3 to 5 levels (its value
+# times the registered multipliers, an int rule rounded, a level the rule would refuse
+# dropped), the edited rules file at one level changes that one rule only and tags it
+# edited, and the affected counties follow the file's scope. Session V25 wrote them
+# before the code; the bill file is the repo's own, the levels are planted estimates.
+from pathlib import Path
+
+import pytest
+from b2p import clauses
+from b2p.rules import load_rules, rules_hash, runnable_problems
+
+BILL = Path(__file__).resolve().parents[2] / "rules" / "livelocal-sb1730-2025.yaml"
+
+
+def test_every_numeric_parameter_rule_is_a_lever_with_3_to_5_levels() -> None:
+    rf = load_rules(BILL)
+    levers = {lv.rule_id: lv for lv in clauses.clause_levers(rf)}
+    numeric = {
+        r.id
+        for r in rf.rules
+        if r.kind == "parameter"
+        and r.status in ("approved", "edited")
+        and isinstance(r.value, int | float)
+        and not isinstance(r.value, bool)
+    }
+    assert set(levers) <= numeric and levers, levers
+    for lever in levers.values():
+        assert 3 <= len(lever.levels) <= 5, lever
+        assert list(lever.levels) == sorted(set(lever.levels)), lever
+        assert lever.default in lever.levels, "the run's own value is a level"
+    assert "d013" not in levers, "a bool rule is no lever"
+    stories = levers["d009"]  # 3 stories (int): rounded, no repeats
+    assert all(float(x).is_integer() for x in stories.levels)
+
+
+def test_a_level_the_rule_would_refuse_is_dropped() -> None:
+    rf = load_rules(BILL)
+    share = next(lv for lv in clauses.clause_levers(rf) if lv.rule_id == "d003")
+    assert all(0.0 <= x <= 1.0 for x in share.levels), share
+
+
+def test_the_edited_file_changes_one_rule_and_tags_it_edited() -> None:
+    rf = load_rules(BILL)
+    lever = next(lv for lv in clauses.clause_levers(rf) if lv.rule_id == "d019")
+    level = lever.levels[-1]
+    edited = clauses.edited_rules(rf, "d019", level)
+    rule = next(r for r in edited.rules if r.id == "d019")
+    assert rule.value == level and rule.status == "edited"
+    assert rule.reviewer == clauses.REVIEWER and rule.reviewed_at is not None
+    others = [r for r in edited.rules if r.id != "d019"]
+    assert others == [r for r in rf.rules if r.id != "d019"]
+    assert runnable_problems(edited) == []
+    assert rules_hash(edited) != rules_hash(rf)
+    again = clauses.edited_rules(rf, "d019", level)
+    assert rules_hash(again) == rules_hash(edited), "the same level, the same file"
+    with pytest.raises(ValueError, match="not a level"):
+        clauses.edited_rules(rf, "d019", 0.123)
+    with pytest.raises(ValueError, match="no clause lever"):
+        clauses.edited_rules(rf, "d013", 1.0)
+
+
+def test_affected_counties_follow_the_scope() -> None:
+    rf = load_rules(BILL)
+    assert clauses.affected_counties(rf, ["12001", "12003"]) == ["12001", "12003"]
+    county = rf.model_copy(
+        update={"scope": rf.scope.model_copy(
+            update={"applies_to": "county", "jurisdictions": ["12001"]})}
+    )  # fmt: skip
+    assert clauses.affected_counties(county, ["12001", "12003"]) == ["12001"]
+    town = rf.model_copy(
+        update={"scope": rf.scope.model_copy(
+            update={"applies_to": "municipality", "jurisdictions": ["1225175"]})}
+    )  # fmt: skip
+    places = {"1225175": {"12001"}}
+    assert clauses.affected_counties(town, ["12001", "12003"], places) == ["12001"]
+    with pytest.raises(ValueError, match="place"):
+        clauses.affected_counties(town, ["12001"])

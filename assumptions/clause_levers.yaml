@@ -1,0 +1,9 @@
+# The clause-lever levels of a bill file (06-DESIGN D-3.1, B10b): every approved or
+# edited numeric parameter rule is a lever whose levels are its own value times these
+# multipliers. Session V25 WP3 made it; b2p.clauses.load_multipliers reads it.
+#
+# Every multiplier is an `estimate` (no official source sets a clause slider range);
+# the team lead reviews them (TEAM LEAD REVIEW table in docs/reports/v2/session-V25.md)
+# and may edit them here. 3 to 5 rising multipliers, 1.0 among them (the run itself).
+multipliers: [0.5, 0.75, 1.0, 1.25, 1.5]
+source: "estimate: half to one and a half times the bill's own value, in quarter steps; an int rule (stories, units, years) is rounded and repeats dropped; a level the rule's own value check refuses (a share over 1) is dropped"

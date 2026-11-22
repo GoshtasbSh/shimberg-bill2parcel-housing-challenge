@@ -296,3 +296,15 @@ RECOVERED
 | LIVE_BYTES (live worker cap in the D-2.5 sum) | 1,280 MiB | estimate, lead prep answer Q4 |
 | LEVERS_TIME_S (levers job limit) | 1,800 s | estimate, 10x the declared 3 min target |
 | Pre-bake wall target, Alachua | under 180 s | estimate, lead 2026-11-22, declared before measure |
+
+## WP3 part 3: clause levers (engine)
+
+- `b2p.clauses` (D-3.1, B10b): a clause lever is an approved or edited `parameter` rule with a number value (not bool). Levels = value x multipliers in `assumptions/clause_levers.yaml` ([0.5, 0.75, 1.0, 1.25, 1.5], `estimate`). An int rule is rounded and repeats are dropped. A level the rule's own value check refuses is dropped. Fewer than 3 levels means no lever.
+- `edited_rules(rf, rule_id, level)` changes that one rule, tagged `edited` with reviewer `clause-lever`. It keeps the rule's review time, so the same level gives the same file hash.
+- `affected_counties(rf, run_counties, place_counties)`: state scope = all run counties; county scope = the named ones; municipality scope = counties holding a parcel in a named place.
+- The TEAM LEAD questions Q1 to Q5 (lever definition, affected counties, the amendment job shape, the pre-bake, the N7 wall target) were sent to the lead 2026-11-22. This part is built on default (a) of Q1 and Q2.
+- Tests: engine test_clauses.py 4, written before the code.
+
+| TEAM LEAD REVIEW | value | source |
+|---|---|---|
+| Clause-lever multipliers | 0.5, 0.75, 1.0, 1.25, 1.5 | estimate |
