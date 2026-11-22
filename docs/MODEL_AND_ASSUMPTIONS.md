@@ -38,7 +38,7 @@ Compiled Live Local Act rules files (rules/livelocal*.yaml) run on the same path
 
 **Scope.**
 - Geography: Florida. The engine runs any county set and aggregates to the state. The real data on this machine is Alachua only, and the statewide run waits for TL-6.
-- Unit of analysis: the parcel. Parcels with identical inputs are grouped into atoms and priced once. The reference run had 62,880 atoms (method §24).
+- Unit of analysis: the parcel. Parcels with identical inputs are grouped into atoms and priced once. The reference run had 63,478 atoms (run 08d346a2, method §24).
 - Horizon: 5 years (`simulation_horizon_years` 5, estimate).
 - Draws: 1,024 (`simulation_draws`, estimate). Seed: 42 (`simulation_seed`).
 - Outcome: permits authorized, the Census Building Permits Survey (BPS) measure.
@@ -85,11 +85,11 @@ Compiled Live Local Act rules files (rules/livelocal*.yaml) run on the same path
 | Key | Value | Status |
 |---|---|---|
 | `cap_rate` | 0.055 (normal, spread 0.005) | estimate |
-| `interest_rate` | 0.08 (normal, spread 0.01) = prime 0.07 + spread 0.01 | prime: Federal Reserve H.15; spread: estimate |
+| `interest_rate` | 0.08 (normal, spread 0.01) = `prime_rate_h15` 0.07 + `interest_rate_spread` 0.01 | prime: Federal Reserve H.15; spread: estimate |
 | `loan_to_cost` | 0.7 (uniform 0.6 to 0.8) | estimate (D-1.17) |
 | `soft_cost_share`, `builder_margin` (rental) | 0.25 (0.2 to 0.3); 0.15 (0.1 to 0.2) | estimate |
 | `soft_cost_share_for_sale`, `builder_margin_for_sale` | 0.0514; 0.1569 | NAHB Eye on Housing, Cost of Constructing a Home |
-| `construction_months_1_unit`, `2_to_4`, `5_plus` | 6.6, 7.8, 14.7 | Census and HUD Survey of Construction |
+| `construction_months_1_unit`, `construction_months_2_to_4_units`, `construction_months_5_plus_units` | 6.6, 7.8, 14.7 | Census and HUD Survey of Construction |
 | Hard cost, non-ADU options | BPS county value per unit x `hard_cost_scale_1_to_4_units` 1.0 (spread 0.15) or `hard_cost_scale_5_plus_units` 1.0 to 1.4 | BPS (construction-cost-bps layer); scales estimate |
 | `hard_cost_per_sqft` (ADU only; BPS has no ADU class) | 200 (spread 30) | estimate |
 | `rent_premium_new_build` | 0.3547 (uniform 0.2329 to 0.4766) | estimate from ACS B25111 (rents-acs layer) |
@@ -168,7 +168,7 @@ Cleaning steps (docs/data.md has each in full):
 | fees-benchmark | 0.0 | 0.0 to 0.0 | 6.7% |
 | parking-benchmark | 0.0 | 0.0 to 0.0 | 6.7% |
 
-In the draws where the bill hits the ceiling, the two demand-limited headlines are the ceiling minus today, not what the parcels could supply; the ceiling is never below observed permits (A6). Section 6 gives the uncapped figures. The ADUs are a separate line (D-1.41): the adu benchmark adds 2.7 ADUs (1.9 to 3.4) over five years.
+Each draw's difference is at most the ceiling minus today, and equals it where the bill hits the ceiling, so the two demand-limited headlines measure demand, not what the parcels could supply; the ceiling is never below observed permits (A6). Section 6 gives the uncapped figures. The ADUs are a separate line (D-1.41): the adu benchmark adds 2.7 ADUs (1.9 to 3.4) over five years.
 
 ## 5. Limitations and known edge cases
 
@@ -190,7 +190,7 @@ In the draws where the bill hits the ceiling, the two demand-limited headlines a
 ## 6. Sensitivity notes (what changes when input changes)
 
 - **Uncapped supply (Alachua, run 08d346a2).** Without the demand ceiling, the five-year units are a median 19,138.2 (80% interval 8,957.1 to 36,152.9) under the missing-middle bill and 12,745.9 (6,658.2 to 21,775.2) under transit, against 6,700.0 (4,164.2 to 10,839.2) today, new plats included (DIAGNOSTIC; state.json fields `uncapped_bill` and `uncapped_today`, method §23). The ceiling (11,648 over five years) is what holds the headlines at 4,345.7 and 3,432.4 in the median.
-- **Where the rise comes from.** The whole missing-middle rise comes from parcels that gain a valid option: 20,619 parcels go from no option to at least one. Valid options per parcel rise on average from 0.10 today to 0.68 under missing-middle and 0.14 under transit. The smooth rule (A3) adds about 11-12% of the rise (V21 decomposition on run 8f5fccc3, the same fit and data date with the same headlines; docs/reports/v2/session-V21.md).
+- **Where the rise comes from.** The whole missing-middle rise comes from parcels that gain a valid option: 20,619 parcels go from no option to at least one. Valid options per parcel rise on average from 0.10 today to 0.68 under missing-middle and 0.14 under transit. The smooth rule (A3) adds about 11-12% of the rise (V21 decomposition on run 8f5fccc3, the same fit and data date, before the D-1.14 floor; the uncapped values are unchanged by the floor; its numbers are means over 1,024 draws on 8f5fccc3; docs/reports/v2/session-V21.md).
 - **beta sweep** (`b2p run sweep`, 110 s at a load of 22 to 130, not judged; beta-sweep output of run 08d346a2, DIAGNOSTIC). Five-year permits, bill minus today, median (p90), at each registered beta:
 
 | beta | missing-middle | transit | fees | parking | adu |
