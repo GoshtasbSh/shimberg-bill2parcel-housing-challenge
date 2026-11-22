@@ -1018,7 +1018,7 @@ READY: unblocks V21
 ### Re-measure (1,024 draws, seed 42, fit years 2016-2019)
 - nal-prior-dor 2023F (no longer served) is not read: fit_year builds atoms from Map Data 2015F-2018F PINs plus current NAL rolled back. Only the V26 backtest origin 2024 reads it.
 - Not byte-identical to the old vintage: atoms kept 23,793 (old 23,801), and H0 moved, so the inputs changed.
-- One protocol change, sha 1dfb8d4781ffb63713444acbfbfe9936439dbf33a99c463ca32d30e311946038 (awaiting lead approval; APPROVED_SHA unchanged).
+- One protocol change, sha 6126d250fe93500a7aafe46fce10b32a75354f2ba95a05c07f05a46354e2b188 (awaiting lead approval; APPROVED_SHA unchanged).
   - max_g@1.0.0 re-measured, the old value kept as "superseded (FGIO parcels 2025 vintage, no longer served; Dropbox outage 2026-11-21)", 2026-11-22.
   - smooth_max@2.0.0 measured.
 
@@ -1043,14 +1043,15 @@ At the top sweep beta, old 0.080924 / new 0.082005:
 - Unfit draws: 0 in every smooth class at every beta.
 
 - The smooth e0 (0.513) is still above the whole e prior (high 0.4741), so the floor label and caveat stay on every headline. option_switch is positive at every beta.
-- Fitted file: validation/fitted/12001-5fcd8628b1574be9d28c0f1b6bcbe6e2cd6ff59acc52cabde8fe26d4667c689c.json.
-  - Schema 4, protocol 1dfb8d47, data.lock 208313ab, 1,024 draws. It loads as a real file.
+- Lead text fix: both beta_floor atoms lines name H0 5,934,266 sq ft; max_g gives replicate SE 5.1e-5, and smooth says its replicate SE was not measured (full-sample e0 only). Re-registered (sha 6126d250, was 1dfb8d47) and the fitted file rebound with the same assertion (content identical but protocol_sha).
+- Fitted file: validation/fitted/12001-8a11fcb3c800e0aa1ee7c12ed0beec4b901e05ab6aa99a198a47a7bdb8450bcd.json.
+  - Schema 4, protocol 6126d250, data.lock 208313ab, 1,024 draws. It loads as a real file.
   - code_sha 5ee7ad9f: the fit ran on 4164ccc; 5ee7ad9 changes only register_e0.
   - The stale 08bf6800 file is removed.
 - Bench (builder timing, not judged; load 160 to 17): 3,634 s wall. max_g e0 2,044 s; build: prepare 86, 4-class sweep 448, pooled 184, smooth sweep 651, smooth e0 213 s. Peak RSS 2.4 GB.
 
 ### Open
-- Red until others act: test_methods_default_equals_the_registry_defaults (V21 REGISTRY default) and the 2 approved-sha tests (lead approval of 1dfb8d47).
+- Red until others act: test_methods_default_equals_the_registry_defaults (V21 REGISTRY default) and the 2 approved-sha tests (lead approval of 6126d250).
 - The full make test lint has not run (the lead holds the lock).
 - One-rule check at V21's merge: b2p.smooth agrees with methods.lse_shares within 1e-12 on planted data, then smooth.py imports lse_shares.
 

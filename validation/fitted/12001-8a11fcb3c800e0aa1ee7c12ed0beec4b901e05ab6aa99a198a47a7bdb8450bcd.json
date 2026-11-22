@@ -72826,7 +72826,7 @@
  "notes": {},
  "planted": false,
  "pooled_2_4_label": "estimate: one alpha for picked 2-unit and 3-4 unit options, fitted per draw at each sweep beta to their summed BPS target; chosen after the per-class fit (protocol option_class_rule)",
- "protocol_sha": "1dfb8d4781ffb63713444acbfbfe9936439dbf33a99c463ca32d30e311946038",
+ "protocol_sha": "6126d250fe93500a7aafe46fce10b32a75354f2ba95a05c07f05a46354e2b188",
  "rho_y": {
   "by_class": {
    "1-unit": -0.2076485810594871,

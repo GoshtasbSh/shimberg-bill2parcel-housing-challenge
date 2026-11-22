@@ -538,8 +538,9 @@ beta_floor:
     - 2018
     - 2019
     atoms: fit-year vintage atoms 2016-2019 (b2p.fit_year, rollback >= y-1), stacked 1/4; denominator
-      e0_treated_area (residential living area of the treated 100 m cells); re-measured on FGIO parcels
-      2026-11-18 after the Dropbox outage, team lead decision 2026-11-22; code 5ee7ad9f, data.lock 208313ab
+      e0_treated_area (residential living area of the treated 100 m cells, H0 5,934,266 sq ft); replicate
+      SE 5.1e-05; re-measured on FGIO parcels 2026-11-18 after the Dropbox outage, team lead decision
+      2026-11-22; code 5ee7ad9f, data.lock 208313ab
     remeasure: re-measured on FGIO parcels 2026-11-18 after the Dropbox outage, team lead decision 2026-11-22
     superseded:
     - label: superseded (FGIO parcels 2025 vintage, no longer served; Dropbox outage 2026-11-21)
@@ -581,6 +582,7 @@ beta_floor:
     - 2019
     atoms: smooth best-hazard rule (option_class_rule 2.0.0), pooled 2-4 class; fit-year vintage atoms
       2016-2019 (b2p.fit_year, rollback >= y-1), stacked 1/4; alpha solved jointly at beta 0 per draw
-      (b2p.smooth, 1024 draws); denominator e0_treated_area as max_g@1.0.0; capacity bound holds the base
-      softmax shares (b2p.smooth.held); re-measured on FGIO parcels 2026-11-18 after the Dropbox outage,
-      team lead decision 2026-11-22; code 5ee7ad9f, data.lock 208313ab
+      (b2p.smooth, 1024 draws); denominator e0_treated_area as max_g@1.0.0 (H0 5,934,266 sq ft); replicate
+      SE not measured (full-sample e0 only); capacity bound holds the base softmax shares (b2p.smooth.held);
+      re-measured on FGIO parcels 2026-11-18 after the Dropbox outage, team lead decision 2026-11-22;
+      code 5ee7ad9f, data.lock 208313ab
