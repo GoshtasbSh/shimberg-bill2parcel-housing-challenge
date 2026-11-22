@@ -799,4 +799,8 @@ Reading: the log-sum-exp adds little. The rise comes from about 20,600 parcels w
   - 9 only run to the end and should be converted next (a follow-up).
 - Any new raw start in a test file fails the lint. Tests first: 3 new tests in test_call_lint.py.
 
+### Full make test lint at 28dacf0 (lock 06:10 EST, ports 5321/8321/8322/8323)
+- pytest 7,366 passed, 20 skipped; vitest 78 files, 1,077 passed, 28 skipped; lint clean.
+- e2e 515 passed, 340 skipped, 1 failed: `keyboard.spec.ts` (desktop) hit the 30 s test timeout at load about 20. Re-run alone it passed in 1.0 s. No app code changed in this round (types.ts was regenerated only). RC 2 from that one timeout. Lock released.
+
 BLOCKED: waiting for the lead: the quiet-window A/B and bench
