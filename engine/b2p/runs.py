@@ -45,6 +45,8 @@ from b2p import (
     __version__,
     atomstore,
     checkpoint,
+    hazard,
+    hazard_draws,
     hazard_run,
     numprint,
     places,
@@ -166,6 +168,51 @@ FITTED_SHOWN = "validation/fitted"
 
 class ReproduceError(ValueError):
     """An input changed since the run, or the run folder cannot be reproduced."""
+
+
+@dataclass(frozen=True)
+class LeverPoint:
+    """One lever level (V25 WP1, WP3; b2p.levers): the slider overrides, an r_dev
+    quantile of each class's registered range (every draw at that r) and a position
+    in the fitted beta sweep (every draw at that beta with its alpha); None keeps
+    the run's own value."""
+
+    overrides: hazard.Overrides | None = None
+    r_dev_q: float | None = None
+    beta_q: float | None = None
+
+
+@dataclass(frozen=True)
+class AtomsRun:
+    """A 2.x run read back from its atom tables and replay file (load_atoms_run)."""
+
+    path: Path
+    m: RunManifest
+    s: AssumptionSet
+    fips: list[str]
+    found: AtomSet
+    ceilings: dict[str, float]
+    r_ranges: tuple[list[float], list[float]] | None
+    flags: dict[tuple[str, str], CountyFlags]
+    counts: tuple[dict[tuple[str, str, str], float], dict[tuple[str, str, str], float]]
+    funnels: dict[str, list[FunnelStage]]
+    ids: list[str]
+    stamp_share: Any
+    loaded: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class Remade:
+    """A run's results made again from its atoms (remade)."""
+
+    state: Any
+    county: Any
+    extras: tuple[Any, Any, Any]
+    rolled: places.PlaceRollup
+    merged: AtomSet
+    per_draw: Any
+    adu_refused: str | None
+    meaningful: tuple[float, float] | None
 
 
 @dataclass(frozen=True)
@@ -594,6 +641,43 @@ def _hazard_setup(
     )  # fmt: skip
 
 
+def _point_draws(
+    hz: _Hazard,
+    fips: Sequence[str],
+    r_ranges: tuple[list[float], list[float]] | None,
+    point: LeverPoint,
+) -> Any:
+    """Return the run's hazard draws at a lever point (V25): every draw's r_dev at
+    the r_dev_q quantile of each class's registered range, and every draw at the
+    beta_q position of the fitted beta sweep with that beta's own alpha (as
+    hazard_run.beta_sweep does). Raise ValueError when the run has no such lever."""
+    u = hz.hd.u
+    if point.r_dev_q is not None:
+        if u.r_dev is None or r_ranges is None:
+            raise ValueError(
+                "refused: lever r_dev: the run has no developer parking terms "
+                "(benchmark 4 parking)"
+            )
+        lo = np.asarray(r_ranges[0], dtype=np.float64)
+        hi = np.asarray(r_ranges[1], dtype=np.float64)
+        r = lo + float(point.r_dev_q) * (hi - lo)
+        u = dataclasses.replace(
+            u, r_dev=np.ascontiguousarray(np.broadcast_to(r, np.shape(u.r_dev)))
+        )
+    if point.beta_q is not None:
+        points = (
+            protocol.beta_rule(*FITTED_PROTOCOL).sweep_points
+            if hz.beta is not None
+            else hazard_run.PLANTED_SWEEP_POINTS
+        )
+        inputs, _ = hazard_run.sweep_inputs(hz.params, fips, points=points)
+        b, alpha = inputs[round(float(point.beta_q) * (len(inputs) - 1))]
+        u = dataclasses.replace(
+            hazard_draws.with_alpha(u, alpha), beta=np.full(u.n, float(b))
+        )
+    return u
+
+
 def _hazard_sim(
     s: AssumptionSet,
     fips: Sequence[str],
@@ -604,6 +688,7 @@ def _hazard_sim(
     n_draws: int,
     seed: int,
     r_ranges: tuple[list[float], list[float]] | None = None,
+    point: LeverPoint | None = None,
 ) -> tuple[
     Simulated, list[str], str | None, tuple[float, float] | None, list[str],
     places.PlaceRollup, float, AtomSet,
@@ -614,9 +699,13 @@ def _hazard_sim(
     the place rollup (A2-10, V23) with its exactness-gate gap (b2p.places.check
     raises above the gate), and the merged atom set the hazard read (V23: the atom
     tables and the replay file are made from it, so no second merge; b2p.atomstore,
-    V23). The beta sweep is its own job (run_sweep)."""
+    V23). The beta sweep is its own job (run_sweep). point (V25, b2p.levers) moves
+    one lever: its draws are changed before the ADU fit, its overrides reach the
+    hazard; None is the run itself, byte for byte."""
     hz = _hazard_setup(s, fips, loaded, parts, n_draws, seed, r_ranges)
     params, hd, found, regrouped = hz.params, hz.hd, hz.found, hz.regrouped
+    if point is not None:
+        hd = dataclasses.replace(hd, u=_point_draws(hz, fips, r_ranges, point))
     # D-1.41 (lead decision "ADU alpha"): alpha_ADU per draw from the drawn rate;
     # without a registered adu_rate a real run fits no ADU and publishes none.
     rate_prior, adu_labels = hazard_run.adu_rate_of(
@@ -636,6 +725,7 @@ def _hazard_sim(
     sim = hazard_run.simulate(
         found, u, ceilings, resolved, regrouped=regrouped,
         new_plat={c: params[c].new_plat for c in fips}, cells=True,
+        overrides=None if point is None else point.overrides,
     )  # fmt: skip
     sim = dataclasses.replace(sim, replicate=hd.replicate)  # D-4.7: RQMC SEs
     # A2-10 (V23, STATUS "A2-10 rollup owner"): per place and draw, gated against
@@ -1475,19 +1565,20 @@ def current_store_hashes(
     return now
 
 
-def reproduce_from_atoms(
-    manifest_path: Path, data: Path | None = None, out: Path | None = None
-) -> ReproduceReport:
-    """Re-simulate a 2.x run from its atom tables and replay file and compare every
-    output they make (B15b, D-4.9, V23 WP3).
+def load_atoms_run(
+    manifest_path: Path,
+    data: Path | None = None,
+    tables: Mapping[str, pa.Table] | None = None,
+) -> AtomsRun:
+    """Read and check what a 2.x run's atom tables and replay file give back (V23
+    WP3), for reproduce_from_atoms and the lever points (V25 WP1, WP3).
 
     No parcel, rule or store is read: the atoms (atoms/<fips>.parquet) and the
     replay file (atoms/replay.json) are checked against their sha in the run
     manifest, the assumption set and fitted files against their input hashes, and
-    the replay's ceilings against the run's ceiling input. The draws, the hazard,
-    the place rollup and the results are then made again (the run's own code) and
-    each output's sha compared. out, when given, receives the remade files and the
-    run's manifest, so the Figures can be read from it (figure.answers_from_run).
+    the replay's ceilings against the run's ceiling input. tables (the live store's
+    mapped tables by release name, each checked against its release sha when it was
+    mapped) replace the table reads; the replay file is always read and checked.
     """
     path = _manifest_path(manifest_path)
     run_dir = path.parent
@@ -1504,7 +1595,14 @@ def reproduce_from_atoms(
             f"run {m.run_id} has no atom tables or replay file to reproduce from"
         )
     bodies: dict[str, bytes] = {}
-    for name in [*tables_named, atomstore.REPLAY_FILE]:
+    if tables is not None:  # the live store checked each table's release sha
+        absent = [n for n in tables_named if n not in tables]
+        if absent:
+            raise ReproduceError(
+                f"run {m.run_id}: the mapped tables lack {', '.join(absent)}"
+            )
+    to_read = tables_named if tables is None else []
+    for name in [*to_read, atomstore.REPLAY_FILE]:
         try:
             body = (run_dir / name).read_bytes()
         except OSError as exc:
@@ -1543,11 +1641,15 @@ def reproduce_from_atoms(
     fips = [COUNTY_FIPS[n] for n in m.counties]
     try:  # a replay file without a key or with a wrong shape is refused by name
         replay = json.loads(bodies[atomstore.REPLAY_FILE])
-        tables = {
-            Path(n).stem: pq.read_table(pa.BufferReader(bodies[n]))
+        by_stem = {
+            Path(n).stem: (
+                pq.read_table(pa.BufferReader(bodies[n]))
+                if tables is None
+                else tables[n]
+            )
             for n in tables_named
         }
-        found = atomstore.rebuild(tables, replay)
+        found = atomstore.rebuild(by_stem, replay)
         ctx = replay["run"]
         replay_fips = list(replay["atoms"]["fips"])
         ceilings = {str(k): float(v) for k, v in ctx["ceilings"].items()}
@@ -1589,15 +1691,57 @@ def reproduce_from_atoms(
         if i.role == "fitted"
     )
     loaded_fitted, _ = _fitted_inputs(m.counties, fitted, planted)
+    return AtomsRun(
+        path=path, m=m, s=s, fips=fips, found=found, ceilings=ceilings,
+        r_ranges=r_ranges, flags=flags, counts=counts, funnels=funnels, ids=ids,
+        stamp_share=stamp_share, loaded=loaded_fitted,
+    )  # fmt: skip
+
+
+def remade(a: AtomsRun, point: LeverPoint | None = None) -> Remade:
+    """Return the run's results made again from its atoms (the run's own code from
+    _hazard_sim), at one lever point (None: the run itself). The bytes depend only
+    on the atoms, the replay and the point, never on where the tables came from."""
+    m, s, fips = a.m, a.s, a.fips
     sim, _, adu_refused, meaningful, notes, rolled, _, merged = _hazard_sim(
-        s, fips, loaded_fitted, [found], ceilings, resolve_methods(s), m.draws,
-        m.seed, r_ranges,
+        s, fips, a.loaded, [a.found], a.ceilings, resolve_methods(s), m.draws,
+        m.seed, a.r_ranges, point=point,
     )  # fmt: skip
     chosen = cast(Metric, m.outcome_metric)
     county, state, adu_rows, plat_rows, se_rows = _v2_results(
-        sim, flags, counts, funnels, ids, chosen, stamp_share, adu_refused,
-        meaningful, notes, demand_limited_share(s)[0],
+        sim, a.flags, a.counts, a.funnels, a.ids, chosen, a.stamp_share,
+        adu_refused, meaningful, notes, demand_limited_share(s)[0],
     )  # fmt: skip
+    per_draw = outcome_draws(
+        sim, a.flags, chosen, frame_hash(m.seed, m.draws, stochastic_keys(s))
+    )
+    return Remade(
+        state=state, county=county, extras=(adu_rows, plat_rows, se_rows),
+        rolled=rolled, merged=merged, per_draw=per_draw, adu_refused=adu_refused,
+        meaningful=meaningful,
+    )  # fmt: skip
+
+
+def reproduce_from_atoms(
+    manifest_path: Path, data: Path | None = None, out: Path | None = None
+) -> ReproduceReport:
+    """Re-simulate a 2.x run from its atom tables and replay file and compare every
+    output they make (B15b, D-4.9, V23 WP3; load_atoms_run checks the inputs).
+
+    The draws, the hazard, the place rollup and the results are made again (the
+    run's own code, remade) and each output's sha compared. out, when given,
+    receives the remade files and the run's manifest, so the Figures can be read
+    from it (figure.answers_from_run).
+    """
+    a = load_atoms_run(manifest_path, data)
+    path, m, fips, found = a.path, a.m, a.fips, a.found
+    r = remade(a)
+    state, county, (adu_rows, plat_rows, se_rows) = r.state, r.county, r.extras
+    rolled, merged, adu_refused, meaningful = (
+        r.rolled, r.merged, r.adu_refused, r.meaningful
+    )  # fmt: skip
+    flags, counts, funnels, r_ranges = a.flags, a.counts, a.funnels, a.r_ranges
+    ceilings, stamp_share, ids = a.ceilings, a.stamp_share, a.ids
     made: dict[str, bytes] = {
         name: canonical_bytes(c)
         for name, c in _content(state, county, (adu_rows, plat_rows, se_rows)).items()
@@ -1614,9 +1758,7 @@ def reproduce_from_atoms(
     )  # fmt: skip
     scratch = Path(tempfile.mkdtemp(prefix="b2p-from-atoms-"))
     try:
-        per_draw = outcome_draws(
-            sim, flags, chosen, frame_hash(m.seed, m.draws, stochastic_keys(s))
-        )
+        per_draw = r.per_draw
         draws_path = write_outcome_draws(scratch, per_draw, outcome_table(per_draw))
         made[OUTCOME_DRAWS_FILE] = draws_path.read_bytes()
     finally:

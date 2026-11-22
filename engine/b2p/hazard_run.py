@@ -290,6 +290,7 @@ def simulate(
     regrouped: tuple[Atoms, list[Group]] | None = None,
     new_plat: Mapping[str, Sequence[float]] | None = None,
     cells: bool = False,
+    overrides: hazard.Overrides | None = None,
 ) -> Simulated:  # fmt: skip
     """Return the expected five-year permitted units per group and draw, shape
     (groups, draws, 1) with period_years 5, and the expected five-year ADUs per
@@ -305,13 +306,14 @@ def simulate(
     new plats included (team lead decision 2026-11-22). cells (V23) also returns
     each geo-cell row of found per draw, before the ceiling (Simulated.cell_units,
     cell_adu), from the same evaluate pass; the group outputs are byte-identical
-    either way. Raise
+    either way. overrides (V25, the slider levers) reach hazard.evaluate; None is
+    the run itself. Raise
     ValueError when the ceiling method runs and a county has no ceiling."""
     atoms, groups = regroup(found) if regrouped is None else regrouped
     limit, plat, over = _limits(groups, annual, run, new_plat)
     sub = cell_rows(found) if cells else None
     ev = hazard.evaluate(
-        atoms, u, ceiling=limit, methods=run, sub=sub,
+        atoms, u, overrides, ceiling=limit, methods=run, sub=sub,
         n_sub=len(cell_keys(found)[0]) if cells else 0,
     )  # fmt: skip
     return _simulated(ev, groups, limit, plat, over)

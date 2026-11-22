@@ -233,3 +233,28 @@ RECOVERED
 - Tests first, red then green: `api/tests/test_amend.py` (3), `test_exposure.py` (2). Mutant: drop the missing-county check, the refusal test fails.
 - Not yet: the affected-county amendment job (which counties a bill touches), lever grids and clause levels. They need override plumbing in the run pipeline (V21 `hazard_run.py`) and the V23 live store, both unmerged.
 - Checks: targeted pytest (test_amend, test_exposure, test_runs, test_openapi) 167 passed; make lint exit 0; mypy clean on 143 files. No bench (route only, no engine change).
+
+## WP3 part 2: lever points and grids (engine, on main 9d49a68 via merge eca1e87)
+- `engine/b2p/levers.py` (new, exported through `b2p.public`). One lever point is the run's own from-atoms simulation at one registered level. It returns canonical JSON bytes: run_hash, lock_sha, lever, level, the run's Figures at that point (`figure.answers`) and its ADU rows (D-1.41); `synthetic: true` only when the caller says the store is synthetic.
+- The live worker passes the live store's mapped tables; a job reads the release tables. The bytes are equal (test). The default level is the run itself, so the default point equals the run's own Figures and adu.json (test).
+- Levers (`assumptions/levers.yaml`, config, every level `estimate`, TEAM LEAD REVIEW below): cost_scale, fee_multiplier, rent_scale (the slider `Overrides`), r_dev (quantile of each class's registered range, every draw at that r), beta_quantile (position in the fitted beta sweep, every draw at that beta with its own fitted alpha, as `hazard_run.beta_sweep`). 5 levels each.
+- Grid: `<run>/levers/<lever>.json`, every level in order. Cache key: run_hash, run lock_sha, levers.yaml sha, synthetic stamp. An entry with another key is purged and rebuilt; a matching one is read.
+- Engine changes:
+  - `runs.reproduce_from_atoms` split into `load_atoms_run` (checks, optional mapped tables) and `remade` (simulate at an optional `LeverPoint`). Reproduce bytes are unchanged (its 20 tests pass).
+  - `_hazard_sim` takes `point`; `_point_draws` sets r_dev or beta and alpha before the ADU fit.
+  - `hazard_run.simulate` passes `overrides` to `hazard.evaluate` (None = as before).
+  - `outcome_draws.outcome_draws_of(table)` split out of `read_outcome_draws`.
+- Finding: the planted 2.x sample has no valid permit-class option, only ADUs, so in the tests a lever moves the ADU rows and the permit Figures stay 0. On real Alachua a lever changes permits through the option validity (registered beta point 0: g enters only through which options are valid) and through beta for the beta lever. Real numbers are not measured yet.
+- Tests first (`engine/tests/test_levers.py`, 9), red then green. Mutants: overrides not passed to evaluate (killed); cache key ignores lock_sha (killed).
+- BENCH (builder, not judged, load 31 to 53 during the lead's full suite): `reproduce_from_atoms` on the planted fixture, median of 7, after: 98.1 and 104.0 ms. The before tree did not load (PYTHONPATH not honoured by the editable install), so there is no before number here. The change only restructures the calls and adds one `None` argument; the lead's quiet-window bench is the judge.
+- Checks: engine neighbour tests (levers, v23 reproduce, v23 livestore, v21 run v2, public) 87 passed 2 skipped; ruff clean; mypy clean on 152 files.
+- Not yet: the evaluate route (WP1 API), clause-lever levels, affected-county amendment job.
+
+### TEAM LEAD REVIEW (levers.yaml, all `estimate`, editable there)
+| lever | levels | default | basis |
+|---|---|---|---|
+| cost_scale | 0.8, 0.9, 1.0, 1.1, 1.2 | 1.0 | plus or minus 20% of the run's hard cost |
+| fee_multiplier | 0, 0.5, 1, 1.5, 2 | 1.0 | no fees to double today's fees |
+| rent_scale | 0.9, 0.95, 1.0, 1.05, 1.1 | 1.0 | plus or minus 10% of the run's rents |
+| r_dev | quantiles 0, 0.25, 0.5, 0.75, 1 of the TL13 range | 0.5 (the run's own drawn r) | D-1.43 range 0.5 to 1.0 spaces per unit, ADU 0 to 1.0 |
+| beta_quantile | sweep positions 0, 0.25, 0.5, 0.75, 1 | 0.0 (the run's own beta) | the fitted beta sweep on [0, beta_cap] |
