@@ -1008,6 +1008,15 @@ class UserLayerForm(LayerForm):
     access_date: dt.date
     feeds_key: str = Field(min_length=1)
 
+    @pydantic.field_validator("access_date")
+    @classmethod
+    def _not_future(cls, value: dt.date) -> dt.date:
+        # V25b (checker low): a source cannot be accessed after today (UTC + 1 day
+        # of slack for any time zone)
+        if value > dt.datetime.now(dt.UTC).date() + dt.timedelta(days=1):
+            raise ValueError(f"access_date {value} is in the future")
+        return value
+
 
 def license_problem(license: str, free_path: str | None) -> str | None:
     """Return why a license is refused, or None when it may be added.

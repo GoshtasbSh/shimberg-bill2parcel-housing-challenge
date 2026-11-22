@@ -399,6 +399,7 @@ def test_a_user_layer_is_not_listed_as_an_invalid_layer(
         {"access_date": None},
         {"feeds_key": "no_such_key"},
         {"license": "CC BY-NC 4.0"},
+        {"access_date": "2999-01-01"},  # checker low: a date in the future
     ],
 )
 def test_a_user_layer_without_its_source_date_key_or_free_licence_is_refused(
@@ -601,3 +602,23 @@ def test_concurrent_appends_to_the_runs_index_lose_no_row(tmp_path: Path) -> Non
         list(pool.map(lambda r: runs._append_variant(tmp_path, r), rows))
     body = json.loads((tmp_path / runs.VARIANT_INDEX).read_text(encoding="utf-8"))
     assert sorted(r["run_id"] for r in body["variants"]) == [r["run_id"] for r in rows]
+
+
+def test_a_damaged_runs_index_is_refused_with_its_path(tmp_path: Path) -> None:
+    (tmp_path / runs.VARIANT_INDEX).write_text("{", encoding="utf-8")
+    with pytest.raises(ValueError, match="refused: .*index.json is not a runs index"):
+        runs._append_variant(tmp_path, {"run_id": "a"})
+    (tmp_path / runs.VARIANT_INDEX).write_text('{"rows": []}', encoding="utf-8")
+    with pytest.raises(ValueError, match="is not a runs index"):
+        runs._append_variant(tmp_path, {"run_id": "a"})
+
+
+def test_a_manifest_outside_its_run_folder_is_refused(
+    parent: Path, data: Path, tmp_path: Path
+) -> None:
+    moved = tmp_path / "elsewhere" / "manifest.json"
+    moved.parent.mkdir()
+    moved.write_bytes((parent / "manifest.json").read_bytes())
+    with pytest.raises(ValueError, match="refused: .* is not in its run folder"):
+        runs.run_variant(moved, "-flood-nfhl", data=data)
+    assert not (tmp_path / runs.VARIANT_INDEX).exists()

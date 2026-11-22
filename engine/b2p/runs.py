@@ -1981,11 +1981,17 @@ def _append_variant(runs_dir: Path, row: dict[str, Any]) -> None:
     with open(lock, "a+b") as held:
         fcntl.flock(held.fileno(), fcntl.LOCK_EX)
         path = runs_dir / VARIANT_INDEX
-        body: dict[str, Any] = (
-            json.loads(path.read_text(encoding="utf-8"))
-            if path.exists()
-            else {"variants": []}
-        )
+        body: Any = {"variants": []}
+        if path.exists():
+            try:
+                body = json.loads(path.read_text(encoding="utf-8"))
+            except ValueError:
+                body = None
+            if not isinstance(body, dict) or not isinstance(body.get("variants"), list):
+                raise ValueError(
+                    f"refused: {path} is not a runs index (a JSON object with a "
+                    "variants list); check it, it was left as it is"
+                )
         if row not in body["variants"]:
             body["variants"].append(row)
             b2p_io.atomic_write(path, canonical_bytes(body))
@@ -2025,6 +2031,11 @@ def run_variant(
         )
     path = _manifest_path(parent)
     m = RunManifest.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    if path.parent.name != m.run_id:  # the variant goes next to the parent folder
+        raise ValueError(
+            f"refused: {path} is not in its run folder <runs>/{m.run_id}/, so the "
+            "variant has no runs folder to go in"
+        )
     before = tuple(m.layer_variant.layers_off) if m.layer_variant else ()
     if m.methods is None:
         raise ValueError(f"refused: run {m.run_id} has no methods map; re-run it")
