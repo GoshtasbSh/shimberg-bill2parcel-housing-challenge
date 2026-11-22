@@ -158,17 +158,24 @@ def _map_run(run: Path, run_hash: str, manifest: dict[str, Any]) -> Mapped:
         entry = files.get(name, {})
         table = None
         if entry.get("release_sha") == want and path.is_file():
-            table = _map_checked(path, str(entry.get("ipc_sha", "")), mapped)
+            same = entry.get("ipc_stat") == _stat(path)
+            table = _map_checked(path, str(entry.get("ipc_sha", "")), mapped, same)
         if table is None:  # missing, cut short or foreign: rebuild from the release
             body = _checked_release(run, name, want)
             ipc = atomstore.ipc_file(pq.read_table(pa.BufferReader(body)))
             io.atomic_write(path, ipc)
-            entry = {"release_sha": want, "ipc_sha": hashlib.sha256(ipc).hexdigest()}
-            table = _map_checked(path, entry["ipc_sha"], mapped)
+            entry = {
+                "release_sha": want,
+                "release_stat": _stat(run / name),
+                "ipc_sha": hashlib.sha256(ipc).hexdigest(),
+                "ipc_stat": _stat(path),
+            }
+            table = _map_checked(path, entry["ipc_sha"], mapped, True)
             if table is None:
                 raise ValueError(f"refused: the live twin of {name} cannot be read")
-        else:
-            _checked_release(run, name, want)
+        elif entry.get("release_stat") != _stat(run / name):
+            _checked_release(run, name, want)  # the release file changed: re-hash
+            entry = {**entry, "release_stat": _stat(run / name)}
         record["files"][name] = entry
         mapped.tables[name] = table
     if record != meta:
@@ -176,16 +183,27 @@ def _map_run(run: Path, run_hash: str, manifest: dict[str, Any]) -> Mapped:
     return mapped
 
 
-def _map_checked(path: Path, ipc_sha: str, mapped: Mapped) -> pa.Table | None:
+def _stat(path: Path) -> list[int]:
+    """Return (size, mtime_ns, inode) of path: a file whose stat is unchanged since
+    its sha was recorded is not hashed again (performance: a 17.5 MB twin costs
+    about 10 ms to hash); any write, cut or swap changes it (V23 WP2)."""
+    st = path.stat()
+    return [st.st_size, st.st_mtime_ns, st.st_ino]
+
+
+def _map_checked(
+    path: Path, ipc_sha: str, mapped: Mapped, trusted: bool = False
+) -> pa.Table | None:
     """Return the zero-copy table of the IPC file at path when its bytes have the
-    recorded sha (hashed through the map, no copy), else None."""
+    recorded sha (hashed through the map, no copy; trusted skips the hash when its
+    stat is the recorded one), else None."""
     try:
         source = pa.memory_map(str(path), "r")
     except OSError:
         return None
     try:
         buf = source.read_buffer()
-        if hashlib.sha256(memoryview(buf)).hexdigest() != ipc_sha:
+        if not trusted and hashlib.sha256(memoryview(buf)).hexdigest() != ipc_sha:
             source.close()
             return None
         table = pa.ipc.open_file(buf).read_all()
