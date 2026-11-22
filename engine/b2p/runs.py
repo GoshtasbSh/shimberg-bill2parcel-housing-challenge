@@ -102,6 +102,7 @@ from b2p.manifests import (
     LayerSnapshotRef,
     RunManifest,
     ScenarioRules,
+    SetAsideRent,
     footer_line,
     is_active,
     load_layer,
@@ -1195,6 +1196,7 @@ def _run_simulation(
         ties = numprint.Ties()  # V04 ARCH-5: option, settle and verdict near ties
         store_prints: list[Any] = []
         rules_simulated: dict[str, ScenarioRules] = {}
+        set_aside_rent: dict[str, dict[str, dict[str, int]]] = {}  # V25 (D-3.10)
         hard_cells: list[dict[str, Any]] = []
         hard_year: Any = None
         found_parts: list[AtomSet] = []
@@ -1231,6 +1233,13 @@ def _run_simulation(
                     )
                     for info in run["scenarios"]
                 }
+            for info in run["scenarios"]:  # V25: summed over the chunks' counties
+                for f, r in (info.get("set_aside_rent") or {}).items():
+                    have = set_aside_rent.setdefault(str(info["id"]), {}).setdefault(
+                        f, {"parcels": 0, "cap_below_market": 0}
+                    )
+                    have["parcels"] += int(r["parcels"])
+                    have["cap_below_market"] += int(r["cap_below_market"])
             if run.get("lock_sha") != lock_sha:
                 raise ValueError(REBUILT)
             found: AtomSet | None = None
@@ -1488,12 +1497,19 @@ def _run_simulation(
             ),
             builder_floor=builder_floor,
             adu_pooled=adu_pooled,
+            set_aside_rent=(
+                {
+                    sc: {f: SetAsideRent.model_validate(r) for f, r in rows.items()}
+                    for sc, rows in set_aside_rent.items()
+                }
+                or None
+            ),
         )
         # A 1.x manifest has no demand summary; a run off the floor (every 1.x run)
         # no builder_floor key (V30 G2), so those manifests' bytes do not change.
         left_out = {
             k
-            for k in ("demand_limited", "builder_floor", "adu_pooled")
+            for k in ("demand_limited", "builder_floor", "adu_pooled", "set_aside_rent")
             if getattr(manifest, k) is None
         }
         (scratch / "manifest.json").write_bytes(

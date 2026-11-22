@@ -239,6 +239,18 @@
           },
           "title": "Not Simulated",
           "type": "array"
+        },
+        "term_years": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Term Years"
         }
       },
       "required": [
@@ -246,6 +258,28 @@
         "not_simulated"
       ],
       "title": "ScenarioRules",
+      "type": "object"
+    },
+    "SetAsideRent": {
+      "additionalProperties": false,
+      "description": "One county of a set-aside: the parcels it reaches and those whose cap rent is\nbelow market rent (elsewhere the set-aside lowers no rent).",
+      "properties": {
+        "cap_below_market": {
+          "minimum": 0,
+          "title": "Cap Below Market",
+          "type": "integer"
+        },
+        "parcels": {
+          "minimum": 0,
+          "title": "Parcels",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "parcels",
+        "cap_below_market"
+      ],
+      "title": "SetAsideRent",
       "type": "object"
     }
   },
@@ -592,6 +626,24 @@
       "minimum": 0,
       "title": "Seed",
       "type": "integer"
+    },
+    "set_aside_rent": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/$defs/SetAsideRent"
+            },
+            "type": "object"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Set Aside Rent"
     },
     "started_at": {
       "format": "date-time",

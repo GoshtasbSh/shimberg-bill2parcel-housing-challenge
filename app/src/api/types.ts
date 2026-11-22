@@ -2468,6 +2468,12 @@ export interface components {
             scenarios: string[];
             /** Seed */
             seed: number;
+            /** Set Aside Rent */
+            set_aside_rent?: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["SetAsideRent"];
+                };
+            } | null;
             /**
              * Started At
              * Format: date-time
@@ -2568,21 +2574,7 @@ export interface components {
             /** Scenario */
             scenario: string;
         };
-        /**
-         * ScenarioRules
-         * @description The approved rule ids of one scenario and those recorded but not simulated.
-         */
-        ScenarioRules: {
-            /** Approved */
-            approved: string[];
-            /**
-             * By Right
-             * @default false
-             */
-            by_right: boolean;
-            /** Not Simulated */
-            not_simulated: components["schemas"]["RecordedRule"][];
-        };
+        ScenarioRules: unknown;
         /** Scope */
         Scope: {
             /**
@@ -2602,6 +2594,17 @@ export interface components {
             thresholds?: {
                 [key: string]: boolean | number | string;
             };
+        };
+        /**
+         * SetAsideRent
+         * @description One county of a set-aside: the parcels it reaches and those whose cap rent is
+         *     below market rent (elsewhere the set-aside lowers no rent).
+         */
+        SetAsideRent: {
+            /** Cap Below Market */
+            cap_below_market: number;
+            /** Parcels */
+            parcels: number;
         };
         /** Snapshot */
         Snapshot: {

@@ -33,6 +33,7 @@ import numpy as np
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from pydantic import BaseModel, ConfigDict, Field
 
+from b2p.fields import NOT_READ
 from b2p.figure import units_basis
 from b2p.hazard_run import ADU_FROM_REGION, ADU_FROM_STATE
 from b2p.outcome_draws import STATE, OutcomeDraws, paired_band
@@ -150,17 +151,6 @@ def load_multipliers(path: Path = CLAUSES_FILE) -> tuple[float, ...]:
 
 def _is_number(value: object) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool)
-
-
-# Registered fields the 2.x run path never reads, with the reason (V25 sb1730 trace,
-# lead 2026-11-22): a slider on one could not move any number, so it is no lever. A
-# field the registry does not know (rules.unconsumed_fields) is skipped too.
-NOT_READ: dict[str, str] = {
-    "affordability_term_years": (
-        "the set-aside is valued as a perpetual rent mix in a cap-rate residual "
-        "(D-1.21, b2p.setaside.blended_rent); the restriction term enters no number"
-    ),
-}
 
 
 def clause_levers(

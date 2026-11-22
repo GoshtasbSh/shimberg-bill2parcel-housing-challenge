@@ -4591,6 +4591,23 @@
             "title": "Seed",
             "type": "integer"
           },
+          "set_aside_rent": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/SetAsideRent"
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set Aside Rent"
+          },
           "started_at": {
             "format": "date-time",
             "title": "Started At",
@@ -4886,37 +4903,7 @@
         "title": "ScenarioDelta",
         "type": "object"
       },
-      "ScenarioRules": {
-        "additionalProperties": false,
-        "description": "The approved rule ids of one scenario and those recorded but not simulated.",
-        "properties": {
-          "approved": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Approved",
-            "type": "array"
-          },
-          "by_right": {
-            "default": false,
-            "title": "By Right",
-            "type": "boolean"
-          },
-          "not_simulated": {
-            "items": {
-              "$ref": "#/components/schemas/RecordedRule"
-            },
-            "title": "Not Simulated",
-            "type": "array"
-          }
-        },
-        "required": [
-          "approved",
-          "not_simulated"
-        ],
-        "title": "ScenarioRules",
-        "type": "object"
-      },
+      "ScenarioRules": {},
       "Scope": {
         "additionalProperties": false,
         "properties": {
@@ -5013,6 +5000,28 @@
           "jurisdictions"
         ],
         "title": "Scope",
+        "type": "object"
+      },
+      "SetAsideRent": {
+        "additionalProperties": false,
+        "description": "One county of a set-aside: the parcels it reaches and those whose cap rent is\nbelow market rent (elsewhere the set-aside lowers no rent).",
+        "properties": {
+          "cap_below_market": {
+            "minimum": 0.0,
+            "title": "Cap Below Market",
+            "type": "integer"
+          },
+          "parcels": {
+            "minimum": 0.0,
+            "title": "Parcels",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parcels",
+          "cap_below_market"
+        ],
+        "title": "SetAsideRent",
         "type": "object"
       },
       "Snapshot": {

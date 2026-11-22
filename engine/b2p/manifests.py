@@ -29,6 +29,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    model_serializer,
     model_validator,
 )
 
@@ -1111,6 +1112,16 @@ class RecordedRule(BaseModel):
     clause: str = Field(min_length=1)
 
 
+class SetAsideRent(BaseModel):
+    """One county of a set-aside: the parcels it reaches and those whose cap rent is
+    below market rent (elsewhere the set-aside lowers no rent)."""
+
+    model_config = _STRICT
+
+    parcels: int = Field(ge=0)
+    cap_below_market: int = Field(ge=0)
+
+
 class ScenarioRules(BaseModel):
     """The approved rule ids of one scenario and those recorded but not simulated."""
 
@@ -1121,6 +1132,17 @@ class ScenarioRules(BaseModel):
     # V30 (A2 block): an approved rule sets approval_by_right true (by-right or
     # administrative approval); the Figures then say approval time is not modelled.
     by_right: bool = False
+    # V25 (lead decision 2026-11-22): the affordability term years an approved rule
+    # sets; no number reads it, so the Figures say it is not valued. Left out of the
+    # file when None, so other runs keep their manifest bytes.
+    term_years: float | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_no_term(self, handler: Any) -> Any:
+        out = handler(self)
+        if isinstance(out, dict) and out.get("term_years") is None:
+            out.pop("term_years", None)
+        return out
 
     @model_validator(mode="after")
     def _subset(self) -> "ScenarioRules":
@@ -1211,6 +1233,10 @@ class RunManifest(BaseModel):
     # pooled none, None (left out of the file) on a 1.x run. An amendment reaching a
     # pooled county re-runs every run county (b2p.clauses.amendment_counties).
     adu_pooled: dict[str, Literal["region", "state"]] | None = None
+    # V25 (lead decision 2026-11-22, D-3.10): per scenario with a set-aside, per county
+    # the parcels it reaches and those whose 120% AMI cap rent is below market rent;
+    # None (left out of the file) on a run without a set-aside.
+    set_aside_rent: dict[str, dict[str, "SetAsideRent"]] | None = None
 
     @model_validator(mode="before")
     @classmethod

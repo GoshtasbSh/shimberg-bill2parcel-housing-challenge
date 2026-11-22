@@ -11,7 +11,7 @@ ceiling_binding and its uncapped supply band in cannot_say (no schema change).
 """
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -358,6 +358,45 @@ BY_RIGHT_LINE = (
     "Time saved by by-right approval is not modelled; only the discretionary review "
     "fee is."
 )
+
+
+def term_line(years: float) -> str:
+    """V25 (lead decision 2026-11-22): the affordability term no number reads."""
+    return (
+        f"The {years:g}-year affordability term is not valued; the set-aside is "
+        "treated as permanent."
+    )
+
+
+def set_aside_rent_line(parcels: int, below: int) -> str:
+    """V25 (lead decision 2026-11-22, D-3.10): whether the 120% AMI cap rent lowers
+    rent in this county, from the run's per-county count (never asserted)."""
+    if below == 0:
+        return (
+            "The 120% AMI cap rent is at or above this county's market rent, so the "
+            "set-aside does not lower rent here."
+        )
+    if below == parcels:
+        return (
+            "The 120% AMI cap rent is below market rent on all set-aside parcels "
+            "here, so the set-aside lowers their rent."
+        )
+    return (
+        f"The 120% AMI cap rent is below market rent on {below} of {parcels} "
+        "set-aside parcels here; on the rest it does not lower rent."
+    )
+
+
+def state_set_aside_rent_line(rows: Mapping[str, Any]) -> str:
+    """The state Figure's summary of set_aside_rent_line over the run's counties."""
+    n = len(rows)
+    none = sum(1 for r in rows.values() if r.cap_below_market == 0)
+    return (
+        f"The 120% AMI cap rent is at or above market rent in {none} of {n} counties "
+        "with set-aside parcels, so the set-aside does not lower rent there."
+    )
+
+
 BASELINE_NOT_BACKTESTED_LINE = (
     "today's baseline is not yet checked against past permits; the six-origin "
     "backtest has not run, so no backtest stamp is shown"
@@ -454,6 +493,8 @@ def _common(m: RunManifest, scenario: str) -> tuple[dict[str, Any], list[str]]:
             lines.append(line)
         if rules.by_right:
             lines.append(BY_RIGHT_LINE)
+        if rules.term_years is not None:
+            lines.append(term_line(rules.term_years))
     lines.append(BAND_LINE)
     fields: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -538,6 +579,9 @@ def county_figure(
         )
     if row.backtest_pass is None:
         lines.append(NOT_BACKTESTED_LINE)
+    rent = (m.set_aside_rent or {}).get(row.scenario, {}).get(row.county_fips)
+    if rent is not None:
+        lines.append(set_aside_rent_line(rent.parcels, rent.cap_below_market))
     _no_backtest_yet(row.backtest_pass)
     return CountyFigure(
         **fields,
@@ -590,6 +634,9 @@ def state_figure(
     fields.update(_stats(draws, (row.scenario, STATE), effect, False, m, lines))
     if not row.pooled_gate_passed:
         lines.append(NO_POOLED_GATE_LINE)
+    rents = (m.set_aside_rent or {}).get(row.scenario)
+    if rents:
+        lines.append(state_set_aside_rent_line(rents))
     if row.excluded_counties:
         lines.append(
             f"{len(row.excluded_counties)} counties have no estimate and are left out "
