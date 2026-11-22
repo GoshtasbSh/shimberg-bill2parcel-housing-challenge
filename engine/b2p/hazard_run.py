@@ -593,16 +593,17 @@ class Params:
 
 
 # V21 3b: a planted run without alpha_draws_by_beta sweeps these betas with its own
-# alpha. The cap mirrors V20's computed beta_cap = 10 / sd(g) (0.080924, V20 to V21
-# 2026-11-16); the real betas are the keys of the fitted file.
-PLANTED_SWEEP_CAP = 0.080924
+# alpha. The cap mirrors V20's computed beta_cap = 10 / sd(g) (0.082005, re-measured on
+# the FGIO 2026-11-18 parcels, V20 to V21 2026-11-22; was 0.080924); the real betas are
+# the keys of the fitted file.
+PLANTED_SWEEP_CAP = 0.082005
 SWEEP_NOTE = (
     "sweep betas other than the headline's: one dense pass, within 1e-12 of a "
     "settled pass (V18 bound); the headline beta's rows are the run's own bytes"
 )
 PLANTED_SWEEP_POINTS = 5  # beta_rule.sweep_points when a protocol has no rule
 SWEEP_PLANTED = (
-    "planted beta sweep: the run's alpha at evenly spaced betas on [0, 0.080924] "
+    "planted beta sweep: the run's alpha at evenly spaced betas on [0, 0.082005] "
     "(alpha not refitted), never real"
 )
 

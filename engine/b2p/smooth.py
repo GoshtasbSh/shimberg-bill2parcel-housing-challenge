@@ -13,7 +13,7 @@ from typing import Any, NamedTuple
 import numpy as np
 from scipy.special import expit  # type: ignore[import-untyped]
 
-from b2p import fit, hazard
+from b2p import fit, hazard, methods
 
 Array = Any
 C = len(hazard.CLASSES)
@@ -64,14 +64,9 @@ def _weights(p: Prepared, alpha: Array, beta: float) -> tuple[Array, Array]:
     al = np.asarray(alpha, dtype=np.float64)[np.arange(n)[:, None, None], p.cls[None]]
     al = np.where(np.isnan(al), -np.inf, al)  # an unfit class adds nothing
     with np.errstate(invalid="ignore"):
-        lg = np.where(p.ok, al + float(beta) * p.g, -np.inf)
-    m = lg.max(axis=2, keepdims=True) if lg.shape[2] else np.zeros((n, lg.shape[1], 1))
-    m = np.where(np.isfinite(m), m, 0.0)
-    e = np.exp(lg - m)
-    tot = e.sum(axis=2)
-    has = tot > 0
-    z = np.where(has, np.log(np.where(has, tot, 1.0)) + m[..., 0], -np.inf)
-    return z, e / np.where(has, tot, 1.0)[..., None]
+        lg = al + float(beta) * p.g
+    # one rule (lead decision 2026-11-19): the engine's lse and softmax shares
+    return methods.lse_shares(lg, p.ok)
 
 
 def log_odds(p: Prepared, alpha: Array, beta: float) -> Array:

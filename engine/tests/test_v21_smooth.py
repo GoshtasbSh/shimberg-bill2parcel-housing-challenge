@@ -239,3 +239,9 @@ def test_engine_class_units_match_b2p_smooth_with_no_shock() -> None:
     got[:, fw.TWO] += got[:, fw.THREE_FOUR]
     got[:, fw.THREE_FOUR] = 0.0
     assert np.allclose(got, want, rtol=1e-12, atol=1e-9)
+
+
+def test_lse_shares_with_no_option_slot_at_all() -> None:
+    """b2p.smooth passes atoms with zero slots (K = 0): lse -inf, empty shares."""
+    lse, share = methods.lse_shares(np.zeros((3, 5, 0)), np.zeros((5, 0), dtype=bool))
+    assert lse.shape == (3, 5) and (lse == -np.inf).all() and share.shape == (3, 5, 0)

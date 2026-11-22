@@ -20,6 +20,11 @@ C = len(CLASSES)
 FIPS = ["12001", "12003"]
 
 
+# V21: these tests read the fields of the max_g file schema; the smooth_max@2.0.0
+# default reads alpha_smooth_by_beta, tested in test_v21_sweep.py
+MAX_G = "max_g@1.0.0"
+
+
 def _rows(n_rows: int) -> list[RowKey]:
     """Row keys in sorted order: sides x counties x two cells, so several rows fall
     in one (county, scenario, side) group."""
@@ -165,7 +170,7 @@ def _fitted(**over: Any) -> SimpleNamespace:
 
 
 def test_a_planted_file_without_per_draw_alpha_broadcasts_and_says_so() -> None:
-    p = hazard_run.params_of(_fitted(), n=64, seed=42, points=4)
+    p = hazard_run.params_of(_fitted(), n=64, seed=42, points=4, option_rule=MAX_G)
     assert p.alpha.shape == (64, C)
     assert (p.alpha == -3.0).all()
     assert "alpha at one beta (Jensen gap, D-1.3)" in p.labels
@@ -173,7 +178,9 @@ def test_a_planted_file_without_per_draw_alpha_broadcasts_and_says_so() -> None:
 
 def test_a_real_file_without_per_draw_alpha_is_refused() -> None:
     with pytest.raises(ValueError, match="alpha_draws"):
-        hazard_run.params_of(_fitted(planted=False), n=64, seed=42, points=4)
+        hazard_run.params_of(
+            _fitted(planted=False), n=64, seed=42, points=4, option_rule=MAX_G
+        )
 
 
 def test_per_draw_alpha_is_read_draw_by_draw() -> None:
@@ -182,7 +189,7 @@ def test_per_draw_alpha_is_read_draw_by_draw() -> None:
         alpha_draws={"12001": rows.tolist()}, draws_seed=42, draws_points=4,
         shock_shares=[0.5, 0.3, 0.2], shock_shares_label="planted",
     )  # fmt: skip
-    p = hazard_run.params_of(f, n=64, seed=42, points=4)
+    p = hazard_run.params_of(f, n=64, seed=42, points=4, option_rule=MAX_G)
     assert np.array_equal(p.alpha, rows)
 
 
@@ -203,29 +210,40 @@ def test_per_draw_alpha_of_other_draws_is_refused(
     }  # fmt: skip
     base.update(over)
     with pytest.raises(ValueError, match=word):
-        hazard_run.params_of(_fitted(**base), n=64, seed=42, points=4)
+        hazard_run.params_of(
+            _fitted(**base), n=64, seed=42, points=4, option_rule=MAX_G
+        )
 
 
 def test_the_shock_sd_is_one_pooled_float() -> None:
-    p = hazard_run.params_of(_real(shock_sd=0.25), n=64, seed=42, points=4)
+    p = hazard_run.params_of(
+        _real(shock_sd=0.25), n=64, seed=42, points=4, option_rule=MAX_G
+    )
     assert p.shock_sd == 0.25
 
 
 def test_shock_sd_by_class_is_a_diagnostic_never_used() -> None:
     f = _real(shock_sd=0.25, shock_sd_by_class=[0.1, 0.2, 0.3, 0.4])
-    assert hazard_run.params_of(f, n=64, seed=42, points=4).shock_sd == 0.25
+    assert (
+        hazard_run.params_of(f, n=64, seed=42, points=4, option_rule=MAX_G).shock_sd
+        == 0.25
+    )
 
 
 def test_differing_class_values_are_refused_as_not_pooled() -> None:
     sd = dict(zip(CLASSES, [0.1, 0.2, 0.3, 0.4], strict=True))
     with pytest.raises(ValueError, match="pooled"):
-        hazard_run.params_of(_fitted(shock_sd=sd), n=64, seed=42, points=4)
+        hazard_run.params_of(
+            _fitted(shock_sd=sd), n=64, seed=42, points=4, option_rule=MAX_G
+        )
 
 
 @pytest.mark.parametrize("bad", [float("nan"), -0.1, float("inf")])
 def test_a_real_file_with_a_bad_shock_sd_is_refused(bad: float) -> None:
     with pytest.raises(ValueError, match="shock_sd"):
-        hazard_run.params_of(_real(shock_sd=bad), n=64, seed=42, points=4)
+        hazard_run.params_of(
+            _real(shock_sd=bad), n=64, seed=42, points=4, option_rule=MAX_G
+        )
 
 
 def test_the_uniform_e_prior_maps_uniforms_linearly() -> None:
@@ -249,14 +267,16 @@ def _real(**over: Any) -> SimpleNamespace:
 
 
 def test_a_real_file_with_every_field_is_read() -> None:
-    p = hazard_run.params_of(_real(), n=64, seed=42, points=4)
+    p = hazard_run.params_of(_real(), n=64, seed=42, points=4, option_rule=MAX_G)
     assert p.shares == (0.0, 0.0, 1.0) and not p.planted
     assert "not identified on 1 county (A3)" in p.labels
 
 
 def test_a_real_file_without_shock_shares_is_refused() -> None:
     with pytest.raises(ValueError, match="shock_shares"):
-        hazard_run.params_of(_real(shock_shares=None), n=64, seed=42, points=4)
+        hazard_run.params_of(
+            _real(shock_shares=None), n=64, seed=42, points=4, option_rule=MAX_G
+        )
 
 
 def _protocol_with(tmp: Path, extra: str) -> tuple[Path, Path]:
@@ -316,7 +336,7 @@ def test_an_edited_protocol_is_refused(tmp_path: Path) -> None:
 
 
 def test_the_planted_shock_shares_default_is_labelled() -> None:
-    p = hazard_run.params_of(_fitted(), n=64, seed=42, points=4)
+    p = hazard_run.params_of(_fitted(), n=64, seed=42, points=4, option_rule=MAX_G)
     assert math.isclose(sum(p.shares), 1.0)
     assert any("shock shares" in x for x in p.labels)
 
@@ -326,7 +346,11 @@ def test_the_planted_shock_shares_default_is_labelled() -> None:
 
 def _p(planted: bool) -> Any:
     return hazard_run.params_of(
-        _real() if not planted else _fitted(), n=64, seed=42, points=4
+        _real() if not planted else _fitted(),
+        n=64,
+        seed=42,
+        points=4,
+        option_rule=MAX_G,
     )
 
 

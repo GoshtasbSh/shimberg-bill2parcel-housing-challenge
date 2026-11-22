@@ -188,6 +188,8 @@ def lse_shares(v: Array, valid: Array) -> tuple[Array, Array]:
     ok = np.broadcast_to(np.asarray(valid, dtype=bool), v.shape)
     e = np.where(ok, v, -np.inf)
     k = e.shape[-1]
+    if k == 0:  # no option slot at all
+        return np.full(e.shape[:-1], -np.inf), e
     # the max and the sum run slot by slot (K is small; a reduction over a short
     # last axis is slower in numpy), always in slot order
     top = e[..., 0].copy()
