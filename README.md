@@ -63,7 +63,7 @@ Sizes of the downloads the real Alachua 2.x run needs beyond `make fetch-sample`
 
 | Download | Size | Source of the size |
 | --- | --- | --- |
-| FGIO statewide parcels File Geodatabase (`data/Parcels.gdb`, statewide; only Alachua rows are kept) | download size NOT FOUND; the unzipped folder is 11,252,477,952 bytes (about 10.5 GiB) on the team's Mac | `du -sk data/Parcels.gdb`, 2026-11-22; the layer files record no download byte count |
+| FGIO statewide parcels File Geodatabase (`data/Parcels.gdb`, statewide; only Alachua rows are kept) | download size NOT FOUND; the unzipped folder is 11,252,477,952 bytes (about 10.5 GiB) on the team's Mac | `du -sk data/Parcels.gdb`, 2026-11-22. No official download size found (checked 2026-11-22, nothing downloaded): the FGIO item behind the source page (ArcGIS item efa909d6b1c841d298b0a649e7f71cf2, owner FloridaGIO, https://www.arcgis.com/sharing/rest/content/items/efa909d6b1c841d298b0a649e7f71cf2?f=json) lists `size` 29,324,288,000, the hosted feature service's storage, not a file; its download API (https://geodata.floridagio.gov/api/download/v1/items/efa909d6b1c841d298b0a649e7f71cf2/filegdb) answers "Supported file formats are shapefile", so no File Geodatabase file with a Content-Length is offered there today; the layer files record none |
 | DOR 2023F NAL roll zip (`nal-prior-dor`, statewide) | 872,655,425 bytes | `layers/nal-prior-dor/manifest.yaml` (download, known_limits) |
 | Total of the two | at least 872,655,425 bytes plus the geodatabase download, which is NOT FOUND (its unzipped folder alone is 11,252,477,952 bytes) | the rows above |
 
