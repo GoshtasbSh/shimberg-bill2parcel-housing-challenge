@@ -18,6 +18,7 @@ R = len(R_DEV_CLASSES)
 NO_CAP = methods.resolve(
     {
         **methods.default_methods(),
+        "option_rule": methods.ref("option_rule", "max_g"),  # V21: the max_g path
         "demand_ceiling": methods.ref("demand_ceiling", "none"),
     }
 )
@@ -72,8 +73,9 @@ def test_dependent_slots_are_re_priced_per_draw_bit_for_bit() -> None:
         fin = np.array(a.fin, dtype=np.float64, copy=True)
         fin[:, :, 2] = np.where(terms.dep, _other(terms, units, r), fin[:, :, 2])
         one = dataclasses.replace(u, **{
-            f.name: (getattr(u, f.name)[d : d + 1] if f.name not in ("cap0",) else u.cap0)
+            f.name: getattr(u, f.name)[d : d + 1]
             for f in dataclasses.fields(u)
+            if f.name not in ("cap0", "k_fs") and getattr(u, f.name) is not None
         })  # fmt: skip
         want = hazard.margins(dataclasses.replace(a, fin=fin), one)
         assert got[d].tobytes() == want[0].tobytes(), d
@@ -128,3 +130,90 @@ def test_r_dev_terms_need_r_dev_draws() -> None:
     a = _parcels(8, 300, 3, 2, 1)
     with pytest.raises(ValueError, match="r_dev"):
         hazard.evaluate(_with(a, _terms(a, 8, 0.5)), _draws(8, 16, 1), methods=NO_CAP)
+
+
+# --- r_dev draws (column 14) and the run's atoms --------------------------------
+
+from pathlib import Path  # noqa: E402
+
+from b2p import hazard_draws  # noqa: E402
+from b2p.assumptions import load_assumptions  # noqa: E402
+
+V2 = Path(__file__).resolve().parents[2] / "assumptions" / "fl-2026q3-v2.yaml"
+LOW = (0.5, 0.5, 0.5, 0.5, 0.0)
+HIGH = (1.0, 1.0, 1.0, 1.0, 1.0)
+
+
+def _build(**kw: Any) -> Any:
+    return hazard_draws.build(
+        load_assumptions(V2), counties=["12001"], seed=42,
+        e_ppf=lambda u: np.asarray(u), e_to_beta=[(0.0, 0.0), (1.0, 1.0)],
+        shock_sd=0.0, shares=(1.0, 0.0, 0.0), points=4, **kw,
+    )  # fmt: skip
+
+
+def test_r_dev_is_drawn_from_column_14_comonotone() -> None:
+    hd = _build(r_dev=(LOW, HIGH))
+    u14 = hd.uniforms[:, 14][:, None]
+    want = np.asarray(LOW) + u14 * (np.asarray(HIGH) - np.asarray(LOW))
+    assert np.asarray(hd.u.r_dev).tobytes() == want.tobytes()
+
+
+def test_no_r_dev_ranges_draw_no_r_dev_and_leave_every_column() -> None:
+    plain, with_r = _build(), _build(r_dev=(LOW, HIGH))
+    assert plain.u.r_dev is None
+    assert plain.uniforms.tobytes() == with_r.uniforms.tobytes()
+    for name in ("cost", "premium", "k", "rate", "ltc", "wind", "beta", "shock"):
+        assert np.asarray(getattr(plain.u, name)).tobytes() == (
+            np.asarray(getattr(with_r.u, name)).tobytes()
+        ), name
+
+
+def test_r_at_the_deterministic_r_reproduces_the_stored_margin_bit_for_bit() -> None:
+    a = _parcels(9, 900, 3, 4, 2)
+    terms = _terms(a, 9, 0.7)
+    r0 = np.linspace(0.6, 0.9, R)
+    units = np.where(np.asarray(a.valid), np.asarray(a.units, np.float64), 0.0)
+    fin = np.array(a.fin, dtype=np.float64, copy=True)
+    stored = _other(terms, units, r0[terms.rcls][None, :])
+    fin[:, :, 2] = np.where(terms.dep, stored, fin[:, :, 2])
+    adu = a.adu
+    assert adu is not None
+    afin = np.array(adu.fin, dtype=np.float64, copy=True)
+    aper = np.maximum(terms.adu_base, r0[terms.adu_rcls])
+    aspaces = np.maximum(aper, 0.0) * terms.adu_cps
+    astored = (terms.adu_fees + aspaces) + terms.adu_review
+    afin[:, 2] = np.where(terms.adu_dep, astored, afin[:, 2])
+    a = dataclasses.replace(a, fin=fin, adu=adu._replace(fin=afin))
+    u = _draws(9, 32, 2)
+    at_r0 = dataclasses.replace(u, r_dev=np.tile(r0, (u.n, 1)))
+    run = NO_CAP
+    got = hazard.evaluate(_with(a, terms), at_r0, methods=run, settle=False)
+    want = hazard.evaluate(a, u, methods=run, settle=False)
+    for name in ("units", "uncapped", "adu"):
+        assert getattr(got, name).tobytes() == getattr(want, name).tobytes(), name
+
+
+# --- WP2 performance: financed_g takes the re-priced other cost alone ---------------
+
+from b2p.histograms import financed_g  # noqa: E402
+
+
+@pytest.mark.parametrize("cols", [4, 5, 6])
+def test_financed_g_with_other_equals_a_fin_copy_with_column_2(cols: int) -> None:
+    rng = np.random.default_rng(cols)
+    d, m, k = 7, 50, 3
+    fin = rng.uniform(1e3, 1e6, (1, m, k, cols))
+    other = rng.uniform(0.0, 5e4, (d, m, k))
+    full = np.broadcast_to(fin, (d, m, k, cols)).copy()
+    full[..., 2] = other
+    args = (
+        rng.uniform(0, 1, (1, m, k)), rng.uniform(0.5, 1, (1, m, k)), 0.01,
+        rng.uniform(0.8, 1.2, (d, m, k)), rng.uniform(0.9, 1.1, (d, m, k)),
+        rng.uniform(1.0, 1.2, (d, 1, 1)), rng.uniform(0.05, 0.1, (d, 1, 1)),
+        rng.uniform(0.6, 0.8, (d, 1, 1)), rng.uniform(0.9, 1.0, (d, m, k)),
+        rng.uniform(0.9, 1.1, (d, 1, 1)),
+    )  # fmt: skip
+    want = financed_g(full, *args)
+    got = financed_g(fin, *args, other=other)
+    assert got.tobytes() == want.tobytes()
