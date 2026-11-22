@@ -4859,6 +4859,86 @@
         "title": "StateResult",
         "type": "object"
       },
+      "StatewideRequest": {
+        "additionalProperties": false,
+        "description": "The body of POST /amendments/statewide: a run request whose counties are every\ncounty of the state, so it names none.",
+        "properties": {
+          "benchmarks": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Benchmarks",
+            "type": "array"
+          },
+          "counties": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 67,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counties"
+          },
+          "draws": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draws"
+          },
+          "metric": {
+            "default": "permits_authorized",
+            "enum": [
+              "permits_authorized",
+              "completions",
+              "stock"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "rules_version": {
+            "anyOf": [
+              {
+                "pattern": "^\\d+\\.\\d+\\.\\d+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rules Version"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "maximum": 4294967295.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          }
+        },
+        "title": "StatewideRequest",
+        "type": "object"
+      },
       "StepLog": {
         "description": "One compile step as the Compile screen shows it.",
         "properties": {
@@ -6192,6 +6272,86 @@
           }
         },
         "summary": "Get Project"
+      }
+    },
+    "/api/projects/{project_id}/amendments/statewide": {
+      "post": {
+        "description": "Queue one supervised run of the project's committed rules over every county of\nthe state (B10b); refuse 409 with the missing counties on a machine without them.\nAn exposed server answers 403 before this (exposure.EXPOSED_403).",
+        "operationId": "statewide_amendment_api_projects__project_id__amendments_statewide_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatewideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Statewide Amendment"
       }
     },
     "/api/projects/{project_id}/bill": {

@@ -226,3 +226,10 @@ Checks after the rebuild (load 79 to 162, Proxima busy, not judged):
 - Unrecoverable: none. Every file change and commit came back from the transcript.
 
 RECOVERED
+
+## WP3 part 1: statewide amendment-job route (lead GO 2026-11-22, on main 4cad5d5)
+- `POST /api/projects/{id}/amendments/statewide` (api/b2p_api/runs.py `statewide_amendment`): queues one supervised run (kind `run`, so the V27 per-user quota counts it) of the project's committed rules over every county in `COUNTY_FIPS`. A machine without every county refuses 409 `statewide_not_here` with the missing county numbers and queues nothing (A3: this Mac holds Alachua only). The body is the run body without `counties` (422 if named). `create_run` and the new route share `_queue_run`.
+- ARCH-24 (f), AM4': `exposure.EXPOSED_403` now also holds `^/api/projects/[^/]+/amendments/statewide`, so an exposed server answers 403 `not_on_exposed_server`. This unblocks V27 WP2b (statewide-job 403).
+- Tests first, red then green: `api/tests/test_amend.py` (3), `test_exposure.py` (2). Mutant: drop the missing-county check, the refusal test fails.
+- Not yet: the affected-county amendment job (which counties a bill touches), lever grids and clause levels. They need override plumbing in the run pipeline (V21 `hazard_run.py`) and the V23 live store, both unmerged.
+- Checks: targeted pytest (test_amend, test_exposure, test_runs, test_openapi) 167 passed; make lint exit 0; mypy clean on 143 files. No bench (route only, no engine change).

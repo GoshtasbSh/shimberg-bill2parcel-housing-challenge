@@ -25,6 +25,7 @@ from typing import Annotated, Any, Literal
 
 import duckdb
 from b2p.public import (
+    COUNTY_FIPS,
     DEFAULT_SCENARIOS,
     OUTCOME_DRAWS_FILE,
     RESULT_FILES,
@@ -59,7 +60,7 @@ from pydantic import (
 
 from b2p_api import store, supervisor
 from b2p_api.app import ApiError, Refusal, Settings, settings_of
-from b2p_api.jobs import TIMING, Job, JobCancelled, JobContext, RunnerDep
+from b2p_api.jobs import TIMING, Job, JobCancelled, JobContext, JobRunner, RunnerDep
 from b2p_api.layers import layer_blockers
 from b2p_api.review import SEMVER_RE, committed_path
 from b2p_api.store import Project, RulesVersion
@@ -69,6 +70,12 @@ from b2p_api.store import Project, RulesVersion
 RUN_ID_RE = re.compile(r"[0-9a-f]{64}")
 BLOCKED = "This run cannot start yet."
 NOT_ALLOWED = "Only the sample counties can be run."
+# V25 WP3 (B10b, A3 2026-11-06): a statewide amendment job needs every county of the
+# state on this machine, which only the statewide server holds (B2P_STATEWIDE=1).
+STATEWIDE_HERE = (
+    "A statewide amendment job runs only on the statewide server, which holds every "
+    "county; this workbench lacks the counties listed."
+)
 MAX_SEED = 2**32 - 1
 CACHE_MAX = 512
 OVER_MEMORY = (
@@ -752,6 +759,43 @@ def create_run(
     project_id: str, body: RunRequest, s: SettingsDep, runner: RunnerDep
 ) -> Job:
     """Queue a run of a committed rules version and benchmarks; refuse with reasons."""
+    return _queue_run(project_id, body, s, runner)
+
+
+class StatewideRequest(RunRequest):
+    """The body of POST /amendments/statewide: a run request whose counties are every
+    county of the state, so it names none."""
+
+    @field_validator("counties")
+    @classmethod
+    def _no_counties(cls, value: list[int] | None) -> list[int] | None:
+        if value is not None:
+            raise ValueError("a statewide job runs every county; name none")
+        return value
+
+
+@router.post("/projects/{project_id}/amendments/statewide", status_code=202)
+def statewide_amendment(
+    project_id: str, body: StatewideRequest, s: SettingsDep, runner: RunnerDep
+) -> Job:
+    """Queue one supervised run of the project's committed rules over every county of
+    the state (B10b); refuse 409 with the missing counties on a machine without them.
+    An exposed server answers 403 before this (exposure.EXPOSED_403)."""
+    every = sorted(COUNTY_FIPS)
+    missing = sorted(set(every) - set(s.counties))
+    if missing:
+        raise Refusal(
+            409, "statewide_not_here", STATEWIDE_HERE, [str(c) for c in missing]
+        )
+    return _queue_run(
+        project_id, RunRequest(**{**body.model_dump(), "counties": every}), s, runner
+    )
+
+
+def _queue_run(
+    project_id: str, body: RunRequest, s: Settings, runner: JobRunner
+) -> Job:
+    """Check a run request and queue it on the run lane; refuse with reasons."""
     project = store.read_project(s, project_id)
     counties = sorted(set(body.counties or s.counties))
     if not set(counties) <= set(s.counties):

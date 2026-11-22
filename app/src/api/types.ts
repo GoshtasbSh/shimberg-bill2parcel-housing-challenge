@@ -272,6 +272,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/amendments/statewide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Statewide Amendment
+         * @description Queue one supervised run of the project's committed rules over every county of
+         *     the state (B10b); refuse 409 with the missing counties on a machine without them.
+         *     An exposed server answers 403 before this (exposure.EXPOSED_403).
+         */
+        post: operations["statewide_amendment_api_projects__project_id__amendments_statewide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/bill": {
         parameters: {
             query?: never;
@@ -2298,6 +2320,32 @@ export interface components {
             tornado: components["schemas"]["TornadoBar"][];
         };
         /**
+         * StatewideRequest
+         * @description The body of POST /amendments/statewide: a run request whose counties are every
+         *     county of the state, so it names none.
+         */
+        StatewideRequest: {
+            /**
+             * Benchmarks
+             * @default []
+             */
+            benchmarks: string[];
+            /** Counties */
+            counties?: number[] | null;
+            /** Draws */
+            draws?: number | null;
+            /**
+             * Metric
+             * @default permits_authorized
+             * @enum {string}
+             */
+            metric: "permits_authorized" | "completions" | "stock";
+            /** Rules Version */
+            rules_version?: string | null;
+            /** Seed */
+            seed?: number | null;
+        };
+        /**
          * StepLog
          * @description One compile step as the Compile screen shows it.
          */
@@ -3238,6 +3286,68 @@ export interface operations {
             };
             /** @description Unsupported Media Type */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    statewide_amendment_api_projects__project_id__amendments_statewide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatewideRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
