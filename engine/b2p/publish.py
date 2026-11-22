@@ -1,8 +1,10 @@
 """Write the static judged site (WD-4, ARCH-19, 06-DESIGN D-2.3): each project's
 published_run_id only, plus the published-bills list. While k is null in
 assumptions/publish.yaml every publish is refused before anything is read or
-written. Session V27 (WP1b core) made it; `make publish` and the run payloads (WP1c)
-come later."""
+written. Session V27 (WP1b core) made it; WP1c adds the run payload: each published
+run goes out as runs/<run_id>/run.json, the run part of the export (methods map,
+Figures, Variants run ledger) built from the job's own Figures, so the site serves
+byte for byte what the job computed. `make publish` calls the b2p publish CLI."""
 
 from __future__ import annotations
 
@@ -15,7 +17,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from b2p.grid_export import CONFIG_PATH, ExportRefused, dumps, load_config
+from b2p.grid_export import (
+    CONFIG_PATH,
+    RUN_BYTES_MAX,
+    ExportRefused,
+    dumps,
+    load_config,
+    run_bundle,
+)
 from b2p.io import swap_dir
 
 # Site layout (lead decision Q5, one constant set shared with V28's static adapter).
@@ -23,11 +32,12 @@ BILLS_FILE = "bills.json"
 MANIFEST_FILE = "publish.json"
 RUNS_DIR = "runs"
 SOURCE_FILE = "source.json"
+RUN_FILE = "run.json"
 SITE_VERSION = 1
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
-# Files one published run adds under runs/<run_id>/, as {relative name: bytes}. WP1c
-# supplies the grid and Figure payload; until then each run carries only source.json.
+# Files one published run adds under runs/<run_id>/, as {relative name: bytes}; the
+# default is run_payload (WP1c). Lever grids join it when they exist (V25 WP3).
 RunFiles = Callable[[str, Path, int], Mapping[str, bytes]]
 
 
@@ -92,9 +102,33 @@ def select_published(workspace: Path) -> list[Published]:
     return out
 
 
-def _source_only(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
-    del folder, k
-    return {SOURCE_FILE: dumps({"project_id": project_id})}
+def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
+    """Return one published run's files: source.json and run.json, the run bundle
+    (grid_export.run_bundle) of the job's Figures read by answers_from_run, dumped
+    unchanged. A damaged run folder or a payload over RUN_BYTES_MAX is refused."""
+    del k  # the Figures carry no cell counts; the lever grids that do use it later
+    from b2p.figure import answers_from_run  # lazy: keeps the CLI start light
+
+    try:
+        answers = answers_from_run(folder)
+    except (OSError, ValueError) as err:
+        raise ExportRefused(
+            f"refused: run {folder.name!r} of project {project_id!r} is unreadable: "
+            f"{type(err).__name__}"
+        ) from None
+    figures = [f.model_dump(mode="json") for f in answers.figures]
+    bundle = run_bundle(answers.run_hash, answers.methods, figures, [], [])
+    files = {
+        SOURCE_FILE: dumps({"project_id": project_id}),
+        RUN_FILE: dumps(bundle),
+    }
+    size = sum(len(b) for b in files.values())
+    if size > RUN_BYTES_MAX:
+        raise ExportRefused(
+            f"refused: run {folder.name!r} is {size} bytes, over the {RUN_BYTES_MAX} "
+            "bytes per run cap (ARCH-19, 25 MB)"
+        )
+    return files
 
 
 def _site(chosen: list[Published], k: int) -> tuple[bytes, bytes]:
@@ -140,13 +174,14 @@ def publish_site(
     workspace: Path,
     out: Path,
     config: Path = CONFIG_PATH,
-    run_files: RunFiles = _source_only,
+    run_files: RunFiles | None = None,
 ) -> PublishResult:
     """Write the site to out and return what was written. The order is the refusal
     contract: k first (null or below 2 refuses before the workspace is read), then
     the selection, then a full build in a sibling temp folder swapped in at the end,
     so a refusal or a crash never leaves half a site or touches the previous one."""
     k = load_config(config).required_k()
+    files_of = run_payload if run_files is None else run_files
     _no_nesting(workspace, out)
     if not _replaceable(out):
         raise ExportRefused(f"refused: {out} exists and is not a publish folder")
@@ -168,7 +203,7 @@ def publish_site(
         for p in chosen:
             run_dir = tmp / RUNS_DIR / p.run_id
             run_dir.mkdir(parents=True)
-            for name, data in sorted(run_files(p.project_id, p.folder, k).items()):
+            for name, data in sorted(files_of(p.project_id, p.folder, k).items()):
                 target = (run_dir / name).resolve()
                 if not target.is_relative_to(run_dir.resolve()):
                     raise ExportRefused(f"refused: run file {name!r} leaves its folder")

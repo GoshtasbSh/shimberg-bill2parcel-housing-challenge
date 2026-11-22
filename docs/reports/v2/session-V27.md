@@ -232,4 +232,38 @@ The lead's checker found the code complete with no real bugs, and two code paths
 - `test_a_crash_mid_build_leaves_the_previous_site_and_no_temp_folder` (engine): `run_files` raises on the second run; the previous site is byte-identical, and no `.site.tmp-*` or `-old` sibling is left. Mutants: dropping the temp-folder cleanup fails it; building straight into out (no temp folder) fails it.
 Checks: test_job_quota 10 + test_jobs 36 = 46 passed; test_publish 20 passed; ruff and mypy clean on both files. NOTICE stale is a main issue (the lead regenerates it on main).
 
-CARRYOVER: WP1b make publish and bench (after V34), WP1c (after V25), WP2b statewide-job 403 (after V25), fit_notes label (after V21) -> V27 (resume)
+## WP1b rest and WP1c (lead GO 2026-11-22, after V34 and V25 merged)
+
+Merged main 4cad5d5 (fast-forward; main already held V27 at 5875cc0). Tests first.
+
+What is built:
+- `make publish` (Makefile, in .PHONY): one recipe line, `uv run b2p publish`, with PUBLISH_WORKSPACE (default workspace), PUBLISH_OUT (default publish, now in .gitignore) and PUBLISH_CONFIG (default the repo publish.yaml). So the k refusal of the CLI holds for make too (Q2 binding).
+- WP1c run payload: `b2p.publish.run_payload` is the default `run_files`. Each published run gets `runs/<run_id>/run.json`, which is `grid_export.run_bundle` of the job's own Figures (`answers_from_run` of the run folder, `model_dump(mode="json")`, dumped unchanged), plus source.json.
+  - A damaged run folder (manifest, state or counties) is refused as ExportRefused naming the run, not a traceback. The previous site is untouched.
+  - A run over RUN_BYTES_MAX (25 MB, ARCH-19) is refused before anything is written.
+- Bench case `bench/publish_site.py` (by hand: `uv run python -m bench.publish_site`, B2P_DATA_DIR unset):
+  - seeds the synthetic sample in a temp folder, runs one real run job through the API and publishes it with the publish route;
+  - times publish_site with a fixture k over warm repeats;
+  - reports static bytes, the largest run folder and first load (bills.json, publish.json and the first run.json; app bundle not counted, V28's).
+  - Stamped synthetic, k fixture, judged false. Written, not judged: the lead judges it in the quiet window.
+  - Builder smoke run (16 draws, 2 warm, load 15.5, not judged): wall median 7.2 ms, 5,328 static bytes, first load 5,264 bytes.
+
+Tests (engine/tests/test_publish_run.py 9, bench/tests/test_publish_site.py 6, test_publish.py 20 kept):
+- published Figures equal the job's Figures byte for byte on a real run of the synthetic sample store (run_simulation, 16 draws); run_hash, methods map once, empty Variants run ledger;
+- payload deterministic; size cap refused with nothing written; 3 damaged-file cases refused;
+- `make publish` target calls the CLI; `make publish` refuses while k is null (NOT FOUND, nothing written); `make publish` with a fixture k writes the site.
+- test_publish.py now patches run_payload to a source-only stub (its run folders are stubs).
+- The make tests use `close_fds=False` (posix_spawn): after the in-process run fixture a forked child segfaults before exec on macOS (seen: `make -v` exit -11).
+
+Mutants (each failed the tests, then reverted): Figures reversed (1 failed), size cap removed (1), damaged-folder catch removed (3), make recipe without the CLI (3).
+
+Checks: test_publish, test_publish_run, test_grid_export, test_cli 164 passed; bench/tests 178 passed; ruff and mypy clean; `make lint` rc 0 (NOTICE now current on main). No full suite or e2e (lock rule; the lead's A/B may hold it).
+
+Bench (performance first): new code off the simulate path; no engine stage changed, so `make bench` stages are not touched. Before/after: none to compare (publish had no payload); the new case above is the baseline the lead judges.
+
+FOR THE TEAM LEAD
+- Not built: lever grid points. "grid point == job Figure" needs the lever grids and clause levels (V25 WP1 evaluate and WP3 `engine/b2p/levers.py`, `test_grid_point_equals_job_figure`). Main has only V25 BN-1 to BN-3 (live worker shell, standby run child, api_p95). So the grid point built now is the published run itself, and its Figures are byte-equal to the job's. Each lever grid point joins `run_files` when V25 WP3 (or V25b) lands.
+- Statewide-job 403 (WP2b) still waits: no statewide-job route is on main (exposure.EXPOSED_403 holds compile only).
+- k stays null (OTHER-TEAM, counsel). `make publish` on the real repo refuses until then.
+
+CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), fit_notes label (after V21), publish bench judged by the lead -> V27 (resume)

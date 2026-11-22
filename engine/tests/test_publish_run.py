@@ -1,0 +1,176 @@
+"""Tests of the published run payload (V27 WP1c, ARCH-19, AMENDMENT-A2 A2-M2) and the
+make publish target (WP1b, lead Q2 binding note): a real simulation run on the clearly
+synthetic sample store goes out as runs/<run_id>/run.json, whose Figures are byte for
+byte the job's own Figures (answers_from_run of the run folder). Session V27 made them;
+every number is synthetic (illustrative) and the k here is a fixture value only."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+from b2p import publish
+from b2p.figure import answers_from_run
+from b2p.grid_export import ExportRefused, dumps
+from b2p.publish import RUN_FILE, RUNS_DIR, SOURCE_FILE, publish_site
+from b2p.runs import run_simulation
+from synth_store import build_sample, write_illustrative_assumptions
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURE_K = 5  # fixture value only; the real k is NOT FOUND until counsel
+PID = "a-bill"
+
+
+def _config(tmp: Path, k: int | None) -> Path:
+    path = tmp / "publish.yaml"
+    path.write_text("k: null\n" if k is None else f"k: {k}\n", encoding="utf-8")
+    return path
+
+
+@pytest.fixture(scope="module")
+def job(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """One real run job folder: the synthetic sample store, Alachua, 16 draws."""
+    base = tmp_path_factory.mktemp("publish-run")
+    data = build_sample(base / "data")
+    a = write_illustrative_assumptions(data / "illustrative.yaml")
+    return run_simulation(
+        [11],
+        ["adu-benchmark"],
+        base / "runs",
+        draws=16,
+        seed=7,
+        metric="permits_authorized",
+        data=data,
+        assumptions=a,
+    )
+
+
+def _workspace(tmp: Path, job: Path) -> Path:
+    """A workspace whose one project publishes a copy of the job's run folder."""
+    ws = tmp / "workspace"
+    folder = ws / "projects" / PID
+    shutil.copytree(job, folder / "runs" / job.name)
+    project = {
+        "id": PID,
+        "title": "Synthetic sample bill",
+        "label": "synthetic sample (illustrative)",
+        "published_run_id": job.name,
+        "archived_run_ids": [],
+    }
+    (folder / "project.json").write_text(json.dumps(project), encoding="utf-8")
+    return ws
+
+
+def test_published_figures_are_the_job_figures_byte_for_byte(
+    tmp_path: Path, job: Path
+) -> None:
+    # V27 checker gate "grid point == job Figure byte-equal": the static site serves
+    # the Figures the job computed, never a re-derived copy.
+    ws = _workspace(tmp_path, job)
+    out = tmp_path / "site"
+    publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    payload = json.loads((out / RUNS_DIR / job.name / RUN_FILE).read_bytes())
+    want = answers_from_run(job)
+    assert want.figures, "the sample run has Figures"
+    got = [dumps(f) for f in payload["figures"]]
+    assert got == [dumps(f.model_dump(mode="json")) for f in want.figures]
+    assert payload["run_hash"] == want.run_hash == job.name
+    assert payload["methods_ref"] == want.methods_ref
+    assert payload["methods"] == {want.methods_ref: want.methods}
+    assert payload["variants_run"] == [] and payload["method_deltas"] == []
+    source = json.loads((out / RUNS_DIR / job.name / SOURCE_FILE).read_bytes())
+    assert source == {"project_id": PID}
+
+
+def test_the_payload_is_deterministic(tmp_path: Path, job: Path) -> None:
+    ws = _workspace(tmp_path, job)
+    a = publish.run_payload(PID, ws / "projects" / PID / "runs" / job.name, FIXTURE_K)
+    b = publish.run_payload(PID, ws / "projects" / PID / "runs" / job.name, FIXTURE_K)
+    assert a == b
+    assert set(a) == {SOURCE_FILE, RUN_FILE}
+
+
+def test_a_run_over_the_size_cap_is_refused_and_nothing_written(
+    tmp_path: Path, job: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ws = _workspace(tmp_path, job)
+    monkeypatch.setattr(publish, "RUN_BYTES_MAX", 100)
+    out = tmp_path / "site"
+    with pytest.raises(ExportRefused, match="25 MB|bytes"):
+        publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    assert not out.exists()
+    assert not list(tmp_path.glob(".site.tmp-*"))
+
+
+@pytest.mark.parametrize("name", ["manifest.json", "state.json", "counties.json"])
+def test_a_damaged_run_folder_is_refused_not_a_traceback(
+    tmp_path: Path, job: Path, name: str
+) -> None:
+    ws = _workspace(tmp_path, job)
+    out = tmp_path / "site"
+    cfg = _config(tmp_path, FIXTURE_K)
+    publish_site(ws, out, cfg)
+    before = {p: p.read_bytes() for p in out.rglob("*") if p.is_file()}
+    run_dir = ws / "projects" / PID / "runs" / job.name
+    (run_dir / name).write_text("{damaged", encoding="utf-8")
+    with pytest.raises(ExportRefused, match=job.name):
+        publish_site(ws, out, cfg)
+    assert {p: p.read_bytes() for p in out.rglob("*") if p.is_file()} == before
+
+
+# make publish (WP1b): the target calls the b2p publish CLI, so the k refusal holds ---
+
+
+def _make(*args: str) -> subprocess.CompletedProcess[str]:
+    make = shutil.which("make")
+    assert make is not None
+    return subprocess.run(  # noqa: S603 (fixed argument list)
+        [make, "--no-print-directory", "-C", str(ROOT), "publish", *args],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=300,
+        # close_fds=False lets CPython use posix_spawn: after the in-process run
+        # fixture a forked child segfaults before exec on macOS (seen: make -v -11).
+        close_fds=False,
+    )
+
+
+def test_make_publish_has_a_target_that_calls_the_cli() -> None:
+    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+    assert "\npublish:" in makefile
+    after = makefile.split("\npublish:", 1)[1].splitlines()[1:]
+    recipe = []
+    for line in after:
+        if not line.startswith("\t"):
+            break
+        recipe.append(line)
+    assert recipe and all("b2p publish" in line for line in recipe)
+    assert "publish" in makefile.split("\n", 5)[4].split()  # in .PHONY
+
+
+def test_make_publish_refuses_while_k_is_null(tmp_path: Path, job: Path) -> None:
+    # Q2 binding: the repo's assumptions/publish.yaml holds k: null until the team
+    # lead sets k with counsel; make publish must refuse and write nothing.
+    ws = _workspace(tmp_path, job)
+    out = tmp_path / "site"
+    r = _make(f"PUBLISH_WORKSPACE={ws}", f"PUBLISH_OUT={out}")
+    assert r.returncode != 0
+    assert "NOT FOUND" in r.stderr
+    assert not out.exists()
+    assert not list(tmp_path.glob(".site.tmp-*"))
+
+
+def test_make_publish_with_a_fixture_k_writes_the_site(
+    tmp_path: Path, job: Path
+) -> None:
+    ws = _workspace(tmp_path, job)
+    out = tmp_path / "site"
+    cfg = _config(tmp_path, FIXTURE_K)
+    r = _make(f"PUBLISH_WORKSPACE={ws}", f"PUBLISH_OUT={out}", f"PUBLISH_CONFIG={cfg}")
+    assert r.returncode == 0, r.stderr
+    assert "1 published runs" in r.stdout
+    assert (out / RUNS_DIR / job.name / RUN_FILE).is_file()

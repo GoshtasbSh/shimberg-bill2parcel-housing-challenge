@@ -8,11 +8,23 @@ import json
 from pathlib import Path
 
 import pytest
+from b2p import publish
 from b2p.cli import main
-from b2p.grid_export import CONFIG_PATH, ExportRefused
-from b2p.publish import BILLS_FILE, MANIFEST_FILE, RUNS_DIR, publish_site
+from b2p.grid_export import CONFIG_PATH, ExportRefused, dumps
+from b2p.publish import BILLS_FILE, MANIFEST_FILE, RUNS_DIR, SOURCE_FILE, publish_site
 
 FIXTURE_K = 5  # fixture value only; the real k is NOT FOUND until counsel
+
+
+@pytest.fixture(autouse=True)
+def _source_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    # These run folders are stubs (manifest "{}"); the real payload (run.json from a
+    # job's Figures, WP1c) is tested on a real run in test_publish_run.py.
+    def files(project_id: str, folder: Path, k: int) -> dict[str, bytes]:
+        del folder, k
+        return {SOURCE_FILE: dumps({"project_id": project_id})}
+
+    monkeypatch.setattr(publish, "run_payload", files)
 
 
 def _config(tmp: Path, k: int | None) -> Path:
