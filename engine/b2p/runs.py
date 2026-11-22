@@ -44,6 +44,7 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p import (
     __version__,
     atomstore,
+    ceiling,
     checkpoint,
     hazard_run,
     numprint,
@@ -86,6 +87,7 @@ from b2p.assumptions import (
     stochastic_keys,
 )
 from b2p.atoms import CAP_BYTES, AtomSet, run_atoms
+from b2p.ceiling import CeilingBasis
 from b2p.datalock import lock_sha_of
 from b2p.download import REPO, data_dir
 from b2p.draws import RQMC_REPLICATES, check_draws, draw_frame, simulation_settings
@@ -288,36 +290,34 @@ def canonical_bytes(value: Any) -> bytes:
     return (text + "\n").encode("utf-8")
 
 
-def read_ceilings(data: Path, fips: Sequence[str], con: Any = None) -> dict[str, float]:
-    """Return ceiling_units_per_year per county FIPS from the store's projections.
-
-    The parcels view takes the smallest ceiling of a county, so this does too; a
-    county without one (or a store without the layer) is left out. con is an open
-    store connection the caller owns (a simulation's one connection); None opens
-    and closes one here.
-    """
+def ceiling_bases(
+    data: Path, fips: Sequence[str], con: Any = None, origin: int | None = None
+) -> dict[str, CeilingBasis]:
+    """Return each county's demand ceiling basis from the store (b2p.ceiling: the
+    BEBR identity floored at the observed permits of the L years before origin,
+    D-1.14). A county without a ceiling (or a store without the layer) is left out.
+    con is an open store connection the caller owns; None opens and closes one."""
     own = con is None
     if own:
         con = connect(data)
     try:
-        views = {
-            str(r[0])
-            for r in con.sql(
-                "SELECT view_name FROM duckdb_views() WHERE NOT internal"
-            ).fetchall()
-        }
-        if "bebr_projections" not in views:
-            return {}
-        rows = con.execute(
-            "SELECT county_fips, min(ceiling_units_per_year) FROM bebr_projections "
-            "WHERE ceiling_units_per_year IS NOT NULL AND county_fips IN "
-            "(SELECT unnest(?)) GROUP BY 1 ORDER BY 1",
-            [list(fips)],
-        ).fetchall()
+        return ceiling.bases(con, fips, origin)
     finally:
         if own:
             con.close()
-    return {str(c): float(v) for c, v in rows}
+
+
+def read_ceilings(
+    data: Path, fips: Sequence[str], con: Any = None, origin: int | None = None
+) -> dict[str, float]:
+    """Return ceiling_units_per_year per county FIPS: the BEBR identity, never below
+    the observed permits of the L years before origin (ceiling_bases, D-1.14)."""
+    return {c: b.annual for c, b in ceiling_bases(data, fips, con, origin).items()}
+
+
+def ceiling_input_of(found: Mapping[str, CeilingBasis]) -> InputHash:
+    """The run's ceilings input (D-1.38 vintage input) of the bases' ceilings."""
+    return _ceiling_input({c: b.annual for c, b in found.items()})
 
 
 def _layer_inputs() -> tuple[list[InputHash], list[LayerSnapshotRef]]:
@@ -1190,7 +1190,11 @@ def _run_simulation(
         flags = one_county_set(flags)  # D-2.6: one county set per run
         if stamp_label is not None:
             lines.append(f"label: {stamp_label}")
-        ceilings = read_ceilings(root, fips, con=con)
+        # V20-check (D-1.14): the BEBR identity floored at observed permits; the
+        # basis of each county (L, window, binding side) goes into run.log
+        found_ceilings = ceiling_bases(root, fips, con=con)
+        ceilings = {c: b.annual for c, b in found_ceilings.items()}
+        lines.extend(b.line() for _, b in sorted(found_ceilings.items()))
         # Every store read is done: the files must still carry the open's stamp, so
         # all chunks and the ceilings read one generation. The chunks' store
         # fingerprint holds for this run only when no write landed since either.

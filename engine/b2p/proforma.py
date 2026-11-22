@@ -651,8 +651,12 @@ def proforma(
 
     if adu:
         sqft: Array | float = p["unit_sqft_adu"]
-        if "adu_max_size_sqft" in fields:  # V12 FI-23: a recorded size cap today
-            sqft = np.fmin(np.asarray(fields["adu_max_size_sqft"], np.float64), sqft)
+        # V12 FI-23 the side's recorded size cap; V20-check also today's, never
+        # lifted: the best allowed size while value is not size-scaled (the
+        # envelope's adu_size reads the same two caps)
+        for key in ("adu_max_size_sqft", "adu_size_cap_today_sqft"):
+            if key in fields:
+                sqft = np.fmin(np.asarray(fields[key], np.float64), sqft)
         hard = u * (sqft * p["hard_cost_per_sqft"] * (1.0 + soft))
     else:  # V13 D-1.11: BPS value per unit x the class group's scale
         scale = p[COST_GROUP_KEYS[spec(option).cost_group]]

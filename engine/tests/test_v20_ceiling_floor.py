@@ -1,0 +1,156 @@
+"""V20-check (lead model check, 2026-11-22): the demand ceiling is never below
+observed permits (D-1.14, 06-DESIGN row D-1.14: "Demand ceiling on the total,
+`estimate`, never below observed permits").
+
+Found on run 7b5b4f43 (Alachua, main e63a0f8): read_ceilings returned the BEBR
+identity 1,389.2 units per year (layers/bebr-projections fetch.py), so the
+five-year ceiling was 6,946.1, below every observed five-year BPS total of the
+county in the store (8,266 for 2015-2019 up to 11,648 for 2021-2025). The oracle
+(oracle/model.py demand) applies the floor as max(5 x annual, observed five-year
+total of years before the origin).
+
+Lead decision 2026-11-22 (the D-1.14 spec): five-year ceiling = max(L x annual,
+observed BPS permits over the L full years before the run origin), L the BEBR
+projection step read from the file (est_YYYY to the first medium_YYYY), never
+hard-coded; a backtest at origin t reads years <= t - 1 only. Synthetic stores.
+"""
+
+from __future__ import annotations
+
+import duckdb
+import pytest
+from b2p import runs
+
+FIPS = "12001"
+ANNUAL_BEBR = 100.0
+
+
+def _store(
+    per_year: dict[int, int], *, est: int | None = 2025, medium: int | None = 2030
+) -> duckdb.DuckDBPyConnection:
+    con = duckdb.connect(":memory:")
+    cols = ["county_fips VARCHAR"]
+    vals: list[object] = [FIPS]
+    if est is not None:
+        cols.append(f"est_{est} BIGINT")
+        vals.append(1)
+    if medium is not None:
+        cols += [f"medium_{medium} BIGINT", f"medium_{medium + 5} BIGINT"]
+        vals += [1, 1]
+    cols.append("ceiling_units_per_year DOUBLE")
+    vals.append(ANNUAL_BEBR)
+    con.execute(f"CREATE TABLE b ({', '.join(cols)})")  # test schema, no input
+    marks = ", ".join("?" * len(vals))
+    con.execute(f"INSERT INTO b VALUES ({marks})", vals)  # noqa: S608
+    con.execute("CREATE VIEW bebr_projections AS SELECT * FROM b")
+    con.execute(
+        "CREATE TABLE p (year SMALLINT, county_fips VARCHAR, county_name VARCHAR, "
+        "structure VARCHAR, bldgs BIGINT, units BIGINT, bldgs_reported BIGINT, "
+        "units_reported BIGINT)"
+    )
+    con.executemany(
+        "INSERT INTO p VALUES (?, ?, 'Alachua County', '1-unit', ?, ?, ?, ?)",
+        [[y, FIPS, n, n, n, n] for y, n in per_year.items()],
+    )
+    con.execute("CREATE VIEW permits AS SELECT * FROM p")
+    return con
+
+
+def _bases(con: duckdb.DuckDBPyConnection, **kw: object) -> runs.CeilingBasis:
+    try:
+        return runs.ceiling_bases(None, [FIPS], con=con, **kw)[FIPS]  # type: ignore[arg-type]
+    finally:
+        con.close()
+
+
+def test_five_year_ceiling_is_never_below_observed_five_year_permits() -> None:
+    con = _store({y: 200 for y in range(2019, 2026)})
+    try:
+        annual = runs.read_ceilings(None, [FIPS], con=con)  # type: ignore[arg-type]
+    finally:
+        con.close()
+    five_year = 5 * annual[FIPS]
+    observed = 5 * 200
+    assert five_year >= observed, (
+        f"five-year demand ceiling {five_year} is below the observed five-year "
+        f"permits {observed} (D-1.14: never below observed permits)"
+    )
+
+
+def test_forward_origin_is_the_year_after_the_latest_permit_year() -> None:
+    b = _bases(_store({y: 10 * (y - 2000) for y in range(2015, 2026)}))
+    assert b.origin == 2026 and b.step_years == 5 and b.window == (2021, 2025)
+    assert b.observed_total == pytest.approx(10 * sum(range(21, 26)))
+    assert b.annual == pytest.approx(max(ANNUAL_BEBR, b.observed_total / 5))
+    assert b.binding == "observed" and b.bebr_annual == ANNUAL_BEBR
+
+
+def test_backtest_origin_reads_years_before_it_only() -> None:
+    # 2023 onward is huge: an origin-2023 floor must not see it (years <= t - 1)
+    per_year = {y: (10_000 if y >= 2023 else 300) for y in range(2015, 2026)}
+    b = _bases(_store(per_year), origin=2023)
+    assert b.window == (2018, 2022)
+    assert b.observed_total == pytest.approx(5 * 300)
+    assert b.annual == pytest.approx(300.0) and b.binding == "observed"
+
+
+def test_bebr_side_binds_when_observed_permits_are_lower() -> None:
+    b = _bases(_store({y: 50 for y in range(2015, 2026)}))
+    assert b.annual == ANNUAL_BEBR and b.binding == "bebr"
+    assert b.observed_total == pytest.approx(250.0) and b.note is None
+
+
+def test_step_length_is_read_from_the_projection_columns() -> None:
+    b = _bases(_store({y: 400 for y in range(2010, 2026)}, est=2020, medium=2030))
+    assert b.step_years == 10 and b.window == (2016, 2025)
+    assert b.annual == pytest.approx(400.0)
+
+
+def test_an_incomplete_window_applies_no_floor_and_says_why() -> None:
+    per_year = {y: 900 for y in range(2015, 2026) if y != 2023}
+    b = _bases(_store(per_year))
+    assert b.annual == ANNUAL_BEBR and b.binding == "bebr"
+    assert b.observed_total is None and b.note is not None and "2023" in b.note
+
+
+def test_no_projection_years_applies_no_floor_and_says_why() -> None:
+    b = _bases(_store({y: 900 for y in range(2015, 2026)}, est=None, medium=None))
+    assert b.annual == ANNUAL_BEBR and b.step_years is None
+    assert b.note is not None and "NOT FOUND" in b.note
+
+
+def test_ceiling_input_hash_covers_the_floor() -> None:
+    low = _bases(_store({y: 50 for y in range(2015, 2026)}))
+    high = _bases(_store({y: 900 for y in range(2015, 2026)}))
+    assert (
+        runs.ceiling_input_of({FIPS: low}).sha256
+        != runs.ceiling_input_of({FIPS: high}).sha256
+    )
+
+
+# V20-check fix 3 (lead item 2): D-1.14's x (1 - GQ share) / (1 - v) terms. v =
+# sum B25004_002..005 / (B25002_002 + sum B25004_002..005) when the store has those
+# ACS columns; GQ share from a cited source when present. Neither is in the Alachua
+# store today, so the term is 1 with a NOT FOUND stamp (no download).
+
+
+def test_missing_vacancy_and_gq_sources_keep_the_term_one_with_a_stamp() -> None:
+    b = _bases(_store({y: 50 for y in range(2015, 2026)}))
+    assert b.bebr_annual == ANNUAL_BEBR
+    assert b.terms_note is not None and "NOT FOUND" in b.terms_note
+    assert "B25004" in b.terms_note and "group quarters" in b.terms_note
+
+
+def test_vacancy_columns_in_the_store_divide_by_one_minus_v() -> None:
+    con = _store({y: 50 for y in range(2015, 2026)})
+    con.execute(
+        "CREATE TABLE r (county_fips VARCHAR, b25002_e002 DOUBLE, b25004_e002 DOUBLE, "
+        "b25004_e003 DOUBLE, b25004_e004 DOUBLE, b25004_e005 DOUBLE)"
+    )
+    con.execute("INSERT INTO r VALUES (?, 900, 40, 30, 20, 10)", [FIPS])
+    con.execute("CREATE VIEW rents AS SELECT * FROM r")
+    b = _bases(con)
+    v = 100 / (900 + 100)
+    assert b.bebr_annual == pytest.approx(ANNUAL_BEBR / (1 - v))
+    assert b.terms_note is not None and "group quarters" in b.terms_note
+    assert "B25004" not in b.terms_note
