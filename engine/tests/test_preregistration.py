@@ -272,6 +272,14 @@ WHY = (
 )
 
 
+OLD = (
+    "superseded (FGIO parcels 2025 vintage, no longer served; Dropbox outage "
+    "2026-11-21)"
+)
+ON = "2026-11-22"
+REM = {"remeasure": WHY, "superseded": OLD, "on": ON}
+
+
 def _measured(tmp_path: Path) -> tuple[Path, Path]:
     p, s = copy(tmp_path)
     protocol.register_e0(
@@ -288,11 +296,12 @@ def test_a_remeasure_keeps_the_old_value_as_superseded(tmp_path: Path) -> None:
         floor_of(), e0=0.0456, capacity_bound=0.02, option_switch=0.0256
     )
     sha = protocol.register_e0(new, fit_years=[2016, 2019], atoms="new", path=p,
-                               sha_path=s, remeasure=WHY)  # fmt: skip
+                               sha_path=s, **REM)  # fmt: skip
     row = yaml.safe_load(p.read_text(encoding="utf-8"))["beta_floor"][SMOOTH]
     assert row["e0"] == 0.0456 and row["atoms"] == "new" and row["remeasure"] == WHY
     old = row["superseded"]
-    assert old == [{"e0": 0.0123, "capacity_bound": 0.01, "option_switch": 0.0023,
+    assert old == [{"label": OLD, "date": ON, "reason": WHY, "e0": 0.0123,
+                    "capacity_bound": 0.01, "option_switch": 0.0023,
                     "fit_years": [2015, 2019], "atoms": "old"}]  # fmt: skip
     assert protocol.check(p, s) == sha
 
@@ -309,7 +318,7 @@ def test_a_remeasure_needs_a_measured_row(tmp_path: Path) -> None:
     p, s = copy(tmp_path)
     with pytest.raises(ValueError, match="nothing to re-measure"):
         protocol.register_e0(floor_of(), fit_years=[2015, 2019], atoms="x", path=p,
-                             sha_path=s, remeasure=WHY)  # fmt: skip
+                             sha_path=s, **REM)  # fmt: skip
 
 
 def test_a_former_default_with_a_row_can_be_remeasured(tmp_path: Path) -> None:
@@ -325,7 +334,7 @@ def test_a_former_default_with_a_row_can_be_remeasured(tmp_path: Path) -> None:
     s.write_text(f"{protocol.sha(p)}  protocol.yaml\n", encoding="utf-8")
     mg = dataclasses.replace(floor_of(), method=fit.DEFAULT_RULE, e0=0.3)
     protocol.register_e0(mg, fit_years=[2016, 2019], atoms="new max-g", path=p,
-                         sha_path=s, remeasure=WHY)  # fmt: skip
+                         sha_path=s, **REM)  # fmt: skip
     bf = yaml.safe_load(p.read_text(encoding="utf-8"))["beta_floor"]
     assert bf[fit.DEFAULT_RULE]["e0"] == 0.3
     assert bf[fit.DEFAULT_RULE]["superseded"][0]["e0"] == 0.28
@@ -333,4 +342,13 @@ def test_a_former_default_with_a_row_can_be_remeasured(tmp_path: Path) -> None:
     other = dataclasses.replace(floor_of(), method="mnl@1.0.0")
     with pytest.raises(ValueError, match="methods_default"):
         protocol.register_e0(other, fit_years=[2016, 2019], atoms="x", path=p,
-                             sha_path=s, remeasure=WHY)  # fmt: skip
+                             sha_path=s, **REM)  # fmt: skip
+
+
+def test_a_remeasure_needs_a_superseded_label_and_an_iso_date(tmp_path: Path) -> None:
+    p, s = _measured(tmp_path)
+    for kw in ({"superseded": "", "on": ON}, {"superseded": OLD, "on": ""},
+               {"superseded": OLD, "on": "22 Nov"}, {}):  # fmt: skip
+        with pytest.raises(ValueError, match="superseded label and an ISO date"):
+            protocol.register_e0(floor_of(), fit_years=[2015, 2019], atoms="x", path=p,
+                                 sha_path=s, remeasure=WHY, **kw)  # fmt: skip

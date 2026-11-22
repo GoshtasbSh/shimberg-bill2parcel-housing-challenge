@@ -404,13 +404,16 @@ def register_e0(
     path: Path = PROTOCOL,
     sha_path: Path = SHA_FILE,
     remeasure: str | None = None,
+    superseded: str | None = None,
+    on: str | None = None,
 ) -> str:
     """Write a measured e0 (b2p.fit.floor) for its method id into beta_floor and
     re-register the sha; return the new sha. Refuse an edited file, a method id not
     in methods_default and an e0 already measured (D-1.39: never changed after).
     remeasure (a team-lead reason, 2026-11-22: the parcel data changed) replaces a
-    measured row only: the old numbers stay under superseded, the reason beside them,
-    and a method that left methods_default but has a row may be re-measured."""
+    measured row only, with superseded (the label of the old value) and on (the ISO
+    date): the old numbers stay under superseded with label, date and reason, and a
+    method that left methods_default but has a row may be re-measured."""
     check(path, sha_path)
     text = path.read_text(encoding="utf-8")
     data: dict[str, Any] = dict(parse_yaml(text, path.name))
@@ -430,10 +433,18 @@ def register_e0(
         raise ValueError(f"refused: e0 of {floor.method} is already measured")
     if why and not measured:
         raise ValueError(f"refused: nothing to re-measure, {floor.method} has no e0")
-    superseded = list(old.get("superseded") or [])
+    label = (superseded or "").strip()
+    date = (on or "").strip()
+    if why and not (label and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date)):
+        raise ValueError(
+            "refused: a re-measure needs a superseded label and an ISO date "
+            "(YYYY-MM-DD)"
+        )
+    history = list(old.get("superseded") or [])
     if why:
         keep = ("e0", "capacity_bound", "option_switch", "fit_years", "atoms")
-        superseded.append({k: old[k] for k in keep if k in old})
+        entry: dict[str, Any] = {"label": label, "date": date, "reason": why}
+        history.append(entry | {k: old[k] for k in keep if k in old})
     rows[floor.method] = {
         "status": "measured",
         "e0": float(floor.e0),
@@ -451,7 +462,7 @@ def register_e0(
         "atoms": atoms,
     }
     if why:
-        rows[floor.method] |= {"remeasure": why, "superseded": superseded}
+        rows[floor.method] |= {"remeasure": why, "superseded": history}
     head = text.split(_SECTION)[0]
     body = yaml.safe_dump({"beta_floor": rows}, sort_keys=False, allow_unicode=True,
                           width=100)  # fmt: skip
