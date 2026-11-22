@@ -87,8 +87,9 @@ def test_the_jacobian_is_the_finite_difference() -> None:
             up, dn = alpha.copy(), alpha.copy()
             up[:, e] += h
             dn[:, e] -= h
-            fd = (smooth.class_units(prep, up, 0.05, 0.4, five=five)[0]
-                  - smooth.class_units(prep, dn, 0.05, 0.4, five=five)[0]) / (2 * h)  # fmt: skip
+            hi = smooth.class_units(prep, up, 0.05, 0.4, five=five)[0]
+            lo = smooth.class_units(prep, dn, 0.05, 0.4, five=five)[0]
+            fd = (hi - lo) / (2 * h)
             live = [ONE, TWO, FIVE]
             assert np.allclose(jac[:, live, e], fd[:, live], rtol=1e-6, atol=1e-8)
 
@@ -152,18 +153,23 @@ def test_the_e_split_of_an_unchanged_pair_is_zero() -> None:
 
 
 def test_the_e_split_holds_the_base_shares_for_the_capacity_bound() -> None:
+    """At beta > 0 the +10% margins move the shares (the option switch); the capacity
+    bound holds the base shares. At beta 0 the shares do not read g, so the split is
+    all capacity bound."""
     base, plus = pair(seed=3, lots=60)
     u = neutral(2)
     alpha = np.tile([-np.inf, -2.0, -np.inf, -2.5], (2, 1))
-    r = smooth.e_at(fw.pool_2_4(base), fw.pool_2_4(plus), u, alpha, 0.0, 0.3, 5e4, 1e3)
-    assert r.e > 0 and 0 < r.capacity_bound < r.e
-    pb = smooth.prepare(fw.pool_2_4(base), u)
-    held = smooth.held(pb, fw.pool_2_4(plus))
-    t0 = smooth.class_units(pb, alpha, 0.0, 0.3, five=True)[0].sum(axis=1).mean()
-    th = smooth.class_units(held, alpha, 0.0, 0.3, five=True)[0].sum(axis=1).mean()
+    b0, bp = fw.pool_2_4(base), fw.pool_2_4(plus)
+    zero = smooth.e_at(b0, bp, u, alpha, 0.0, 0.3, 5e4, 1e3)
+    assert zero.capacity_bound == pytest.approx(zero.e, rel=1e-12)
+    r = smooth.e_at(b0, bp, u, alpha, 2.0, 0.3, 5e4, 1e3)
+    assert r.e > 0 and r.capacity_bound > 0 and r.capacity_bound != r.e
+    pb = smooth.prepare(b0, u)
+    t0 = smooth.class_units(pb, alpha, 2.0, 0.3, five=True)[0].sum(axis=1).mean()
+    th = smooth.class_units(smooth.held(pb, bp), alpha, 2.0, 0.3, five=True)[0]
     lg = math.log1p(fit.CHANGE)
     assert r.capacity_bound == pytest.approx(
-        math.log((5e4 + 1e3 * th) / (5e4 + 1e3 * t0)) / lg
+        math.log((5e4 + 1e3 * th.sum(axis=1).mean()) / (5e4 + 1e3 * t0)) / lg
     )
 
 
@@ -274,3 +280,26 @@ def test_bad_smooth_fields_are_refused(
     path, sha = _protocol(tmp_path, 0.12)
     with pytest.raises(ValueError, match=match):
         fitted.write(_real(**over), tmp_path / "fitted", path, sha)
+
+
+def test_a_saturated_class_is_still_solved() -> None:
+    """A 2-unit option whose beta g is so large that P is exactly 1.0 makes the
+    Jacobian column 0 (V20-fit real draws 254 and 848 at beta >= 0.06). Units still
+    fall to 0 as alpha falls, so the root exists and must be found."""
+    rng = np.random.default_rng(9)
+    lots = 40
+    g = rng.uniform(-0.5, 0.5, (lots, 2))
+    g[0, 0] = 2000.0  # beta g = 200 at beta 0.1: P = 1.0 in float
+    units = np.tile([2.0, 6.0], (lots, 1))
+    valid = np.ones((lots, 2), bool)
+    a = atoms(g, units, valid)
+    u = neutral(2)
+    t = np.zeros((1, C))
+    t[0, TWO] = 0.5  # below the saturated lot's 2 units
+    t[0, FIVE] = 3.0
+    got = fw.smooth_by_beta(a, u, t, 0.3, [0.1])["0.1"][:, 0, :]
+    assert np.isfinite(got[:, [TWO, FIVE]]).all()
+    assert (got[:, TWO] < -150).all()
+    units_ = smooth.class_units(smooth.prepare(fw.pool_2_4(a), u), got, 0.1, 0.3)[0]
+    for k in (TWO, FIVE):
+        assert np.all(np.abs(units_[:, k] / t[0, k] - 1) <= 1e-9)

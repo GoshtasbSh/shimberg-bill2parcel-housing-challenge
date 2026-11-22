@@ -18,9 +18,11 @@ from b2p import fit, hazard
 Array = Any
 C = len(hazard.CLASSES)
 TOL = 1e-11  # relative class-target error of a converged draw
-MAXIT = 100
+MAXIT = 400  # the plateau steps of a saturated class need more than 100
 STEP_MAX = 3.0  # a Newton step moves an alpha by at most this (log-odds)
-HALVINGS = 40
+HALVINGS = 12
+# a plateau step doubles while the class stays flat, up to STEP_MAX x 2**PUSH_MAX
+PUSH_MAX = 10
 
 
 class Prepared(NamedTuple):
@@ -143,13 +145,28 @@ def _solve(m: Array, v: Array) -> Array:
                          for a, b in zip(m, v, strict=True)])  # fmt: skip
 
 
+def _draws(p: Prepared, act: Array) -> Prepared:
+    """The prepared margins of some draws only (the draws still being solved)."""
+    return p._replace(g=p.g[act], ok=p.ok[act])
+
+
+def _sq(r: Array) -> Array:
+    out: Array = (np.where(np.isfinite(r), r, 1e300) ** 2).sum(axis=1)
+    return out
+
+
 def fit_alpha(
     p: Prepared, beta: float, target: Array, sd: float, *, init: Array | None = None,
     tol: float = TOL, maxit: int = MAXIT,
 ) -> SmoothFit:  # fmt: skip
     """Solve, per draw, the class alphas so the class units equal target (C,) (D-1.3
     under the smooth rule): Newton on log units with the exact Jacobian, steps capped
-    at STEP_MAX and halved until the squared log residual falls."""
+    at STEP_MAX and halved until the squared log residual falls. Where Newton cannot
+    improve (a class whose P is exactly 1 in float has a zero Jacobian column), the
+    worst class moves toward its target (a class's units never fall as its own alpha
+    rises), STEP_MAX doubled on each flat step in a row, kept if the residual does
+    not grow; a draw still flat after PUSH_MAX doublings stops (unfit). Only the
+    draws not yet solved are evaluated."""
     n = p.g.shape[0]
     t = np.asarray(target, dtype=np.float64)
     present = np.array([bool((p.ok & (p.cls == c)[None]).any()) for c in range(C)])
@@ -163,41 +180,80 @@ def fit_alpha(
         start = np.where(np.isfinite(i0), i0, start)
     alpha[:, li] = start
     units, j = class_units(p, alpha, beta, sd, jac=True)
+    if j is None:  # class_units(jac=True) always returns it
+        raise RuntimeError("the Jacobian is missing")
+    push = np.zeros(n, dtype=np.int64)
+    frozen = np.zeros(n, dtype=bool)
     it = 0
     for it in range(1, maxit + 1):  # noqa: B007
-        done = _err(units, t, li).max(axis=1) < tol
-        if done.all():
+        open_ = (_err(units, t, li).max(axis=1) >= tol) & ~frozen
+        if not open_.any():
             break
-        r = _resid(units, t, li)
-        assert j is not None
+        act = np.flatnonzero(open_)
+        pa = p if act.size == n else _draws(p, act)
+        aa, ua, ja = alpha[act], units[act], j[act]
+        m = act.size
+        r = _resid(ua, t, li)
+        base = _sq(r)
         with np.errstate(divide="ignore", invalid="ignore"):
-            jl = j[:, li][:, :, li] / units[:, li][:, :, None]
-        step = np.zeros((n, li.size))
-        good = ~done & np.isfinite(jl).all(axis=(1, 2)) & np.isfinite(r).all(axis=1)
+            jl = ja[:, li][:, :, li] / ua[:, li][:, :, None]
+        step = np.zeros((m, li.size))
+        good = np.isfinite(jl).all(axis=(1, 2)) & np.isfinite(r).all(axis=1)
         if good.any():
             step[good] = -_solve(jl[good], r[good])
-        step = np.clip(step, -STEP_MAX, STEP_MAX)
-        base = np.where(np.isfinite(r), r, 1e300) ** 2
-        base = base.sum(axis=1)
-        lam = np.where(good, 1.0, 0.0)
+        step = np.clip(np.where(np.isfinite(step), step, 0.0), -STEP_MAX, STEP_MAX)
+        lam = np.where(good & (np.abs(step).max(axis=1) > 0), 1.0, 0.0)
+        trial, tu, tj = aa, ua, ja
         for _ in range(HALVINGS):
-            trial = alpha.copy()
+            trial = aa.copy()
             trial[:, li] += lam[:, None] * step
-            tu, tj = class_units(p, trial, beta, sd, jac=True)
-            rt = _resid(tu, t, li)
-            rt2 = np.where(np.isfinite(rt), rt, 1e300) ** 2
-            bad = good & (lam > 0) & ~(rt2.sum(axis=1) < base)
+            tu, tj = class_units(pa, trial, beta, sd, jac=True)
+            bad = (lam > 0) & ~(_sq(_resid(tu, t, li)) < base)
             if not bad.any():
                 break
             lam = np.where(bad, lam / 2.0, lam)
         else:
             lam = np.where(bad, 0.0, lam)
-            trial = alpha.copy()
-            trial[:, li] += lam[:, None] * step
-            tu, tj = class_units(p, trial, beta, sd, jac=True)
-        if not (lam > 0).any():
+        moved = lam > 0
+        if tj is None:
+            raise RuntimeError("the Jacobian is missing")
+        new_a = np.where(moved[:, None], trial, aa)
+        new_u = np.where(moved[:, None], tu, ua)
+        new_j = np.where(moved[:, None, None], tj, ja)
+        stuck = np.flatnonzero(~moved)
+        if stuck.size:
+            rs = np.where(np.isfinite(r[stuck]), r[stuck], -1e300)
+            worst = np.abs(rs).argmax(axis=1)
+            sign = np.sign(rs[np.arange(stuck.size), worst])
+            gi = act[stuck]
+            ps = _draws(pa, stuck)
+            pend = sign != 0
+            k = push[gi].copy()
+            for _ in range(PUSH_MAX + 2):  # sizes STEP_MAX x 2**k, k falling to 0
+                if not pend.any():
+                    break
+                co = aa[stuck].copy()
+                rows_ = np.arange(stuck.size)
+                co[rows_, li[worst]] -= np.where(pend, sign * STEP_MAX * 2.0**k, 0.0)
+                cu, cj = class_units(ps, co, beta, sd, jac=True)
+                if cj is None:
+                    raise RuntimeError("the Jacobian is missing")
+                after = _sq(_resid(cu, t, li))
+                ok = pend & (after <= base[stuck])
+                rows = stuck[ok]
+                new_a[rows], new_u[rows], new_j[rows] = co[ok], cu[ok], cj[ok]
+                moved[rows] = True
+                flat = ok & ~(after < base[stuck])
+                push[gi] = np.where(ok, np.where(flat, k + 1, 0), push[gi])
+                done_k = ok | (pend & (k == 0))  # accepted, or no smaller size left
+                frozen[gi] |= pend & ~ok & (k == 0)
+                pend &= ~done_k
+                k = np.maximum(k - 1, 0)
+            frozen[gi] |= push[gi] > PUSH_MAX
+        push[act[moved & ~np.isin(np.arange(m), stuck)]] = 0
+        if not moved.any():
             break  # no draw can still improve: the rest are unfit
-        alpha, units, j = trial, tu, tj
+        alpha[act], units[act], j[act] = new_a, new_u, new_j
     bad_cell = _err(units, t, li) >= tol
     sub = alpha[:, li]
     sub[bad_cell] = np.nan
