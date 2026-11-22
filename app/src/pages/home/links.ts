@@ -3,6 +3,7 @@
 // page), or in the Vite mode figma, where every drawn action renders as drawn (RUNBOOK-v3 section 5.0 Actions); otherwise it is left out.
 import { matchPath } from "react-router";
 import { appRoutes } from "../../routes/app";
+import { withBase } from "../../routes/basename";
 
 /** routes.json route of each destination frame these pages link to (copied; app/src/pages/home/links.test.ts checks it). */
 export const DEST = {
@@ -45,5 +46,6 @@ export function isBuilt(href: string): boolean {
 export function linkTo(dest: Dest, p: RouteParams): string | null {
   const href = fill(DEST[dest], p);
   if (href === null) return null;
-  return FIGMA || isBuilt(href) ? href : null;
+  // V23 deploy: these are plain anchors, so they carry the build's base themselves (the identity in the default build).
+  return FIGMA || isBuilt(href) ? withBase(href) : null;
 }
