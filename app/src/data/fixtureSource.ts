@@ -67,6 +67,8 @@ function unit(f: RunFile, req: UnitRequest): unknown {
       return f.place_rollup;
     case "sweep":
       return f.beta_sweep ? { run_hash: f.run_hash, rows: f.beta_sweep } : null;
+    default:
+      return null; // V27: the synthetic runs publish no lever points or clause levels
   }
 }
 
