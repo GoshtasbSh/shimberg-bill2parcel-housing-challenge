@@ -263,6 +263,14 @@ Evidence:
 
 CARRYOVER: A2-10 Municipality rollup UI -> V30 after V23 lands its per-place per-draw outcomes (engine stage, exactness gate and D-4.4 cap: V23)
 
+### Carryover after the outage: A2-10 UI and the demand-limited headline (2026-11-22)
+Lead RESET + GO after the UF Dropbox outage: main 9d49a68 (V23 place rollup, V21 2.x engine with demand-limited headlines, V20-fit, V25, V27, V34). v3/V30 had no own commits and was fast-forwarded to 9d49a68. Commit 803e07c, tests first.
+- Engine: b2p.places.place_unit turns the run's places.parquet (V23) into the unit the app reads: per county and bill scenario, each named place's bill minus today five-year permitted units paired by draw (median and 80% interval), unincorporated land, the county's new-plat line and the county total (their per-draw sum). A scenario pairs with its own today rows when it has them, else the shared today; a place missing on one side counts 0. Given the run's outcome_draws, matches_county says whether the total equals the county outcome in every draw (places.GATE_REL); without them it is None, never assumed. Tests: engine/tests/test_v30_place_unit.py (5, planted) and a real 2.x synthetic run in test_v23_run_places.py where every county total matches the run's own outcome draws.
+- App: a places unit (app/src/data/places.ts, strict parse, loaded by source.ts through a dynamic import so the first route does not carry it); the county page (desk and phone, not in Figma mode) shows "Cities and towns in <county>": places by median change, then unincorporated land, new subdivisions and the county total, with the add-up line, or "Cities and towns: not computed" when the run has no unit. Wording in content/results.ts.
+- 2.x headline: DemandNote (app/src/data/demand.tsx) shows, under the headline answer on the results desk, the phone sheet and the home page, the engine's demand-limited label (from labels, only when ceiling_binding is true) and the uncapped supply potential line (from cannot_say). No words are written in the app; they are the Figure's.
+- Evidence: engine place tests 20 plus the real-run test passed; app vitest 1087 passed with one vocab-literal hit fixed (now 318 passed in the touched suites); tsc clean; make lint exit 0. First-route JS gzip 92,082 bytes (+22 from the dynamic import; cap 92,160); the place table and DemandNote are in lazy chunks (results, demand). No engine timing change: place_unit is an export step, not in the run.
+- Not done: no export step yet writes the place unit into the static site (the publish path is held for counsel's k), so the synthetic fixtures have no place_rollup and the county page says not computed; place names come from the places-census layer at export, passed as names, and are not wired here. Full suite and e2e not run (lead: targeted tests only; full runs only under the lock).
+
 ## TEAM LEAD REVIEW: check with others before use
 | # | Value or wording | file:key | Source | official or estimate | What changes |
 |---|---|---|---|---|---|
@@ -288,5 +296,7 @@ CARRYOVER: A2-10 Municipality rollup UI -> V30 after V23 lands its per-place per
 | 20 | By-right line text | engine/b2p/figure.py:BY_RIGHT_LINE | AMENDMENT-A2 (verbatim) | official (amendment wording) | Text only |
 | 21 | "x of N clauses modelled" counts statuses starting "modelled by" | app/src/pages/results/ledger.ts:clauseCount | b2p.compiler.ledger (the same rule as ledger.md Totals) | official (engine rule) | None |
 | 22 | Headline = the difference Figure whose methods_ref equals the run's methods map | app/src/pages/results/data.ts:headlineOf; app/src/pages/home/HomeBody.tsx:headline | A2-M2 (headline uses methods_default only) | official (amendment) | A run with no such Figure shows no headline |
+| 23 | Cities and towns wording (title, caption, rows, add-up lines, not computed) | app/src/content/results.ts:RESULTS_COUNTY.places* | none (A2-10 names the view) | estimate (wording) | Text only |
+| 24 | A place unit lists every place, however few parcels it holds; small places may need the ARCH-19 k rule once counsel sets k | engine/b2p/places.py:place_unit | ARCH-19 (k for parcel-level aggregation) | open question | Places under k would be grouped or hidden |
 
-READY: unblocks V31 and the lead's merge of v3/V30 (WP1, WP2, WP3 and the A2 block built; A2-10 rollup UI is a carryover after V23)
+READY: A2-10 UI and the demand-limited headline built (export into the static site waits for the publish step and k)
