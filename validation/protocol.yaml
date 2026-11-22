@@ -504,10 +504,10 @@ option_class_rule:
     reason: "chosen after the per-class fit: 2-units alone fits a mean alpha of -8.26 at beta 0 and 3-4 units alone is unfit in 1,023 of 1,024 draws, because Alachua's fit-year BPS targets (2.02 and 0.75 units a year) are too few to fit each class; pooling is a modelling choice, not a published value"
   five_to_six_units: "options of 5 to 6 units are BPS class 5+ units and take the 5+ units alpha (D-1.1); the 3-4 units class only as a sensitivity"
   method_id: "smooth_max@2.0.0, the methods_default option_rule (and pass_rule methods_default); its own e0 goes in beta_floor (A2-M6)"
-  e0: "every e0 in beta_floor is to be re-measured on the FGIO parcels 2026-11-18 vintage (team lead decision 2026-11-22, after the Dropbox outage); the max_g@1.0.0 row holds the value measured on the earlier vintage until then; smooth_max@2.0.0 is NOT FOUND until measured"
+  e0: "both e0 values in beta_floor were re-measured on the FGIO parcels 2026-11-18 vintage (team lead decision 2026-11-22, after the Dropbox outage); the max_g@1.0.0 value of the earlier vintage is kept under superseded"
   beta_point: "0, as registered in beta_rule (lead decision 2026-11-19)"
-  beta_cap_note: "beta_cap kept as registered (thresholds.beta_cap): sd(g) of the max-g option, used as a margin scale only (lead decision 2026-11-19); its value is re-measured with the fit on the 2026-11-18 vintage"
-  floor: "on the earlier parcel vintage the smooth rule's mechanical response e0 (about 0.51) was above the whole study e prior (high 0.4741), so every headline carried the D-1.39 floor label and the floor-share caveat; to be re-checked after the re-measure"
+  beta_cap_note: "beta_cap kept as registered (thresholds.beta_cap): sd(g) of the max-g option, used as a margin scale only (lead decision 2026-11-19); re-measured on the 2026-11-18 vintage: 0.082005 (was 0.080924)"
+  floor: "the smooth rule's mechanical response e0 0.5126 (FGIO parcels 2026-11-18) is above the whole study e prior (high 0.4741), so every headline carries the D-1.39 floor label and the floor-share caveat"
 
 # The beta floor e0 per option-rule method id (06-DESIGN D-1.39 (a); AMENDMENT-A2 A2-M6).
 # e0 is measured on fit-year vintage atoms with alpha refitted at beta = 0 (b2p.fit.floor),
@@ -540,7 +540,7 @@ beta_floor:
     atoms: fit-year vintage atoms 2016-2019 (b2p.fit_year, rollback >= y-1), stacked 1/4; denominator
       e0_treated_area (residential living area of the treated 100 m cells, H0 5,934,266 sq ft); replicate
       SE 5.1e-05; re-measured on FGIO parcels 2026-11-18 after the Dropbox outage, team lead decision
-      2026-11-22; code 5ee7ad9f, data.lock 208313ab
+      2026-11-22; code 4164ccc8, data.lock 208313ab
     remeasure: re-measured on FGIO parcels 2026-11-18 after the Dropbox outage, team lead decision 2026-11-22
     superseded:
     - label: superseded (FGIO parcels 2025 vintage, no longer served; Dropbox outage 2026-11-21)
@@ -585,4 +585,4 @@ beta_floor:
       (b2p.smooth, 1024 draws); denominator e0_treated_area as max_g@1.0.0 (H0 5,934,266 sq ft); replicate
       SE not measured (full-sample e0 only); capacity bound holds the base softmax shares (b2p.smooth.held);
       re-measured on FGIO parcels 2026-11-18 after the Dropbox outage, team lead decision 2026-11-22;
-      code 5ee7ad9f, data.lock 208313ab
+      code 4164ccc8, data.lock 208313ab

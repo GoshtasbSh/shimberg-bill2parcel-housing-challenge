@@ -1018,7 +1018,7 @@ READY: unblocks V21
 ### Re-measure (1,024 draws, seed 42, fit years 2016-2019)
 - nal-prior-dor 2023F (no longer served) is not read: fit_year builds atoms from Map Data 2015F-2018F PINs plus current NAL rolled back. Only the V26 backtest origin 2024 reads it.
 - Not byte-identical to the old vintage: atoms kept 23,793 (old 23,801), and H0 moved, so the inputs changed.
-- One protocol change, sha 6126d250fe93500a7aafe46fce10b32a75354f2ba95a05c07f05a46354e2b188 (awaiting lead approval; APPROVED_SHA unchanged).
+- One protocol change, sha 685392f1353a22de068986ad4f3f155038573d0bbc4a05541c5233a07747280f (awaiting lead approval; APPROVED_SHA unchanged).
   - max_g@1.0.0 re-measured, the old value kept as "superseded (FGIO parcels 2025 vintage, no longer served; Dropbox outage 2026-11-21)", 2026-11-22.
   - smooth_max@2.0.0 measured.
 
@@ -1043,15 +1043,19 @@ At the top sweep beta, old 0.080924 / new 0.082005:
 - Unfit draws: 0 in every smooth class at every beta.
 
 - The smooth e0 (0.513) is still above the whole e prior (high 0.4741), so the floor label and caveat stay on every headline. option_switch is positive at every beta.
+- Rebind chain (lead, 2026-11-22): every step is b2p.fitted.rebind (tests first), which refuses any difference other than protocol_sha and, when named, code_sha.
+  - Fit output 5a68d22d (protocol de72aafc, code 5ee7ad9f), then 5fcd8628 (protocol 1dfb8d47; differs only in protocol_sha), then 8a11fcb3 (protocol 6126d250; protocol_sha only), then f3349e13 (protocol 685392f1).
+  - The last step (tools/v20_rebind_fitted.py --code-sha 4164ccc8...) reported "differs_only_in": ["code_sha", "protocol_sha"].
+- Lead text fix 2: option_class_rule e0, floor and beta_cap notes now state the measured values (smooth e0 0.5126 above the prior high 0.4741; beta_cap 0.082005, was 0.080924); the beta_floor atoms lines name code 4164ccc8. Re-registered as sha 685392f1.
 - Lead text fix: both beta_floor atoms lines name H0 5,934,266 sq ft; max_g gives replicate SE 5.1e-5, and smooth says its replicate SE was not measured (full-sample e0 only). Re-registered (sha 6126d250, was 1dfb8d47) and the fitted file rebound with the same assertion (content identical but protocol_sha).
-- Fitted file: validation/fitted/12001-8a11fcb3c800e0aa1ee7c12ed0beec4b901e05ab6aa99a198a47a7bdb8450bcd.json.
-  - Schema 4, protocol 6126d250, data.lock 208313ab, 1,024 draws. It loads as a real file.
-  - code_sha 5ee7ad9f: the fit ran on 4164ccc; 5ee7ad9 changes only register_e0.
+- Fitted file: validation/fitted/12001-f3349e130768a9e7955f0fa2676f1820bdbd725553e93fe72135c3a9e01d6485.json.
+  - Schema 4, protocol 685392f1, data.lock 208313ab, 1,024 draws. It loads as a real file.
+  - code_sha 4164ccc8f4fedadfb3bda46941e936fb04a934e0, the code the fit ran on (the build had stamped 5ee7ad9f, the HEAD at write time; 5ee7ad9 changes only register_e0).
   - The stale 08bf6800 file is removed.
 - Bench (builder timing, not judged; load 160 to 17): 3,634 s wall. max_g e0 2,044 s; build: prepare 86, 4-class sweep 448, pooled 184, smooth sweep 651, smooth e0 213 s. Peak RSS 2.4 GB.
 
 ### Open
-- Red until others act: test_methods_default_equals_the_registry_defaults (V21 REGISTRY default) and the 2 approved-sha tests (lead approval of 6126d250).
+- Red until others act: test_methods_default_equals_the_registry_defaults (V21 REGISTRY default) and the 2 approved-sha tests (lead approval of 685392f1).
 - The full make test lint has not run (the lead holds the lock).
 - One-rule check at V21's merge: b2p.smooth agrees with methods.lse_shares within 1e-12 on planted data, then smooth.py imports lse_shares.
 

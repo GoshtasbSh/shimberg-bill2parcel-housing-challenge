@@ -502,3 +502,40 @@ def load(
         raise ValueError(f"refused: {path.name} is a planted (test) file")
     _check(f)
     return f
+
+
+def rebind(
+    path: Path,
+    folder: Path = FITTED,
+    protocol_path: Path = protocol.PROTOCOL,
+    sha_path: Path = protocol.SHA_FILE,
+    *,
+    code_sha: str | None = None,
+) -> tuple[Path, list[str]]:
+    """Write the fitted record of path again under the registered protocol (after a
+    re-registration that changed no fitted value, V20-fit 2026-11-22), optionally
+    naming the code sha the fit ran on; return the new path and the top-level keys
+    that differ. Refuse bytes that are not the name's sha and any difference other
+    than protocol_sha and (when given) code_sha. The old file is removed."""
+    body = path.read_bytes()
+    want = path.stem.split("-", 1)[1]
+    if hashlib.sha256(body).hexdigest() != want:
+        raise ValueError(f"refused: {path.name} is not its name's sha")
+    raw = json.loads(body, parse_constant=_no_constant)
+    before = dict(raw)
+    for k in ("schema", "protocol_sha", "alpha_summary_label", "alpha_unfit_label"):
+        raw.pop(k, None)
+    data: dict[str, Any] = {k: None if v is None else _dec(v) for k, v in raw.items()}
+    data["e_to_beta"] = [tuple(p) for p in data["e_to_beta"]]
+    if code_sha is not None:
+        data["code_sha"] = code_sha
+    new = write(Fitted(**data), folder, protocol_path, sha_path)
+    after = json.loads(new.read_bytes(), parse_constant=_no_constant)
+    diff = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+    allowed = {"protocol_sha"} | ({"code_sha"} if code_sha is not None else set())
+    if not set(diff) <= allowed:
+        new.unlink()
+        raise ValueError(f"refused: a rebind changed {sorted(set(diff) - allowed)}")
+    if new != path:
+        path.unlink()
+    return new, diff

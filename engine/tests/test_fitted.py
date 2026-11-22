@@ -415,3 +415,56 @@ def test_the_e0_record_shas_are_provenance_only(tmp_path: Path) -> None:
     assert fitted.load(
         "12001", sha, tmp_path / "fitted", allow_planted=True
     ).county_fips
+
+
+# --- rebind after a protocol re-registration (V20-fit 2026-11-22, lead) ------------
+
+
+def _reregistered(reg: dict[str, Path], e0: float) -> None:
+    """Change the protocol (another e0) and register it again."""
+    path = reg["protocol"]
+    path.write_text(
+        f"version: 1\nbeta_floor:\n  {METHOD}:\n    e0: {e0}\n", encoding="utf-8"
+    )
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    reg["sha"].write_text(f"{digest}  protocol.yaml\n", encoding="utf-8")
+
+
+def test_a_rebind_changes_only_the_protocol_sha_and_the_named_code_sha(
+    reg: dict[str, Path],
+) -> None:
+    out = _write(reg)
+    before = json.loads(out.read_bytes())
+    _reregistered(reg, 0.13)
+    with pytest.raises(ValueError, match="unregistered"):
+        _load(reg, "12001", out.stem.split("-")[1], allow_planted=True)
+    code = "c" * 40
+    new, diff = fitted.rebind(
+        out, reg["dir"], reg["protocol"], reg["sha"], code_sha=code
+    )
+    after = json.loads(new.read_bytes())
+    assert diff == ["code_sha", "protocol_sha"]
+    assert after["code_sha"] == code and after["protocol_sha"] != before["protocol_sha"]
+    for k in set(before) - {"code_sha", "protocol_sha"}:
+        assert after[k] == before[k]
+    f = _load(reg, "12001", new.stem.split("-")[1], allow_planted=True)
+    assert f.code_sha == code
+    assert not out.exists()  # the stale binding is removed
+
+
+def test_a_rebind_without_a_code_sha_changes_only_the_protocol_sha(
+    reg: dict[str, Path],
+) -> None:
+    out = _write(reg)
+    _reregistered(reg, 0.14)
+    _, diff = fitted.rebind(out, reg["dir"], reg["protocol"], reg["sha"])
+    assert diff == ["protocol_sha"]
+
+
+def test_a_rebind_refuses_bytes_that_are_not_the_names_sha(
+    reg: dict[str, Path],
+) -> None:
+    out = _write(reg)
+    out.write_bytes(out.read_bytes().replace(b'"planted": true', b'"planted": false'))
+    with pytest.raises(ValueError, match="not its name's sha"):
+        fitted.rebind(out, reg["dir"], reg["protocol"], reg["sha"])

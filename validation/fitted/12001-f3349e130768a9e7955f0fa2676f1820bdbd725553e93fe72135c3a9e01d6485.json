@@ -72784,7 +72784,7 @@
  "alpha_summary_label": "summary only: alpha holds one value per class over the draws, for display; the hazard reads alpha_draws (alpha solved per draw given beta_d, D-1.3, DM4 vote)",
  "alpha_unfit_label": "null alpha: the class cell is unfit in that draw (no alpha matches its fit-year target); the engine reads it as -inf (b2p.hazard_draws.with_alpha), so the cell adds 0 units; -inf: a class with a zero target, also 0 units",
  "beta_sweep_label": "estimate: alpha refitted per draw at each sweep beta; beta not identified by the study elasticity",
- "code_sha": "5ee7ad9f82aac8cdad9386d06502c5ebbde97786",
+ "code_sha": "4164ccc8f4fedadfb3bda46941e936fb04a934e0",
  "county_fips": "12001",
  "data_lock_sha": "208313ab02e22655bb7bdbff1ee2e44612e46b897e4cb2250ee6a9d58603f99b",
  "draws_points": 64,
@@ -72826,7 +72826,7 @@
  "notes": {},
  "planted": false,
  "pooled_2_4_label": "estimate: one alpha for picked 2-unit and 3-4 unit options, fitted per draw at each sweep beta to their summed BPS target; chosen after the per-class fit (protocol option_class_rule)",
- "protocol_sha": "6126d250fe93500a7aafe46fce10b32a75354f2ba95a05c07f05a46354e2b188",
+ "protocol_sha": "685392f1353a22de068986ad4f3f155038573d0bbc4a05541c5233a07747280f",
  "rho_y": {
   "by_class": {
    "1-unit": -0.2076485810594871,
