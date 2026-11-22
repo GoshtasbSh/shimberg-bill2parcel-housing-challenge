@@ -1,0 +1,209 @@
+# These tests check `b2p reproduce --from-atoms` (B15b, D-4.9, V23 WP3): a 2.x run is
+# re-simulated from its per-county atom tables and replay file alone (no parcel,
+# rule or store read), every hazard output hash and every Figure is byte-equal, and a
+# changed atom table or replay file is refused. Session V23 made them; numbers are
+# planted, never real. The Alachua case runs locally only (skipped in CI).
+import json
+import os
+import shutil
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from b2p import atomstore, cli, figure, runs
+from test_v21_run_v2 import (  # noqa: F401 (pytest fixtures)
+    _class_baseline,
+    _fitted_paths,
+    assumptions,
+    data,
+    parking_run,
+    reg,
+    run,
+    sha,
+)
+
+
+def _no_parcels(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Any parcel, rule or store read fails the test (a third party has none)."""
+
+    def boom(*_a: object, **_k: object) -> None:
+        raise AssertionError("from-atoms read the parcels or the store")
+
+    for name in ("run_atoms", "build", "read_ceilings", "read_parcels"):
+        monkeypatch.setattr(runs, name, boom)
+
+
+def test_reproduce_from_atoms_figures_byte_equal(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _no_parcels(monkeypatch)
+    out = tmp_path / "again"
+    report = runs.reproduce_from_atoms(run, data, out=out)
+    assert report.matches, report.mismatched
+    for name in (
+        "counties.json", "state.json", "funnel.json", "se.json", "adu.json",
+        "new_plat.json", runs.OUTCOME_DRAWS_FILE, "places.parquet",
+        "atoms/12001.parquet", atomstore.REPLAY_FILE,
+    ):  # fmt: skip
+        assert name in report.compared, name
+    assert (out / "counties.json").read_bytes() == (run / "counties.json").read_bytes()
+    want = figure.answers_from_run(run).model_dump_json().encode()
+    got = figure.answers_from_run(out).model_dump_json().encode()
+    assert got == want
+
+
+@pytest.mark.parametrize("target", ["atoms/12001.parquet", atomstore.REPLAY_FILE])
+def test_from_atoms_refuses_a_changed_sha(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+    target: str,
+) -> None:
+    cp = tmp_path / "cp" / run.name
+    shutil.copytree(run, cp)
+    path = cp / target
+    path.write_bytes(path.read_bytes() + b" ")
+    with pytest.raises(runs.ReproduceError, match="sha"):
+        runs.reproduce_from_atoms(cp, data)
+
+
+def test_from_atoms_refuses_a_run_without_atom_tables(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    cp = tmp_path / "bare" / run.name
+    shutil.copytree(run, cp)
+    m = json.loads((cp / "manifest.json").read_text(encoding="utf-8"))
+    m["outputs"] = {k: v for k, v in m["outputs"].items() if not k.startswith("atoms/")}
+    (cp / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+    with pytest.raises(runs.ReproduceError, match="atom"):
+        runs.reproduce_from_atoms(cp, data)
+
+
+def test_the_cli_reproduces_from_atoms(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("B2P_DATA_DIR", str(data))
+    _no_parcels(monkeypatch)
+    assert cli.main(["reproduce", "--from-atoms", str(run)]) == 0
+    assert "from atoms" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(
+    os.environ.get("CI") is not None or not os.environ.get("B2P_ALACHUA_ATOMS_RUN"),
+    reason="local only (D-4.9): set B2P_ALACHUA_ATOMS_RUN to a real Alachua 2.x run",
+)
+def test_alachua_atoms_reproduce_byte_equal(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    run_dir = Path(os.environ["B2P_ALACHUA_ATOMS_RUN"])
+    reg_dir = os.environ.get("B2P_ALACHUA_ATOMS_REG")  # a planted fit's folder
+    if reg_dir:
+        r = Path(reg_dir)
+        monkeypatch.setattr(runs, "FITTED_DIR", r / "fitted")
+        monkeypatch.setattr(
+            runs, "FITTED_PROTOCOL", (r / "protocol.yaml", r / "protocol.sha256")
+        )
+    _no_parcels(monkeypatch)
+    report = runs.reproduce_from_atoms(run_dir, out=tmp_path / "again")
+    assert report.matches, report.mismatched
+    want = figure.answers_from_run(run_dir).model_dump_json().encode()
+    got = figure.answers_from_run(tmp_path / "again").model_dump_json().encode()
+    assert got == want
+
+
+def test_rebuild_puts_each_atom_back_at_its_place(
+    run: Path,  # noqa: F811
+) -> None:
+    """Rows of an atom table in any order rebuild the same atom set, array for
+    array (the atom column), and a table missing an atom is refused."""
+    import numpy as np
+    import pyarrow.parquet as pq
+
+    replay = json.loads((run / atomstore.REPLAY_FILE).read_text(encoding="utf-8"))
+    t = pq.read_table(run / "atoms/12001.parquet")
+    want = atomstore.rebuild({"12001": t}, replay)
+    perm = np.random.default_rng(3).permutation(t.num_rows)
+    got = atomstore.rebuild({"12001": t.take(perm)}, replay)
+    for name in ("row", "county", "parcels", "millage", "fin", "units", "cls",
+                 "group", "valid", "carry", "cap"):  # fmt: skip
+        a, b = getattr(want.atoms, name), getattr(got.atoms, name)
+        assert a.dtype == b.dtype and a.tobytes() == b.tobytes(), name
+    assert got.rows == want.rows and got.lots == want.lots
+    with pytest.raises(ValueError, match="each atom"):
+        atomstore.rebuild({"12001": t.slice(1)}, replay)
+
+
+def test_a_parking_run_with_rdev_terms_reproduces_from_atoms(
+    parking_run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Benchmark 4 (D-1.43): the r_dev terms ride in the atom table and replay."""
+    replay = json.loads(
+        (parking_run / atomstore.REPLAY_FILE).read_text(encoding="utf-8")
+    )
+    assert replay["atoms"]["rdev"] is not None and replay["run"]["r_ranges"]
+    _no_parcels(monkeypatch)
+    report = runs.reproduce_from_atoms(parking_run, data)
+    assert report.matches, report.mismatched
+
+
+def _copy_with(
+    src: Path,
+    dst: Path,
+    edit_manifest: Callable[[dict], None],
+    edit_replay: Callable[[dict], None] | None = None,
+) -> Path:
+    import hashlib
+
+    cp = dst / src.name
+    shutil.copytree(src, cp)
+    m = json.loads((cp / "manifest.json").read_text(encoding="utf-8"))
+    if edit_replay is not None:
+        rp = cp / atomstore.REPLAY_FILE
+        body = json.loads(rp.read_text(encoding="utf-8"))
+        edit_replay(body)
+        raw = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+        rp.write_bytes(raw)
+        m["outputs"][atomstore.REPLAY_FILE] = hashlib.sha256(raw).hexdigest()
+    edit_manifest(m)
+    (cp / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+    return cp
+
+
+def test_from_atoms_refuses_a_changed_fitted_input(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    def other_fit(m: dict) -> None:
+        for i in m["inputs"]:
+            if i["role"] == "fitted":
+                i["sha256"] = "0" * 64
+
+    cp = _copy_with(run, tmp_path, other_fit)
+    with pytest.raises(runs.ReproduceError, match="inputs changed"):
+        runs.reproduce_from_atoms(cp, data)
+
+
+def test_from_atoms_refuses_replay_ceilings_that_are_not_the_runs(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    def more(body: dict) -> None:
+        c = body["run"]["ceilings"]
+        k = sorted(c)[0]
+        c[k] = float(c[k]) + 1.0
+
+    cp = _copy_with(run, tmp_path, lambda m: None, more)
+    with pytest.raises(runs.ReproduceError, match="ceiling"):
+        runs.reproduce_from_atoms(cp, data)

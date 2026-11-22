@@ -50,7 +50,10 @@ def budget_bytes() -> int:
 
 def _store_names(manifest: dict[str, Any]) -> list[str]:
     outs = manifest.get("outputs", {})
-    names = [n for n in outs if n.startswith(f"{atomstore.ATOM_DIR}/")]
+    names = [
+        n for n in outs
+        if n.startswith(f"{atomstore.ATOM_DIR}/") and n.endswith(".parquet")
+    ]  # fmt: skip
     if places.PLACE_FILE in outs:
         names.append(places.PLACE_FILE)
     return sorted(names)

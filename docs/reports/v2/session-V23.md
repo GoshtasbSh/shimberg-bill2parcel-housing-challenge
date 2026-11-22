@@ -329,3 +329,92 @@ WP2 BUILT
 ### NEXT
 - Lead check of WP2, then GO WP3 (B15b reproduce --from-atoms, byte-equal Figures).
 - The judged bench at the gate. V23 merges to main only after V21.
+
+## WP3 (GO WP3, lead 2026-11-19): B15b `reproduce --from-atoms` (D-4.9)
+
+### WP3 BUILT
+What D-4.9 asks: a third party with no parcels re-runs the simulation from the per-county atom tables and gets every Figure byte-equal.
+
+- Atom table schema v23.2 (`atomstore.py`). Each atom also carries the rest of its evaluate inputs:
+  - per slot: carry, cap, cost group and the r_dev terms (base, fees, review, dep);
+  - for the ADU: carry, cap and its r_dev terms (and its units when the run has them);
+  - `atom`, its place in the run.
+- New `atoms/replay.json`, with its sha in the run manifest outputs. It holds what reproduce needs besides the tables:
+  - the row keys in order, lot and missing counts, tau, dtypes, and the per-slot r_dev cost per space and class;
+  - the run's deterministic context: county flags, feasible and affected parcels per (county, scenario, side), funnels, r_dev ranges, ceilings, the partial share, scenario ids, the ADU refusal and the meaningful thresholds.
+  - It holds no parcel id, address or owner. Floats are written exactly (repr).
+- `atomstore.rebuild(tables, replay)` gives back the run's atom set array for array, with each atom at its place and its dtype restored. A table that misses an atom is refused.
+- `runs.reproduce_from_atoms(run, data=None, out=None)`, in this order:
+  1. Check every atom table and the replay file against its manifest sha (refused on a mismatch).
+  2. Check the assumption set and fitted files against their input hashes, and the replay ceilings against the run's ceiling input.
+  3. Rebuild the atoms, then run the run's own code from `_hazard_sim`: the draws, hazard, place rollup, county, state, ADU, new-plat and SE results and the outcome draws.
+  4. Compare each output's sha: 10 files (state, counties, funnel, adu, new_plat, se, outcome_draws, places, atoms/12001.parquet, replay).
+  - Nothing reads parcels, rules or the store. The tests replace `run_atoms`, `build`, `read_ceilings` and `read_parcels` with functions that fail.
+  - `out` gets the remade files and the manifest, so `figure.answers_from_run` reads the Figures from it.
+- CLI: `b2p reproduce --from-atoms <run>` (exit 0 when it matches; it prints "from atoms").
+- Shared code, so the run and the replay cannot drift:
+  - `runs._v2_results` (the county, state, ADU, new-plat and SE results) and `runs._content` (the result files) are called by both.
+  - `aggregate.county_counts(h)` gives the counts `county_results` reads; `county_results(..., counts=)` takes them without the histograms.
+- `livestore._store_names` reads `atoms/*.parquet` only, so the replay file is not taken as a table.
+
+Tests (`test_v23_reproduce_atoms.py`, 10, red first then green):
+- byte-equal: the 10 output shas match, `counties.json` is byte-equal, and the Figures (`answers_from_run` JSON) are byte-equal; this needs no parcel read;
+- a changed atom table, or a changed replay file, is refused by sha;
+- a run without atom tables is refused;
+- the CLI `--from-atoms` exits 0;
+- shuffled table rows rebuild the same atoms (bytes and dtypes), and a missing atom is refused;
+- a benchmark-4 parking run (r_dev terms) reproduces;
+- a changed fitted input is refused; replay ceilings that are not the run's are refused;
+- `test_alachua_atoms_reproduce_byte_equal`: local only, skipped in CI and without `B2P_ALACHUA_ATOMS_RUN`.
+
+Mutants: 7 of 7 killed:
+- the atom order dropped (killed by the shuffle test);
+- the class dtype forced;
+- the r_dev terms dropped;
+- the ADU units dropped;
+- the affected counts emptied;
+- the ceiling check dropped;
+- the input check dropped.
+The last two first survived; the refusal tests were added for them.
+
+### Alachua local check (D-4.9 CI case, run here; never committed)
+- Run: planted Alachua 2.x, fees + parking benchmarks, 1,024 draws, seed 7, scratch store (Parcels.gdb symlink; no new fetch; the parcels came from the earlier fgio REST layer of the scratch store).
+- Output of the local test, `B2P_ALACHUA_ATOMS_RUN=<run> B2P_ALACHUA_ATOMS_REG=<planted fit> pytest -k alachua`:
+  `tests/test_v23_reproduce_atoms.py::test_alachua_atoms_reproduce_byte_equal PASSED` (`1 passed, 9 deselected in 6.44s`).
+- Probe: from-atoms `matches True`, 10 output shas compared, Figures byte-equal True, mismatched [] (3 of 3 repeats).
+
+### BENCH WP3 (builder; load 5 to 8; NOT judged)
+| measure | value |
+|---|---|
+| full run (planted Alachua 2.x) | 14.50 s |
+| full `reproduce` | 11.89 s |
+| `reproduce --from-atoms` (3 runs) | 4.58 / 5.23 / 4.53 s |
+| rebuild of the atom set from the table | 0.081 s |
+| added to the run: second merge + replay file | 0.012 + 0.0004 s |
+| atom table, IPC bytes (v23.1 to v23.2) | 16,726,578 to 25,431,570 (cap 256,000,000) |
+| atom table parquet + replay file | 412,038 + 26,021 B |
+
+- From-atoms takes about 38% of the full reproduce's wall (no deterministic stage, no parcel read).
+- The run itself gains about 13 ms. The wider table costs about 9 MB of the live store's mapped bytes for Alachua; the cap holds with about 10x room.
+
+### FOR THE LEAD (WP3)
+- Schema v23.2 changes every 2.x run's atom table bytes, adds `atoms/replay.json` to the outputs; only output shas change (the run_hash is input-based and stays). Runs made before this commit have no replay file; from-atoms refuses them by name ("no atom tables or replay file").
+- V21 files touched: `runs.py` (`_v2_results`, `_content`, `_replay_context`, `reproduce_from_atoms`; the run's v2 aggregation now calls the helpers, same bytes) and `aggregate.py` (`county_counts`, the optional `counts` of `county_results`). Both changes are additive. `_hazard_sim` itself is unchanged, so the 5-vs-7 conflict at the V21 merge is the same as before; `reproduce_from_atoms` unpacks its 7 values and needs the same fix there.
+- Counsel (b): the atom tables and the replay file stay in run folders only; nothing ships or is committed.
+- D-4.9's "CI builds the Alachua table from a REST fetch at test time" is not wired into CI here: CI has no Alachua store and a fetch needs the team lead's data rules. The local-only test proves the path on real Alachua; CI uses the synthetic fixture.
+
+### CHECKS (WP3; pytest and the Python lint only, no full `make test lint`, no lock taken)
+- Engine pytest on 40 neighbour files (test_v23_*, test_v21_*, runs, aggregate, cli, reproduce, figure, atoms, hazard, outcome, manifest): `6407 passed, 19 skipped in 644.10s` (19:08 EST, load up to 79).
+  - The first pass had 10 fails, all in `test_v23_livestore.py`: the live store took `atoms/replay.json` for a table. Fixed (`.parquet` only), then the rerun above.
+- API pytest `-k "reproduce or manifest or output or supervisor or run"`: `132 passed, 358 deselected in 400.44s`.
+- `test_v23_reproduce_atoms.py`: 9 passed, 1 skipped (the Alachua case without its env). With the env, the Alachua case passed.
+- ruff check, ruff format --check (628 files), mypy (144 files), import_lint 0, call_lint 0.
+- The app (vitest, e2e) is not run: WP3 changes no app file. The full suite runs at the merge gate.
+
+WP3 BUILT
+
+### NEXT
+- Lead check of WP3; the judged A/B and `make bench` in the lead's quiet window at the gate.
+- Merge order: V21 first, then V23. At the V21 merge, resolve `_hazard_sim` (V21 5 values, V23 7) in the run path, `run_sweep` and `reproduce_from_atoms`, then run the full suite under the lock.
+
+READY: unblocks V24, V25, V30, V34
