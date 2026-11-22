@@ -17,6 +17,7 @@ from b2p.manifests import Level
 from pydantic import ValidationError
 
 SHARE = np.ones((4, 1, 4))
+SFD = "single_family_detached"
 K = np.array([0.02, 0.7, 0.0, 0.36])  # class 3 Poisson (k <= 0 rule)
 RHO = np.array([-0.2, 0.1, -0.4, 0.03])
 
@@ -61,3 +62,63 @@ def test_level_refuses_a_missing_median_so_uncapped_line_cannot_get_one(
         Level(median=median, p10=0.0, p90=1.0)  # type: ignore[arg-type]
     ok = Level(median=1.0, p10=0.0, p90=2.0)
     assert "1 (80% interval 0 to 2)" in uncapped_line(ok, ok, ok)
+
+
+# --- #4: at_most keeps NOT FOUND (lead, V20-overlap) -------------------------
+
+
+def test_at_most_on_a_not_found_value_stays_not_found() -> None:
+    from b2p.scenario import resolve
+    from class_baseline import class_baseline
+    from tests.test_livelocal_ops import parcels, rule, rules_file
+
+    p = parcels(["single_family", "commercial"], ["", ""])
+    rf = rules_file(
+        rule(op="at_most", value=4),
+        rule(id="t2", field="max_units_by_right", value=5, unit="units", op="at_most"),
+    )
+    r = resolve(rf, class_baseline(), p)
+    # commercial height is NOT FOUND today: a cap on an unknown value is not a value
+    assert r.today_not_found["height_max_stories"][1]
+    assert np.isnan(r.bill["height_max_stories"][1])
+    assert r.bill_not_found["height_max_stories"][1]
+    assert r.bill["height_max_stories"][0] == 3.0
+    # commercial max units has no limit today (found): the cap becomes the limit
+    got = r.bill["max_units_by_right"]
+    assert got[0] == 1.0 and got[1] == 5.0  # single family 1 stays below 5
+    assert not r.bill_not_found["max_units_by_right"][1]
+
+
+# --- #1: a missing insurance part is NOT FOUND, never $0 ---------------------
+
+
+def _insurance(nfip: dict | None, wind: dict | None) -> object:
+    from b2p.insurance import InsuranceInputs
+
+    return InsuranceInputs(nfip=nfip, as_of=None, wind=wind)
+
+
+def test_a_parcel_without_its_insurance_inputs_is_not_found() -> None:
+    from b2p.insurance import GroupStat, per_parcel
+
+    nfip = {"12001": {"single_family": GroupStat(2, 1600.0, 2.0)}}
+    ins = _insurance(nfip, {"12001": 2000.0})
+    terms = per_parcel(
+        ins, ["12001", "12003", None], ["single_family_detached", "duplex"]
+    )
+    assert terms is not None
+    sfd, duplex = terms[SFD], terms["duplex"]
+    # 12001 single family found; 12003 and a parcel with no county have no rows
+    assert sfd.found.tolist() == [True, False, False]
+    # 12001 has no multi_unit NFIP group: the duplex flood part is NOT FOUND
+    assert duplex.found.tolist() == [False, False, False]
+
+
+def test_an_unwired_source_is_not_modeled_not_missing() -> None:
+    from b2p.insurance import GroupStat, per_parcel
+
+    nfip = {"12001": {"single_family": GroupStat(2, 1600.0, 2.0)}}
+    terms = per_parcel(_insurance(nfip, None), ["12001"], [SFD])
+    assert terms is not None and terms["single_family_detached"].found.tolist() == [
+        True
+    ]
