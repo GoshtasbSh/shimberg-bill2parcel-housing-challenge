@@ -382,3 +382,48 @@ def test_a_user_layer_without_its_source_date_key_or_free_licence_is_refused(
         main(["data", "add", "--user", "--from", str(_form(tmp_path, **changes))]) == 1
     )
     assert not (layers / "user").exists()
+
+
+def test_data_remove_acts_as_disable_and_writes_nothing(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Lead Q7 option b (A1-4 "b2p data add|remove|disable <id>"): remove is the
+    stateless run-variant command; the layer folder and manifest stay. It runs on a
+    copy of layers/, so a remove that deletes cannot touch the repo."""
+    import shutil
+
+    from b2p.cli import main
+    from b2p.registry import layers_dir
+
+    repo = layers_dir()
+    copy = tmp_path / "layers"
+    shutil.copytree(repo, copy)
+    monkeypatch.setenv("B2P_LAYERS_DIR", str(copy))
+    layerset._manifests.cache_clear()
+    manifest = copy / "flood-nfhl" / "manifest.yaml"
+    before = manifest.read_bytes()
+    assert main(["data", "remove", "flood-nfhl"]) == 0
+    out = capsys.readouterr().out
+    assert "b2p run variant --parent <run folder> --layers=-flood-nfhl" in out
+    assert manifest.read_bytes() == before
+    assert main(["data", "remove", "parcels-fgio"]) == 1
+    assert layerset.fallbacks()["parcels-fgio"].text in capsys.readouterr().err
+    assert sorted(p.name for p in copy.iterdir()) == sorted(
+        p.name for p in repo.iterdir()
+    )
+    layerset._manifests.cache_clear()
+
+
+def test_an_empty_layer_set_reads_no_manifest(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The normal path (no layer off) must not load the 31 manifests (lead perf check,
+    cProfile 2026-11-22: 31 extra load_layer calls per run before the fix)."""
+
+    def boom() -> None:
+        raise AssertionError("manifests read for an empty layer set")
+
+    monkeypatch.setattr(layerset, "_manifests", boom)
+    assert layerset.check(()) == ()
+    assert layerset.labels(()) == []
+    assert layerset.hidden_views(()) == set()

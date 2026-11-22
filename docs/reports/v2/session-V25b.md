@@ -160,4 +160,29 @@ Recommendation: (a).
 | Hash shape | settings.layers_off only when not empty | design choice | lead decision Q4 |
 | CLI stateless | disable and remove write nothing in data/ | design choice | lead decision Q1 (see Q7) |
 
+## After 9a8ce68 (lead, 2026-11-22)
+
+**Q7 decided: option (b), to match A1-4.** `b2p data remove <id>` now acts as disable: stateless, writes nothing, prints the fallback and the variant command, and refuses a no-fallback layer. The Session 02 registry delete is renamed `b2p data unregister <id>`. Its CLI test moved in test_registry, and docs/data.md and the layers/index.yaml comment were updated.
+- The function `registry.remove_layer` keeps its name: the API route DELETE /api/layers/{id} (api/b2p_api/layers.py) calls it, and the API is WP2 and V28b's.
+- The new test was written first and runs on a copy of layers/.
+- **Incident:** its first red run used the repo layers/ with the old remove, which deleted the worktree's layers/flood-nfhl. It was restored from HEAD at once (git checkout), and nothing was committed in that state.
+
+**Perf check (lead: cProfile, main against branch, back to back, one Alachua 2.x run each):**
+
+| Run | total (run.log) | function calls | load |
+|---|---|---|---|
+| main 1 | 42.9 s | 4,654,718 | 30 |
+| branch 1 | 37.3 s | 4,706,828 | 50 |
+| main 2 | 33.7 s | 4,660,482 | 55 |
+| branch 2 | 26.2 s | 4,709,386 | 41 |
+| branch after fix | 27.9 s | 4,668,824 | 20 |
+
+- Finding: `layerset.check(())` loaded all 31 layer manifests even with no layer off. That is 31 extra `load_layer` calls per run, 0.03 to 0.06 s, and about 50,000 calls.
+- Fix: check returns at once on an empty set. Test `test_an_empty_layer_set_reads_no_manifest` was written first and failed. After the fix, load_layer is back to 31 (the same as main) and the calls are within about 10,000 of main.
+- Nothing else in layerset runs per chunk (check, labels and hidden_views are called once per run, and apply only when a layer is off).
+- Import time of b2p.runs, main against branch, 3 pairs: 1.25/1.72, 1.89/2.40 and 2.74/2.87 s, at a load where the same command varies by 1.5 s. That is noise.
+- Under cProfile the branch was faster in both pairs, so the earlier uniform 1.5x is load, not code. The lead's quiet A/B is still the judge.
+
+Tests after this part: test_v25b_variant 32, plus test_registry, test_cli and test_manifests: 103 passed. ruff and mypy engine clean.
+
 BLOCKED: waiting for the lead's Sonnet checker on WP1 (layers axis) before WP2

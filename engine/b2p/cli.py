@@ -698,7 +698,8 @@ def _data_validate() -> int:
     return 1 if invalid else 0
 
 
-def _data_remove(layer_id: str) -> int:
+def _data_unregister(layer_id: str) -> int:
+    """b2p data unregister: the Session 02 registry delete (renamed by V25b)."""
     from b2p.datalock import layer_dir
     from b2p.registry import remove_layer
 
@@ -984,7 +985,7 @@ def _data(action: str, args: argparse.Namespace) -> int:
             return _data_notice(args.check)
         if action == "gc":
             return _data_gc(args)
-        if action == "disable":
+        if action in ("disable", "remove"):  # V25b, lead Q7 (b): remove = disable
             return _data_disable(args.id)
         if action == "add" and args.user:
             return _data_add_user(args.form)
@@ -992,7 +993,7 @@ def _data(action: str, args: argparse.Namespace) -> int:
             state = add_layer(args.form)
             print(f"added {state.id} as {state.status} in {layers_dir() / state.id}")
             return 0
-        return _data_remove(args.id)
+        return _data_unregister(args.id)
     except ValidationError as err:
         print(f"b2p data {action}: refused", file=sys.stderr)
         for line in error_lines(err):
@@ -1410,8 +1411,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="print the layer-variant run that turns a layer off (writes nothing)",
     )
     disable.add_argument("id")
-    remove = data_sub.add_parser("remove", help="remove a layer folder")
+    remove = data_sub.add_parser(
+        "remove",
+        help="print the layer-variant run without this layer (A1-4; writes nothing, "
+        "the same as disable)",
+    )
     remove.add_argument("id")
+    unregister = data_sub.add_parser(
+        "unregister",
+        help="delete layers/<id>/ and its index entry (data stays; Session 02 remove)",
+    )
+    unregister.add_argument("id")
     fetch = data_sub.add_parser("fetch", help="download and convert layer data")
     fetch.add_argument("id", nargs="?")
     fetch.add_argument("--all", action="store_true", help="every layer with a fetch")

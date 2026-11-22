@@ -68,6 +68,8 @@ def check(off: Iterable[str]) -> tuple[str, ...]:
     for an unknown or proposed layer, one that declares no fallback or kind none, or
     one whose fallback the engine has no rule for."""
     got = tuple(sorted(set(off)))
+    if not got:  # the normal path reads no manifest (lead perf check)
+        return got
     known = _manifests()
     for lid in got:
         if lid not in known:
