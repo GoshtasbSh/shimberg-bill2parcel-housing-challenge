@@ -120,7 +120,12 @@ def test_a_run_without_baked_points_ships_no_lever_files(
     assert not (folder / "levers.json").exists() and not (folder / "levers").exists()
 
 
-@pytest.mark.parametrize("damage", ["other-run", "unregistered", "link", "not-json"])
+@pytest.mark.parametrize(
+    "damage",
+    ["other-run", "unregistered", "link", "not-json", "level-vs-name",
+     "lever-vs-folder", "lever-dir-link", "lever-dir-file", "level-dir",
+     "answers-other-run"],
+)  # fmt: skip
 def test_a_point_that_is_not_the_runs_is_refused(
     baked: Path, tmp_path: Path, damage: str
 ) -> None:
@@ -138,12 +143,110 @@ def test_a_point_that_is_not_the_runs_is_refused(
         outside.write_bytes(path.read_bytes())
         path.unlink()
         path.symlink_to(outside)
-    else:
+    elif damage == "not-json":
         path.write_text("{not json", encoding="utf-8")
+    elif damage == "level-vs-name":  # checker P2: the body names another level
+        body["level"] = lever.levels[1]
+        path.write_bytes(dumps(body))
+    elif damage == "lever-vs-folder":  # checker P3: the body names another lever
+        body["lever"] = "fee_multiplier"
+        path.write_bytes(dumps(body))
+    elif damage == "lever-dir-link":  # checker P4: the lever folder is a link
+        outside = tmp_path / "outside-lever"
+        path.parent.rename(outside)
+        path.parent.symlink_to(outside)
+    elif damage == "lever-dir-file":  # checker P4: the lever "folder" is a file
+        shutil.rmtree(path.parent)
+        path.parent.write_text("x", encoding="utf-8")
+    elif damage == "level-dir":  # a directory named <level>.json
+        path.unlink()
+        path.mkdir()
+    else:  # the point's answers are another run's (exporter J10 twin)
+        body["answers"]["run_hash"] = "f" * 64
+        path.write_bytes(dumps(body))
     out = tmp_path / "site"
     with pytest.raises(ExportRefused, match="lever point"):
         publish_site(ws, out, cfg)
     assert not out.exists()
+
+
+def _index(out: Path, run_id: str) -> dict[str, list[float]]:
+    path = out / RUNS_DIR / run_id / "levers.json"
+    if not path.exists():
+        return {}
+    return {x["lever"]: x["levels"] for x in json.loads(path.read_bytes())["levers"]}
+
+
+def _listed(out: Path) -> set[str]:
+    return set(json.loads((out / "publish.json").read_bytes())["runs"][0]["files"])
+
+
+def test_a_partial_bake_lists_only_its_baked_levels(
+    baked: Path, tmp_path: Path
+) -> None:
+    # checker P7: a level never baked (or lost) is not in the index, nor on the site
+    ws, cfg, copy = _site(tmp_path, baked)
+    lever = levers.load_levers()["rent_scale"]
+    levers.point_file(copy, "rent_scale", lever.levels[0]).unlink()
+    out = tmp_path / "site"
+    publish_site(ws, out, cfg)
+    assert _index(out, baked.name)["rent_scale"] == list(lever.levels[1:])
+    gone = f"levers/rent_scale/{lever.levels[0]!r}.json"
+    assert gone not in _listed(out)
+    assert not (out / RUNS_DIR / baked.name / gone).exists()
+
+
+@pytest.mark.parametrize("stale", ["levers-yaml", "synthetic", "lock"])
+def test_a_point_saved_point_refuses_is_not_exported(
+    baked: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stale: str
+) -> None:
+    # lead (checker A1): only what levers.saved_point accepts goes out. A point baked
+    # before a levers.yaml edit, from another store stamp or another data.lock is
+    # stale: it is left out (and out of the index), never served.
+    ws, cfg, copy = _site(tmp_path, baked)
+    if stale == "levers-yaml":
+        edited = tmp_path / "levers.yaml"
+        edited.write_text(
+            levers.LEVERS_FILE.read_text(encoding="utf-8") + "\n# edited\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(levers, "LEVERS_FILE", edited)
+    elif stale == "synthetic":  # a sample-store project: these points are not
+        project = ws / "projects" / "a-bill" / "project.json"
+        meta = json.loads(project.read_bytes())
+        meta["label"] = "synthetic sample (illustrative)"
+        project.write_text(json.dumps(meta), encoding="utf-8")
+    else:  # one point made on another data.lock
+        lever = levers.load_levers()["rent_scale"]
+        path = levers.point_file(copy, "rent_scale", lever.levels[0])
+        body = json.loads(path.read_bytes())
+        body["lock_sha"] = "e" * 64
+        path.write_bytes(dumps(body))
+    out = tmp_path / "site"
+    publish_site(ws, out, cfg)
+    listed = _listed(out)
+    if stale == "lock":
+        lever = levers.load_levers()["rent_scale"]
+        assert _index(out, baked.name)["rent_scale"] == list(lever.levels[1:])
+        assert f"levers/rent_scale/{lever.levels[0]!r}.json" not in listed
+    else:
+        assert _index(out, baked.name) == {}
+        assert not any(n.startswith("levers") for n in listed)
+
+
+def test_temp_files_and_the_refusal_record_are_skipped(
+    baked: Path, tmp_path: Path
+) -> None:
+    # an atomic write's .tmp- file in a lever folder and the points' refused.json
+    # are not points: skipped, never refused and never published
+    ws, cfg, copy = _site(tmp_path, baked)
+    root = copy / levers.POINTS_DIR
+    (root / "rent_scale" / ".tmp-1.0.json.abc123.tmp").write_text("{", "utf-8")
+    (root / levers.REFUSED_FILE).write_text("{}", encoding="utf-8")
+    out = tmp_path / "site"
+    publish_site(ws, out, cfg)
+    assert not any(".tmp-" in n or "refused" in n for n in _listed(out))
+    assert set(_index(out, baked.name)) == set(BAKED)
 
 
 # Clause levels (D-3.1, B10b): <run>/amendments/<rule>/<level>/ with amendment.json
@@ -154,7 +257,13 @@ def _band(v: float) -> clauses.Band:
     return clauses.Band(median=v, p10=v, p90=v, mean=v, p_gt0=None)
 
 
-def _amendment(base: Path, rule: str, level: float, finished: bool = True) -> bytes:
+def _lock(base: Path) -> str | None:
+    return json.loads((base / "manifest.json").read_bytes()).get("lock_sha")
+
+
+def _amendment(
+    base: Path, rule: str, level: float, finished: bool = True, **over: object
+) -> bytes:
     folder = base / "amendments" / rule / f"{float(level)!r}"
     folder.mkdir(parents=True)
     fig = clauses.AmendedFigure(
@@ -165,7 +274,10 @@ def _amendment(base: Path, rule: str, level: float, finished: bool = True) -> by
         rows=[clauses.AmendedRow(county_fips="12001", **{k: _band(0.0) for k in (
             "today", "bill", "amended", "bill_change", "amended_change",
             "amended_vs_bill")})],
+        lock_sha=_lock(base), synthetic=False,
     )  # fmt: skip
+    if over:
+        fig = fig.model_copy(update=over)
     body = fig.model_dump_json(by_alias=True).encode()
     (folder / "figure.json").write_bytes(body)
     if finished:
@@ -173,7 +285,7 @@ def _amendment(base: Path, rule: str, level: float, finished: bool = True) -> by
             "schema": "b2p.amendment/1", "base_run_id": base.name,
             "base_run_hash": base.name, "rule_id": rule, "level": level,
             "rules_hash": "c" * 64, "counties": [11], "affected": [11],
-            "run_id": "d" * 64,
+            "run_id": "d" * 64, "lock_sha": _lock(base), "synthetic": False,
         }  # fmt: skip
         (folder / "amendment.json").write_text(json.dumps(record), encoding="utf-8")
     return body
@@ -203,8 +315,10 @@ def test_finished_clause_levels_go_out_with_their_index(
 
 
 @pytest.mark.parametrize(
-    "damage", ["other-base", "level-mismatch", "bad-figure", "folder-name"]
-)
+    "damage",
+    ["other-base", "level-mismatch", "bad-figure", "folder-name", "both-other-run",
+     "rule-id", "record-schema"],
+)  # fmt: skip
 def test_a_clause_level_that_is_not_the_runs_is_refused(
     run: Path,  # noqa: F811
     swept: Path,  # noqa: F811
@@ -214,7 +328,21 @@ def test_a_clause_level_that_is_not_the_runs_is_refused(
     ws, cfg, copy = _site(tmp_path, run)
     _amendment(copy, "fee-cut", 0.25)
     folder = copy / "amendments" / "fee-cut" / "0.25"
-    if damage == "other-base":
+    rec = json.loads((folder / "amendment.json").read_bytes())
+    fig = json.loads((folder / "figure.json").read_bytes())
+    if damage == "both-other-run":  # checker P6: record and Figure agree, other run
+        rec["base_run_hash"] = fig["base_run_hash"] = "e" * 64
+        (folder / "amendment.json").write_text(json.dumps(rec), encoding="utf-8")
+        (folder / "figure.json").write_text(json.dumps(fig), encoding="utf-8")
+    elif damage == "rule-id":  # checker P9: not the app's slug (lowercase)
+        rec["rule_id"] = fig["rule_id"] = "Fee-Cut"
+        (folder / "amendment.json").write_text(json.dumps(rec), encoding="utf-8")
+        (folder / "figure.json").write_text(json.dumps(fig), encoding="utf-8")
+        folder.parent.rename(folder.parent.with_name("Fee-Cut"))
+    elif damage == "record-schema":  # checker P10
+        rec["schema"] = "b2p.amendment/2"
+        (folder / "amendment.json").write_text(json.dumps(rec), encoding="utf-8")
+    elif damage == "other-base":
         rec = json.loads((folder / "amendment.json").read_bytes())
         rec["base_run_hash"] = "e" * 64
         (folder / "amendment.json").write_text(json.dumps(rec), encoding="utf-8")
@@ -229,6 +357,59 @@ def test_a_clause_level_that_is_not_the_runs_is_refused(
     else:
         (folder / "figure.json").write_text('{"schema": "x"}', encoding="utf-8")
     out = tmp_path / "site"
-    with pytest.raises(ExportRefused, match="clause level"):
+    with pytest.raises(ExportRefused, match="clause (level|rule id)"):
         publish_site(ws, out, cfg)
     assert not out.exists()
+
+
+@pytest.mark.parametrize("case", ["unnamed-small", "unnamed-big", "stale-lock"])
+def test_a_clause_level_the_site_cannot_serve_is_left_out(
+    run: Path,  # noqa: F811
+    swept: Path,  # noqa: F811
+    tmp_path: Path,
+    case: str,
+) -> None:
+    # a level the app cannot name exactly (repr below 1e-4 or from 1e16, pyFloat) or
+    # one made on another data.lock is not exported and not in clauses.json
+    ws, cfg, copy = _site(tmp_path, run)
+    _amendment(copy, "fee-cut", 0.25)
+    if case == "stale-lock":
+        _amendment(copy, "fee-cut", 0.75, lock_sha="e" * 64)
+    else:
+        _amendment(copy, "fee-cut", 5e-05 if case == "unnamed-small" else 1e16)
+    out = tmp_path / "site"
+    publish_site(ws, out, cfg)
+    folder = out / RUNS_DIR / run.name
+    index = json.loads((folder / "clauses.json").read_bytes())
+    assert index["clauses"][0]["levels"] == [0.25]
+    assert [n for n in _listed(out) if n.startswith("clauses/")] == [
+        "clauses/fee-cut/0.25.json"
+    ]
+
+
+def test_a_lever_with_no_point_left_is_not_in_the_index(
+    baked: Path, tmp_path: Path
+) -> None:
+    # every fee_multiplier point stale (another data.lock): the index names only
+    # rent_scale, never a lever with no level to show
+    ws, cfg, copy = _site(tmp_path, baked)
+    for path in (copy / levers.POINTS_DIR / "fee_multiplier").glob("*.json"):
+        body = json.loads(path.read_bytes())
+        body["lock_sha"] = "e" * 64
+        path.write_bytes(dumps(body))
+    out = tmp_path / "site"
+    publish_site(ws, out, cfg)
+    assert list(_index(out, baked.name)) == ["rent_scale"]
+    assert not any(n.startswith("levers/fee_multiplier/") for n in _listed(out))
+
+
+@pytest.mark.parametrize("synthetic", [False, True])
+def test_the_exporters_point_key_is_saved_points_key(
+    baked: Path, synthetic: bool
+) -> None:
+    # publish builds saved_point's key once per run; it must be levers._key exactly,
+    # so a field V25 adds to the key cannot be skipped by the exporter
+    from b2p import publish
+
+    got = publish._point_key(baked, levers.LEVERS_FILE.read_bytes(), synthetic)
+    assert got == levers._key(baked, levers.LEVERS_FILE, synthetic)

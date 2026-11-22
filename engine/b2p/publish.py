@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import math
 import re
 import secrets
 import shutil
@@ -143,21 +144,70 @@ def _json_of(base: Path, name: str, what: str, run: str) -> tuple[bytes, Any]:
         ) from None
 
 
-def _lever_files(folder: Path, run_hash: str) -> dict[str, bytes]:
+# api/b2p_api/app.SAMPLE_LABEL: a project made on the synthetic sample store carries
+# this label (store.create_project), so its run's points must carry synthetic: true.
+SAMPLE_LABEL = "synthetic sample (illustrative)"
+# the app's id rule for lever and clause ids (app/src/data/points.ts SLUG)
+_SLUG = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+
+
+def _synthetic_of(folder: Path) -> bool:
+    """Whether the run's project was made on the synthetic sample store (its
+    project.json label, <project>/runs/<run>); False when it cannot be read."""
+    try:
+        meta = json.loads((folder.parents[1] / "project.json").read_bytes())
+    except (OSError, ValueError, IndexError):
+        return False
+    return isinstance(meta, dict) and meta.get("label") == SAMPLE_LABEL
+
+
+def _nameable(level: float) -> bool:
+    """Whether the app can name the level's file exactly (points.ts pyFloat: repr
+    without an exponent, so 0 or 1e-4 <= |level| < 1e16, finite, not -0.0)."""
+    if not math.isfinite(level) or math.copysign(1.0, level) < 0 and level == 0:
+        return False
+    return level == 0 or 1e-4 <= abs(level) < 1e16
+
+
+def _point_key(folder: Path, levers_bytes: bytes, synthetic: bool) -> dict[str, Any]:
+    """levers.saved_point's key of the run's points (the fields levers._key reads:
+    run_hash and lock_sha of the manifest, the levers file sha, the store stamp);
+    engine/tests/test_publish_levers.py pins it equal to levers._key."""
+    manifest = json.loads((folder / "manifest.json").read_bytes())
+    return {
+        "run_hash": manifest.get("run_hash"),
+        "lock_sha": manifest.get("lock_sha"),
+        "levers_sha": hashlib.sha256(levers_bytes).hexdigest(),
+        "synthetic": bool(synthetic),
+    }
+
+
+def _lever_files(folder: Path, run_hash: str, synthetic: bool) -> dict[str, bytes]:
     """The run's baked lever points (V25 levers.bake, <run>/levers/points/<lever>/
     <level>.json), each unchanged, plus levers.json: per lever its registered levels
-    that are baked, in levers.yaml order, and its default. Only a registered lever at a
-    registered level of this run goes out; anything else is refused."""
+    that go out, in levers.yaml order, and its default. A point goes out only when
+    levers.saved_point accepts it (made from this run, its data.lock, this levers file
+    and the run's synthetic stamp, checker A1); a stale one is left out, and out of the
+    index. A folder or file that is not a registered lever or level of this run, a
+    link, or a point whose body names another run, lever or level is refused. The
+    refusal record (refused.json) and .tmp- files of an atomic write are skipped."""
     from b2p import levers  # lazy: keeps the CLI start light
 
     root = folder / levers.POINTS_DIR
     if not root.is_dir():
         return {}
     run = folder.name
-    table = levers.load_levers()
+    levers_file = levers.LEVERS_FILE  # read at call time (tests patch it)
+    levers_bytes = levers_file.read_bytes()
+    table = levers.load_levers(levers_file)
+    # built once for every point: 10 points 5.9 ms with saved_point's own manifest
+    # read and levers sha per point, 3.9 ms with this (bench, V27)
+    key = _point_key(folder, levers_bytes, synthetic)
     out: dict[str, bytes] = {}
     index = []
     for lever_dir in sorted(root.iterdir()):
+        if lever_dir.name == levers.REFUSED_FILE or lever_dir.name.startswith(".tmp-"):
+            continue
         lever = table.get(lever_dir.name)
         if lever is None or lever_dir.is_symlink() or not lever_dir.is_dir():
             raise ExportRefused(
@@ -167,32 +217,46 @@ def _lever_files(folder: Path, run_hash: str) -> dict[str, bytes]:
         names = {f"{float(level)!r}.json": float(level) for level in lever.levels}
         have: set[float] = set()
         for p in sorted(lever_dir.iterdir()):
-            if p.name not in names:
+            if p.name.startswith(".tmp-"):
+                continue  # an atomic write in progress or left by a crash
+            if p.name not in names or (p.is_dir() and not p.is_symlink()):
                 raise ExportRefused(
                     f"refused: the lever point {lever_dir.name}/{p.name} of run "
                     f"{run!r} is not a registered level"
                 )
             body, point = _json_of(lever_dir, p.name, "lever point", run)
+            answers = point.get("answers") if isinstance(point, dict) else None
             if not (
                 isinstance(point, dict)
                 and point.get("schema") == levers.POINT_SCHEMA
                 and point.get("run_hash") == run_hash
                 and point.get("lever") == lever_dir.name
                 and point.get("level") == names[p.name]
+                and isinstance(answers, dict)
+                and answers.get("run_hash") == run_hash
             ):
                 raise ExportRefused(
                     f"refused: the lever point {lever_dir.name}/{p.name} is not a "
                     f"point of run {run!r}"
                 )
+            saved = levers.saved_point(folder, lever_dir.name, names[p.name], key=key)
+            if saved is None:
+                continue  # stale: another levers file, data.lock or store stamp
+            if saved != body:
+                raise ExportRefused(
+                    f"refused: the lever point {lever_dir.name}/{p.name} of run "
+                    f"{run!r} changed while it was read"
+                )
             out[f"{levers.GRID_DIR}/{lever_dir.name}/{p.name}"] = body
             have.add(names[p.name])
-        index.append(
-            {
-                "lever": lever_dir.name,
-                "levels": [float(x) for x in lever.levels if float(x) in have],
-                "default": lever.default,
-            }
-        )
+        if have:
+            index.append(
+                {
+                    "lever": lever_dir.name,
+                    "levels": [float(x) for x in lever.levels if float(x) in have],
+                    "default": lever.default,
+                }
+            )
     if out:
         out[LEVERS_INDEX] = dumps(
             {"run_hash": run_hash, "note": POINTS_NOTE, "levers": index}
@@ -200,13 +264,18 @@ def _lever_files(folder: Path, run_hash: str) -> dict[str, bytes]:
     return out
 
 
-def _clause_files(folder: Path, run_hash: str) -> dict[str, bytes]:
+def _clause_files(
+    folder: Path, run_hash: str, lock_sha: str | None, synthetic: bool
+) -> dict[str, bytes]:
     """The run's finished clause levels (V25 amend: <run>/amendments/<rule>/<level>/
     with amendment.json written last), each figure.json unchanged as
     clauses/<rule>/<level>.json, plus clauses.json: per clause its field, the bill's
     own value, the finished levels and the affected counties. A level folder without
-    amendment.json is unfinished and skipped; a level of another run, a figure that
-    does not match its record or is not an amended Figure is refused."""
+    amendment.json is unfinished and skipped, and so is a level made on another
+    data.lock or store stamp (stale) or one the app cannot name exactly (_nameable);
+    a rule id that is not the app's slug, a level of another run, a record of another
+    schema, a figure that does not match its record or is not an amended Figure is
+    refused."""
     from b2p.clauses import AmendedFigure  # lazy: keeps the CLI start light
 
     root = folder / AMEND_DIR
@@ -217,7 +286,9 @@ def _clause_files(folder: Path, run_hash: str) -> dict[str, bytes]:
     index: dict[str, dict[str, Any]] = {}
     for record_path in sorted(root.glob(f"*/*/{AMEND_RECORD}")):
         level_dir = record_path.parent
-        rule = _checked_id(level_dir.parent.name, "clause rule id", level_dir)
+        rule = level_dir.parent.name
+        if not _SLUG.fullmatch(rule):
+            raise ExportRefused(f"refused: bad clause rule id {rule!r} in {level_dir}")
         what = "clause level"
         _, rec = _json_of(level_dir, AMEND_RECORD, what, run)
         body, _ = _json_of(level_dir, AMEND_FIGURE, what, run)
@@ -242,6 +313,14 @@ def _clause_files(folder: Path, run_hash: str) -> dict[str, bytes]:
                 f"refused: the clause level {rule}/{level_dir.name} is not a level "
                 f"of run {run!r}"
             )
+        if not _nameable(fig.level):
+            continue  # the app could not name its file (points.ts pyFloat)
+        if not (
+            fig.lock_sha == lock_sha == rec.get("lock_sha")
+            and fig.synthetic is synthetic
+            and rec.get("synthetic") is synthetic
+        ):
+            continue  # stale: made on another data.lock or store
         out[f"clauses/{rule}/{level_dir.name}.json"] = body
         entry = index.setdefault(
             rule,
@@ -352,8 +431,9 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
         files[BETA_SWEEP_FILE] = sweep
     if unit is not None:
         files[PLACES_UNIT_FILE] = unit
-    files.update(_lever_files(folder, answers.run_hash))
-    files.update(_clause_files(folder, answers.run_hash))
+    synthetic = _synthetic_of(folder)
+    files.update(_lever_files(folder, answers.run_hash, synthetic))
+    files.update(_clause_files(folder, answers.run_hash, manifest.lock_sha, synthetic))
     files.update(_rules_files(manifest, answers.run_hash))
     size = sum(len(b) for b in files.values())
     if size > RUN_BYTES_MAX:
