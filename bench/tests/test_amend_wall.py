@@ -29,3 +29,13 @@ def test_the_summary_refuses_what_is_not_a_measure(
 ) -> None:
     with pytest.raises(ValueError):
         amend_wall.summarize(base, levels, n, load=0.0)
+
+
+def test_the_prebake_target_counts_only_the_levers_run() -> None:
+    """Lead re-check (2026-11-22): under --one only the first lever runs, so the
+    pre-bake target is 4 x 1 x base, not 4 x n_levers x base."""
+    levers = ["a", "b", "c"]
+    assert amend_wall.levers_run(levers, one=True) == ["a"]
+    assert amend_wall.levers_run(levers, one=False) == levers
+    out = amend_wall.summarize(10.0, [11.0, 12.0], n_levers=1, load=0.0)
+    assert out["prebake"]["target_s"] == 40.0 and out["prebake"]["n_levers"] == 1

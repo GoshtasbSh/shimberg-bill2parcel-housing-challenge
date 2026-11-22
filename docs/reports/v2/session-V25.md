@@ -565,7 +565,7 @@ Still not built (V25 scope):
 ## FAR decision (a), statute (7)(c) verbatim, and quiet-window bench prep (lead 2026-11-22)
 - FAR (2c26d7b): not wired.
   - A Figure of a bill with a recorded (not simulated) floor_area_ratio rule carries the FAR line.
-  - A county Figure of 12001, and a state Figure over 12001 alone, get the lead's researched words (figure.FAR_LINES): "The Live Local floor-area-ratio floor is not modelled. Gainesville and unincorporated Alachua County zoning set no floor-area ratio (intensity is by density and height, both modelled); a few smaller cities set one, and it is not in the model."
+  - A county Figure of 12001, and a state Figure over 12001 alone, get the researched words (figure.FAR_LINES; reworded after the lead re-check to say only what the sources show): "The Live Local floor-area-ratio floor is not modelled. In the zoning text that could be opened (Gainesville 2017, the unincorporated Alachua County commercial table 2016) no district sets a floor-area ratio; intensity there is by density and height, both modelled. The current Gainesville text and the County's industrial and mixed-use tables are NOT FOUND, and the floor-area ratios a few smaller cities set are not in the model."
   - Every other Figure gets the plain line: "The Live Local floor-area-ratio floor is not modelled. Local floor-area ratios are not in the model, so the bill's effect may be understated where one binds."
   - Tested in engine/tests/test_setaside_lines.py. The NOT FOUND rows of the research table stay as they are.
 - Statute (7)(c), verbatim from the official 2026 Florida Statutes text kept in the repo (engine/tests/fixtures/compiler/statutes/166.04151-2026.txt line 14 and 125.01055-2026.txt line 14, captured from https://www.flsenate.gov/Laws/Statutes/2026/166.04151 and /125.01055, committed 2026-10-03; the live pages were re-opened 2026-11-22 and match the opening words and the definition sentence):
@@ -607,5 +607,7 @@ Fix:
 Perf: one more boolean mask over the parcels in `_set_aside_rent`, inside the deterministic run (bench case alachua_simulate_1024 covers it; builder did not judge it).
 
 Old records (lead, after cdb2cbd): no committed run JSON, fixture (app/src/fixtures) or app dist file carries set_aside_rent (grep for cap_below_market: none; the field exists only on v3/V25 since 0828eec), and V25-scratch has none either. A run made locally between 0828eec and cdb2cbd would have failed the strict load, so `measured` is now optional: None loads, the county and state Figures say "This run was recorded before the cap rent and market rent were checked per parcel, so whether the 120% AMI cap rent lowers rent ... is not measured", never at or above market. A chunk without measured makes the county None. Test: test_a_run_recorded_before_the_measured_count_loads_and_says_not_measured.
+
+Lead re-check LOWs (after 2308974): the 12001 FAR line now says only what the sources show and names the NOT FOUND parts (test pins the words); amend_wall --one sets the pre-bake target from the levers run (levers_run, output prebake.n_levers and levers_of_bill), tested.
 
 READY: unblocks V27, V25b

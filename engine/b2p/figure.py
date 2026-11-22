@@ -367,10 +367,12 @@ BY_RIGHT_LINE = (
 # Table 403.12.1; smaller cities from the V11a hand table), accessed 2026-11-22.
 FAR_LINES: dict[str, str] = {
     "12001": (
-        "The Live Local floor-area-ratio floor is not modelled. Gainesville and "
-        "unincorporated Alachua County zoning set no floor-area ratio (intensity is "
-        "by density and height, both modelled); a few smaller cities set one, and it "
-        "is not in the model."
+        "The Live Local floor-area-ratio floor is not modelled. In the zoning text "
+        "that could be opened (Gainesville 2017, the unincorporated Alachua County "
+        "commercial table 2016) no district sets a floor-area ratio; intensity there "
+        "is by density and height, both modelled. The current Gainesville text and "
+        "the County's industrial and mixed-use tables are NOT FOUND, and the "
+        "floor-area ratios a few smaller cities set are not in the model."
     ),
 }
 FAR_LINE = (

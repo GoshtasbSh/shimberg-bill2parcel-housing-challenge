@@ -177,10 +177,12 @@ def test_the_county_count_from_hand_built_parcels() -> None:
 
 
 ALACHUA_FAR = (
-    "The Live Local floor-area-ratio floor is not modelled. Gainesville and "
-    "unincorporated Alachua County zoning set no floor-area ratio (intensity is by "
-    "density and height, both modelled); a few smaller cities set one, and it is not "
-    "in the model."
+    "The Live Local floor-area-ratio floor is not modelled. In the zoning text that "
+    "could be opened (Gainesville 2017, the unincorporated Alachua County commercial "
+    "table 2016) no district sets a floor-area ratio; intensity there is by density "
+    "and height, both modelled. The current Gainesville text and the County's "
+    "industrial and mixed-use tables are NOT FOUND, and the floor-area ratios a few "
+    "smaller cities set are not in the model."
 )
 
 
@@ -191,6 +193,7 @@ def test_the_far_floor_line_is_specific_where_researched_and_plain_elsewhere(
     with a recorded floor_area_ratio rule says so, in the researched words for
     Alachua (V25 report, FAR research) and in plain words elsewhere."""
     assert figure.far_line(["12001"]) == ALACHUA_FAR
+    assert "set no floor-area ratio" not in ALACHUA_FAR, "only what the sources show"
     other = figure.far_line(["12003"])
     assert other.startswith("The Live Local floor-area-ratio floor is not modelled.")
     assert "Gainesville" not in other

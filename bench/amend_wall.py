@@ -34,8 +34,9 @@ def summarize(
     base_wall_s: float, level_walls_s: Sequence[float], n_levers: int, load: float
 ) -> dict[str, Any]:
     """Return the level walls against LEVEL_RATIO x base and their sum against
-    PREBAKE_FACTOR x n_levers x base. Raise ValueError for a base wall that is not
-    positive, no level walls, a level wall that is not a duration, or no lever."""
+    PREBAKE_FACTOR x n_levers x base, n_levers the levers whose levels were run.
+    Raise ValueError for a base wall that is not positive, no level walls, a level
+    wall that is not a duration, or no lever."""
     if not (math.isfinite(base_wall_s) and base_wall_s > 0):
         raise ValueError("the base run wall must be a positive duration")
     if not level_walls_s:
@@ -59,12 +60,18 @@ def summarize(
         "prebake": {
             "wall_s": round(total, 3),
             "target_s": round(target, 3),
+            "n_levers": n_levers,
             "within_target": total <= target,
         },
         "load_1m": round(load, 2),
         "judged": False,
         "label": "builder timing unless run by the lead in a quiet window",
     }
+
+
+def levers_run(levers: Sequence[Any], one: bool) -> list[Any]:
+    """Return the levers the bench runs: the first only with --one, else all."""
+    return list(levers[:1] if one else levers)
 
 
 def measure(
@@ -110,15 +117,17 @@ def measure(
     timed("base-cold", rf)  # the first run warms the caches; it is not counted
     base = timed("base", rf)
     walls: list[float] = []
-    for lever in levers[:1] if one else levers:
+    ran = levers_run(levers, one)
+    for lever in ran:
         for level in lever.levels:
             if level != lever.default:
                 walls.append(
                     timed(f"{lever.rule_id}-{level!r}",
                           edited_rules(rf, lever.rule_id, level))
                 )  # fmt: skip
-    out = summarize(base, walls, len(levers), os.getloadavg()[0])
-    out.update(bill=bill, counties=list(counties), draws=draws, seed=seed, one=one)
+    out = summarize(base, walls, len(ran), os.getloadavg()[0])
+    out.update(bill=bill, counties=list(counties), draws=draws, seed=seed, one=one,
+               levers_of_bill=len(levers))  # fmt: skip
     return out
 
 
