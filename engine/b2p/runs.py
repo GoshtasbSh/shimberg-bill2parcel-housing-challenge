@@ -1795,6 +1795,9 @@ def reproduce_from_atoms(
         per_draw = r.per_draw
         draws_path = write_outcome_draws(scratch, per_draw, outcome_table(per_draw))
         made[OUTCOME_DRAWS_FILE] = draws_path.read_bytes()
+        # V30: the place unit reads the place names of the run's data folder (the
+        # root load_atoms_run checked the inputs against)
+        root = (data or data_dir()).resolve()
         made[places.PLACE_UNIT_FILE] = _place_unit_bytes(
             rolled, per_draw, root, str(m.run_hash)
         )
