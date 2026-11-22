@@ -48,6 +48,8 @@ Run from a clean checkout. Each command is a Makefile target.
 - uv 0.12.23 (the version CI pins in `.github/workflows/ci.yml`) and Python 3.12 (`requires-python` in `pyproject.toml`; uv installs it).
 - gitleaks for the pre-commit hook (`brew install gitleaks`), else commits are refused.
 - macOS or Linux with `make`. No Dockerfile yet.
+- On Linux, Chromium also needs its system libraries once: `pnpm -C app exec playwright install --with-deps chromium` (uses sudo; CI does this through `CI=1`).
+- To put the judged static site or the workbench online, see `docs/DEPLOY.md`.
 
 ### Manual step: the parcel File Geodatabase
 
