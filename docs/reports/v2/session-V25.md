@@ -414,6 +414,31 @@ Still not built (V25 scope):
 - Live p95 at RPC scope and on a synthetic statewide store. This needs a multi-county synthetic fixture; it can be built as new files.
 - amendment.json and figure.json carry no lock_sha and no `synthetic: true` stamp, which the RUNBOOK rule requires of every cache entry. The fix goes in amend.py after the checkers end.
 - The real statewide grid re-bake, statewide p95 and statewide amendment runs are server work (A3, OTHER-TEAM).
+
+## Checker B items, item 3 and item 2 (lead GO 2026-11-22; checker B PASS on 8dda51c, 10/12 mutants)
+- B1, B2 (e67fac5), tests only:
+  - A failing amended Figure leaves no amendment.json. This pins the write order; the mutant that swaps the two writes is killed.
+  - With login on, a user who already holds a job gets 429 job_quota on POST .../amendments, and nothing is queued. One API holds a workspace, so the test builds its own logged-in app.
+- B3, B4 (8b9cae6):
+  - Both amendment routes now check the lever and level with one helper, `_lever_of`. The Figure route does this before any amendment folder is read: 400 no_clause_lever or not_a_level, never 404.
+  - `level_of` (level + 0.0) makes -0.0 and 0.0 name one folder and one record. An int rule of value 1 has level 0.0, from round(0.5).
+- B5 (slug pattern on Rule.id) is an engine file. It is held for checker A.
+- Item 3 (e048025): amendment.json records lock_sha (the base run's data.lock) and synthetic (true on the sample store).
+  - An amendment whose run read another data.lock is refused 409 amendment_lock_differs and is not saved.
+  - A saved record from before this change no longer validates, so its level is made again.
+  - Tests: lock and stamp on the saved record, the lock refusal, and the synthetic stamp (it fails if missing).
+  - figure.json does not carry the stamp yet. Its model, b2p.clauses.AmendedFigure, is an engine file under checker A, so the stamp goes in after checker A. Until then amendment.json, which is written last, carries it for the whole folder.
+- Item 2 (a5ddc94): bench/live_scope.py with test_live_scope.py.
+  - Scopes: county (Alachua), rpc (Alachua's RPC in the state pack: 13 counties) and state (67). The synthetic store is the engine tests' sample, copied into replica counties by bench.scale_store (V02b), with planted fitted files.
+  - It makes one 2.x fees-benchmark run over the scope, then times its points with live_p95.measure.
+  - Output is stamped synthetic: true and not judged. The engine paths it patches are restored after the run.
+  - Builder readings (planted, load 11 to 13, not judged): live evaluate p50 / p95, 21 points each. They size the code path only.
+    - county: 73 / 94 ms.
+    - rpc: 165 / 241 ms.
+    - state: 639 / 1615 ms.
+  - Planted run walls: 0.27 s, 1.34 s, 5.96 s.
+  - Read against TL6: the RPC p95 is over 150 ms on planted counties, so RPC would be a job unless the quiet-window measure says otherwise. Statewide is a job in all cases (D-4.6).
+- Tests: test_amend 21; bench tests 195 passed; api amend, openapi and jobs 60 passed. ruff, format, mypy (api, bench) and call_lint are clean; make types was regenerated.
 ## NEXT
 - Lead: run the checker. Then, in a quiet window, judge the WP2 chunk A/B (alachua_simulate_1024, reproduce, live_p95) and the Q5 walls.
 - V27 WP1c: export the clause levels from the amendments file contract in WP3 part 6.
