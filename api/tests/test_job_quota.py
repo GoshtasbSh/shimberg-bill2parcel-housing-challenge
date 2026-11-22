@@ -225,3 +225,28 @@ def test_a_failed_save_gives_the_slot_back(
     monkeypatch.setattr(runner, "_save", real_save)
     again = _submit_as(runner, "ana", done_work)  # not 429 job_quota
     wait_state(runner, again, "done")
+
+
+def test_a_sweep_queued_by_a_users_run_is_exempt_from_the_quota(
+    runner: JobRunner,
+) -> None:
+    """V21 3b (lead, 2026-11-22): a 2.x run queues its beta sweep from the worker
+    thread (JobContext.queue). That thread carries no CURRENT_USER, so the sweep
+    holds no quota slot: a user at the quota still gets the sweep of their own run,
+    and the slot frees when the run ends."""
+    gate = threading.Event()
+    queued: dict[str, str] = {}
+
+    def run_work(ctx: JobContext) -> dict[str, str]:
+        assert exposure.CURRENT_USER.get() is None  # the worker has no acting user
+        queued["sweep"] = ctx.queue("sweep", blocked(gate)).id
+        return {}
+
+    run = _submit_as(runner, "ana", run_work)
+    wait_state(runner, run, "done")
+    sweep = queued["sweep"]
+    assert sweep not in runner._owner  # no slot held
+    wait_state(runner, sweep, "running", "queued")
+    _submit_as(runner, "ana", done_work)  # ana's own slot is free again
+    gate.set()
+    wait_state(runner, sweep, "done")

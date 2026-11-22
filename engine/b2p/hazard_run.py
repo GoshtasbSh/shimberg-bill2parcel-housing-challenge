@@ -642,6 +642,12 @@ def _alpha_by_beta(
     return tuple(out), [label] if label else []
 
 
+# The column of a schema 4 file's alpha_smooth_by_beta that holds the pooled 2-4 alpha
+# (b2p.fit_write.smooth_target writes the pooled target there; its 3-4 units column is
+# -inf). Read by name, never by the order of option_class_rule (lead, 2026-11-22).
+SMOOTH_POOLED_COLUMN = "2-units"
+
+
 def _smooth_alpha(
     fips: str, f: Any, n: int, alpha: Array,
     by_beta: tuple[tuple[float, Array], ...] | None, planted: bool,
@@ -687,11 +693,17 @@ def _smooth_alpha(
         raise ValueError(f"refused: {fips} {name} lacks the point beta {point}")
     rule = protocol.option_class_rule()
     pooled = [CLASSES.index(k) for k, v in rule.items() if v == protocol.POOLED_2_4]
+    src = CLASSES.index(SMOOTH_POOLED_COLUMN)
+    if pooled and src not in pooled:
+        raise ValueError(
+            f"refused: the file's pooled column {SMOOTH_POOLED_COLUMN!r} is not a "
+            "pooled class of option_class_rule"
+        )
 
     def filled(a: Array) -> Array:
         out = np.array(a, dtype=np.float64)
         if pooled:
-            out[:, pooled] = out[:, [pooled[0]]]
+            out[:, pooled] = out[:, [src]]
         return out
 
     swept = tuple((b, filled(rows[b])) for b in want)

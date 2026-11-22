@@ -326,3 +326,25 @@ def test_a_bad_smooth_alpha_is_refused(bad: dict[str, Any]) -> None:
     f.alpha_smooth_by_beta = bad
     with pytest.raises(ValueError, match="alpha_smooth_by_beta"):
         hazard_run.params_of(f, n=N, seed=42, points=N // 16, option_rule=SMOOTH)
+
+
+def test_the_pooled_fill_reads_the_files_pooled_column_whatever_the_rule_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The schema 4 file stores the pooled 2-4 alpha in the 2-units column
+    (fit_write.smooth_target); the fill reads that column by name, not by the
+    first pooled class of the protocol map."""
+    from b2p import fit_write, protocol
+
+    assert hazard_run.SMOOTH_POOLED_COLUMN == CLASSES[fit_write.TWO] == "2-units"
+    real = protocol.option_class_rule()
+    swapped = {"3-4 units": real["3-4 units"], "2-units": real["2-units"],
+               "5+ units": real["5+ units"], "1-unit": real["1-unit"]}  # fmt: skip
+    monkeypatch.setattr(protocol, "option_class_rule", lambda *a, **k: swapped)
+    p = hazard_run.params_of(_schema4(), n=N, seed=42, points=N // 16,
+                             option_rule=SMOOTH)  # fmt: skip
+    want = np.array(_smooth_by(BETAS)[repr(0.0)]["12001"])
+    two = CLASSES.index("2-units")
+    for c in _POOLED:
+        assert (p.alpha[:, c] == want[:, two]).all(), CLASSES[c]
+    assert np.isfinite(p.alpha).all()
