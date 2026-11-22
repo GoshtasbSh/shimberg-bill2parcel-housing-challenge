@@ -4,9 +4,12 @@ It compares each county's today-side permits per year (the engine's level at the
 horizon end, divided by the horizon) with the mean yearly permits the Census Building
 Permits Survey observed there over the backtest window (the editable keys
 backtest_first_year and backtest_last_year). No default is tuned from it: the gap is
-reported as a coverage gap. Session 06 WP3 made it.
+reported as a coverage gap. Session 06 WP3 made it. V20-overlap leaves out the years
+inside the run's demand ceiling window: the D-1.14 floor read them, so they shaped
+the modeled level and are not out-of-sample.
 """
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from b2p.assumptions import AssumptionSet
@@ -23,8 +26,11 @@ NOTE = (
     "Observed permits count every new privately owned unit the Census Building Permits "
     "Survey reports (1-unit to 5+ units, imputed totals); they leave out ADUs that are "
     "not a separate structure. The engine counts only units the bill options make "
-    "feasible, so the error is a coverage gap, not a fit: no default is tuned from it."
+    "feasible, so the error is a coverage gap, not a fit: no default is tuned from it. "
+    "Years inside the run's demand ceiling window are left out (years_excluded): the "
+    "ceiling floor (D-1.14) read their permits, so they are in-sample."
 )
+IN_CEILING = "every observed year is inside the run's ceiling window (in-sample)"
 
 Observed = dict[str, dict[int, dict[str, int]]]
 
@@ -59,11 +65,19 @@ def _county(
     horizon: int,
     years: dict[int, dict[str, int]],
     metric: str,
+    window: tuple[int, int] | None = None,
 ) -> dict[str, Any]:
     """Return one county's backtest row: modeled, observed, errors and reason.
 
     A run whose metric is not permits_authorized gets no error and a reason naming it.
+    Years inside window (the run's ceiling window) are left out and listed.
     """
+    excluded = (
+        []
+        if window is None
+        else sorted(y for y in years if window[0] <= y <= window[1])
+    )
+    years = {y: v for y, v in years.items() if y not in excluded}
     annual = None
     if level is not None:
         annual = {
@@ -84,7 +98,7 @@ def _county(
     elif annual is None:
         reason = "no estimate"
     elif mean is None:
-        reason = "no observed permits"
+        reason = IN_CEILING if excluded else "no observed permits"
     else:
         error = annual["median"] - mean
         if mean > 0:
@@ -97,6 +111,8 @@ def _county(
         "observed_annual_mean": mean,
         "observed_by_structure_mean": by_structure,
         "years_observed": n,
+        "years_excluded": excluded,
+        "ceiling_window": None if window is None else list(window),
         "error": error,
         "pct_error": pct,
         "abs_pct_error": None if pct is None else abs(pct),
@@ -112,6 +128,7 @@ def backtest(
     last: int,
     label: str,
     metric: str = METRIC,
+    ceiling_windows: Mapping[str, tuple[int, int]] | None = None,
 ) -> dict[str, Any]:
     """Return the backtest of every modeled county and the state over compared counties.
 
@@ -120,14 +137,23 @@ def backtest(
     A county is compared when it has an estimate and a nonzero observed mean; the state
     figures sum the compared counties' annual medians and observed means, and
     mean_abs_pct_error averages their absolute percent errors. With none compared the
-    state figures are None. Raise ValueError for a window or horizon that cannot hold.
+    state figures are None. ceiling_windows maps a county to the run's ceiling window,
+    whose years leave its observed mean (V20-overlap). Raise ValueError for a
+    window or horizon that cannot hold.
     """
     if first > last:
         raise ValueError(f"backtest first year {first} is after last year {last}")
     if horizon < 1:
         raise ValueError(f"backtest horizon must be at least 1 year, got {horizon}")
     counties = [
-        _county(f, modeled[f], horizon, observed.get(f, {}), metric)
+        _county(
+            f,
+            modeled[f],
+            horizon,
+            observed.get(f, {}),
+            metric,
+            (ceiling_windows or {}).get(f),
+        )
         for f in sorted(modeled)
     ]
     compared = [c for c in counties if c["pct_error"] is not None]
