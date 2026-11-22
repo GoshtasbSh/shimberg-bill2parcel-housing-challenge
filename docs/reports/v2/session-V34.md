@@ -299,6 +299,13 @@ engine/tests/test_release.py, 25 tests. It failed to collect first (no module). 
 - Lifting the counsel hold is a code change to `COUNSEL_PREFIXES` after counsel answers. There is no env switch.
 - The V27 row says make publish and its bench wait for V34. They are not in this WP; say if V34 should take them.
 
+### LEAD DECISIONS on WP1 (delegated 2026-11-22; the team lead may override)
+
+1. The 4 statewide Census layers (counties-census, places-census, permits-bps, construction-cost-bps) ship as `-statewide` assets. They are public domain, already statewide rows in data.lock, and small.
+2. Geo build rows (geo-cb-*, geo-tl-*) stay lock-only: OK.
+3. Lifting the counsel hold needs a code change to `COUNSEL_PREFIXES`; there is no env switch: OK.
+4. No: V27 already built make publish (v3/V27). V34 does not take it.
+
 ### OTHER-TEAM
 
 Counsel items (a) to (c), the Zenodo upload, any push, and statewide steps are untouched.
