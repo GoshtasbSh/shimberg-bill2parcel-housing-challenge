@@ -5,7 +5,6 @@
 import shutil
 import socket
 import ssl
-import subprocess
 import threading
 import time
 from collections.abc import Iterator
@@ -16,6 +15,7 @@ from pathlib import Path
 import pytest
 from b2p import download as dl
 from b2p import transport
+from b2p.io import spawn
 from synth import Routes
 
 
@@ -27,7 +27,8 @@ def make_cert(folder: Path) -> tuple[Path, Path]:
     cert, key = folder / "cert.pem", folder / "key.pem"
     config = folder / "openssl.cnf"
     config.write_text("[req]\ndistinguished_name = dn\n[dn]\n")
-    subprocess.run(  # noqa: S603 (fixed arguments, local tool)
+    # V21: posix_spawn via b2p.io.spawn, never fork (call_lint spawn rules)
+    spawn(
         [
             openssl, "req", "-config", str(config), "-x509", "-newkey", "ec",
             "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "1",
@@ -37,8 +38,8 @@ def make_cert(folder: Path) -> tuple[Path, Path]:
             "-addext", "keyUsage=critical,keyCertSign,digitalSignature",
             "-keyout", str(key), "-out", str(cert),
         ],
+        timeout=60,
         check=True,
-        capture_output=True,
     )  # fmt: skip
     return cert, key
 

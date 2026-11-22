@@ -250,10 +250,6 @@ _LIVE = (
     "runs a process to its end"
 )
 _CWD = "runs git or a tool in a folder (cwd); b2p.io.spawn takes no cwd"
-_RUN = (
-    "runs a process to its end with subprocess.run; to convert to b2p.io.spawn "
-    "(follow-up of the V23 checker finding)"
-)
 SPAWN_TEST_EXEMPT: dict[str, str] = {
     "api/tests/test_key_handling.py": _POSIX,
     "api/tests/test_orphans.py": _POSIX,
@@ -271,15 +267,6 @@ SPAWN_TEST_EXEMPT: dict[str, str] = {
     "engine/tests/test_make_docs.py": _CWD,
     "engine/tests/test_pipeline.py": _CWD,
     "engine/tests/test_v21_runjson.py": _CWD,
-    "api/tests/test_openapi.py": _RUN,
-    "engine/tests/test_compiler_ingest_pdf.py": _RUN,
-    "engine/tests/test_dated_rule_files.py": _RUN,
-    "engine/tests/test_download_tls.py": _RUN,
-    "engine/tests/test_io.py": _RUN,
-    "engine/tests/test_pdf_form_caps.py": _RUN,
-    "engine/tests/test_public.py": _RUN,
-    "engine/tests/test_states.py": _RUN,
-    "engine/tests/test_v21_checkpoint.py": _RUN,
 }
 SPAWN = RuleSet(
     name="spawn",

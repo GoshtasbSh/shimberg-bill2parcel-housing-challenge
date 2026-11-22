@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -22,6 +21,7 @@ from b2p.compiler.ingest import IngestError
 from b2p.compiler.provider import RECORDED_TARGET
 from b2p.compiler.split import Clause, split
 from b2p.compiler.verify import verify_all
+from b2p.io import spawn
 from b2p.rules import RulesFile, Scope, YamlError
 from pydantic import TypeAdapter, ValidationError
 
@@ -302,7 +302,7 @@ def test_loading_the_state_pack_does_not_import_pyproj() -> None:
         "import sys; from b2p import states; states.active(); "
         "assert 'pyproj' not in sys.modules, 'pyproj imported'"
     )
-    subprocess.run([sys.executable, "-c", code], check=True)  # noqa: S603 (fixed code)
+    spawn([sys.executable, "-c", code], timeout=120, check=True)  # V21: posix_spawn
 
 
 # A2-3 gate (RUNBOOK-v2 V06 WP2, project lead 2026-11-07): the hardcode grep over

@@ -149,14 +149,15 @@ def spawn_python(*args: str) -> "subprocess.CompletedProcess[str]":
     before exec (returncode -11), so this test failed after test_livelocal_run,
     test_rdev or test_v27a, by test order. close_fds=False with the absolute
     sys.executable and no cwd makes subprocess use posix_spawn, as b2p.retention and
-    b2p.compiler.pdf already do."""
-    import subprocess
+    b2p.compiler.pdf already do. V21: through b2p.io.spawn (call_lint spawn rules)."""
     import sys
 
-    return subprocess.run(  # noqa: S603 (fixed argument list)
-        [sys.executable, *args], capture_output=True, text=True, check=False,
-        close_fds=False,
-    )  # fmt: skip
+    from b2p.io import spawn
+
+    done = spawn([sys.executable, *args], timeout=600)
+    return subprocess.CompletedProcess(
+        done.args, done.returncode, done.stdout.decode(), done.stderr.decode()
+    )
 
 
 def test_the_generator_reproduces_the_committed_files(tmp_path: Path) -> None:
