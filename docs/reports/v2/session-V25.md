@@ -160,3 +160,22 @@ Targeted: test_live, test_orphans, test_runs, test_jobs, test_memcap: 146 passed
 - Not re-run: the full suite as one green pass at 8b473305. Ask if you want it before merge.
 
 BN FIX BUILT
+
+## Lead items A and B (after checker PASS on 8b473305)
+
+Commit 6b969cd1, test first. No hot-path change, so no bench.
+- **A.** `supervisor.spawn` now guards its setup after `posix_spawn`: the start-time read, the reaper thread and the memory watchdog thread.
+  - On any failure it SIGKILLs the group and reaps the child: it joins the reaper if one started, otherwise it calls `waitpid` itself.
+  - It closes the parent's pipe ends and re-raises, so no orphan waits on stdin and no fd leaks.
+  - `prepare_standby` catches `Exception` on the standby spawn only, logs it and goes on.
+  - Tests: `test_a_thread_start_failure_after_spawn_kills_the_child_and_closes_its_fds` (reaper and watchdog cases: child gone, no zombie, fd count unchanged), `test_a_standby_whose_spawn_setup_fails_never_fails_the_submit` (202, fresh tokened child), `test_a_published_run_stays_done_when_the_next_standby_setup_fails`.
+- **B.** Chose the true bound: `stop_child` takes `gone_s`. `close()` passes the time it has left into every kill wait and into `_stop` (empty group, leader reaped). Close now returns within about `LIVE_CLOSE_S` (5.0 s, `estimate`) plus one 50 ms lock try, not the up-to-10 s `GONE_WAIT_S` per kill.
+  - Tests: `test_close_is_bounded_even_when_the_group_never_empties` (busy worker) and `test_close_of_an_idle_worker_is_bounded_when_its_group_never_empties` (idle worker; group never empties, a non-leader member stays): both under 2 s with the bound at 0.5 s.
+- Mutants: 6 of 6 caught.
+  - No killpg: the test hangs on `waitpid`, stopped by hand.
+  - No waitpid, no fd close, and catching only OSError on the standby path all fail.
+  - Unbounded first kill: 10.8 s, fail. Unbounded `_stop`: 11.0 s, fail.
+- Targeted: test_live, test_supervisor, test_orphans, test_runs, test_jobs, test_memcap: 170 passed, 1 skipped. `make lint` exit 0 (mypy found one fd variable type clash, fixed before the commit).
+- Full suite: not run here; it runs at the gate after V23 (lead).
+
+LEAD ITEMS A B BUILT
