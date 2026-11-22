@@ -197,11 +197,9 @@ def _with_unit(ws: Path, job: Path, body: bytes | None, listed: bytes) -> Path:
 
 
 def test_the_file_name_is_the_v30_writer_s() -> None:
-    places = pytest.importorskip("b2p.places")
-    want = getattr(places, "PLACE_UNIT_FILE", None)
-    if want is None:
-        pytest.skip("V30's place unit writer is not on this branch yet")
-    assert want == publish.PLACES_UNIT_FILE
+    from b2p.places import PLACE_UNIT_FILE
+
+    assert PLACE_UNIT_FILE == publish.PLACES_UNIT_FILE
 
 
 def test_a_listed_place_unit_goes_out_byte_for_byte(tmp_path: Path, job: Path) -> None:

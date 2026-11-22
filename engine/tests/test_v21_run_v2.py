@@ -922,3 +922,36 @@ def test_a_linked_run_and_sweep_folder_still_publish(
     publish_site(ws, out, cfg)
     sent = out / RUNS_DIR / unfit_run.name / runs.BETA_SWEEP_FILE
     assert sent.read_bytes() == (sweep / runs.BETA_SWEEP_FILE).read_bytes()
+
+
+# V27 after V30's merge (lead H3): every 2.x run writes places_unit.json; publish ships
+# it unchanged and refuses a 2.x run whose manifest does not list one.
+
+
+def test_a_published_2x_run_carries_its_place_unit(
+    unfit_run: Path, tmp_path: Path
+) -> None:
+    from b2p.publish import PLACES_UNIT_FILE, RUNS_DIR, publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=True)
+    out = tmp_path / "site"
+    publish_site(ws, out, cfg)
+    sent = (out / RUNS_DIR / unfit_run.name / PLACES_UNIT_FILE).read_bytes()
+    assert sent == (unfit_run / PLACES_UNIT_FILE).read_bytes()
+
+
+def test_a_2x_run_without_its_place_unit_is_refused(
+    unfit_run: Path, tmp_path: Path
+) -> None:
+    from b2p.grid_export import ExportRefused
+    from b2p.publish import PLACES_UNIT_FILE, publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=True)
+    path = ws / "projects" / "a-bill" / "runs" / unfit_run.name / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    del manifest["outputs"][PLACES_UNIT_FILE]
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    out = tmp_path / "site"
+    with pytest.raises(ExportRefused, match="no place unit"):
+        publish_site(ws, out, cfg)
+    assert not out.exists()

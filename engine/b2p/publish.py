@@ -39,7 +39,7 @@ MANIFEST_FILE = "publish.json"
 RUNS_DIR = "runs"
 SOURCE_FILE = "source.json"
 RUN_FILE = "run.json"
-# V30's b2p.places.PLACE_UNIT_FILE; a test pins the two equal once V30 is merged.
+# V30's b2p.places.PLACE_UNIT_FILE (a test pins the two equal).
 PLACES_UNIT_FILE = "places_unit.json"
 SITE_VERSION = 1
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -128,7 +128,8 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
     unchanged, plus the manifest's fit_notes (an empty list when every class fits),
     and for a 2.x run its beta_sweep.json, the sweep's bytes read once and checked
     against sweep.json's sha, and the place unit when the manifest's outputs list it,
-    read once and checked against that sha. A 2.x run without its whole beta sweep
+    read once and checked against that sha. A 2.x run without its whole beta sweep or
+    without a listed place unit
     (runs.require_sweep), a damaged run folder or a payload over RUN_BYTES_MAX is
     refused."""
     del k  # the Figures carry no cell counts; the lever grids that do use it later
@@ -156,7 +157,8 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
     except ValueError as err:
         raise ExportRefused(str(err)) from None
     sweep: bytes | None = None
-    if is_2x_run(folder):
+    v2 = is_2x_run(folder)
+    if v2:
         # Read the body once and check it against sweep.json here too, so the bytes
         # published are the bytes whose sha was checked (no gap after require_sweep).
         where = sweep_folder(folder)
@@ -177,6 +179,11 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
             )
     unit: bytes | None = None
     unit_sha = manifest.outputs.get(PLACES_UNIT_FILE)
+    if v2 and unit_sha is None:  # V30: every 2.x run writes and hashes its place unit
+        raise ExportRefused(
+            f"refused: 2.x run {folder.name!r} lists no place unit "
+            f"({PLACES_UNIT_FILE}) in its manifest; run it again on this engine"
+        )
     if unit_sha is not None:  # only a file the manifest vouches for goes out
         try:
             unit = _leaf(folder, PLACES_UNIT_FILE, "place unit", folder.name)
