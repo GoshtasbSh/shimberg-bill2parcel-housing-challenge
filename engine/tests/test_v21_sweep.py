@@ -6,6 +6,7 @@
 # alpha, labelled never real; a real file without it is refused. Session V21 made
 # them; every number is random or planted.
 import dataclasses
+import math
 from types import SimpleNamespace
 from typing import Any
 
@@ -125,7 +126,10 @@ def test_sweep_rows_give_each_betas_band_per_county_and_state() -> None:
     assert rows[0].p10 == pytest.approx(float(np.percentile(d, 10)))
     assert all(r.note == BETA_SWEEP_NOTE and r.label == "planted, never real"
                for r in rows)  # fmt: skip
-    assert BETA_SWEEP_NOTE == "beta not identified by the study elasticity; sensitivity shown"
+    assert (
+        BETA_SWEEP_NOTE
+        == "beta not identified by the study elasticity; sensitivity shown"
+    )
     left = beta_sweep_results(sweeps, ["x"], label="x", refused={"12003": "gone"})
     assert [r.county_fips for r in left if r.beta == 0.0] == ["12001", "12003", None]
     assert left[1].median is None and left[1].no_estimate_reason == "gone"
