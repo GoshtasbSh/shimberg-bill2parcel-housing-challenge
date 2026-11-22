@@ -232,4 +232,109 @@ The lead's checker found the code complete with no real bugs, and two code paths
 - `test_a_crash_mid_build_leaves_the_previous_site_and_no_temp_folder` (engine): `run_files` raises on the second run; the previous site is byte-identical, and no `.site.tmp-*` or `-old` sibling is left. Mutants: dropping the temp-folder cleanup fails it; building straight into out (no temp folder) fails it.
 Checks: test_job_quota 10 + test_jobs 36 = 46 passed; test_publish 20 passed; ruff and mypy clean on both files. NOTICE stale is a main issue (the lead regenerates it on main).
 
-CARRYOVER: WP1b make publish and bench (after V34), WP1c (after V25), WP2b statewide-job 403 (after V25), fit_notes label (after V21) -> V27 (resume)
+## WP1b rest and WP1c (lead GO 2026-11-22, after V34 and V25 merged)
+
+Merged main 4cad5d5 (fast-forward; main already held V27 at 5875cc0). Tests first.
+
+What is built:
+- `make publish` (Makefile, in .PHONY): one recipe line, `uv run b2p publish`, with PUBLISH_WORKSPACE (default workspace), PUBLISH_OUT (default publish, now in .gitignore) and PUBLISH_CONFIG (default the repo publish.yaml). So the k refusal of the CLI holds for make too (Q2 binding).
+- WP1c run payload: `b2p.publish.run_payload` is the default `run_files`. Each published run gets `runs/<run_id>/run.json`, which is `grid_export.run_bundle` of the job's own Figures (`answers_from_run` of the run folder, `model_dump(mode="json")`, dumped unchanged), plus source.json.
+  - A damaged run folder (manifest, state or counties) is refused as ExportRefused naming the run, not a traceback. The previous site is untouched.
+  - A run over RUN_BYTES_MAX (25 MB, ARCH-19) is refused before anything is written.
+- Bench case `bench/publish_site.py` (by hand: `uv run python -m bench.publish_site`, B2P_DATA_DIR unset):
+  - seeds the synthetic sample in a temp folder, runs one real run job through the API and publishes it with the publish route;
+  - times publish_site with a fixture k over warm repeats;
+  - reports static bytes, the largest run folder and first load (bills.json, publish.json and the first run.json; app bundle not counted, V28's).
+  - Stamped synthetic, k fixture, judged false. Written, not judged: the lead judges it in the quiet window.
+  - Builder smoke run (16 draws, 2 warm, load 15.5, not judged): wall median 7.2 ms, 5,328 static bytes, first load 5,264 bytes.
+
+Tests (engine/tests/test_publish_run.py 9, bench/tests/test_publish_site.py 6, test_publish.py 20 kept):
+- published Figures equal the job's Figures byte for byte on a real run of the synthetic sample store (run_simulation, 16 draws); run_hash, methods map once, empty Variants run ledger;
+- payload deterministic; size cap refused with nothing written; 3 damaged-file cases refused;
+- `make publish` target calls the CLI; `make publish` refuses while k is null (NOT FOUND, nothing written); `make publish` with a fixture k writes the site.
+- test_publish.py now patches run_payload to a source-only stub (its run folders are stubs).
+- The make tests use `close_fds=False` (posix_spawn): after the in-process run fixture a forked child segfaults before exec on macOS (seen: `make -v` exit -11).
+
+Mutants (each failed the tests, then reverted): Figures reversed (1 failed), size cap removed (1), damaged-folder catch removed (3), make recipe without the CLI (3).
+
+Checks: test_publish, test_publish_run, test_grid_export, test_cli 164 passed; bench/tests 178 passed; ruff and mypy clean; `make lint` rc 0 (NOTICE now current on main). No full suite or e2e (lock rule; the lead's A/B may hold it).
+
+Bench (performance first): new code off the simulate path; no engine stage changed, so `make bench` stages are not touched. Before/after: none to compare (publish had no payload); the new case above is the baseline the lead judges.
+
+FOR THE TEAM LEAD
+- Not built: lever grid points. "grid point == job Figure" needs the lever grids and clause levels (V25 WP1 evaluate and WP3 `engine/b2p/levers.py`, `test_grid_point_equals_job_figure`). Main has only V25 BN-1 to BN-3 (live worker shell, standby run child, api_p95). So the grid point built now is the published run itself, and its Figures are byte-equal to the job's. Each lever grid point joins `run_files` when V25 WP3 (or V25b) lands.
+- Statewide-job 403 (WP2b) still waits: no statewide-job route is on main (exposure.EXPOSED_403 holds compile only).
+- k stays null (OTHER-TEAM, counsel). `make publish` on the real repo refuses until then.
+
+## fit_notes label in the export (lead GO 2026-11-22, after V21 merged 9d49a68)
+
+Merged main 9d49a68 at 2994fb9 first. Tests first.
+
+What is built (engine/b2p/publish.py run_payload):
+- run.json carries `fit_notes`: the run manifest's list, unchanged (V21: "<fips> <class>: no fit-year starts, adds 0 units in K of N draws"). The list is empty when every class fits; it is never dropped. The Figures stay byte-equal to the job's (the notes sit beside them, not inside, so the Figure schema is unchanged).
+- Publish now calls V21's `runs.require_sweep` (V21 lead condition 2: static export and publish refuse a 2.x run without its whole beta sweep). The refusal names `b2p run sweep`, and nothing is written. The check runs after the run folder is read, so a damaged manifest is still refused as unreadable.
+
+Tests (in engine/tests/test_v21_run_v2.py, beside V21's planted 2.x fixtures):
+- a published unfit run carries its one fit note;
+- a fully fit run publishes `fit_notes: []`;
+- a 2.x run without its sweep is refused.
+Mutants (each failed, then reverted): notes dropped; sweep guard removed.
+
+Lint fix: `make lint` call_lint flagged `subprocess.run` in test_publish_run.py from d26dcb7. That lint run had passed only because the file was untracked then. The make tests now start make through `b2p.io.spawn` (posix_spawn, V21's one door), which also explains the -11 seen before.
+
+Checks: test_v21_run_v2, test_publish_run, test_publish, test_grid_export, test_cli 208 passed, 1 skipped; bench test_publish_site 6 passed; ruff and mypy clean; `make lint` rc 0; `make guard` rc 0. No full suite.
+
+Bench: off the simulate path; one manifest read per published run. Not timed.
+
+FOR THE TEAM LEAD
+- Question: should the static site also carry the run's beta sweep rows (beta_sweep.json, the "Sensitivity to beta" table the workbench shows)? Publish now requires the sweep but does not export it. Recommended: yes, as runs/<run_id>/beta_sweep.json copied unchanged. It is small and keeps the static site equal to the workbench.
+
+## beta_sweep.json in the export (lead DECISION 2026-11-22: yes)
+
+- run_payload adds runs/<run_id>/beta_sweep.json for a 2.x run: the sweep folder's bytes, unchanged, read once and checked against sweep.json's `beta_sweep_sha256` in publish itself. So the bytes that go out are the bytes whose sha was checked, with no gap after `runs.require_sweep`. A mismatch or unreadable sweep is refused and nothing is written. A 1.x run has no sweep file (its payload stays source.json + run.json). The file counts toward the 25 MB per-run cap.
+- Tests first, in test_v21_run_v2.py:
+  - the published bytes equal the run's sweep bytes and its sha;
+  - a tampered sweep is refused by the guard;
+  - bytes changed after the guard are refused by the second sha check (guard planted to pass).
+- Mutants (each failed, then reverted): sweep file not written; second sha check removed.
+- Checks: test_v21_run_v2, test_publish_run, test_publish, test_grid_export, test_cli 210 passed, 1 skipped, plus the new guard test; ruff and mypy clean; `make lint` rc 0. No full suite.
+- Bench: one extra file read and one sha256 per published 2.x run; off the simulate path; not timed.
+
+Per the lead: stop here. Merge after main's suite, with the V25 carryovers later.
+
+## places_unit.json in the export (lead CONTINUE 2026-11-22 13:05 EST)
+
+Main d981053 merged into v3/V27 (one conflict, the Makefile .PHONY line: main's `release` and V27's `publish` both kept). The public page has no API loader, so the V30 place unit (A2-10) now ships as runs/<run_id>/places_unit.json.
+
+- Contract taken from v3/V30 392900c (not on main yet): every 2.x run writes places_unit.json in its run folder and lists its sha256 in manifest.outputs under that name.
+- publish ships the file only when the run's manifest lists it, reads it once and checks it against that sha. A listed file that is missing or changed is refused, and nothing is written. A file the manifest does not list is never published.
+- The name is the constant publish.PLACES_UNIT_FILE. A test pins it equal to b2p.places.PLACE_UNIT_FILE and skips until V30 is on the branch.
+- Not yet enforced: "a 2.x run without its place unit is refused". On main today no 2.x run writes one, so that refusal would block every 2.x publish. It is added when V30 merges.
+- Tests first (5 new, 4 failed before the code): listed unit goes out byte for byte, unlisted file not published, tampered or missing listed unit refused. Mutants killed: sha check removed, file write removed, unlisted file shipped.
+- Targeted engine tests 197 passed, 2 skipped; bench tests 6 passed. No full suite (lock rule).
+- Bench: publish adds one read and one sha256 of a small JSON per run; no engine path changes. The publish bench case is unchanged and waits for the lead's quiet window.
+
+## Publish bench case on a real Alachua 2.x run (lead GO 2026-11-22)
+
+Target declared before any measure of this case (lead rule). The lead runs the judged A/B in a quiet window; this session does not judge it.
+
+- Case: `alachua_publish_v2` in bench/cases, after `alachua_sweep_v2`. It publishes the run that case just swept (real Alachua, county 11, the real fitted 12001 file, 1,024 draws). It runs `b2p publish` with a fixture k (5, never the published k) over a temp workspace that links the run folder and its sweep folder, with no copies.
+- Recorded per sample: process wall (s); bytes of run.json, beta_sweep.json, places_unit.json (0 while the run's manifest does not list one, that is until V30 merges), the whole site, and the first load (bills.json, publish.json, run.json).
+- Wall target (`estimate`, declared 2026-11-22): median warm process wall <= 2.0 s for one published run, CLI start included. Basis: the synthetic smoke publish took 7.2 ms in process for 5,328 bytes. The process wall adds the b2p CLI start plus one answers_from_run read and one sha256 of the sweep and place unit. NOT MEASURED on the real run before this line was written.
+- Hard limit (ARCH-19): every run folder <= 25 MB; publish itself refuses above that.
+- Regression rule: a later change that moves the judged median above the target, or by more than the case's noise band against the lead's baseline, is reverted.
+- Tests first (3 new in bench/tests/test_cases.py, all failed before the code): order after the sweep case and shared skip; skip without a run or its sweep; the run and sweep are symlinks (no copy), project and fixture k written, wall and the five byte counts recorded, the run folder untouched.
+- Smoke after the target was written (one sample each, in process, NOT judged, load 20.3, 2026-11-22): simulate_v2 15.7 s, sweep_v2 28.9 s, publish_v2 process wall 1.365 s; run.json 18,055 B, beta_sweep.json 48,131 B, places_unit.json 0 B (V30 not merged), site 66,520 B, first load 18,367 B. This is a smoke run to show the case works, not a result.
+
+## Lead checker fixes on 8027c02 (H1 to H4, 2026-11-22)
+
+Checker verdict PASS (8 of 9 mutants caught, no wrong output). Each fix has its failing test first.
+
+- H1 (b73f898): publish reads the beta sweep and the place unit through one leaf check. A leaf that is a link, or that resolves outside its run or sweep folder, is refused even when its sha matches. Only the leaf is checked, so a linked run or sweep folder (the publish bench links them) still publishes. Tests cover a link out of the run (place unit and sweep), a link to a file inside the run, and linked run and sweep folders. One bug was found and fixed on the way: ExportRefused is a ValueError, so the sweep's unreadable catch hid the link refusal; it is now re-raised.
+- H2 (b73f898): the run_files name guard is tested. A hook returning {"../x": b"1"} is refused, and no site, temp folder or x file is left.
+- H3 (merge 0e9b8b8 of main bf48ae3 with V30, then 3a15713): a 2.x run whose manifest lists no places_unit.json is refused. A 2.x run ships the place unit its V30 writer made, unchanged. The PLACES_UNIT_FILE pin now runs with no skip.
+- H4: no bench test reads worktrees/.fulltest.lock. Real-repo git state was read by test_engine_tree (git_state), test_lock (the default lock_path, `git rev-parse` with check=True) and test_scale (label_row and run_labels). A slow or busy shared .git makes those calls time out or fail; the objects were online-only in Dropbox at the time. bench/tests/conftest.py now points bench.machine.REPO and bench.lock.REPO at a throwaway git repo made once per test run. Two tests in test_isolation.py failed before the fixture. scale._engine_sha still asks the real tree, but a timeout there is None and is accepted.
+- Mutants killed: 5 of 5 (leaf check removed; is_symlink part removed; run_files guard removed; 2.x-without-unit refusal removed, which failed before the code; isolation fixture removed).
+- Counts: targeted engine tests 213 passed, 1 skipped; bench tests 184 passed; api publish tests 11 passed; make lint rc 0; make guard rc 0. No full suite (the lead holds the lock).
+
+CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead -> V27 (resume)

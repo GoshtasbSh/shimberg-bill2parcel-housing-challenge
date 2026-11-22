@@ -59,6 +59,8 @@ data/
 # Session F2 (WP3): app/src/data/ is the DataSource code (RUNBOOK-v3 F2 names that path), not a data folder; it holds no data file.
 !/app/src/data/
 workspace/
+# Session V27: make publish writes the static site here by default (PUBLISH_OUT).
+/publish/
 sbom/
 node_modules/
 *.parquet
