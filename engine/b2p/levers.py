@@ -11,6 +11,9 @@ The five levers and their levels are config (assumptions/levers.yaml, each an
 <run>/levers/<lever>.json and keyed by the run_hash, the run's data.lock lock_sha
 and the levers file sha; an entry with another key is purged and rebuilt. An output
 made from a synthetic store carries "synthetic": true; a real one has no such key.
+bake saves every registered point of a run under <run>/levers/points/ from one atoms
+load (the "levers" job queued after each 2.x run, lead decision 2026-11-22), so a
+slider read is a saved-point read.
 """
 
 from __future__ import annotations
@@ -18,7 +21,8 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from collections.abc import Mapping
+import time
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -34,6 +38,8 @@ from b2p.rules import read_yaml
 LEVERS_FILE = Path(__file__).resolve().parents[2] / "assumptions" / "levers.yaml"
 LEVER_IDS = ("cost_scale", "fee_multiplier", "rent_scale", "r_dev", "beta_quantile")
 GRID_DIR = "levers"
+# the saved points a slider reads back (the pre-bake job and the evaluate route)
+POINTS_DIR = Path(GRID_DIR) / "points"
 POINT_SCHEMA = "b2p.lever_point/1"
 GRID_SCHEMA = "b2p.lever_grid/1"
 
@@ -243,3 +249,59 @@ def grid(
     path.parent.mkdir(exist_ok=True)
     io.atomic_write(path, _dumps(entry))
     return path
+
+
+def point_file(run: Path, lever_id: str, level: float) -> Path:
+    """Return where the point of one lever level is saved under run (the level as the
+    repr of a float, e.g. levers/points/fee_multiplier/2.0.json)."""
+    return Path(run) / POINTS_DIR / lever_id / f"{float(level)!r}.json"
+
+
+def bake(
+    run: Path,
+    *,
+    data: Path | None = None,
+    tables: Mapping[str, pa.Table] | None = None,
+    synthetic: bool = False,
+    lever_ids: Sequence[str] = LEVER_IDS,
+    levers_file: Path = LEVERS_FILE,
+) -> dict[str, Any]:
+    """Save every registered point of lever_ids under <run>/levers/points/ (each the
+    bytes evaluate_point gives, written atomically) and return what was done: made
+    and kept point counts, refused levers with the engine's reason (a lever the run
+    lacks, e.g. r_dev without developer parking terms) and the wall seconds. A point
+    already saved is kept; the atoms are loaded once, only when a point is missing."""
+    table = load_levers(levers_file)
+    for lever_id in lever_ids:
+        if lever_id not in table:
+            raise ValueError(
+                f"unknown lever {lever_id!r}: one of {', '.join(LEVER_IDS)}"
+            )
+    start = time.perf_counter()
+    made = kept = 0
+    refused: dict[str, str] = {}
+    a: runs.AtomsRun | None = None
+    for lever_id in lever_ids:
+        for level in table[lever_id].levels:
+            path = point_file(run, lever_id, level)
+            if path.is_file():
+                kept += 1
+                continue
+            if a is None:
+                a = runs.load_atoms_run(run, data, tables)
+            try:
+                body = _dumps(_point_body(a, lever_id, level, synthetic, levers_file))
+            except ValueError as exc:
+                if not str(exc).startswith("refused:"):
+                    raise
+                refused[lever_id] = str(exc)
+                continue  # the default level (the run itself) is still saved
+            path.parent.mkdir(parents=True, exist_ok=True)
+            io.atomic_write(path, body)
+            made += 1
+    return {
+        "made": made,
+        "kept": kept,
+        "refused": refused,
+        "wall_s": round(time.perf_counter() - start, 3),
+    }

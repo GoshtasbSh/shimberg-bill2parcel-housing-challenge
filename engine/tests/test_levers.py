@@ -159,3 +159,36 @@ def test_a_grid_is_cached_by_run_hash_and_rebuilt_on_a_lock_change(
     assert calls == list(lever.levels), "another lock's entry is purged and rebuilt"
     again = json.loads(path.read_text(encoding="utf-8"))
     assert again["lock_sha"] == m["lock_sha"]
+
+
+def test_bake_saves_each_point_with_the_bytes_evaluate_point_gives(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+) -> None:
+    """The pre-bake (lead decision 2026-11-22): one atoms load, every registered
+    point saved under <run>/levers/points/, each the bytes a slider or a job gives; a
+    lever the run lacks is refused and named; a second bake keeps every saved point."""
+    report = levers.bake(run, data=data, lever_ids=("rent_scale", "r_dev"))
+    lever = levers.load_levers()["rent_scale"]
+    assert report["made"] == len(lever.levels) + 1  # and the r_dev default
+    assert report["kept"] == 0
+    assert "no developer parking" in report["refused"]["r_dev"]
+    for level in lever.levels:
+        path = levers.point_file(run, "rent_scale", level)
+        assert path.read_bytes() == levers.evaluate_point(
+            run, "rent_scale", level, data=data
+        )
+    r_dev = levers.load_levers()["r_dev"]
+    saved = sorted(p.name for p in (run / levers.POINTS_DIR / "r_dev").iterdir())
+    assert saved == [f"{r_dev.default!r}.json"], "only the run itself is saved"
+    again = levers.bake(run, data=data, lever_ids=("rent_scale",))
+    assert (again["made"], again["kept"]) == (0, len(lever.levels))
+
+
+def test_bake_of_every_lever_names_each_point_by_its_level(
+    run: Path,  # noqa: F811
+) -> None:
+    path = levers.point_file(run, "fee_multiplier", 2.0)
+    assert path == run / "levers" / "points" / "fee_multiplier" / "2.0.json"
+    with pytest.raises(ValueError, match="unknown lever"):
+        levers.bake(run, lever_ids=("height",))

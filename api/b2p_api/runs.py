@@ -865,6 +865,13 @@ def _run_work(
     )
     if _is_2x(out / run_id):  # V21 3b (lead decision (c)): the sweep follows
         ctx.queue("sweep", functools.partial(_sweep_work, s=s, folder=out / run_id))
+        # V25 (lead decision 2026-11-22): then every lever point is baked
+        from b2p_api import evaluate  # evaluate imports this module
+
+        ctx.queue(
+            "levers",
+            functools.partial(evaluate.levers_work, s=s, folder=out / run_id),
+        )
     prepare_standby(s)  # V25 BN-2: the next run's child imports while none runs
     return {
         "run_id": run_id,

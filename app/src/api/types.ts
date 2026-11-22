@@ -1479,7 +1479,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "compile" | "run" | "refresh" | "calibrate" | "sweep";
+            kind: "compile" | "run" | "refresh" | "calibrate" | "sweep" | "levers";
             /**
              * Pins
              * @default []

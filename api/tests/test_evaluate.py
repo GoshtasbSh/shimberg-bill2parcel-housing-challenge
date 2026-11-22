@@ -36,7 +36,15 @@ def h_evaluate(args):
     return json.dumps({"pid": os.getpid(), "lever": args["lever"],
                        "level": args["level"], "run": os.path.basename(args["run"]),
                        "synthetic": args["synthetic"]}, sort_keys=True)
+def h_bake(args):
+    folder = os.path.join(args["run"], "levers", "points", "cost_scale")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "1.2.json"), "w") as f:
+        f.write(json.dumps({"baked_by": os.getpid()}))
+    return {"made": 1, "kept": 0, "refused": {"r_dev": "refused: planted"},
+            "wall_s": 0.0}
 HANDLERS["evaluate"] = h_evaluate
+HANDLERS["bake"] = h_bake
 """
 
 
@@ -202,3 +210,47 @@ def test_the_api_closes_the_live_worker_when_it_stops(
             return
         time.sleep(0.05)
     pytest.fail("the live worker outlived the API")
+
+
+def test_a_levers_job_bakes_points_a_slider_then_reads_back(
+    client: TestClient, done_run: tuple[str, str], settings: Settings, job_waiter: Any
+) -> None:
+    """The pre-bake (lead decision 2026-11-22): the levers job runs the bake in its
+    own supervised worker; a slider on a baked point reads the saved bytes and asks
+    no child at all."""
+    import functools
+
+    pid, rid = done_run
+    folder = runs.store.project_dir(settings, pid) / "runs" / rid
+    runner = client.app.state.runner  # type: ignore[attr-defined]
+    work = functools.partial(evaluate.levers_work, s=settings, folder=folder)
+    job = runner.submit("levers", pid, work)
+    done = job_waiter(client, job.id)
+    assert done["state"] == "done", done
+    assert done["result"]["made"] == "1" and done["result"]["refused"] == "r_dev"
+    r = client.post(_url(pid, rid), json={"lever": "cost_scale", "level": 1.2})
+    assert r.status_code == 200, r.text
+    assert "baked_by" in r.json(), "a baked point is read, not evaluated"
+    state = client.app.state  # type: ignore[attr-defined]
+    assert getattr(state, "live", None) is None, "no live worker was made"
+
+
+def test_a_finished_2x_run_queues_its_levers_job_after_its_sweep(
+    client: TestClient,
+    project_maker: Any,
+    job_waiter: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runs, "_is_2x", lambda folder: True)
+    monkeypatch.setattr(runs, "sweep_child", lambda ctx, s, folder: folder.name)
+    pid = project_maker(client)
+    r = client.post(f"/api/projects/{pid}/runs", json=RUN)
+    run_job = job_waiter(client, r.json()["id"])
+    assert run_job["state"] == "done", run_job
+    jobs = client.get("/api/jobs").json()
+    kinds = [j["kind"] for j in jobs if j["kind"] in ("sweep", "levers")]
+    assert kinds == ["sweep", "levers"] or kinds == ["levers", "sweep"], jobs
+    lever_job = next(j for j in jobs if j["kind"] == "levers")
+    done = job_waiter(client, lever_job["id"])
+    assert done["state"] == "done", done
+    assert done["result"]["run_id"] == run_job["result"]["run_id"]

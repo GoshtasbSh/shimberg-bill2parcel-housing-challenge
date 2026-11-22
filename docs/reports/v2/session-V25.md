@@ -273,3 +273,12 @@ RECOVERED
 - Checks: API pytest (evaluate, exposure, live, openapi, amend, orphans, job_quota) all pass after the ApiError fix (one openapi failure first, fixed); make lint exit 0; mypy clean on 153 files.
 - Not measured: live p95 on real Alachua (needs a real 2.x Alachua run and the lead's quiet window). V23's bench: from-atoms about 4.5 to 5.2 s for planted Alachua. So a full point is far over 150 ms, and on this evidence every Alachua point becomes a job unless it is pre-baked in a grid or saved (TL6: live scope only where measured p95 <= 150 ms). A faster live path (county band only, no full Figures) would need a design call: D-4.5 asks for the same Figure bytes as the job.
 - LOW: a job point's worker is not attached to the job for cancel; it is bounded by its 600 s limit and closed after.
+
+## Lever pre-bake job (lead decision 2026-11-22)
+
+- Wall target, declared before any measure: the pre-bake of one Alachua 2.x run (5 levers x 5 levels, 25 points) takes under 3 min (`estimate`, lead). Real Alachua lever effects and the real wall are measured at the gate, not here.
+- What it does: after each 2.x run the run job queues "sweep" and then "levers" from the worker thread (JobContext.queue), so neither holds a user quota slot. The levers job starts one supervised worker (the live handler code, op "bake") that calls `b2p.public.bake`: one atoms load, every registered point saved at `<run>/levers/points/<lever>/<level>.json`, each the bytes `evaluate_point` gives (D-4.5 unchanged). A saved point is kept. A lever the run lacks (r_dev with no developer parking terms) is named in the job result; its default level (the run itself) is still saved.
+- A slider on a baked point is a saved-point read: no child is asked (test pins that no live worker is made). An unbaked point keeps the live and 202-job path.
+- Job limit LEVERS_TIME_S 1800 s (`estimate`: 10x the declared target, for a loaded machine).
+- Tests: engine test_levers.py 11 (2 new: bake bytes equal evaluate_point, refusals, keep on re-bake, path naming), api test_evaluate.py 11 (2 new: levers job then saved read with no live worker; a 2.x run queues sweep and levers). Mutant killed: the run queues another kind instead of "levers".
+- Builder timing (shared Mac, not judged): planted 2-lever bake about 3 s in the test run.

@@ -32,7 +32,14 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "RUN_SHARE_BYTES",
     ),
     # V25 WP1, WP3 (D-4.5, D-4.12): lever points and grids, one path for both lanes
-    "b2p.levers": ("LEVER_IDS", "evaluate_point", "grid", "load_levers"),
+    "b2p.levers": (
+        "LEVER_IDS",
+        "bake",
+        "evaluate_point",
+        "grid",
+        "load_levers",
+        "point_file",
+    ),
     "b2p.livestore": (  # V23 WP2 (ARCH-15): the live worker's mapped run store
         "LiveStore",
         "budget_bytes",
@@ -238,7 +245,14 @@ if TYPE_CHECKING:
     from b2p.hazard import inspect_lot
     from b2p.histograms import FinanceTerms
     from b2p.io import atomic_path, atomic_write, move_dir, move_file, write_once
-    from b2p.levers import LEVER_IDS, evaluate_point, grid, load_levers
+    from b2p.levers import (
+        LEVER_IDS,
+        bake,
+        evaluate_point,
+        grid,
+        load_levers,
+        point_file,
+    )
     from b2p.livestore import LiveStore, budget_bytes, county_band
     from b2p.manifests import (
         BetaSweepRow,
@@ -357,9 +371,11 @@ __all__ = [
     "CalibrateError",
     "LiveStore",  # V23 WP2: the live mapped run store (b2p.livestore)
     "LEVER_IDS",  # V25: the lever points and grids (b2p.levers)
+    "bake",
     "evaluate_point",
     "grid",
     "load_levers",
+    "point_file",
     "ChangelogEntry",
     "ChatRequest",
     "Comparison",

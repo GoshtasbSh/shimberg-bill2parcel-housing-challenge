@@ -10,6 +10,12 @@ a job that runs the same handler code in a one-shot supervised worker and saves
 the point, so a slider and a job give the same bytes (D-4.5). GET .../points/
 {lever}/{level} reads a saved point. Only lever ids and levels from
 assumptions/levers.yaml are accepted, checked before any child is asked.
+
+After each 2.x run the run job queues one "levers" job (lead decision 2026-11-22, like
+the beta sweep: queued from the worker thread, so it holds no user quota slot). It
+bakes every registered point of the run in one supervised worker from one atoms load
+(b2p.public.bake), so a slider read is a saved-point read; a point not baked yet keeps
+the live and job path.
 """
 
 from __future__ import annotations
@@ -21,7 +27,7 @@ import threading
 from pathlib import Path
 from typing import Annotated, Any
 
-from b2p.public import LEVER_IDS, atomic_write, load_levers
+from b2p.public import LEVER_IDS, atomic_write, load_levers, point_file
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -42,13 +48,16 @@ router = APIRouter(
 )
 SettingsDep = Annotated[Settings, Depends(settings_of)]
 
-POINTS_DIR = Path("levers") / "points"
 # estimate (D-4.2 sets a per-request limit, D-4.6 a 150 ms p95 target): the live
 # limit a slider waits before its point becomes a job. Measured p95 decides TL6.
 LIVE_TIME_S = live.LIVE_TIME_LIMIT_S
 # estimate: a job's one point; the planted Alachua from-atoms reproduce took about
 # 5 s on this Mac (V23 WP3 bench), so 600 s covers a loaded machine.
 JOB_TIME_S = 600.0
+# estimate: the whole pre-bake of one run (25 points from one atoms load). The
+# declared wall target for Alachua is under 3 min (lead, 2026-11-22, before any
+# measure); the limit is 10x that so a loaded machine still finishes.
+LEVERS_TIME_S = 1800.0
 # The evaluate handler both lanes run (tests plant another). The engine is imported
 # before the worker says it is ready, so the first request does not pay for it.
 LIVE_HANDLER = """
@@ -67,7 +76,12 @@ def h_evaluate(args):
         run, args["lever"], float(args["level"]), data=_P(args["data"]),
         tables=tables, synthetic=bool(args["synthetic"]),
     ).decode("utf-8")
+def h_bake(args):
+    return _levers.bake(
+        _P(args["run"]), data=_P(args["data"]), synthetic=bool(args["synthetic"]),
+    )
 HANDLERS["evaluate"] = h_evaluate
+HANDLERS["bake"] = h_bake
 """
 _live_lock = threading.Lock()
 
@@ -116,7 +130,7 @@ def _run_folder(s: Settings, project_id: str, run_id: str) -> Path:
 
 
 def point_path(folder: Path, lever: str, level: float) -> Path:
-    return folder / POINTS_DIR / lever / f"{level_name(level)}.json"
+    return point_file(folder, lever, level)
 
 
 def _args(s: Settings, folder: Path, lever: str, level: float) -> dict[str, Any]:
@@ -180,6 +194,34 @@ def _point_job(
             worker.close()
         _save(path, body.encode("utf-8"))
     return {"run_id": folder.name, "lever": lever, "level": level_name(level)}
+
+
+def levers_work(ctx: JobContext, s: Settings, folder: Path) -> dict[str, str]:
+    """The "levers" job of a 2.x run: bake every registered point in a fresh
+    supervised worker (the live handler code, the release tables, one atoms load).
+    A lever the run lacks is named in the result, not a failure."""
+    worker = _worker(s, time_limit_s=LEVERS_TIME_S)
+    args = {
+        "run": str(folder),
+        "data": str(s.data_dir),
+        "synthetic": s.label == SAMPLE_LABEL,
+    }
+    try:
+        report = worker.request("bake", args, time_limit_s=LEVERS_TIME_S)
+    except live.LiveError as exc:
+        ctx.fail("levers_failed", str(exc), [])
+    except live.LiveFallback as exc:
+        ctx.fail("levers_failed", f"the lever points did not finish: {exc}", [])
+    finally:
+        worker.close()
+    refused = report.get("refused") or {}
+    return {
+        "run_id": folder.name,
+        "made": str(report.get("made", 0)),
+        "kept": str(report.get("kept", 0)),
+        "refused": ", ".join(sorted(refused)),
+        "wall_s": str(report.get("wall_s", "")),
+    }
 
 
 def _json(body: bytes) -> Response:
