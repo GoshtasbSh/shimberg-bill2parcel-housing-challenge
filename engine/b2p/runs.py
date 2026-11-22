@@ -179,6 +179,7 @@ def summary_lines(
     adu: Sequence[Mapping[str, Any]] | None,
     floor: str | None,
     metric: str,
+    horizon: int = 5,
 ) -> list[str]:
     """The run's headline summary (V30 fresh e2e F4, F13): per state row its median
     and 80% interval; when the row is demand-limited, its label and the uncapped
@@ -186,7 +187,7 @@ def summary_lines(
     and once, the builder-response floor label every 2.x headline carries. A 1.x row
     gives the first line only. b2p run simulate prints these and run.log records
     them."""
-    from b2p.figure import uncapped_line
+    from b2p.figure import metric_unit, uncapped_line
 
     def band(r: Mapping[str, Any]) -> str:
         if r.get("median") is None:
@@ -206,7 +207,9 @@ def summary_lines(
                 for k in ("uncapped_delta", "uncapped_bill", "uncapped_today")
             ]
             if all(sides):
-                out.append("  " + uncapped_line(*sides))
+                delta, bill, today = sides
+                unit = metric_unit(metric, horizon)
+                out.append("  " + uncapped_line(delta, bill, today, unit))
         for a in adu or []:
             if a.get("scenario") == row["scenario"]:
                 out.append(
@@ -1505,6 +1508,7 @@ def _run_simulation(
                 [r.model_dump(mode="json") for r in adu_rows] if v2 else None,
                 None if builder_floor is None else builder_floor.label,
                 chosen,
+                manifest.horizon_years,
             )
         )
         lines.append(f"total: {manifest.duration_s:.3f} s")

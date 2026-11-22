@@ -9,7 +9,7 @@ import { render } from "@testing-library/react";
 import { DemandNote, demandLines } from "./demand";
 
 const LABEL = "demand-limited: the BEBR household ceiling binds in 72.0% of draws; the headline is the ceiling minus today, not the parcels' supply";
-const UNCAPPED = "uncapped supply potential (before the demand ceiling): bill minus today 3,100 (80% interval 1,900 to 4,400) five-year homes; bill 9,000 (80% interval 8,100 to 9,900), today 5,900 (80% interval 5,500 to 6,300)";
+const UNCAPPED = "uncapped supply potential (before the demand ceiling): bill minus today 3,100 (80% interval 1,900 to 4,400) homes permitted in five years; bill 9,000 (80% interval 8,100 to 9,900), today 5,900 (80% interval 5,500 to 6,300)";
 const FLOOR = "builder response at floor: the study value (0.4741) is below the model's mechanical response (0.5126)";
 const fig = { ceiling_binding: true, labels: [LABEL], cannot_say: ["other line", UNCAPPED] };
 
