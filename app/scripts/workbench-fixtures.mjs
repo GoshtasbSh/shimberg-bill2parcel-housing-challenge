@@ -250,6 +250,7 @@ function runFrame(r, kind) {
       status: "published",
       stale: false,
       stale_reasons: [],
+      beta_sweep_status: "not_applicable",
       state: [{ scenario, median, p10, p90, funnel: [], buildout: [], tornado: [], top_driver: null, pooled_gate_passed: false, excluded_counties: [], excluded_parcel_share: null }],
     };
     out[`GET ${P}/runs/{run_id}/counties 200`] = [];
