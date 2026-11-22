@@ -27,14 +27,18 @@ Run from a clean checkout. Each command is a Makefile target.
 | Step | Command | Notes |
 | --- | --- | --- |
 | Setup | `make setup` | Checks Node, uv and pnpm, then `uv sync`, `pnpm -C app install --frozen-lockfile` and Playwright Chromium; sets the git hooks path |
-| Data | `make fetch-sample` | Fetches every layer for Alachua (county 11) into `data/`, plus the small statewide Census tables. The parcel File Geodatabase is a manual step (below) |
-| Run | `make run` | One simulation run of the five benchmarks for Alachua into `workspace/runs` |
+| Setup (tool only) | `make setup-tool` (add `OFFLINE=1` to install from local caches) | Python and app dependencies without the Playwright browser download; enough to run the tool |
+| First look | `make quick-check` | Manifests valid, then a synthetic run, calibrate and reproduce; no data download, about 40 s |
+| Data | `make fetch-sample` | Fetches every layer for Alachua (county 11) into `data/`, plus the small statewide Census tables. The parcel File Geodatabase is a manual step (below). `uv run b2p data verify` then checks the data against `data.lock` |
+| Run (headline, 2.x) | `make run2` | A real Alachua 2.x run: `uv run b2p run simulate --counties 11 --assumptions assumptions/fl-2026q3-v2.yaml --fitted 12001=<sha>`, where `<sha>` is the name of the county's fitted file `validation/fitted/12001-<sha>.json` (`ls validation/fitted/`) |
+| Run (1.x) | `make run` | A 1.x simulation run of the five benchmarks for Alachua into `workspace/runs` |
 | Run (no data) | `make reproduce-sample` | Builds a clearly synthetic store in a temporary folder, runs, calibrates and reproduces it; downloads nothing |
 | Reproduce | `make reproduce` | Re-runs the newest run in `workspace/runs` and compares its hashes |
-| Tool (local) | `make api`, then `pnpm -C app dev` | The API on 127.0.0.1:8000 (synthetic sample unless `B2P_WORKSPACE` is set) and the app on http://localhost:5173 |
+| Tool (local) | `make api` in one terminal, then `pnpm -C app dev` in another | The API on 127.0.0.1:8000 (synthetic sample unless `B2P_WORKSPACE` is set) and the app on http://localhost:5173; the app proxies `/api` to port 8000 (or `B2P_E2E_API_PORT`) |
+| Tool (built) | `pnpm -C app build`, then `pnpm -C app preview` | The production build in `app/dist`, served by Vite preview (http://localhost:4173 by default) with the same `/api` proxy |
 | Static site | `make publish` | Writes the judged static site to `publish/` (each project's published run, `bills.json`, `publish.json`); refused while `k` is null in `assumptions/publish.yaml` |
 | Static app | `pnpm -C app build:static` | Builds the public pages without the workbench into `app/dist-static/`; serve the folder with any static file server, for example `python3 -m http.server -d app/dist-static 8080`. The static data adapter that reads `publish/` is not built yet (V28), so this build shows its own data source |
-| Test | `make test` | Engine, API and app unit tests, then the Playwright end-to-end tests |
+| Test (full suite) | `make test` | Guard tests, engine and API tests, app unit tests, then the Playwright end-to-end tests (needs `make setup` for Chromium; several minutes) |
 | Lint | `make lint` | ruff, mypy, import and call lints, NOTICE, generated types and docs |
 
 ### Environment (pinned)
@@ -63,20 +67,45 @@ The default model host, UF NaviGator, needs a UF account and key. Nothing else d
 
 ## Make targets
 
+Every target in the Makefile, grouped. `engine/tests/test_readme_targets.py` fails when a target is missing here or a row names no target.
+
 | Target | What it does |
 | --- | --- |
-| `make setup` | Checks Node 22, installs dependencies and Playwright Chromium. If the shell's node is older than 22.22.2, make uses the newest Node 22 installed with nvm by itself (no `nvm use 22` needed, the nvm default is left alone) |
-| `make test` | Runs all smoke tests |
+| `make setup` | Checks Node 22.22.2 or newer, uv and pnpm, installs Python and app dependencies and Playwright Chromium, and sets the git hooks path. If the shell's node is older, make uses the newest Node 22 installed with nvm |
+| `make setup-tool` | Installs what running the tool needs (`uv sync --frozen`, `pnpm -C app install --frozen-lockfile`) without the Playwright browser; `OFFLINE=1` installs from the local caches only |
+| `make quick-check` | First-look check, no download: every layer manifest valid, then `make reproduce-sample` |
+| `make test` | The full suite: guard tests, engine and API tests (pytest), app unit tests (vitest), then the Playwright end-to-end tests (needs Chromium) |
+| `make lint` | ruff, ruff format, mypy, import and call lints, the uv.lock digest, NOTICE, generated types and figure files, generated docs, app typecheck and the hex-colour lint |
 | `make guard` | Fails if a forbidden path (private plans, secrets, data files) is tracked |
-| `make public-gates` | Turns on GitHub secret scanning, push protection and private vulnerability reporting after the repository is made public |
+| `make guard-tests` | The shell guard tests in `tests/guard-*.sh` (run first by `make test`) |
+| `make fetch-sample` | `b2p data fetch --all --counties 11`: every layer for Alachua into `data/`, plus the small statewide tables |
+| `make fetch` | `b2p data fetch --all`; on a local machine also Alachua only (team lead rule A3) |
+| `make geo-context` | The Georgia and Alabama context band of the results maps (one Census file), then `b2p data notice` |
+| `make run` | A 1.x simulation run of the five benchmarks for Alachua into `workspace/runs` |
+| `make run2` | A 2.x run (the headline model) for Alachua: `assumptions/fl-2026q3-v2.yaml` and the fitted file `validation/fitted/12001-<sha>.json`; `FITTED=<sha>` picks another |
+| `make reproduce` | Re-runs the newest run in `workspace/runs` and compares its hashes |
+| `make reproduce-sample` | On a clearly synthetic store in a temporary folder: run, calibrate and reproduce; downloads nothing (CI runs it) |
+| `make calibrate` | Writes `calibration.json` (priors, backtest, proxy accuracy, limitations) next to the newest run |
+| `make fingerprint-sample` | The synthetic sample run CI compares across machines with `b2p fingerprint compare` (`FP_OUT` keeps it) |
+| `make compiler-eval` | Compiles every compiler gold fixture offline from the committed recordings and writes `evidence/compiler-accuracy.json` |
 | `make api` | Serves the API on 127.0.0.1:8000; without `B2P_WORKSPACE` it first seeds the synthetic sample when `workspace/sample/projects` is absent |
 | `make api-sample` | Builds the synthetic sample workspace in `workspace/sample` (refused when `B2P_WORKSPACE` or `B2P_DATA_DIR` is set) |
 | `make types` | Regenerates `app/src/api/types.ts` from the API schema; `make lint` fails when the committed file is stale |
-| `make docs` | Writes the parts of `docs/method.md`, this README and `docs/method/ADDING-A-METHOD.md` that come from code (after the methods registry gate) and `app/src/content/model-sources.ts`; `make lint` fails when they are stale |
-| `make release` | Builds the release folder in `OUT` (default `workspace/release`, which must not exist): `data.lock`, `NOTICE`, `release.json`, `SHA256SUMS` and one tar per shippable source and county. Nothing is uploaded; counsel-held, fetch-only, public-record and lock-only rows never ship |
+| `make docs` | Writes the parts of `docs/method.md`, this README and `docs/method/ADDING-A-METHOD.md` that come from code (after the methods registry gate), `app/src/content/model-sources.ts` and `docs/DATA_PROVENANCE.md`; `make lint` fails when they are stale |
 | `make publish` | Writes the static judged site to `PUBLISH_OUT` (default `publish`) from `PUBLISH_WORKSPACE` (default `workspace`): each project's published run, `bills.json` and `publish.json`; refused while `k` is null in `assumptions/publish.yaml` |
+| `make release` | Builds the release folder in `OUT` (default `workspace/release`, which must not exist): `data.lock`, `NOTICE`, `release.json`, `SHA256SUMS` and one tar per shippable source and county. Nothing is uploaded; counsel-held, fetch-only, public-record and lock-only rows never ship |
 | `make sbom` | CycloneDX SBOMs of the Python workspace and the app in `sbom/` (CI; cdxgen is fetched by npx) |
 | `make sbom-local` | The same SBOMs built offline in `sbom/local/`, every licence filled from the installed package metadata or flagged, with `sbom/local/licences.md` |
+| `make bench` | The benchmark protocol of `bench/README.md` (5 warm runs, median per stage) against `bench/baseline.json`; `SESSION=Vnn` names the session |
+| `make bench-baseline` | Rewrites `bench/baseline.json` for `SESSION=Vnn` |
+| `make bench-scale` | Opt-in scale bench on synthetic replica stores (`SIZES` above 1 only on the statewide server) |
+| `make figma-diff` | Maintainer check: the Figma pixel gate over the built frames in both themes; needs the private design pack (`docs/design/figma-v2/`) and skips with a notice without it |
+| `make test-study` | Maintainer check: the Playwright study tests in `app/e2e/study` (design fixtures regenerated first when the pack is present) |
+| `make public-gates` | Turns on GitHub secret scanning, push protection and private vulnerability reporting after the repository is made public |
+| `make uv-lock-digest` | Rewrites `engine/b2p/uv_lock.sha256` after a `uv.lock` change (`make lint` checks it) |
+| `make node-version` | Prints the node version make recipes run with |
+| `make report` | Stub: prints "make report is available from Session 12"; does nothing yet |
+| `make up` | Stub: prints "make up is available from Session 14"; does nothing yet |
 
 ## Deliverables and documentation
 

@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: docs geo-context setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval release api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample publish sbom-local
+.PHONY: docs geo-context setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval release api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample publish sbom-local run2 setup-tool quick-check
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -29,6 +29,19 @@ setup:
 	pnpm -C app exec playwright install $(PW_DEPS) chromium
 	@if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git config core.hooksPath .githooks && echo "setup: git hooks path set to .githooks"; fi
 	@command -v gitleaks >/dev/null 2>&1 || echo "setup: WARNING gitleaks is not installed; the pre-commit hook will refuse commits until you install it (brew install gitleaks) or set SKIP_GITLEAKS=1." >&2
+
+# Session V34 (fresh-e2e F7): install what running the tool needs, without the Playwright
+# browser (make setup adds it for the end-to-end tests). OFFLINE=1 installs from the local
+# uv and pnpm caches only. quick-check is the first-look check: every layer manifest valid,
+# then the synthetic run, calibrate and reproduce of make reproduce-sample (no download).
+setup-tool:
+	@command -v uv >/dev/null 2>&1 || { echo "setup-tool: uv is not installed; see https://docs.astral.sh/uv/ to install it." >&2; exit 1; }
+	@command -v pnpm >/dev/null 2>&1 || { echo "setup-tool: pnpm is not on PATH; run 'corepack enable' under Node 22." >&2; exit 1; }
+	uv sync --frozen $(if $(OFFLINE),--offline,)
+	pnpm -C app install --frozen-lockfile $(if $(OFFLINE),--offline,)
+quick-check:
+	uv run b2p data validate
+	@$(MAKE) --no-print-directory reproduce-sample
 
 test: guard-tests
 	uv run pytest -q -rs
@@ -165,6 +178,14 @@ reproduce:
 	@latest=$$(ls -t workspace/runs/*/manifest.json 2>/dev/null | head -n 1); \
 	if [ -z "$$latest" ]; then echo "reproduce: no simulation run in workspace/runs; run make run first" >&2; exit 1; fi; \
 	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p reproduce "$$latest"
+# Session V34 (fresh-e2e F3): a real Alachua 2.x run, the headline model: the 2.x assumption
+# set and the county's fitted-parameter file (validation/fitted/12001-<sha>.json). FITTED
+# defaults to the sha of the one such file; with none or several, set FITTED=<sha>.
+FITTED ?= $(patsubst validation/fitted/12001-%.json,%,$(wildcard validation/fitted/12001-*.json))
+run2:
+	@test "$(words $(FITTED))" = 1 || { echo "run2: expected one validation/fitted/12001-<sha>.json, found $(words $(FITTED)); set FITTED=<sha>" >&2; exit 1; }
+	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p run simulate --counties 11 \
+		--assumptions assumptions/fl-2026q3-v2.yaml --fitted 12001=$(FITTED)
 calibrate:
 	@latest=$$(ls -t workspace/runs/*/manifest.json 2>/dev/null | head -n 1); \
 	if [ -z "$$latest" ]; then echo "calibrate: no simulation run in workspace/runs; run make run first" >&2; exit 1; fi; \
