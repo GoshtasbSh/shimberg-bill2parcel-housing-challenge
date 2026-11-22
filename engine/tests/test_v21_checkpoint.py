@@ -278,9 +278,12 @@ def test_a_kill_in_the_middle_of_a_checkpoint_write_then_resume_equals_fresh(
         scenarios=SCENARIOS, out=str(tmp_path), draws=DRAWS, data=str(data),
         assumptions=str(assumptions), nth=nth,
     )  # fmt: skip
-    child = subprocess.run(
+    # close_fds=False lets CPython use posix_spawn (no fork): a fork of this
+    # multithreaded test process can crash on macOS before the exec (SIGSEGV seen).
+    child = subprocess.run(  # noqa: S603 (this test's own script)
         [sys.executable, "-c", script], capture_output=True, timeout=600,
         env={**os.environ, "PYTHONPATH": "", "PYTHONFAULTHANDLER": "1"},
+        close_fds=False,
     )  # fmt: skip
     assert child.returncode == -signal.SIGKILL, child.stderr.decode()[-2000:]
     ck = next(tmp_path.glob(f"{checkpoint.PREFIX}*"))
@@ -402,4 +405,117 @@ def test_the_checkpoint_keeps_the_2x_atoms(tmp_path: Path) -> None:
     assert back.rows == s.rows and back.lots == s.lots and back.missing == s.missing
     t0, a0 = checkpoint.encode(s.atoms)
     t1, a1 = checkpoint.encode(back.atoms)
-    assert t0 == t1 and all(x.tobytes() == y.tobytes() for x, y in zip(a0, a1))
+    assert t0 == t1 and all(
+        x.tobytes() == y.tobytes() for x, y in zip(a0, a1, strict=True)
+    )
+
+
+def test_a_mostly_zero_array_is_stored_sparse_and_comes_back_bit_exact() -> None:
+    """Speed (lead (c)): the histogram bins are mostly 0; they are stored by their
+    nonzero bit patterns (so -0.0 and NaN payloads come back exactly)."""
+    x = np.zeros((41, 200, 200))
+    x[3, 5, 7], x[40, 199, 0], x[0, 0, 1] = 2.5, -0.0, np.nan
+    y = np.zeros((41, 200, 200), dtype=np.int64)
+    y[1, 2, 3] = 9
+    tree, arrays = checkpoint.encode({"x": x, "y": y, "small": np.zeros(5)})
+    assert sum(a.nbytes for a in arrays) < 1000  # not 26 MB
+    back = checkpoint.decode(tree, arrays)
+    for k, v in (("x", x), ("y", y)):
+        assert back[k].dtype == v.dtype and back[k].shape == v.shape
+        assert back[k].tobytes() == v.tobytes(), k
+    assert back["small"].tobytes() == np.zeros(5).tobytes()
+
+
+def test_a_failed_runs_folder_is_swept_at_a_later_run_start(
+    data: Path, assumptions: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Lead note: a failed run keeps its folder (to resume); an old one is removed
+    at the next run start in the same runs folder."""
+    ck = _interrupted(monkeypatch, tmp_path, data, assumptions)
+    old = time.time() - 8 * 86400
+    for p in [ck, *ck.rglob("*")]:
+        os.utime(p, (old, old), follow_symlinks=False)
+    monkeypatch.setenv(checkpoint.SWEEP_ENV, "7")
+    go(tmp_path, data, assumptions, chunk=4)  # another run in the same folder
+    assert not ck.exists()
+
+
+def test_an_identical_run_still_working_keeps_the_shared_checkpoint_folder(
+    data: Path, assumptions: Path, fresh: Path, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Two identical runs share .ckpt-<run_id>: the one that publishes first never
+    removes it while the other still works in it (found by the concurrent-run
+    tests); the last one out removes it."""
+    import threading
+
+    started, release = threading.Event(), threading.Event()
+    real = runs.build
+
+    def slow(*a: Any, **k: Any) -> Any:
+        if threading.current_thread().name == "late":
+            started.set()
+            assert release.wait(120)
+        return real(*a, **k)
+
+    monkeypatch.setattr(runs, "build", slow)
+    out: dict[str, Any] = {}
+
+    def late() -> None:
+        try:
+            out["late"] = go(tmp_path, data, assumptions)
+        except BaseException as e:  # noqa: BLE001 (reported below)
+            out["error"] = e
+
+    t = threading.Thread(target=late, name="late")
+    t.start()
+    assert started.wait(120)
+    early = go(tmp_path, data, assumptions)  # publishes while "late" is in a chunk
+    assert early.name == fresh.name
+    assert list(tmp_path.glob(f"{checkpoint.PREFIX}*"))  # kept for "late"
+    release.set()
+    t.join(300)
+    assert "error" not in out, out.get("error")
+    assert out["late"] == early
+    same_run(fresh, early)
+    assert not list(tmp_path.glob(f"{checkpoint.PREFIX}*"))  # last one out
+
+
+def test_a_failing_twin_removes_the_folder_once_the_run_is_published(
+    data: Path, assumptions: Path, fresh: Path, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Found by the concurrent-cancel test: the identical run that published could not
+    remove the folder while its twin held it; the twin then fails (or is cancelled).
+    It sees the run published and removes the folder, so none is left behind."""
+    import threading
+
+    started, release = threading.Event(), threading.Event()
+    real = runs.read_ceilings
+
+    def late(*a: Any, **k: Any) -> Any:
+        if threading.current_thread().name == "late":
+            started.set()
+            assert release.wait(120)
+            raise Stop  # the twin fails after the other published
+        return real(*a, **k)
+
+    monkeypatch.setattr(runs, "read_ceilings", late)
+    out: dict[str, Any] = {}
+
+    def twin() -> None:
+        try:
+            go(tmp_path, data, assumptions)
+        except Stop:
+            out["stopped"] = True
+
+    t = threading.Thread(target=twin, name="late")
+    t.start()
+    assert started.wait(120)
+    early = go(tmp_path, data, assumptions)
+    assert early.name == fresh.name
+    assert list(tmp_path.glob(f"{checkpoint.PREFIX}*"))  # the twin still holds it
+    release.set()
+    t.join(300)
+    assert out.get("stopped") is True
+    assert not list(tmp_path.glob(f"{checkpoint.PREFIX}*"))

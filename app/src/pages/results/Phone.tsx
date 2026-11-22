@@ -31,7 +31,7 @@ import { useCountyMap } from "./mapSlot";
 import { OutcomeLegend } from "./OutcomeLegend";
 import { PatternLegend } from "./PatternLegend";
 import type { Pattern } from "../../map/mapspec";
-import { about, gateOf, headlineOf, mapClassOf, nameOf, patternsOf, presentPatterns, rowsOf, sortRows, type ResultsUnits, type Row, type Sort } from "./data";
+import { about, gateOf, headlineOf, isPartial, mapClassOf, nameOf, partialPrefix, patternsOf, presentPatterns, rowsOf, sortRows, type ResultsUnits, type Row, type Sort } from "./data";
 import { tableCopy, type View } from "./Desk";
 import { framePassedClass, frameTierClass } from "./figmaResults";
 import { FRAME_TEXT } from "./figmaResults";
@@ -131,7 +131,7 @@ type Ctx = { f: Frame; shell: ShellUnit; info: RunUnit; rows: Row[]; params: Rou
 /** The phone answer sentence (M2, M10) and the copy source of Copy sentence on those sheets. */
 function useAnswer(f: Frame, S: string, shell: ShellUnit) {
   const head = headlineOf(shell);
-  return pick(f, S, head && head.median !== null && head.p10 !== null && head.p90 !== null ? RESULTS_TEMPLATES.phoneAnswer(about(head.median), about(head.p10), about(head.p90)) : null, "range");
+  return pick(f, S, head && head.median !== null && head.p10 !== null && head.p90 !== null ? partialPrefix(head) + RESULTS_TEMPLATES.phoneAnswer(about(head.median), about(head.p10), about(head.p90)) : null, "range");
 }
 
 function cite({ info, params }: Ctx): () => string {
@@ -166,6 +166,7 @@ function PeekBody({ c, S, passed }: { c: Ctx; S: string; passed: boolean }): Rea
         <Stamp kind={FIGMA ? "not-passed" : backtestStampKind(bt)} figmaKey={f.k(`${S}/Stamp[0]`)} data-study-answer={FIGMA ? "T2:backtest_not_passed" : undefined}>{FIGMA || bt !== "not_run" ? counties.value : backtestText(bt)}</Stamp>
       ) : null}
       {head?.stamp ? <Stamp kind={STAMP_KIND[head.stamp]} figmaKey={f.k(`${S}/Stamp[${st}]`)} data-study-answer={FIGMA && answer ? `T1:${head.source_status}` : undefined}>{vocabLabel("stamp", head.stamp)}</Stamp> : null}
+      {isPartial(head) ? <Stamp kind="estimate">{vocabLabel("source_status", "partial")}</Stamp> : null}
       {FIGMA ? <Stamp kind="illustrative" figmaKey={f.k(`${S}/Stamp[${st + 1}]`)}>{passed ? FRAME_TEXT.illustrative : FRAME_TEXT.illustrativeShort}</Stamp> : null}
       {answer ? <p ref={ref} className="t-heading-h3 rs-ph-answer" {...key(answer.key)}>{answer.value}</p> : null}
       <Actions items={[{ kind: "share" }, { kind: "copy" }, { kind: "why", href: null, onClick: c.onWhy }]} base={`${S}/Frame[1]`} f={f} sayRef={ref} cite={cite(c)} announce={c.announce} iconSize={16} className={passed ? "rs-ph-act tall" : "rs-ph-act"} />
@@ -179,7 +180,7 @@ function HalfBody({ c, S }: { c: Ctx; S: string }): React.JSX.Element {
   const head = headlineOf(shell);
   const ref = useRef<HTMLParagraphElement>(null);
   const over = pick(f, S, null, "number");
-  const answer = pick(f, `${S}/Frame[1]`, head && head.median !== null && head.p10 !== null && head.p90 !== null ? RESULTS_TEMPLATES.answer(about(head.median), about(head.p10), about(head.p90)) : null, "range");
+  const answer = pick(f, `${S}/Frame[1]`, head && head.median !== null && head.p10 !== null && head.p90 !== null ? partialPrefix(head) + RESULTS_TEMPLATES.answer(about(head.median), about(head.p10), about(head.p90)) : null, "range");
   const m1 = f.at(`${S}/Frame[1]/Source marker[0]`);
   const zero = f.at(`${S}/Futures strip (20 dots)[0]`);
   const say = pick(f, `${S}/Frame[2]`, head ? [answer?.value, ...head.cannot_say].filter(Boolean).join(" ") : null, "clause_text");
@@ -188,6 +189,7 @@ function HalfBody({ c, S }: { c: Ctx; S: string }): React.JSX.Element {
     <>
       {over ? <p className="t-label-overline rs-over" {...key(over.key ?? f.k(`${S}/${over.value}[0]`))}>{over.value}</p> : null}
       {head?.stamp ? <Stamp kind={STAMP_KIND[head.stamp]} figmaKey={f.k(`${S}/Stamp[0]`)} data-study-answer={FIGMA && answer ? `T1:${head.source_status}` : undefined}>{vocabLabel("stamp", head.stamp)}</Stamp> : null}
+      {isPartial(head) ? <Stamp kind="estimate">{vocabLabel("source_status", "partial")}</Stamp> : null}
       {answer ? (
         <div className="rs-ph-ans" {...key(f.k(`${S}/Frame[1]`))}>
           <p className="t-heading-h2" {...key(answer.key)}>{answer.value}</p>
@@ -226,7 +228,7 @@ function FullBody({ c, S, view, onView }: { c: Ctx; S: string; view: View; onVie
   const ref = useRef<HTMLParagraphElement>(null);
   const over = f.at(S, "number");
   const foot = FIGMA ? f.kids(S).find((v) => v.key !== over?.key) : undefined;
-  const say = pick(f, `${S}/What you can say[0]`, head ? [head.median !== null && head.p10 !== null && head.p90 !== null ? RESULTS_TEMPLATES.answer(about(head.median), about(head.p10), about(head.p90)) : null, ...head.cannot_say].filter(Boolean).join(" ") : null, "clause_text");
+  const say = pick(f, `${S}/What you can say[0]`, head ? [head.median !== null && head.p10 !== null && head.p90 !== null ? partialPrefix(head) + RESULTS_TEMPLATES.answer(about(head.median), about(head.p10), about(head.p90)) : null, ...head.cannot_say].filter(Boolean).join(" ") : null, "clause_text");
   const T = `${S}/Map Table[0]`;
   const R = `${S}/Scroll region · County table[0]`;
   const item = (v: View, i: number, Icon: typeof IconMap, label: string, layer: string) => (

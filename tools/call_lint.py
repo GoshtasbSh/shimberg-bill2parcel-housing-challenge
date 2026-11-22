@@ -3,6 +3,12 @@
 Rule set io (ARCH-6): files and folders are put in place only by b2p.io, so os.replace,
 os.rename, Path.replace, Path.rename and shutil.move are red anywhere else, bar the few
 spots in the ALLOW table, each marked in the code by `# io-lint: allow <key>`.
+Rule set spawn (V21, after V23 found a SIGSEGV): engine and API code starts a process
+only through b2p.io.spawn (posix_spawn, never fork: on macOS a fork of a process that
+ran the engine's native libraries can crash before exec), so subprocess.run, Popen,
+call, check_call, check_output, getoutput, getstatusoutput and os.fork, forkpty,
+system, popen, posix_spawn and the os.spawn family are red in engine/b2p and
+api/b2p_api, bar b2p.io itself and the API supervisor (its own posix_spawn children).
 Rule set http (ARCH-6): every HTTP exchange goes through b2p.transport (Guard and
 open_url), so urllib openers, http.client connections, socket.create_connection and the
 requests, httpx, urllib3 and aiohttp packages are red anywhere else, bar spots marked
@@ -35,6 +41,8 @@ class RuleSet(NamedTuple):
     check: Check
     exempt: frozenset[str]  # repo-relative files the rule set never checks
     allow: dict[str, tuple[str, str]]  # key: (file, why)
+    # V21: the only folders the rule set checks (None: every production root)
+    roots: tuple[str, ...] | None = None
 
 
 def _module_aliases(tree: ast.AST, module: str) -> set[str]:
@@ -195,7 +203,43 @@ HTTP = RuleSet(
     exempt=frozenset({"engine/b2p/transport.py"}),
     allow={},
 )
-RULES: tuple[RuleSet, ...] = (IO, HTTP)
+_SUBPROCESS = frozenset({
+    "run", "Popen", "call", "check_call", "check_output", "getoutput",
+    "getstatusoutput",
+})  # fmt: skip
+_OS_SPAWN = frozenset({
+    "fork", "forkpty", "system", "popen", "posix_spawn", "posix_spawnp", "spawnl",
+    "spawnle", "spawnlp", "spawnlpe", "spawnv", "spawnve", "spawnvp", "spawnvpe",
+})  # fmt: skip
+_SPAWN_USE = "use b2p.io.spawn"
+
+
+def _spawn_hits(tree: ast.AST) -> Iterator[Hit]:
+    """Yield every process start outside b2p.io.spawn: the subprocess starters and
+    os.fork, system, popen and the spawn family, by import or through any alias.
+    The exception types (SubprocessError, TimeoutExpired, ...) stay green."""
+    banned = {"subprocess": _SUBPROCESS, "os": _OS_SPAWN}
+    aliases = {m: _module_aliases(tree, m) for m in banned}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            for alias in node.names:
+                if alias.name in banned.get(node.module, ()):
+                    what = f"{node.module}.{alias.name}"
+                    yield *_span(node), f"imports {what}; {_SPAWN_USE}"
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            for module, names in banned.items():
+                if node.value.id in aliases[module] and node.attr in names:
+                    yield *_span(node), f"calls {module}.{node.attr}; {_SPAWN_USE}"
+
+
+SPAWN = RuleSet(
+    name="spawn",
+    check=_spawn_hits,
+    exempt=frozenset({"engine/b2p/io.py", "api/b2p_api/supervisor.py"}),
+    allow={},
+    roots=("engine/b2p/", "api/b2p_api/"),
+)
+RULES: tuple[RuleSet, ...] = (IO, HTTP, SPAWN)
 
 
 def _markers(source: str, name: str) -> dict[int, str]:
@@ -216,6 +260,8 @@ def _check(
     problems: list[tuple[int, str]] = []
     for rules in RULES:
         if shown in rules.exempt:
+            continue
+        if rules.roots is not None and not shown.startswith(rules.roots):
             continue
         tree = tree or ast.parse(source, filename=shown)
         markers = _markers(source, rules.name)

@@ -243,3 +243,38 @@ def write_once(path: Path, data: bytes | str, *, mode: int = 0o444) -> None:
         with contextlib.suppress(FileNotFoundError):
             os.unlink(temp)
     sync_dir(path.parent)
+
+
+def spawn(
+    args: Sequence[str],
+    *,
+    timeout: float,
+    input: bytes | None = None,  # noqa: A002 - subprocess.run's own name
+    env: Mapping[str, str] | None = None,
+    check: bool = False,
+) -> subprocess.CompletedProcess[bytes]:
+    """Run a program to its end and return its CompletedProcess (stdout and stderr
+    captured as bytes): the one way engine and API code starts a process (V21; make
+    lint's spawn rules). It always takes posix_spawn, never fork (an absolute
+    executable, close_fds=False, no cwd, no preexec_fn, no shell): on macOS a fork
+    of a process that ran the engine's native libraries can crash before exec (found
+    by V23). A relative executable is looked up on PATH; a missing one raises
+    FileNotFoundError naming it. timeout and check act as in subprocess.run."""
+    argv = [str(a) for a in args]
+    if not argv:
+        raise ValueError("spawn needs a program to run")
+    if not os.path.isabs(argv[0]):
+        exe = shutil.which(argv[0])
+        if exe is None:
+            raise FileNotFoundError(f"{argv[0]} is not on PATH")
+        argv[0] = exe
+    return subprocess.run(  # noqa: S603 - list argv, absolute program, no shell
+        argv,
+        input=input,
+        capture_output=True,
+        check=check,
+        timeout=timeout,
+        env=None if env is None else dict(env),
+        close_fds=False,
+        shell=False,
+    )

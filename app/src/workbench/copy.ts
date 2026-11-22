@@ -78,6 +78,10 @@ export const COPY = {
 
 /** Strings no frame draws (TEAM NOTE, vocab.ts candidates; the lead approves them before merge). */
 export const NEW_COPY = {
+  // V21 3b (lead decision (c)): the beta sensitivity sweep beside the headline
+  sweepComputing: "Sensitivity to beta: computing",
+  sweepTitle: "Sensitivity to beta",
+  sweepHead: ["Beta", "Median", "8 in 10 futures"],
   newProject: "New project",
   projectTitle: "Project title",
   createProject: "Create project",

@@ -52,7 +52,7 @@ _SCRATCH_RE = re.compile(r"\.tmp-[0-9a-f]{64}-([0-9a-f]{32})")
 
 log = logging.getLogger("b2p_api.jobs")
 
-Kind = Literal["compile", "run", "refresh", "calibrate"]
+Kind = Literal["compile", "run", "refresh", "calibrate", "sweep"]
 
 
 class JobStep(BaseModel):
@@ -690,6 +690,13 @@ class JobContext:
                 new.elapsed_s, new.state = elapsed, state
 
             self._runner._change(self.job_id, end)
+
+    def queue(self, kind: Kind, work: Work, pins: Sequence[str] = ()) -> Job:
+        """Queue a follow-on job of this job's project (V21 3b: a 2.x run queues its
+        beta sweep); it runs after the jobs already queued."""
+        with self._runner._lock:
+            project_id = self._runner._jobs[self.job_id].project_id
+        return self._runner.submit(kind, project_id, work, pins)
 
     @property
     def cancelled(self) -> bool:

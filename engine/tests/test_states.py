@@ -333,6 +333,10 @@ V09_KEYS = {
     "pooled_gate_passed",
     "excluded_counties",
     "excluded_parcel_share",
+    # V21 WP3 part 2 (D-2.6): the partial stamp; the sample is never partial,
+    # which _golden_check asserts on its own.
+    "partial",
+    "partial_label",
 }
 
 
@@ -376,6 +380,8 @@ def _golden_check(run: Path, folder: Path, scenarios: list[str]) -> None:
         assert len(got) == len(want), name
         for g, w in zip(got, want, strict=True):
             assert set(g) - set(w) <= V09_KEYS, name
+            if name == "state.json":  # V21: the sample run is not partial (D-2.6)
+                assert g["partial"] is False and g["partial_label"] is None
             assert {k: v for k, v in g.items() if k not in V09_KEYS} == w, name
     for s in scenarios:
         got_f = (det / s / "funnel.json").read_bytes()

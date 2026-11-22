@@ -177,3 +177,65 @@ def test_settle_stays_off_for_smooth() -> None:
     atoms, _ = _two_sides(43)
     u = _draws(43, N, 2)
     hazard.block_sums(atoms, u, methods=_smooth(), settle=True)  # dense, no error
+
+
+# --- smooth_max@2.0.0 is the registered default (protocol b5e2ee1f, lead GO) --------
+
+from b2p import smooth  # noqa: E402
+
+
+def test_smooth_max_2_0_0_is_the_registry_default_option_rule() -> None:
+    assert methods.default_methods()["option_rule"] == "smooth_max@2.0.0"
+    spec = methods.spec_of("option_rule", "smooth_max@2.0.0")
+    assert spec.fn is methods.smooth_max and spec.needs_refit
+    assert not spec.monotone_in_z  # settle off until its interval settle is proven
+    run = methods.resolve(methods.default_methods())
+    assert run.option_rule is methods.smooth_max
+    assert not hazard.settle_allowed(run.option_rule)
+    assert methods.spec_of("option_rule", "max_g@1.0.0").fn is methods.max_g
+
+
+def _prepared(seed: int) -> tuple[Any, Any, Any]:
+    atoms, _ = _two_sides(seed)
+    u = _draws(seed, N, 2)
+    return atoms, u, smooth.prepare(atoms, u)
+
+
+def test_b2p_smooth_and_the_engine_share_one_lse_and_shares() -> None:
+    """Parity (lead decision: home methods.lse_shares): b2p.smooth's z and shares
+    are the bytes of lse_shares on the same v."""
+    atoms, u, p = _prepared(46)
+    alpha = np.asarray(u.alpha)[:, 0, :]
+    for beta in (0.0, 0.4):
+        z, sh = smooth._weights(p, alpha, beta)
+        al = alpha[np.arange(u.n)[:, None, None], p.cls[None]]
+        with np.errstate(invalid="ignore"):
+            v = al + beta * p.g
+        lz, ls = methods.lse_shares(v, p.ok)
+        assert z.tobytes() == lz.tobytes() and sh.tobytes() == ls.tobytes()
+
+
+def test_engine_class_units_match_b2p_smooth_with_no_shock() -> None:
+    """The engine's five-year units per class (smooth_max through hazard.evaluate,
+    shock 0, no ceiling) equal b2p.smooth.class_units(five=True, sd 0) within 1e-12;
+    with the pooled 2-4 alpha in both columns, 2-units + 3-4 units equal the pooled
+    class of V20's pooled atoms (V20's parity assert)."""
+    from b2p import fit_write as fw
+
+    atoms, _ = _two_sides(47)
+    one = dataclasses.replace(atoms, county=np.zeros_like(atoms.county))
+    u = _draws(47, N, 1)
+    a = np.array(u.alpha, dtype=np.float64)
+    a[:, :, fw.THREE_FOUR] = a[:, :, fw.TWO]  # pooled: one alpha for both classes
+    u = dataclasses.replace(u, alpha=a, shock=np.zeros_like(u.shock),
+                            beta=np.full(N, 0.3))  # fmt: skip
+    none = methods.ref("demand_ceiling", "none")
+    nocap = methods.resolve({**methods.default_methods(), "demand_ceiling": none})
+    ev = hazard.evaluate(one, u, methods=nocap).units.sum(axis=0)  # (C, n)
+    p = smooth.prepare(fw.pool_2_4(one), u)
+    pooled_alpha = a[:, 0, :].copy()
+    want, _ = smooth.class_units(p, pooled_alpha, 0.3, 0.0, five=True)  # (n, C)
+    got = ev.T.copy()
+    got[:, fw.TWO] += got[:, fw.THREE_FOUR]
+    got[:, fw.THREE_FOUR] = 0.0
+    assert np.allclose(got, want, rtol=1e-12, atol=1e-9)

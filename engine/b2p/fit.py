@@ -29,10 +29,13 @@ from b2p.methods import five_year
 Array = npt.NDArray[Any]
 Numerator = Literal["flow", "stock"]
 
-# The fitted option rule (A2-M6: alpha and e0 are stored per method id). Only the
-# registered default is fitted; option_rule=mnl is not registered (A2-e n/a, STATUS
-# TL13 2026-11-15), so the fit refuses it.
-DEFAULT_RULE = registry.default_methods()["option_rule"]
+# The fitted option rule (A2-M6: alpha and e0 are stored per method id). This module
+# fits max_g@1.0.0 (the default until 2026-11-19, its e0 registered and never
+# changed); smooth_max@2.0.0, the registry default since then, is fitted by
+# b2p.smooth (V20-fit). option_rule=mnl is not registered (A2-e n/a, STATUS TL13
+# 2026-11-15), so the fit refuses it. V21: pinned here, no longer read from the
+# registry default (which is smooth_max).
+DEFAULT_RULE = registry.ref("option_rule", "max_g")
 # Shock quadrature nodes (ARCH-13: 16, tested vs 64 in WP2). Gauss-Hermite on the
 # normal shock; a speed and accuracy setting, not a model value.
 SHOCK_NODES = 16
@@ -282,6 +285,11 @@ def _newton(
         done |= live & flat
         a = np.where(done, a, nxt)
     return a, done, it
+
+
+# The public name of the alpha root method: the ADU alpha of the 2.x run (V21 WP2,
+# D-1.41, lead decision "ADU alpha": "the same root method as alpha") calls it.
+newton_root = _newton
 
 
 def _start(

@@ -11,7 +11,10 @@ classes come from an allowlist: no pickle, so a file cannot run code.
 """
 
 import base64
+import contextlib
 import dataclasses
+import errno
+import fcntl
 import hashlib
 import io as _io
 import json
@@ -40,6 +43,9 @@ MAGIC = b"B2P-CKPT\n"
 SWEEP_ENV = "B2P_CHECKPOINT_SWEEP_DAYS"
 DEFAULT_SWEEP_DAYS = 7
 _TREE = "tree"
+# Speed (lead decision (c)): an array of at least this many items whose nonzero bit
+# patterns are under 1/8 of it is stored as positions and values (exact bits).
+_SPARSE_MIN = 4096
 
 
 def code_id() -> str:
@@ -93,7 +99,15 @@ def encode(value: Any) -> tuple[bytes, list[np.ndarray]]:
         if isinstance(x, np.ndarray):
             if x.dtype.hasobject:
                 raise TypeError("checkpoint: an object array cannot be stored")
-            arrays.append(np.ascontiguousarray(x))
+            x = np.ascontiguousarray(x)
+            if x.size >= _SPARSE_MIN and x.dtype.itemsize in (1, 2, 4, 8):
+                bits = x.reshape(-1).view(f"u{x.dtype.itemsize}")
+                if np.count_nonzero(bits) * 8 < bits.size:
+                    at = np.flatnonzero(bits)
+                    arrays.append(at)
+                    arrays.append(x.reshape(-1)[at])
+                    return {"$z": [x.dtype.str, list(x.shape), len(arrays) - 2]}
+            arrays.append(x)
             return {"$a": len(arrays) - 1}
         if isinstance(x, np.generic):
             if isinstance(x, np.bool_):
@@ -110,7 +124,7 @@ def encode(value: Any) -> tuple[bytes, list[np.ndarray]]:
         if _is_namedtuple(x):
             if allowed.get(name) is not type(x):
                 raise TypeError(f"checkpoint: class {name} is not on the allowlist")
-            return {"$n": name, "v": [enc(v) for v in x]}
+            return {"$n": name, "v": [enc(v) for v in cast(tuple[Any, ...], x)]}
         if isinstance(x, tuple):
             return {"$t": [enc(v) for v in x]}
         if isinstance(x, list):
@@ -152,6 +166,14 @@ def decode(tree: bytes, arrays: Sequence[np.ndarray]) -> Any:
             raise ValueError("checkpoint: malformed tree")
         if "$a" in x:
             return arrays[int(x["$a"])]
+        if "$z" in x:
+            dtype_s, shape, at = x["$z"]
+            dtype = np.dtype(str(dtype_s))
+            if dtype.hasobject:
+                raise ValueError("checkpoint: an object array")
+            out = np.zeros(int(np.prod(shape, dtype=np.int64)), dtype=dtype)
+            out[arrays[int(at)]] = arrays[int(at) + 1]
+            return out.reshape([int(n) for n in shape])
         if "$f" in x:
             return float.fromhex(str(x["$f"]))
         if "$s" in x:
@@ -170,7 +192,7 @@ def decode(tree: bytes, arrays: Sequence[np.ndarray]) -> Any:
         if "$c" in x:
             cls = cls_of(x["$c"])
             got = {k: dec(v) for k, v in dict(x["f"]).items()}
-            obj = object.__new__(cls)
+            obj: Any = object.__new__(cls)
             for f in dataclasses.fields(cls):
                 if f.name in got:
                     value = got[f.name]
@@ -196,9 +218,9 @@ def decode(tree: bytes, arrays: Sequence[np.ndarray]) -> Any:
 def _body(payload: Any) -> bytes:
     tree, arrays = encode(payload)
     buf = _io.BytesIO()
-    named = {_TREE: np.frombuffer(tree, dtype=np.uint8)}
+    named: dict[str, Any] = {_TREE: np.frombuffer(tree, dtype=np.uint8)}
     named |= {f"a{i}": a for i, a in enumerate(arrays)}
-    np.savez(buf, **named)  # uncompressed: compression cost more than it saved
+    np.savez(buf, allow_pickle=False, **named)  # uncompressed (lead (c))
     return buf.getvalue()
 
 
@@ -303,6 +325,53 @@ def link_tree(src: Path, dst: Path) -> None:
             shutil.copy2(p, target)
 
 
+# --- the shared folder: identical runs hold it, the last one out removes it ---------
+
+INUSE = ".inuse"  # every live run of the folder holds a shared flock on this file
+
+
+def hold(ck: Path) -> int:
+    """Make ck if needed and hold it for this run: a shared flock on ck/.inuse (an
+    open file descriptor, released when it closes or the process dies). Identical
+    runs share ck; a holder is never left holding a folder another removed."""
+    while True:
+        ck.mkdir(parents=True, exist_ok=True)
+        try:
+            fd = os.open(ck / INUSE, os.O_RDWR | os.O_CREAT, 0o644)
+        except FileNotFoundError:  # removed between the mkdir and the open
+            continue
+        fcntl.flock(fd, fcntl.LOCK_SH)
+        try:
+            if os.stat(ck / INUSE).st_ino == os.fstat(fd).st_ino:
+                return fd
+        except FileNotFoundError:
+            pass
+        os.close(fd)  # the folder went before the lock: make it again
+
+
+def _remove_if_alone(ck: Path, fd: int) -> bool:
+    """Remove ck when no other run holds it (a non-blocking exclusive flock on the
+    held .inuse); True when removed."""
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as e:
+        if e.errno in (errno.EWOULDBLOCK, errno.EAGAIN):
+            return False  # another identical run still works in it
+        raise
+    shutil.rmtree(ck, ignore_errors=True)
+    return True
+
+
+def release(ck: Path, fd: int, remove: bool) -> None:
+    """Let go of ck; with remove (the run published), remove it unless another
+    identical run still holds it (that run removes it when it ends)."""
+    try:
+        if remove:
+            _remove_if_alone(ck, fd)
+    finally:
+        os.close(fd)
+
+
 # --- the sweep (lead decision (b)) --------------------------------------------------
 
 
@@ -350,8 +419,13 @@ def sweep(
         try:
             if _newest(path) >= limit:
                 continue
-            shutil.rmtree(path)
-            removed.append(e.name)
+            fd = os.open(path / INUSE, os.O_RDWR | os.O_CREAT, 0o644)
+            try:
+                if _remove_if_alone(path, fd):  # never a folder a live run holds
+                    removed.append(e.name)
+            finally:
+                with contextlib.suppress(OSError):
+                    os.close(fd)
         except OSError as err:
             log.warning("checkpoint folder %s not swept: %s", e.name, err)
     return removed

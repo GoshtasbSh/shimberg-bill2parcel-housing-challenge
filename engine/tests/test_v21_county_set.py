@@ -42,7 +42,9 @@ def _sim() -> Simulated:
 # --- (A) one county set per run ----------------------------------------------------
 
 
-def test_a_county_without_an_estimate_in_one_scenario_is_left_out_of_every_one() -> None:
+def test_a_county_without_an_estimate_in_one_scenario_is_left_out_of_every_one() -> (
+    None
+):
     flags = one_county_set(_flags({(B, "s2"): "exempt in s2"}, {A: 10, B: 10, C: 80}))
     assert flags[(B, "s2")].no_estimate_reason == "exempt in s2"
     assert flags[(B, "s1")].no_estimate_reason == (
@@ -98,8 +100,10 @@ def test_a_county_with_no_data_fails_the_whole_run(tmp_path: Path) -> None:
 
 def _states(share: float | None, excluded_parcels: int) -> Any:
     flags = one_county_set(
-        _flags({(C, "s1"): "exempt"}, {A: 100 - excluded_parcels, B: 0,
-                                       C: excluded_parcels})  # fmt: skip
+        _flags(
+            {(C, "s1"): "exempt"},
+            {A: 100 - excluded_parcels, B: 0, C: excluded_parcels},
+        )  # fmt: skip
     )
     return {r.scenario: r for r in state_results(
         _sim(), flags, {"s1": FUNNEL, "s2": FUNNEL}, {"s1": [], "s2": []},

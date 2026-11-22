@@ -448,6 +448,18 @@ class Ties:
                         "county": co,
                     }
 
+    def absorb(self, records: Iterable[Mapping[str, Any]]) -> None:
+        """Add records of another collector (V21 WP3: a chunk's near ties, built
+        or read from its checkpoint), keeping the smaller margin per (step, atom)
+        as add does; chunks are absorbed in run order, so an equal margin keeps the
+        earlier chunk's record, as one collector would."""
+        with self._lock:
+            for r in records:
+                key = (str(r["step"]), str(r["atom"]))
+                have = self._found.get(key)
+                if have is None or float(r["margin"]) < have["margin"]:
+                    self._found[key] = dict(r)
+
     def records(self) -> list[dict[str, Any]]:
         with self._lock:
             return [self._found[k] for k in sorted(self._found)]
