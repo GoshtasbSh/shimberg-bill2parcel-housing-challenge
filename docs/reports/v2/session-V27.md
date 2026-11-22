@@ -212,4 +212,17 @@ Merged main 963d038f at c787a713 first. The fit_notes label in the export waits 
 
 - Lockout at a small B2P_JOB_RECORDS_MAX: `_prune` dropped an ended job's record but left its `_owner` entry, and `_reserve` read the missing record as a job still being saved, so the user stayed at quota. `_prune` now pops `_owner` for each pruned id under the same lock. Test first: `test_a_pruned_record_never_locks_its_user_out` (records max 1, ana's job then ben's end with no submit between, ana's record is pruned, ana submits again) failed with 429 job_quota before the fix and passes after.
 
+## WP1b core checker edges (2026-11-19, lead checker PASS on 37a20076, four edges)
+
+Each one had a failing test first (7 cases red, then 19 of 19 in test_publish.py pass):
+- (1) Out and workspace may not nest (the same folder, out inside the workspace, or the workspace inside out), because the swap replaces out whole and could remove the workspace. `_no_nesting` checks the resolved paths after k and before anything else.
+- (2) Ids use `fullmatch`, so `run-f1` followed by a newline is refused as a bad run id (`match` with `$` accepted a trailing newline).
+- (3) A malformed project.json (bad JSON, empty, a list, a string) is refused with ExportRefused naming the file, not a traceback.
+- (4) The duplicate run id check uses casefold: Run-X and run-x are one folder on a case-insensitive disk (the macOS default).
+Checks: test_publish, test_cli, test_grid_export 154 passed; `make lint` rc 0.
+
+## Dropbox outage restore (2026-11-22)
+
+The 2026-11-21 Dropbox outage wiped .git and the worktrees. The replay rebuilt this branch's four commits from Write calls only, so it brought back the new files in their first versions and the STATUS rows, but none of the edits to existing files: the quota code in app.py, exposure.py and jobs.py, the publish CLI in cli.py, swap_dir and the four edges in publish.py, the later test edits, and these report sections. I re-applied each edit from this session's transcript, in the original order, as one restore commit per lost commit. The prune test and the edge tests failed again before their fixes (429 job_quota; 7 red), as the first time. The missing commit c01e4057 (merge of main ed85038b and the e2e run) needs nothing: its report line is already in main's copy of this file.
+
 CARRYOVER: WP1b make publish and bench (after V34), WP1c (after V25), WP2b statewide-job 403 (after V25), fit_notes label (after V21) -> V27 (resume)

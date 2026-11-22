@@ -52,7 +52,7 @@ class PublishResult:
 
 
 def _checked_id(value: object, what: str, where: Path) -> str:
-    if not isinstance(value, str) or not _ID.match(value) or value in {".", ".."}:
+    if not isinstance(value, str) or not _ID.fullmatch(value) or value in {".", ".."}:
         raise ExportRefused(f"refused: bad {what} {value!r} in {where}")
     return value
 
@@ -65,7 +65,12 @@ def select_published(workspace: Path) -> list[Published]:
         raise ExportRefused(f"refused: no projects folder in {workspace}")
     out: list[Published] = []
     for path in sorted(root.glob("*/project.json")):
-        data = json.loads(path.read_bytes())
+        try:
+            data = json.loads(path.read_bytes())
+        except (OSError, ValueError) as err:
+            raise ExportRefused(f"refused: unreadable {path}: {err}") from None
+        if not isinstance(data, dict):
+            raise ExportRefused(f"refused: {path} is not a JSON object")
         run_id = data.get("published_run_id")
         if run_id is None:
             continue
@@ -112,6 +117,16 @@ def _site(chosen: list[Published], k: int) -> tuple[bytes, bytes]:
     return dumps(bills), dumps(manifest)
 
 
+def _no_nesting(workspace: Path, out: Path) -> None:
+    """Refuse an out folder that is, holds or sits inside the workspace: the swap
+    replaces out whole, so it must never reach the projects it reads."""
+    w, o = workspace.resolve(), out.resolve()
+    if w == o or w.is_relative_to(o) or o.is_relative_to(w):
+        raise ExportRefused(
+            f"refused: the out folder {out} and the workspace {workspace} nest"
+        )
+
+
 def _replaceable(out: Path) -> bool:
     """True when out is absent, empty, or a site this module wrote."""
     if not out.exists():
@@ -132,14 +147,18 @@ def publish_site(
     the selection, then a full build in a sibling temp folder swapped in at the end,
     so a refusal or a crash never leaves half a site or touches the previous one."""
     k = load_config(config).required_k()
+    _no_nesting(workspace, out)
     if not _replaceable(out):
         raise ExportRefused(f"refused: {out} exists and is not a publish folder")
     chosen = select_published(workspace)
     seen: set[str] = set()
     for p in chosen:
-        if p.run_id in seen:
+        # casefold: on a case-insensitive disk (macOS default) Run-X and run-x are one
+        # folder under runs/, so they count as the same id.
+        key = p.run_id.casefold()
+        if key in seen:
             raise ExportRefused(f"refused: run id {p.run_id!r} is published twice")
-        seen.add(p.run_id)
+        seen.add(key)
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.parent / f".{out.name}.tmp-{secrets.token_hex(6)}"
     try:

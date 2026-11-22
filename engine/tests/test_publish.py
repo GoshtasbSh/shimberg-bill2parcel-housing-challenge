@@ -184,3 +184,42 @@ def test_cli_publishes_with_a_fixture_k(
     assert main([*args, "--config", str(_config(tmp_path, FIXTURE_K))]) == 0
     assert "2 published runs" in capsys.readouterr().out
     assert (out / BILLS_FILE).is_file()
+
+
+# Lead checker edges on 37a20076 ------------------------------------------------------
+
+
+def test_out_and_workspace_may_not_nest(tmp_path: Path, ws: Path) -> None:
+    cfg = _config(tmp_path, FIXTURE_K)
+    with pytest.raises(ExportRefused, match="nest"):
+        publish_site(ws, ws / "site", cfg)  # out inside the workspace
+    assert not (ws / "site").exists()
+    with pytest.raises(ExportRefused, match="nest"):
+        publish_site(ws, ws.parent, cfg)  # the workspace inside out
+    with pytest.raises(ExportRefused, match="nest"):
+        publish_site(ws, ws, cfg)
+    assert (ws / "projects" / "a-bill" / "project.json").is_file()
+
+
+def test_an_id_with_a_trailing_newline_is_refused(tmp_path: Path, ws: Path) -> None:
+    _project(ws, "f-nl", "run-f1\n", ["run-f1\n"])
+    with pytest.raises(ExportRefused, match="bad run id"):
+        publish_site(ws, tmp_path / "site", _config(tmp_path, FIXTURE_K))
+
+
+@pytest.mark.parametrize("text", ["{not json", "[1, 2]", '"a string"', ""])
+def test_a_malformed_project_file_is_refused_not_a_traceback(
+    tmp_path: Path, ws: Path, text: str
+) -> None:
+    folder = ws / "projects" / "g-bad"
+    folder.mkdir()
+    (folder / "project.json").write_text(text, encoding="utf-8")
+    with pytest.raises(ExportRefused, match="project.json"):
+        publish_site(ws, tmp_path / "site", _config(tmp_path, FIXTURE_K))
+
+
+def test_run_ids_differing_only_in_case_are_refused(tmp_path: Path, ws: Path) -> None:
+    _project(ws, "h-one", "Run-X", ["Run-X"])
+    _project(ws, "i-two", "run-x", ["run-x"])
+    with pytest.raises(ExportRefused, match="published twice"):
+        publish_site(ws, tmp_path / "site", _config(tmp_path, FIXTURE_K))
