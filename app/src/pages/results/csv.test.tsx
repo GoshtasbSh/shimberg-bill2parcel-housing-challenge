@@ -26,6 +26,16 @@ describe("csv cells and files", () => {
     expect(csvCell("@x")).toBe("'@x");
     expect(csvCell(-3)).toBe("-3");
   });
+  // Lead fix 3 after 7c9c6ea: every leading formula character of the guard, each alone (the CR case survived a mutation).
+  it.each([
+    ["+1", "'+1"],
+    ["-1+2", "'-1+2"],
+    ["\tx", "'\tx"],
+    ["\rx", `"'\rx"`], // the CR also makes the cell quoted (a line break)
+    ["x\r", '"x\r"'], // a CR not at the start is quoted, not prefixed
+  ])("leading-formula guard: %j -> %j", (cell, want) => {
+    expect(csvCell(cell)).toBe(want);
+  });
   it("county table CSV: run_hash header line, one line per shown row, the Figure numbers as stored", () => {
     const text = countyCsv([row(), row({ fips: "12003", name: "B, county", median: null, p10: null, p90: null, noValue: "excluded", tier: "excluded" })], CAFE);
     const lines = text.trimEnd().split("\r\n");

@@ -196,10 +196,13 @@ export function D1Body({ shell, info, nodes, k, to, fixture }: BodyProps): React
           <QCard id="fees" k={k(`${Q}/Card · Fees[0]`)} overline={HOME.cards.fees.overline} question={{ text: HOME.cards.fees.question }}
             stamp={{ kind: "estimate", text: vocabLabel("source_status", "not_computed") }}
             body={{ text: HOME.cards.fees.body }} href={null} linkless />
-          <QCard id="who" k={k(`${Q}/Card · Who benefits[0]`)} overline={HOME.cards.who.overline} question={{ text: HOME.cards.who.question }}
-            visual={FIGMA ? <WhoVisual quote={at(`${Q}/Card · Who benefits[0]/visual[0]`, "clause_text")} cite={at(`${Q}/Card · Who benefits[0]/visual[0]`, "number")} /> : null}
-            stamp={FIGMA ? { kind: "estimate", text: FIGMA_ONLY.whoNotModeled } : null}
-            body={at(`${Q}/Card · Who benefits[0]`, "clause_text") ?? null} href={to("d8")} />
+          {/* V30 fresh e2e F15: outside the Vite mode figma the card shows only with its link to the note (never an empty card). */}
+          {FIGMA || to("d8") ? (
+            <QCard id="who" k={k(`${Q}/Card · Who benefits[0]`)} overline={HOME.cards.who.overline} question={{ text: HOME.cards.who.question }}
+              visual={FIGMA ? <WhoVisual quote={at(`${Q}/Card · Who benefits[0]/visual[0]`, "clause_text")} cite={at(`${Q}/Card · Who benefits[0]/visual[0]`, "number")} /> : null}
+              stamp={FIGMA ? { kind: "estimate", text: FIGMA_ONLY.whoNotModeled } : null}
+              body={at(`${Q}/Card · Who benefits[0]`, "clause_text") ?? null} href={to("d8")} />
+          ) : null}
           <ReproduceCard k={k(`${Q}/Card · Reproduce[0]`)} cmd={at(`${Q}/Card · Reproduce[0]/Frame[0]`, "number")} lock={at(`${Q}/Card · Reproduce[0]`, "number")} href={to("d7")} />
         </div>
       </section>
@@ -291,6 +294,7 @@ function ReproduceCard({ k, cmd, lock, href }: { k?: string; cmd?: Later; lock?:
     <>
       <Txt as="h3" cls="t-label-overline hm-over" k={k && `${k}/${c.overline}[0]`}>{c.overline}</Txt>
       {c.question ? <Txt cls="t-heading-h3" k={k && `${k}/${c.question}[0]`}>{c.question}</Txt> : null}
+      {!FIGMA && !c.question ? <p className="t-body-small">{c.lead}</p> : null}
       {cmd ? (
         <div className="hm-cmd" {...(k ? { "data-figma-key": `${k}/Frame[0]` } : {})}>
           <code className="t-mono-default" {...(cmd.key ? { "data-figma-key": cmd.key } : {})}>{cmd.value}</code>

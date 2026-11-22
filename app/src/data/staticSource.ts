@@ -28,7 +28,9 @@ function pointFile(req: UnitRequest): string | null | undefined {
 }
 
 /** One published run as publish.json lists it: its file shas by name. */
-type Index = { runs: Map<string, Record<string, string>>; latest: string | null };
+type Index = { runs: Map<string, Record<string, string>>; latest: string | null; bill: string | null };
+/** A bill alias as a route may hold it (publish.py _slug_id and project ids). */
+const ALIAS = /^[a-z0-9][a-z0-9-]*$/;
 
 /** The site's data folder next to the static build (Vite base + "data/"). */
 export function siteFetcher(base: string = `${import.meta.env.BASE_URL}data/`): Fetcher {
@@ -51,6 +53,7 @@ async function hex(b: Uint8Array<ArrayBuffer>): Promise<string> {
 async function readIndex(fetchBytes: Fetcher): Promise<Index> {
   const runs = new Map<string, Record<string, string>>();
   let latest: string | null = null;
+  let bill: string | null = null;
   const raw = await fetchBytes("publish.json");
   let site: unknown = null;
   try {
@@ -71,10 +74,11 @@ async function readIndex(fetchBytes: Fetcher): Promise<Index> {
     const bills = billsRaw ? json(billsRaw) : null;
     const first = isObj(bills) && Array.isArray(bills.bills) ? bills.bills.find((b) => isObj(b) && isRunHash(b.run_id) && runs.has(b.run_id)) : undefined;
     latest = isObj(first) && isRunHash(first.run_id) ? first.run_id : null;
+    bill = latest !== null && isObj(first) && typeof first.project_id === "string" && ALIAS.test(first.project_id) ? first.project_id : null;
   } catch {
     latest = null;
   }
-  return { runs, latest };
+  return { runs, latest, bill };
 }
 
 /** A listed run file's parsed JSON, or null when it is not listed, absent, not matching its sha, or not JSON (the unit is refused). */
@@ -114,16 +118,23 @@ function unit(r: unknown, req: UnitRequest): unknown {
   }
 }
 
-export type StaticLoader = UnitLoader & { /** Reads the index; resolves to the first published bill's run, or null. */ ready(): Promise<string | null> };
+export type StaticLoader = UnitLoader & {
+  /** Reads the index; resolves to the first published bill's run, or null. */
+  ready(): Promise<string | null>;
+  /** That bill's route alias (its project_id) once the index is read, else null. */
+  bill(): string | null;
+};
 
 export function staticLoader(fetchBytes: Fetcher = siteFetcher()): StaticLoader {
   let index: Promise<Index> | null = null;
   let known: string | null = null;
+  let alias: string | null = null;
   const runs = new Map<string, Promise<unknown>>();
   const getIndex = (): Promise<Index> =>
     (index ??= readIndex(fetchBytes)
       .then((i) => {
         known = i.latest;
+        alias = i.bill;
         return i;
       })
       .catch((e: unknown) => {
@@ -137,6 +148,10 @@ export function staticLoader(fetchBytes: Fetcher = siteFetcher()): StaticLoader 
       if (!files) return { found: false, latest_run_of_bill: i.latest };
       let data: unknown;
       const own = OWN_FILE[req.unit] ?? pointFile(req);
+      const listed = req.unit === "sweep" ? SWEEP_FILE : own;
+      // An unlisted file: the run publishes no such unit ("not computed"); a listed one that fails its sha or parse is refused. A point
+      // id or level with no exact file name (own null) fetches nothing and is refused.
+      if (listed && !Object.hasOwn(files, listed)) return { found: true, data: null, fixture: false, superseded_by: null, absent: true };
       if (own === null) data = null;
       else if (own) data = await readFile(fetchBytes, run_hash, files, own);
       else if (req.unit === "sweep") {
@@ -156,6 +171,7 @@ export function staticLoader(fetchBytes: Fetcher = siteFetcher()): StaticLoader 
     laterField: () => undefined,
     latestKnown: () => known,
     ready: () => getIndex().then((i) => i.latest),
+    bill: () => alias,
   };
 }
 
@@ -173,10 +189,11 @@ export function siteSource(): DataSource {
   return (siteDs ??= createSource(theSite()));
 }
 /** Read the index and record the default run; never throws (a site with no index renders the unknown-run page). */
-export async function boot(setLatest: (run_hash: string | null) => void): Promise<void> {
+export async function boot(setLatest: (run_hash: string | null, bill_alias: string | null) => void): Promise<void> {
   try {
-    setLatest(await theSite().ready());
+    const run = await theSite().ready();
+    setLatest(run, theSite().bill());
   } catch {
-    setLatest(null);
+    setLatest(null, null);
   }
 }

@@ -339,8 +339,8 @@ def _limits(
         ).reshape(len(groups), len(CLASSES))
         if limit is not None:
             # lead decision "Ceiling covers new plats" (D-1.14 caps the total): the
-            # parcel part gets what the new plats leave, never below 0; the floor
-            # (never below observed permits) is in annual, unchanged
+            # parcel part gets what the new plats leave, never below 0; annual is
+            # already floored at observed permits (b2p.ceiling, V20-check)
             over = plat.sum(axis=1) > limit
             limit = np.maximum(limit - plat.sum(axis=1), 0.0)
     return limit, plat, over

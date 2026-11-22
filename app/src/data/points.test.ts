@@ -69,6 +69,13 @@ describe("lever units", () => {
     }
     expect(f.mock.calls.map((c) => c[0]).filter((p: string) => p.includes("/levers/"))).toEqual([]);
   });
+  it("an unlisted point or index is absent (not computed); a listed one that fails its check is refused, not absent (lead fix 2)", async () => {
+    const src = staticSource(site({ "levers/fee_multiplier/0.5.json": point(0.5) }, { "levers/fee_multiplier/0.5.json": "0".repeat(64) }));
+    const absent = await src.points(H, { unit: "levers" });
+    expect(absent.status === "refused" && absent.absent).toBe(true);
+    const bad = await src.points(H, { unit: "lever_point", lever: "fee_multiplier", level: 0.5 });
+    expect(bad.status === "refused" && !bad.absent).toBe(true);
+  });
   it("a tampered point (bytes not matching the listed sha) is refused", async () => {
     const f = site({ "levers/fee_multiplier/0.5.json": point(0.5) }, { "levers/fee_multiplier/0.5.json": "0".repeat(64) });
     expect((await staticSource(f).points(H, { unit: "lever_point", lever: "fee_multiplier", level: 0.5 })).status).toBe("refused");

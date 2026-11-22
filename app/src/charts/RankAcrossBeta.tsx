@@ -90,12 +90,14 @@ type RankProps = {
   sweep?: BetaSweep;
   /** V27: the sweep unit is still loading (the note waits; it never says not computed early). */
   sweepPending?: boolean;
+  /** V27 (lead fix 2): the run published a sweep and it failed its check: say so, never "not computed". */
+  sweepFailed?: boolean;
   fixture?: { phone: boolean; rows: readonly RankFixtureRow[]; figmaKey?: string; axis: readonly KeyedText[]; legend?: KeyedText };
 };
 
 const HEADINGS = ["Scenario", `${vocabLabel("terms", "change_in_homes").replace(/^./, (first) => first.toUpperCase())} over five years (median, 8 in 10 range)`, "Above T", "What drives it"];
 
-export function RankAcrossBeta({ rows, fixture, sweep, sweepPending }: RankProps): React.JSX.Element {
+export function RankAcrossBeta({ rows, fixture, sweep, sweepPending, sweepFailed }: RankProps): React.JSX.Element {
   if (fixture) {
     const { phone, figmaKey } = fixture;
     return (
@@ -135,7 +137,9 @@ export function RankAcrossBeta({ rows, fixture, sweep, sweepPending }: RankProps
         </li>
       ))}
     </ul>
-    {sweep ? <SweepTable sweep={sweep} /> : sweepPending ? null : <p className="chart-note">{`${ACROSS}: ${vocabLabel("source_status", "not_computed")} (it needs the beta sweep of the run).`}</p>}
+    {sweep ? <SweepTable sweep={sweep} /> : sweepPending ? null : sweepFailed ? (
+      <p className="chart-note" data-page-state="refused">{`${ACROSS}: the published beta sweep failed its check, so no ranking is shown.`}</p>
+    ) : <p className="chart-note">{`${ACROSS}: ${vocabLabel("source_status", "not_computed")} (it needs the beta sweep of the run).`}</p>}
     </>
   );
 }

@@ -440,7 +440,7 @@ def test_a_resumed_2x_run_equals_a_fresh_one(
     from test_v21_checkpoint import Stop, _count_builds, _raise, same_run
 
     with monkeypatch.context() as mp:
-        mp.setattr(runs, "read_ceilings", _raise)
+        mp.setattr(runs, "ceiling_bases", _raise)
         with pytest.raises(Stop):
             go(tmp_path, data, assumptions, sha)
     ck = next(tmp_path.glob(f"{checkpoint.PREFIX}*"))

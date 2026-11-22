@@ -44,7 +44,7 @@ afterEach(() => {
 type Edit = (f: Record<string, unknown>) => Record<string, unknown>;
 
 /** Mounts the app at the why route over the synthetic FixtureSource; `shellEdit` plants a change in every state Figure. */
-async function mount(opts: { figma?: boolean; shellEdit?: Edit; methods?: Record<string, string>; ledger?: Record<string, unknown>[] } = {}): Promise<HTMLElement> {
+async function mount(opts: { figma?: boolean; shellEdit?: Edit; methods?: Record<string, string>; ledger?: Record<string, unknown>[]; ledgerRefused?: { absent?: true } } = {}): Promise<HTMLElement> {
   if (opts.figma) vi.stubEnv("MODE", "figma");
   vi.resetModules();
   const { default: App } = await import("../../App");
@@ -59,6 +59,7 @@ async function mount(opts: { figma?: boolean; shellEdit?: Edit; methods?: Record
       return { ...r, figure: { ...r.figure, state: r.figure.state.map((f) => opts.shellEdit!({ ...f }) as unknown as typeof f) } };
     },
     ledger: async (h: string) => {
+      if (opts.ledgerRefused) return { status: "refused" as const, refused: true as const, schema_version: null, run_hash: h, ...opts.ledgerRefused };
       const r = await base.ledger(h);
       if (r.status !== "ok" || !opts.ledger) return r;
       return { ...r, figure: { ...r.figure, entries: opts.ledger } };
@@ -131,6 +132,21 @@ describe("D9 why page (production build)", () => {
     expect(ledger.querySelector("[data-src='ledger:count']")?.textContent).toBe("2 of 3 clauses modelled");
     expect(ledger.querySelectorAll("[role='row'][data-row]")).toHaveLength(3);
     expect(ledger.querySelectorAll("[data-src='ledger:status']")).toHaveLength(3);
+  });
+
+  // Lead fix 2 after 7c9c6ea (checker note a): a published ledger that fails its check says so; a run that publishes none is not computed.
+  it("a published ledger refused by its check says the file failed its check, never not computed", async () => {
+    const c = await mount({ ledgerRefused: {} });
+    await ready(c);
+    const ledger = await waitFor(() => c.querySelector(".wy-ledger [data-page-state='refused']") as HTMLElement);
+    expect(ledger.textContent).toBe("Clause ledger: the published file failed its check, so no rows are shown");
+    expect(c.querySelector(".wy-ledger [data-page-state='empty']")).toBeNull();
+  });
+  it("a run that publishes no ledger (absent) is the not-computed card", async () => {
+    const c = await mount({ ledgerRefused: { absent: true } });
+    await ready(c);
+    const ledger = await waitFor(() => c.querySelector(".wy-ledger [data-page-state='empty']") as HTMLElement);
+    expect(ledger.textContent).toBe("Clause ledger: not computed");
   });
 
   it("a ledger without the ledger columns is the not-computed card; no method checks, local codes table or placeholder outside figma mode", async () => {

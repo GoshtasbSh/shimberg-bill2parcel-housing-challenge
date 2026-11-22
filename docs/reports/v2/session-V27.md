@@ -428,5 +428,13 @@ Branch v3/V27-wp1c = v3/V27-static plus a merge of v3/V25 26a1917 (c6543a9, no c
 - 133c55e: `DataSource.points(run_hash, req)` with req levers, lever_point, clauses or clause_level. The static adapter fetches only listed files: levers.json, `levers/<lever>/<repr(level)>.json`, clauses.json, `clauses/<rule>/<repr(level)>.json`, sha checked. A lever point's answers go through the V09 validator; a point or level of another run, lever, rule, level or schema is refused. An id that is no slug, or a level whose Python repr name JS cannot match exactly (below 1e-4, from 1e16), fetches nothing. One method for the four keeps the lazy first-route delegate to one line: the four-method form cost +47 B and left 1 B under the cap.
 - gz first route on this branch: default 92,112 to 92,125 B, static 92,111 B (cap 92,160). Tests first: 30 new in src/data/points.test.ts; src/data, compare and static-build 310 passed. make lint rc 0.
 - No page reads them yet: the D2d slider card is F6 (Q3 (a)).
+## Lead fixes after the 7c9c6ea merge (branch v3/V27-fix from main 7c9c6ea)
+| Fix | Commit | What |
+|---|---|---|
+| 1 | 6a29daa | In static mode defaultBill is the first published bill's alias (its project_id, slug checked), set at boot with the latest run, never the fixture bill.json alias. Static e2e: every /fl/ link on home carries that alias and opens a page with one h1, no unknown-run and no refusal text; with the fixture alias the test fails (mutant killed). Bytes: main's static first route was already 92,180 B, over the 92,160 B cap after the V30-fix merge. context.tsx now drops the figma-only laterField import outside figma mode, which removes a split chunk: static 92,180 to 92,098 B, default 92,102 to 92,100 B. |
+| 2 | ca7da20 | Checker note a. An unlisted unit file is absent (Refused.absent): the page says "not computed". A listed beta_sweep.json or ledger.json that fails its sha or parse is a plain refusal: compare says "the published beta sweep failed its check, so no ranking is shown", why says "Clause ledger: the published file failed its check, so no rows are shown". Unit tests and a static e2e (one byte added, sha refuses). gz default 92,104 B, static 92,089 B. |
+| 3 | 3c081e7 | csvCell's leading-formula guard is tested per character (+, -, tab, CR, and a CR not at the start); the CR mutant is killed. |
+
+- Checks: vitest src/data, compare, results, charts 435 passed; static e2e 29 passed, 3 skipped; make lint rc 0. Full suite not run (lead lock).
 
 CARRYOVER: publish bench judged by the lead, sliders over the exported points (F6, D2d) -> V27 (resume)
