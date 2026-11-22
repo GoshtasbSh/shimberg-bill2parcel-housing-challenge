@@ -83,6 +83,22 @@ class Simulated:
     stock: Array
     feasible_units: Array
     feasible_parcels: Array
+    # V21 (D-1.1): years per step of the horizon axis; 1 on the 1.x yearly path, 5 on
+    # the 2.x hazard path, whose one step is the five-year total.
+    period_years: int = 1
+    # V21 WP2 (D-1.41): the expected five-year ADUs per group and draw, (groups,
+    # draws), on the 2.x path only; never part of permits or the BPS sum.
+    adu: Array | None = None
+    # V21 WP2 (D-1.42): the five-year new-plat units per group and class, (groups,
+    # classes), already inside permits; the same on both sides.
+    new_plat: Array | None = None
+    # V21 WP2: where the demand ceiling (new plats included) bound, (groups, draws)
+    cap_binds: Array | None = None
+    # V21 WP2 (lead, WP2 check): True per group where 5 x new_plat alone is above
+    # the demand ceiling (parcel part 0 in every draw); None off the 2.x path.
+    plat_over_ceiling: Array | None = None
+    # V21 WP2 (D-4.7): the RQMC replicate of each draw, (draws,), on the 2.x path
+    replicate: Array | None = None
 
     def index(self, county_fips: str, scenario: str, side: str) -> int:
         """Return the position of a group; raise ValueError when it is not there."""
@@ -183,8 +199,15 @@ def feasible_units(
     ties: Ties | None = None,
     r_dev_u: Array | None = None,
     finance: FinanceDraws | None = None,
+    for_sale: tuple[Array, float] | None = None,
 ) -> tuple[Array, Array]:
     """Return feasible units and parcels per stratum and draw, each shape (S, n).
+
+    V21 WP2 (lead decision "For-sale stack in simulation"): for_sale is (cost
+    multiplier (n, groups), 1 + fixed margin) of the options valued for sale
+    (DrawFrame.cost_mult_for_sale, margin_k_for_sale): those atoms read it in every
+    draw, in their own passes; the rental atoms read cost_mult and finance as
+    before (the same counts). None reads every atom at cost_mult and finance.
 
     V14b (D-1.17, D-1.19): when h.financed, every atom is read by
     histograms.financed_g at its value, hard, other and floor with the draw's cost
@@ -238,11 +261,108 @@ def feasible_units(
     group = _atom_groups(h, st) if c.ndim == 2 else None
     fd = _finance_of(h, n, finance)
     kern = _kernel(h, st, (bc, br, wu, wp), fd, ties)
-    units, parcels = _exact(st, s, c, groups, group, kern)
+    fs = _for_sale_of(h, c, finance, for_sale)
+    if fs is None:
+        units, parcels = _exact(st, s, c, groups, group, kern)
+    else:
+        kern_fs = _kernel(
+            h, st, (bc, br, wu, wp), fd._replace(k=np.full(n, fs[1])), ties
+        )
+        units, parcels = _exact_sale(
+            st, s, (c, group, kern), (fs[0], _atom_groups(h, st), kern_fs), groups,
+            np.asarray(h.atom_valuation) == 1,
+        )  # fmt: skip
     if h.rdev is not None:
-        ru, rp = rdev_sums(h.rdev, h.rdev.stratum, s, c, rent_mult, r_dev_u, fd)
+        ru, rp = rdev_sums(
+            h.rdev, h.rdev.stratum, s, c, rent_mult, r_dev_u, fd, for_sale=fs
+        )
         units += ru
         parcels += rp
+    return units, parcels
+
+
+def frame_for_sale(frame: DrawFrame) -> tuple[Array, float] | None:
+    """The frame's for-sale stack (V21 WP2) as feasible_units reads it, or None."""
+    if frame.cost_mult_for_sale is None or frame.margin_k_for_sale is None:
+        return None
+    return np.asarray(frame.cost_mult_for_sale), float(frame.margin_k_for_sale)
+
+
+def _for_sale_of(
+    h: Histograms, c: Array, finance: FinanceDraws | None,
+    for_sale: tuple[Array, float] | None,
+) -> tuple[Array, float] | None:  # fmt: skip
+    """The for-sale stack to read (V21 WP2): the frame's, checked; else, when the
+    run reads its deterministic terms (finance None) and they hold a for-sale margin
+    (V11e's FinanceTerms.k0_by_option, the k0_of the agreement check reads), the
+    cost multiplier with that margin; else None. None as well when no atom of h is
+    valued for sale."""
+    sale = np.asarray(h.atom_valuation) == 1
+    if sale.size != np.asarray(h.atom_stratum).size or not sale.any():
+        sale_rdev = h.rdev is not None and h.rdev.for_sale is not None
+        if not sale_rdev:
+            return None
+    n = c.shape[0]
+    if for_sale is None:
+        if finance is not None or h.finance is None:
+            return None
+        whole = sale.size == np.asarray(h.atom_stratum).size
+        k0 = _k0_for_sale(h, sale if whole else np.zeros(0, dtype=bool))
+        if k0 is None:
+            return None
+        cc = c if c.ndim == 2 else np.repeat(c[:, None], len(COST_GROUPS), axis=1)
+        return np.asarray(cc, dtype=np.float64), float(k0)
+    c_fs = np.asarray(for_sale[0], dtype=np.float64)
+    if c_fs.shape != (n, len(COST_GROUPS)) or not np.isfinite(c_fs).all():
+        raise ValueError(f"the for-sale cost needs shape ({n}, {len(COST_GROUPS)})")
+    k_fs = float(for_sale[1])
+    if not (np.isfinite(k_fs) and k_fs > 0.0):
+        raise ValueError("the for-sale k (1 + margin) must be above 0")
+    return c_fs, k_fs
+
+
+def _k0_for_sale(h: Histograms, sale: Array) -> float | None:
+    """The one deterministic for-sale margin factor of h's terms (V11e k0_of, lead
+    decision "for-sale k0 in histograms"): None when the run has no for-sale stack.
+    The stack has one margin, so two values, or a for-sale atom whose option has no
+    for-sale margin, are refused (the agreement check would price it otherwise)."""
+    assert h.finance is not None  # noqa: S101
+    by = h.finance.k0_by_option
+    k0 = h.finance.sale_k0()
+    if k0 is None:
+        return None
+    if sale.any():
+        st = np.unique(np.asarray(h.atom_stratum)[sale])
+        missing = sorted({h.strata[int(i)].option for i in st} - set(by))
+        if missing:
+            raise ValueError(f"for-sale atoms with no for-sale margin: {missing}")
+    return k0
+
+
+def _exact_sale(
+    rows: Array, s: int, rent: "tuple[Array, Array | None, _Kernel]",
+    sale: "tuple[Array, Array, _Kernel]", groups: "_RentGroups", is_sale: Array,
+) -> tuple[Array, Array]:  # fmt: skip
+    """_exact with the for-sale atoms in their own passes at their own cost
+    multiplier and kernel (V21 WP2). Counts are whole numbers, so splitting the
+    passes changes no sum."""
+    rent_groups: _RentGroups = []
+    sale_groups: _RentGroups = []
+    for atoms, r, q in groups:
+        every = np.arange(rows.size) if atoms is None else atoms
+        on = is_sale[every]
+        if (~on).any():
+            rent_groups.append((every[~on], r, q))
+        if on.any():
+            sale_groups.append((every[on], r, q))
+    n = rent[0].shape[0]
+    units, parcels = np.zeros((s, n)), np.zeros((s, n), dtype=np.int64)
+    if rent_groups:
+        units, parcels = _exact(rows, s, rent[0], rent_groups, rent[1], rent[2])
+    if sale_groups:
+        u2, p2 = _exact(rows, s, sale[0], sale_groups, sale[1], sale[2])
+        units += u2
+        parcels += p2
     return units, parcels
 
 
@@ -456,6 +576,7 @@ def feasible_by_cell(
     rent_mult: "Array | RentSplit",
     r_dev_u: Array | None = None,
     finance: FinanceDraws | None = None,
+    for_sale: tuple[Array, float] | None = None,
 ) -> tuple[Array, Array, Array]:
     """Return (keys, units, parcels): keys has one (stratum, cell) row per pair that
     holds atoms, sorted; units and parcels have shape (pairs, draws) (Session V07,
@@ -491,12 +612,24 @@ def feasible_by_cell(
     group = _atom_groups(h, st) if c.ndim == 2 else None
     fd = _finance_of(h, r.size, finance)
     kern = _kernel(h, st, arrays[1:], fd, None)
-    units, parcels = _exact(
-        arrays[0], present.size, c, _rent_groups(h, rent_mult, r), group, kern
-    )
+    fs = _for_sale_of(h, c, finance, for_sale)
+    rent_groups = _rent_groups(h, rent_mult, r)
+    if fs is None:
+        units, parcels = _exact(arrays[0], present.size, c, rent_groups, group, kern)
+    else:  # V21 WP2: the for-sale atoms read the fixed stack
+        kern_fs = _kernel(
+            h, st, arrays[1:], fd._replace(k=np.full(r.size, fs[1])), None
+        )
+        units, parcels = _exact_sale(
+            arrays[0], present.size, (c, group, kern),
+            (fs[0], _atom_groups(h, st), kern_fs), rent_groups,
+            np.asarray(h.atom_valuation) == 1,
+        )  # fmt: skip
     if path is not None:
         row_of = np.where(cand, np.searchsorted(present, path_pair), 0)
-        ru, rp = rdev_sums(path, row_of, present.size, c, rent_mult, r_dev_u, fd)
+        ru, rp = rdev_sums(
+            path, row_of, present.size, c, rent_mult, r_dev_u, fd, for_sale=fs
+        )
         units += ru
         parcels += rp
     return keys.astype(np.int64), units, parcels
@@ -940,8 +1073,9 @@ def simulate(
         raise ValueError(f"horizon must be a whole number of at least 1: {horizon!r}")
     ramp, enabled = _settings(s)
     units, parcels = feasible_units(
-        h, frame.cost_mult, frame.rent_split(), ties, frame.r_dev_u, frame.finance()
-    )
+        h, frame.cost_mult, frame.rent_split(), ties, frame.r_dev_u, frame.finance(),
+        for_sale=frame_for_sale(frame),
+    )  # fmt: skip
     n = units.shape[1]
     groups = sorted({Group(t.county_fips, t.scenario, t.side) for t in h.strata})
     where = {g: i for i, g in enumerate(groups)}
@@ -1070,9 +1204,22 @@ def p_profit(
             fd = FinanceDraws(np.full(n_, terms.k0), np.full(n_, terms.rate0),
                               np.full(n_, terms.ltc0),
                               np.full(n_, terms.w0))  # fmt: skip
+    # V21 WP2 (lead decision "For-sale stack in simulation"): for-sale rows read the
+    # frame's fixed cost stack and margin
+    fs = frame_for_sale(frame)
+    fs_rows = None
+    if fs is not None and sale.any():
+        if options is None or len(options) != b_c.size:
+            raise ValueError(
+                "p_profit needs one option per row to read the for-sale stack"
+            )
+        cols_fs = np.array([cost_group_index(str(o)) for o in options], dtype=np.int64)
+        fs_rows = np.asarray(fs[0])[:, cols_fs].reshape(r.size, *b_c.shape)
     count = np.zeros(b_c.shape)
     for d, rent in enumerate(r):
         cost = per_row[d] if c.ndim == 2 else float(c[d])
+        if fs_rows is not None:
+            cost = np.where(sale, fs_rows[d], cost)
         if isinstance(split, RentSplit):  # the same expression RentSplit.at computes
             qd = cap_factor(split.cap0, split.cap[d], m)
             at = split.premium[d] * qd
@@ -1086,6 +1233,8 @@ def p_profit(
         else:
             assert fd is not None  # noqa: S101 (set with fx)
             k_, rate, ltc = fd.k[d], fd.rate[d], fd.ltc[d]
+            if fs is not None and fs_rows is not None:
+                k_ = np.where(sale, fs[1], k_)
             wd = terms.w0 if fd.wind is None else fd.wind[d]
             g = financed_g(fx, fa, fc, terms.tau, cost, rent_d, k_, rate, ltc, q_d, wd)
             count += g >= 0
