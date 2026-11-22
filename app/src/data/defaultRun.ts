@@ -6,7 +6,15 @@ import bill from "../fixtures/synthetic/public/bill.json";
 /** The F1 pixel-harness run_hash (no real run; it passes the ARCH-4 pattern). */
 export const FIGMA_RUN_HASH = "2e2cb981009bebbff24b3672334d176ec88152b8ec0e23c7c4db852089e5d9e6";
 
+// Session V27 (static adapter): in the judged static build the default run is the first published bill's run, read from the site's
+// index by main.tsx before the first render (staticSource.boot); "" until then or when nothing is published.
+let staticLatest = "";
+export function setStaticLatest(run_hash: string | null): void {
+  staticLatest = run_hash ?? "";
+}
+
 export function defaultRunHash(): string {
   if (import.meta.env.MODE === "figma") return FIGMA_RUN_HASH;
+  if (import.meta.env.MODE === "static") return staticLatest;
   return typeof bill.latest_run_of_bill === "string" ? bill.latest_run_of_bill : "";
 }

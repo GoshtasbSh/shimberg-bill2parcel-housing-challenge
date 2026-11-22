@@ -1,0 +1,163 @@
+// The static adapter (D-4.12 judged site, ARCH-18): a UnitLoader over the files `make publish` writes (engine/b2p/publish.py), served
+// next to the static build under data/: bills.json, publish.json and runs/<run_id>/run.json, places_unit.json. Session V27 made it.
+// publish.json is the root: it lists each published run and the sha256 of every file in its folder; a file is fetched only when listed,
+// and its bytes are checked against that sha before they are parsed. createSource (source.ts) then does the run_hash, schema and
+// V09 validator checks. Nothing here is a fixture: every result has fixture false. The chunk loads on the first unit call (context.tsx).
+import { createSource, isRunHash, type DataSource, type RawUnit, type UnitLoader, type UnitRequest } from "./source";
+
+/** Returns the bytes at a path under the site's data folder, or null when there is no such file. */
+export type Fetcher = (path: string) => Promise<Uint8Array<ArrayBuffer> | null>;
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+const SHA = /^[0-9a-f]{64}$/;
+const RUN_FILE = "run.json";
+const PLACES_FILE = "places_unit.json";
+
+/** One published run as publish.json lists it: its file shas by name. */
+type Index = { runs: Map<string, Record<string, string>>; latest: string | null };
+
+/** The site's data folder next to the static build (Vite base + "data/"). */
+export function siteFetcher(base: string = `${import.meta.env.BASE_URL}data/`): Fetcher {
+  return async (path) => {
+    const r = await fetch(base + path);
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`static data ${path}: HTTP ${r.status}`);
+    return new Uint8Array(await r.arrayBuffer());
+  };
+}
+
+const json = (b: Uint8Array): unknown => JSON.parse(new TextDecoder().decode(b));
+
+async function hex(b: Uint8Array<ArrayBuffer>): Promise<string> {
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", b));
+  return Array.from(d, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+/** Read publish.json and bills.json. A missing or malformed index is an empty site; a run_id that is no run_hash is never used. */
+async function readIndex(fetchBytes: Fetcher): Promise<Index> {
+  const runs = new Map<string, Record<string, string>>();
+  let latest: string | null = null;
+  const raw = await fetchBytes("publish.json");
+  let site: unknown = null;
+  try {
+    site = raw ? json(raw) : null;
+  } catch {
+    site = null;
+  }
+  if (isObj(site) && Array.isArray(site.runs)) {
+    for (const r of site.runs) {
+      if (!isObj(r) || !isRunHash(r.run_id) || !isObj(r.files)) continue;
+      const files: Record<string, string> = {};
+      for (const [name, s] of Object.entries(r.files)) if (typeof s === "string") files[name] = s;
+      runs.set(r.run_id, files);
+    }
+  }
+  const billsRaw = runs.size ? await fetchBytes("bills.json") : null;
+  try {
+    const bills = billsRaw ? json(billsRaw) : null;
+    const first = isObj(bills) && Array.isArray(bills.bills) ? bills.bills.find((b) => isObj(b) && isRunHash(b.run_id) && runs.has(b.run_id)) : undefined;
+    latest = isObj(first) && isRunHash(first.run_id) ? first.run_id : null;
+  } catch {
+    latest = null;
+  }
+  return { runs, latest };
+}
+
+/** A listed run file's parsed JSON, or null when it is not listed, absent, not matching its sha, or not JSON (the unit is refused). */
+async function readFile(fetchBytes: Fetcher, run: string, files: Record<string, string>, name: string): Promise<unknown> {
+  const want = files[name];
+  if (want === undefined || !SHA.test(want)) return null;
+  const b = await fetchBytes(`runs/${run}/${name}`);
+  if (!b || (await hex(b)) !== want) return null;
+  try {
+    return json(b);
+  } catch {
+    return null;
+  }
+}
+
+/** Slice one unit out of run.json; null for a unit the site does not publish yet (rules, ledger, grids), which createSource refuses. */
+function unit(r: unknown, req: UnitRequest): unknown {
+  if (!isObj(r)) return null;
+  const figures = Array.isArray(r.figures) ? (r.figures as unknown[]).filter(isObj) : [];
+  const head = { run_hash: r.run_hash, schema_version: r.schema_version, methods_ref: r.methods_ref };
+  switch (req.unit) {
+    case "shell":
+      return { ...head, figures: figures.filter((f) => f.level === "state"), places: r.places };
+    case "county":
+      return { ...head, county_fips: req.fips, figures: figures.filter((f) => f.level === "county" && f.county_fips === req.fips) };
+    case "run":
+      return r.run;
+    case "methods": {
+      const maps = isObj(r.methods) ? r.methods : {};
+      return { run_hash: r.run_hash, methods_ref: r.methods_ref, methods: typeof r.methods_ref === "string" ? maps[r.methods_ref] : undefined };
+    }
+    case "grid":
+    case "rules":
+    case "ledger":
+    case "places":
+      return null;
+  }
+}
+
+export type StaticLoader = UnitLoader & { /** Reads the index; resolves to the first published bill's run, or null. */ ready(): Promise<string | null> };
+
+export function staticLoader(fetchBytes: Fetcher = siteFetcher()): StaticLoader {
+  let index: Promise<Index> | null = null;
+  let known: string | null = null;
+  const runs = new Map<string, Promise<unknown>>();
+  const getIndex = (): Promise<Index> =>
+    (index ??= readIndex(fetchBytes)
+      .then((i) => {
+        known = i.latest;
+        return i;
+      })
+      .catch((e: unknown) => {
+        index = null; // a failed fetch is not cached: the next call tries again
+        throw e;
+      }));
+  return {
+    async load(run_hash: string, req: UnitRequest): Promise<RawUnit> {
+      const i = await getIndex();
+      const files = i.runs.get(run_hash);
+      if (!files) return { found: false, latest_run_of_bill: i.latest };
+      let data: unknown;
+      if (req.unit === "places") data = await readFile(fetchBytes, run_hash, files, PLACES_FILE);
+      else {
+        let r = runs.get(run_hash);
+        if (!r) {
+          r = readFile(fetchBytes, run_hash, files, RUN_FILE);
+          runs.set(run_hash, r);
+        }
+        data = unit(await r, req);
+      }
+      return { found: true, data, fixture: false, superseded_by: null };
+    },
+    laterField: () => undefined,
+    latestKnown: () => known,
+    ready: () => getIndex().then((i) => i.latest),
+  };
+}
+
+/** The judged site's DataSource over the published files. */
+export function staticSource(fetchBytes: Fetcher = siteFetcher()): DataSource {
+  return createSource(staticLoader(fetchBytes));
+}
+
+// The one site loader and source of the static build: main.tsx reads the index through boot() before the first render (the latest
+// published run becomes the default run), and context.tsx serves pages from siteSource(), so the index is fetched once.
+let site: StaticLoader | null = null;
+let siteDs: DataSource | null = null;
+const theSite = (): StaticLoader => (site ??= staticLoader());
+export function siteSource(): DataSource {
+  return (siteDs ??= createSource(theSite()));
+}
+/** Read the index and record the default run; never throws (a site with no index renders the unknown-run page). */
+export async function boot(setLatest: (run_hash: string | null) => void): Promise<void> {
+  try {
+    setLatest(await theSite().ready());
+  } catch {
+    setLatest(null);
+  }
+}
