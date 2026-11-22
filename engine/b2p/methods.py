@@ -244,7 +244,8 @@ def smooth_max(
 
 def bebr_identity(total: Array, ceiling: Array) -> Array:
     """Cap each row's five-year units at its ceiling (D-1.14). The caller computes
-    the ceiling (the BEBR household identity, never below observed permits)."""
+    the ceiling: b2p.ceiling floors the BEBR household identity at the observed
+    permits of the L years before the origin (read_ceilings, V20-check)."""
     return np.asarray(np.minimum(total, ceiling[:, None]))
 
 
