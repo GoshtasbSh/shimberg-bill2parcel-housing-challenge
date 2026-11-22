@@ -109,3 +109,24 @@ def test_parse_walknet_reads_stages_and_metrics() -> None:
     assert got.metrics == {"peak_rss_mb": 812.5}
     with pytest.raises(ValueError, match="no stage line"):
         parse_walknet("metric x 1\n")
+
+
+def test_the_v21_2x_cases_are_named_and_skip_without_a_real_fitted_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """V21 3b (lead condition 5): alachua_simulate_v2 (a normal 2.x run) and
+    alachua_sweep_v2 (its beta sweep job) read only a real fitted file; until V20's
+    writer makes one they skip and say so (no planted file in the bench)."""
+    from bench.cases import AlachuaSimulateV2, AlachuaSweepV2, real_fitted_sha
+
+    names = [c.name for c in default_cases()]
+    assert names.index("alachua_simulate_v2") < names.index("alachua_sweep_v2")
+    monkeypatch.setenv("B2P_DATA_DIR", str(tmp_path))
+    (tmp_path / "b2p.duckdb").write_bytes(b"")
+    empty = tmp_path / "fitted"
+    empty.mkdir()
+    assert real_fitted_sha("12001", empty) is None
+    sim = AlachuaSimulateV2(fitted_dir=empty)
+    reason = sim.skip_reason()
+    assert reason is not None and "real fitted file" in reason
+    assert AlachuaSweepV2(sim).skip_reason() == reason

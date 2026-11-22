@@ -945,6 +945,21 @@ def _runs(args: argparse.Namespace) -> int:
     return 0
 
 
+def _publish(args: argparse.Namespace) -> int:
+    """Run b2p publish (WD-4): refusals, k null first, print to stderr and exit 1."""
+    from b2p.grid_export import CONFIG_PATH, ExportRefused
+    from b2p.publish import publish_site
+
+    try:
+        result = publish_site(args.workspace, args.out, args.config or CONFIG_PATH)
+    except ExportRefused as err:
+        print(err, file=sys.stderr)
+        return 1
+    n = len(result.run_ids)
+    print(f"publish: {n} published runs, k {result.k}, to {result.out}")
+    return 0
+
+
 def _data(action: str, args: argparse.Namespace) -> int:
     """Run one b2p data action and turn refusals into exit code 1."""
     from b2p.registry import add_layer, error_lines, layers_dir, scan, status_table
@@ -1113,6 +1128,32 @@ def _run_parser(sub: SubParsers) -> None:
     sim.add_argument(
         "--assumptions", type=Path, help="assumption set file; default fl-2026q3.yaml"
     )
+    # V21 3b: a 2.x run names each county's fitted-parameter file (b2p.fitted)
+    sim.add_argument(
+        "--fitted", type=_fitted_pair, action="append", default=[],
+        metavar="FIPS=SHA", help="a 2.x run: a county's fitted file sha (repeat)",
+    )  # fmt: skip
+    sim.add_argument(
+        "--allow-planted", action="store_true",
+        help="a 2.x run may read a planted (test) fitted file, labelled never real",
+    )  # fmt: skip
+    # V21 3b (lead decision (c)): the beta sensitivity sweep of a 2.x run, its own job
+    swp = run_sub.add_parser(
+        "sweep", help="the beta sensitivity sweep of a 2.x run folder (its own job)"
+    )
+    swp.add_argument("run_folder", type=Path, help="a published 2.x run folder")
+
+
+def _fitted_pair(text: str) -> tuple[str, str]:
+    """FIPS=SHA (V21 3b): a county FIPS and its fitted file's 64 hex sha."""
+    fips, sep, sha = text.partition("=")
+    if (
+        not sep
+        or not re.fullmatch(r"\d{5}", fips)
+        or not re.fullmatch(r"[0-9a-f]{64}", sha)
+    ):
+        raise argparse.ArgumentTypeError(f"need FIPS=SHA (5 digits = 64 hex): {text!r}")
+    return fips, sha
 
 
 def _simulate(args: argparse.Namespace) -> int:
@@ -1130,6 +1171,8 @@ def _simulate(args: argparse.Namespace) -> int:
             metric=args.metric,
             chunk=args.chunk,
             assumptions=args.assumptions,
+            fitted=dict(args.fitted) or None,
+            allow_planted=args.allow_planted,
         )
     except ValidationError as err:
         print("b2p run simulate: refused", file=sys.stderr)
@@ -1214,16 +1257,43 @@ def _calibrate(folder: Path, data: Path | None) -> int:
     return 0
 
 
+def _sweep(args: argparse.Namespace) -> int:
+    """Run b2p run sweep: write the run's beta sweep beside it; print its folder and
+    the state band at each beta."""
+    import json as _json
+
+    from b2p.runs import BETA_SWEEP_FILE, run_sweep
+
+    try:
+        folder = run_sweep(args.run_folder)
+    except (ValueError, OSError) as err:
+        print(f"b2p run sweep: {err}", file=sys.stderr)
+        return 1
+    print(folder)
+    for r in _json.loads((folder / BETA_SWEEP_FILE).read_text(encoding="utf-8")):
+        if r["level"] == "state":
+            print(
+                f"{r['scenario']}: beta {r['beta']:.6g}: median {r['median']}, "
+                f"p10 {r['p10']}, p90 {r['p90']}"
+            )
+    return 0
+
+
 def _run(args: argparse.Namespace) -> int:
     """Run b2p run deterministic; print the run folder, funnels and timings."""
     if args.action == "simulate":
         return _simulate(args)
+    if args.action == "sweep":
+        return _sweep(args)
     from b2p.manifests import error_lines
     from b2p.pipeline import run_deterministic
 
+    timings: dict[str, float] = {}  # V21 WP2: run order; run.json keeps them sorted
     try:
         if args.reference_arm == "current":
-            folder = run_deterministic(args.counties, args.scenarios, args.out)
+            folder = run_deterministic(
+                args.counties, args.scenarios, args.out, timings=timings
+            )
         else:
             from b2p.pipeline import RunSettings
 
@@ -1232,6 +1302,7 @@ def _run(args: argparse.Namespace) -> int:
                 args.scenarios,
                 args.out,
                 settings=RunSettings(reference_arm=args.reference_arm),
+                timings=timings,
             )
     except ValidationError as err:
         print("b2p run: refused", file=sys.stderr)
@@ -1248,7 +1319,7 @@ def _run(args: argparse.Namespace) -> int:
         stages = json.loads(path.read_text(encoding="utf-8"))["bill"]["all"]
         line = ", ".join(f"{s['name']} {s['count']:,}" for s in stages)
         print(f"{scenario['id']} (under the bill): {line}")
-    for step, seconds in manifest["timings_s"].items():
+    for step, seconds in (timings or manifest["timings_s"]).items():
         print(f"  {step}: {seconds:.3f} s")
     return 0
 
@@ -1308,6 +1379,14 @@ def build_parser() -> argparse.ArgumentParser:
     sweep = runs_sub.add_parser("sweep", help="remove dead .tmp run folders")
     sweep.add_argument("--out", type=Path, default=Path("workspace/runs"))
     sweep.add_argument("--dry-run", action="store_true", help="list, remove nothing")
+    pub = sub.add_parser(
+        "publish", help="write the static judged site (refused while k is null)"
+    )
+    pub.add_argument("--workspace", type=Path, default=Path("workspace"))
+    pub.add_argument("--out", type=Path, default=Path("publish"))
+    pub.add_argument(
+        "--config", type=Path, default=None, help="default assumptions/publish.yaml"
+    )
     geo = sub.add_parser("geo", help="state boundary commands (ARCH-8)")
     geo_sub = geo.add_subparsers(dest="action", required=True)
     geo_build = geo_sub.add_parser(
@@ -1398,6 +1477,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run(args)
     if args.command == "runs":
         return _runs(args)
+    if args.command == "publish":
+        return _publish(args)
     if args.command == "reproduce":
         return _reproduce(args.folder)
     if args.command == "calibrate":

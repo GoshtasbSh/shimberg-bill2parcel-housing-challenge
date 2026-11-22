@@ -10,9 +10,9 @@ pooled gate, residential parcels, excluded counties and their parcel share).
 
 import json
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Final, Literal
 
 import numpy as np
 import numpy.typing as npt
@@ -24,9 +24,14 @@ from b2p.assumptions import AssumptionSet, stochastic_keys
 from b2p.draws import FRAME_KEYS, DrawFrame, frame_at, percentile_value
 from b2p.histograms import TODAY, Histograms
 from b2p.manifests import (
+    AduResult,
+    BetaSweepRow,
+    CeilingNote,
     CountyResult,
     FunnelStage,
     Level,
+    NewPlatResult,
+    SeResult,
     StateResult,
     TornadoBar,
     YearBand,
@@ -157,6 +162,18 @@ def _bands(x: Array) -> Array:
     return np.asarray(np.maximum.accumulate(q, axis=0) + 0.0)
 
 
+def _snap(values: Array, today: Array) -> Array:
+    """values with every entry within rqmc.sign_tol of the largest |today| set to
+    exactly 0.0 (lead: rounding noise is not a number; one rule for the state and
+    county results, se.json and the beta sweep, so every reader shows the same 0)."""
+    from b2p import rqmc
+
+    t = np.asarray(today, dtype=np.float64)
+    tol = rqmc.sign_tol(float(np.abs(t).max()) if t.size else 0.0)
+    v = np.asarray(values, dtype=np.float64)
+    return np.where(np.abs(v) <= tol, 0.0, v)
+
+
 def _floats(q: Array) -> tuple[float, float, float]:
     return float(q[1]), float(q[0]), float(q[2])
 
@@ -181,6 +198,305 @@ def _by_group(h: Histograms, values: Array) -> dict[tuple[str, str, str], float]
     for t, v in zip(h.strata, np.asarray(values).tolist(), strict=True):
         key = (t.county_fips, t.scenario, t.side)
         out[key] = out.get(key, 0.0) + float(v)
+    return out
+
+
+# D-1.41: every ADU Figure carries this units basis and label (AduResult types them).
+ADU_UNITS_BASIS: Final = "ADUs built (most are not counted in Census permits)"
+ADU_LABEL: Final = "ADU response: estimate, not backtested"
+
+
+def adu_results(
+    sim: Simulated,
+    scenarios: Sequence[str],
+    *,
+    refused: str | None,
+    flags: Mapping[tuple[str, str], CountyFlags] | None = None,
+) -> list[AduResult]:
+    """Return one ADU row per county and scenario, sorted by scenario, county (V21
+    WP2, D-1.41): the median and 80% interval of the per-draw bill minus today
+    five-year ADUs and each side's level. refused (for example adu_rate NOT FOUND)
+    or a county's no-estimate reason leaves the numbers None with that reason."""
+    if sim.adu is None:
+        raise ValueError("the simulation has no ADU series (the 2.x path makes one)")
+    counties = sorted({g.county_fips for g in sim.groups})
+    order = sorted(scenarios)
+    sides = _sides(sim, np.asarray(sim.adu, dtype=np.float64), counties, order)
+    out: list[AduResult] = []
+    for s in order:
+        for c in counties:
+            f = None if flags is None else flags.get((c, s))
+            reason = refused or (None if f is None else f.no_estimate_reason)
+            median = p10 = p90 = None
+            bill = today = None
+            if reason is None:
+                b, t = sides[(c, s)]
+                median, p10, p90 = _floats(_snap(_bands(b - t), t))
+                bill, today = _level(b), _level(t)
+            out.append(
+                AduResult(
+                    scenario=s,
+                    county_fips=c,
+                    median=median,
+                    p10=p10,
+                    p90=p90,
+                    bill=bill,
+                    today=today,
+                    units_basis=ADU_UNITS_BASIS,
+                    label=ADU_LABEL,
+                    no_estimate_reason=reason,
+                )  # fmt: skip
+            )
+    return out
+
+
+# V21 3b: the note beside every beta sweep row (b2p.protocol.BETA_NOTE's words).
+BETA_SWEEP_NOTE: Final = (
+    "beta not identified by the study elasticity; sensitivity shown"
+)
+
+
+def beta_sweep_results(
+    sweeps: Sequence[tuple[float, Simulated]],
+    scenarios: Sequence[str],
+    *,
+    label: str,
+    refused: Mapping[str, str] | None = None,
+) -> list[BetaSweepRow]:
+    """Return the bill minus today five-year permits band (median, p10, p90) per
+    sweep beta, scenario and county, then the state (the per-draw sum over the
+    counties not refused), in beta order (V21 3b)."""
+    out: list[BetaSweepRow] = []
+    for b, sim in sweeps:
+        counties = sorted({g.county_fips for g in sim.groups})
+        levels = _yearly(sim, "permits_authorized")[:, :, -1]
+        n = levels.shape[1]
+        for s in sorted(scenarios):
+            sides = _sides(sim, levels, counties, [s])
+            total = np.zeros(n)
+            today_all = np.zeros(n)
+            for c in counties:
+                reason = None if refused is None else refused.get(c)
+                if reason is not None:
+                    out.append(BetaSweepRow(
+                        scenario=s, level="county", county_fips=c, beta=b,
+                        median=None, p10=None, p90=None, note=BETA_SWEEP_NOTE,
+                        label=label, no_estimate_reason=reason,
+                    ))  # fmt: skip
+                    continue
+                bill, today = sides[(c, s)]
+                total += bill - today
+                today_all += today
+                out.append(_sweep_row(s, "county", c, b, bill - today, label, today))
+            out.append(_sweep_row(s, "state", None, b, total, label, today_all))
+    return out
+
+
+def _sweep_row(
+    s: str, level: Literal["county", "state"], c: str | None, b: float, d: Array,
+    label: str, today: Array,
+) -> BetaSweepRow:  # fmt: skip
+    # the state and county results' bands, noise snapped to 0 the same way
+    median, p10, p90 = _floats(_snap(_bands(d), today))
+    return BetaSweepRow(
+        scenario=s, level=level, county_fips=c, beta=b, median=median, p10=p10,
+        p90=p90, note=BETA_SWEEP_NOTE, label=label, no_estimate_reason=None,
+    )  # fmt: skip
+
+
+def se_results(
+    sim: Simulated,
+    scenarios: Sequence[str],
+    *,
+    meaningful: tuple[float, float] | None,
+    refused: Mapping[str, str] | None = None,
+    notes: Sequence[str] = (),
+) -> list[SeResult]:
+    """Return the RQMC standard errors (V21 WP2, D-4.7, FI-26) of the bill minus
+    today five-year permits per county and scenario, then the state per scenario
+    (the sum over the counties not refused), sorted by scenario. meaningful is
+    (share of today's total, minimum homes) of D-3.16 from the registered protocol;
+    None leaves p_meaningful out."""
+    from b2p import rqmc
+
+    if sim.replicate is None:
+        raise ValueError("the simulation has no RQMC replicate index (2.x path)")
+    counties = sorted({g.county_fips for g in sim.groups})
+    levels = _yearly(sim, "permits_authorized")[:, :, -1]
+    out: list[SeResult] = []
+    n = levels.shape[1]
+    for s in sorted(scenarios):
+        sides = _sides(sim, levels, counties, [s])
+        b_all = np.zeros(n)
+        t_all = np.zeros(n)
+        for c in counties:
+            reason = None if refused is None else refused.get(c)
+            if reason is not None:
+                out.append(_se_row(s, c, n, reason))
+                continue
+            b, t = sides[(c, s)]
+            b_all += b
+            t_all += t
+            out.append(
+                _se_of(
+                    rqmc,
+                    s,
+                    "county",
+                    c,
+                    b - t,
+                    t,
+                    sim.replicate,
+                    meaningful,
+                    meaningful[1] if meaningful else None,
+                )  # fmt: skip
+            )
+        out.append(
+            _se_of(
+                rqmc,
+                s,
+                "state",
+                None,
+                b_all - t_all,
+                t_all,
+                sim.replicate,
+                meaningful,
+                None,
+            )  # fmt: skip
+        )
+    if notes:  # V21 (lead): the fit notes beside the SEs; the state row has all
+        out = [
+            r.model_copy(update={"fit_notes": [
+                x for x in notes
+                if r.county_fips is None or x.startswith(f"{r.county_fips} ")
+            ]})
+            for r in out
+        ]  # fmt: skip
+    return out
+
+
+def _se_row(s: str, c: str, n: int, reason: str) -> SeResult:
+    from b2p.rqmc import APPROXIMATE
+
+    return SeResult(
+        scenario=s, level="county", county_fips=c, n_draws=n, mean=None, se_mean=None,
+        p_gt0=None, se_p_gt0=None, p_gt0_note=None, se_median=None, se_p10=None,
+        se_p90=None, quantile_se_label=APPROXIMATE, threshold_rule=None,
+        p_meaningful=None, se_p_meaningful=None, no_estimate_reason=reason,
+    )  # fmt: skip
+
+
+def _se_of(
+    rqmc: Any, s: str, level: Literal["county", "state"], c: str | None,
+    effect: Array, today: Array,
+    replicate: Array, meaningful: tuple[float, float] | None,
+    min_homes: float | None,
+) -> SeResult:  # fmt: skip
+    t = None
+    rule = None
+    if meaningful is not None:
+        t = rqmc.meaningful_threshold(today, share=meaningful[0], min_homes=min_homes)
+        rule = (
+            f"T = {meaningful[0]:g} x today's five-year total per draw"
+            + (f", at least {min_homes:g} homes" if min_homes is not None else "")
+            + " (D-3.16)"
+        )
+    x = rqmc.summary(effect, replicate, threshold=t, today=today)
+    return SeResult(
+        scenario=s, level=level, county_fips=c, n_draws=x.n_draws,
+        mean=float(_snap(np.array([x.mean]), today)[0]),
+        se_mean=x.se_mean, p_gt0=x.p_gt0, se_p_gt0=x.se_p_gt0,
+        p_gt0_note=x.p_gt0_note, se_median=x.se_median, se_p10=x.se_p10,
+        se_p90=x.se_p90, quantile_se_label=x.quantile_se_label, threshold_rule=rule,
+        p_meaningful=x.p_meaningful, se_p_meaningful=x.se_p_meaningful,
+        no_estimate_reason=None,
+    )  # fmt: skip
+
+
+# Lead decision "Ceiling covers new plats": the label of rows where the cap bound.
+CEILING_BINDS: Final[CeilingNote] = "demand ceiling binds (new plats included, D-1.14)"
+NEW_PLATS_EXCEED: Final[CeilingNote] = (
+    "new plats alone exceed the demand ceiling; parcel part 0 (D-1.14)"
+)
+# D-1.42: the new-plat line's units basis (NewPlatResult types it).
+NEW_PLAT_UNITS_BASIS: Final = (
+    "homes on newly platted land: trend held fixed; the bill's parcel rules do not "
+    "change it"
+)
+
+
+def new_plat_results(
+    sim: Simulated,
+    scenarios: Sequence[str],
+    *,
+    label: str | None = None,
+    refused: Mapping[str, str] | None = None,
+) -> list[NewPlatResult]:
+    """Return the new-plat line per county and scenario, sorted by scenario, county
+    (V21 WP2, D-1.42): the five-year units per class of the county's today group
+    (the same on every side), their sum, and bill minus today 0. refused maps a
+    county to its no-estimate reason."""
+    from b2p.hazard import CLASSES
+    from b2p.hazard_run import NEW_PLAT_LABEL
+
+    if sim.new_plat is None:
+        raise ValueError("the simulation has no new-plat line (the 2.x path makes one)")
+    plat = np.asarray(sim.new_plat, dtype=np.float64)
+    first: dict[str, int] = {}
+    where: dict[tuple[str, str, str], int] = {}
+    for i, g in enumerate(sim.groups):
+        first.setdefault(g.county_fips, i)
+        where[(g.county_fips, g.scenario, g.side)] = i
+    n = sim.permits.shape[1]
+    binds = (
+        np.zeros((len(sim.groups), n), dtype=bool)
+        if sim.cap_binds is None
+        else np.asarray(sim.cap_binds, dtype=bool)
+    )
+
+    over = (
+        np.zeros(len(sim.groups), dtype=bool)
+        if sim.plat_over_ceiling is None
+        else np.asarray(sim.plat_over_ceiling, dtype=bool)
+    )
+
+    def exceeds(c: str, s: str) -> bool:
+        keys = ((c, s, "bill"), (c, s, "today"), (c, TODAY, "today"))
+        return any(bool(over[where[k]]) for k in keys if k in where)
+
+    def note(c: str, s: str, bound: float | None) -> CeilingNote | None:
+        if not bound:
+            return None
+        return NEW_PLATS_EXCEED if exceeds(c, s) else CEILING_BINDS
+
+    def share(c: str, s: str) -> float:
+        hit = np.zeros(n, dtype=bool)
+        for key in ((c, s, "bill"), (c, s, "today"), (c, TODAY, "today")):
+            if key in where:
+                hit |= binds[where[key]]
+        return float(hit.mean()) if n else 0.0
+
+    out: list[NewPlatResult] = []
+    for s in sorted(scenarios):
+        for c in sorted(first):
+            reason = None if refused is None else refused.get(c)
+            by = None if reason else {
+                k: float(v) for k, v in zip(CLASSES, plat[first[c]], strict=True)
+            }  # fmt: skip
+            bound = None if by is None else share(c, s)
+            out.append(
+                NewPlatResult(
+                    scenario=s,
+                    county_fips=c,
+                    units_by_class=by,
+                    units=None if by is None else float(plat[first[c]].sum()),
+                    bill_minus_today=None if by is None else 0.0,
+                    units_basis=NEW_PLAT_UNITS_BASIS,
+                    label=label or NEW_PLAT_LABEL,
+                    ceiling_binds_share=bound,
+                    ceiling_note=note(c, s, bound),
+                    no_estimate_reason=reason,
+                )
+            )
     return out
 
 
@@ -218,7 +534,7 @@ def county_results(
             today: Level | None = None
             if f.no_estimate_reason is None:
                 b, t = sides[(c, s)]
-                median, p10, p90 = _floats(_bands(b - t))
+                median, p10, p90 = _floats(_snap(_bands(b - t), t))
                 bill, today = _level(b), _level(t)
             own = (c, s, "today")
             today_key = (
@@ -244,6 +560,54 @@ def county_results(
                     backtest_pass=None,
                     coverage_tier=coverage_tier(f),
                 )
+            )
+    return out
+
+
+# V21 WP3 part 2 (D-2.6, lead decision (ii)): the share of the state's residential
+# parcels in excluded counties above which every state result is stamped partial.
+# D-2.6 sets 5% as a "design choice, estimate"; the key joins fl-2026q3.yaml at the
+# V21 merge to main, until then this planted value is read, labelled.
+PARTIAL_SHARE_KEY = "partial_state_excluded_parcel_share"
+PARTIAL_SHARE_DEFAULT = 0.05
+PARTIAL_SHARE_PLANTED = (
+    "partial_state_excluded_parcel_share 0.05 (D-2.6 design choice): estimate, "
+    "not registered (joins the assumption set at the V21 merge to main)"
+)
+
+
+def partial_share(s: AssumptionSet) -> tuple[float, str | None]:
+    """Return the partial-stamp share of the set and None, or the planted 0.05 and
+    its label when the set has no such key; a value outside (0, 1] raises."""
+    item = next((a for a in s.assumptions if a.key == PARTIAL_SHARE_KEY), None)
+    if item is None:
+        return PARTIAL_SHARE_DEFAULT, PARTIAL_SHARE_PLANTED
+    value = float(item.value)  # type: ignore[arg-type]
+    if not 0.0 < value <= 1.0:
+        raise ValueError(f"{PARTIAL_SHARE_KEY} must lie above 0 and at most 1: {value}")
+    return value, None
+
+
+def one_county_set(
+    flags: Mapping[tuple[str, str], CountyFlags],
+) -> dict[tuple[str, str], CountyFlags]:
+    """Return flags with one county set per run (D-2.6): a county with no estimate
+    in any scenario has none in every scenario; the others take the reason of the
+    first such scenario in order, named."""
+    first: dict[str, tuple[str, str]] = {}
+    for (c, s), f in sorted(flags.items()):
+        if f.no_estimate_reason is not None and c not in first:
+            first[c] = (s, f.no_estimate_reason)
+    out = dict(flags)
+    for (c, s), f in flags.items():
+        if c in first and f.no_estimate_reason is None:
+            s0, why = first[c]
+            out[(c, s)] = replace(
+                f,
+                no_estimate_reason=(
+                    f"left out of every scenario: no estimate in {s0} ({why}); "
+                    "one county set per run (D-2.6)"
+                ),
             )
     return out
 
@@ -323,8 +687,13 @@ def state_results(
     funnels: Mapping[str, Sequence[FunnelStage]],
     tornadoes: Mapping[str, Sequence[TornadoBar]],
     metric: Metric,
+    partial_share: float | None = None,
 ) -> list[StateResult]:
     """Return one state result per scenario in flags.
+
+    partial_share (D-2.6): when the excluded counties hold more than this share of
+    the state's residential parcels, every result is stamped partial (not a
+    headline); None never stamps.
 
     State draws are the per-draw sum over counties without a no-estimate reason, then
     percentiles (never a sum of county percentiles); bill and today are the same for
@@ -349,12 +718,12 @@ def state_results(
         series = (
             _state(yearly, kept, s) if kept else np.zeros((n, sim.permits.shape[2]))
         )
-        bands = _bands(series)  # (3, years)
-        median, p10, p90 = _floats(bands[:, -1])
         bill_end, today_end = np.zeros(n), np.zeros(n)
         for c in kept:
             b, t = ends[(c, s)]
             bill_end, today_end = bill_end + b, today_end + t
+        bands = _snap(_bands(series), today_end)  # (3, years); noise is 0
+        median, p10, p90 = _floats(bands[:, -1])
         bill_permits = np.zeros(n)
         for c in kept:
             i = where.get((c, s, "bill"))
@@ -368,6 +737,9 @@ def state_results(
             sum(flags[(c, s)].residential_parcels for c in left_out) / parcels_all
             if parcels_all
             else None
+        )
+        partial = (
+            partial_share is not None and share is not None and share > partial_share
         )
         out.append(
             StateResult(
@@ -383,7 +755,7 @@ def state_results(
                 ],
                 buildout=[
                     YearBand(
-                        year=y + 1,
+                        year=(y + 1) * sim.period_years,  # V21: 5 on the 2.x path
                         median=float(bands[1, y]),
                         p10=float(bands[0, y]),
                         p90=float(bands[2, y]),
@@ -397,6 +769,14 @@ def state_results(
                 pooled_gate_passed=False,
                 excluded_counties=left_out,
                 excluded_parcel_share=share,
+                partial=partial,
+                partial_label=(
+                    f"partial: counties holding {share:.1%} of the state's "
+                    f"residential parcels have no estimate (above "
+                    f"{partial_share:.1%}, D-2.6); not a headline"
+                    if partial and share is not None and partial_share is not None
+                    else None
+                ),
             )
         )
     return out

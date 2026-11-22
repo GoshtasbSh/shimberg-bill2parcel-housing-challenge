@@ -49,7 +49,11 @@ def test_importing_the_facade_loads_no_engine_module_or_heavy_library() -> None:
         f"or m in {HEAVY!r}))"
     )
     out = subprocess.run(  # noqa: S603 - this interpreter and a fixed script
-        [sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True
+        [sys.executable, "-I", "-c", code],
+        capture_output=True,
+        text=True,
+        check=True,
+        close_fds=False,  # posix_spawn: a fork after a 2.x run can crash (V21)
     ).stdout
     assert out.strip() == "['b2p.public']"
 
@@ -60,6 +64,10 @@ def test_asking_for_one_name_loads_only_its_engine_module() -> None:
         f"print([m for m in {HEAVY!r} if m in sys.modules])"
     )
     out = subprocess.run(  # noqa: S603 - this interpreter and a fixed script
-        [sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True
+        [sys.executable, "-I", "-c", code],
+        capture_output=True,
+        text=True,
+        check=True,
+        close_fds=False,  # posix_spawn: a fork after a 2.x run can crash (V21)
     ).stdout
     assert out.strip() == "[]"

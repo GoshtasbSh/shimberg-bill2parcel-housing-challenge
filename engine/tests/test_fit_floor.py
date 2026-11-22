@@ -175,7 +175,7 @@ def test_five_year_units_match_the_hazard_evaluator() -> None:
     alpha = np.where(np.isfinite(res.alpha), res.alpha, -np.inf)
     run = Draws(**{**u.__dict__, "alpha": alpha})
     no_cap = methods.resolve(
-        {**methods.default_methods(),
+        {**methods.default_methods(), "option_rule": fit.DEFAULT_RULE,
          "demand_ceiling": methods.ref("demand_ceiling", "none")}
     )  # fmt: skip
     want = hazard.evaluate(base, run, methods=no_cap, settle=False).units[0]
@@ -190,7 +190,9 @@ def test_only_the_registered_option_rule_is_fitted() -> None:
     u = neutral(1)
     with pytest.raises(ValueError, match="option_rule"):
         fit.picked(base, u, method="mnl@1.0.0")
-    assert methods.default_methods()["option_rule"] == fit.DEFAULT_RULE
+    # b2p.fit fits max_g@1.0.0; the registry default is smooth_max@2.0.0 (V21)
+    assert fit.DEFAULT_RULE == "max_g@1.0.0"
+    assert methods.default_methods()["option_rule"] == "smooth_max@2.0.0"
 
 
 # --- the floor e0 and its channels (D-1.39 a) -------------------------------------

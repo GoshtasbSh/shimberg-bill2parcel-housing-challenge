@@ -79,12 +79,15 @@ DEFAULT_ORIGINS = ("http://localhost:5173",)
 # Session V27 (ARCH-24 (e)): the default host list; B2P_API_TRUSTED_HOSTS replaces it.
 TRUSTED_HOSTS = ("127.0.0.1", "localhost")
 LOOPBACK_BIND = "127.0.0.1"
-# Session V27 (ARCH-24 (d), lead decision 2026-11-16 Q4): per-minute limits and the
-# login session length. All three are `estimate`s with no source, set in config
-# (B2P_API_LOGIN_PER_MIN, B2P_API_EVALUATE_PER_MIN, B2P_API_SESSION_HOURS) and declared
-# before any launch.
+# Session V27 (ARCH-24 (d) and (e), lead decision 2026-11-16 Q4): per-minute limits,
+# the per-user job quota and the login session length. All four are `estimate`s with no
+# source, set in config (B2P_API_LOGIN_PER_MIN, B2P_API_EVALUATE_PER_MIN,
+# B2P_API_JOBS_PER_USER, B2P_API_SESSION_HOURS) and declared before any launch.
+# JOBS_PER_USER counts a user's queued and running jobs; 1 matches the single FIFO
+# worker (JobRunner). It applies only with login on (no user without login).
 LOGIN_PER_MIN = 5  # estimate
 EVALUATE_PER_MIN = 60  # estimate
+JOBS_PER_USER = 1  # estimate
 SESSION_HOURS = 8  # estimate
 CLIENT_HEADER = "x-b2p-client"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -179,6 +182,7 @@ class Settings:
     public_origin: str | None = None
     login_per_min: int = LOGIN_PER_MIN
     evaluate_per_min: int = EVALUATE_PER_MIN
+    jobs_per_user: int = JOBS_PER_USER
     session_hours: int = SESSION_HOURS
 
 
@@ -307,6 +311,9 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
             "B2P_API_EVALUATE_PER_MIN",
             EVALUATE_PER_MIN,
             1,
+        ),
+        jobs_per_user=_whole(
+            get("B2P_API_JOBS_PER_USER"), "B2P_API_JOBS_PER_USER", JOBS_PER_USER, 1
         ),
         session_hours=_whole(
             get("B2P_API_SESSION_HOURS"), "B2P_API_SESSION_HOURS", SESSION_HOURS, 1, 24
@@ -845,6 +852,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 yield
             finally:
                 runner.stop()
+                runs.close_standby()  # V25 BN-2: no idle run child outlives the API
 
     # Session V27 (ARCH-24): refuse an unsafe exposure before anything starts.
     exposure.check_exposure(s)

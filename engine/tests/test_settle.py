@@ -17,6 +17,9 @@ import pytest
 from b2p import hazard, methods
 from b2p.hazard import Adu, Atoms, Draws, Overrides
 from b2p.histograms import NFIN
+from test_hazard import pin_max_g  # noqa: F401 (the fixture)
+
+pytestmark = pytest.mark.usefixtures("pin_max_g")
 
 C = len(hazard.CLASSES)
 NF = NFIN
@@ -448,7 +451,7 @@ def test_a_run_where_no_atom_can_settle_skips_the_interval_bounds(
     real_block = hazard._block_sum
 
     def block_spy(*args: Any) -> hazard.BlockSum:
-        given.append(args[-1])  # the settle each block receives
+        given.append(args[5])  # the settle each block receives (bounds is last, V21)
         return real_block(*args)
 
     monkeypatch.setattr(hazard, "_block_sum", block_spy)

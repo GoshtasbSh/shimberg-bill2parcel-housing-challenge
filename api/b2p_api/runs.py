@@ -17,17 +17,21 @@ import logging
 import os
 import re
 import stat
+import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import duckdb
+import numpy as np
 from b2p.public import (
+    BETA_SWEEP_FILE,
     DEFAULT_SCENARIOS,
     OUTCOME_DRAWS_FILE,
     RESULT_FILES,
     STORE,
+    BetaSweepRow,
     CountyResult,
     FunnelStage,
     LayerManifest,
@@ -46,6 +50,7 @@ from b2p.public import (
     read_outcome_draws,
     rules_hash,
     runnable_problems,
+    sweep_of,
 )
 from fastapi import APIRouter, Depends
 from pydantic import (
@@ -82,8 +87,22 @@ log = logging.getLogger("b2p_api.runs")
 # on its main thread on b2p.runs or b2p.pipeline (as log_capture did in process),
 # then {"result": run folder name} or {"error": text} for an OSError or ValueError.
 # Anything else the engine prints goes to stderr. Tests swap it for a planted child.
-RUN_CHILD = f"""\
+# Session V25 BN-2 (V08 CARRYOVER, STATUS "V08 run-job wall"): one pre-imported
+# standby run child. It is spawned ahead of a run (at submit and after each finished
+# run), imports the engine while it waits, and then reads that run's arguments; a run
+# takes it instead of paying the engine import (about 0.6 s, V08). It is single use, is
+# used only while its code, memory cap and environment equal the run's (else stopped),
+# and only for a child marked STANDBY_SAFE (it does no work before reading its stdin,
+# so a waiting standby never acts). An idle standby whose API is gone reads EOF and
+# exits. Its argv has no job token: at restore the leader's start time proves it, so a
+# standby is kept only when its start time is known.
+STANDBY_SAFE = "# b2p: standby-safe (reads its arguments before any work)\n"
+RUN_CHILD = (
+    STANDBY_SAFE
+    + f"""\
 import json, logging, os, sys, threading
+from pathlib import Path
+from b2p.public import run_simulation
 events = os.fdopen(os.dup(1), "w", encoding="utf-8")
 os.dup2(2, 1)
 def send(event):
@@ -103,8 +122,7 @@ for name in ("b2p.runs", "b2p.pipeline"):
     logger.addHandler(steps)
     logger.setLevel(logging.INFO)
 args = json.loads(sys.stdin.buffer.read())
-from pathlib import Path
-from b2p.public import run_simulation
+send({{"took": True}})
 try:
     folder = run_simulation(
         args["counties"],
@@ -122,6 +140,96 @@ except (OSError, ValueError) as exc:
     sys.exit(3)
 send({{"result": folder.name}})
 """
+)
+_standby_lock = threading.Lock()
+_standby: tuple[tuple[str, int, tuple[tuple[str, str], ...]], supervisor.Child] | None
+_standby = None
+
+
+def _child_spec(s: Settings) -> tuple[str, dict[str, str]]:
+    code = supervisor.child_code(RUN_CHILD, s.run_mem_mb)
+    return code, supervisor.child_env(s.data_dir, s.layers_dir, engine=True)
+
+
+def _standby_key(
+    code: str, env: dict[str, str], cap: int
+) -> tuple[str, int, tuple[tuple[str, str], ...]]:
+    return code, cap, tuple(sorted(env.items()))
+
+
+def _discard(child: supervisor.Child) -> None:
+    supervisor.stop_child(child, grace_s=0.0)
+    child.close()
+
+
+def prepare_standby(s: Settings) -> None:
+    """Have one standby run child waiting for the next run (no-op when a matching
+    live one already waits, or when RUN_CHILD is not marked STANDBY_SAFE)."""
+    global _standby
+    if not RUN_CHILD.startswith(STANDBY_SAFE):
+        return
+    code, env = _child_spec(s)
+    key = _standby_key(code, env, s.run_mem_mb)
+    with _standby_lock:
+        old = _standby
+        if old is not None and old[0] == key and old[1].returncode is None:
+            return
+        _standby = None
+    if old is not None:
+        _discard(old[1])
+    try:
+        child = supervisor.spawn(
+            ["-I", "-c", code], env=env, stdin=True, mem_cap_mb=s.run_mem_mb
+        )
+    except Exception as exc:
+        # BN FIX 1 and lead item A: a standby is only a speed-up. A failed spawn
+        # (EAGAIN, ENOMEM, too many open files, a thread that cannot start: spawn
+        # has already killed that child and closed its fds) never fails a submit or
+        # a published run; the next run spawns its own child. Standby path only.
+        log.warning("no standby run child: %r", exc)
+        return
+    if child.start is None:  # no start-time proof for restore: never keep it
+        _discard(child)
+        return
+    with _standby_lock:
+        if _standby is None:
+            _standby = (key, child)
+            return
+    _discard(child)  # another thread prepared one first
+
+
+def _take_standby(code: str, env: dict[str, str], cap: int) -> supervisor.Child | None:
+    global _standby
+    with _standby_lock:
+        entry, _standby = _standby, None
+    if entry is None:
+        return None
+    if entry[0] == _standby_key(code, env, cap) and entry[1].returncode is None:
+        return entry[1]
+    _discard(entry[1])
+    return None
+
+
+def standby_child() -> supervisor.Child | None:
+    """The waiting standby child, if any (tests and the API shutdown read it)."""
+    with _standby_lock:
+        return None if _standby is None else _standby[1]
+
+
+def standby_pid() -> int | None:
+    """The waiting standby's pid while it is alive, else None."""
+    child = standby_child()
+    return None if child is None or child.returncode is not None else child.pid
+
+
+def close_standby() -> None:
+    """Stop the waiting standby (API shutdown)."""
+    global _standby
+    with _standby_lock:
+        entry, _standby = _standby, None
+    if entry is not None:
+        _discard(entry[1])
+
 
 router = APIRouter(
     responses={
@@ -173,7 +281,9 @@ class RunSummary(BaseModel):
 
 
 class RunDetail(BaseModel):
-    """One run: its frozen manifest, status, cheap staleness and state results."""
+    """One run: its frozen manifest, status, cheap staleness and state results.
+    V21 3b: a 2.x run's beta sensitivity sweep (its own job, queued after the run):
+    "computing" until it exists, then "ready" with its rows; a 1.x run has none."""
 
     manifest: RunManifest
     status: Status
@@ -181,6 +291,13 @@ class RunDetail(BaseModel):
     stale_reasons: list[str]
     state: list[StateResult]
     label: str
+    beta_sweep_status: Literal["not_applicable", "computing", "ready"]
+    beta_sweep: list[BetaSweepRow] | None = None
+    # V21 (lead): what the run warns about without refusing (manifest.warnings),
+    # such as a fitted file fitted on another data.lock
+    warnings: list[str] = Field(default_factory=list)
+    # V21 (lead, V20-fit): classes that add 0 units in some draws (manifest.fit_notes)
+    fit_notes: list[str] = Field(default_factory=list)
 
 
 class InputCheck(BaseModel):
@@ -197,6 +314,9 @@ class ScenarioDelta(BaseModel):
     median: float | None
     p10: float | None
     p90: float | None
+    # V21 WP3 part 2 (D-2.6): True when either run's state result is stamped
+    # partial, so the delta is never shown as an unstamped headline number.
+    partial: bool = False
     # V30 (checker 2026-11-16): set when the two runs leave out different counties,
     # so the state totals sum other counties.
     note: str | None = None
@@ -502,18 +622,43 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
     """
     if ctx.cancelled:
         raise JobCancelled
+    code, env = _child_spec(s)
+    # V25 BN-2: the waiting standby (engine already imported) when it matches.
+    standby = _take_standby(code, env, s.run_mem_mb)
+    if standby is not None:
+        try:
+            return _simulate_in(ctx, args, standby, standby=True)
+        except _StandbyLost:
+            # BN FIX 5: it died (an idle watchdog kill, an external signal) before
+            # it said it took the arguments, so no run began: retry once, fresh.
+            log.warning("standby run child %d ended before its run", standby.pid)
+        if ctx.cancelled:
+            raise JobCancelled
     child = supervisor.spawn(
-        ["-I", "-c", supervisor.child_code(RUN_CHILD, s.run_mem_mb)],
-        env=supervisor.child_env(s.data_dir, s.layers_dir, engine=True),
+        ["-I", "-c", code],
+        env=env,
         stdin=True,
         job=ctx.job_id,
         mem_cap_mb=s.run_mem_mb,
     )
+    return _simulate_in(ctx, args, child, standby=False)
+
+
+class _StandbyLost(Exception):
+    """A standby run child ended before it took its run's arguments."""
+
+
+def _simulate_in(
+    ctx: JobContext, args: dict[str, Any], child: supervisor.Child, *, standby: bool
+) -> str:
+    """simulate's body for one child. Raise _StandbyLost for a standby that ended
+    before its took line: only then is a retry safe (no run work began)."""
     result: str | None = None
     error: str | None = None
+    took = False
 
     def on_line(line: bytes) -> None:
-        nonlocal result, error
+        nonlocal result, error, took
         try:
             event = json.loads(line)
         except ValueError:
@@ -521,7 +666,9 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
             return
         if not isinstance(event, dict):
             return
-        if "step" in event:
+        if "took" in event:
+            took = True
+        elif "step" in event:
             # Scratch first: a client that sees the step must find the scratch named.
             ctx.note_scratch()
             ctx.add_step(str(event["step"]), round(float(event["elapsed_s"]), 6))
@@ -547,6 +694,8 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
             return _checked_run_id(out, result)
         if ctx.cancelled:
             raise JobCancelled from None
+        if standby and not took:
+            raise _StandbyLost from None
         ctx.fail("memory_cap", OVER_MEMORY.format(cap=over.cap_mb))
     except BaseException:
         if supervisor.stop_child(child):
@@ -563,6 +712,8 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
         ctx.drop_scratch()
     if ctx.cancelled:
         raise JobCancelled
+    if standby and not took and error is None:
+        raise _StandbyLost
     if error is not None:
         ctx.fail("run_failed", sentence(error))
     if done.returncode != 0 or result is None:
@@ -575,6 +726,102 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
         )
         raise RuntimeError(f"the run child ended with status {done.returncode}")
     return result
+
+
+# V21 3b (lead decision (c)): the beta sweep child, supervised like the run child.
+SWEEP_CHILD = """\
+import json, os, sys
+events = os.fdopen(os.dup(1), "w", encoding="utf-8")
+os.dup2(2, 1)
+def send(event):
+    events.write(json.dumps(event) + "\\n")
+    events.flush()
+args = json.loads(sys.stdin.buffer.read())
+from pathlib import Path
+from b2p.public import run_sweep
+try:
+    folder = run_sweep(Path(args["run"]), Path(args["data"]))
+except (OSError, ValueError) as exc:
+    send({"error": str(exc)})
+    sys.exit(3)
+send({"result": folder.name})
+"""
+_SWEEP = TypeAdapter(list[BetaSweepRow])
+
+
+def _is_2x(folder: Path) -> bool:
+    """True when the run folder's manifest names a 2.x assumption set (the fitted
+    hazard, which has a beta sweep)."""
+    try:
+        m = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        return int(str(m["assumptions"]["version"]).split(".")[0]) >= 2
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def beta_sweep_of(
+    folder: Path,
+) -> tuple[Literal["not_applicable", "computing", "ready"], list[BetaSweepRow] | None]:
+    """The run's beta sweep status and rows (V21 3b): a 1.x run has none; a 2.x run
+    is "computing" until its whole sweep folder exists (b2p.public.sweep_of)."""
+    if not _is_2x(folder):
+        return "not_applicable", None
+    found = sweep_of(folder)
+    if found is None:
+        return "computing", None
+    return "ready", _SWEEP.validate_json((found / BETA_SWEEP_FILE).read_bytes())
+
+
+def sweep_child(ctx: JobContext, s: Settings, folder: Path) -> str:
+    """Run b2p.public.run_sweep on folder in a supervised child and return the
+    sweep folder name; an engine OSError or ValueError fails the job sweep_failed."""
+    child = supervisor.spawn(
+        ["-I", "-c", supervisor.child_code(SWEEP_CHILD, s.run_mem_mb)],
+        env=supervisor.child_env(s.data_dir, s.layers_dir, engine=True),
+        stdin=True,
+        job=ctx.job_id,
+        mem_cap_mb=s.run_mem_mb,
+    )
+    result: str | None = None
+    error: str | None = None
+
+    def on_line(line: bytes) -> None:
+        nonlocal result, error
+        try:
+            event = json.loads(line)
+        except ValueError:
+            return
+        if isinstance(event, dict) and "result" in event:
+            result = str(event["result"])
+        elif isinstance(event, dict) and "error" in event:
+            error = str(event["error"])
+
+    try:
+        done = supervisor.communicate(
+            child,
+            json.dumps({"run": str(folder), "data": str(s.data_dir)}).encode("utf-8"),
+            on_line=on_line,
+            stderr_tail=RUN_STDERR_TAIL,
+        )
+    except supervisor.ChildOverMemory as over:
+        supervisor.stop_child(child)
+        ctx.fail("memory_cap", OVER_MEMORY.format(cap=over.cap_mb))
+    except BaseException:
+        supervisor.stop_child(child)
+        child.close()
+        raise
+    supervisor.stop_child(child)
+    if result is not None:
+        return result
+    if error is not None:
+        ctx.fail("sweep_failed", sentence(error))
+    raise RuntimeError(f"the sweep child ended with status {done.returncode}")
+
+
+def _sweep_work(ctx: JobContext, s: Settings, folder: Path) -> dict[str, str]:
+    """The beta sweep job of a 2.x run folder."""
+    sweep_child(ctx, s, folder)
+    return {"run_id": folder.name}
 
 
 def _run_work(
@@ -604,6 +851,9 @@ def _run_work(
             "nonce": ctx.job_id,
         },
     )
+    if _is_2x(out / run_id):  # V21 3b (lead decision (c)): the sweep follows
+        ctx.queue("sweep", functools.partial(_sweep_work, s=s, folder=out / run_id))
+    prepare_standby(s)  # V25 BN-2: the next run's child imports while none runs
     return {
         "run_id": run_id,
         "rules_version": record.version,
@@ -640,6 +890,7 @@ def create_run(
     work = functools.partial(
         _run_work, s=s, project_id=project_id, req=fixed, record=record
     )
+    prepare_standby(s)  # V25 BN-2: it imports the engine while the job waits
     return runner.submit("run", project_id, work, pins=submit_pins(s))
 
 
@@ -697,6 +948,7 @@ def get_run(project_id: str, run_id: str, s: SettingsDep) -> RunDetail:
     _, folder, m = project_run(s, project_id, run_id)
     project = store.read_project(s, project_id)
     reasons = stale_reasons(m, current_snapshots(s), assumption_facts(s))
+    sweep_status, sweep = beta_sweep_of(folder)
     return RunDetail(
         manifest=m,
         status=run_status(project, run_id),
@@ -704,6 +956,10 @@ def get_run(project_id: str, run_id: str, s: SettingsDep) -> RunDetail:
         stale_reasons=reasons,
         state=_results(folder, "state.json", _STATE),
         label=s.label,
+        beta_sweep_status=sweep_status,
+        beta_sweep=sweep,
+        warnings=list(m.warnings),
+        fit_notes=list(m.fit_notes),
     )
 
 
@@ -873,7 +1129,12 @@ def diff_runs(project_id: str, run_id: str, against: str, s: SettingsDep) -> Run
     def band(key: tuple[str, str]) -> tuple[float, float, float] | None:
         if key not in da.diff or key not in db.diff:
             return None
-        return paired_band(da.diff[key], db.diff[key])
+        # V21: rounding noise is not a number (the run's own rule, rqmc.sign_tol)
+        today = [x[key] for x in (da.today, db.today) if key in x]
+        return paired_band(
+            da.diff[key], db.diff[key],
+            today=np.concatenate(today) if today else None,
+        )  # fmt: skip
 
     both = [sc for sc in m.scenarios if sc in o.scenarios]
     left_a = {
@@ -883,6 +1144,10 @@ def diff_runs(project_id: str, run_id: str, against: str, s: SettingsDep) -> Run
     left_b = {
         r.scenario: set(r.excluded_counties)
         for r in _results(other_folder, "state.json", _STATE)
+    }
+    partial_a = {r.scenario: r.partial for r in _results(folder, "state.json", _STATE)}
+    partial_b = {
+        r.scenario: r.partial for r in _results(other_folder, "state.json", _STATE)
     }
 
     def note(sc: str) -> str | None:
@@ -899,12 +1164,20 @@ def diff_runs(project_id: str, run_id: str, against: str, s: SettingsDep) -> Run
     scenarios: list[ScenarioDelta] = []
     for sc in both:
         q = band((sc, ""))
+        stamped = partial_a.get(sc, False) or partial_b.get(sc, False)
         scenarios.append(
-            none.model_copy(update={"scenario": sc, "note": note(sc)})
+            none.model_copy(
+                update={"scenario": sc, "note": note(sc), "partial": stamped}
+            )
             if q is None
             else ScenarioDelta(
-                scenario=sc, median=q[0], p10=q[1], p90=q[2], note=note(sc)
-            )
+                scenario=sc,
+                median=q[0],
+                p10=q[1],
+                p90=q[2],
+                note=note(sc),
+                partial=stamped,
+            )  # fmt: skip
         )
     wanted = set(both)
     a_rows = {

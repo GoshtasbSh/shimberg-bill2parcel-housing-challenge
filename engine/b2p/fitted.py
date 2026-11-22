@@ -31,7 +31,8 @@ from b2p.rules import parse_yaml
 FITTED = REPO / "validation" / "fitted"
 # 2: an unfit (NaN) value is written as JSON null (strict JSON, lead 2026-11-16)
 # 3: the pooled 2-4 unit alpha (protocol option_class_rule, lead decision 2026-11-19)
-SCHEMA = 3
+# 4: the smooth best-hazard alpha (option_class_rule 2.0.0, team lead 2026-11-19)
+SCHEMA = 4
 # Written with every file, beside the summary label (not a Fitted field).
 UNFIT_LABEL = (
     "null alpha: the class cell is unfit in that draw (no alpha matches its fit-year "
@@ -55,6 +56,12 @@ POOLED_LABEL = (
     "estimate: one alpha for picked 2-unit and 3-4 unit options, fitted per draw at "
     "each sweep beta to their summed BPS target; chosen after the per-class fit "
     "(protocol option_class_rule)"
+)
+# The smooth best-hazard alpha (option_class_rule 2.0.0, team lead 2026-11-19).
+SMOOTH_LABEL = (
+    "estimate: 1-unit, pooled 2-4 and 5+ alphas solved jointly per draw at each sweep "
+    "beta so the smooth best-hazard class units equal the BPS targets; choice scale 1 "
+    "(protocol option_class_rule 2.0.0); the hazard reads these"
 )
 # The new-plat line (D-1.42; lead, STATUS "V21 ADU and new-plat answers").
 NEW_PLAT_LABEL = (
@@ -123,6 +130,12 @@ class Fitted:
     # options of those classes. Required in a real file; a planted file may omit it.
     alpha_pooled_2_4_by_beta: dict[str, dict[str, list[float]]] | None = None
     pooled_2_4_label: str = ""
+    # V20-fit schema 4: beta (the keys of alpha_draws_by_beta) -> county fips -> n
+    # rows of one alpha per class (CLASSES order; the 2-units column is the pooled
+    # 2-4 class, 3-4 units -inf) solved under the smooth best-hazard rule (protocol
+    # option_class_rule 2.0.0). The hazard reads these. Required in a real file.
+    alpha_smooth_by_beta: dict[str, dict[str, list[list[float]]]] | None = None
+    smooth_label: str = ""
 
     def alpha_array(self) -> Any:
         """The county's alpha_draws as a float array (n, classes)."""
@@ -205,6 +218,7 @@ def _check(f: Fitted) -> None:
     _check_draws(f)
     _check_sweep(f)
     _check_pooled(f)
+    _check_smooth(f)
     for name, value, size in (("data_lock_sha", f.data_lock_sha, 64),
                               ("code_sha", f.code_sha, 40)):  # fmt: skip
         if len(value) != size or not _HEX.fullmatch(value):
@@ -361,6 +375,33 @@ def _check_pooled(f: Fitted) -> None:
             )
 
 
+def _check_smooth(f: Fitted) -> None:
+    import numpy as np
+
+    by = f.alpha_smooth_by_beta
+    if by is None:
+        if not f.planted:
+            raise ValueError("alpha_smooth_by_beta: required in a real fitted file")
+        return
+    if f.smooth_label != SMOOTH_LABEL:
+        raise ValueError(f"smooth_label: must be {SMOOTH_LABEL!r}")
+    if f.alpha_draws_by_beta is None or list(by) != list(f.alpha_draws_by_beta):
+        raise ValueError(
+            "alpha_smooth_by_beta: needs the same betas as alpha_draws_by_beta"
+        )
+    want = (REPLICATES * f.draws_points, len(CLASSES))
+    for key, row in by.items():
+        if not isinstance(row, dict) or list(row) != [f.county_fips]:
+            raise ValueError(f"alpha_smooth_by_beta[{key}]: one county {f.county_fips}")
+        a = np.asarray(row[f.county_fips], dtype=np.float64)
+        if a.shape != want:
+            raise ValueError(
+                f"alpha_smooth_by_beta[{key}]: rows {a.shape}, need {want}"
+            )
+        if np.isposinf(a).any():
+            raise ValueError(f"alpha_smooth_by_beta[{key}]: +inf is not an intercept")
+
+
 def _registered(f: Fitted, path: Path, sha_path: Path) -> str:
     """Return the registered protocol sha; raise when the protocol was edited or a
     method of f has no measured e0 in it."""
@@ -461,3 +502,40 @@ def load(
         raise ValueError(f"refused: {path.name} is a planted (test) file")
     _check(f)
     return f
+
+
+def rebind(
+    path: Path,
+    folder: Path = FITTED,
+    protocol_path: Path = protocol.PROTOCOL,
+    sha_path: Path = protocol.SHA_FILE,
+    *,
+    code_sha: str | None = None,
+) -> tuple[Path, list[str]]:
+    """Write the fitted record of path again under the registered protocol (after a
+    re-registration that changed no fitted value, V20-fit 2026-11-22), optionally
+    naming the code sha the fit ran on; return the new path and the top-level keys
+    that differ. Refuse bytes that are not the name's sha and any difference other
+    than protocol_sha and (when given) code_sha. The old file is removed."""
+    body = path.read_bytes()
+    want = path.stem.split("-", 1)[1]
+    if hashlib.sha256(body).hexdigest() != want:
+        raise ValueError(f"refused: {path.name} is not its name's sha")
+    raw = json.loads(body, parse_constant=_no_constant)
+    before = dict(raw)
+    for k in ("schema", "protocol_sha", "alpha_summary_label", "alpha_unfit_label"):
+        raw.pop(k, None)
+    data: dict[str, Any] = {k: None if v is None else _dec(v) for k, v in raw.items()}
+    data["e_to_beta"] = [tuple(p) for p in data["e_to_beta"]]
+    if code_sha is not None:
+        data["code_sha"] = code_sha
+    new = write(Fitted(**data), folder, protocol_path, sha_path)
+    after = json.loads(new.read_bytes(), parse_constant=_no_constant)
+    diff = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+    allowed = {"protocol_sha"} | ({"code_sha"} if code_sha is not None else set())
+    if not set(diff) <= allowed:
+        new.unlink()
+        raise ValueError(f"refused: a rebind changed {sorted(set(diff) - allowed)}")
+    if new != path:
+        path.unlink()
+    return new, diff

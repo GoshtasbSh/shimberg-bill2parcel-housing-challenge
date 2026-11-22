@@ -107,12 +107,27 @@ def neutral(
     )
 
 
+# V21: the max_g tests pin max_g@1.0.0 (the registry default is smooth_max@2.0.0)
+MAX_G = methods.ref("option_rule", "max_g")
 NO_CAP = methods.resolve(
     {
         **methods.default_methods(),
+        "option_rule": MAX_G,
         "demand_ceiling": methods.ref("demand_ceiling", "none"),
     }
 )
+
+
+@pytest.fixture
+def pin_max_g(monkeypatch: pytest.MonkeyPatch) -> None:
+    """V21: a test of the max_g path and its settle runs with max_g@1.0.0 as the
+    registry default (smooth_max@2.0.0 is the default since 2026-11-19)."""
+    monkeypatch.setattr(
+        methods, "DEFAULTS", {**methods.DEFAULTS, "option_rule": "max_g"}
+    )
+
+
+pytestmark = pytest.mark.usefixtures("pin_max_g")
 
 
 # --- the V16 oracle -----------------------------------------------------------

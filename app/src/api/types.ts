@@ -648,6 +648,8 @@ export interface paths {
         /**
          * Export Run
          * @description Answer 501 for every export kind until Session 12; no file is ever served.
+         *     V21 3b (lead condition 2): a 2.x run with no beta sweep answers 409
+         *     sweep_missing first, naming `b2p run sweep`.
          */
         get: operations["export_run_api_projects__project_id__runs__run_id__exports__kind__get"];
         put?: never;
@@ -838,6 +840,38 @@ export interface components {
              * @default false
              */
             time_path: boolean;
+        };
+        /**
+         * BetaSweepRow
+         * @description One sweep beta's bill minus today five-year permits band of a county or the
+         *     state on the 2.x path (V21 3b; team lead "e0 denominator and beta"): the median,
+         *     p10 and p90 over the draws with every draw at that beta and alpha refitted at it.
+         *     note says beta is not identified; label names where the sweep came from.
+         */
+        BetaSweepRow: {
+            /** Beta */
+            beta: number;
+            /** County Fips */
+            county_fips: string | null;
+            /** Label */
+            label: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "county" | "state";
+            /** Median */
+            median: number | null;
+            /** No Estimate Reason */
+            no_estimate_reason: string | null;
+            /** Note */
+            note: string;
+            /** P10 */
+            p10: number | null;
+            /** P90 */
+            p90: number | null;
+            /** Scenario */
+            scenario: string;
         };
         /**
          * BillInfo
@@ -1317,7 +1351,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "rules" | "assumptions" | "assumption_key" | "baseline" | "parcels" | "ceilings" | "layer_snapshot" | "state_pack";
+            role: "rules" | "assumptions" | "assumption_key" | "baseline" | "parcels" | "ceilings" | "layer_snapshot" | "state_pack" | "fitted";
             /** Sha256 */
             sha256: string;
         };
@@ -1344,7 +1378,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "compile" | "run" | "refresh" | "calibrate";
+            kind: "compile" | "run" | "refresh" | "calibrate" | "sweep";
             /**
              * Pins
              * @default []
@@ -1887,8 +1921,19 @@ export interface components {
         /**
          * RunDetail
          * @description One run: its frozen manifest, status, cheap staleness and state results.
+         *     V21 3b: a 2.x run's beta sensitivity sweep (its own job, queued after the run):
+         *     "computing" until it exists, then "ready" with its rows; a 1.x run has none.
          */
         RunDetail: {
+            /** Beta Sweep */
+            beta_sweep?: components["schemas"]["BetaSweepRow"][] | null;
+            /**
+             * Beta Sweep Status
+             * @enum {string}
+             */
+            beta_sweep_status: "not_applicable" | "computing" | "ready";
+            /** Fit Notes */
+            fit_notes?: string[];
             /** Label */
             label: string;
             manifest: components["schemas"]["RunManifest"];
@@ -1903,6 +1948,8 @@ export interface components {
              * @enum {string}
              */
             status: "unpublished" | "published" | "archived";
+            /** Warnings */
+            warnings?: string[];
         };
         /**
          * RunDiff
@@ -1950,12 +1997,16 @@ export interface components {
             fingerprint?: {
                 [key: string]: unknown;
             } | null;
+            /** Fit Notes */
+            fit_notes?: string[];
             /** Frame Hash */
             frame_hash?: string | null;
             /** Geography */
             geography: string;
             /** Git Commit */
             git_commit: string | null;
+            /** Git Dirty */
+            git_dirty?: boolean | null;
             /** Hard Cost */
             hard_cost?: {
                 [key: string]: unknown;
@@ -2023,6 +2074,8 @@ export interface components {
             store_fingerprint?: string | null;
             /** Tree Hash */
             tree_hash?: string | null;
+            /** Warnings */
+            warnings?: string[];
         };
         /**
          * RunRequest
@@ -2099,6 +2152,11 @@ export interface components {
             p10: number | null;
             /** P90 */
             p90: number | null;
+            /**
+             * Partial
+             * @default false
+             */
+            partial: boolean;
             /** Scenario */
             scenario: string;
         };
@@ -2241,6 +2299,8 @@ export interface components {
             p_gt0: number | null;
             /** @default null */
             p_meaningful: number | null;
+            /** @default false */
+            partial: boolean;
             /**
              * @description false until V26 defines the pooled backtest gate
              * @constant
@@ -2287,6 +2347,13 @@ export interface components {
             p10: number;
             /** P90 */
             p90: number;
+            /**
+             * Partial
+             * @default false
+             */
+            partial: boolean;
+            /** Partial Label */
+            partial_label?: string | null;
             /** Pooled Gate Passed */
             pooled_gate_passed: boolean;
             /** Scenario */

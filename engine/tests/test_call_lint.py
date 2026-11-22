@@ -244,3 +244,43 @@ def test_shutil_move_is_red_in_every_form() -> None:
 
 def test_shutil_move_is_green_in_b2p_io() -> None:
     assert check("import shutil\nshutil.move(a, b)\n", Path("engine/b2p/io.py")) == []
+
+
+# --- rule set spawn (V21, lead decision after V23's SIGSEGV): no fork --------------
+
+
+def test_subprocess_and_fork_are_red_in_engine_and_api_code() -> None:
+    src = (
+        "import os\nimport subprocess\nfrom subprocess import Popen\n"
+        "subprocess.run(['git'])\nsubprocess.check_output(['x'])\nos.fork()\n"
+        "os.system('x')\nos.posix_spawn('/bin/x', ['x'], {})\n"
+    )
+    for rel in (ENGINE, Path("api/b2p_api/runs.py")):
+        problems = check(src, rel)
+        joined = " ".join(problems)
+        for name in ("subprocess.Popen", "subprocess.run", "subprocess.check_output",
+                     "os.fork", "os.system", "os.posix_spawn"):  # fmt: skip
+            assert name in joined, (rel, name)
+        assert all("use b2p.io.spawn" in p for p in problems)
+
+
+def test_spawn_is_free_in_b2p_io_the_supervisor_tools_and_bench() -> None:
+    src = (
+        "import os\nimport subprocess\nsubprocess.run(['x'])\n"
+        "os.posix_spawn('/x', [], {})\n"
+    )
+    for rel in ("engine/b2p/io.py", "api/b2p_api/supervisor.py",
+                "tools/call_lint.py", "bench/cases/__init__.py"):  # fmt: skip
+        assert check(src, Path(rel)) == [], rel
+
+
+def test_subprocess_error_types_stay_green() -> None:
+    src = (
+        "import subprocess\n"
+        "try:\n    pass\nexcept (subprocess.SubprocessError, OSError):\n    pass\n"
+    )
+    assert check(src) == []
+
+
+def test_the_repo_has_no_spawn_outside_b2p_io() -> None:
+    assert [p for p in lint.check_tree(ROOT) if "b2p.io.spawn" in p] == []

@@ -12,6 +12,7 @@ any part never share an atom. Session V18 (WP3) added fold_patterns: at most two
 patterns per scenario keep their own rows, the rest fold into "other" (D-1.32).
 """
 
+import dataclasses
 import io
 import json
 from collections.abc import Mapping, Sequence
@@ -26,9 +27,9 @@ import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
 from b2p.fees import fee_context
-from b2p.hazard import CLASSES, Adu, Atoms, group_atoms
+from b2p.hazard import CLASSES, Adu, Atoms, RDevTerms, group_atoms
 from b2p.histograms import NFIN, TODAY, FinanceTerms, GeoCell, geo_cells
-from b2p.options import BPS_CLASSES, cost_group_index, spec
+from b2p.options import BPS_CLASSES, R_DEV_CLASSES, cost_group_index, spec
 from b2p.pipeline import RUN_OPTIONS, read_parcels
 from b2p.proforma import VALUATIONS
 from b2p.store import COUNTY_FIPS
@@ -182,6 +183,50 @@ def atom_order(row: Array) -> Array:
     return np.argsort(row, kind="stable")
 
 
+def distinct_rows(key: Array) -> tuple[Array, Array]:
+    """Return the sorted distinct rows of an (n, c) int64 key and each row's index
+    into them: np.unique(key, axis=0, return_inverse=True) by one lexsort (V21 WP1
+    FIX, performance; same rows and indices)."""
+    key = np.ascontiguousarray(key, dtype=np.int64)
+    n = key.shape[0]
+    order = np.lexsort(key.T[::-1])
+    srt = key[order]
+    new = np.empty(n, dtype=bool)
+    new[0] = True
+    np.any(srt[1:] != srt[:-1], axis=1, out=new[1:])
+    inverse = np.empty(n, dtype=np.intp)
+    inverse[order] = np.cumsum(new) - 1
+    return srt[new], inverse
+
+
+def pattern_codes(text: Array, patterns: dict[str, int]) -> Array:
+    """Return each lot's rule-pattern code, adding new patterns to patterns in the
+    order of first appearance (V21 WP1 FIX2: one np.unique instead of a dict lookup
+    per lot; the same codes)."""
+    text = np.asarray(text, dtype=object)
+    if text.size == 0:
+        return np.zeros(0, dtype=np.int64)
+    uniq, first, inverse = np.unique(text, return_index=True, return_inverse=True)
+    code_of = np.empty(uniq.size, dtype=np.int64)
+    for j in np.argsort(first, kind="stable"):
+        code_of[j] = patterns.setdefault(str(uniq[j]), len(patterns))
+    return code_of[inverse.reshape(-1)]
+
+
+def longest_text(rules: Array) -> Array:
+    """Return per column of rules (slots x lots) the longest text, the first slot
+    on a tie (as max(..., key=len)); V21 WP1 FIX2: lengths of the distinct texts,
+    one argmax."""
+    rules = np.asarray(rules, dtype=object)
+    k, n = rules.shape
+    if n == 0:
+        return np.zeros(0, dtype=object)
+    uniq, inverse = np.unique(rules.ravel(), return_inverse=True)
+    size = np.fromiter((len(x) for x in uniq), dtype=np.int64, count=uniq.size)
+    pick = np.argmax(size[inverse.reshape(k, n)], axis=0)
+    return rules[pick, np.arange(n)]
+
+
 def keyed_atoms(
     key: Array,
     millage: Array,
@@ -193,6 +238,7 @@ def keyed_atoms(
     adu: Adu,
     finance: FinanceTerms | None,
     group: bool = True,
+    rdev: RDevTerms | None = None,
 ) -> tuple[Atoms, Array]:
     """Return the grouped atoms of n lots and the distinct row keys they use.
 
@@ -208,8 +254,7 @@ def keyed_atoms(
         rows = np.zeros((0, key.shape[1] if key.ndim == 2 else 0), dtype=np.int64)
         row = np.zeros(0, dtype=np.int64)
     else:
-        rows, row = np.unique(key, axis=0, return_inverse=True)
-        row = row.reshape(-1)
+        rows, row = distinct_rows(key)
     order = atom_order(row)
     k = len(SLOTS)
     carry = (
@@ -244,6 +289,8 @@ def keyed_atoms(
             np.asarray(adu.valid, dtype=bool)[order],
         ),
     )
+    if rdev is not None:  # V21 WP2 (D-1.43): the lots' r_dev terms, in atom order
+        atoms = dataclasses.replace(atoms, rdev=rdev.take(order))
     return (group_atoms(atoms) if group else atoms), rows
 
 
@@ -326,9 +373,7 @@ def _side_lots(
         text = pc.fill_null(pc.cast(table.column("causing_rules"), pa.string()), "")
         rules = np.asarray(text.to_numpy(zero_copy_only=False), dtype=object)
         rules = rules.reshape(k, n)
-        pattern_text = np.array(
-            [max(rules[:, i], key=len) for i in range(n)], dtype=object
-        )
+        pattern_text = longest_text(rules)
     else:
         pattern_text = np.full(n, "", dtype=object)
     adu = Adu(fin[j], np.zeros(n), np.ones(n), adu_ok)
@@ -344,20 +389,101 @@ def _side_lots(
     )
 
 
+def _side_rdev(
+    folder: Path, path: Path, side: str, n: int, valid: Array, adu: Adu
+) -> RDevTerms | None:
+    """Return one side's r_dev terms (V21 WP2, D-1.43) when its scenario folder has
+    rdev.json (benchmark 4), else None. A slot depends on r_dev when it is valid and
+    its local spaces per unit (rdev.parquet) are below its class's high, the test of
+    b2p.histograms; fees and review are the options file's cost_fees and
+    cost_review (the _today twins on a today side)."""
+    meta_path = folder / "rdev.json"
+    if side == "today" and folder.name == TODAY:
+        return None
+    if not meta_path.is_file():
+        return None
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    if list(meta["options"]) != list(RUN_OPTIONS):
+        raise ValueError(f"{meta_path}: options differ from the run's")
+    k = len(RUN_OPTIONS)
+    sfx = "" if side == "bill" else "_today"
+    base = pq.read_table(
+        folder / "rdev.parquet", columns=[f"parking_min_per_unit{sfx}"]
+    )
+    base_k = _col(base, f"parking_min_per_unit{sfx}", np.float64, k, n)
+    cost = pq.read_table(path, columns=[f"cost_fees{sfx}", f"cost_review{sfx}"])
+    fees = _col(cost, f"cost_fees{sfx}", np.float64, k, n)
+    review = _col(cost, f"cost_review{sfx}", np.float64, k, n)
+    units = _col(pq.read_table(path, columns=[_SIDE[side]["units"]]),
+                 _SIDE[side]["units"], np.float64, k, n)  # fmt: skip
+    rcls = np.array(
+        [R_DEV_CLASSES.index(spec(o).r_dev_class) for o in RUN_OPTIONS], np.int64
+    )
+    high = np.asarray(meta["high"], dtype=np.float64)[rcls][:, None]
+    cps = np.asarray(meta["cost_per_space"], dtype=np.float64)
+    j = RUN_OPTIONS.index(ADU)
+    keep = [i for i, o in enumerate(RUN_OPTIONS) if o != ADU]
+    below = np.where(np.isfinite(base_k), base_k, np.inf) < high
+    dep = below[keep].T & np.asarray(valid, dtype=bool)
+    adu_dep = below[j] & np.asarray(adu.valid, dtype=bool)
+    clean = np.where(np.isfinite(base_k), base_k, 0.0)
+    return RDevTerms(
+        base=clean[keep].T, fees=np.nan_to_num(fees[keep].T),
+        review=np.nan_to_num(review[keep].T), dep=dep, cps=cps[keep], rcls=rcls[keep],
+        adu_base=clean[j], adu_fees=np.nan_to_num(fees[j]),
+        adu_review=np.nan_to_num(review[j]), adu_dep=adu_dep, adu_cps=float(cps[j]),
+        adu_rcls=int(rcls[j]), adu_units=np.nan_to_num(units[j]),
+    )  # fmt: skip
+
+
+def _cat_rdev(parts: list[RDevTerms | None], valid: list[Array]) -> RDevTerms | None:
+    """The sides' r_dev terms appended in side order; a side without r_dev gets no
+    dependent slot. None when no side has r_dev."""
+    have = [p for p in parts if p is not None]
+    if not have:
+        return None
+    first = have[0]
+    filled = []
+    for p, v in zip(parts, valid, strict=True):
+        if p is not None:
+            filled.append(p)
+            continue
+        n, k = np.asarray(v).shape
+        z2, z1 = np.zeros((n, k)), np.zeros(n)
+        filled.append(first._replace(
+            base=z2, fees=z2, review=z2, dep=np.zeros((n, k), bool), adu_base=z1,
+            adu_fees=z1, adu_review=z1, adu_dep=np.zeros(n, bool), adu_units=np.ones(n),
+        ))  # fmt: skip
+
+    def cat(name: str) -> Array:
+        return np.concatenate([np.asarray(getattr(r, name)) for r in filled])
+
+    return first._replace(
+        base=cat("base"), fees=cat("fees"), review=cat("review"), dep=cat("dep"),
+        adu_base=cat("adu_base"), adu_fees=cat("adu_fees"),
+        adu_review=cat("adu_review"), adu_dep=cat("adu_dep"),
+        adu_units=cat("adu_units"),
+    )  # fmt: skip
+
+
 def run_atoms(
     run_folder: Path,
     data: Path | None = None,
     place_key: bool = False,
     group: bool = True,
+    table: pa.Table | None = None,
 ) -> AtomSet:
     """Return the atoms of a deterministic run folder: today once, then every
     scenario's bill side and its own today when it has one (b2p.histograms.build
     reads the same files). data is the store the run read (default: run.json's);
-    group False keeps one atom per lot and side (the upper bound of the count)."""
+    group False keeps one atom per lot and side (the upper bound of the count). table
+    is the parcels table the run already read (V21: a simulation chunk passes it, so
+    the parcels are read once); None reads it from the store."""
     run = json.loads((run_folder / "run.json").read_text(encoding="utf-8"))
     store = data if data is not None else Path(run["parcels"]["store"]).parent
     counties = [int(c) for c in run["counties"]]
-    table = read_parcels(store, counties)
+    if table is None:
+        table = read_parcels(store, counties)
     n = table.num_rows
     ids = pc.cast(table.column("parcel_id"), pa.string()).combine_chunks()
     co_no = np.asarray(table.column("co_no").to_numpy(), dtype=np.int64)
@@ -378,11 +504,13 @@ def run_atoms(
     patterns: dict[str, int] = {"": 0}
     lots: dict[tuple[str, str], int] = {}
     missing: dict[tuple[str, str], int] = {}
+    rdev_parts: list[RDevTerms | None] = []
     for s_i, (scenario, side, path) in enumerate(sides):
         fin, units, sale, valid, eff, adu, text, miss = _side_lots(
             path, side, n, finance, ids
         )
-        code = np.array([patterns.setdefault(t, len(patterns)) for t in text])
+        rdev_parts.append(_side_rdev(run_folder / scenario, path, side, n, valid, adu))
+        code = pattern_codes(text, patterns)
         key = np.stack([np.full(n, s_i), county, cell, code, fees.area], axis=1).astype(
             np.int64
         )
@@ -392,8 +520,9 @@ def run_atoms(
     cat = [np.concatenate([p[i] for p in parts]) for i in range(7)]
     adu = Adu(*(np.concatenate([p[7][i] for p in parts]) for i in range(4)))
     atoms, rows = keyed_atoms(
-        cat[0], cat[1], cat[2], cat[3], cat[4], cat[5], cat[6], adu, finance, group
-    )
+        cat[0], cat[1], cat[2], cat[3], cat[4], cat[5], cat[6], adu, finance, group,
+        _cat_rdev(rdev_parts, [p[6] for p in parts]),
+    )  # fmt: skip
     text_of = {v: t for t, v in patterns.items()}
     keys = [
         RowKey(

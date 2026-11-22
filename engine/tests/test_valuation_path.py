@@ -175,7 +175,11 @@ def test_p_profit_reads_for_sale_rows_at_one() -> None:
     got = p_profit(
         bc, br, frame, ["townhouse", "townhouse"], np.zeros(2), [True, False]
     )
-    c = np.asarray(frame.cost_mult)
+    # V21 WP2 (lead decision "For-sale stack in simulation"): with the for-sale
+    # keys registered (V11e, 1.12.1) the for-sale row reads the fixed for-sale cost
+    # stack at value multiplier 1.
+    assert frame.cost_mult_for_sale is not None
+    c = np.asarray(frame.cost_mult_for_sale)
     from b2p.options import cost_group_index
 
     g = cost_group_index("townhouse")

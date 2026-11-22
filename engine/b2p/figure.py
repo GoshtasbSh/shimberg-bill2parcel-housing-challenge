@@ -201,6 +201,9 @@ class StateFigure(_Figure):
     excluded_counties: list[CountyFips]
     excluded_parcel_share: Share | None = None
     tier_counts: dict[CoverageTier, int] = Field(default_factory=dict)
+    # V21 WP3 part 2 (D-2.6): a partial state Figure (StateResult.partial) carries
+    # source_status "partial", so no reader shows it as an unstamped headline.
+    partial: bool = False
 
     @field_validator("pooled_gate_passed", mode="before")
     @classmethod
@@ -209,6 +212,12 @@ class StateFigure(_Figure):
         if not isinstance(value, bool):
             raise ValueError("pooled_gate_passed is a JSON boolean")
         return value
+
+    @model_validator(mode="after")
+    def _partial_is_stamped(self) -> "StateFigure":
+        if self.partial and self.source_status != "partial":
+            raise ValueError('a partial state Figure has source_status "partial"')
+        return self
 
 
 class CountyFigure(_Figure):

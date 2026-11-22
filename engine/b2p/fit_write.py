@@ -16,7 +16,6 @@ import argparse
 import dataclasses
 import json
 import math
-import subprocess
 import time
 from pathlib import Path
 from typing import Any
@@ -26,10 +25,11 @@ import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
 from b2p import e0_area as ea
-from b2p import fit, fitted, hazard, protocol, states
+from b2p import fit, fitted, hazard, protocol, smooth, states
 from b2p import fit_inputs as fi
 from b2p import fit_year as fy
 from b2p import hazard_draws as hd
+from b2p import io as b2p_io
 from b2p.assumptions import load_assumptions
 from b2p.atoms import run_atoms
 from b2p.datalock import current_lock_sha, layer_dir, lock_path
@@ -69,6 +69,8 @@ def alpha_by_beta(atoms: hazard.Atoms, u: hazard.Draws, target: Any, sd: float,
 # The pooled 2-4 unit hazard class (protocol option_class_rule): 3-4 unit options join
 # the 2-unit cell, so one alpha per draw serves both classes.
 TWO = hazard.CLASSES.index("2-units")
+# The smooth rule's method id (protocol methods_default option_rule, A2-M6).
+SMOOTH_METHOD = "smooth_max@2.0.0"
 THREE_FOUR = hazard.CLASSES.index("3-4 units")
 
 
@@ -98,12 +100,74 @@ def pooled_by_beta(atoms: hazard.Atoms, u: hazard.Draws, target: Any, sd: float,
     return {k: np.asarray(v)[:, :, TWO] for k, v in by.items()}
 
 
+def smooth_target(target: Any) -> Any:
+    """The smooth fit's class targets: 2-units plus 3-4 units in the 2-unit (pooled)
+    column, 3-4 units 0, the other classes kept."""
+    t = np.array(target, dtype=np.float64, copy=True)
+    t[..., TWO] += t[..., THREE_FOUR]
+    t[..., THREE_FOUR] = 0.0
+    return t
+
+
+def smooth_by_beta(atoms: hazard.Atoms, u: hazard.Draws, target: Any, sd: float,
+                   betas: list[float], chunk: int = 64) -> dict[str, Any]:  # fmt: skip
+    """alpha (n, 1, C) under the smooth best-hazard rule (option_class_rule 2.0.0) per
+    draw at each beta, on the pooled atoms; draws in chunks (each draw is solved on
+    its own, so chunks give the same alpha), warm-started from the previous beta."""
+    t = np.asarray(target, dtype=np.float64)
+    if t.ndim != 2 or t.shape[0] != 1:
+        raise ValueError("the smooth fit takes one county's target (1, classes)")
+    tt = smooth_target(t)[0]
+    pooled = pool_2_4(atoms)
+    keys = [repr(float(b)) for b in betas]
+    out = {k: np.full((u.n, 1, len(hazard.CLASSES)), np.nan) for k in keys}
+    for lo in range(0, u.n, chunk):
+        idx = np.arange(lo, min(lo + chunk, u.n))
+        p = smooth.prepare(pooled, draws_subset(u, idx))
+        init = None
+        for k, b in zip(keys, betas, strict=True):
+            r = smooth.fit_alpha(p, float(b), tt, sd, init=init)
+            out[k][idx, 0, :] = r.alpha
+            init = r.alpha
+    return out
+
+
+def smooth_e0(pair: fit.CapacityPair, mask: Any, u: hazard.Draws, by: dict[str, Any],
+              sd: float, h0_sqft: float, sqft: float,
+              chunk: int = 64) -> dict[str, Any]:  # fmt: skip
+    """The e0 diagnostic under the smooth rule at each beta (not registered, D-1.39):
+    e, capacity bound and option switch on the treated atoms, draws in chunks."""
+    sub = ea.subset(pair, mask)
+    base, plus = pool_2_4(sub.base), pool_2_4(sub.plus)
+    out = {}
+    for k, alpha in by.items():
+        b = float(k)
+        tot = np.zeros(3)
+        for lo in range(0, u.n, chunk):
+            idx = np.arange(lo, min(lo + chunk, u.n))
+            uc = draws_subset(u, idx)
+            a = np.asarray(alpha)[idx, 0, :]
+            pb = smooth.prepare(base, uc)
+            tot += [
+                smooth.five_year_total(pb, a, b, sd).sum(),
+                smooth.five_year_total(smooth.prepare(plus, uc), a, b, sd).sum(),
+                smooth.five_year_total(smooth.held(pb, plus), a, b, sd).sum(),
+            ]
+        t0, t1, th = (tot / u.n).tolist()
+        r = smooth.e_of(t0, t1, th, h0_sqft, sqft)
+        out[k] = {"e": r.e, "capacity_bound": r.capacity_bound,
+                  "option_switch": r.e - r.capacity_bound,
+                  "u0_five_year": r.u0, "u1_five_year": r.u1}  # fmt: skip
+    return out
+
+
 def _rows(alpha: Any) -> list[list[float]]:
     rows: list[list[float]] = np.asarray(alpha, dtype=np.float64)[:, 0, :].tolist()
     return rows
 
 
 def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
+             smooth_by: dict[str, Any],
              seed: int, points: int,
              shock_sd: float, shock_sd_by_class: list[float],
              target_new_plat: list[float], nb_k: list[float], upb: list[float],
@@ -126,7 +190,7 @@ def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
                 zip(c, [float(x) for x in rho_y["by_class"]], strict=True)
             ),
         },  # fmt: skip
-        methods={fit.DEFAULT_RULE: METHOD_LABEL},
+        methods={fit.DEFAULT_RULE: METHOD_LABEL, SMOOTH_METHOD: fitted.SMOOTH_LABEL},
         labels=[
             "real Alachua fit, fit years 2016-2019 (V20-fit)",
             "e_to_beta is flat: the registered beta rule is point 0",
@@ -152,6 +216,8 @@ def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
             for k, v in pooled.items()
         },  # fmt: skip
         pooled_2_4_label=fitted.POOLED_LABEL,
+        alpha_smooth_by_beta={k: {county: _rows(v)} for k, v in smooth_by.items()},
+        smooth_label=fitted.SMOOTH_LABEL,
     )
 
 
@@ -183,9 +249,11 @@ def _wp3_inputs(cur: Path, tg: fi.Target) -> dict[str, Any]:
 
 
 def _code_sha() -> str:
-    out = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True,  # noqa: S607
-                         text=True, check=True)  # fmt: skip
-    return out.stdout.strip()
+    # V21: through b2p.io.spawn (posix_spawn, make lint's spawn rules); git -C, as
+    # spawn takes no cwd.
+    out = b2p_io.spawn(["git", "-C", str(REPO), "rev-parse", "HEAD"], timeout=60,
+                       check=True)  # fmt: skip
+    return out.stdout.decode().strip()
 
 
 def targets() -> tuple[fi.Target, fi.H0]:
@@ -243,7 +311,12 @@ def keep_live(pair: fit.CapacityPair) -> tuple[fit.CapacityPair, Any]:
 def draws_subset(u: hazard.Draws, idx: Any) -> hazard.Draws:
     names = ("cost", "premium", "cap_rate", "k", "rate", "ltc", "wind", "alpha",
              "shock", "beta", "alpha_adu")  # fmt: skip
-    return dataclasses.replace(u, **{n: np.asarray(getattr(u, n))[idx] for n in names})
+    out = {n: np.asarray(getattr(u, n))[idx] for n in names}
+    # V21 merge: the for-sale cost stack and r_dev (V21 WP2) are per draw too
+    for n in ("cost_fs", "r_dev"):
+        if getattr(u, n) is not None:
+            out[n] = np.asarray(getattr(u, n))[idx]
+    return dataclasses.replace(u, **out)
 
 
 def pooled_shock(pairs: list[fit.CapacityPair], full: fit.CapacityPair, u: hazard.Draws,
@@ -279,6 +352,33 @@ def pooled_shock(pairs: list[fit.CapacityPair], full: fit.CapacityPair, u: hazar
     return float(np.mean(per)), by
 
 
+def _sqft(s: Any) -> float:
+    raw = next(a.value for a in s.assumptions if a.key == "unit_sqft_multi")
+    if not isinstance(raw, int | float) or isinstance(raw, bool):
+        raise ValueError("unit_sqft_multi must be a number")
+    return float(raw)
+
+
+def _smooth_info(by: dict[str, Any], t: Any) -> dict[str, Any]:
+    """Per beta and live class: mean and sd of alpha over the fitted draws, the
+    fitted and unfit draw counts."""
+    out: dict[str, Any] = {}
+    for k, v in by.items():
+        a = np.asarray(v, dtype=np.float64)[:, 0, :]
+        row = {}
+        for c, name in enumerate(hazard.CLASSES):
+            if t[c] <= 0:
+                continue
+            ok = np.isfinite(a[:, c])
+            row[name] = {"mean": float(a[ok, c].mean()) if ok.any() else math.nan,
+                         "sd": (float(a[ok, c].std(ddof=1)) if ok.sum() > 1
+                                else math.nan),
+                         "fitted_draws": int(ok.sum()),
+                         "unfit_draws": int((~ok).sum())}  # fmt: skip
+        out[k] = row
+    return out
+
+
 def _pooled_info(pooled: dict[str, Any]) -> dict[str, Any]:
     """Mean pooled alpha over the fitted draws and the fitted draw count per beta."""
     out = {}
@@ -302,7 +402,7 @@ def build(spec: dict[str, list[str]]) -> tuple[fitted.Fitted, dict[str, Any]]:
     prior = protocol.e_prior()
     tg, _ = targets()
     ys = [year_pair(spec[str(y)], rule) for y in YEARS]
-    full_k, _ = keep_live(fy.stack([y["pair"] for y in ys]))
+    full_k, live = keep_live(fy.stack([y["pair"] for y in ys]))
     kw: dict[str, Any] = {"counties": [FIPS], "seed": seed,
                           "e_ppf": protocol.e_ppf(prior), "beta": brule.point,
                           "shares": (0.0, 0.0, 1.0)}  # fmt: skip
@@ -316,8 +416,15 @@ def build(spec: dict[str, list[str]]) -> tuple[fitted.Fitted, dict[str, Any]]:
     t2 = time.perf_counter()
     pooled = pooled_by_beta(full_k.base, u, tg.mean, sd, betas)
     t3 = time.perf_counter()
+    protocol.option_rule()  # the registered smooth rule, before its fit
+    sm = smooth_by_beta(full_k.base, u, tg.mean, sd, betas)
+    t4 = time.perf_counter()
+    in_cell = np.concatenate([y["area"].in_cell for y in ys])
+    h0 = float(np.mean([y["area"].h0_sqft for y in ys]))
+    e0s = smooth_e0(full_k, in_cell[live], u, sm, sd, h0, _sqft(s))
+    t5 = time.perf_counter()
     wp3 = _wp3_inputs(data_dir() / "current", tg)
-    f = assemble(county=FIPS, by_beta=by, pooled=pooled, seed=seed,
+    f = assemble(county=FIPS, by_beta=by, pooled=pooled, smooth_by=sm, seed=seed,
                  points=hd.POINTS, shock_sd=sd,
                  shock_sd_by_class=sd_by, target_new_plat=tg.new_plat[0].tolist(),
                  nb_k=wp3["nb_k"], upb=wp3["upb"], rho_y=wp3["rho_y"],
@@ -328,9 +435,13 @@ def build(spec: dict[str, list[str]]) -> tuple[fitted.Fitted, dict[str, Any]]:
             "atoms_kept": int(full_k.base.size), "unfit_cells_at_0": int(
                 np.isnan(by[repr(0.0)]).any(axis=0).sum()),
             "pooled_2_4": _pooled_info(pooled),
+            "smooth": _smooth_info(sm, smooth_target(tg.mean)[0]),
+            "smooth_e0_diagnostic": e0s,
             "seconds": {"prepare": round(t1 - t0, 1),
                         "alpha_sweep": round(t2 - t1, 1),
-                        "pooled_sweep": round(t3 - t2, 1)}}  # fmt: skip
+                        "pooled_sweep": round(t3 - t2, 1),
+                        "smooth_sweep": round(t4 - t3, 1),
+                        "smooth_e0": round(t5 - t4, 1)}}  # fmt: skip
     return f, info
 
 

@@ -22,7 +22,10 @@ Layout (validation/protocol.yaml dims, d_max 64, read from the registered file):
   z_county), the shares s summing to 1 (variance shares, D-1.23; inputs here, fitted
   by ANOVA later).
 - column 27: adu_rate_u, the ADU rate's uniform (protocol adu_rate.u_column), read by
-  V21; columns 48 to 63 stay reserved for method parameters.
+  V21.
+- columns 28 to 47: free; a stochastic key added later takes the next one
+  (append-only, A2-M3), so no existing column moves.
+- columns 48 to 63 stay reserved for method parameters.
 - alpha starts at 0 (with_alpha sets the per-draw fit); alpha_adu is -inf (the ADU
   hazard off) until its own fit (D-1.41).
 """
@@ -48,10 +51,15 @@ from b2p.rules import parse_yaml
 REPLICATES, POINTS = 16, 64  # R x m = 1,024 draws (D-4.7, TL4); m = 2^k, k >= 2
 D_MAX = 64  # protocol dims d_max
 E_COLUMN = 15  # the study elasticity e (STATUS "V21 prep answers")
-SHOCK_COLUMN = 16  # the state shock; the RPC shocks follow (17 to 26)
+SHOCK_COLUMN = 16  # the state shock; the RPC shocks follow
+R_DEV_COLUMN = 14  # r_dev_u, benchmark 4's one comonotone uniform (D-1.43) (17 to 26)
 # The ADU rate uniform (adu_rate_u, protocol adu_rate.u_column): V21 draws the per-lot
 # ADU rate per draw from this column (lead, STATUS "V21 ADU and new-plat answers").
 ADU_RATE_COLUMN = 27
+# V21 WP2 (A2-M3, append-only): a stochastic key added later takes the next free
+# column of 28 to 47 (48 to 63 stay reserved), so no existing column moves.
+FIRST_FREE_COLUMN = ADU_RATE_COLUMN + 1
+RESERVED_COLUMN = 48
 _EDGE = 1e-15  # uniforms are kept inside (0, 1) for the normal quantile
 
 
@@ -137,11 +145,16 @@ def _check_columns(s: AssumptionSet, columns: Mapping[str, int]) -> None:
     if missing:
         raise ValueError(f"drawn keys without a dims column: {', '.join(missing)}")
     used = [int(c) for c in columns.values()]
-    bad = {k: c for k, c in columns.items() if not 0 <= int(c) < E_COLUMN}
+    bad = {
+        k: c
+        for k, c in columns.items()
+        if not (0 <= int(c) < E_COLUMN or FIRST_FREE_COLUMN <= int(c) < RESERVED_COLUMN)
+    }
     if bad:
         raise ValueError(
-            f"dims column out of 0..{E_COLUMN - 1} (15 is e, 16 on the shocks, 48 "
-            f"to 63 reserved): {bad}"
+            f"dims column out of 0..{E_COLUMN - 1} and {FIRST_FREE_COLUMN}.."
+            f"{RESERVED_COLUMN - 1} (15 is e, 16 to 26 the shocks, 27 the ADU rate, "
+            f"48 to 63 reserved): {bad}"
         )
     if len(set(used)) != len(used):
         raise ValueError(f"two keys share a dims column: {dict(columns)}")
@@ -203,6 +216,7 @@ def build(
     shares: tuple[float, float, float],
     columns: Mapping[str, int] | None = None,
     points: int = POINTS,
+    r_dev: tuple[Sequence[float], Sequence[float]] | None = None,
 ) -> HazardDraws:
     """Return the 16 x points (default 1,024) hazard draws of the counties (u's
     county axis, in the given order) in the dims layout (module docstring)."""
@@ -239,9 +253,28 @@ def build(
         ltc=frame.loan_to_cost, wind=frame.wind_mult,
         alpha=np.zeros((n, k, len(CLASSES))), shock=shock, beta=beta_d,
         alpha_adu=np.full((n, k), -np.inf),
+        r_dev=_r_dev(uniforms, cols, r_dev),
+        cost_fs=frame.cost_mult_for_sale, k_fs=frame.margin_k_for_sale,
     )  # fmt: skip
     replicate = np.repeat(np.arange(REPLICATES), points)
     return HazardDraws(u, uniforms, replicate, e, cols, list(counties), parts)
+
+
+def _r_dev(
+    uniforms: Any, cols: Mapping[str, int],
+    ranges: tuple[Sequence[float], Sequence[float]] | None,
+) -> Any:  # fmt: skip
+    """r_dev per draw and class (V21 WP2, D-1.43): low + u x (high - low) for every
+    class with the one comonotone uniform u of the dims column r_dev_u (14), the
+    b2p.rdev.RDev.at expression; None without ranges (a run with no benchmark 4)."""
+    if ranges is None:
+        return None
+    lo = np.asarray(ranges[0], dtype=np.float64)
+    hi = np.asarray(ranges[1], dtype=np.float64)
+    if lo.shape != hi.shape or lo.ndim != 1 or (hi < lo).any():
+        raise ValueError(f"r_dev ranges need low <= high per class: {ranges}")
+    uu = uniforms[:, int(cols.get("r_dev_u", R_DEV_COLUMN))].reshape(-1, 1)
+    return np.asarray(lo + uu * (hi - lo), dtype=np.float64)
 
 
 def with_alpha(u: Draws, alpha: Any) -> Draws:

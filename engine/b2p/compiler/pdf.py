@@ -22,6 +22,7 @@ from pypdf.generic import RectangleObject
 # Imported as a module so a test that patches ingest.read_file covers pdf.py too.
 from b2p.compiler import ingest as _ingest
 from b2p.compiler.ingest import IngestError, check_size
+from b2p.io import spawn
 
 MAX_PAGES = 400
 # OCR limits are design limits chosen in Session 07, not sourced figures.
@@ -172,14 +173,7 @@ def _run(args: list[str], timeout: float) -> bytes:
     macOS. Python opens its own descriptors non-inheritable, so none leak.
     """
     try:
-        done = subprocess.run(  # noqa: S603 - absolute tool path, list args, no shell
-            args,
-            shell=False,
-            timeout=timeout,
-            check=True,
-            capture_output=True,
-            close_fds=False,
-        )
+        done = spawn(args, timeout=timeout, check=True)  # posix_spawn (b2p.io)
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError) as exc:
         raise IngestError("unreadable", "OCR could not read this PDF") from exc
     return done.stdout

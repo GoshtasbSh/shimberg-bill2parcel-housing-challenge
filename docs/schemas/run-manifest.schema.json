@@ -30,7 +30,8 @@
             "parcels",
             "ceilings",
             "layer_snapshot",
-            "state_pack"
+            "state_pack",
+            "fitted"
           ],
           "title": "Role",
           "type": "string"
@@ -235,6 +236,13 @@
       "default": null,
       "title": "Fingerprint"
     },
+    "fit_notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Fit Notes",
+      "type": "array"
+    },
     "frame_hash": {
       "anyOf": [
         {
@@ -263,6 +271,18 @@
         }
       ],
       "title": "Git Commit"
+    },
+    "git_dirty": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Git Dirty"
     },
     "hard_cost": {
       "anyOf": [
@@ -481,6 +501,13 @@
       ],
       "default": null,
       "title": "Tree Hash"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
     }
   },
   "required": [
