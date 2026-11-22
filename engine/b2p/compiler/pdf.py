@@ -23,6 +23,7 @@ from pypdf.generic import RectangleObject
 from b2p.compiler import ingest as _ingest
 from b2p.compiler.ingest import IngestError, check_size
 from b2p.io import spawn
+from b2p.pdf_forms import Refused, TooSlow, guarded_decoding
 
 MAX_PAGES = 400
 # OCR limits are design limits chosen in Session 07, not sourced figures.
@@ -52,6 +53,23 @@ def _quiet_pypdf() -> Iterator[None]:
         logger.setLevel(level)
 
 
+@contextlib.contextmanager
+def _guarded(name: str) -> Iterator[None]:
+    """Read under the layer readers' shared decoding guard (V32 F2, lead decision Q4):
+    every stream pypdf decodes is checked for its filter count and the budget, and
+    decoded bytes are summed against b2p.pdf_forms.MAX_DECODED before they are held.
+    A refusal is too_large, a passed budget unreadable; the guard raises its own
+    refusal on exit, so the mapping sits outside it."""
+    try:
+        # its own clock: _clock stays the page and OCR budgets' (tests count its calls)
+        with guarded_decoding(time.monotonic() + PDF_BUDGET_S):
+            yield
+    except Refused as exc:
+        raise IngestError("too_large", f"{name} {exc}") from None
+    except TooSlow:
+        raise IngestError("unreadable", f"{name} took over {PDF_BUDGET_S} s") from None
+
+
 def _pdf_reader(data: bytes, name: str) -> tuple[PdfReader, int]:
     """Open PDF bytes after a size check, then check the page count before any page."""
     check_size(len(data), name)
@@ -67,7 +85,7 @@ def _pdf_reader(data: bytes, name: str) -> tuple[PdfReader, int]:
 
 def pdf_text(path: Path) -> str:
     """Extract the text layer of a PDF after checking its size and page count."""
-    with _quiet_pypdf():
+    with _quiet_pypdf(), _guarded(path.name):
         return _extract(_pdf_reader(_ingest.read_file(path), path.name)[0], path.name)
 
 
@@ -205,10 +223,21 @@ def _ocr_timeout(start: float) -> float:
 
 def ocr_pdf(path: Path) -> str:
     """Read a scanned PDF one page at a time with pdftoppm and tesseract."""
-    reader, pages = _pdf_reader(_ingest.read_file(path), path.name)
+    with _guarded(path.name):
+        reader, pages = _pdf_reader(_ingest.read_file(path), path.name)
+        _ocr_checks(reader, pages, path.name)
+    return _ocr_pages(path, pages)
+
+
+def _ocr_checks(reader: PdfReader, pages: int, name: str) -> None:
+    """Refuse a PDF OCR must not read: too many pages or a page too large."""
     if pages > OCR_MAX_PAGES:
         raise IngestError("too_many_pages", f"OCR reads at most {OCR_MAX_PAGES} pages")
-    _check_render_size(reader, path.name)
+    _check_render_size(reader, name)
+
+
+def _ocr_pages(path: Path, pages: int) -> str:
+    """OCR each page with pdftoppm and tesseract under the OCR budgets."""
     tools = [shutil.which("pdftoppm"), shutil.which("tesseract")]
     if not all(tools):
         raise IngestError("ocr_unavailable", "no text layer and no OCR tools")
@@ -239,8 +268,9 @@ def ocr_pdf(path: Path) -> str:
 def pdf_bill_text(data: bytes, name: str) -> str:
     """Read PDF bytes through their text layer, or OCR a private copy of them."""
     with _quiet_pypdf():
-        reader, pages = _pdf_reader(data, name)
-        text = _extract(reader, name)
+        with _guarded(name):
+            reader, pages = _pdf_reader(data, name)
+            text = _extract(reader, name)
         if len(text.strip()) < MIN_TEXT_CHARS_PER_PAGE * pages:
             with tempfile.TemporaryDirectory(prefix="b2p-pdf-") as tmp:
                 copy = Path(tmp) / "input.pdf"
