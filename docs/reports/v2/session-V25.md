@@ -354,3 +354,42 @@ Coupling check (Q3), read in the code 2026-11-22:
 - Planned fix:
   - The amendment run covers the affected counties plus, when any affected county takes a pooled alpha in the base run, every run county.
   - The proof test: affected-county assembly == full re-run, 1e-9, on a 2-county planted store, one county with no ADU history.
+
+## WP3 part 6: cancel, coupling widening, assembly proof, amended Figure (lead GO 2026-11-22)
+
+Done:
+- Cancel (a0664df). A running "clauses" pre-bake can be cancelled (POST /api/jobs/{id}/cancel). It stops before its next level. A level whose run is killed has no amendment.json, so a later clauses job makes it again; saved levels are kept. Other running kinds still answer 409 not_cancellable.
+- Coupling widening (dd820ce). `b2p.clauses.pooled_adu_counties(run)` reads the base run's run.log labels "<fips>: ADU alpha from region|state" (hazard_run.fit_alpha_adu). `amendment_counties` re-runs every run county when an affected county is in that set, or when the run has no run.log (pooling unknown). Otherwise it re-runs the affected counties only.
+- The clauses listing now gives `affected` (the scope's counties) and `counties` (the re-run ones). amendment.json carries both.
+- Assembly (dd820ce). `assemble_draws` takes the amendment's draws for the re-run counties and the base run's for the others. The state row is the base state plus each re-run county's change, draw by draw. It refuses a county set or draw count that does not match.
+- Amended Figure (dd820ce). `amended_figure` gives, for the state and each affected county: today, bill and amended (levels), bill change, amended change and amended minus bill (paired per draw, common random numbers), with p_gt0 on the changes. The record has status "edited", reviewer "clause-lever" and two labels: the edited clause (never approved by a reviewer, D-3.1) and the `estimate` note on levels. It refuses two runs with different frame hashes, or a re-run county whose today changed.
+- It is saved as figure.json before amendment.json, so a record always means a whole amendment. GET /api/projects/{pid}/runs/{run}/amendments/figure?rule_id=..&level=.. reads it (404 no_amendment when none).
+
+Proof (engine/tests/test_clause_assembly.py, synthetic 2-county store, planted fitted files):
+- In the store, Alachua 12001 has ADU lots. Baker 12003 has none today, so its alpha is pooled from the state (Baker's RPC has no other run county).
+- The bill is adu-benchmark scoped to one county, and its adu-min-size clause is moved to its top level.
+- 12001 affected: no widening, only 12001 is re-run. Assembled draws (each county and the state row) and ADU rows equal a full re-run of the amended bill at 1e-9.
+- 12003 affected: the base run.log shows 12003 pooled, so the amendment re-runs both counties. The assembled result equals the full re-run at 1e-9.
+- Baker re-run alone has no pool (run.log: "no ADU-eligible lot today; ADU alpha -inf"), so widening is needed.
+- Limit: on this store no permit pencils and the ADU numbers do not move under this clause. The end-to-end test therefore proves that the counties do not couple (Alachua re-run alone gives its rows of the 2-county run, draw by draw), not a moving delta. The arithmetic of a moving delta is a unit test with crafted draws. A store where a clause moves numbers in both counties would make it stronger.
+- Mutants killed: no state delta, and no widening on a pooled affected county.
+
+Performance: the run path is unchanged. The new work per amendment is one run.log read and one Figure built from two outcome-draw tables. When widening applies, an amendment costs one full run, which is within the Q5 per-level target (<= 1.25 x the base run wall). No bench is judged here; the lead measures.
+
+File contract for V27 WP1c (static export of clause levels, D-4.12). It is stable from dd820ce:
+- `<run>/amendments/<rule_id>/<repr(float(level))>/`
+  - `rules.yaml`: the edited bill (that one rule at the level, status edited, reviewer clause-lever).
+  - `<amended_run_id>/`: the amendment's own run folder (manifest.json, state.json, counties.json, outcome_draws.parquet, adu.json, run.log, ...).
+  - `figure.json`: schema "b2p.amended_figure/1" (b2p.clauses.AmendedFigure).
+  - `amendment.json`: schema "b2p.amendment/1". Fields: base_run_id, base_run_hash, rule_id, level, rules_hash, counties (re-run), affected, run_id. It is written last.
+- A level folder without amendment.json is unfinished and is skipped.
+
+Tests: test_clause_assembly 5, test_clauses 7, test_amend 12. The targeted set (engine clauses, assembly, public, import lint, levers; api amend, jobs, evaluate, openapi) passed 116. The full suite was not run; the lead holds the lock.
+
+### TEAM LEAD REVIEW (WP3 part 6)
+| Item | Value | Source |
+|---|---|---|
+| Widen trigger | an affected county is labelled pooled ADU alpha in the base run.log, or run.log is missing | lead decision 2026-11-22; D-1.3 |
+| Assembly tolerance | 1e-9 absolute | lead decision 2026-11-22 |
+| Amended label | "edited by the clause lever, never approved by a reviewer" | D-3.1 |
+| Level label | `estimate`: bill value times a registered multiplier | assumptions/clause_levers.yaml |
