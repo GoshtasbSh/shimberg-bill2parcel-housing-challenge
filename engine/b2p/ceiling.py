@@ -11,11 +11,17 @@ window then holds years <= t - 1 only. Only complete years count: a year whose r
 are not all from an annual BPS file (period 'annual') is left out (V20-vac). Where L
 or a full window is not in the store, no floor is applied and the basis says why
 (NOT FOUND).
+
+V20-backtest: origin_bases is the backtest read. At origin t it keeps the floor of
+years <= t - 1 and reads the BEBR identity and its ACS terms only when their data.lock
+date is before January 1 of t (D-1.38, the vintage rule); a later or undated bulletin
+is NOT FOUND for t and the floor alone is the ceiling.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import datetime as dt
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -89,6 +95,7 @@ class CeilingBasis:
     vacancy: float | None = None
     gq_share: float | None = None
     vacancy_variants: Mapping[str, float] | None = None
+    bebr_note: str | None = None
 
     def record(self) -> dict[str, Any]:
         """The basis as plain JSON values (replay context, run.log)."""
@@ -108,7 +115,7 @@ class CeilingBasis:
             "vacancy_variants": None
             if self.vacancy_variants is None
             else dict(self.vacancy_variants),
-        }
+        } | ({} if self.bebr_note is None else {"bebr_note": self.bebr_note})
 
     def line(self) -> str:
         """One run.log line: the ceiling, its side and the floor's window."""
@@ -116,7 +123,7 @@ class CeilingBasis:
             f"demand ceiling {self.county_fips}: {self.annual:,.1f} units per year "
             f"(binding: {self.binding}; BEBR identity {self.bebr_annual:,.1f}"
         )
-        tail = "" if self.terms_note is None else f"; {self.terms_note}"
+        tail = "".join(f"; {n}" for n in (self.terms_note, self.bebr_note) if n)
         if self.window is None or self.observed_total is None:
             return f"{head}; {self.note}{tail})"
         return (
@@ -146,11 +153,12 @@ def _views(con: Any) -> set[str]:
 
 
 def bases(
-    con: Any, fips: Sequence[str], origin: int | None = None
+    con: Any, fips: Sequence[str], origin: int | None = None, *, acs: bool = True
 ) -> dict[str, CeilingBasis]:
     """Return the ceiling basis per county FIPS from an open store connection; a
     county without a BEBR ceiling (or a store without the layer) is left out. The
-    smallest BEBR ceiling of a county is read, as the parcels view does."""
+    smallest BEBR ceiling of a county is read, as the parcels view does. acs False
+    leaves the ACS vacancy and group quarters cells unread (origin_bases)."""
     views = _views(con)
     if "bebr_projections" not in views:
         return {}
@@ -164,7 +172,7 @@ def bases(
         return {}
     cols = [str(r[0]) for r in con.execute("DESCRIBE bebr_projections").fetchall()]
     step = step_years(cols)
-    acs = _acs(con, views, [str(r[0]) for r in rows])
+    cells_of = _acs(con, views, [str(r[0]) for r in rows]) if acs else {}
     years: dict[str, dict[int, float]] = {}
     unknown = False
     if "permits" in views:
@@ -185,7 +193,7 @@ def bases(
     out: dict[str, CeilingBasis] = {}
     for c, v in rows:
         f = str(c)
-        cells = acs.get(f, {})
+        cells = cells_of.get(f, {})
         variants = vacancy_variants(cells)
         vac = None if variants is None else variants["base_002_005"]
         gq = gq_share(cells)
@@ -203,6 +211,58 @@ def bases(
         out[f] = dataclasses.replace(
             b, terms_note="; ".join(missing) or None, vacancy=vac, gq_share=gq,
             vacancy_variants=variants,
+        )  # fmt: skip
+    return out
+
+
+BEBR = "bebr-projections"
+ACS = "rents-acs"
+AsOf = dt.date | str | None
+
+
+def _before(asof: AsOf, origin: int) -> bool:
+    """True when an input's date is known and before January 1 of the origin."""
+    return isinstance(asof, dt.date) and asof < dt.date(origin, 1, 1)
+
+
+def _refused(source: str, asof: AsOf, origin: int) -> str:
+    when = asof.isoformat() if isinstance(asof, dt.date) else "NOT FOUND"
+    return (
+        f"{source} dated {when} is not before {origin}-01-01, so it is NOT FOUND "
+        f"for origin {origin} (D-1.38)"
+    )
+
+
+def origin_bases(
+    con: Any, fips: Sequence[str], origin: int, asof: Mapping[str, AsOf]
+) -> dict[str, CeilingBasis]:
+    """Return the ceiling basis per county as of backtest origin t (V20-backtest).
+
+    The floor reads complete BPS years t - L to t - 1 only. The BEBR identity and the
+    ACS terms are read only when asof (data.lock date per source) is before January
+    1 of t; a later, undated or NOT FOUND date fails closed: the ACS terms are taken
+    as 1, and the BEBR side is NOT FOUND, so the floor alone is the ceiling. A county
+    with neither a floor nor a dated bulletin has no ceiling and is left out. L is
+    the projection step read from the bulletin's column names (its layout, not its
+    values)."""
+    if origin is None:
+        raise ValueError("origin_bases needs the backtest origin year t")
+    t = int(origin)
+    bebr_at, acs_at = asof.get(BEBR), asof.get(ACS)
+    acs_ok = _before(acs_at, t)
+    out: dict[str, CeilingBasis] = {}
+    for f, b in bases(con, fips, t, acs=acs_ok).items():
+        if not acs_ok:
+            # the ACS cells were not read, so both terms are 1 for this reason alone
+            b = dataclasses.replace(b, terms_note=_refused(ACS, acs_at, t))
+        if _before(bebr_at, t):
+            out[f] = b
+            continue
+        if b.window is None or b.observed_total is None or not b.step_years:
+            continue
+        out[f] = dataclasses.replace(
+            b, annual=b.observed_total / b.step_years, binding="observed",
+            bebr_note=_refused(BEBR, bebr_at, t) + "; the floor alone is the ceiling",
         )  # fmt: skip
     return out
 
