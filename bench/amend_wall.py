@@ -1,7 +1,8 @@
 """This script times the clause amendments of one bill on a real county store: the
-base run (timed warm: a first, cold run is not counted), then one run per non-default level of each clause lever (the full clause
-pre-bake, or only the first lever's levels with --one), each over the run counties
-with the base run's seed, draws and metric, as the amendment job runs them.
+base run (timed warm: a first, cold run is not counted), then one run per
+non-default level of each clause lever (the full clause pre-bake, or only the first
+lever's levels with --one), each over the run counties with the base run's seed,
+draws and metric, as the amendment job runs them.
 
 Session V25 made it (WP3 Q5, lead decision 2026-11-22). Targets, declared before
 any measure (`estimate`): one clause level at most 1.25 x the base run wall, the full
