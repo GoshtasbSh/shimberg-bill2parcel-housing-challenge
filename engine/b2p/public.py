@@ -33,6 +33,13 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "RUN_SHARE_BYTES",
     ),
     # V25 WP1, WP3 (D-4.5, D-4.12): lever points and grids, one path for both lanes
+    # V25 WP3 (D-3.1, B10b): the clause levers of a bill file
+    "b2p.clauses": (
+        "ClauseLever",
+        "affected_counties",
+        "clause_levers",
+        "edited_rules",
+    ),
     "b2p.levers": (
         "LEVER_IDS",
         "bake",
@@ -199,6 +206,12 @@ if TYPE_CHECKING:
         calibrate,
         read_compiler_accuracy,
         run_label,
+    )
+    from b2p.clauses import (
+        ClauseLever,
+        affected_counties,
+        clause_levers,
+        edited_rules,
     )
     from b2p.cli import PASTE_CODES
     from b2p.compiler import ingest as ingest
@@ -374,6 +387,10 @@ __all__ = [
     "CalibrateError",
     "LiveStore",  # V23 WP2: the live mapped run store (b2p.livestore)
     "LEVER_IDS",  # V25: the lever points and grids (b2p.levers)
+    "ClauseLever",  # V25 WP3: the clause levers of a bill file (b2p.clauses)
+    "affected_counties",
+    "clause_levers",
+    "edited_rules",
     "bake",
     "evaluate_point",
     "grid",

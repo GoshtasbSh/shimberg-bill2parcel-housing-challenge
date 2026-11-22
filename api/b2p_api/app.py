@@ -838,6 +838,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if not s.sample and not s.layers_dir.exists():
         copy_layers(REPO / "layers", s.layers_dir)
     from b2p_api import (
+        amend,
         evaluate,
         exports,
         jobs,
@@ -923,6 +924,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(layers.router, prefix="/api")
     app.include_router(runs.router, prefix="/api")
     app.include_router(evaluate.router, prefix="/api")
+    app.include_router(amend.router, prefix="/api")
     app.include_router(parcels.router, prefix="/api")
     app.include_router(exports.router, prefix="/api")
     _register_figure_schema(app)

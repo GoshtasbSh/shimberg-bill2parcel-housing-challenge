@@ -103,3 +103,142 @@ def test_a_statewide_job_on_the_statewide_server_runs_every_county(
             time.sleep(0.05)
         assert state == "done"
     assert seen["counties"] == list(every)
+
+
+# V25 WP3 (D-3.1, B10b): the affected-county amendment job of one clause at one level.
+CLAUSE_ROUTE = "/api/projects/{}/runs/{}/amendments"
+
+
+@pytest.fixture
+def base_run(client: TestClient, run_project: str, job_waiter: Any) -> tuple[str, str]:
+    r = client.post(f"/api/projects/{run_project}/runs", json=BODY)
+    assert r.status_code == 202, r.text
+    job = job_waiter(client, r.json()["id"])
+    assert job["state"] == "done", job
+    return run_project, str(job["result"]["run_id"])
+
+
+def _clauses(client: TestClient, pid: str, rid: str) -> list[dict[str, Any]]:
+    r = client.get(f"/api/projects/{pid}/runs/{rid}/clauses")
+    assert r.status_code == 200, r.text
+    levers: list[dict[str, Any]] = r.json()
+    return levers
+
+
+def test_a_runs_clause_levers_are_listed_with_their_levels(
+    client: TestClient, base_run: tuple[str, str]
+) -> None:
+    pid, rid = base_run
+    levers = _clauses(client, pid, rid)
+    assert levers, "the synthetic ADU bill has numeric parameter rules"
+    for lever in levers:
+        assert 3 <= len(lever["levels"]) <= 5
+        assert lever["default"] in lever["levels"]
+        assert lever["counties"], "every lever reaches a run county"
+
+
+def test_an_amendment_reruns_the_affected_counties_with_the_clause_edited(
+    client: TestClient,
+    base_run: tuple[str, str],
+    settings: Settings,
+    job_waiter: Any,
+) -> None:
+    pid, rid = base_run
+    lever = _clauses(client, pid, rid)[0]
+    level = next(x for x in lever["levels"] if x != lever["default"])
+    body = {"rule_id": lever["rule_id"], "level": level}
+    r = client.post(CLAUSE_ROUTE.format(pid, rid), json=body)
+    assert r.status_code == 202, r.text
+    assert r.json()["kind"] == "run"
+    job = job_waiter(client, r.json()["id"])
+    assert job["state"] == "done", job
+    amended = job["result"]["amendment_run_id"]
+    folder = runs.store.project_dir(settings, pid) / "runs" / rid
+    base = runs.read_manifest(folder)
+    record = next((folder / "amendments").rglob("amendment.json"))
+    m = runs.read_manifest(record.parent / amended)
+    assert (m.seed, m.draws) == (base.seed, base.draws), "common random numbers"
+    assert m.counties == base.counties
+    assert m.outcome_metric == base.outcome_metric
+    assert m.rules[0].hash != base.rules[0].hash, "the edited bill ran"
+    listed = client.get(CLAUSE_ROUTE.format(pid, rid)).json()
+    assert [(a["rule_id"], a["level"], a["run_id"]) for a in listed] == [
+        (lever["rule_id"], level, amended)
+    ]
+    again = client.post(CLAUSE_ROUTE.format(pid, rid), json=body)
+    assert again.status_code == 200, "a saved amendment is read, not run again"
+    assert again.json()["run_id"] == amended
+
+
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        ({"rule_id": "zz-none", "level": 1.0}, "no_clause_lever"),
+        (None, "not_a_level"),
+    ],
+)
+def test_an_unknown_clause_or_level_is_refused_before_any_job(
+    client: TestClient, base_run: tuple[str, str], body: Any, code: str
+) -> None:
+    pid, rid = base_run
+    if body is None:
+        body = {"rule_id": _clauses(client, pid, rid)[0]["rule_id"], "level": 0.123}
+    before = len(_jobs(client))
+    r = client.post(CLAUSE_ROUTE.format(pid, rid), json=body)
+    assert r.status_code == 400, r.text
+    assert r.json()["code"] == code
+    assert len(_jobs(client)) == before
+
+
+def test_the_clauses_job_prebakes_every_non_default_level_once(
+    client: TestClient, base_run: tuple[str, str], settings: Settings, job_waiter: Any
+) -> None:
+    import functools
+
+    from b2p_api import amend
+
+    pid, rid = base_run
+    levers = _clauses(client, pid, rid)
+    want = sum(len(lv["levels"]) - 1 for lv in levers)
+    folder = runs.store.project_dir(settings, pid) / "runs" / rid
+    runner = client.app.state.runner  # type: ignore[attr-defined]
+    work = functools.partial(
+        amend.clauses_work, s=settings, project_id=pid, folder=folder
+    )
+    done = job_waiter(client, runner.submit("clauses", pid, work).id)
+    assert done["state"] == "done", done
+    assert (done["result"]["made"], done["result"]["kept"]) == (str(want), "0")
+    listed = client.get(CLAUSE_ROUTE.format(pid, rid)).json()
+    assert len(listed) == want
+    again = job_waiter(client, runner.submit("clauses", pid, work).id)
+    assert (again["result"]["made"], again["result"]["kept"]) == ("0", str(want))
+
+
+def test_a_finished_2x_run_queues_sweep_levers_then_clauses(
+    client: TestClient,
+    run_project: str,
+    job_waiter: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from b2p_api import amend, evaluate
+
+    seen: list[str] = []
+    monkeypatch.setattr(runs, "_is_2x", lambda folder: True)
+    monkeypatch.setattr(runs, "sweep_child", lambda ctx, s, folder: folder.name)
+
+    def fake(kind: str) -> Any:
+        def work(ctx: Any, **k: Any) -> dict[str, str]:
+            seen.append(kind)
+            return {"run_id": k["folder"].name}
+
+        return work
+
+    monkeypatch.setattr(evaluate, "levers_work", fake("levers"))
+    monkeypatch.setattr(amend, "clauses_work", fake("clauses"))
+    r = client.post(f"/api/projects/{run_project}/runs", json=BODY)
+    run_job = job_waiter(client, r.json()["id"])
+    assert run_job["state"] == "done", run_job
+    jobs = [j for j in _jobs(client) if j["kind"] in ("sweep", "levers", "clauses")]
+    for j in jobs:
+        assert job_waiter(client, j["id"])["state"] == "done"
+    assert seen == ["levers", "clauses"], "one job of each, in queue order"

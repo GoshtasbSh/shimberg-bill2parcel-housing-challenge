@@ -1,6 +1,79 @@
 {
   "components": {
     "schemas": {
+      "AmendRequest": {
+        "additionalProperties": false,
+        "description": "One amendment: a clause lever's rule id and one of its levels.",
+        "properties": {
+          "level": {
+            "title": "Level",
+            "type": "number"
+          },
+          "rule_id": {
+            "maxLength": 64,
+            "title": "Rule Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_id",
+          "level"
+        ],
+        "title": "AmendRequest",
+        "type": "object"
+      },
+      "Amendment": {
+        "description": "A saved amendment of a run (amendment.json).",
+        "properties": {
+          "base_run_hash": {
+            "title": "Base Run Hash",
+            "type": "string"
+          },
+          "base_run_id": {
+            "title": "Base Run Id",
+            "type": "string"
+          },
+          "counties": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Counties",
+            "type": "array"
+          },
+          "level": {
+            "title": "Level",
+            "type": "number"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "string"
+          },
+          "rules_hash": {
+            "title": "Rules Hash",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "schema": {
+            "title": "Schema",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "base_run_id",
+          "base_run_hash",
+          "rule_id",
+          "level",
+          "rules_hash",
+          "counties",
+          "run_id"
+        ],
+        "title": "Amendment",
+        "type": "object"
+      },
       "AnswersFile": {
         "additionalProperties": false,
         "description": "answers.json: the run's methods map once, then every Figure (A2-M2).",
@@ -723,6 +796,51 @@
           "clause"
         ],
         "title": "Citation",
+        "type": "object"
+      },
+      "ClauseLeverOut": {
+        "description": "One clause lever of a run's bill: the rule, its own value and its levels.",
+        "properties": {
+          "counties": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Counties",
+            "type": "array"
+          },
+          "default": {
+            "title": "Default",
+            "type": "number"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "levels": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Levels",
+            "type": "array"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_id",
+          "field",
+          "unit",
+          "default",
+          "levels",
+          "counties"
+        ],
+        "title": "ClauseLeverOut",
         "type": "object"
       },
       "CommitRequest": {
@@ -2073,7 +2191,8 @@
               "refresh",
               "calibrate",
               "sweep",
-              "levers"
+              "levers",
+              "clauses"
             ],
             "title": "Kind",
             "type": "string"
@@ -7891,6 +8010,184 @@
         "summary": "Get Run"
       }
     },
+    "/api/projects/{project_id}/runs/{run_id}/amendments": {
+      "get": {
+        "description": "The saved amendments of a finished run, by rule id then level.",
+        "operationId": "list_amendments_api_projects__project_id__runs__run_id__amendments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Amendment"
+                  },
+                  "title": "Response List Amendments Api Projects  Project Id  Runs  Run Id  Amendments Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Amendments"
+      },
+      "post": {
+        "description": "Answer one amendment: a saved one (200), else 202 with the run job making it.\nAn unknown clause or level is refused 400 before any job is queued.",
+        "operationId": "amend_api_projects__project_id__runs__run_id__amendments_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AmendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Amend"
+      }
+    },
     "/api/projects/{project_id}/runs/{run_id}/archive": {
       "post": {
         "description": "Archive a run; archiving the published run clears the published run.",
@@ -8207,6 +8504,89 @@
           }
         },
         "summary": "Check Run"
+      }
+    },
+    "/api/projects/{project_id}/runs/{run_id}/clauses": {
+      "get": {
+        "description": "The clause levers of a finished run's bill, with levels and affected counties.",
+        "operationId": "list_clauses_api_projects__project_id__runs__run_id__clauses_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ClauseLeverOut"
+                  },
+                  "title": "Response List Clauses Api Projects  Project Id  Runs  Run Id  Clauses Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Clauses"
       }
     },
     "/api/projects/{project_id}/runs/{run_id}/counties": {

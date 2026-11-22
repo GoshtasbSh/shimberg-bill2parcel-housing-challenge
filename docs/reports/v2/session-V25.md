@@ -308,3 +308,19 @@ RECOVERED
 | TEAM LEAD REVIEW | value | source |
 |---|---|---|
 | Clause-lever multipliers | 0.5, 0.75, 1.0, 1.25, 1.5 | estimate |
+
+## WP3 part 4: affected-county amendment job and clause pre-bake
+
+- `api/b2p_api/amend.py` (D-3.1, B10b).
+  - GET `/projects/{id}/runs/{run}/clauses` lists the run bill's clause levers, their levels and the affected run counties.
+  - POST `/projects/{id}/runs/{run}/amendments` takes a `rule_id` and a `level`. A saved amendment is read back (200). Otherwise it gives 202 and a run job (run lane, user quota, data pins).
+  - The run job writes the edited bill (one rule at the level, tagged `edited`) to `<run>/amendments/<rule>/<level>/rules.yaml`. It runs that file alone over the affected counties with the base run's seed, draws and metric (common random numbers), then saves `amendment.json` (base run id and hash, rule, level, rules hash, counties, amendment run id).
+  - GET `.../amendments` lists the saved ones.
+  - An unknown clause or level is refused 400 before any job is queued.
+- After each 2.x run the run job queues "sweep", then "levers", then "clauses" from the worker thread (no quota). The clauses job runs every non-default level of every clause lever, one at a time in the job lane, and keeps the saved ones.
+- Built on defaults Q3 (a) and Q4 (a) of the TEAM LEAD questions sent 2026-11-22. A lead override reshapes this part.
+- Open in this part:
+  - A municipality-scope bill is refused 409 `clause_scope_not_here`; the place-to-county map from the store is not built yet.
+  - The amended Figure (base bill column plus the per-county per-draw deltas of the affected counties) is not assembled yet. The amendment runs are the inputs it needs.
+  - The N7 amendment wall target waits for the lead's number (Q5) before any measure.
+- Tests: api test_amend.py 9 (6 new, written before the code; the sample ADU bill has 2 levers, 6 non-default levels). Mutants killed: an amendment that ignores the base seed; a pre-bake that ignores saved amendments.
