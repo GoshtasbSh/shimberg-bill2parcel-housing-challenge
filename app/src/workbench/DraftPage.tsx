@@ -2,6 +2,8 @@
 // (POST /compile, 202, then poll GET /jobs/{job_id}), the job's steps, Stop (POST /jobs/{id}/cancel) and the drafted rules so far.
 // W2b renders the ApiError {code, reason, items} of a refused compile, from the synchronous 409 or from a failed job, exactly as sent.
 // Session F5 made it (WP1). The model only proposes rules; a person decides every one on the review page.
+// Session V28b (WP1, A1-2): the compile sends the provider held on Settings (keyStore), its key only in that request's header; with None
+// held there is no compile, and a refused key links back to Settings.
 import { useEffect, useId, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError, type CompileLog, type DraftView, type Job, type JobStep, type LayerOut, type Project, type RunSummary } from "../api/workbench";
@@ -10,6 +12,7 @@ import { FIGMA_ICONS } from "../kit/figma-icons";
 import { fk } from "../kit/figmaKey";
 import { clock, designOr, designTexts, elapsed, FIGMA, keyer, useApi, useLoad } from "./client";
 import { COPY, NAV, NEW_COPY, providerName } from "./copy";
+import { compileAuth } from "./keyStore";
 import { Shell, trayFor } from "./Shell";
 import { sideState } from "./ProjectPage";
 import { Empty, ErrorBox, ErrorState, Pending } from "./states";
@@ -146,7 +149,12 @@ export default function DraftPage(): React.JSX.Element {
     setBusy(true);
     setRefusal(null);
     try {
-      setPolled(await api.compile(id));
+      const auth = compileAuth();
+      if (auth === null) {
+        setRefusal(new ApiError(0, { code: "ai_off", reason: NEW_COPY.aiOff, items: [] }));
+        return;
+      }
+      setPolled(await api.compile(id, auth));
     } catch (e) {
       // L3 (WP2): a network failure is shown in the same error state, never rethrown from the void handler.
       setRefusal(e instanceof ApiError ? e : new ApiError(0, { code: "network", reason: e instanceof Error ? e.message : String(e), items: [] }));
@@ -213,6 +221,9 @@ export default function DraftPage(): React.JSX.Element {
             {keyRefused(error) ? <p {...fk(k(`${C}/Frame[0]/Error[0]/${COPY.refusedBody}[0]`))}>{FIGMA ? COPY.refusedBody : NEW_COPY.refusedBodyLive}</p> : null}
             <div className="wb-err-actions" {...fk(k(`${C}/Frame[0]/Error[0]/Frame[0]`))}>
               {FIGMA && keyRefused(error) ? <Button kind="primary" size="m" figmaKey={k(`${C}/Frame[0]/Error[0]/Frame[0]/Button[0]`)}><span {...fk(k(`${C}/Frame[0]/Error[0]/Frame[0]/Button[0]/Label[0]`))}>{COPY.enterKey}</span></Button> : null}
+              {!FIGMA && (keyRefused(error) || error.code === "ai_off" || error.code === "no_key") ? (
+                <Link className="btn primary m" to="/workbench/settings">{NEW_COPY.openSettings}</Link>
+              ) : null}
               {total > 0 ? (
                 <Link className="btn secondary m" to={review} {...fk(k(`${C}/Frame[0]/Error[0]/Frame[0]/Button[1]`))}><span {...fk(k(`${C}/Frame[0]/Error[0]/Frame[0]/Button[1]/Label[0]`))}>{NEW_COPY.reviewDrafted(total)}</span></Link>
               ) : null}

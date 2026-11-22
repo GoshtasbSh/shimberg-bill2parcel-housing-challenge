@@ -8,6 +8,7 @@ import type { Transport, WbRequest } from "../api/workbench";
 import { workbenchRoutes } from "../routes/workbench";
 import { ApiProvider } from "./client";
 import { LAST_PROJECT_KEY } from "./Entry";
+import { forgetKey, holdChoice, holdKey } from "./keyStore";
 
 type Reply = { status: number; body: unknown } | ((req: WbRequest) => { status: number; body: unknown });
 function fake(map: Record<string, Reply>, clock = Date.parse("2000-01-01T10:05:00Z")): Transport & { calls: WbRequest[] } {
@@ -249,6 +250,38 @@ describe("W2 and W2b draft rules", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Draft rules with AI" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("No language model is set up for this bill.");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Drafting stopped");
+  });
+  // Session V28b (WP1, A1-2): the compile carries the provider held on Settings; the key only in that request's key field (the header).
+  it("sends the provider held on Settings with its key, and no key on any other request", async () => {
+    const KEY = `v28b-canary-${crypto.randomUUID()}`; // a fresh fake key per run, never a real one
+    holdChoice({ id: "anthropic", label: "Anthropic Claude", host: "claude.example.test", base_url: "https://claude.example.test/v1", model: "m1" });
+    holdKey(KEY);
+    try {
+      const t = fake(base([], { [`POST ${P}/compile`]: { status: 202, body: job("queued") } }));
+      mount(t, "/workbench/projects/p1/draft");
+      fireEvent.click(await screen.findByRole("button", { name: "Draft rules with AI" }));
+      await waitFor(() => expect(t.calls.some((c) => c.method === "POST")).toBe(true));
+      const post = t.calls.find((c) => c.method === "POST");
+      expect(post?.body).toEqual({ provider: { base_url: "https://claude.example.test/v1", model: "m1" } });
+      expect(post?.key).toBe(KEY);
+      expect(t.calls.filter((c) => c.key !== undefined)).toHaveLength(1);
+    } finally {
+      forgetKey();
+      holdChoice(null);
+    }
+  });
+  it("with None held there is no compile request and the page links to Settings", async () => {
+    holdChoice({ id: "none" });
+    try {
+      const t = fake(base([]));
+      mount(t, "/workbench/projects/p1/draft");
+      fireEvent.click(await screen.findByRole("button", { name: "Draft rules with AI" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("AI drafting is off");
+      expect(t.calls.some((c) => c.method === "POST")).toBe(false);
+      expect(screen.getByRole("link", { name: "Open AI provider settings" })).toHaveAttribute("href", "/workbench/settings");
+    } finally {
+      holdChoice(null);
+    }
   });
 });
 // M8 and W3 (review) tests live in review-page.test.tsx (WP2).

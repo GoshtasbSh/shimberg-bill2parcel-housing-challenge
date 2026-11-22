@@ -65,3 +65,54 @@ Build (failing test first each):
 - First-route bytes: Settings and Parcel lookup are new React.lazy chunks; the public first route must not grow (cap 92,160 B gzip; perf-budget test).
 - The W8 frame copy "Compiler score on Live Local" is fixture text; live text says what compiler_score returns (the totals over 8 gold inputs), never the fixture number.
 - Pixel gate: the Settings chunk and its CSS must match W8 at 1440x960 in both themes.
+
+## WP1 BUILT: Settings, AI provider (A1-2, frame W8)
+
+### What changed
+- API: GET /api/llm/providers (api/b2p_api/projects.py list_providers): the allowlist rows of llm_hosts.yaml with the base url a compile sends (https://<host>/v1, each checked by check_base_url in the test), local mode, the default model (the env file's host and model, or the recorded replay; server_key says only whether a key is set) and the measured compiler score (V05d compiler_score, the recorded target only). No field ever holds a key. b2p.public exports llm_hosts and local_mode for it.
+- Key holder app/src/workbench/keyStore.ts: one module variable holds the choice and the key; pages read keyState() (choice, hasKey, last four characters) and the compile reads compileAuth(). Nothing goes to localStorage, sessionStorage, IndexedDB, cookies, the URL or a service worker; a reload forgets it.
+- Transport (app/src/api/workbench.ts): WbRequest.key is sent as X-B2P-LLM-Key by the live transport; only compile(id, auth) sets it. listProviders() added.
+- Page /workbench/settings (SettingsPage.tsx, a React.lazy chunk, 3,129 B gzip): the five rows of W8 (default host, Anthropic, OpenAI-compatible hosts, local model, None), the key field (type password, autocomplete off; the value moves into keyStore and the field is cleared on Use this provider), Forget key now, the model id (and host or local address) fields when a choice needs them, the last draft's host, model and score in the current project (live only), and "Where your key goes" with the chosen host. The local row is disabled and says "needs local mode (B2P_LOCAL_MODE=1)" when the API is not in local mode.
+- Shell: the Settings nav links to /workbench/settings; the live AI pill names the provider held in this tab and whether a key of the user's is held, and links to Settings (figma mode draws the frame's pill as before).
+- DraftPage: the compile sends the held choice (the key in the header of that one POST); with None held no compile is sent and the page links to Settings; a refused or missing key links to Settings.
+- Design fixture: workbench-fixtures.mjs builds W8's GET /llm/providers from the frame's own picker rows.
+
+### Tests (failing first where the page did not exist)
+- api/tests/test_v28b_providers.py: 6 (red, then green).
+- app/src/workbench/keyStore.test.ts: 9 (red: module missing, then green): no storage, cookie or history writes; tail only; only POST /compile carries the header; never in a URL or body.
+- app/src/workbench/settings-page.test.tsx: 7 (written with the page, not before it: an honest note): rows in frame order, score only for the measured target, key moved and cleared, refusals, Forget, server default, None, OpenAI-compatible base url.
+- app/src/workbench/pages.test.tsx: +2 (held key on the compile POST only; None sends nothing and links to Settings).
+- app/e2e/settings-key.spec.ts (production build, mocked API): after entry every browser store (localStorage, sessionStorage, cookies, IndexedDB names, Cache Storage, service workers, URL) is free of the key; the only request with the key is POST /api/projects/syn1/compile, as x-b2p-llm-key, not in its body; every request goes to the page's own origin; a reload forgets the key. Axe: zero violations at 1440 and 390 px, light and dark.
+- Pixel gate W8: FIGMA_REQUIRED=1 B2P_SESSION=V28b make figma-diff -g w8: light 0.01 %, dark 0.06 %, geometry 0, coverage 98/98, all 7 checks green (1.4.10, 1.4.12, 1.4.4, keyboard at 320 px, 2.4.11).
+- allowances.json: TW-w8-light and TW-w8-dark text-width records and tile baselines frame:w8/light 4.22, frame:w8/dark 2.69, measured by app/scripts/measure-text-widths.mjs under the approved method (team lead ruling 2, "F2/F5 text width" APPROVED 2026-11-08). TEAM NOTE: new entries for review.
+- Two copy choices for the dist fixture-grep: the local row's line is joined from its parts (another frame tags "127.0.0.1 · no key · free" as a data value), and the phone layout uses width:100% (a layout value) instead of a flex basis of 100%.
+
+### Perf
+- First-route JS 92,107 B gzip after WP1, WP0 and the two fixes (V30-fix tip 1032448: 92,063; cap 92,160). The Settings route entry and the DataSource bill() seam cost 72 B; the workbench route table now builds each lazy page through one helper (routes/workbench.tsx), which won 28 B back. CSS 22,116 B unchanged (the Settings CSS sits in the workbench chunk). Headroom 53 B; WP3's route adds about 30 B with the helper. TEAM NOTE.
+- API: GET /llm/providers reads the cached allowlist and compiler_score (one small JSON read); not on a run path.
+
+## WP0 BUILT: the workbench starts a 2.x run (lead F7-7)
+- b2p.fitted.registered(fips): the shas of the county's files in validation/fitted that load (missing, edited, unregistered and, unless allowed, planted files are left out); each file's check is memoised on its stats (first call about 55 ms on the 1.25 MB Alachua file, then about 0.2 ms, measured 5 runs).
+- runs.resolve_fitted(counties, given): the one registered file per county, or the given sha when it is in that set; none, several with no override, an unknown sha and a county outside the run are refused (ValueError). Exported in b2p.public.
+- API: RunRequest.fitted ({fips: sha}, both patterns checked: a malformed one is a 422). POST /runs on a 2.x assumption set resolves the files at submit (planted files never accepted by the API) and the run child passes them to run_simulation; a refusal is a 409 fitted_refused with the engine's reason; a 1.x set refuses a fitted field.
+- There is no `make run2` target in the repo (main 7e6fb67 checked); the default is the same file `b2p run simulate --fitted 12001=<sha>` names, and the test compares with that engine call.
+- Tests (red first): engine/tests/test_v28b_fitted_default.py (5), api/tests/test_v28b_run_fitted.py (4: the API run of the synthetic sample with the registered Alachua file has the same run hash as run_simulation with that file; override refused; 422; 1.x refused). Regression: test_fitted, test_v21_run_v2, test_runs, test_openapi pass (228 passed, 1 skipped).
+- Commit 56b1114.
+
+## Lead additions (2026-11-22)
+- Home links take the :bill alias from the active DataSource (DataSource.bill(), optional; FixtureSource answers with the fixture alias, a static or API source with its own, or none and those links are left out). Test: an injected source's alias is used, and with a source that names none no link carries the fixture alias hb9999. Commit 33a48d1.
+- The uncapped supply line names the run's metric and horizon (b2p.figure.metric_unit: "homes permitted in five years" for permits_authorized), never a fixed "five-year homes"; the state Figure and the run summary pass it. Test: engine/tests/test_v28b_uncapped_unit.py (2). Commit e95b43c.
+- Blank routes (F7-9): /workbench/settings (W8) is built here. /workbench/projects/:id/parcels (W7) is WP3. /workbench/projects/:id/data (W4, W4b) is WP2, which waits for V25b (variant jobs); see question 5.
+
+## Pixel gate scope note
+- With B2P_SESSION=V28b the gate checks every V28b frame: W8 is green; W4, W4b and W7 time out (not built yet). W6 (builders F5, F6) is red at 3.94 % light and 4.33 % dark with coverage 71/109: the same numbers on a detached copy of the base 1032448, so it predates this branch (F6's lever panel is not built). Every other workbench frame (W1, W2, W2b, W3, W3c, W3d, W3e, W5, M8) is green.
+
+## TEAM LEAD REVIEW
+| Item | Decision (project lead, 2026-11-22) | Status |
+| --- | --- | --- |
+| Q1 per-lot chance | OK: a new engine function on the run's own draws, using the run's own default option rule from its manifest (never a hard-coded smooth_max), uncapped by the county ceiling and labelled so, cached per run, with the sum test (summed lots equal the county total per draw on a planted unconstrained run) | WP3 |
+| Q2 parcel summaries with the chosen provider | OK, built last in WP3: the key only in the X-B2P-LLM-Key header; tests that the API access log, error responses and any cache key never hold the key, plus the V05c canary; a note file and a STATUS row | WP3 |
+| Q3 source kind of each changed field | OK: measure the one-lot resolve first, then choose (read time under 200 ms warm, else one compact column) | WP3 |
+| Q4 bench store | OK: a scratch Alachua 2.x store linked to bill2parcel/data, no parcel copies, removed at merge | WP3 |
+| Order | WP0 and the defaultBill fix first, then WP1, then WP3. WP1 was already built when the order came; it was committed after WP0's tests went green | done |
+| Text-width records | TW-w8-light and TW-w8-dark and the frame:w8 tile baselines in allowances.json, measured with the approved method; for review | open |

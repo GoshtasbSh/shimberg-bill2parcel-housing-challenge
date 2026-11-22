@@ -2,6 +2,8 @@
 // Vite mode figma the design-fixture transport that never touches the network). Session F5 made it (WP1).
 // Session F5 (WP2) added the review writes (PATCH /draft/rules/{rule_id}, POST /rules/commit); WP3 added the W5 and W6 run calls
 // (POST /runs, GET /runs/{id}, /counties and /funnel by ?scenario=, the slow /check, GET /layers/removed). W6 makes no diff call (D-3.1, V30 owns it).
+// Session V28b (WP1, A1-2) added GET /llm/providers and the user's provider choice on POST /compile: the key rides only in that request's
+// X-B2P-LLM-Key header (WbRequest.key), never in a URL or a body.
 // Paths follow s08-api (app.py): project paths sit under /api/projects/{project_id}; only /api/jobs, /api/layers and /api/evidence are top-level.
 import { API_BASE } from "./base";
 import type { components } from "./types";
@@ -28,11 +30,13 @@ export type CountyResult = S["CountyResult"];
 export type FunnelStage = S["FunnelStage"];
 export type InputCheck = S["InputCheck"];
 export type RemovedLayer = S["RemovedLayer"];
+export type Providers = S["Providers"];
+export type ProviderChoice = S["ProviderChoice"];
 
 export type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
 /** One request: the concrete path (with ids), the OpenAPI path template it fills (the fixture key), and an optional JSON body. */
-export type WbRequest = { method: Method; path: string; template: string; query?: Record<string, string>; body?: unknown };
+export type WbRequest = { method: Method; path: string; template: string; query?: Record<string, string>; body?: unknown; key?: string };
 export type WbResponse = { status: number; body: unknown };
 
 /** How requests leave the module. now() is the clock the pages use for elapsed times (fixed in figma mode). */
@@ -62,6 +66,8 @@ export class ApiError extends Error {
 
 /** The CrossSiteGuard header (app.py): sent on every request that is not a GET. */
 export const CLIENT_HEADER = { "x-b2p-client": "app" } as const;
+/** A1-2 (V05c): the header that carries the user's own model key on POST /compile only. */
+export const KEY_HEADER = "X-B2P-LLM-Key";
 
 /** The live transport: same-origin fetch through API_BASE ("/api", proxied to the API by vite dev and preview). */
 export function liveTransport(fetcher: typeof fetch = (...a) => fetch(...a)): Transport {
@@ -72,6 +78,7 @@ export function liveTransport(fetcher: typeof fetch = (...a) => fetch(...a)): Tr
       const headers: Record<string, string> = { accept: "application/json" };
       if (req.method !== "GET") Object.assign(headers, CLIENT_HEADER);
       if (req.body !== undefined) headers["content-type"] = "application/json";
+      if (req.key !== undefined) headers[KEY_HEADER] = req.key;
       const res = await fetcher(`${API_BASE}${req.path.replace(/^\/api/, "")}${qs}`, {
         method: req.method,
         headers,
@@ -96,7 +103,7 @@ const enc = encodeURIComponent;
 
 /** The typed calls over one transport. A status of 400 or more throws ApiError with the API's own body. */
 export function workbenchApi(t: Transport) {
-  async function call<T>(method: Method, template: string, ids: Record<string, string> = {}, extra: { body?: unknown; query?: Record<string, string> } = {}): Promise<T> {
+  async function call<T>(method: Method, template: string, ids: Record<string, string> = {}, extra: { body?: unknown; query?: Record<string, string>; key?: string } = {}): Promise<T> {
     const path = template.replace(/\{(\w+)\}/g, (_, k: string) => enc(ids[k] ?? ""));
     const res = await t.send({ method, path, template, ...extra });
     if (res.status >= 400) throw new ApiError(res.status, res.body as Partial<ApiErrorBody> | null);
@@ -119,7 +126,10 @@ export function workbenchApi(t: Transport) {
     compileLog: (id: string) => call<CompileLog>("GET", `${P}/compile/log`, { project_id: id }),
     billText: (id: string, text: string) => call<BillInfo>("POST", `${P}/bill/text`, { project_id: id }, { body: { text } }),
     billUrl: (id: string, url: string) => call<BillInfo>("POST", `${P}/bill/url`, { project_id: id }, { body: { url } }),
-    compile: (id: string) => call<Job>("POST", `${P}/compile`, { project_id: id }),
+    // V28b (A1-2): with the user's choice the body names the provider and the key goes in the header of this one request.
+    compile: (id: string, auth: { provider?: ProviderChoice; key?: string } = {}) =>
+      call<Job>("POST", `${P}/compile`, { project_id: id }, { ...(auth.provider ? { body: { provider: auth.provider } } : {}), ...(auth.key !== undefined ? { key: auth.key } : {}) }),
+    listProviders: () => call<Providers>("GET", "/api/llm/providers"),
     // Session F5 (WP2): the review writes. base_hash always comes from the last GET /draft or the DraftView a PATCH returned.
     patchRule: (id: string, ruleId: string, body: RulePatch) => call<DraftView>("PATCH", `${P}/draft/rules/{rule_id}`, { project_id: id, rule_id: ruleId }, { body }),
     commitRules: (id: string, body: CommitRequest) => call<RulesVersion>("POST", `${P}/rules/commit`, { project_id: id }, { body }),

@@ -2,6 +2,7 @@
 // built only from that frame's own strings (titles, counts, statuses, reasons) and written into app/src/fixtures/design-v2/workbench/<slug>.json.
 // Session F5 made it (WP1; WP2 added W3, W3c, W3d, W3e and the M8 write; WP3 added W5, W6 and W6-rerunning, the last only as the
 // pending-state source); scripts/fixtures-design.mjs calls writeWorkbenchFixtures once. Output is gitignored and loads in the Vite mode figma only.
+// Session V28b added W8 (GET /llm/providers from the frame's picker rows, never a key).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -275,6 +276,40 @@ function runFrame(r, kind) {
   };
 }
 
+/** W8 Settings (V28b WP1): the project shell responses plus GET /llm/providers built from the picker rows the frame draws. */
+function settingsFrame(r) {
+  const title = r.byKey(/Workbench sidebar\[0\]\/Frame\[1\]\/Frame\[0\]\/(?!Project\[0\])[^/]+\[0\]$/);
+  const billNo = title.split(" · ")[0];
+  const { left, runs } = sidebar(r);
+  const row = (i) => r.all(new RegExp(`^Main\\[0\\]/Content\\[0\\]/Frame\\[0\\]/Frame\\[0\\]/Frame\\[${i}\\]/Frame\\[0\\]/[^/]+\\[0\\]$`));
+  const [navLabel, navSub] = row(0);
+  const [navHost, navModel] = navSub.split(" · ");
+  const [claudeLabel, claudeSub] = row(1);
+  const claudeHost = claudeSub.split(" · ")[0];
+  const score = r.byText(/precision [\d.]+, recall [\d.]+ \(n = \d+\)/);
+  const hosts = [
+    { id: "navigator", label: navLabel, host: navHost, base_url: `https://${navHost}/v1`, adapter: "openai_chat" },
+    { id: "anthropic", label: claudeLabel, host: claudeHost, base_url: `https://${claudeHost}/v1`, adapter: "anthropic_messages" },
+  ];
+  const proj = project(title, { bill: bill(billNo, "enrolled", `${YEAR}-10-12T09:00:00Z`), draft: draftInfo(`${YEAR}-10-12T10:00:00Z`), rules_versions: [rulesVersion("1.0.0", `${YEAR}-10-13T11:00:00Z`)] });
+  const pendingIds = Array.from({ length: left }, (_, i) => `R-${String(i + 1).padStart(2, "0")}`);
+  return {
+    "GET /api/llm/providers 200": {
+      hosts,
+      local_mode: true,
+      default: { kind: "navigator", host: navHost, model: navModel, server_key: true },
+      scores: [{ host: navHost, model: navModel, precision: num(score, /precision ([\d.]+)/), recall: num(score, /recall ([\d.]+)/), matched: 0, gold: num(score, /n = (\d+)/), inputs: 1 }],
+    },
+    [`GET ${P} 200`]: proj,
+    [`GET ${P}/draft 200`]: draftView("1.1.0", pendingIds.map((id) => rule(id, { status: "pending" })), { pending: left }),
+    [`GET ${P}/rules 200`]: proj.rules_versions,
+    [`GET ${P}/runs 200`]: runRows(runs, []).reverse(),
+    "GET /api/jobs 200": [],
+    "GET /api/layers 200": [READY_LAYER],
+    [`GET ${P}/compile/log 200`]: compileLog(navLabel, navModel, []),
+  };
+}
+
 const BUILDERS = {
   w1(r) {
     const title = r.byKey(/^Main\[0\]\/Content\[0\]\/Frame\[0\]\/[^/]+\[0\]$/);
@@ -380,6 +415,9 @@ const BUILDERS = {
   // WP3: W5 check and run, W6 static results, and W6-rerunning (the pending-state source only; F6 builds that frame).
   w5(r) {
     return runFrame(r, "w5");
+  },
+  w8(r) {
+    return settingsFrame(r);
   },
   w6(r) {
     return runFrame(r, "w6");

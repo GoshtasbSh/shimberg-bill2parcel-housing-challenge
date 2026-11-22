@@ -1,0 +1,109 @@
+// The A1-2 storage gate for W8 Settings on the production build, with a mocked API (page.route, synthetic bodies): after a key is entered,
+// localStorage, sessionStorage, cookies, IndexedDB, Cache Storage, service workers and the URL hold none of it; a reload forgets it; the
+// key leaves the page only once, in the X-B2P-LLM-Key header of POST /compile to the local API, and no request goes to any other origin.
+// Session V28b made it (WP1); the key is a fake canary and the compile is answered by the mock, so no model host is ever called.
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page, type Request, type Route } from "@playwright/test";
+import { AXE_TAGS } from "./a11y-checks";
+
+const CANARY = `v28b-canary-${crypto.randomUUID()}`; // a fresh fake key per run, never a real one
+const H = "1".repeat(64);
+const project = { id: "syn1", title: "Synthetic project", created_at: "2000-01-01T00:00:00Z", label: "synthetic", archived_run_ids: [], bill: { stored_name: "b.txt", original_name: "pasted text", kind: "text", url: null, bytes: 1, sha256: H, uploaded_at: "2000-01-02T00:00:00Z", metadata: { bill_number: "SB 0", status: "filed" }, warnings: [] }, draft: null, published_run_id: null, rules_versions: [], settings: { summary_enabled: true } };
+const providers = {
+  hosts: [
+    { id: "navigator", label: "UF NaviGator (default)", host: "nav.example.test", base_url: "https://nav.example.test/v1", adapter: "openai_chat" },
+    { id: "anthropic", label: "Anthropic Claude", host: "claude.example.test", base_url: "https://claude.example.test/v1", adapter: "anthropic_messages" },
+  ],
+  local_mode: false,
+  default: { kind: "navigator", host: "nav.example.test", model: "synthetic-model", server_key: true },
+  scores: [],
+};
+const API: Record<string, unknown> = {
+  "GET /api/llm/providers": providers,
+  "GET /api/projects": [],
+  "GET /api/projects/syn1": project,
+  "GET /api/projects/syn1/rules": [],
+  "GET /api/projects/syn1/runs": [],
+  "GET /api/jobs": [],
+  "GET /api/layers": [],
+  "POST /api/projects/syn1/compile": { id: "j1", kind: "compile", project_id: "syn1", state: "queued", submitted_at: "2000-01-01T00:00:00Z", started_at: null, steps: [] },
+  "GET /api/jobs/j1": { id: "j1", kind: "compile", project_id: "syn1", state: "queued", submitted_at: "2000-01-01T00:00:00Z", started_at: null, steps: [] },
+};
+
+async function mockApi(page: Page): Promise<void> {
+  await page.route("**/api/**", async (route: Route) => {
+    const req = route.request();
+    const key = `${req.method()} ${new URL(req.url()).pathname}`;
+    if (key in API) return route.fulfill({ status: req.method() === "POST" ? 202 : 200, json: API[key] });
+    return route.fulfill({ status: 404, json: { code: "not_found", reason: "There is nothing at this address.", items: [] } });
+  });
+}
+
+/** Every browser-side store a page can write, read back as one string. */
+async function stores(page: Page): Promise<string> {
+  return page.evaluate(async () => {
+    const out: string[] = [location.href, document.cookie];
+    for (const s of [localStorage, sessionStorage]) for (let i = 0; i < s.length; i++) out.push(`${s.key(i)}=${s.getItem(s.key(i) ?? "")}`);
+    const dbs = (await indexedDB.databases?.()) ?? [];
+    out.push(`idb:${dbs.map((d) => d.name).join(",")}`);
+    if ("caches" in self) out.push(`caches:${(await caches.keys()).join(",")}`);
+    const sw = navigator.serviceWorker ? await navigator.serviceWorker.getRegistrations() : [];
+    out.push(`sw:${sw.length}`);
+    return out.join("\n");
+  });
+}
+
+test.describe("W8 Settings: the key stays in page memory", () => {
+  test("nothing stores the key, only POST /compile carries it, and a reload forgets it", async ({ page, baseURL, viewport }) => {
+    test.skip((viewport?.width ?? 0) < 900, "the sidebar links the draft page at desktop width");
+    await mockApi(page);
+    await page.addInitScript(() => localStorage.setItem("b2p.workbench.lastProject", "syn1"));
+    const requests: Request[] = [];
+    page.on("request", (r) => requests.push(r));
+    await page.goto("/workbench/settings");
+    await expect(page.getByRole("heading", { level: 1, name: "AI provider" })).toBeVisible();
+
+    await page.getByRole("radio", { name: /Anthropic Claude/ }).check();
+    const box = page.getByLabel("Your Anthropic Claude key");
+    await expect(box).toHaveAttribute("type", "password");
+    await box.fill(CANARY);
+    await page.getByLabel("Model id").fill("synthetic-claude-model");
+    await page.getByRole("button", { name: "Use this provider" }).click();
+    await expect(box).toHaveValue("");
+    await expect(page.getByText(`Key ending …${CANARY.slice(-4)}, held in this tab's memory.`)).toBeVisible();
+    expect(await page.content()).not.toContain(CANARY);
+    const after = await stores(page);
+    expect(after).not.toContain(CANARY);
+    expect(after).toContain("sw:0");
+
+    // In-app navigation keeps the page (and the key); the compile request carries it once, to the local API.
+    await page.getByRole("link", { name: "Draft rules (AI)" }).click();
+    await page.getByRole("button", { name: "Draft rules with AI" }).click();
+    await expect.poll(() => requests.some((r) => r.method() === "POST")).toBe(true);
+    const carried = requests.filter((r) => Object.values(r.headers()).includes(CANARY));
+    expect(carried.map((r) => `${r.method()} ${new URL(r.url()).pathname}`)).toEqual(["POST /api/projects/syn1/compile"]);
+    expect(carried[0].headers()["x-b2p-llm-key"]).toBe(CANARY);
+    expect(carried[0].postData() ?? "").not.toContain(CANARY);
+    const origin = new URL(baseURL ?? page.url()).origin;
+    expect(requests.map((r) => new URL(r.url()).origin).filter((o) => o !== origin)).toEqual([]);
+    for (const r of requests) expect(r.url()).not.toContain(CANARY);
+    expect(await stores(page)).not.toContain(CANARY);
+
+    // A reload starts with no key: the page shows none held and the pill says so.
+    await page.goto("/workbench/settings");
+    await expect(page.getByRole("heading", { level: 1, name: "AI provider" })).toBeVisible();
+    await expect(page.getByText(/Key ending/)).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /AI: server default\s*no key in this tab/ })).toBeVisible();
+  });
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`axe finds no violation on /workbench/settings (${scheme})`, async ({ page }) => {
+      await mockApi(page);
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/workbench/settings");
+      await expect(page.getByRole("heading", { level: 1, name: "AI provider" })).toBeVisible();
+      const res = await new AxeBuilder({ page }).withTags([...AXE_TAGS]).analyze();
+      expect(res.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    });
+  }
+});

@@ -460,3 +460,54 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wb-bill-steps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;line-height:18px}
 .wb-bill-step.blocked{color:var(--text-secondary)}
 .wb-bill-actions{display:flex;flex-wrap:wrap;gap:8px}
+
+/* Session V28b (WP1): W8 Settings: AI provider. Geometry from frame w8 (1440x960): a 676 px column and the 400 px "Where your key goes"
+   panel; picker rows 70 px (the first) and 71 px with a 1 px top line; the key field 46 px; colours from the kit tokens only. */
+.wbs-lead{margin:18px 0 0;max-width:640px;font-size:var(--type-body-default-size);line-height:var(--type-body-default-line);color:var(--text-secondary)}
+.wbs-list{margin:18px 0 0;padding:0;min-width:0;border:1px solid var(--line-default);border-radius:12px;overflow:hidden;background:var(--bg-surface)}
+.wbs-row{box-sizing:border-box;display:flex;align-items:center;gap:12px;height:71px;padding:0 18px;border-top:1px solid var(--line-default);cursor:pointer}
+.wbs-row:first-of-type{height:70px;border-top:0}
+.wbs-row.on{background:var(--accent-soft)}
+.wbs-row.off{cursor:default}
+.wbs-radio{flex:none;box-sizing:border-box;width:18px;height:18px;margin:0;border:1.5px solid var(--line-control);border-radius:50%;background:var(--bg-surface);appearance:none;-webkit-appearance:none;cursor:inherit}
+.wbs-radio:checked{border:5px solid var(--accent-default);background:var(--bg-surface)}
+.wbs-radio:focus-visible{outline:2px solid var(--accent-default);outline-offset:2px}
+.wbs-text{display:flex;flex-direction:column;gap:2px;flex:none;min-width:0}
+.wbs-name{font-size:var(--type-body-strong-size);line-height:var(--type-body-strong-line);font-weight:500;color:var(--text-primary)}
+.wbs-sub{font-family:var(--font-mono);font-size:12px;line-height:16px;font-weight:500;color:var(--text-tertiary)}
+.wbs-score{flex:none;width:220px;text-align:right;font-size:var(--type-label-caption-size);line-height:var(--type-label-caption-line);color:var(--text-secondary)}
+.wbs-note{flex:none;font-size:var(--type-label-caption-size);line-height:var(--type-label-caption-line);color:var(--text-secondary)}
+.wbs-key{margin-top:18px}
+.wbs-klabel{display:block;font-size:var(--type-body-small-strong-size);line-height:var(--type-body-small-strong-line);font-weight:500;color:var(--text-primary)}
+.wbs-field{position:relative;box-sizing:border-box;display:flex;align-items:center;gap:10px;height:46px;margin-top:8px;padding:0 14px;border:1px solid var(--line-control);border-radius:10px;background:var(--bg-surface)}
+.wbs-field>svg{flex:none;color:var(--text-tertiary)}
+.wbs-field:focus-within{outline:2px solid var(--accent-default);outline-offset:1px}
+.wbs-masked{flex:none;font-family:var(--font-mono);font-size:13px;line-height:20px;color:var(--text-primary);white-space:nowrap}
+.wbs-input{flex:1 1 0;min-width:0;height:44px;padding:0;border:0;background:transparent;color:var(--text-primary);font-family:var(--font-mono);font-size:13px;line-height:20px;outline:none}
+.wbs-input.over{position:absolute;left:40px;right:70px;top:0;flex:none}
+.wbs-show{flex:none;padding:0;border:0;background:none;color:var(--accent-text);font:inherit;font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500;cursor:pointer}
+.wbs-show:disabled{cursor:default}
+.wbs-help{margin:8px 0 0;font-size:var(--type-label-caption-size);line-height:var(--type-label-caption-line);color:var(--text-tertiary)}
+.wbs-help.ok{color:var(--status-good-text)}
+.wbs-extra{display:grid;gap:6px;margin-top:12px;max-width:420px}
+.wbs-plain,.wbs-select{box-sizing:border-box;width:100%;height:40px;margin-top:4px;padding:0 12px;border:1px solid var(--line-control);border-radius:8px;background:var(--bg-surface);color:var(--text-primary);font-family:var(--font-mono);font-size:13px;line-height:20px}
+.wbs-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.wbs-status{margin-top:12px;font-size:var(--type-body-small-size);line-height:var(--type-body-small-line);color:var(--text-secondary)}
+.wbs-status p{margin:0}
+.wbs-problem{color:var(--status-bad-text)}
+.wbs-last{margin-top:8px!important;font-family:var(--font-mono);font-size:12px;line-height:16px}
+.wbs-panel{flex:none;box-sizing:border-box;width:400px;padding:22px;border-radius:14px;background:var(--bg-inverse);color:var(--text-inverse)}
+.wbs-ptitle{display:flex;align-items:center;gap:8px;margin:0;font-size:18px;line-height:24px;font-weight:600;letter-spacing:-0.054px}
+.wbs-ptitle>svg{flex:none}
+.wbs-plist{display:grid;gap:12px;margin:12px 0 0;padding:0;list-style:none}
+.wbs-plist li{display:flex;align-items:flex-start;gap:8px;font-size:var(--type-body-small-size);line-height:var(--type-body-small-line)}
+.wbs-plist li>svg{flex:none;color:var(--accent-soft)}
+@media (max-width:900px){
+  .wbs-panel{width:auto;align-self:stretch}
+  .wbs-row,.wbs-row:first-of-type{flex-wrap:wrap;height:auto;min-height:70px;padding:14px 18px}
+  .wbs-row .wb-fill{display:none}
+  .wbs-score,.wbs-note{flex:none;box-sizing:border-box;width:100%;padding-left:30px;text-align:left}
+}
+.wbs-row .wb-fill,.wbs-field .wb-fill{height:1px}
+.wbs-actions,.wbs-ptitle{width:fit-content}
+.wbs-panel{padding:22px 26px 22px 22px}
