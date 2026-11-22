@@ -21,7 +21,7 @@ status: partial
 coverage: 1 of 67 counties (11)
 snapshot:
   date: '2022-03-17'
-  sha256: 65e563c8272f9fd3cf21971b2905faa44b312d7d14c60f1fd2b78e379cd0b510
+  sha256: 46fd260c61ca7ef5dc58ed725bbbbc082c1c8ccf79fb6dbbd6be9b5d34884282
   rows: 108
 known_limits:
 - 'Licence text: the three Census quotes of the reviewed rents-acs/census-vintages text word for word plus the keyless sequence-file sentence; confirmed by the lead (STATUS Decisions row "V20 ACS 2018-2020 (A2)", 2026-11-15).'
