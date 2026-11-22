@@ -35,12 +35,16 @@ from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
+import pyarrow as pa  # type: ignore[import-untyped]
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
 from b2p import (
     __version__,
+    atomstore,
     checkpoint,
     hazard_run,
     numprint,
+    places,
     protocol,
     retention,
     reuse,
@@ -55,6 +59,7 @@ from b2p.aggregate import (
     Metric,
     adu_results,
     beta_sweep_results,
+    county_counts,
     county_results,
     new_plat_results,
     no_estimate_share,
@@ -74,7 +79,7 @@ from b2p.assumptions import (
     major,
     stochastic_keys,
 )
-from b2p.atoms import AtomSet, run_atoms
+from b2p.atoms import CAP_BYTES, AtomSet, run_atoms
 from b2p.datalock import lock_sha_of
 from b2p.download import REPO, data_dir
 from b2p.draws import RQMC_REPLICATES, check_draws, draw_frame, simulation_settings
@@ -428,6 +433,97 @@ def _rdev_ranges(
     return out
 
 
+def _v2_results(
+    sim: Simulated,
+    flags: Mapping[tuple[str, str], CountyFlags],
+    counts: Any,
+    funnels: Mapping[str, Sequence[Any]],
+    ids: Sequence[str],
+    chosen: Metric,
+    stamp_share: float | None,
+    adu_refused: str | None,
+    meaningful: tuple[float, float] | None,
+    notes: Sequence[str] = (),
+) -> tuple[list[Any], list[Any], list[Any], list[Any], list[Any]]:
+    """The county, state, ADU, new-plat and SE results of a 2.x run from its
+    simulation, its fit notes (V21) and its deterministic context; the run and
+    reproduce --from-atoms (V23 WP3) both call it, so both give the same bytes."""
+    county = county_results(sim, None, flags, chosen, counts=counts)
+    # V21: the 1.x tornado moves one key at a time with others at the median; under
+    # the hazard alpha is fitted per draw (D-1.3), so a median point has no alpha.
+    # The group Sobol indices of D-1.25 (V26) replace it; until then no bar is
+    # printed, never an invented one (STATUS "V21 WP1 answers" (2)).
+    tornadoes: dict[str, list[Any]] = {sc: [] for sc in ids}
+    state = state_results(
+        sim, flags, funnels, tornadoes, chosen, partial_share=stamp_share
+    )
+    adu_rows = adu_results(sim, list(ids), refused=adu_refused, flags=flags)
+    excluded: dict[str, str] = {}
+    for (c, _), f in sorted(flags.items()):
+        if f.no_estimate_reason is not None:
+            excluded.setdefault(c, f.no_estimate_reason)
+    plat_rows = new_plat_results(sim, list(ids), refused=excluded)
+    se_rows = se_results(
+        sim, list(ids), meaningful=meaningful, refused=excluded, notes=list(notes)
+    )
+    return county, state, adu_rows, plat_rows, se_rows
+
+
+def _content(
+    state: Sequence[Any], county: Sequence[Any], v2: tuple[Any, Any, Any] | None
+) -> dict[str, Any]:
+    """The result files of a run by name, in write order (RESULT_FILES, then the
+    2.x files): the run and reproduce --from-atoms (V23 WP3) both write these."""
+    content: dict[str, Any] = {
+        "state.json": [r.model_dump(mode="json") for r in state],
+        "counties.json": [r.model_dump(mode="json") for r in county],
+        "funnel.json": {
+            r.scenario: [f.model_dump(mode="json") for f in r.funnel] for r in state
+        },
+    }
+    out = {name: content[name] for name in RESULT_FILES}
+    if v2 is not None:
+        adu_rows, plat_rows, se_rows = v2
+        out[ADU_FILE] = [r.model_dump(mode="json") for r in adu_rows]
+        out[NEW_PLAT_FILE] = [r.model_dump(mode="json") for r in plat_rows]
+        out[SE_FILE] = [r.model_dump(mode="json") for r in se_rows]
+    return out
+
+
+def _replay_context(
+    flags: Mapping[tuple[str, str], CountyFlags],
+    counts: Any,
+    funnels: Mapping[str, Sequence[Any]],
+    r_ranges: tuple[list[float], list[float]] | None,
+    ceilings: Mapping[str, float],
+    stamp_share: float | None,
+    ids: Sequence[str],
+    adu_refused: str | None,
+    meaningful: tuple[float, float] | None,
+) -> dict[str, Any]:
+    """The run's deterministic context for the replay file (V23 WP3, D-4.9): no
+    parcel id, only counts, reasons, ceilings and ranges."""
+    feasible, affected = counts
+    return {
+        "flags": [
+            [c, sc, f.no_estimate_reason, f.proxy_zoning, int(f.residential_parcels)]
+            for (c, sc), f in sorted(flags.items())
+        ],
+        "feasible": [[*k, float(v)] for k, v in feasible.items()],
+        "affected": [[*k, float(v)] for k, v in affected.items()],
+        "funnels": {
+            sc: [x.model_dump(mode="json") for x in stages]
+            for sc, stages in funnels.items()
+        },
+        "r_ranges": None if r_ranges is None else [list(x) for x in r_ranges],
+        "ceilings": {k: float(v) for k, v in ceilings.items()},
+        "stamp_share": stamp_share,
+        "ids": list(ids),
+        "adu_refused": adu_refused,
+        "meaningful": None if meaningful is None else list(meaningful),
+    }
+
+
 @dataclass(frozen=True)
 class _Hazard:
     """The 2.x hazard inputs of a run (V21 3b): one builder for the run and its
@@ -493,12 +589,15 @@ def _hazard_sim(
     seed: int,
     r_ranges: tuple[list[float], list[float]] | None = None,
 ) -> tuple[
-    Simulated, list[str], str | None, tuple[float, float] | None, list[str]
+    Simulated, list[str], str | None, tuple[float, float] | None, list[str],
+    places.PlaceRollup, float, dict[str, Any],
 ]:  # fmt: skip
     """Return the 2.x simulation (b2p.hazard_run), the labels the run prints, the
     reason no ADU number is published (None when the ADU class is fitted), the
-    meaningful-effect thresholds and the fit notes (unfit or zero-target classes).
-    The beta sweep is its own job (run_sweep)."""
+    meaningful-effect thresholds, the fit notes (unfit or zero-target classes), and
+    the place rollup (A2-10, V23) with its exactness-gate gap (b2p.places.check
+    raises above the gate), and the atom table of each county (b2p.atomstore,
+    V23). The beta sweep is its own job (run_sweep)."""
     hz = _hazard_setup(s, fips, loaded, parts, n_draws, seed, r_ranges)
     params, hd, found, regrouped = hz.params, hz.hd, hz.found, hz.regrouped
     # D-1.41 (lead decision "ADU alpha"): alpha_ADU per draw from the drawn rate;
@@ -516,11 +615,16 @@ def _hazard_sim(
         u = dataclasses.replace(u, alpha_adu=alpha_adu)
         adu_labels += more
         refused = None
+    resolved = registry.resolve(methods)
     sim = hazard_run.simulate(
-        found, u, ceilings, registry.resolve(methods), regrouped=regrouped,
-        new_plat={c: params[c].new_plat for c in fips},
+        found, u, ceilings, resolved, regrouped=regrouped,
+        new_plat={c: params[c].new_plat for c in fips}, cells=True,
     )  # fmt: skip
     sim = dataclasses.replace(sim, replicate=hd.replicate)  # D-4.7: RQMC SEs
+    # A2-10 (V23, STATUS "A2-10 rollup owner"): per place and draw, gated against
+    # the county per draw before anything is written
+    rolled = places.rollup(found, ceilings, resolved, sim)
+    gap = places.check(rolled, sim)
     meaningful, se_labels = hazard_run.meaningful_of(*FITTED_PROTOCOL)
     labels = sorted({f"{c}: {x}" for c in fips for x in params[c].labels})
     notes = hazard_run.fit_notes(params, fips)
@@ -530,6 +634,9 @@ def _hazard_sim(
         refused,
         meaningful,
         notes,
+        rolled,
+        gap,
+        atomstore.county_tables(found),
     )
 
 
@@ -1006,7 +1113,7 @@ def _run_simulation(
                 found = (
                     saved["atoms"]
                     if saved is not None
-                    else run_atoms(det, root, table=read)
+                    else run_atoms(det, root, place_key=place_key, table=read)
                 )
                 found_parts.append(found)
                 r_ranges = _rdev_ranges(det, r_ranges)
@@ -1058,36 +1165,52 @@ def _run_simulation(
         store_print = _store_print_kept(store_prints, listed)
         chosen = cast(Metric, metric)
         notes: list[str] = []  # V21: fit notes (2.x only)
+        place_body = b""
+        atom_bodies: dict[str, bytes] = {}
         if v2:
-            sim, labels, adu_refused, meaningful, notes = _hazard_sim(
+            (
+                sim, labels, adu_refused, meaningful, notes, rolled, gap, tables,
+            ) = _hazard_sim(
                 s, fips, loaded_fitted, found_parts, ceilings, methods, n_draws,
                 n_seed, r_ranges,
             )  # fmt: skip
             lines.extend(f"label: {x}" for x in labels)
             lines.extend(f"note: {x}" for x in notes)
             mark = tick("hazard draws and simulation", mark)
+            place_body = places.table_bytes(rolled)
+            place_ipc = places.ipc_bytes(rolled)
+            lines.append(
+                f"place rollup: {len(rolled.rows)} rows, gate gap {gap:.3e} "
+                f"(<= {places.GATE_REL:g}), {place_ipc:,} IPC bytes"
+            )
+            # B9 (V23): the atom tables, release Parquet per county; the cap is on
+            # the Arrow IPC bytes of atoms plus places (D-4.4, ARCH-10)
+            atom_bodies = {c: atomstore.parquet_bytes(t) for c, t in tables.items()}
+            by_county = {c: len(atomstore.ipc_file(t)) for c, t in tables.items()}
+            over, store_layout = atomstore.layout(by_county, place_ipc)
+            lines.append(
+                f"atom store: {sum(t.num_rows for t in tables.values()):,} atoms, "
+                f"{sum(by_county.values()):,} IPC bytes + {place_ipc:,} place bytes, "
+                f"cap {CAP_BYTES:,}: {store_layout}"
+                + (" (live lane refused for the shard over the cap)" if over else "")
+            )
+            mark = tick("place rollup and atom store", mark)
             cap_fix = None
-            county = county_results(sim, h, flags, chosen)
-            # V21: the 1.x tornado moves one key at a time with others at the median;
-            # under the hazard alpha is fitted per draw (D-1.3), so a median point has
-            # no alpha. The group Sobol indices of D-1.25 (V26) replace it; until
-            # then no bar is printed, never an invented one (STATUS "V21 WP1
-            # answers" (2)).
-            tornadoes: dict[str, list[Any]] = {sc: [] for sc in ids}
+            counts = county_counts(h)
             lines.append(f"label: {hazard_run.TORNADO_LABEL}")
             funnels = {sc: _merged_funnel(funnel_parts[sc], sc) for sc in ids}
-            state = state_results(
-                sim, flags, funnels, tornadoes, chosen, partial_share=stamp_share
-            )
-            adu_rows = adu_results(sim, ids, refused=adu_refused, flags=flags)
-            excluded: dict[str, str] = {}
-            for (c, _), f in sorted(flags.items()):
-                if f.no_estimate_reason is not None:
-                    excluded.setdefault(c, f.no_estimate_reason)
-            plat_rows = new_plat_results(sim, ids, refused=excluded)
-            se_rows = se_results(
-                sim, ids, meaningful=meaningful, refused=excluded, notes=notes
-            )
+            county, state, adu_rows, plat_rows, se_rows = _v2_results(
+                sim, flags, counts, funnels, ids, chosen, stamp_share, adu_refused,
+                meaningful, notes,
+            )  # fmt: skip
+            # V23 WP3 (B15b, D-4.9): the rest of reproduce --from-atoms
+            atom_bodies[atomstore.REPLAY_FILE] = atomstore.replay_bytes(
+                hazard_run.merge(found_parts, fips), fips,
+                _replay_context(
+                    flags, counts, funnels, r_ranges, ceilings, stamp_share, ids,
+                    adu_refused, meaningful,
+                ),
+            )  # fmt: skip
             mark = tick("aggregation", mark)
         else:
             frame = draw_frame(s, n_draws, n_seed, r_dev=h.rdev is not None)
@@ -1123,20 +1246,11 @@ def _run_simulation(
         # V30 (main): the per-draw outcome table of every run, 1.x and 2.x alike
         frame_sha = frame_hash(n_seed, n_draws, stochastic_keys(s))
         per_draw = outcome_draws(sim, flags, chosen, frame_sha)
-        content = {
-            "state.json": [r.model_dump(mode="json") for r in state],
-            "counties.json": [r.model_dump(mode="json") for r in county],
-            "funnel.json": {
-                r.scenario: [f.model_dump(mode="json") for f in r.funnel] for r in state
-            },
-        }
+        content = _content(
+            state, county, (adu_rows, plat_rows, se_rows) if v2 else None
+        )
         prints: dict[str, Any] = {}
-        if v2:
-            content[ADU_FILE] = [r.model_dump(mode="json") for r in adu_rows]
-            content[NEW_PLAT_FILE] = [r.model_dump(mode="json") for r in plat_rows]
-            content[SE_FILE] = [r.model_dump(mode="json") for r in se_rows]
-        v2_files = (ADU_FILE, NEW_PLAT_FILE, SE_FILE)
-        for name in (*RESULT_FILES, *(v2_files if v2 else ())):
+        for name in content:
             body = canonical_bytes(content[name])
             (scratch / name).write_bytes(body)
             outputs[name] = hashlib.sha256(body).hexdigest()
@@ -1151,6 +1265,17 @@ def _run_simulation(
         prints[OUTCOME_DRAWS_FILE] = json.loads(
             canonical_bytes(numprint.table_print(draws_table))
         )
+        if v2:  # A2-10 (V23): the per-place per-draw table, hashed like the others
+            (scratch / places.PLACE_FILE).write_bytes(place_body)
+            outputs[places.PLACE_FILE] = hashlib.sha256(place_body).hexdigest()
+            (scratch / atomstore.ATOM_DIR).mkdir(exist_ok=True)
+            for fp, body in sorted(atom_bodies.items()):  # D-4.9: sha in the manifest
+                name = (
+                    fp if fp == atomstore.REPLAY_FILE
+                    else f"{atomstore.ATOM_DIR}/{fp}.parquet"
+                )  # fmt: skip
+                (scratch / name).write_bytes(body)
+                outputs[name] = hashlib.sha256(body).hexdigest()
         tick("write results", mark)
         manifest = RunManifest(
             run_id=run_id,
@@ -1303,6 +1428,167 @@ def current_store_hashes(
                 read_ceilings(data, fips)
             ).sha256
     return now
+
+
+def reproduce_from_atoms(
+    manifest_path: Path, data: Path | None = None, out: Path | None = None
+) -> ReproduceReport:
+    """Re-simulate a 2.x run from its atom tables and replay file and compare every
+    output they make (B15b, D-4.9, V23 WP3).
+
+    No parcel, rule or store is read: the atoms (atoms/<fips>.parquet) and the
+    replay file (atoms/replay.json) are checked against their sha in the run
+    manifest, the assumption set and fitted files against their input hashes, and
+    the replay's ceilings against the run's ceiling input. The draws, the hazard,
+    the place rollup and the results are then made again (the run's own code) and
+    each output's sha compared. out, when given, receives the remade files and the
+    run's manifest, so the Figures can be read from it (figure.answers_from_run).
+    """
+    path = _manifest_path(manifest_path)
+    run_dir = path.parent
+    try:
+        m = RunManifest.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError) as exc:
+        raise ReproduceError(f"cannot read the run manifest {path}: {exc}") from exc
+    tables_named = sorted(
+        k for k in m.outputs
+        if k.startswith(f"{atomstore.ATOM_DIR}/") and k.endswith(".parquet")
+    )  # fmt: skip
+    if atomstore.REPLAY_FILE not in m.outputs:  # a zero-atom run has no table
+        raise ReproduceError(
+            f"run {m.run_id} has no atom tables or replay file to reproduce from"
+        )
+    bodies: dict[str, bytes] = {}
+    for name in [*tables_named, atomstore.REPLAY_FILE]:
+        try:
+            body = (run_dir / name).read_bytes()
+        except OSError as exc:
+            raise ReproduceError(f"cannot read {name}: {exc}") from exc
+        have = hashlib.sha256(body).hexdigest()
+        if have != m.outputs[name]:
+            raise ReproduceError(
+                f"refused: {name} sha {have} differs from the run manifest's "
+                f"{m.outputs[name]}"
+            )
+        bodies[name] = body
+    root = (data or data_dir()).resolve()
+    _confine(m, root)
+    named = [i for i in m.inputs if i.role == "assumptions"]
+    if len(named) != 1:
+        raise ReproduceError(f"{path} must name exactly one assumption set file")
+    kept = m.model_copy(
+        update={
+            "inputs": [
+                i for i in m.inputs
+                if i.role in ("assumptions", "assumption_key", "fitted")
+            ]
+        }
+    )  # fmt: skip
+    changed = [  # layer snapshots are the parcels' side: not read here
+        x for x in check_inputs(kept, root) if not x.startswith("added layer_snapshot")
+    ]
+    if changed:
+        raise ReproduceError(
+            f"run {m.run_id} cannot be reproduced from atoms; inputs changed:\n"
+            + "\n".join(f"  {line}" for line in changed)
+        )
+    s = load_assumptions(resolve_input(named[0].path, root))
+    if major(s) < 2:
+        raise ReproduceError(f"run {m.run_id} is not a 2.x run")
+    fips = [COUNTY_FIPS[n] for n in m.counties]
+    try:  # a replay file without a key or with a wrong shape is refused by name
+        replay = json.loads(bodies[atomstore.REPLAY_FILE])
+        tables = {
+            Path(n).stem: pq.read_table(pa.BufferReader(bodies[n]))
+            for n in tables_named
+        }
+        found = atomstore.rebuild(tables, replay)
+        ctx = replay["run"]
+        replay_fips = list(replay["atoms"]["fips"])
+        ceilings = {str(k): float(v) for k, v in ctx["ceilings"].items()}
+        r_ranges = (
+            None if ctx["r_ranges"] is None
+            else ([float(x) for x in ctx["r_ranges"][0]],
+                  [float(x) for x in ctx["r_ranges"][1]])
+        )  # fmt: skip
+        flags = {
+            (str(c), str(sc)): CountyFlags(reason, bool(proxy), int(res))
+            for c, sc, reason, proxy, res in ctx["flags"]
+        }
+        counts = (
+            {(a, b, c): float(v) for a, b, c, v in ctx["feasible"]},
+            {(a, b, c): float(v) for a, b, c, v in ctx["affected"]},
+        )
+        funnels = {
+            sc: [FunnelStage.model_validate(x) for x in stages]
+            for sc, stages in ctx["funnels"].items()
+        }
+        ids = list(ctx["ids"])
+        stamp_share = ctx["stamp_share"]
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        raise ReproduceError(
+            f"run {m.run_id}: the replay file cannot be read ({type(exc).__name__}: "
+            f"{exc})"
+        ) from exc
+    if replay_fips != fips:
+        raise ReproduceError(f"run {m.run_id}: the replay file names other counties")
+    ceiling_was = [i for i in m.inputs if i.role == "ceilings"]
+    if ceiling_was and _ceiling_input(ceilings).sha256 != ceiling_was[0].sha256:
+        raise ReproduceError(
+            f"run {m.run_id}: the replay ceilings differ from the run's ceiling input"
+        )
+    fitted = {str(i.key): i.sha256 for i in m.inputs if i.role == "fitted"}
+    planted = any(
+        json.loads((FITTED_DIR / Path(i.path).name).read_bytes()).get("planted")
+        for i in m.inputs
+        if i.role == "fitted"
+    )
+    loaded_fitted, _ = _fitted_inputs(m.counties, fitted, planted)
+    sim, _, adu_refused, meaningful, notes, rolled, _, remade = _hazard_sim(
+        s, fips, loaded_fitted, [found], ceilings, resolve_methods(s), m.draws,
+        m.seed, r_ranges,
+    )  # fmt: skip
+    chosen = cast(Metric, m.outcome_metric)
+    county, state, adu_rows, plat_rows, se_rows = _v2_results(
+        sim, flags, counts, funnels, ids, chosen, stamp_share, adu_refused,
+        meaningful, notes,
+    )  # fmt: skip
+    made: dict[str, bytes] = {
+        name: canonical_bytes(c)
+        for name, c in _content(state, county, (adu_rows, plat_rows, se_rows)).items()
+    }
+    made[places.PLACE_FILE] = places.table_bytes(rolled)
+    for fp, t in remade.items():
+        made[f"{atomstore.ATOM_DIR}/{fp}.parquet"] = atomstore.parquet_bytes(t)
+    made[atomstore.REPLAY_FILE] = atomstore.replay_bytes(
+        found, fips,
+        _replay_context(
+            flags, counts, funnels, r_ranges, ceilings, stamp_share, ids,
+            adu_refused, meaningful,
+        ),
+    )  # fmt: skip
+    scratch = Path(tempfile.mkdtemp(prefix="b2p-from-atoms-"))
+    try:
+        per_draw = outcome_draws(
+            sim, flags, chosen, frame_hash(m.seed, m.draws, stochastic_keys(s))
+        )
+        draws_path = write_outcome_draws(scratch, per_draw, outcome_table(per_draw))
+        made[OUTCOME_DRAWS_FILE] = draws_path.read_bytes()
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    keys = sorted(made)
+    mismatched = [
+        k for k in keys if m.outputs.get(k) != hashlib.sha256(made[k]).hexdigest()
+    ]
+    if out is not None:
+        out.mkdir(parents=True, exist_ok=True)
+        (out / atomstore.ATOM_DIR).mkdir(exist_ok=True)
+        for name, body in made.items():
+            b2p_io.atomic_write(out / name, body)
+        b2p_io.atomic_write(out / "manifest.json", path.read_bytes())
+    return ReproduceReport(
+        run_id=m.run_id, rerun_id=m.run_id, compared=keys, mismatched=mismatched
+    )
 
 
 def check_inputs(m: RunManifest, data: Path) -> list[str]:
@@ -1463,7 +1749,8 @@ def run_sweep(run: Path, data: Path | None = None) -> Path:
         raise ValueError("refused: the run's manifest has no chunk size or methods")
     for chunk in _chunks(numbers, m.counties_per_chunk):
         det = dets[tuple(chunk)]
-        parts.append(run_atoms(det, root))
+        # V23 (A2-10): the run's atoms are place-keyed, so the sweep's are too
+        parts.append(run_atoms(det, root, place_key=True))
         r_ranges = _rdev_ranges(det, r_ranges)
         flags.update(read_county_flags(det, list(m.scenarios), share))
     flags = one_county_set(flags)

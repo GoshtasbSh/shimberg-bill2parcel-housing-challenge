@@ -99,6 +99,11 @@ class Simulated:
     plat_over_ceiling: Array | None = None
     # V21 WP2 (D-4.7): the RQMC replicate of each draw, (draws,), on the 2.x path
     replicate: Array | None = None
+    # V23 (A2-10, D-4.4): per atom-set row (a geo cell of a county, scenario and
+    # side) and draw, the expected five-year parcel units before the ceiling and the
+    # ADUs, from the same evaluate pass; None unless simulate was asked for cells
+    cell_units: Array | None = None
+    cell_adu: Array | None = None
 
     def index(self, county_fips: str, scenario: str, side: str) -> int:
         """Return the position of a group; raise ValueError when it is not there."""

@@ -21,7 +21,7 @@ global index, block sums merged in block order).
 
 import os
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, NamedTuple
@@ -521,11 +521,16 @@ class Evaluated(NamedTuple):
     """evaluate's result. units (rows, len(CLASSES), n) is the expected five-year
     redevelopment units per row, BPS class and draw, after the demand ceiling;
     uncapped (rows, n) their sum over classes before it; adu (rows, n) the expected
-    five-year ADUs, never part of the BPS sum or the ceiling (D-1.41)."""
+    five-year ADUs, never part of the BPS sum or the ceiling (D-1.41). V23: when
+    evaluate is given sub rows, sub_units (n_sub, n) holds each sub row's units summed
+    over classes before the ceiling and sub_adu (n_sub, n) its ADUs, from the same
+    pass (A2-10 place rollup, D-4.4 geo-cell outputs); None otherwise."""
 
     units: Array
     uncapped: Array
     adu: Array
+    sub_units: Array | None = None
+    sub_adu: Array | None = None
 
 
 def _checked(overrides: Overrides | None) -> Overrides:
@@ -1277,6 +1282,11 @@ class BlockSum(NamedTuple):
     rows: Array
     units: Array
     adu: Array
+    # V23: the sub rows the block's atoms reach, in order, with their units summed
+    # over classes (s, n) and ADUs (s, n); None without sub rows
+    sub_rows: Array | None = None
+    sub_units: Array | None = None
+    sub_adu: Array | None = None
 
 
 def block_bounds(atoms: Atoms) -> Array:
@@ -1450,19 +1460,28 @@ class _FreeSplit:
 
 def _block_sum(
     atoms: Atoms, u: Draws, ov: Overrides, rule: Any, b: int, st: Settled | None,
-    bounds: Array, free: Array | None = None,
+    bounds: Array, free: Array | None = None, sub: Array | None = None,
 ) -> BlockSum:  # fmt: skip
     """The sums of block b: every atom of the block, settled ones included at their
     exact value (P = 1: units x parcels of the best option; P = 0 and skip: 0),
     summed per row in atom order the same way every time (D-4.1 items 2-3). free
     (A,) marks the atoms whose g is never priced (g_free): their units are the
-    option rule's bytes computed without g."""
+    option rule's bytes computed without g. sub (V23), each atom's sub row
+    (contiguous runs), adds the per-sub-row sums of the same per-atom values; the
+    row sums are computed exactly as without it."""
     n, n_cls = u.n, len(CLASSES)
     full = slice(int(bounds[b]), int(bounds[b + 1]))
     m = full.stop - full.start
     row = np.asarray(atoms.row, dtype=np.int64)[full]
     first = np.flatnonzero(np.r_[True, row[1:] != row[:-1]])
     out_rows = row[first]
+    s_first = s_rows = s_units = s_adu = None
+    if sub is not None:
+        srow = np.asarray(sub, dtype=np.int64)[full]
+        s_first = np.flatnonzero(np.r_[True, srow[1:] != srow[:-1]])
+        s_rows = srow[s_first]
+        s_units = np.zeros((s_rows.size, n))
+        s_adu = np.zeros((s_rows.size, n))
     alpha = np.asarray(u.alpha, dtype=np.float64)
     shock = np.asarray(u.shock, dtype=np.float64)
     alpha_adu = np.asarray(u.alpha_adu, dtype=np.float64)
@@ -1525,6 +1544,8 @@ def _block_sum(
         if slots:
             sums = np.add.reduceat(by_class, first, axis=1)
             units[:, :, t] = sums.transpose(1, 2, 0)
+            if s_units is not None and s_first is not None:  # V23: per sub row
+                s_units[:, t] = np.add.reduceat(by_class.sum(axis=2), s_first, axis=1).T
         if block is not None and keep is None:  # no redevelopment slot: P_r = 0
             keep = np.ones((d, w.size))
         if (
@@ -1546,6 +1567,8 @@ def _block_sum(
                 whole_adu[:, pos] = lots
                 lots = whole_adu
             adu[:, t] = np.add.reduceat(lots, first, axis=1).T
+            if s_adu is not None and s_first is not None:
+                s_adu[:, t] = np.add.reduceat(lots, s_first, axis=1).T
 
     # V21 WP1 FIX2 (performance): the draw tiles are independent (each reads the
     # block and its own draws and writes its own draw columns), so they run on
@@ -1559,7 +1582,7 @@ def _block_sum(
     else:
         for dlo in starts:
             tile(dlo)
-    return BlockSum(b, out_rows, units, adu)
+    return BlockSum(b, out_rows, units, adu, s_rows, s_units, s_adu)
 
 
 def block_sums(
@@ -1572,6 +1595,7 @@ def block_sums(
     settle: bool = True,
     blocks: range | None = None,
     free: Any = True,
+    sub: Array | None = None,
 ) -> list[BlockSum]:
     """Return the sums of the given blocks (default: every block), one BlockSum per
     block in block order: the work of one chunk (D-4.1: a chunk is whole blocks).
@@ -1602,8 +1626,38 @@ def block_sums(
     if mask is not None and mask.shape != (atoms.size,):
         raise ValueError(f"free must be one bool per atom ({atoms.size})")
     return [
-        _block_sum(atoms, u, ov, run.option_rule, b, st, bounds, mask) for b in todo
+        _block_sum(atoms, u, ov, run.option_rule, b, st, bounds, mask, sub)
+        for b in todo
     ]
+
+
+def merge_sub(parts: Sequence[BlockSum], n_sub: int, n: int) -> tuple[Array, Array]:
+    """Return (sub_units (n_sub, n), sub_adu (n_sub, n)): the blocks' sub-row sums
+    added in block order from zeros (V23), as merge_blocks adds the row sums."""
+    units = np.zeros((n_sub, n))
+    adu = np.zeros((n_sub, n))
+    for p in sorted(parts, key=lambda p: p.block):
+        if p.sub_rows is None or p.sub_units is None or p.sub_adu is None:
+            raise ValueError("refused: a block sum without its sub-row sums")
+        units[p.sub_rows] += p.sub_units
+        adu[p.sub_rows] += p.sub_adu
+    return units, adu
+
+
+def check_sub(sub: Array, size: int, n_sub: int) -> Array:
+    """Return sub as int64 after checking it (V23): one sub row per atom, each in
+    0..n_sub-1, every sub row one contiguous run of atoms (so a block sums it in atom
+    order with np.add.reduceat). Raise ValueError otherwise."""
+    s = np.asarray(sub, dtype=np.int64)
+    if s.shape != (size,):
+        raise ValueError(f"sub must hold one sub row per atom ({size}), got {s.shape}")
+    if s.size:
+        if s.min() < 0 or s.max() >= n_sub:
+            raise ValueError(f"sub rows must lie in 0..{n_sub - 1}")
+        runs = s[np.flatnonzero(np.r_[True, s[1:] != s[:-1]])]
+        if np.unique(runs).size != runs.size:
+            raise ValueError("every sub row must be one contiguous run of atoms")
+    return s
 
 
 def merge_blocks(parts: Sequence[BlockSum], n_rows: int, n: int) -> tuple[Array, Array]:
@@ -1633,6 +1687,8 @@ def evaluate(
     settle: bool = True,
     chunk_blocks: int | None = None,
     fast: bool = True,
+    sub: Array | None = None,
+    n_sub: int = 0,
 ) -> Evaluated:
     """Return the expected five-year units per row, class and draw (ARCH-11).
 
@@ -1654,8 +1710,15 @@ def evaluate(
     V21 (lead decision 2026-11-19, item (2)): fast (default True) skips the per-draw
     g of the g_free atoms, computed once here for all chunks; fast=False prices
     every atom. Both give the same bytes (test_v21_fastpath.py).
+
+    V23: sub (atoms,) gives each atom a sub row in 0..n_sub-1 (a geo cell inside its
+    row, one contiguous run of atoms each); the result then also holds each sub
+    row's units summed over classes before the ceiling and its ADUs, from the same
+    per-atom values, and the row outputs are byte-identical to a call without sub.
     """
     ov = _checked(overrides)
+    if sub is not None:
+        sub = check_sub(sub, atoms.size, n_sub)
     run = registry.resolve(registry.default_methods()) if methods is None else methods
     cap_rule = run.demand_ceiling
     n, rows = u.n, atoms.n_rows
@@ -1684,9 +1747,12 @@ def evaluate(
     for lo in range(0, nb, max(size, 1)):
         parts += block_sums(
             atoms, u, ov, methods=run, settled=st, settle=False,
-            blocks=range(lo, min(lo + size, nb)), free=free,
+            blocks=range(lo, min(lo + size, nb)), free=free, sub=sub,
         )  # fmt: skip
     units, adu = merge_blocks(parts, rows, n)
+    s_units = s_adu = None
+    if sub is not None:
+        s_units, s_adu = merge_sub(parts, n_sub, n)
     if not (np.isfinite(units).all() and np.isfinite(adu).all()):
         raise ValueError(
             "refused: the atoms and draws give a non-finite number of units; "
@@ -1698,7 +1764,7 @@ def evaluate(
         share = np.ones_like(uncapped)
         np.divide(capped, uncapped, out=share, where=uncapped > 0.0)
         units *= share[:, None, :]
-    return Evaluated(units, uncapped, adu)
+    return Evaluated(units, uncapped, adu, s_units, s_adu)
 
 
 def _block_sum_variants(
@@ -1813,6 +1879,38 @@ def group_atoms(atoms: Atoms) -> Atoms:
     is their sum (an atom is every lot with the same row, county, millage, option
     slots and ADU option). The merged atoms keep the order of first appearance, so
     rows stay sorted. evaluate gives the same units for both within rounding."""
+    return group_atoms_keep(atoms, None)[0]
+
+
+def _groups(key: Array) -> tuple[Array, Array]:
+    """Return (index, inverse) of the distinct rows of key: index the first row of
+    each group in sorted order, inverse each row's group (V21 WP1 FIX2: one stable
+    lexsort over the key columns replaces np.unique over the rows' bytes; equal rows
+    (no NaN, -0.0 read as 0.0) form one group either way, and each group's first
+    row is its first in the sort)."""
+    a = key.shape[0]
+    if not a:
+        return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64)
+    by = np.lexsort(key.T[::-1])
+    srt = key[by]
+    new = np.empty(a, dtype=bool)
+    new[0] = True
+    np.any(srt[1:] != srt[:-1], axis=1, out=new[1:])
+    inverse = np.empty(a, dtype=np.int64)
+    inverse[by] = np.cumsum(new) - 1
+    return by[new], inverse
+
+
+def group_atoms_keep(
+    atoms: Atoms, extra: Array | Callable[[Array, Array], Array | None] | None
+) -> tuple[Atoms, Array]:
+    """Return group_atoms(atoms) and keep, the index of each merged atom's first
+    atom in atoms. extra (atoms, e), when given, adds e key columns that evaluate
+    never reads (V23: the split cost terms of the atom table), so atoms whose
+    extra columns differ never merge and keep's rows carry them exactly. extra may
+    instead be a function of the evaluate grouping (index, inverse) that returns
+    the extra columns only when they differ inside a group, else None (V23 WP2
+    performance: the caller checks in its own order, without the wide copy)."""
     a = atoms.size
     ok = np.asarray(atoms.valid, dtype=bool)
 
@@ -1854,21 +1952,29 @@ def group_atoms(atoms: Atoms) -> Atoms:
                 np.where(adep, np.asarray(rd.adu_units, np.float64), 0.0)[:, None]
             )
     key = np.ascontiguousarray(np.concatenate(cols, axis=1) + 0.0)  # -0.0 -> 0.0
-    # V21 WP1 FIX2 (performance): one stable lexsort over the key columns replaces
-    # np.unique over the rows' bytes; equal rows (no NaN, -0.0 read as 0.0) form one
-    # group either way, and each group's first atom is its first in the sort.
-    if a:
-        by = np.lexsort(key.T[::-1])
-        srt = key[by]
-        new = np.empty(a, dtype=bool)
-        new[0] = True
-        np.any(srt[1:] != srt[:-1], axis=1, out=new[1:])
-        index = by[new]
-        inverse = np.empty(a, dtype=np.int64)
-        inverse[by] = np.cumsum(new) - 1
-    else:
-        index = np.zeros(0, dtype=np.int64)
-        inverse = np.zeros(0, dtype=np.int64)
+    index, inverse = _groups(key)
+    if callable(extra):
+        wide = extra(index, inverse)
+        if wide is not None:
+            index, inverse = _groups(
+                np.ascontiguousarray(
+                    np.concatenate(
+                        [key, np.asarray(wide, np.float64).reshape(a, -1) + 0.0],
+                        axis=1,
+                    )
+                )
+            )
+    elif extra is not None:
+        # V23 (performance): group on the evaluate key first; the extra columns
+        # split a group only when they differ inside it (checked exactly), so the
+        # wider sort runs only then and the result is the same either way
+        x = np.ascontiguousarray(
+            np.asarray(extra, dtype=np.float64).reshape(a, -1) + 0.0
+        )
+        if a and not np.array_equal(x, x[index[inverse]]):
+            index, inverse = _groups(
+                np.ascontiguousarray(np.concatenate([key, x], axis=1))
+            )
     order = np.argsort(index, kind="stable")
     rank = np.empty_like(order)
     rank[order] = np.arange(order.size)
@@ -1879,7 +1985,7 @@ def group_atoms(atoms: Atoms) -> Atoms:
         minlength=keep.size,
     )
     adu = atoms.adu
-    return Atoms(
+    grouped = Atoms(
         row=np.asarray(atoms.row)[keep],
         n_rows=atoms.n_rows,
         county=np.asarray(atoms.county)[keep],
@@ -1904,3 +2010,4 @@ def group_atoms(atoms: Atoms) -> Atoms:
         ),
         rdev=None if atoms.rdev is None else atoms.rdev.take(keep),
     )
+    return grouped, keep

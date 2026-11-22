@@ -18,6 +18,14 @@ from test_hazard import NO_CAP, _draws, _parcels
 FIPS = ["12001", "12003"]
 PLACES = ["", "1225175", "1250750"]  # unincorporated and two planted place codes
 CEILING = methods.resolve(methods.default_methods())
+# V23 recovery (2026-11-22): V21 pins NO_CAP to max_g, so the uncapped twin of
+# CEILING keeps CEILING's option rule and drops only the demand ceiling
+UNCAPPED = methods.resolve(
+    {
+        **methods.default_methods(),
+        "demand_ceiling": methods.ref("demand_ceiling", "none"),
+    }
+)
 
 
 def _rows() -> list[RowKey]:
@@ -80,7 +88,7 @@ def test_the_county_ceiling_share_reaches_every_place_per_draw() -> None:
     assert (total[capped] <= 15.0 * (1 + 1e-12)).all()
     # the uncapped county keeps its places' own units
     free = [i for i, g in enumerate(sim.groups) if g.county_fips == "12003"]
-    raw = places.rollup(found, {}, NO_CAP, _sim(found, u, {}, NO_CAP))
+    raw = places.rollup(found, {}, UNCAPPED, _sim(found, u, {}, UNCAPPED))
     assert np.array_equal(got.units[np.isin(got.group, free)],
                           raw.units[np.isin(raw.group, free)])  # fmt: skip
 

@@ -500,11 +500,25 @@ def new_plat_results(
     return out
 
 
+Counts = tuple[dict[tuple[str, str, str], float], dict[tuple[str, str, str], float]]
+
+
+def county_counts(h: Histograms) -> Counts:
+    """Return (feasible, affected): parcels feasible at default multipliers (1, 1)
+    and parcels affected, summed per (county, scenario or TODAY, side). V23 WP3
+    (B15b): the counts county_results reads from the histograms, so a run re-made
+    from its atom tables needs no parcel."""
+    one = np.ones(1)
+    _, parcels = feasible_units(h, one, one)
+    return _by_group(h, parcels[:, 0]), _by_group(h, h.affected)
+
+
 def county_results(
     sim: Simulated,
-    h: Histograms,
+    h: Histograms | None,
     flags: Mapping[tuple[str, str], CountyFlags],
     metric: Metric,
+    counts: Counts | None = None,
 ) -> list[CountyResult]:
     """Return one result per county and scenario in flags, sorted by scenario, county.
 
@@ -514,15 +528,17 @@ def county_results(
     a county with a no-estimate reason gets None for all of them. parcels_affected
     counts the bill
     strata's parcels; newly_feasible is bill minus today parcels feasible at default
-    multipliers (1, 1), never below 0.
+    multipliers (1, 1), never below 0. counts (V23 WP3), when given, are
+    county_counts(h) and h is not read.
     """
     counties, scenarios = _counties(flags), _scenarios(flags)
     levels = _yearly(sim, _metric(metric))[:, :, -1]
     sides = _sides(sim, levels, counties, scenarios)
-    one = np.ones(1)
-    _, parcels = feasible_units(h, one, one)
-    feasible = _by_group(h, parcels[:, 0])
-    affected = _by_group(h, h.affected)
+    if counts is None:
+        if h is None:
+            raise ValueError("county_results needs the histograms or their counts")
+        counts = county_counts(h)
+    feasible, affected = counts
     out: list[CountyResult] = []
     for s in scenarios:
         for c in counties:

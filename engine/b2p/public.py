@@ -31,6 +31,11 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "RUN_FIXED_BYTES",
         "RUN_SHARE_BYTES",
     ),
+    "b2p.livestore": (  # V23 WP2 (ARCH-15): the live worker's mapped run store
+        "LiveStore",
+        "budget_bytes",
+        "county_band",
+    ),
     "b2p.calibrate": (
         "OUT",
         "CalibrateError",
@@ -231,6 +236,7 @@ if TYPE_CHECKING:
     from b2p.hazard import inspect_lot
     from b2p.histograms import FinanceTerms
     from b2p.io import atomic_path, atomic_write, move_dir, move_file, write_once
+    from b2p.livestore import LiveStore, budget_bytes, county_band
     from b2p.manifests import (
         BetaSweepRow,
         CountyResult,
@@ -346,6 +352,7 @@ __all__ = [
     "BillMetadata",
     "BillText",
     "CalibrateError",
+    "LiveStore",  # V23 WP2: the live mapped run store (b2p.livestore)
     "ChangelogEntry",
     "ChatRequest",
     "Comparison",
@@ -382,7 +389,9 @@ __all__ = [
     "atomic_path",
     "atomic_write",
     "build_store",
+    "budget_bytes",
     "calibrate",
+    "county_band",
     "chat_provider",
     "check_base_url",
     "check_inputs",

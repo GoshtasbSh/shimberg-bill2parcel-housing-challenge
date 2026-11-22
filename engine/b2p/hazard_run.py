@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -88,9 +89,82 @@ def _take(a: Atoms, idx: Array, **over: Any) -> Atoms:
     )  # fmt: skip
 
 
+def take(a: Atoms, idx: Array, **over: Any) -> Atoms:
+    """The atoms at idx, over replacing fields (V23: b2p.places regroups by place)."""
+    return _take(a, idx, **over)
+
+
+def five_year_limit(
+    groups: Sequence[Group],
+    annual: Mapping[str, float],
+    run: Resolved,
+    plat: Array | None = None,
+) -> Array | None:
+    """Return each group's five-year ceiling on its parcel part (D-1.14), None when
+    the run has no demand ceiling: 5 x the county's ceiling units per year, less the
+    group's five-year new-plat units plat (groups,) and never below 0 (lead decision
+    "Ceiling covers new plats"). Raise ValueError when a county has no ceiling.
+    V23: one definition for simulate and the place rollup (b2p.places)."""
+    if run.demand_ceiling is registry.none:
+        return None
+    lacking = sorted({g.county_fips for g in groups} - set(annual))
+    if lacking:
+        raise ValueError(
+            "the demand ceiling method needs ceiling_units_per_year for: "
+            f"{', '.join(lacking)}"
+        )
+    limit = np.array(
+        [PERIOD_YEARS * float(annual[g.county_fips]) for g in groups],
+        dtype=np.float64,
+    )
+    if plat is not None:
+        limit = np.maximum(limit - np.asarray(plat, dtype=np.float64), 0.0)
+    return limit
+
+
 def regroup(found: AtomSet) -> tuple[Atoms, list[Group]]:
     """Return the atoms with one row per (county, scenario, side) group, groups
-    sorted, atoms stably sorted by group, and the groups."""
+    sorted, atoms stably sorted by group, and the groups. V23: atoms of rows that
+    differ only in the transit class (an atom-table key evaluate never reads) and
+    have the same numbers merge, so the transit key costs evaluate nothing."""
+    a, groups, _ = _regrouped(found)
+    return a, groups
+
+
+def cell_keys(found: AtomSet) -> tuple[list[Any], Array]:
+    """Return the geo-cell rows of found without the transit class (V23: the sub
+    rows of hazard.evaluate, in found's row order) and each found row's cell."""
+    index: dict[Any, int] = {}
+    cid = [index.setdefault(dataclasses.replace(r, transit=0), len(index))
+           for r in found.rows]  # fmt: skip
+    return list(index), np.array(cid, dtype=np.int64)
+
+
+def cell_rows(found: AtomSet) -> Array:
+    """Return each regrouped atom's cell (cell_keys), in the atom order of
+    regroup(found): the sub rows of hazard.evaluate (V23). A cell's atoms stay one
+    contiguous run (regroup sorts stably by group; rows differ in transit last)."""
+    return _regrouped(found)[2]
+
+
+# V23 (performance): regroup and cell_rows of one atom set share one computation;
+# the cache holds the last atom set only (the object itself, so its id is never
+# reused while cached)
+_LAST: list[tuple[AtomSet, tuple[Atoms, list[Group], Array]]] = []
+_LAST_LOCK = threading.Lock()
+
+
+def _regrouped(found: AtomSet) -> tuple[Atoms, list[Group], Array]:
+    with _LAST_LOCK:
+        if _LAST and _LAST[0][0] is found:
+            return _LAST[0][1]
+    out = _regroup_now(found)
+    with _LAST_LOCK:
+        _LAST[:] = [(found, out)]
+    return out
+
+
+def _regroup_now(found: AtomSet) -> tuple[Atoms, list[Group], Array]:
     keys = [(r.county_fips, r.scenario, r.side) for r in found.rows]
     order_keys = sorted(set(keys))
     index = {k: i for i, k in enumerate(order_keys)}
@@ -99,7 +173,13 @@ def regroup(found: AtomSet) -> tuple[Atoms, list[Group]]:
     g = of_row[row] if row.size else np.zeros(0, np.int64)
     order = np.argsort(g, kind="stable")
     a = _take(found.atoms, order, row=g[order], n_rows=len(order_keys))
-    return a, [Group(c, s, side) for c, s, side in order_keys]  # type: ignore[arg-type]
+    cells, cid_row = cell_keys(found)
+    cid = cid_row[row[order]] if row.size else np.zeros(0, np.int64)
+    if len(cells) < len(found.rows):  # some rows differ only in transit: merge
+        a, keep = hazard.group_atoms_keep(a, cid[:, None])
+        cid = cid[keep]
+    groups = [Group(c, s, side) for c, s, side in order_keys]  # type: ignore[arg-type]
+    return a, groups, cid
 
 
 def merge(parts: Sequence[AtomSet], fips_order: Sequence[str]) -> AtomSet:
@@ -149,6 +229,10 @@ def merge(parts: Sequence[AtomSet], fips_order: Sequence[str]) -> AtomSet:
               for j in range(len(pieces[0].adu)))
         )  # fmt: skip
     rdev = _merged_rdev(pieces)
+    # V23: the atom table's split cost terms, kept only when every chunk has them
+    have = all(p.split is not None and p.adu_split is not None for p in parts)
+    split = np.concatenate([p.split for p in parts]) if have else None
+    adu_split = np.concatenate([p.adu_split for p in parts]) if have else None
     atoms = Atoms(
         row=cat("row"), n_rows=len(rows), county=cat("county"),
         parcels=cat("parcels"), millage=cat("millage"), fin=cat("fin"),
@@ -156,7 +240,10 @@ def merge(parts: Sequence[AtomSet], fips_order: Sequence[str]) -> AtomSet:
         group=cat("group"), for_sale=cat("for_sale"), valid=cat("valid"),
         tau=pieces[0].tau, adu=adu, rdev=rdev,
     )  # fmt: skip
-    return AtomSet(atoms=atoms, rows=rows, lots=lots, missing=missing)
+    return AtomSet(
+        atoms=atoms, rows=rows, lots=lots, missing=missing, split=split,
+        adu_split=adu_split,
+    )  # fmt: skip
 
 
 def _merged_rdev(pieces: Sequence[Atoms]) -> hazard.RDevTerms | None:
@@ -202,6 +289,7 @@ def simulate(
     found: AtomSet, u: Draws, annual: Mapping[str, float], run: Resolved,
     regrouped: tuple[Atoms, list[Group]] | None = None,
     new_plat: Mapping[str, Sequence[float]] | None = None,
+    cells: bool = False,
 ) -> Simulated:  # fmt: skip
     """Return the expected five-year permitted units per group and draw, shape
     (groups, draws, 1) with period_years 5, and the expected five-year ADUs per
@@ -213,11 +301,17 @@ def simulate(
     and kept as Simulated.new_plat (groups, classes); the ceiling covers the total,
     so the parcel part is capped at max(0, ceiling - 5 x new_plat) (lead decision
     "Ceiling covers new plats"), and Simulated.cap_binds (groups, draws) says where
-    the cap bound. Raise
+    the cap bound. cells (V23) also returns each geo-cell row of found per draw,
+    before the ceiling (Simulated.cell_units, cell_adu), from the same evaluate
+    pass; the group outputs are byte-identical either way. Raise
     ValueError when the ceiling method runs and a county has no ceiling."""
     atoms, groups = regroup(found) if regrouped is None else regrouped
     limit, plat, over = _limits(groups, annual, run, new_plat)
-    ev = hazard.evaluate(atoms, u, ceiling=limit, methods=run)
+    sub = cell_rows(found) if cells else None
+    ev = hazard.evaluate(
+        atoms, u, ceiling=limit, methods=run, sub=sub,
+        n_sub=len(cell_keys(found)[0]) if cells else 0,
+    )  # fmt: skip
     return _simulated(ev, groups, limit, plat, over)
 
 
@@ -227,18 +321,7 @@ def _limits(
 ) -> tuple[Array | None, Array | None, Array | None]:  # fmt: skip
     """The five-year parcel ceiling per group (None: no ceiling method), the
     new-plat units per group and class and where they alone exceed the ceiling."""
-    limit = None
-    if run.demand_ceiling is not registry.none:
-        lacking = sorted({g.county_fips for g in groups} - set(annual))
-        if lacking:
-            raise ValueError(
-                "the demand ceiling method needs ceiling_units_per_year for: "
-                f"{', '.join(lacking)}"
-            )
-        limit = np.array(
-            [PERIOD_YEARS * float(annual[g.county_fips]) for g in groups],
-            dtype=np.float64,
-        )
+    limit = five_year_limit(groups, annual, run)
     plat = None
     over = None
     if new_plat is not None:
@@ -288,6 +371,8 @@ def _simulated(
         new_plat=plat,
         cap_binds=binds,
         plat_over_ceiling=over,
+        cell_units=ev.sub_units,
+        cell_adu=ev.sub_adu,
     )
 
 

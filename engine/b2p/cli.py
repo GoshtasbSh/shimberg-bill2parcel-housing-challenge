@@ -1192,12 +1192,13 @@ def _simulate(args: argparse.Namespace) -> int:
     return 0
 
 
-def _reproduce(folder: Path) -> int:
-    """Run b2p reproduce; exit 1 when an input changed or an output differs."""
-    from b2p.runs import ReproduceError, reproduce
+def _reproduce(folder: Path, from_atoms: bool = False) -> int:
+    """Run b2p reproduce; exit 1 when an input changed or an output differs.
+    from_atoms (V23 WP3, D-4.9) re-simulates from the run's atom tables alone."""
+    from b2p.runs import ReproduceError, reproduce, reproduce_from_atoms
 
     try:
-        report = reproduce(folder)
+        report = reproduce_from_atoms(folder) if from_atoms else reproduce(folder)
     except ReproduceError as exc:
         print(f"b2p reproduce: {exc}", file=sys.stderr)
         return 1
@@ -1215,7 +1216,8 @@ def _reproduce(folder: Path) -> int:
         return 1
     print(
         f"reproduce: run {report.run_id} matches "
-        f"({len(report.compared)} output hashes compared)"
+        f"({len(report.compared)} output hashes compared"
+        + (", from atoms)" if from_atoms else ")")
     )
     return 0
 
@@ -1421,6 +1423,11 @@ def build_parser() -> argparse.ArgumentParser:
     _run_parser(sub)
     again = sub.add_parser("reproduce", help="re-run a run and compare its hashes")
     again.add_argument("folder", type=Path, help="run folder or its manifest.json")
+    again.add_argument(
+        "--from-atoms",
+        action="store_true",
+        help="re-simulate from the run's atom tables only (D-4.9), no parcels",
+    )
     fp = sub.add_parser("fingerprint", help="numeric fingerprint commands (ARCH-5)")
     fp_sub = fp.add_subparsers(dest="action", required=True)
     cmp = fp_sub.add_parser(
@@ -1480,7 +1487,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "publish":
         return _publish(args)
     if args.command == "reproduce":
-        return _reproduce(args.folder)
+        return _reproduce(args.folder, args.from_atoms)
     if args.command == "calibrate":
         return _calibrate(args.folder, args.data)
     if args.command == "fingerprint":
