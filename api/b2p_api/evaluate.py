@@ -27,7 +27,7 @@ import threading
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from b2p.public import LEVER_IDS, atomic_write, load_levers, point_file
+from b2p.public import LEVER_IDS, atomic_write, load_levers, point_file, saved_point
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -133,6 +133,12 @@ def point_path(folder: Path, lever: str, level: float) -> Path:
     return point_file(folder, lever, level)
 
 
+def _fresh(s: Settings, folder: Path, lever: str, level: float) -> bytes | None:
+    """The saved point when it was made from this run, data.lock, levers file and
+    stamp (checker A1); a stale one is made again, never served."""
+    return saved_point(folder, lever, level, synthetic=s.label == SAMPLE_LABEL)
+
+
 def _args(s: Settings, folder: Path, lever: str, level: float) -> dict[str, Any]:
     return {
         "run": str(folder),
@@ -190,7 +196,7 @@ def _point_job(
     """Evaluate one point in a fresh supervised worker (the live handler code, the
     release tables) and save it under the run."""
     path = point_path(folder, lever, level)
-    if not path.is_file():
+    if _fresh(s, folder, lever, level) is None:
         worker = _worker(s, time_limit_s=JOB_TIME_S, lane="job")
         try:
             args = {**_args(s, folder, lever, level), "mapped": False}
@@ -254,8 +260,9 @@ def evaluate_point(
     level = _checked(body.lever, body.level)
     folder = _run_folder(s, project_id, run_id)
     path = point_path(folder, body.lever, level)
-    if path.is_file():
-        return _json(path.read_bytes())
+    saved = _fresh(s, folder, body.lever, level)
+    if saved is not None:
+        return _json(saved)
     try:
         answer = live_worker(request).evaluate(_args(s, folder, body.lever, level))
     except live.LiveError as exc:
@@ -290,7 +297,7 @@ def read_point(
     if not math.isfinite(value):
         raise Refusal(400, "not_a_level", "The level is not a number.")
     checked = _checked(lever, value)
-    path = point_path(_run_folder(s, project_id, run_id), lever, checked)
-    if not path.is_file():
+    saved = _fresh(s, _run_folder(s, project_id, run_id), lever, checked)
+    if saved is None:
         raise Refusal(404, "no_point", "This point has not been evaluated yet.")
-    return _json(path.read_bytes())
+    return _json(saved)

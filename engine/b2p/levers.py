@@ -40,7 +40,9 @@ LEVER_IDS = ("cost_scale", "fee_multiplier", "rent_scale", "r_dev", "beta_quanti
 GRID_DIR = "levers"
 # the saved points a slider reads back (the pre-bake job and the evaluate route)
 POINTS_DIR = Path(GRID_DIR) / "points"
-POINT_SCHEMA = "b2p.lever_point/1"
+POINT_SCHEMA = "b2p.lever_point/2"  # /2 (checker A1): the levers file sha
+# the levers a run lacks, recorded by bake with the key of the points (checker A3)
+REFUSED_FILE = "refused.json"
 GRID_SCHEMA = "b2p.lever_grid/1"
 
 
@@ -152,6 +154,7 @@ def _point_body(
         "schema": POINT_SCHEMA,
         "run_hash": a.m.run_hash,
         "lock_sha": a.m.lock_sha,
+        "levers_sha": _sha(levers_file),
         "lever": lever_id,
         "level": float(level),
         "answers": json.loads(answers.model_dump_json()),
@@ -257,6 +260,57 @@ def point_file(run: Path, lever_id: str, level: float) -> Path:
     return Path(run) / POINTS_DIR / lever_id / f"{float(level)!r}.json"
 
 
+def _key(run: Path, levers_file: Path, synthetic: bool) -> dict[str, Any]:
+    """What a saved point or refusal was made from: the run, its data.lock, the
+    levers file and the synthetic stamp (checker A1, like a grid's key)."""
+    manifest = json.loads((Path(run) / "manifest.json").read_text(encoding="utf-8"))
+    return {
+        "run_hash": manifest.get("run_hash"),
+        "lock_sha": manifest.get("lock_sha"),
+        "levers_sha": _sha(levers_file),
+        "synthetic": bool(synthetic),
+    }
+
+
+def _fresh(body: Mapping[str, Any], key: Mapping[str, Any]) -> bool:
+    return all(
+        (bool(body.get(k, False)) if k == "synthetic" else body.get(k)) == v
+        for k, v in key.items()
+    )
+
+
+def saved_point(
+    run: Path,
+    lever_id: str,
+    level: float,
+    *,
+    synthetic: bool = False,
+    levers_file: Path = LEVERS_FILE,
+    key: Mapping[str, Any] | None = None,
+) -> bytes | None:
+    """The saved bytes of one point when they were made from this run, its data.lock,
+    this levers file and this synthetic stamp; None when the point is missing,
+    unreadable or stale (checker A1: a stale point is never served)."""
+    want = key if key is not None else _key(run, levers_file, synthetic)
+    try:
+        body = point_file(run, lever_id, level).read_bytes()
+        return body if _fresh(json.loads(body), want) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def _refused_of(run: Path, key: Mapping[str, Any]) -> dict[str, str]:
+    path = Path(run) / POINTS_DIR / REFUSED_FILE
+    try:
+        have = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(have, dict) or not _fresh(have, key):
+        return {}
+    refused = have.get("refused")
+    return dict(refused) if isinstance(refused, dict) else {}
+
+
 def bake(
     run: Path,
     *,
@@ -270,7 +324,9 @@ def bake(
     bytes evaluate_point gives, written atomically) and return what was done: made
     and kept point counts, refused levers with the engine's reason (a lever the run
     lacks, e.g. r_dev without developer parking terms) and the wall seconds. A point
-    already saved is kept; the atoms are loaded once, only when a point is missing."""
+    saved from this run, data.lock, levers file and stamp is kept, any other is made
+    again (checker A1); a refused lever is recorded with that key and not retried
+    (checker A3); the atoms are loaded once, only when a point is missing."""
     table = load_levers(levers_file)
     for lever_id in lever_ids:
         if lever_id not in table:
@@ -279,12 +335,16 @@ def bake(
             )
     start = time.perf_counter()
     made = kept = 0
-    refused: dict[str, str] = {}
+    key = _key(run, levers_file, synthetic)
+    known = _refused_of(run, key)
+    refused: dict[str, str] = {k: v for k, v in known.items() if k in lever_ids}
     a: runs.AtomsRun | None = None
     for lever_id in lever_ids:
-        for level in table[lever_id].levels:
-            path = point_file(run, lever_id, level)
-            if path.is_file():
+        lever = table[lever_id]
+        for level in lever.levels:
+            if lever_id in refused and level != lever.default:
+                continue  # recorded: the run lacks this lever (checker A3)
+            if saved_point(run, lever_id, level, key=key) is not None:
                 kept += 1
                 continue
             if a is None:
@@ -296,9 +356,14 @@ def bake(
                     raise
                 refused[lever_id] = str(exc)
                 continue  # the default level (the run itself) is still saved
+            path = point_file(run, lever_id, level)
             path.parent.mkdir(parents=True, exist_ok=True)
             io.atomic_write(path, body)
             made += 1
+    if {**known, **refused} != known:
+        path = Path(run) / POINTS_DIR / REFUSED_FILE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        io.atomic_write(path, _dumps({**key, "refused": {**known, **refused}}))
     return {
         "made": made,
         "kept": kept,

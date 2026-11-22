@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from b2p.levers import LEVERS_FILE
 from b2p.runnames import DEFAULT_SCENARIOS
 from b2p_api import evaluate, runs
 from b2p_api.app import RECORDINGS, Settings, create_app
@@ -28,24 +29,34 @@ from synth_store import write_illustrative_assumptions
 RUN = {"benchmarks": list(DEFAULT_SCENARIOS), "draws": 16, "seed": 3}
 # A planted evaluate: the point is the request echoed with the worker's pid; SLOW
 # makes it sleep first. It never imports the engine, so it answers in milliseconds.
+# Each body carries the key a saved point is checked on (checker A1: the run_hash,
+# lock_sha, levers file sha and synthetic stamp), as the engine's points do.
 PLANTED = """
+import hashlib as _h
 import time as _t
+def _key(args):
+    with open(os.path.join(args["run"], "manifest.json")) as f:
+        m = json.load(f)
+    with open(@LEVERS@, "rb") as f:
+        sha = _h.sha256(f.read()).hexdigest()
+    return {"run_hash": m.get("run_hash"), "lock_sha": m.get("lock_sha"),
+            "levers_sha": sha, "synthetic": bool(args["synthetic"])}
 def h_evaluate(args):
     if os.environ.get("B2P_TEST_SLOW") or args["level"] == 2.0:
         _t.sleep(1.5)
     return json.dumps({"pid": os.getpid(), "lever": args["lever"],
                        "level": args["level"], "run": os.path.basename(args["run"]),
-                       "synthetic": args["synthetic"]}, sort_keys=True)
+                       **_key(args)}, sort_keys=True)
 def h_bake(args):
     folder = os.path.join(args["run"], "levers", "points", "cost_scale")
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "1.2.json"), "w") as f:
-        f.write(json.dumps({"baked_by": os.getpid()}))
+        f.write(json.dumps({"baked_by": os.getpid(), **_key(args)}))
     return {"made": 1, "kept": 0, "refused": {"r_dev": "refused: planted"},
             "wall_s": 0.0}
 HANDLERS["evaluate"] = h_evaluate
 HANDLERS["bake"] = h_bake
-"""
+""".replace("@LEVERS@", repr(str(LEVERS_FILE)))
 
 
 @pytest.fixture
@@ -275,3 +286,24 @@ def test_job_lane_workers_take_the_run_cap_and_the_live_worker_the_live_cap(
     evaluate._worker(settings, time_limit_s=1.0, lane="job").close()
     evaluate._worker(settings, time_limit_s=1.0, lane="live").close()
     assert caps == [settings.run_mem_mb, live.LIVE_MEM_MB]
+
+
+def test_a_stale_saved_point_is_never_served(
+    client: TestClient, done_run: tuple[str, str], settings: Settings
+) -> None:
+    """Checker A1 (2026-11-22): a saved point made from another levers file (or run,
+    lock or stamp) is not read back; the slider makes the point again."""
+    import json
+
+    from b2p.public import point_file
+
+    pid, rid = done_run
+    folder = runs.store.project_dir(settings, pid) / "runs" / rid
+    path = point_file(folder, "cost_scale", 1.2)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"stale": True, "levers_sha": "0" * 64}))
+    url = f"/api/projects/{pid}/runs/{rid}/points/cost_scale/1.2"
+    assert client.get(url).status_code == 404, "a stale point reads as not made"
+    r = client.post(_url(pid, rid), json={"lever": "cost_scale", "level": 1.2})
+    assert r.status_code == 200 and "stale" not in r.json(), r.text
+    assert client.get(url).json() == r.json(), "the new point is saved and read"
