@@ -73,3 +73,20 @@ def test_a_2x_run_writes_each_county_atom_table_with_its_sha(
     log = (run / "run.log").read_text(encoding="utf-8")
     line = next(x for x in log.splitlines() if x.startswith("atom store:"))
     assert "one file" in line
+
+
+def test_the_v30_place_unit_of_a_2x_run_totals_to_its_county_outcome(
+    run: Path,  # noqa: F811
+) -> None:
+    # V30 (A2-10 UI): the unit the app reads sums its places, unincorporated land and
+    # new plats per draw to exactly the run's own county outcome (outcome_draws).
+    from b2p.outcome_draws import read_outcome_draws
+
+    d = read_outcome_draws(run)
+    assert d is not None
+    unit = places.place_unit(
+        pq.read_table(run / places.PLACE_FILE), {}, "h" * 64, d.diff
+    )
+    assert unit["counties"]
+    for c in unit["counties"]:
+        assert c["matches_county"] is True, (c["scenario"], c["county"])
