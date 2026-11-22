@@ -71,7 +71,12 @@ def test_every_equation_cites_a_source_or_the_design_choice_label() -> None:
     text = " ".join(e["formula"] for e in eqs)
     # The model's own forms (D-1.1, team lead 2026-11-11), never the retired ones.
     assert "RLV / acquisition - 1" in text
-    assert "logistic(alpha[county, class] + shock + beta x g)" in text
+    # V30 F5: the chance equation is the default option rule's (smooth_max@2.0.0:
+    # logistic of the log-sum plus the shock; max_g: alpha + shock + beta x g).
+    assert (
+        "logistic(alpha[county, class] + shock + beta x g)" in text
+        or "logistic(z + shock)" in text
+    )
     assert "(1 - (1 - P)^5)" in text
     assert "(RLV - acq" not in text and "take_up" not in text
 

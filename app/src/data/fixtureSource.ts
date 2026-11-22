@@ -2,7 +2,7 @@
 // each loaded lazily on first use and then sliced into the units the interface returns; every result has fixture: true (FIXTURE banner).
 // Session F2 made it (WP3). In the Vite mode figma it also serves figma-run.<hash>.json under the F1 harness run_hash
 // (sha256 of "bill2parcel design fixture (not a run)", app/e2e/figma/lib/pack.ts) and reads later fields through the F1 laterField().
-import bill from "../fixtures/synthetic/public/bill.json";
+import { latest_run_of_bill } from "../fixtures/synthetic/public/bill.json";
 import { vocabLabel } from "../api/vocab";
 import { laterField, laterNodes } from "../fixtures/laterField";
 import { createSource, type DataSource, type RawUnit, type UnitLoader, type UnitRequest } from "./source";
@@ -30,7 +30,7 @@ const files: Record<string, () => Promise<RunFile>> =
     ? import.meta.glob<RunFile>("../fixtures/synthetic/public/*run.*.json", { import: "default" })
     : import.meta.glob<RunFile>("../fixtures/synthetic/public/run.*.json", { import: "default" });
 
-const LATEST: string | null = typeof bill.latest_run_of_bill === "string" ? bill.latest_run_of_bill : null;
+const LATEST: string | null = typeof latest_run_of_bill === "string" ? latest_run_of_bill : null;
 
 function fileFor(run_hash: string): (() => Promise<RunFile>) | undefined {
   return files[`${PREFIX}run.${run_hash}.json`] ?? files[`${PREFIX}figma-run.${run_hash}.json`];
