@@ -6,6 +6,7 @@ import { IconFileText } from "../kit/figma-icons/file-text";
 import { IconGrid } from "../kit/figma-icons/grid";
 import { IconMap } from "../kit/figma-icons/map";
 import { IconMenu } from "../kit/figma-icons/menu";
+import { withBase } from "../routes/basename";
 
 type PhoneShellProps = { top: React.ReactNode; map: React.ReactNode; sheet: React.ReactNode; nav: React.ReactNode };
 
@@ -42,7 +43,7 @@ export function BottomNav({ items, label, figmaKey, even }: FigmaKeyed & { items
         if (!it) return null;
         const Glyph = NAV_ICON[it.id];
         return (
-          <a key={it.id} href={it.href} className="ps-bnav-item" aria-current={it.current ? "page" : undefined} {...fk(figmaKey, `Frame[${i}]`)}>
+          <a key={it.id} href={withBase(it.href)} className="ps-bnav-item" aria-current={it.current ? "page" : undefined} {...fk(figmaKey, `Frame[${i}]`)}>
             <span className="ps-bnav-pill" {...fk(figmaKey, `Frame[${i}]/Frame[0]`)}>
               <Glyph size={20} {...fk(figmaKey, `Frame[${i}]/Frame[0]/Icon/${NAV_ICON_NAME[it.id]}[0]`)} />
             </span>
