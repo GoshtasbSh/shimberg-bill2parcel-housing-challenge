@@ -28,7 +28,7 @@ Run from a clean checkout. Each command is a Makefile target.
 | --- | --- | --- |
 | Setup | `make setup` | Checks Node, uv and pnpm, then `uv sync`, `pnpm -C app install --frozen-lockfile` and Playwright Chromium; sets the git hooks path |
 | Setup (tool only) | `make setup-tool` (add `OFFLINE=1` to install from local caches) | Python and app dependencies without the Playwright browser download; enough to run the tool |
-| First look | `make quick-check` | Manifests valid, then a synthetic run, calibrate and reproduce; no data download, about 40 s |
+| First look | `make quick-check` | Manifests valid, then a synthetic run, calibrate and reproduce; no data download; 17.6 s, 18.2 s and 29.1 s wall in three runs on the team's Mac (8 cores, load average 70 to 84, dependencies installed), 2026-11-22 |
 | Data | `make fetch-sample` | Fetches every layer for Alachua (county 11) into `data/`, plus the small statewide Census tables. The parcel File Geodatabase is a manual step (below). `uv run b2p data verify` then checks the data against `data.lock` |
 | Run (headline, 2.x) | `make run2` | A real Alachua 2.x run: `uv run b2p run simulate --counties 11 --assumptions assumptions/fl-2026q3-v2.yaml --fitted 12001=<sha>`, where `<sha>` is the name of the county's fitted file `validation/fitted/12001-<sha>.json` (`ls validation/fitted/`) |
 | Run (1.x) | `make run` | A 1.x simulation run of the five benchmarks for Alachua into `workspace/runs` |
@@ -37,7 +37,7 @@ Run from a clean checkout. Each command is a Makefile target.
 | Tool (local) | `make api` in one terminal, then `pnpm -C app dev` in another | The API on 127.0.0.1:8000 (synthetic sample unless `B2P_WORKSPACE` is set) and the app on http://localhost:5173; the app proxies `/api` to port 8000 (or `B2P_E2E_API_PORT`) |
 | Tool (built) | `pnpm -C app build`, then `pnpm -C app preview` | The production build in `app/dist`, served by Vite preview (http://localhost:4173 by default) with the same `/api` proxy |
 | Static site | `make publish` | Writes the judged static site to `publish/` (each project's published run, `bills.json`, `publish.json`); refused while `k` is null in `assumptions/publish.yaml` |
-| Static app | `pnpm -C app build:static` | Builds the public pages without the workbench into `app/dist-static/`; serve the folder with any static file server, for example `python3 -m http.server -d app/dist-static 8080`. The static data adapter that reads `publish/` is not built yet (V28), so this build shows its own data source |
+| Static app | `pnpm -C app build:static` | Builds the public pages without the workbench into `app/dist-static/`; serve the folder with any static file server, for example `python3 -m http.server -d app/dist-static 8080`. The static data adapter (`app/src/data/staticSource.ts`) reads the `make publish` output from `app/dist-static/data/` and checks each file against `publish.json`; see Publishing the judged site |
 | Test (full suite) | `make test` | Guard tests, engine and API tests, app unit tests, then the Playwright end-to-end tests (needs `make setup` for Chromium; several minutes) |
 | Lint | `make lint` | ruff, mypy, import and call lints, NOTICE, generated types and docs |
 
@@ -169,7 +169,7 @@ The full disclosures, in the challenge template's format, are in [docs/DISCLOSUR
 - Tests: tests use a fake provider replaying recorded UF NaviGator answers (plus 4 hand-planted test answers), so they need no key and make no network calls to a model.
 - External services: GitHub Actions, Dependabot, CodeQL once the repository is public, the model hosts in the table above (only the one you choose is called), and the public data sources that `b2p data fetch` (`make fetch-sample`, `make fetch`) downloads from their own URLs (listed in `NOTICE` and `docs/data.md`).
 - Fonts: Inter (variable) and JetBrains Mono are bundled with the app through the @fontsource packages (OFL-1.1), so no Google Fonts call or other font request is made at runtime.
-- AI coding assistants: Claude Code was used to write code in this repository, under human review.
+- AI coding assistants: OpenAI Codex, Cline (with OmniRoute and UF NaviGator models, and with Claude through the Anthropic API) and Claude Code wrote code in this repository, under human review. `docs/reports/v2/STATUS.md` records the tool of each build session; `docs/DISCLOSURES.md` lists each tool with its terms.
 
 ## Security
 
