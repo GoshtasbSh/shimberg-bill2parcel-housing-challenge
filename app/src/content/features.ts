@@ -24,13 +24,18 @@ export const FEATURES = {
   repro_clone: { session: "S00", check: { make: "setup" } },
   repro_setup: { session: "S00", check: { make: "setup" } },
   repro_run: { session: "V23", check: { make: "reproduce", uses: "RUN" } },
-  repro_one_command: { session: "V23", check: { make: "reproduce", uses: "RUN" } },
+  // Session F7 (F7-12, lead decision 2026-11-22: never a claim that is not true): "one command, every number" holds only once a fresh
+  // clone (clone, cd, make setup, make fetch-sample, make reproduce RUN=) has been walked and recorded, so the check is that record.
+  repro_one_command: { session: "F7", check: { file: "docs/reports/v2/fresh-clone-reproduce.md", contains: "fresh clone reproduce: matches" } },
+  // Session F7 (F7-12 (C), lead decision 2026-11-22): the synthetic reproduce that runs on a fresh clone with no download.
+  repro_sample: { session: "F7", check: { make: "reproduce-sample" } },
   repro_inputs: { session: "V03", check: { file: "data.lock" } },
   repro_seed: { session: "V04", check: { file: "engine/b2p/runhash.py" } },
   repro_no_ai: { session: "S05", check: { cli: "reproduce" } },
   repro_methods: { session: "V09", check: { file: "app/src/api/figure.ts", contains: "methods_ref" } },
   repro_variants: { session: "V25b", check: { cli: "run variant" } },
-  repro_analyses: { session: "V26", check: { file: "validation/protocol.yaml", contains: "sobol_saltelli_jansen" } },
+  // Session F7 (Q2, lead decision 2026-11-22): built once the run manifest records the analyses a run computed; D7 lists only those.
+  repro_analyses: { session: "V26", check: { file: "engine/b2p/manifests.py", contains: "analyses: list[AnalysisRef]" } },
   repro_download: { session: "V28", check: { file: "app/src/data/staticSource.ts" } },
   repro_notice: { session: "V34", check: { make: "docs" } },
   repro_route: { session: "F2", check: { route: "/fl/:bill/:run/reproduce" } },

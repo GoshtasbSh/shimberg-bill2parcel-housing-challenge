@@ -3879,6 +3879,14 @@
       "RunManifest": {
         "additionalProperties": false,
         "properties": {
+          "analyses": {
+            "items": {
+              "pattern": "^[a-z][a-z0-9_]*@\\d+\\.\\d+\\.\\d+$",
+              "type": "string"
+            },
+            "title": "Analyses",
+            "type": "array"
+          },
           "assumptions": {
             "$ref": "#/components/schemas/InputRef"
           },

@@ -76,6 +76,11 @@ CountyFips = Annotated[
 ]
 GitCommit = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{7,40}$")]
 RunId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$")]
+# Session F7 (Q2, lead decision 2026-11-22): a registered post-run analysis the run
+# computed, "id@semver" (b2p.analyses.ref; the run writes only registered ones).
+AnalysisRef = Annotated[
+    str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*@\d+\.\d+\.\d+$")
+]
 ConsumerStep = Step | Literal["map", "calibration"]
 
 # The licence classes of 06-DESIGN D-2.4 and D-4.9, plus fetch-only (used in runs,
@@ -1165,6 +1170,9 @@ class RunManifest(BaseModel):
     # target in some draws, so it adds 0 units there ("12001 3-4 units: no fit-year
     # starts, adds 0 units in 1,023 of 1,024 draws"); 2.x runs only.
     fit_notes: list[str] = Field(default_factory=list)
+    # F7 (Q2): the registered analyses (b2p.analyses) this run computed, empty if none;
+    # the Reproduce page lists them from here only. Metadata, not in run_hash.
+    analyses: list[AnalysisRef] = Field(default_factory=list)
     rules: list[InputRef] = Field(min_length=1)
     assumptions: InputRef
     layer_snapshots: list[LayerSnapshotRef]
