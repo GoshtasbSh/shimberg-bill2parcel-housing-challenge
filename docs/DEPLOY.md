@@ -13,9 +13,11 @@ You need:
   - gitleaks, for the pre-commit hook.
   - poppler (`pdftoppm`) and tesseract, to OCR scanned bills; the OCR tests skip without them.
 
-Then, from a fresh clone:
+Then, from a clean checkout of the public repository (the URL the Reproduce page shows, `app/src/content/reproduce.ts` `REPO_URL`):
 
 ```sh
+git clone https://github.com/GoshtasbSh/shimberg-bill2parcel-housing-challenge
+cd shimberg-bill2parcel-housing-challenge
 make setup   # uv sync, pnpm install --frozen-lockfile, Playwright Chromium
 make test    # engine, api, app and end-to-end tests
 ```
@@ -40,7 +42,7 @@ Build it:
 pnpm -C app build:static        # writes app/dist-static/
 ```
 
-- Measured: 4.0 s on the first build, under 1 s warm; 86 files, 1.4 MB (the largest JS file, `shared-*.js`, is 265 KB, 84 KB gzip).
+- Measured: 4.0 s on the first build, under 1 s warm; 83 files, 1.4 MB (1,384 to 1,388 KB by `du -sk`, on main fda7f3c) (the largest JS file, `shared-*.js`, is 265 KB, 84 KB gzip).
 - The static build reads no fixture: `app/src/data/staticSource.ts` loads `data/publish.json` under the site's base, then only the run files it lists, and checks each file against its sha256 before use. With no `data/` folder the site is empty.
 - Upload the whole `app/dist-static/` folder after adding the publish output as `app/dist-static/data/` (section 1.2): `index.html`, `assets/` and `data/`.
 
@@ -63,6 +65,8 @@ A `--base /<path>/` build puts assets, the font preload, router links, navigatio
 
 ```sh
 make publish PUBLISH_WORKSPACE=<workspace> PUBLISH_OUT=<folder>
+# a synthetic test site only, never the judged site:
+make publish PUBLISH_WORKSPACE=<workspace> PUBLISH_OUT=<folder> PUBLISH_CONFIG=<test k file> PUBLISH_ALLOW_SYNTHETIC=1
 ```
 
 The output:
@@ -71,7 +75,8 @@ The output:
 - `publish.json` names each run with its sha, so the site checks every file it loads.
 
 Two conditions:
-- **k must be set.** `make publish` is refused while `k` is null in `assumptions/publish.yaml`; `k` is the minimum number of residential parcels in a published 1 km grid cell. The team lead sets it with counsel, and until then every publish is refused with a message naming k. Measured on the synthetic sample with a temporary config holding a fixture k: 0.7 s.
+- **k must be set, and not by you.** `make publish` is refused while `k` is null in `assumptions/publish.yaml`. k is the minimum number of residential parcels a published 1 km grid cell must hold; smaller cells are suppressed (ARCH-19, D-2.3). No official source gives it: the team lead sets it with counsel, and until then every publish is refused with a message naming k. Never pick k yourself. A test k through `PUBLISH_CONFIG` checks the pipeline only and is never used for a public site.
+- **Only real runs go on the judged site.** A run is real only when its store was built from a `data.lock` (the manifest names the lock sha). `make publish` refuses any other run, the synthetic sample included, unless `PUBLISH_ALLOW_SYNTHETIC=1` (CLI `--allow-synthetic`). `publish.json`, `source.json` and `run.json` state each run's `data_kind`, and a site holding a run not stated as real shows "Synthetic data, not real." first on every page.
 - **Mark a run published first.** CLI: `uv run b2p publish-run <run folder> --workspace <workspace> --title "<bill title>"`. API: `POST /api/projects/{id}/runs/{run_id}/publish`. Only marked runs are written. With none marked, `publish.json` lists no runs.
 
 Copy the publish folder into the static build as `data/`: `cp -R <folder> app/dist-static/data` (README, "Publishing the judged site"). A rebuild empties `app/dist-static/`, so copy again after each build.
@@ -136,7 +141,8 @@ Static site:
 - [ ] A deep link (for example `/<base>/fl/hb/r/rules`) loads directly, not as the host's 404 page.
 - [ ] Every navigation link stays under the base path.
 - [ ] No request goes to `/api/` (the browser network panel is empty for it).
-- [ ] Each results page names its run (run hash, seed, engine version) and shows "Baseline: backtest not run yet" until the backtest has run. A published run shows no "synthetic" marker of its own, so publish only real runs on a judged site.
+- [ ] Each results page names its run (run hash, seed, engine version) and shows "Baseline: backtest not run yet" until the backtest has run.
+- [ ] No page shows "Synthetic data, not real." on the judged site; if one does, a synthetic run was published (`publish.json` `data_kind`).
 
 API and workbench:
 - [ ] `GET /api/health` answers 200 with `{"status":"ok","label":...}`, and the label is the expected workspace ("synthetic sample (illustrative)" or "Alachua sample").
