@@ -111,7 +111,7 @@ def test_assemble_builds_a_valid_real_file(tmp_path: Path) -> None:
     by = {repr(b): np.asarray(alpha_rows())[:, None, :] for b in BETAS}
     f = fw.assemble(
         county="12001", by_beta=by, seed=7, points=4, shock_sd=0.79,
-        pooled={k: np.asarray(v)[:, :, 1] for k, v in by.items()},
+        pooled={k: np.asarray(v)[:, :, 1] for k, v in by.items()}, smooth_by=by,
         shock_sd_by_class=[0.26, 0.96, math.nan, 1.03],
         target_new_plat=[99.8, 0.5, 0.0, 410.6],
         nb_k=[0.025, 0.7, 0.0, 0.37], upb=[1.0, 2.0, 3.0, 43.7],
@@ -123,7 +123,7 @@ def test_assemble_builds_a_valid_real_file(tmp_path: Path) -> None:
     assert list(f.alpha_draws) == ["12001"]
     assert np.array_equal(np.asarray(f.alpha_draws["12001"]), np.asarray(alpha_rows()),
                           equal_nan=True)  # fmt: skip
-    assert f.methods == {METHOD: fw.METHOD_LABEL}
+    assert f.methods == {METHOD: fw.METHOD_LABEL, fw.SMOOTH_METHOD: fitted.SMOOTH_LABEL}
     fitted._check(f)  # a valid real file except the protocol binding
 
 

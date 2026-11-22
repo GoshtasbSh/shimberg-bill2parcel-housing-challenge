@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 import yaml
-from b2p import fit, hazard, methods, protocol
+from b2p import fit, hazard, protocol
 from b2p.evidence import CASE_ESTIMATE, CASE_MIXTURE, load_evidence, screen_reforms
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,17 +27,23 @@ def data() -> dict[str, Any]:
     return out
 
 
+# The default option rule id of the registered protocol (smooth_max@2.0.0 since the
+# team lead's smooth-rule decision 2026-11-19); register_e0 writes under it.
+SMOOTH = "smooth_max@2.0.0"
+
+
 def floor_of() -> fit.Floor:
     return fit.Floor(
         e0=0.0123, capacity_bound=0.01, option_switch=0.0023,
         by_class={c: 0.01 for c in hazard.CLASSES}, u0=100.0, u1=101.2,
-        method=fit.DEFAULT_RULE, numerator="flow", change=0.1, shock_sd=0.0,
+        method=SMOOTH, numerator="flow", change=0.1, shock_sd=0.0,
         unfit=[], emptied=[],
     )  # fmt: skip
 
 
 UNMEASURED = (
-    'beta_floor:\n  max_g@1.0.0:\n    status: "NOT FOUND: not measured (test copy)"\n'
+    "beta_floor:\n  smooth_max@2.0.0:\n"
+    '    status: "NOT FOUND: not measured (test copy)"\n'
     "    e0: null\n"
 )
 
@@ -112,8 +118,14 @@ def test_beta_source_is_a_label_over_cases_c_and_d_and_matches_the_screen() -> N
 
 
 def test_beta_floor_is_keyed_by_the_default_option_rule_id() -> None:
+    """One e0 per option-rule id (A2-M6): max_g@1.0.0 as measured by V20 on the earlier
+    parcel vintage, and smooth_max@2.0.0, the default since 2026-11-19, NOT FOUND
+    until both are re-measured on the 2026-11-18 vintage (team lead 2026-11-22)."""
     bf = data()["beta_floor"]
-    assert list(bf) == [methods.default_methods()["option_rule"]]
+    assert list(bf) == [fit.DEFAULT_RULE, SMOOTH]
+    assert data()["methods_default"]["option_rule"] == SMOOTH
+    sm = bf[SMOOTH]
+    assert sm["e0"] is None and sm["status"].startswith("NOT FOUND")
     row = bf[fit.DEFAULT_RULE]
     # V20 registration (lead confirmed the input shas, 2026-11-16)
     assert row["status"] == "measured" and row["e0"] == 0.28407194708753136
@@ -181,7 +193,7 @@ def test_canonical_normalises_only_the_version_token() -> None:
 
 @pytest.mark.parametrize(
     ("old", "new"),
-    [("d_max: 64", "d_max: 65"), ("max_g@1.0.0\n", "mnl@1.0.0\n"),
+    [("d_max: 64", "d_max: 65"), ("smooth_max@2.0.0\n", "mnl@1.0.0\n"),
      ("value: 0.5\n", "value: 0.6\n")],
 )  # fmt: skip
 def test_any_edit_breaks_the_sha(tmp_path: Path, old: str, new: str) -> None:
@@ -199,7 +211,7 @@ def test_register_e0_writes_e0_inside_the_sha(tmp_path: Path) -> None:
     sha = protocol.register_e0(
         floor_of(), fit_years=[2015, 2019], atoms="synthetic", path=p, sha_path=s
     )
-    row = yaml.safe_load(p.read_text(encoding="utf-8"))["beta_floor"][fit.DEFAULT_RULE]
+    row = yaml.safe_load(p.read_text(encoding="utf-8"))["beta_floor"][SMOOTH]
     assert row["e0"] == 0.0123
     assert row["capacity_bound"] == 0.01 and row["option_switch"] == 0.0023
     assert row["numerator"] == "flow" and row["change"] == 0.1
@@ -245,7 +257,7 @@ def test_an_emptied_class_is_written_by_name(tmp_path: Path) -> None:
     by["1-unit"] = float("nan")
     f = dataclasses.replace(floor_of(), by_class=by, emptied=["3-4 units"])
     protocol.register_e0(f, fit_years=[2015], atoms="x", path=p, sha_path=s)
-    row = yaml.safe_load(p.read_text(encoding="utf-8"))["beta_floor"][fit.DEFAULT_RULE]
+    row = yaml.safe_load(p.read_text(encoding="utf-8"))["beta_floor"][SMOOTH]
     assert row["by_class"]["3-4 units"] == "class emptied"
     assert row["by_class"]["1-unit"] is None
     assert row["emptied_classes"] == ["3-4 units"]

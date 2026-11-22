@@ -117,7 +117,7 @@ dims:
 # stamp, probability, ramp, Scenario Comparison and the V26 sealed backtest use only these.
 methods_default:
   demand_ceiling: bebr_identity@1.0.0
-  option_rule: max_g@1.0.0
+  option_rule: smooth_max@2.0.0
 
 # The design thresholds (06-DESIGN D.2 item 13, TL13; STATUS Decisions row "TL13", LEAD
 # DECISION delegated 2026-11-15, team lead may override): approved as written, each a
@@ -416,7 +416,7 @@ pass_rule:
     year (t-1 for origin t, y-1 for fit year y); STATUS V15 rollback cutoff and V20 WP3b cutoff correction'
   methods_default:
     demand_ceiling: bebr_identity@1.0.0
-    option_rule: max_g@1.0.0
+    option_rule: smooth_max@2.0.0
   stamp_non_default_method: 'method variant: not backtested'
   sensitivity_for_sale:
     diagnostic_only: true
@@ -472,27 +472,42 @@ pass_rule:
     alachua_power_max: 0.0
     register: true
 
-# The option class rule of the hazard: which alpha a parcel's option gets (lead decision
-# 2026-11-19, delegated by the team lead 2026-11-16; the team lead may override). In every
-# draw the option with the highest g carries the parcel's hazard, ties broken by the fixed
-# option order, options never summed (06-DESIGN D-1.1). That option's BPS class picks its
-# hazard class below, and the hazard class picks the alpha. A parcel whose pick switches
-# class (today to policy, or base to +10% in e0) takes the alpha of its new pick's hazard
-# class. Read by protocol.option_class_rule; b2p.fit_write fits the pooled alpha.
+# The option class rule of the hazard: how a parcel's valid options set its hazard and
+# which alpha each option gets. Version 2.0.0 is a team lead decision 2026-11-19 after
+# per-class and best-hazard results (1.0.0, the lead's pooled 2-4 decision of the same day,
+# kept the max-g pick of 06-DESIGN D-1.1; a hard best-hazard pick had no stable alpha fit,
+# V20 report). Smooth best hazard: in every draw a parcel's log-odds is
+# z = log(sum over its valid options k of exp(alpha_c(k) + beta * g_k)) plus the shared
+# shock, so adding a legal option never lowers it; the parcel's expected units are
+# P(z) x sum_k s_k x units_k with softmax shares s_k = exp(alpha_c(k) + beta g_k - z);
+# class c's units take the options of class c. Options are weighted, never summed as
+# separate parcels. c(k) is the hazard class of option k's BPS class below.
+# Read by protocol.option_class_rule; b2p.smooth fits alpha; b2p.fit_write writes it.
 option_class_rule:
-  version: 1.0.0
-  # BPS class of the picked option -> hazard class whose alpha applies
+  version: 2.0.0
+  pick: smooth best hazard (log-sum-exp over valid options, softmax class shares)
+  formula: "z = log sum over valid options k of exp(alpha[hazard_class(k)] + beta*g_k), P = logistic(z + shock), class units of option k = parcels x E[P] x softmax_k x units_k"
+  label: "team lead decision 2026-11-19 after per-class and best-hazard results"
+  choice_scale:
+    value: 1.0
+    label: estimate
+    reason: "the exp(alpha + beta g) weights are on the hazard log-odds scale; no source identifies another scale, so 1 is a design choice"
+  # BPS class of an option -> hazard class whose alpha applies
   hazard_class:
     1-unit: 1-unit
     2-units: 2-4 units pooled
     3-4 units: 2-4 units pooled
     5+ units: 5+ units
+  alpha_fit: "per draw at each beta of the registered sweep (beta_rule), on the registered fit-year atoms, draws and shock sd, the 1-unit, pooled 2-4 and 5+ alphas jointly solve: the today class units under this rule equal the BPS class targets, the pooled target being 2-units plus 3-4 units (D-1.3)"
   pooled_2_4:
-    fit: "one alpha per draw at each beta of the registered sweep (beta_rule), on the same registered fit-year atoms, draws and shock sd as the other classes, so that the today hazard of every picked 2-unit or 3-4 unit option reproduces the summed 2-units plus 3-4 units BPS target (D-1.3)"
     label: estimate
-    reason: "chosen after the per-class fit, not pre-registered: 2-units alone fits a mean alpha of -8.26 at beta 0 and 3-4 units alone is unfit in 1,023 of 1,024 draws, because Alachua's fit-year BPS targets (2.02 and 0.75 units a year) are too few to fit each class; pooling is a modelling choice, not a published value"
+    reason: "chosen after the per-class fit: 2-units alone fits a mean alpha of -8.26 at beta 0 and 3-4 units alone is unfit in 1,023 of 1,024 draws, because Alachua's fit-year BPS targets (2.02 and 0.75 units a year) are too few to fit each class; pooling is a modelling choice, not a published value"
   five_to_six_units: "options of 5 to 6 units are BPS class 5+ units and take the 5+ units alpha (D-1.1); the 3-4 units class only as a sensitivity"
-  e0: "the beta_floor e0 below was measured under the per-class rule and is never changed (D-1.39); e0 under this rule is a diagnostic in the V20 report"
+  method_id: "smooth_max@2.0.0, the methods_default option_rule (and pass_rule methods_default); its own e0 goes in beta_floor (A2-M6)"
+  e0: "every e0 in beta_floor is to be re-measured on the FGIO parcels 2026-11-18 vintage (team lead decision 2026-11-22, after the Dropbox outage); the max_g@1.0.0 row holds the value measured on the earlier vintage until then; smooth_max@2.0.0 is NOT FOUND until measured"
+  beta_point: "0, as registered in beta_rule (lead decision 2026-11-19)"
+  beta_cap_note: "beta_cap kept as registered (thresholds.beta_cap): sd(g) of the max-g option, used as a margin scale only (lead decision 2026-11-19); its value is re-measured with the fit on the 2026-11-18 vintage"
+  floor: "on the earlier parcel vintage the smooth rule's mechanical response e0 (about 0.51) was above the whole study e prior (high 0.4741), so every headline carried the D-1.39 floor label and the floor-share caveat; to be re-checked after the re-measure"
 
 # The beta floor e0 per option-rule method id (06-DESIGN D-1.39 (a); AMENDMENT-A2 A2-M6).
 # e0 is measured on fit-year vintage atoms with alpha refitted at beta = 0 (b2p.fit.floor),
@@ -526,3 +541,6 @@ beta_floor:
       e0_treated_area (residential living area of the treated 100 m cells, H0 5,942,090 sq ft); replicate
       SE 5.1e-5; code b4a2a451, data.lock 05c4d881, fl-2026q3.yaml c8970a9c, baseline-zoning.yaml a3d232f2,
       protocol 8ba2a623
+  smooth_max@2.0.0:
+    status: "NOT FOUND: to be re-measured on the FGIO parcels 2026-11-18 vintage (team lead decision 2026-11-22)"
+    e0: null

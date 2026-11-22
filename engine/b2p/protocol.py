@@ -354,6 +354,40 @@ def option_class_rule(
     return {k: got[k] for k in _HAZARD_CLASS}
 
 
+SMOOTH_PICK = (
+    "smooth best hazard (log-sum-exp over valid options, softmax class shares)"
+)
+OPTION_RULE_VERSION = "2.0.0"
+
+
+@dataclass(frozen=True)
+class OptionRule:
+    version: str
+    pick: str
+    choice_scale: float
+    hazard_class: dict[str, str]
+
+
+def option_rule(path: Path = PROTOCOL, sha_path: Path = SHA_FILE) -> OptionRule:
+    """Return the registered option rule 2.0.0 (team lead decision 2026-11-19): the
+    smooth best-hazard pick, choice scale 1 and the hazard class map; refuse another
+    version, pick or scale (and everything option_class_rule refuses)."""
+    hc = option_class_rule(path, sha_path)
+    data: Any = parse_yaml(path.read_text(encoding="utf-8"), path.name)
+    raw = data["option_class_rule"]
+    version = str(raw.get("version"))
+    if version != OPTION_RULE_VERSION:
+        raise ValueError(
+            f"option_class_rule version must be {OPTION_RULE_VERSION}: {version!r}"
+        )
+    if raw.get("pick") != SMOOTH_PICK:
+        raise ValueError(f"option_class_rule pick must be {SMOOTH_PICK!r}")
+    scale = (raw.get("choice_scale") or {}).get("value")
+    if scale != 1.0:
+        raise ValueError(f"option_class_rule choice_scale must be 1.0: {scale!r}")
+    return OptionRule(version, SMOOTH_PICK, 1.0, hc)
+
+
 def _num(x: float) -> float | str | None:
     """A class elasticity for YAML: NaN (no units today) is null, -inf (the class
     empties at +10%) is the text "class emptied"."""
