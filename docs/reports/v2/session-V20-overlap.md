@@ -26,6 +26,10 @@ The overlapping years are left out of the observed mean. They are not kept with 
   - no ceilings input.
 - docs/defaults-review.md section 13.10 gets a "Ceiling window" bullet, and section 16.2 gets a dated note with the new values.
 
+## V20-backtest checker LOW (c0e32b8, after merging v3/V20-backtest as 33b2d22)
+
+A refused bulletin no longer prints its value. Before, CeilingBasis.line printed "BEBR identity 100.0" beside a NOT FOUND bebr_note (the checker saw 1,389.2). It now prints "BEBR identity NOT FOUND" whenever bebr_note is set. record() keeps the raw value, which stays labelled by bebr_note. One test was added (test_a_refused_bulletin_prints_not_found_not_its_value).
+
 ## Real Alachua (run 01406e66, fl-2026q3.yaml, 1,000 draws, seed 42; calibrate on copies of manifest.json and counties.json)
 
 | | before (main 9bd3ace) | after (this branch) |
