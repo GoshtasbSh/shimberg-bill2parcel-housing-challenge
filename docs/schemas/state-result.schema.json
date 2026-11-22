@@ -160,6 +160,23 @@
       "title": "P90",
       "type": "number"
     },
+    "partial": {
+      "default": false,
+      "title": "Partial",
+      "type": "boolean"
+    },
+    "partial_label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Partial Label"
+    },
     "pooled_gate_passed": {
       "title": "Pooled Gate Passed",
       "type": "boolean"
