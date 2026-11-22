@@ -61,7 +61,7 @@ function Terminal({ slug, shell, info, phone }: { slug: Slug; shell: ShellUnit; 
   const o = REPRO.output;
   const commands = [c.clone, c.cd, c.setup, c.sample, c.run?.(info.run_id) ?? null].filter((x): x is string => x !== null);
   const output = o
-    ? [info.lock_sha ? o.lock(info.lock_sha.slice(0, 7)) : null, head ? o.futures(count(head.n_draws), String(info.seed)) : null, o.match(short(info.run_hash, 4, 4))].filter((x): x is string => x !== null)
+    ? [info.lock_sha ? o.lock(info.lock_sha.slice(0, 7)) : null, head ? o.futures(count(head.n_draws), String(info.seed)) : null, o.match(short(info.run_hash, 4, 4)), o.done(info.run_id)].filter((x): x is string => x !== null)
     : [];
   const lines: Array<{ text: string; out: boolean; key?: string }> = FIGMA
     ? vals(P.term).map((v) => ({ text: v.value, out: !v.value.startsWith("$ "), key: v.key }))
@@ -145,8 +145,9 @@ function Body({ slug, shell, info, methods, readOnly, phone }: { slug: Slug; she
         ) : null}
         <Terminal slug={slug} shell={shell} info={info} phone={phone} />
         {/* F7-12 (C): what each command needs; production copy only (the frame has no such lines). */}
-        {!FIGMA && (REPRO.sampleNote || REPRO.realNote) ? (
+        {!FIGMA && (REPRO.sampleNote || REPRO.realNote || REPRO.shortNote) ? (
           <div className="pg-repro-notes">
+            {REPRO.shortNote ? <p className="t-body-small pg-note">{REPRO.shortNote}</p> : null}
             {REPRO.sampleNote ? <p className="t-body-small pg-note">{REPRO.sampleNote}</p> : null}
             {REPRO.realNote ? <p className="t-body-small pg-note">{REPRO.realNote}</p> : null}
           </div>

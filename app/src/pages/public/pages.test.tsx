@@ -46,13 +46,19 @@ describe("D7 Reproduce (production copy)", () => {
       "data.lock 5e5e5e5 verified",
       "512 simulated futures, seed 0",
       "outputs match published run_hash cafe…cafe",
+      "reproduce: run synthetic-run matches",
     ]);
+    // Checker (2026-11-22): the screen shows the CLI's fourth line too, and says that it shortens hashes and leaves out the count.
+    expect(screen.getByText(REPRO.shortNote as string)).toBeInTheDocument();
+    expect(REPRO.shortNote).toMatch(/shortened/);
+    expect(REPRO.shortNote).toMatch(/output hashes compared/);
     expect(c.textContent).not.toContain("answers.json matches");
     // F7-12 (C), lead decision 2026-11-22: the fresh-clone command is the synthetic sample, labelled so; the real RUN command says it
     // needs the Alachua data and that live-service layers can change upstream.
     expect(screen.getByText(REPRO.sampleNote as string)).toBeInTheDocument();
     expect(screen.getByText(REPRO.realNote as string)).toBeInTheDocument();
     expect(REPRO.sampleNote).toContain("synthetic");
+    expect(REPRO.sampleNote).toContain("not this run's");
     expect(REPRO.realNote).toMatch(/Alachua data/);
     expect(REPRO.realNote).toMatch(/change upstream/);
     expect(screen.getByText("synthetic-run")).toBeInTheDocument();

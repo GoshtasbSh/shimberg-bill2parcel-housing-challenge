@@ -38,6 +38,11 @@ describe("route registries", () => {
     render(<MemoryRouter initialEntries={["/"]}><App /></MemoryRouter>);
     expect(await screen.findByRole("heading", { level: 1, name: HOME.title }, { timeout: 5000 })).toBeInTheDocument();
   });
+  it("the catch-all page's copied link labels equal the shell's (F7-9, first-route bytes)", async () => {
+    const { NOT_FOUND_LABELS } = await import("../data/NotFound");
+    const { SHELL } = await import("../content/shell");
+    expect(NOT_FOUND_LABELS).toEqual({ mainNav: SHELL.mainNav, brand: SHELL.brand, how: SHELL.nav.how });
+  });
   // Session F7 (F7-9, lead decision 2026-11-22): an unknown path and each workbench path V28b has not built yet (W4, W4b, W7, W8)
   // render the catch-all page (vocab terms.page_not_found) with its h1 and gloss, never a blank body.
   for (const path of ["/no-such-page", "/workbench/projects/p1/data", "/workbench/projects/p1/parcels", "/workbench/settings"]) {
