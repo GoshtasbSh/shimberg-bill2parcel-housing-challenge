@@ -919,6 +919,18 @@ class Snapshot(BaseModel):
     rows: int = Field(ge=0)
 
 
+class DownloadSize(BaseModel):
+    """The largest single file a layer's fetch downloads, as its publisher lists it
+    (Session F7 for V34, G1, lead decision 2026-11-22): a sample fetch skips a layer
+    listed over b2p.registry.SAMPLE_MAX_BYTES and names it with this size."""
+
+    model_config = _STRICT
+
+    listed_bytes: int = Field(gt=0)
+    extent: Literal["county", "statewide"]
+    listed: str = Field(min_length=1)  # where and when the size was listed
+
+
 class LayerManifest(BaseModel):
     model_config = _STRICT
 
@@ -938,6 +950,8 @@ class LayerManifest(BaseModel):
     # V20-vac: every file the fetch reads when it is more than source_url (NOTICE
     # lists them); left out of the YAML when empty
     source_files: list[HttpsUrl] = Field(default_factory=list)
+    # F7 for V34 (G1): the largest single download, when listed; None when not recorded
+    download: DownloadSize | None = None
 
     @model_validator(mode="after")
     def _status_fits(self) -> "LayerManifest":

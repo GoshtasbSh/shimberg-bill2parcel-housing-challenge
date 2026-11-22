@@ -152,8 +152,10 @@ public-gates:
 fetch fetch-sample: export B2P_FGIO_GDB ?= $(CURDIR)/data/Parcels.gdb
 fetch:
 	uv run b2p data fetch --all
+# Session F7 for V34 (G1): --sample skips a layer that lists a single download over
+# 100 MB (nal-prior-dor, the statewide 2023F zip) and prints the command to fetch it.
 fetch-sample:
-	uv run b2p data fetch --all --counties 11
+	uv run b2p data fetch --all --counties 11 --sample
 # Session F3 (run 9): the Georgia/Alabama context band of the results maps. One Census
 # file (cb_2025_us_state_500k.zip, 3,245,373 bytes, team lead STATUS row "F3 GA/AL
 # context"); writes app/src/map/flContextData.ts and one lock-only data.lock row (the
