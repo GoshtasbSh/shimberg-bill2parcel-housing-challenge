@@ -445,4 +445,29 @@ Checks (targeted pytest only, no lock, 19:27 EST, load 7):
 
 Carryover: D-4.9's "CI builds the Alachua atom table from a REST fetch at test time" stays local-only (team-lead rule: no new CI runs). The local test `test_alachua_atoms_reproduce_byte_equal` covers real Alachua. The item stays open until the team lead allows a CI job for it.
 
-READY: unblocks V24, V25, V30, V34
+
+## RECOVERY 2026-11-22 (after the 2026-11-21 Dropbox outage)
+- The outage wiped `.git`, `data/` and `worktrees/`; every sha above is gone. The lead's replay rebuilt v3/V23 on main with 4 of the 13 commits, and those were partial: `pytest --co` gave 27 collection errors (24 `RDevTerms`, 3 `hazard_run`).
+- Rebuild method: session V23's own transcript (bbb7fac7, 2026-11-15 to 2026-11-20) replayed in a sandbox.
+  - Write and Edit calls are applied, and Bash runs with shims: git, uv, make and pytest are no-ops; `ruff format` runs for real.
+  - Python edit scripts run with a permissive `open`, so an edit to a V21 file never aborts the V23 part of the same script.
+  - The V23-owned files are taken at each original commit time and committed in the original order, with the original subjects.
+  - The old replay branch is kept as `v3/V23-replay` (d6ceb2d).
+- v3/V23 now: main 9bcf58b plus 13 commits, tip given in the reply to the lead. This report is the original final text, byte for byte.
+- V23-owned files, all rebuilt complete (ruff check and format clean; each WP's markers present):
+  - `engine/b2p/places.py`, `atomstore.py`, `livestore.py`;
+  - `engine/tests/test_v23_places.py`, `test_v23_cell_sums.py`, `test_v23_run_places.py`, `test_v23_atom_store.py`, `test_v23_livestore.py`, `test_v23_reproduce_atoms.py`.
+- Not rebuilt: V23's edits to V21- and main-owned engine files (hazard.py, hazard_run.py, simulate.py, runs.py, atoms.py, aggregate.py, cli.py, public.py).
+  - They need V21's code: main has no `hazard_run.py`, `RDevTerms` or 2.x run path, and the V21 rebuild (v3/V21 2a40256) is partial (`hazard_run.py` 297 lines, `rqmc.py` empty).
+  - All 114 edits, in time order, are kept as literal old/new pairs in `docs/reports/v2/V23-recovery/v23-shared-edits.json`, applied by `apply_kit.py <tree> [--write]`.
+  - Dry runs: this tree, 52 apply, 44 miss, 18 have no file; v3/V21 2a40256, 57 apply, 57 miss.
+  - Apply the kit after V21's rebuild is merged into v3/V23 (take V21's side of the shared files, then the kit). Every MISS left then is a V21 gap.
+- Collection now (`uv run --offline pytest --co -q engine api`): 6,608 tests collected, 6 errors, all in the 6 V23 test files.
+  - 3 fail on `b2p.hazard_run` (V21);
+  - 3 fail on `b2p.atoms.SPLIT_TERMS` (V23's edit to V21's atoms.py, in the kit).
+- `22707051` (the V28 flake fix) is an empty commit: main already holds it.
+- Untracked replay leftovers were moved to `worktrees/V23-scratch/recovery/untracked/`: `engine/b2p/checkpoint.py` (V21's file) and three test files, now tracked here.
+- Stale: every real-data number above (Alachua byte-equal shas, the 4.5 s vs 11.9 s reproduce, bench rows, atom counts, store bytes) was measured on the old FGIO vintage. Re-measure them on the 2026-11-18 vintage after V21 lands. Real-Alachua local tests cannot run until then.
+- Carryover kept: the D-4.9 CI REST fetch stays local-only.
+
+BLOCKED: V21 rebuild (hazard_run, RDevTerms, 2.x run path) must land in v3/V23 before the V23 shared-file kit applies and the V23 tests run
