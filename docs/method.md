@@ -456,6 +456,8 @@ fallback above (coverage, stories, parking).
 
 ## 11. Performance (Alachua, 107,934 parcels, five benchmarks)
 
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). The current real 2.x run is in section 24.
+
 The parcels view is read once (22 columns, Arrow). Every step is numpy or Arrow
 vector arithmetic over whole columns; text columns are built once per distinct value.
 Today is computed once. Today and the scenarios run in worker threads, four scenarios at once (numpy,
@@ -520,6 +522,8 @@ the upper ends come from draws where costs fall or rents rise. These are estimat
 provisional defaults, not forecasts.
 
 ## 12. Break-even histograms (Session 05)
+
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). The current real 2.x run is in section 24.
 
 The simulation never reads parcels. `engine/b2p/histograms.py` (`build`) reads one
 deterministic run folder once and condenses it into per-stratum histograms; every draw
@@ -610,6 +614,8 @@ The model in force is the hazard model of section 20 (D-1.1; the take-up rates a
 
 ## 14. Simulation (Session 05)
 
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). The current real 2.x run is in section 24.
+
 `engine/b2p/simulate.py` runs the draws over the break-even histograms of section 12
 and never reads a parcel table; its only inputs are the histograms, the draw frame of
 section 13, the assumption set, the county ceilings and the horizon.
@@ -679,6 +685,8 @@ section 13, the assumption set, the county ceilings and the horizon.
 
 ## 15. Aggregation and tornado (Session 05)
 
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). The current real 2.x run is in section 24.
+
 `engine/b2p/aggregate.py` turns the simulated series of section 14 into county and
 state results; it reads no parcel table except the per-county flags below.
 
@@ -739,6 +747,8 @@ state results; it reads no parcel table except the per-county flags below.
   others a 90th percentile near 0 and no top driver.
 
 ## 16. Run and reproduce (Session 05)
+
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). The current real 2.x run is in section 24.
 
 `engine/b2p/runs.py` writes one simulation run folder and reproduces it.
 `b2p run simulate --counties 11` (`make run`, data from `B2P_DATA_DIR`, default
@@ -1069,11 +1079,19 @@ A simulation run keeps one checkpoint per county chunk, so a run killed part way
 
 ## 23. Demand-limited 2.x headlines (Session V21, team lead decision 2026-11-22)
 The smooth best-hazard rule and the BEBR demand ceiling stay. Where the ceiling binds in most draws, the 2.x headline is the ceiling minus today, not what the parcels could supply, and every output says so.
-- **Binding share.** `ceiling_binds_share` is the share of draws in which the state bill total is capped: a draw counts when the ceiling binds on the bill row of any estimated county (`Simulated.cap_binds`, the same flags as the new-plat line's share). A county row (beta sweep) gives that county's share.
+- **Binding share.** `ceiling_binds_share` is the share of draws in which the ceiling caps today or the bill (D-3.5; V20-check, 2026-11-22): a draw counts when the ceiling binds on the bill row or on the scenario's today row (its own, else the shared one) of any estimated county (`Simulated.cap_binds`, the same flags as the new-plat line's share). A county row (beta sweep) gives that county's share.
 - **Flag and label.** `demand_limited` is True when that share is at least `demand_limited_binding_share`; `demand_limited_label` then reads "demand-limited: the BEBR household ceiling binds in N% of draws; the headline is the ceiling minus today, not the parcels' supply", else None.
 - **Threshold.** `demand_limited_binding_share` is read from the assumption set when the key is there. The key is in assumptions/fl-2026q3.yaml and its 2.x file (0.5, estimate: design choice, no published source; team lead decision 2026-11-22; Session V30, 2026-11-22); a set without it falls back to 0.5 and prints the label "estimate, not registered".
 - **Uncapped supply potential.** `uncapped_today` and `uncapped_bill` are the median and 80% interval of each side's five-year units before the ceiling (new plats included), summed per draw over the estimated counties; `uncapped_delta` is bill minus today paired by draw. They come from the hazard evaluator's own pre-cap sum (`Simulated.uncapped`), with no extra evaluate pass.
 - **Where.** The six fields are on every 2.x state row (`state.json`), the state rows of `se.json` and every beta sweep row (`beta_sweep.json`). The run manifest's `demand_limited` holds per scenario the share, flag, label, threshold and threshold label. The API run detail carries the state rows and `demand_limited_labels`. A state Figure puts the label in `labels`, the flag in `ceiling_binding` and the uncapped band in `cannot_say`. A 1.x run writes none of them, so its files are unchanged.
+
+## 24. Current real Alachua 2.x run (stale-number audit, 2026-11-22; updated by V20-numbers after the V20-check and V20-vac fixes; DIAGNOSTIC until the gate)
+- Run `08d346a2` (branch v3/V20-vac 7bf060a): `b2p run simulate --counties 11 --draws 1024 --seed 42 --assumptions assumptions/fl-2026q3-v2.yaml --fitted 12001=f3349e13...`, the 2.x assumption set, fitted file `validation/fitted/12001-f3349e13...json` (schema 4, real Alachua fit, fit years 2016-2019), data snapshot 2026-11-21 (parcels-fgio 2026-11-16, nal-dor 2026-10-16) plus the rents-acs and permits-bps refetches of 2026-11-22 (section 25), option rule smooth_max@2.0.0. The run before the fixes, `7b5b4f43` (main e63a0f8), is kept in docs/reports/v2/stale-numbers-2026-11-22.md.
+- Builder floor: e0 0.512592832849 against the prior's high end 0.4741 (run manifest `builder_floor`); the run prints "builder response at floor".
+- Five-year permits authorized, bill minus today, median (80% interval): missing-middle 4,345.7 (808.8 to 6,381.0), transit 3,432.4 (792.5 to 5,087.7), adu, fees and parking 0.0 (0.0 to 0.0). Before the fixes (run 7b5b4f43): 246.2 and 246.2.
+- Demand-limited (section 23): the ceiling (2,329.6 units per year, section 25) caps today or the bill in 80.9% of missing-middle draws (`ceiling_binds_share` 0.8086) and in 58.3% of transit draws (0.5830), so both headlines are labelled demand-limited; adu, fees and parking 6.7% (0.0674, not flagged).
+- Speed (builder machine, load 22 to 130, not judged): 91.1 s inside the run (63,478 atoms); the run before the fixes took 28.4 s at a load of 8 to 16 (62,880 atoms). The sweep took 110.0 s.
+- Proxy accuracy now (`b2p data proxy-accuracy --county 11`, 1.6 s): 63,746 of 108,795 parcels match (58.6%); verified class not other 63,034 of 85,879 (73.4%); 1,005 verified two_family parcels never match.
 
 <!-- make docs: equations begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
 ## 20. Model equations and code map
@@ -1124,3 +1142,12 @@ Every kept proposal of the compiler gold evaluation (`evidence/compiler-accuracy
 | 0.8-0.9 | 13 | 0 | 13 | 0.0 | 0.0-0.2281 |
 | 0.9-1.0 | 86 | 27 | 59 | 0.314 | 0.2256-0.4182 |
 <!-- make docs: compiler-confidence end -->
+
+## 25. The demand ceiling: observed-permit floor, vacancy and group quarters (Sessions V20-check and V20-vac, 2026-11-22)
+The demand ceiling of D-1.14 is set per county by b2p.ceiling and read by both run paths (the 2.x five-year limit and the 1.x yearly cap).
+- **Identity.** BEBR households per year (the bebr-projections column `ceiling_units_per_year`, (medium_2030 - est_2025) / 5 / average household size 2025) x (1 - GQ share) / (1 - v). v = (B25004_002 + 003 + 004 + 005) / (B25002_002 + that sum) and GQ share = B26001_001 / B01003_001, ACS 2020-2024 5-year (rents-acs). A term whose cells are not in the store is 1, stamped NOT FOUND.
+- **Floor.** The ceiling is never below observed permits (D-1.14): annual ceiling = max(identity, observed BPS units of the L full years before the origin / L). L is the BEBR projection step read from the projection columns (est_2025 to medium_2030 = 5). The forward origin is the year after the latest complete permit year in the store; a backtest at origin t reads years <= t - 1 only. A year is complete when every permits-bps row of it comes from an annual file (period 'annual'). A missing year, no projection columns or no period column applies no floor, stamped NOT FOUND.
+- **Record.** run.log has one line per county with the ceiling, the binding side (bebr or observed), the window and the totals; the run's ceilings input hash (D-1.38 vintage input) covers the ceiling used.
+- **Alachua (DIAGNOSTIC).** BEBR column 1,389.2; identity 1,374.5 (v 0.05707, GQ share 0.06709); observed BPS 2021-2025 11,648, so the ceiling is 2,329.6 units per year (11,648 over five years), the observed side. The floor binds under every D-1.14 vacancy variant (without B25004_003 and _005: identity 1,364.2; with _008: 1,410.5; all vacant over all units: 1,417.5).
+- **Alachua 2.x result after these changes (run 08d346a2, 1,024 draws, seed 42, fitted file f3349e13, beta 0; DIAGNOSTIC).** Five-year permits authorized, bill minus today, median (80% interval): missing-middle 4,345.7 (808.8 to 6,381.0), transit 3,432.4 (792.5 to 5,087.7); adu, fees and parking 0.0 (0.0 to 0.0). The ceiling caps today or the bill in 80.9% of missing-middle draws and 58.3% of transit draws, so both are demand-limited (section 23); adu, fees and parking 6.7%. Uncapped five-year units: today 6,700.0 (4,164.2 to 10,839.2), missing-middle 19,138.2 (8,957.1 to 36,152.9), transit 12,745.9 (6,658.2 to 21,775.2). Beta sweep (0.0205 to 0.0820): missing-middle 3,697.8 down to 3,352.2, transit 2,833.7 down to 2,484.5, fees 129.2 up to 291.5, parking 19.4 up to 48.7, adu 0.0. The 63,478 atoms are those of run 08d346a2.
+- **Alachua 1.x result (run 01406e66, seed 42, fl-2026q3).** adu-benchmark 4.8 (2.2 to 7.5), fees 1.8 (0.1 to 7.6), missing-middle 0.2 (0.0 to 3.4), parking 3.6 (1.3 to 6.0), transit 0.0. The adu-benchmark was -6.4 before the ADU size-cap fix of V20-check (an ADU size cap is a maximum; the benchmark's "at least 600 square feet are allowed" is a floor on the cap).

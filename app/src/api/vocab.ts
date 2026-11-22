@@ -55,7 +55,7 @@ export const VOCAB = {
     builder_response_at_floor: { label: "builder response at floor", gloss: "the builder response is held at the lowest value the model can represent, because the published study value is below it" },
     zoning_today_not_found: { label: "today's zoning NOT FOUND: PROXY and ADU rules today unknown", gloss: "the county's own zoning was not found, so state proxy zoning is used and today's ADU rules are unknown" },
     adu_response_estimate: { label: "ADU response estimate", gloss: "how many owners add an ADU is our estimate, not a measured rate" },
-    proxy_zoning: { label: "Proxy zoning", gloss: "zoning estimated from the state land use map; single-family zoning correct for 56-82% of parcels checked (Alachua only)" },
+    proxy_zoning: { label: "Proxy zoning", gloss: "zoning estimated from the state land use map; of parcels the model calls single-family, 56 in 100 are; it finds 91 in 100 of them (Alachua only, checked 2026-11-22)" },
   },
   empty_value: {
     no_value: { label: "No value", gloss: "no number is shown, and the reason after the colon says why (an excluded county, NOT FOUND or a failed gate)" },
