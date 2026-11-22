@@ -147,6 +147,7 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "lot_changes",
         "lot_facts",
         "lot_outlook",
+        "lot_place",
         "lot_run",
     ),
     "b2p.runnames": ("DEFAULT_SCENARIOS", "Metric"),
@@ -254,6 +255,15 @@ if TYPE_CHECKING:
     from b2p.histograms import FinanceTerms
     from b2p.io import atomic_path, atomic_write, move_dir, move_file, write_once
     from b2p.livestore import LiveStore, budget_bytes, county_band
+    from b2p.lot import (
+        A17_LINE,
+        UNCAPPED_LABEL,
+        lot_changes,
+        lot_facts,
+        lot_outlook,
+        lot_place,
+        lot_run,
+    )
     from b2p.manifests import (
         BetaSweepRow,
         CountyResult,
@@ -298,14 +308,6 @@ if TYPE_CHECKING:
         value_problems,
     )
     from b2p.runnames import DEFAULT_SCENARIOS, Metric
-    from b2p.lot import (
-        A17_LINE,
-        UNCAPPED_LABEL,
-        lot_changes,
-        lot_facts,
-        lot_outlook,
-        lot_run,
-    )
     from b2p.runs import (
         BETA_SWEEP_FILE,
         DETERMINISTIC,
@@ -446,6 +448,7 @@ __all__ = [
     "lot_changes",
     "lot_facts",
     "lot_outlook",
+    "lot_place",
     "lot_run",
     "is_active",
     "keys_citing",

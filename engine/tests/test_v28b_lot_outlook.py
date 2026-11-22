@@ -153,3 +153,15 @@ def test_the_priced_options_of_one_lot(
     priced = [f for f in facts if f.value is not None and f.cost_total is not None]
     assert priced and all(f.cost_total >= 0 for f in priced)  # type: ignore[operator]
     assert lot.lot_facts(ctx, 11, "no-such-parcel") is None
+
+
+def test_the_store_facts_of_one_lot(
+    ctx: lot.LotRun,
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+) -> None:
+    place = lot.lot_place(ctx, 11, lots_of(run)[0], data)
+    assert place is not None and place.county_fips == FIPS
+    assert place.acres is None or place.acres >= 0
+    assert not any("own" in f for f in place.__dataclass_fields__)
+    assert lot.lot_place(ctx, 11, "no-such-parcel", data) is None

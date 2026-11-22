@@ -499,3 +499,55 @@ def lot_facts(ctx: LotRun, co_no: int, parcel_id: str) -> list[OptionFacts] | No
                 )  # fmt: skip
             )
     return out
+
+
+SQFT_PER_ACRE = 43560.0  # 1 acre = 43,560 square feet (U.S. survey definition)
+
+
+@dataclass(frozen=True)
+class LotPlace:
+    """The lot's store facts the card shows: county FIPS, zoning class with its
+    source (the store's zoning_source: the jurisdiction's own code or a PROXY) and
+    code, lot size in acres, and the DOR use code (NAL DOR_UC). No owner field."""
+
+    county_fips: str
+    zoning_class: str | None
+    zoning_source: str | None
+    zoning_code: str | None
+    acres: float | None
+    use_code: str | None
+
+
+def lot_place(
+    ctx: LotRun, co_no: int, parcel_id: str, data: Path | None = None
+) -> LotPlace | None:
+    """Return the lot's store facts from the run's county rows, or None when the lot
+    is not in the store's rows of that county."""
+    import pyarrow.compute as pc
+
+    fips = COUNTY_FIPS.get(int(co_no))
+    if fips is None or fips not in ctx.fips:
+        return None
+    r = _resolver(ctx, int(co_no), data)
+    hit = np.flatnonzero(
+        pc.equal(
+            pc.cast(r.parcels.column("parcel_id"), "string"), str(parcel_id)
+        ).to_numpy(zero_copy_only=False)
+    )
+    if hit.size != 1:
+        return None
+    row = r.parcels.slice(int(hit[0]), 1).to_pylist()[0]
+
+    def text(name: str) -> str | None:
+        v = row.get(name)
+        return None if v is None or str(v).strip() == "" else str(v)
+
+    sqft = _num(row.get("lot_sqft"))
+    return LotPlace(
+        county_fips=fips,
+        zoning_class=text("zoning_class"),
+        zoning_source=text("zoning_source"),
+        zoning_code=text("zoning_code"),
+        acres=None if sqft is None else sqft / SQFT_PER_ACRE,
+        use_code=text("use_code"),
+    )
