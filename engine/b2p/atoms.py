@@ -28,7 +28,7 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p.fees import fee_context
 from b2p.hazard import CLASSES, Adu, Atoms, group_atoms
 from b2p.histograms import NFIN, TODAY, FinanceTerms, GeoCell, geo_cells
-from b2p.options import BPS_CLASSES, cost_group_index, spec
+from b2p.options import BPS_CLASSES, R_DEV_CLASSES, cost_group_index, spec
 from b2p.pipeline import RUN_OPTIONS, read_parcels
 from b2p.proforma import VALUATIONS
 from b2p.store import COUNTY_FIPS
