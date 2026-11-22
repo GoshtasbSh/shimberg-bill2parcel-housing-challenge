@@ -280,3 +280,32 @@ def test_the_r_dev_level_is_its_quantile_of_each_class_range() -> None:
         got = runs._point_draws(hz, ["12001"], (lo, hi), runs.LeverPoint(r_dev_q=q))
         want = np.asarray(lo) + q * (np.asarray(hi) - np.asarray(lo))
         assert np.array_equal(got.r_dev, np.tile(want, (u.n, 1))), q
+
+
+def test_minus_zero_names_the_zero_point_with_the_same_bytes(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+) -> None:
+    """Checker re-check (2026-11-22): -0.0 and 0.0 are one level: one file, one body."""
+    assert levers.point_file(run, "beta_quantile", -0.0) == levers.point_file(
+        run, "beta_quantile", 0.0
+    )
+    assert levers.evaluate_point(run, "beta_quantile", -0.0, data=data) == (
+        levers.evaluate_point(run, "beta_quantile", 0.0, data=data)
+    )
+
+
+def test_a_saved_point_of_another_data_lock_is_stale(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """Checker re-check M (2026-11-22): a saved point records the run's lock_sha; a
+    run whose data.lock changed reads it as stale."""
+    mine = _copy(run, tmp_path)
+    levers.bake(mine, data=data, lever_ids=("rent_scale",))
+    assert levers.saved_point(mine, "rent_scale", 1.0) is not None
+    manifest = json.loads((mine / "manifest.json").read_text(encoding="utf-8"))
+    manifest["lock_sha"] = "d" * 64
+    (mine / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    assert levers.saved_point(mine, "rent_scale", 1.0) is None

@@ -97,7 +97,7 @@ class EvaluateRequest(BaseModel):
 
 def level_name(level: float) -> str:
     """The level as it appears in a point's path and a job result (repr of float)."""
-    return repr(float(level))
+    return repr(float(level) + 0.0)
 
 
 def _checked(lever: str, level: float) -> float:
@@ -112,7 +112,7 @@ def _checked(lever: str, level: float) -> float:
             "Only the registered levels of a lever can be evaluated.",
             [level_name(x) for x in table[lever].levels],
         )
-    return float(level)
+    return float(level) + 0.0  # -0.0 is the 0.0 level: one point, one file (D-4.5)
 
 
 def _run_folder(s: Settings, project_id: str, run_id: str) -> Path:

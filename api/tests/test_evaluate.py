@@ -307,3 +307,20 @@ def test_a_stale_saved_point_is_never_served(
     r = client.post(_url(pid, rid), json={"lever": "cost_scale", "level": 1.2})
     assert r.status_code == 200 and "stale" not in r.json(), r.text
     assert client.get(url).json() == r.json(), "the new point is saved and read"
+
+
+def test_minus_zero_is_the_zero_level_on_both_routes(
+    client: TestClient, done_run: tuple[str, str], settings: Settings
+) -> None:
+    """Checker re-check (2026-11-22): -0.0 is the 0.0 level (D-4.5: one point, one
+    file, the same bytes), on POST /evaluate and GET /points."""
+    pid, rid = done_run
+    first = client.post(_url(pid, rid), json={"lever": "fee_multiplier", "level": 0.0})
+    assert first.status_code == 200, first.text
+    again = client.post(_url(pid, rid), json={"lever": "fee_multiplier", "level": -0.0})
+    assert again.status_code == 200 and again.json() == first.json(), "the saved point"
+    url = f"/api/projects/{pid}/runs/{rid}/points/fee_multiplier/"
+    assert client.get(url + "-0.0").json() == first.json()
+    folder = runs.store.project_dir(settings, pid) / "runs" / rid
+    names = sorted(p.name for p in (folder / "levers/points/fee_multiplier").iterdir())
+    assert names == ["0.0.json"], names

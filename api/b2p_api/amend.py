@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import functools
 import math
+import threading
 from pathlib import Path
 from typing import Annotated
 
@@ -68,6 +69,10 @@ FIGURE = "figure.json"
 RULES_NAME = "rules.yaml"
 SCHEMA = "b2p.amendment/1"
 _FIPS_TO_NO = {fips: no for no, fips in COUNTY_FIPS.items()}
+# Checker re-check (2026-11-22): the job making each amendment folder, so a second
+# POST of a level whose job is queued or running answers that job (one writer).
+_making: dict[Path, str] = {}
+_making_lock = threading.Lock()
 
 
 class ClauseLeverOut(BaseModel):
@@ -389,7 +394,21 @@ def amend(
     work = functools.partial(
         _amend_work, s=s, folder=folder, rf=rf, lever=lever, level=level
     )
-    job = runner.submit("run", project_id, work, pins=submit_pins(s))
+    dest = amend_dir(folder, body.rule_id, level)
+    with _making_lock:
+        known = _making.get(dest)
+        if known is not None:
+            try:
+                running = runner.get(known)
+            except Refusal:  # pruned: no such job any more
+                running = None
+            if running is not None and running.state in ("queued", "running"):
+                return Response(
+                    content=running.model_dump_json(), status_code=202,
+                    media_type="application/json",
+                )  # fmt: skip
+        job = runner.submit("run", project_id, work, pins=submit_pins(s))
+        _making[dest] = job.id
     return Response(
         content=job.model_dump_json(), status_code=202, media_type="application/json"
     )

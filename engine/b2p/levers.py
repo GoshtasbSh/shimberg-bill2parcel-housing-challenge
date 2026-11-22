@@ -135,7 +135,7 @@ def _point_body(
     levers_file: Path = LEVERS_FILE,
 ) -> dict[str, Any]:
     lever = load_levers(levers_file)[lever_id]
-    r = runs.remade(a, point_of(lever_id, float(level), lever.default))
+    r = runs.remade(a, point_of(lever_id, float(level) + 0.0, lever.default))
     files = runs._content(r.state, r.county, r.extras)
     # the run's own file round trip, so the default point is the run's Figures
     state = [
@@ -156,7 +156,7 @@ def _point_body(
         "lock_sha": a.m.lock_sha,
         "levers_sha": _sha(levers_file),
         "lever": lever_id,
-        "level": float(level),
+        "level": float(level) + 0.0,  # -0.0 is the 0.0 level (one body)
         "answers": json.loads(answers.model_dump_json()),
         # the ADU class is published apart from the Figures (D-1.41): the point
         # carries its rows too, as the run's adu.json holds them
@@ -257,7 +257,7 @@ def grid(
 def point_file(run: Path, lever_id: str, level: float) -> Path:
     """Return where the point of one lever level is saved under run (the level as the
     repr of a float, e.g. levers/points/fee_multiplier/2.0.json)."""
-    return Path(run) / POINTS_DIR / lever_id / f"{float(level)!r}.json"
+    return Path(run) / POINTS_DIR / lever_id / f"{float(level) + 0.0!r}.json"
 
 
 def _key(run: Path, levers_file: Path, synthetic: bool) -> dict[str, Any]:

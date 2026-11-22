@@ -333,3 +333,15 @@ def test_a_moving_clause_assembles_to_the_full_rerun_draw_by_draw(
         assert np.allclose(got[key], want[key], rtol=0, atol=1e-9), key
     moved = want[("diff", "")] - _draws(base)[("diff", "")]
     assert np.abs(moved).max() > 1.0, "the clause moves the state permits"
+
+
+def test_no_log_and_no_field_widens_never_raises(tmp_path: Path) -> None:
+    """Checker re-check M (2026-11-22): a manifest without adu_pooled and no run.log
+    gives None (widen), never an error."""
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "manifest.json").write_text(json.dumps({"run_id": "old"}))
+    assert clauses.pooled_adu_counties(run) is None
+    assert clauses.amendment_counties(["12001"], ["12001", "12003"], None) == [
+        "12001", "12003",
+    ]  # fmt: skip

@@ -550,3 +550,39 @@ def test_a_synthetic_store_amendment_is_stamped_synthetic(
     synthetic = settings.label == SAMPLE_LABEL or "synthetic" in settings.label
     assert synthetic, f"the test store is synthetic: {settings.label!r}"
     assert saved["synthetic"] is True
+
+
+def test_two_posts_of_one_level_share_one_job(
+    client: TestClient,
+    base_run: tuple[str, str],
+    job_waiter: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Checker re-check (2026-11-22): a second POST of a level whose job is queued or
+    running answers that job (202), so two runs never write one folder."""
+    import threading
+
+    from b2p_api import amend
+
+    gate = threading.Event()
+    calls: list[float] = []
+
+    def slow(ctx: Any, s: Any, folder: Path, rf: Any, lever: Any, level: float) -> Any:
+        calls.append(level)
+        assert gate.wait(20)
+        raise amend.Refusal(409, "planted", "planted stop")
+
+    monkeypatch.setattr(amend, "run_amendment", slow)
+    pid, rid = base_run
+    lever = _clauses(client, pid, rid)[0]
+    level = next(x for x in lever["levels"] if x != lever["default"])
+    body = {"rule_id": lever["rule_id"], "level": level}
+    one = client.post(CLAUSE_ROUTE.format(pid, rid), json=body)
+    two = client.post(CLAUSE_ROUTE.format(pid, rid), json=body)
+    assert one.status_code == two.status_code == 202
+    assert one.json()["id"] == two.json()["id"], "the running job is answered"
+    gate.set()
+    assert job_waiter(client, one.json()["id"])["state"] == "failed"
+    assert len(calls) == 1
+    three = client.post(CLAUSE_ROUTE.format(pid, rid), json=body)
+    assert three.json()["id"] != one.json()["id"], "an ended job is not reused"
