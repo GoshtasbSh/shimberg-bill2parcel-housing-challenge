@@ -309,3 +309,26 @@ engine/tests/test_release.py, 25 tests. It failed to collect first (no module). 
 ### OTHER-TEAM
 
 Counsel items (a) to (c), the Zenodo upload, any push, and statewide steps are untouched.
+
+## WP1 FIX (checker items, 2026-11-22)
+
+The lead's checker returned PASS on b194d01, with 5 items to fix before merge. I wrote the tests first: 13 failed before the fix. The boundary test of item 5 already passed, because tar_size was right.
+
+1. **Fail closed.** `release.SHIPPABLE_LAYERS` is an explicit allowlist of the 13 layers reviewed in the real build. Any other layer is withheld, even when its class ships: the reason is "not in the reviewed shippable allowlist" and the short label is `not-allowlisted`. Adding a layer is a reviewed code change.
+   - A schema guard also refuses any asset that has an owner, parcel id, situs (physical address) or mailing column. It matches `owner|(^|_)own_|parcel_?id|situs|phy_addr|mail` on the lowercased column name and reads only the Parquet schema.
+   - Tests: the allowlist equals the 13 layers; a permissive flood-nfhl row is withheld; 8 planted column names are refused (OWN_NAME, owner_addr, parcel_id, PARCELID, situs_addr, PHY_ADDR1, mail_city, MAILING_ZIP).
+2. **Symbolic links.** `members()` never follows a link, whether a linked file or a file under a linked folder. members() is the only file list the fingerprint walk and the tar use. A linked file is neither read nor packed. If the lock counted it, its absence fails the sha check.
+3. **Lock read once.** `build` parses the bytes it read once. `_assemble` gets those bytes and the parsed lock, so data.lock and NOTICE in the release come from the same bytes. Test: the lock file is swapped while assets are written, and the release keeps the first bytes and their NOTICE.
+4. **Parent folders.** Any parent of `--out` that the build creates is removed when the build fails. This includes an unexpected exception, because the problem list starts as "stopped before it finished". Test: a failed build into new/deeper/out leaves no new/.
+5. **Long names.** tar_size was tested at member names of 99, 100, 101 and 180 bytes. It equals the written tar in every case, and the names are kept.
+
+Mutation check: disabling each new gate turns tests red. Allowlist: 1 failed. Column guard: 8 failed. Link check: 1 failed. Parent cleanup: 1 failed.
+
+Evidence: test_release has 42 passed. With test_notice, test_datalock and test_make_docs, 100 passed. ruff, format, mypy, import lint and call lint are clean.
+
+Real Alachua rerun (read only, output to scratchpad):
+- 13 assets, no personal column found, and `shasum -c` all OK.
+- Every tar is byte-identical to the b194d01 run.
+- Builder timing 0.72 s real (shared Mac, not judged).
+
+No full suite, no e2e.

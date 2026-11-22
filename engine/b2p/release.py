@@ -12,8 +12,10 @@ other than the lock row's sha256 refuses the whole release. An asset must stay u
 2 GiB; its tar size is computed from the file sizes before any byte is read. Fetch-only
 rows (impact-fees, transit-gtfs, oir-premiums, bebr-projections), public-record rows,
 lock-only rows (no layers/<source>/ manifest: vintage raw files, geo build rows, the
-Flix GTFS row) and the counsel-held sources (Florida parcels, NAL and SDF rolls, atom
-tables, FHFC terms; RUNBOOK-v2 section 4 item 30) never become assets. Lifting the
+Flix GTFS row), layers outside the reviewed SHIPPABLE_LAYERS allowlist, assets with
+an owner, parcel id, situs or mailing column, and the counsel-held sources (Florida
+parcels, NAL and SDF rolls, atom tables, FHFC terms; RUNBOOK-v2 section 4 item 30)
+never become assets. Lifting the
 counsel hold is a code change after the team lead records counsel's answer.
 """
 
@@ -21,23 +23,27 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import sys
 import tarfile
 import uuid
 from collections.abc import Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Any, Literal
 
+from pydantic import ValidationError
+
 from b2p.datalock import (
+    DataLock,
     LockError,
     LockRow,
     Pin,
     current_rows,
     layer_dir,
     pinned,
-    read_lock,
     row_problems,
 )
 from b2p.download import REPO
@@ -56,6 +62,19 @@ COUNSEL_PREFIXES: tuple[str, ...] = (
     "atom",
     "income-limits-fhfc",
 )
+# WP1 FIX (checker, 2026-11-22): fail closed. Only these layers, reviewed in the V34
+# WP1 real build (13 assets, permissive or attribution, no parcel, NAL or owner
+# column), may ship; any other layer is withheld even when its class ships. Adding a
+# layer here is a reviewed code change.
+SHIPPABLE_LAYERS: frozenset[str] = frozenset({
+    "census-seq-vintages", "census-vintages", "construction-cost-bps",
+    "counties-census", "fit-vintages", "housing-units-pep", "nfip-policies",
+    "permits-bps", "places-census", "rents-acs", "roads-tiger", "transit-ntad",
+    "zoning-proxy",
+})  # fmt: skip
+# A column whose name looks like an owner, parcel id, situs (physical) address or
+# mailing address refuses the asset (checked on each file's Parquet schema only).
+PERSONAL_COLUMN = re.compile(r"owner|(^|_)own_|parcel_?id|situs|phy_addr|mail")
 LAYERS = REPO / "layers"
 _BLOCK = 512  # tar block
 _RECORD = 20 * _BLOCK  # tarfile.RECORDSIZE: a tar file is padded to whole records
@@ -104,7 +123,7 @@ def _scope(row: LockRow, root: Path, pin: Pin) -> Path:
 
 
 def decide(row: LockRow, root: Path, pin: Pin) -> Decision:
-    """Return the row's decision: counsel, then class, then lock-only, then data."""
+    """Return the row's decision: counsel, class, lock-only, allowlist, then data."""
     if row.source.startswith(COUNSEL_PREFIXES):
         return Decision(row, "withheld", "counsel", "counsel")
     if not ships(row.licence_class):
@@ -113,6 +132,9 @@ def decide(row: LockRow, root: Path, pin: Pin) -> Decision:
     if not (LAYERS / row.source / "manifest.yaml").is_file():
         why = "lock-only (no layer object; fetched from its URL)"
         return Decision(row, "withheld", why, "lock-only")
+    if row.source not in SHIPPABLE_LAYERS:
+        why = "not in the reviewed shippable allowlist (release.SHIPPABLE_LAYERS)"
+        return Decision(row, "withheld", why, "not-allowlisted")
     scope = _scope(row, root, pin)
     if not scope.is_dir() or not members(scope):
         why = f"its data.lock row ships but {scope} is missing"
@@ -122,18 +144,50 @@ def decide(row: LockRow, root: Path, pin: Pin) -> Decision:
 
 def plan(lock_file: Path, root: Path) -> list[Decision]:
     """Return one decision per current data.lock row (latest per source and county)."""
-    lock = read_lock(lock_file)
+    lock = _lock_of(lock_file.read_bytes(), lock_file)
     pin = pinned(root)
     return [decide(row, root, pin) for row in current_rows(lock).values()]
 
 
+def _lock_of(body: bytes, path: Path) -> DataLock:
+    """Parse data.lock bytes once (the bytes the release decides on and copies)."""
+    try:
+        return DataLock.model_validate_json(body)
+    except ValidationError as err:
+        raise LockError(f"cannot read {path}: {err.error_count()} errors") from None
+
+
+def _real_file(path: Path, top: Path) -> bool:
+    """True for a regular file reached through no symbolic link below top."""
+    here = path
+    while here != top:
+        if here.is_symlink():
+            return False
+        here = here.parent
+    return path.is_file()
+
+
 def members(scope: Path) -> list[tuple[str, Path, int]]:
     """Return (relative name, path, size) of the Parquet files the lock fingerprints,
-    in snapshot_of's order."""
+    in snapshot_of's order; a symbolic link (file or folder) is never followed, so a
+    linked file is neither read nor packed (its absence then fails the sha check if
+    the lock counted it)."""
     found = sorted(
         (p.relative_to(scope).as_posix(), p) for p in scope.rglob("*.parquet")
     )
-    return [(rel, p, p.stat().st_size) for rel, p in found if p.is_file()]
+    return [(rel, p, p.stat().st_size) for rel, p in found if _real_file(p, scope)]
+
+
+def personal_columns(files: Sequence[tuple[str, Path, int]]) -> list[str]:
+    """Return 'file: column' for each owner, parcel id, situs or mail column."""
+    import pyarrow.parquet as pq  # type: ignore[import-untyped]  # loaded when used
+
+    return [
+        f"{rel}: {name}"
+        for rel, path, _ in files
+        for name in pq.read_schema(path).names
+        if PERSONAL_COLUMN.search(name.lower())
+    ]
 
 
 def _blocks(n: int) -> int:
@@ -208,7 +262,9 @@ def _json(data: object) -> bytes:
     return (json.dumps(data, sort_keys=True, indent=2) + "\n").encode("utf-8")
 
 
-def _assemble(tmp: Path, lock_file: Path, decisions: list[Decision]) -> list[str]:
+def _assemble(
+    tmp: Path, body: bytes, lock: DataLock, decisions: list[Decision]
+) -> list[str]:
     """Write the release into tmp; return the problems (none: the folder is whole)."""
     problems: list[str] = []
     ready: list[tuple[Decision, list[tuple[str, Path, int]]]] = []
@@ -220,6 +276,10 @@ def _assemble(tmp: Path, lock_file: Path, decisions: list[Decision]) -> list[str
         if size >= SIZE_CAP:
             problems.append(
                 f"{label(d.row)}: {size} bytes is not under the 2 GiB asset cap"
+            )
+        elif found := personal_columns(files):
+            problems.append(
+                f"{label(d.row)}: refused, personal columns {', '.join(found)}"
             )
         ready.append((d, files))
     if problems:
@@ -242,7 +302,6 @@ def _assemble(tmp: Path, lock_file: Path, decisions: list[Decision]) -> list[str
         })  # fmt: skip
     if problems:
         return problems
-    body = lock_file.read_bytes()
     withheld = [
         {"county_fips": d.row.county_fips, "reason": d.reason, "source": d.row.source}
         for d in decisions
@@ -258,7 +317,7 @@ def _assemble(tmp: Path, lock_file: Path, decisions: list[Decision]) -> list[str
     }
     files_out = {
         "data.lock": body,
-        "NOTICE": render_notice(read_lock(lock_file)),
+        "NOTICE": render_notice(lock),
         "release.json": _json(manifest),
     }
     for name, data in files_out.items():
@@ -277,7 +336,7 @@ def build(out: Path, lock_file: Path, root: Path) -> Result:
         return Result([], [f"refused: {out} exists; give a new folder"])
     try:
         body = lock_file.read_bytes()
-        lock = read_lock(lock_file)
+        lock = _lock_of(body, lock_file)
         pin = pinned(root)
     except (OSError, LockError) as exc:
         return Result([], [f"refused: {exc}"])
@@ -303,17 +362,23 @@ def build(out: Path, lock_file: Path, root: Path) -> Result:
             problems.append(f"{label(d.row)}: {d.reason}")
     if problems:
         return Result(decisions, problems)
+    made = [p for p in (out.parent, *out.parent.parents) if not p.exists()]
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.parent / f".{out.name}.tmp-{uuid.uuid4().hex}"
     tmp.mkdir()
+    problems = ["refused: the build stopped before it finished"]  # until it returns
     try:
-        problems = _assemble(tmp, lock_file, decisions)
+        problems = _assemble(tmp, body, lock, decisions)
         if not problems:
             move_dir_new(tmp, out)
     except FileExistsError:
         problems = [f"refused: {out} exists; give a new folder"]
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+        if problems:  # leave no parent folder this build made
+            for folder in made:  # deepest first
+                with suppress(OSError):
+                    folder.rmdir()
     if not problems:
         for d in decisions:
             if d.action == "asset":

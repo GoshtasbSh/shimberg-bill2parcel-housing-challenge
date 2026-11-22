@@ -355,3 +355,117 @@ def test_make_release_calls_the_builder() -> None:
     recipe = text.split("\nrelease:", 1)[1].split("\n\n", 1)[0]
     assert "b2p release build --out" in recipe
     assert "release" in text.split(".PHONY:", 1)[1].split("\n", 1)[0]
+
+
+# WP1 FIX (checker items, 2026-11-22), written before the code.
+SHIPPABLE_NOW = {
+    "census-seq-vintages", "census-vintages", "construction-cost-bps",
+    "counties-census", "fit-vintages", "housing-units-pep", "nfip-policies",
+    "permits-bps", "places-census", "rents-acs", "roads-tiger", "transit-ntad",
+    "zoning-proxy",
+}  # fmt: skip
+
+
+def test_the_shippable_allowlist_is_the_thirteen_reviewed_layers() -> None:
+    assert set(release.SHIPPABLE_LAYERS) == SHIPPABLE_NOW
+
+
+def test_a_permissive_layer_outside_the_allowlist_is_withheld(
+    env: tuple[Path, Path],
+) -> None:
+    """Fail closed: a layer with a manifest and a shipped class still needs a reviewed
+    allowlist entry (flood-nfhl has a layer manifest but is not reviewed to ship)."""
+    tmp, root = env
+    lock = _lock(tmp, [_row("flood-nfhl", _layer(root, "flood-nfhl"))])
+    got = _plan(lock, root)[("flood-nfhl", "12001")]
+    assert (got.action, got.short) == ("withheld", "not-allowlisted")
+    assert "allowlist" in got.reason
+
+
+@pytest.mark.parametrize(
+    "column", ["OWN_NAME", "owner_addr", "parcel_id", "PARCELID", "situs_addr",
+               "PHY_ADDR1", "mail_city", "MAILING_ZIP"],
+)  # fmt: skip
+def test_an_asset_with_a_personal_column_is_refused(
+    env: tuple[Path, Path], tmp_path: Path, column: str
+) -> None:
+    tmp, root = env
+    scope = root / "rents-acs" / "co_no=11"
+    scope.mkdir(parents=True)
+    pq.write_table(pa.table({"id": [1], column: ["x"]}), scope / "part.parquet")
+    out = tmp_path / "out"
+    result = release.build(out, _lock(tmp, [_row("rents-acs", scope)]), root)
+    assert any(column in p and "rents-acs 12001" in p for p in result.problems)
+    assert not out.exists()
+
+
+def test_a_symlinked_parquet_is_never_read_or_packed(
+    env: tuple[Path, Path], tmp_path: Path
+) -> None:
+    tmp, root = env
+    scope = _layer(root, "rents-acs")
+    row = _row("rents-acs", scope)
+    outside = tmp_path / "elsewhere"
+    _parquet(outside / "secret.parquet", 2)
+    (scope / "linked.parquet").symlink_to(outside / "secret.parquet")
+    (scope / "linkdir").symlink_to(outside, target_is_directory=True)
+    assert [m[0] for m in release.members(scope)] == ["part.parquet"]
+    out = tmp_path / "out"
+    result = release.build(out, _lock(tmp, [row]), root)
+    assert result.problems == []
+    with tarfile.open(out / "assets" / "rents-acs-12001.tar") as handle:
+        assert handle.getnames() == ["part.parquet"]
+
+
+def test_the_lock_is_read_once(
+    env: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """data.lock changed while assets are written: the release keeps the bytes it
+    decided on, and its NOTICE is of those rows."""
+    tmp, root = env
+    lock = _lock(tmp, [_row("rents-acs", _layer(root, "rents-acs"))])
+    first = lock.read_bytes()
+    real = release._write_asset
+
+    def write_and_swap(*args: Any) -> tuple[str, str, int]:
+        lock.write_bytes(canonical_bytes(DataLock(schema_version=1, entries=[])))
+        return real(*args)
+
+    monkeypatch.setattr(release, "_write_asset", write_and_swap)
+    out = tmp_path / "out"
+    assert release.build(out, lock, root).problems == []
+    assert (out / "data.lock").read_bytes() == first
+    assert (out / "NOTICE").read_bytes() == render_notice(
+        DataLock.model_validate_json(first)
+    )
+
+
+def test_a_failed_build_leaves_no_new_parent_folder(
+    env: tuple[Path, Path], tmp_path: Path
+) -> None:
+    tmp, root = env
+    scope = _layer(root, "rents-acs")
+    row = _row("rents-acs", scope)
+    _parquet(scope / "part.parquet", 4)  # sha mismatch: fails inside the assembly
+    out = tmp_path / "new" / "deeper" / "out"
+    assert release.build(out, _lock(tmp, [row]), root).problems
+    assert not (tmp_path / "new").exists()
+
+
+@pytest.mark.parametrize("length", [99, 100, 101, 180])
+def test_tar_size_at_the_100_byte_name_boundary(
+    env: tuple[Path, Path], tmp_path: Path, length: int
+) -> None:
+    tmp, root = env
+    scope = root / "rents-acs" / "co_no=11"
+    rel = "d" * (length - len("/p.parquet")) + "/p.parquet"
+    assert len(rel.encode()) == length
+    _parquet(scope / rel, 3)
+    out = tmp_path / "out"
+    assert (
+        release.build(out, _lock(tmp, [_row("rents-acs", scope)]), root).problems == []
+    )
+    tar = out / "assets" / "rents-acs-12001.tar"
+    assert release.tar_size(release.members(scope)) == tar.stat().st_size
+    with tarfile.open(tar) as handle:
+        assert handle.getnames() == [rel]
