@@ -197,4 +197,15 @@ Merged main 963d038f at c787a713 first. The fit_notes label in the export waits 
 - Bench: API only, off the simulate path, no engine stage touched. Without login a submit adds one context-variable read; with login, `_reserve` walks the live job map (at most the queued and running jobs) under the lock. Not timed.
 - The four `estimate` limits are now all in config: login 5 per minute, live evaluate 60 per minute, 1 job per user, session 8 hours.
 
-CARRYOVER: WP1b, WP1c, WP2b statewide-job 403, fit_notes label -> V27 (resume)
+## WP1b core BUILT (2026-11-19, lead GO: Makefile-free part)
+
+- `engine/b2p/publish.py` (new): `publish_site(workspace, out, config, run_files)` writes the static site: `bills.json` (the published-bills list, WD-4: project_id, title, label, run_id), `runs/<run_id>/` for each project's `published_run_id` only, and `publish.json` (site_version, k, runs) written last as the complete-site mark. Layout names are module constants (lead decision Q5) for V28's static adapter.
+- Refusal order (Q2 binding): k first. While `assumptions/publish.yaml` has `k: null`, or k < 2, it refuses before the workspace is read and before anything is written. Then it refuses an out folder that is not a publish folder, a bad project or run id (path escape), a published run whose folder is missing, and a run id published twice. The site is built in a sibling temp folder and swapped in with `b2p.io.swap_dir`, so a refusal or crash never leaves half a site and never touches the previous one.
+- `b2p publish --workspace --out [--config]` (engine/b2p/cli.py): refusals go to stderr with exit 1; the default config is the repo file.
+- Q2 paths: CLI and module refuse (tested). No API route writes the site: runs.py POST publish only sets `published_run_id`, it exports nothing. `make publish` waits for V34; it must call this CLI so the same refusal holds, with its own refusal test then.
+- Not in this core: the run payload (grids and Figures, WP1c, after V25). Until then each run folder holds only `source.json`. `run_files` is the hook WP1c fills. The `make publish` target and its bench (wall, static bytes, first load) wait for V34.
+- Tests first (engine/tests/test_publish.py, 12): k null refuses with and without a workspace, out not created; CLI exit 1 with the reason; default repo config refuses; a refusal leaves the previous site byte-identical; k = 1 refused; only published runs go out; the bills list; missing run folder refused; path-escape run id refused; a foreign out folder never replaced; two publishes byte-identical with no temp leftovers; CLI success with a fixture k (5, fixture only). Before the code: collection failed (no b2p.publish). Mutant: k check moved after the selection fails 1 test.
+- Checks: test_publish, test_cli, test_grid_export: 147 passed; all test_cli files plus these: 255 passed. `make lint` rc 0 (call_lint made me use b2p.io.swap_dir instead of raw renames). No full suite.
+- Bench: new code, off the simulate path, no engine stage touched. Not timed; the `make publish` bench waits for V34.
+
+CARRYOVER: WP1b make publish and bench (after V34), WP1c (after V25), WP2b statewide-job 403 (after V25), fit_notes label (after V21) -> V27 (resume)

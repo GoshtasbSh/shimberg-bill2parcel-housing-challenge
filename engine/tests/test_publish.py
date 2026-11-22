@@ -83,16 +83,19 @@ def test_cli_default_config_is_the_repo_file_and_it_refuses(
     assert not out.exists()
 
 
+def _files(out: Path) -> dict[Path, bytes]:
+    return {p.relative_to(out): p.read_bytes() for p in out.rglob("*") if p.is_file()}
+
+
 def test_a_refusal_leaves_the_previous_publish_untouched(
     tmp_path: Path, ws: Path
 ) -> None:
     out = tmp_path / "site"
     publish_site(ws, out, _config(tmp_path, FIXTURE_K))
-    before = {p.relative_to(out): p.read_bytes() for p in out.rglob("*") if p.is_file()}
+    before = _files(out)
     with pytest.raises(ExportRefused):
         publish_site(ws, out, _config(tmp_path, None))
-    after = {p.relative_to(out): p.read_bytes() for p in out.rglob("*") if p.is_file()}
-    assert after == before
+    assert _files(out) == before
 
 
 def test_k_below_two_is_refused(tmp_path: Path, ws: Path) -> None:
@@ -167,10 +170,9 @@ def test_publish_is_deterministic_and_replaces_the_old_site(
 ) -> None:
     out = tmp_path / "site"
     publish_site(ws, out, _config(tmp_path, FIXTURE_K))
-    first = {p.relative_to(out): p.read_bytes() for p in out.rglob("*") if p.is_file()}
+    first = _files(out)
     publish_site(ws, out, _config(tmp_path, FIXTURE_K))
-    second = {p.relative_to(out): p.read_bytes() for p in out.rglob("*") if p.is_file()}
-    assert first == second
+    assert _files(out) == first
     assert not [p for p in tmp_path.iterdir() if p.name.startswith(".")]
 
 

@@ -1,7 +1,8 @@
 """Write the static judged site (WD-4, ARCH-19, 06-DESIGN D-2.3): each project's
 published_run_id only, plus the published-bills list. While k is null in
-assumptions/publish.yaml every publish is refused before anything is read or written.
-Session V27 (WP1b core) made it; `make publish` and the run payloads (WP1c) come later."""
+assumptions/publish.yaml every publish is refused before anything is read or
+written. Session V27 (WP1b core) made it; `make publish` and the run payloads (WP1c)
+come later."""
 
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from b2p.grid_export import CONFIG_PATH, ExportRefused, dumps, load_config
+from b2p.io import swap_dir
 
 # Site layout (lead decision Q5, one constant set shared with V28's static adapter).
 BILLS_FILE = "bills.json"
@@ -140,7 +142,6 @@ def publish_site(
         seen.add(p.run_id)
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.parent / f".{out.name}.tmp-{secrets.token_hex(6)}"
-    old = out.parent / f".{out.name}.old-{secrets.token_hex(6)}"
     try:
         tmp.mkdir()
         bills, manifest = _site(chosen, k)
@@ -155,10 +156,7 @@ def publish_site(
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
         (tmp / MANIFEST_FILE).write_bytes(manifest)  # last: marks a complete site
-        if out.exists():
-            out.rename(old)
-        tmp.rename(out)
+        swap_dir(tmp, out)  # on a failed swap the previous site is put back
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-        shutil.rmtree(old, ignore_errors=True)
     return PublishResult(out, k, tuple(p.run_id for p in chosen))
