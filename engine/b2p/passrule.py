@@ -292,8 +292,9 @@ def load(*, path: Any = None, sha_path: Any = None) -> dict[str, Any]:
 # The protocol sha the lead approved for the sealed read (STOP answer 2026-11-16,
 # STATUS "V26 STOP answers"; delegated, team lead may override). WP2 reads only
 # under it.
-# lead approved 2026-11-19, option_class_rule 1.0.0
-APPROVED_SHA = "2dd3bfabab5b73d64b83e210188d33215521de0180a95a0b0cd85497be2af026"
+# lead approved 2026-11-22, option_class_rule 2.0.0 smooth, e0 re-measured
+# on FGIO 2026-11-18
+APPROVED_SHA = "685392f1353a22de068986ad4f3f155038573d0bbc4a05541c5233a07747280f"
 
 
 def require_sealed_read(

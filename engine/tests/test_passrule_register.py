@@ -107,8 +107,9 @@ def test_registered_rule_reads_back_and_validates(copy: tuple[Path, Path]) -> No
         passrule.load(path=p, sha_path=s)
 
 
-# lead approved 2026-11-19, option_class_rule 1.0.0
-APPROVED = "2dd3bfabab5b73d64b83e210188d33215521de0180a95a0b0cd85497be2af026"
+# lead approved 2026-11-22, option_class_rule 2.0.0 smooth, e0 re-measured
+# on FGIO 2026-11-18
+APPROVED = "685392f1353a22de068986ad4f3f155038573d0bbc4a05541c5233a07747280f"
 
 
 def test_the_approved_sha_is_the_registered_one() -> None:
