@@ -104,3 +104,58 @@ WP3:
 7. WP3 venue: (a, rec.) here in Claude, because byte-equal reproduce touches the engine core and the run manifest; (b) a NaviGator thread.
 
 PREP DONE (waiting for the full GO after V21 merges)
+
+## WP1 (GO V23, lead 2026-11-16): atom table plus the A2-10 rollup engine
+
+Base: main 1e1e872a merged (53df50c5); the lead chose (a), so the v3/V21 tip 1f11cdb6 is merged too (c20ec045). V23 merges to main only after V21. Scratch store rebuilt with `b2p data build-store` (it pointed at V11d-scratch).
+
+### STEP 0 (17:38-17:58 EST, under the full-test lock, load 11 then 9.6)
+- pytest: `1 failed, 6850 passed, 19 skipped`. The red is `test_protocol.py::test_every_g_axis_is_a_drawn_key_and_its_range_is_the_assumption_set`: `'fl-2026q3.yaml 1.13.1' in 'assumptions/fl-2026q3.yaml 1.11.0 (estimate)'`.
+- Cause: V21 tip vs main. Main relabels the protocol.yaml sources to 1.13.1, but V21's protocol sha is not version-proof yet (STATUS "Protocol sha version-proof", V21 fixes it at its main merge). Relabelling here breaks every 2.x run (`protocol.yaml sha ... differs from the registered sha`), so it is reverted. The red is not V23's.
+- app and e2e did not run (make stopped at pytest). `make lint` parts all green: ruff, format (599 files), mypy (133 files), import_lint, call_lint.
+
+### Part 1 BUILT (be25442e): A2-10 place rollup (STATUS "A2-10 rollup owner")
+- `engine/b2p/places.py` (new). Per (county, scenario, side, place) and draw, it gives the five-year parcel units and ADUs.
+  - A place sums its geo cells.
+  - Each place's units get its group's demand-ceiling share per draw: capped over uncapped, with the same cap rule and limit as `hazard_run.simulate`.
+  - New plats stay a county line, never spread over places.
+  - Exactness gate `places.check`: places + unincorporated + new plats = county per draw, and place ADUs = county ADUs, within `GATE_REL` 1e-9 relative on max(|county|, 1) (design choice, `estimate`). The run refuses above it.
+  - `places.parquet` holds the codes plus fixed-size lists of draws, and no parcel id. Its sha goes in the manifest outputs, so reproduce compares it. run.log prints rows, the gate gap and the IPC bytes.
+- No extra evaluate pass. `hazard.evaluate(..., sub=, n_sub=)` (new, off by default) adds per-sub-row sums of the same per-atom values in the same block pass. Sub rows = the atom set's geo-cell rows, which `hazard_run.cell_rows` gives in regroup order (contiguous runs, so `np.add.reduceat`). Row outputs are byte-identical with or without sub (test).
+- `runs.py`: the 2.x path now keys atoms by place (`run_atoms(..., place_key=place_key)`, A2-10 route a), calls `simulate(..., cells=True)`, then rollup and check.
+
+V21 files touched (lead asked for the list):
+- `hazard_run.py`: `take`, `five_year_limit` (simulate now calls it, same arithmetic), `cell_rows`, and the `cells` flag of `simulate`.
+- `simulate.py`: two optional `Simulated` fields, `cell_units` and `cell_adu`.
+- `runs.py`: `_hazard_sim` returns the rollup and gap; place-keyed atoms; output file.
+- `hazard.py` (V17/V18/V21): `Evaluated` and `BlockSum` optional sub fields, `merge_sub`, `check_sub`, and the `sub` argument.
+
+Tests first (red, then green), 23 tests:
+- `test_v23_places.py`: rows, county sum with and without the ceiling, the ceiling share in every place, new plats, ADUs, gate refusals, rerun bytes, table columns, a county without places, no evaluate of its own, group outputs byte-identical with cells.
+- `test_v23_cell_sums.py`: byte-identical row outputs, sub sums vs evaluating cell rows (1e-12), sub sums vs the uncapped row, chunk-size invariance, scattered or short sub refused.
+- `test_v23_run_places.py`: the run writes places.parquet with its sha, the gate line, and reproduce compares and matches.
+- Mutants: 7 of 7 killed (share dropped, plat dropped, regroup order, place grouping key, sub units of class 0 only, sub ADU dropped). Neighbour suites: 625 passed, 17 skipped, plus 1 load-flaky `test_reuse` concurrency test (passes alone, here and on base).
+
+### BENCH (builder, planted Alachua 2.x, fees + parking, 1,024 draws; Mac shared, NOT judged)
+- Atoms: 24,511 before and after; place keying adds no atom on Alachua.
+- `hazard.evaluate` per call, alternating base c20ec045 and head:
+  - before: 2.68 s, 2.97 s (an earlier run: 2.49 s);
+  - after: 2.65 s, 2.74 s (load 9 to 13);
+  - so the cell sums add no measurable time.
+- The first design (a second evaluate on place rows) cost +3.77 s and was replaced.
+- Whole run, after: 15.2 s, 15.2 s (load 15). Before: 17.8 s, 22.2 s (load 50, not comparable).
+- Rollup: 50 rows, gate gap 5.713e-16, 822,994 IPC bytes, 0.02 s.
+- Outputs vs base: counties.json, state.json, funnel.json, adu.json and new_plat.json are byte-identical. se.json differs (next item).
+
+### FOR THE LEAD (part 1)
+- FINDING (V21 aggregate, not fixed here): P(>0) counts rounding noise. On the planted Alachua run, |bill - today| <= 2.7e-12 in 101 (fees) and 186 (parking) of 1,024 draws, and their sign is random.
+  - fees-benchmark P(>0) is 0.030 before and 0.026 after, all of it noise (0.0 beyond noise);
+  - parking is 0.123 vs 0.118, of which 0.0625 is beyond noise.
+  - Place keying only changed which noise draws flip; se.json moved for that reason.
+  - Suggested owner V21 or V26: compare |delta| to a rounding tolerance before the sign. The A2 gate "identical variant gives delta 0" holds only for identical rows, not for rows that differ elsewhere.
+
+### NEXT (WP1 part 2)
+- Store the atom table: per-county parquet (release), decoded row key (scenario, side, county, sldl, sldu, place, pattern, fee area), the per-slot values, the transit bitmask, no parcel ids; sha in the outputs.
+- Enforce the cap on IPC bytes (atoms + places).
+- Split cost terms: they need an `Atoms` key field. Measure the atom count first.
+- Then a full suite under the lock, judged bench at the gate.
