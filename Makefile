@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: geo-context setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample
+.PHONY: docs geo-context setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -64,8 +64,22 @@ lint: guard
 		app/src/api/figure.ts app/src/api/vocab.ts app/src/api/emptyValue.ts docs/glossary.md \
 		app/src/api/validateFigure.gen.js app/src/api/validateFigure.gen.d.ts) && test -z "$$untracked" \
 		|| { echo "figure or vocab files are not committed: $$untracked" >&2; exit 1; }
+	# Session V34 (ARCH-26): the generated docs must equal make docs (git diff empty).
+	@$(MAKE) --no-print-directory docs >/dev/null
+	@git diff --exit-code --stat docs/method.md docs/method/ADDING-A-METHOD.md README.md \
+		app/src/content/model-sources.ts \
+		|| { echo "generated docs are stale; run make docs and commit them." >&2; exit 1; }
+	@untracked=$$(git ls-files --others --exclude-standard docs/method/ADDING-A-METHOD.md) && test -z "$$untracked" \
+		|| { echo "generated docs are not committed: $$untracked" >&2; exit 1; }
 	pnpm -C app typecheck
 	pnpm -C app lint:hex
+
+# Session V34 (ARCH-26, A2-M8): write the docs that come from code: the marked blocks of
+# docs/method.md and README.md, docs/method/ADDING-A-METHOD.md (tools/make_docs.py, which
+# first runs the methods registry gate) and app/src/content/model-sources.ts.
+docs:
+	uv run python -I tools/make_docs.py
+	uv run python -I tools/how_sources.py
 
 # Session V04: rewrite engine/b2p/uv_lock.sha256 after uv.lock changes (lint checks it).
 uv-lock-digest:

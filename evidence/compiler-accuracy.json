@@ -9,6 +9,53 @@
   "inputs": [
     {
       "citation_accuracy": 1.0,
+      "confidence_vs_match": [
+        {
+          "bin": "0.0-0.6",
+          "match_share": 1.0,
+          "matched": 1,
+          "n": 1,
+          "unmatched": 0,
+          "wilson_high": 1.0,
+          "wilson_low": 0.2065
+        },
+        {
+          "bin": "0.6-0.7",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.7-0.8",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.8-0.9",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.9-1.0",
+          "match_share": 0.4,
+          "matched": 2,
+          "n": 5,
+          "unmatched": 3,
+          "wilson_high": 0.7693,
+          "wilson_low": 0.1176
+        }
+      ],
       "gold": 3,
       "gold_without_proposal": 0,
       "gold_without_proposal_rules": [],
@@ -69,6 +116,53 @@
     },
     {
       "citation_accuracy": 1.0,
+      "confidence_vs_match": [
+        {
+          "bin": "0.0-0.6",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.6-0.7",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.7-0.8",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.8-0.9",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.9-1.0",
+          "match_share": 0.5,
+          "matched": 2,
+          "n": 4,
+          "unmatched": 2,
+          "wilson_high": 0.85,
+          "wilson_low": 0.15
+        }
+      ],
       "gold": 2,
       "gold_without_proposal": 0,
       "gold_without_proposal_rules": [],
@@ -113,6 +207,53 @@
     },
     {
       "citation_accuracy": 1.0,
+      "confidence_vs_match": [
+        {
+          "bin": "0.0-0.6",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.6-0.7",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.7-0.8",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.8-0.9",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.9-1.0",
+          "match_share": 1.0,
+          "matched": 3,
+          "n": 3,
+          "unmatched": 0,
+          "wilson_high": 1.0,
+          "wilson_low": 0.4385
+        }
+      ],
       "gold": 3,
       "gold_without_proposal": 0,
       "gold_without_proposal_rules": [],
@@ -157,6 +298,53 @@
     },
     {
       "citation_accuracy": 1.0,
+      "confidence_vs_match": [
+        {
+          "bin": "0.0-0.6",
+          "match_share": 1.0,
+          "matched": 1,
+          "n": 1,
+          "unmatched": 0,
+          "wilson_high": 1.0,
+          "wilson_low": 0.2065
+        },
+        {
+          "bin": "0.6-0.7",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.7-0.8",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.8-0.9",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.9-1.0",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        }
+      ],
       "gold": 1,
       "gold_without_proposal": 0,
       "gold_without_proposal_rules": [],
@@ -185,6 +373,53 @@
     },
     {
       "citation_accuracy": 1.0,
+      "confidence_vs_match": [
+        {
+          "bin": "0.0-0.6",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.6-0.7",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.7-0.8",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.8-0.9",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.9-1.0",
+          "match_share": 1.0,
+          "matched": 2,
+          "n": 2,
+          "unmatched": 0,
+          "wilson_high": 1.0,
+          "wilson_low": 0.3424
+        }
+      ],
       "gold": 2,
       "gold_without_proposal": 0,
       "gold_without_proposal_rules": [],
@@ -221,6 +456,53 @@
     },
     {
       "citation_accuracy": 1.0,
+      "confidence_vs_match": [
+        {
+          "bin": "0.0-0.6",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.6-0.7",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.7-0.8",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.8-0.9",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.9-1.0",
+          "match_share": 1.0,
+          "matched": 2,
+          "n": 2,
+          "unmatched": 0,
+          "wilson_high": 1.0,
+          "wilson_low": 0.3424
+        }
+      ],
       "gold": 2,
       "gold_without_proposal": 0,
       "gold_without_proposal_rules": [],
@@ -249,6 +531,53 @@
     },
     {
       "citation_accuracy": null,
+      "confidence_vs_match": [
+        {
+          "bin": "0.0-0.6",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.6-0.7",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.7-0.8",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.8-0.9",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.9-1.0",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        }
+      ],
       "gold": 0,
       "gold_without_proposal": 0,
       "gold_without_proposal_rules": [],
@@ -268,6 +597,53 @@
     },
     {
       "citation_accuracy": 1.0,
+      "confidence_vs_match": [
+        {
+          "bin": "0.0-0.6",
+          "match_share": 0.0,
+          "matched": 0,
+          "n": 7,
+          "unmatched": 7,
+          "wilson_high": 0.3543,
+          "wilson_low": 0.0
+        },
+        {
+          "bin": "0.6-0.7",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.7-0.8",
+          "match_share": 0.0,
+          "matched": 0,
+          "n": 1,
+          "unmatched": 1,
+          "wilson_high": 0.7935,
+          "wilson_low": 0.0
+        },
+        {
+          "bin": "0.8-0.9",
+          "match_share": 0.0,
+          "matched": 0,
+          "n": 13,
+          "unmatched": 13,
+          "wilson_high": 0.2281,
+          "wilson_low": 0.0
+        },
+        {
+          "bin": "0.9-1.0",
+          "match_share": 0.2286,
+          "matched": 16,
+          "n": 70,
+          "unmatched": 54,
+          "wilson_high": 0.3395,
+          "wilson_low": 0.1459
+        }
+      ],
       "gold": 119,
       "gold_without_proposal": 17,
       "gold_without_proposal_rules": [
@@ -1004,6 +1380,53 @@
   "totals": {
     "all": {
       "citation_accuracy": 1.0,
+      "confidence_vs_match": [
+        {
+          "bin": "0.0-0.6",
+          "match_share": 0.2222,
+          "matched": 2,
+          "n": 9,
+          "unmatched": 7,
+          "wilson_high": 0.5474,
+          "wilson_low": 0.0632
+        },
+        {
+          "bin": "0.6-0.7",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.7-0.8",
+          "match_share": 0.0,
+          "matched": 0,
+          "n": 1,
+          "unmatched": 1,
+          "wilson_high": 0.7935,
+          "wilson_low": 0.0
+        },
+        {
+          "bin": "0.8-0.9",
+          "match_share": 0.0,
+          "matched": 0,
+          "n": 13,
+          "unmatched": 13,
+          "wilson_high": 0.2281,
+          "wilson_low": 0.0
+        },
+        {
+          "bin": "0.9-1.0",
+          "match_share": 0.314,
+          "matched": 27,
+          "n": 86,
+          "unmatched": 59,
+          "wilson_high": 0.4182,
+          "wilson_low": 0.2256
+        }
+      ],
       "gold": 132,
       "gold_without_proposal": 17,
       "inputs": 8,
@@ -1785,6 +2208,53 @@
     },
     "synthetic": {
       "citation_accuracy": 1.0,
+      "confidence_vs_match": [
+        {
+          "bin": "0.0-0.6",
+          "match_share": 1.0,
+          "matched": 2,
+          "n": 2,
+          "unmatched": 0,
+          "wilson_high": 1.0,
+          "wilson_low": 0.3424
+        },
+        {
+          "bin": "0.6-0.7",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.7-0.8",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.8-0.9",
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
+          "unmatched": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        {
+          "bin": "0.9-1.0",
+          "match_share": 0.6875,
+          "matched": 11,
+          "n": 16,
+          "unmatched": 5,
+          "wilson_high": 0.8584,
+          "wilson_low": 0.444
+        }
+      ],
       "gold": 13,
       "gold_without_proposal": 0,
       "inputs": 7,
