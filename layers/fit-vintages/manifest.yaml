@@ -20,8 +20,8 @@ refresh_cadence: none; each vintage is a fixed past input (06-DESIGN D-1.38)
 status: partial
 coverage: 1 of 67 counties (11)
 snapshot:
-  date: '2026-11-16'
-  sha256: a889b045dfce116923364cc1b61860b50c77e65e5c2873a22a363ab8492ac75b
+  date: '2026-11-21'
+  sha256: 54f529b04c723f342a668285babf2d36b2903838df125c51122ec2b243bf20d6
   rows: 66
 known_limits:
 - 'Licence text: the Board website policy quote plus the reviewed nfip-policies text word for word; proposed by the V20 builder, the lead confirms it in STATUS Decisions.'
