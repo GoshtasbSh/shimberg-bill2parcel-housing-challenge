@@ -135,12 +135,19 @@ def _folder_state(folder: Path, entry: IndexEntry | None) -> LayerState:
     return LayerState(layer_id, name, "invalid", None, problem, False, steps)
 
 
+USER_DIR = "user"  # layers/user/<id>/: the user layers (V25b, add_user_layer)
+
+
 def scan(layers: Path | None = None) -> list[LayerState]:
     """Return every layer in index order, then unindexed folders by name."""
     root = layers or layers_dir()
     entries = {e.id: e for e in read_index(root)}
     dirs = root.iterdir() if root.is_dir() else []
-    found = {p.name for p in dirs if p.is_dir() and not p.name.startswith((".", "_"))}
+    found = {
+        p.name
+        for p in dirs
+        if p.is_dir() and not p.name.startswith((".", "_")) and p.name != USER_DIR
+    }  # V25b (checker B2): layers/user/ holds user layers, it is not a layer
     ids = [*entries, *sorted(found - set(entries))]
     return [_folder_state(root / i, entries.get(i)) for i in ids]
 
@@ -219,7 +226,7 @@ def add_user_layer(form_path: Path, keys: set[str], layers: Path | None = None) 
     Q1): the manifest plus the form itself, which keeps the access date and the
     assumption key. Refuse an existing id, a key not in keys (the assumption set's
     keys) or a licence the gate refuses (V03, D-2.4). Return the folder."""
-    root = (layers or layers_dir()) / "user"
+    root = (layers or layers_dir()) / USER_DIR
     form = UserLayerForm.model_validate(read_yaml(form_path))
     if form.feeds_key not in keys:
         raise ValueError(

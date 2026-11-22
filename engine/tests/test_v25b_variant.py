@@ -361,6 +361,26 @@ def test_a_user_layer_is_validated_and_copied_to_layers_user(
     assert (layers / "user" / "user-flood" / "manifest.yaml").is_file()
 
 
+def test_a_user_layer_is_not_listed_as_an_invalid_layer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # checker 2026-11-22 (B2): the scan read layers/user/ as a layer named "user"
+    from b2p import registry
+    from b2p.cli import main
+
+    layers = tmp_path / "layers"
+    layers.mkdir()
+    monkeypatch.setenv("B2P_LAYERS_DIR", str(layers))
+    before = main(["data", "validate"])
+    capsys.readouterr()
+    assert main(["data", "add", "--user", "--from", str(_form(tmp_path))]) == 0
+    capsys.readouterr()
+    assert [s.id for s in registry.scan(layers)] == []
+    assert main(["data", "validate"]) == before
+    assert main(["data", "status"]) == 0
+    assert "user" not in capsys.readouterr().out.split()
+
+
 @pytest.mark.parametrize(
     "changes",
     [
