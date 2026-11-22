@@ -167,6 +167,71 @@ def mnl(
     return by_class, np.asarray(q2 * q2 * q)
 
 
+# The smooth best-hazard option rule (team lead decision 2026-11-19, STATUS
+# 59264146; V21 built it on planted data, lead GO). Registered below as
+# smooth_max@2.0.0, the default option rule (protocol b5e2ee1f, lead approved).
+SMOOTH_CHOICE_SCALE = 1.0
+SMOOTH_CHOICE_LABEL = (
+    "estimate: choice scale 1 in the smooth best-hazard pick (log sum exp over the "
+    "valid options); a modelling choice of the team lead, not a published value"
+)
+
+
+def lse_shares(v: Array, valid: Array) -> tuple[Array, Array]:
+    """Return (lse, share) of v (..., K) over the valid slots (valid broadcasts to
+    v): lse = log sum_k exp(v_k), share_k = exp(v_k - lse), both over the valid
+    slots only, shifted by the largest valid v so nothing overflows. A position with
+    no valid slot, or every valid v -inf, has lse -inf and shares 0 (no NaN). One
+    exp pass serves both. v is never overwritten. The one place this math lives:
+    smooth_max and b2p.fit (V20's five_year_units) both call it (one rule)."""
+    ok = np.broadcast_to(np.asarray(valid, dtype=bool), v.shape)
+    e = np.where(ok, v, -np.inf)
+    k = e.shape[-1]
+    # the max and the sum run slot by slot (K is small; a reduction over a short
+    # last axis is slower in numpy), always in slot order
+    top = e[..., 0].copy()
+    for j in range(1, k):
+        np.maximum(top, e[..., j], out=top)
+    shift = np.where(np.isfinite(top), top, 0.0)
+    e -= shift[..., None]
+    np.exp(e, out=e)  # exp(-inf) = 0: invalid and unfit slots add nothing
+    s = e[..., 0].copy()
+    for j in range(1, k):
+        s += e[..., j]
+    with np.errstate(divide="ignore"):
+        lse = np.log(s)
+    lse += shift
+    inv = np.divide(1.0, s, out=np.zeros_like(s), where=s > 0.0)
+    e *= inv[..., None]
+    return lse, e
+
+
+def smooth_max(
+    g: Array, alpha: Array, shock: Array, beta: Array, county: Array, units: Array,
+    cls: Array, valid: Array,
+) -> tuple[Array, Array]:  # fmt: skip
+    """The smooth best-hazard option rule: v_k = alpha[class_k] + beta x g_k over
+    the valid options, P = logistic(log sum exp(v) + shock) (choice scale
+    SMOOTH_CHOICE_SCALE = 1), and the lot's units x (1 - (1 - P)^5) split over its
+    options by the softmax shares of v, each share to its option's class. A lot with
+    no valid option has P = 0. Shares and lse come from lse_shares. With one valid
+    option it gives max_g's bytes. See OPTION_RULE_CONTRACT."""
+    d, m, k = g.shape
+    with np.errstate(invalid="ignore"):  # 0 x -inf in an invalid slot: masked below
+        v = g * beta[:, None, None]
+    v += alpha[np.arange(d)[:, None, None], county[None, :, None], cls[None, :, :]]
+    z, share = lse_shares(v, valid)
+    z += shock[:, county]
+    p = expit(z, out=z)
+    five, keep = five_year(p)
+    share *= units[None, :, :]
+    share *= five[:, :, None]
+    by_class = np.empty((d, m, alpha.shape[2]))
+    for c in range(alpha.shape[2]):  # per class, summed over the slots in order
+        np.sum(np.where(cls == c, share, 0.0), axis=2, out=by_class[:, :, c])
+    return by_class, keep
+
+
 def bebr_identity(total: Array, ceiling: Array) -> Array:
     """Cap each row's five-year units at its ceiling (D-1.14). The caller computes
     the ceiling (the BEBR household identity, never below observed permits)."""
@@ -202,6 +267,35 @@ _OPTION_RULES: dict[str, MethodSpec] = {
             "that simulated future."
         ),
         fn=max_g,
+    ),
+    # The smooth best-hazard rule (team lead decision 2026-11-19, STATUS 59264146;
+    # protocol b5e2ee1f option_class_rule 2.0.0 and methods_default, lead approved):
+    # the default from V21 and V20-fit on.
+    "smooth_max": MethodSpec(
+        id="smooth_max",
+        version="2.0.0",
+        citation_ids=DESIGN_CHOICE,
+        contract=OPTION_RULE_CONTRACT,
+        formula=(
+            "v_i = alpha[class of i] + beta x g_i over the valid options; P = "
+            "logistic(log sum_i exp(v_i) + shock) (choice scale 1, estimate); units "
+            "= (1 - (1 - P)^5) x sum_i share_i units_i, share = softmax(v), each "
+            "share to its option's class"
+        ),
+        monotone_in_z=False,  # no interval settle until it is proven (A2-M7)
+        needs_refit=True,
+        sobol_columns=(),
+        test_ids=(
+            "engine/tests/test_v21_smooth.py::test_the_rule_matches_a_per_atom_oracle_loop",
+            "engine/tests/test_v21_smooth.py::"
+            "test_engine_class_units_match_b2p_smooth_with_no_shock",
+        ),
+        bench_row="hazard_evaluate",
+        gloss=(
+            "Each lot's chance of building weighs every allowed option, the better "
+            "ones more; its homes are shared across those options."
+        ),
+        fn=smooth_max,
     ),
     # The V04 id of option_choice_max_surplus false. It names the option choice of
     # the pre-hazard run path (b2p.histograms.choose_option by most units at default
@@ -266,7 +360,7 @@ REGISTRY: Mapping[str, Mapping[str, MethodSpec]] = MappingProxyType(
     }
 )
 DEFAULTS: Mapping[str, str] = MappingProxyType(
-    {"option_rule": "max_g", "demand_ceiling": "bebr_identity"}
+    {"option_rule": "smooth_max", "demand_ceiling": "bebr_identity"}
 )
 SLOTS = frozenset(REGISTRY)
 
@@ -450,11 +544,16 @@ _SWITCHES: dict[str, tuple[str, str, str]] = {
 
 
 def resolve_methods(s: AssumptionSet) -> dict[str, str]:
-    """Return {slot: "id@version"} for every method slot, read from the set's switches.
+    """Return {slot: "id@version"} for every method slot, read from the set's switches
+    (1.x) or the pre-registered defaults (2.x, V21).
 
     Raise ValueError (starting "refused:") when a switch is missing or not true/false:
     a slot never takes a silent default.
     """
+    if int(s.version.split(".")[0]) >= 2:
+        # V21 (A2-M1, D-4.10): a 2.x set has no switches; its methods are the
+        # pre-registered defaults (A2-M4), and a variant changes one slot (V26).
+        return default_methods()
     values = {a.key: a.value for a in s.assumptions}
     methods: dict[str, str] = {}
     for slot, (key, on, off) in sorted(_SWITCHES.items()):
