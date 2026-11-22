@@ -30,6 +30,20 @@ The overlapping years are left out of the observed mean. They are not kept with 
 
 A refused bulletin no longer prints its value. Before, CeilingBasis.line printed "BEBR identity 100.0" beside a NOT FOUND bebr_note (the checker saw 1,389.2). It now prints "BEBR identity NOT FOUND" whenever bebr_note is set. record() keeps the raw value, which stays labelled by bebr_note. One test was added (test_a_refused_bulletin_prints_not_found_not_its_value).
 
+## Lead follow-up (2026-11-22): historical label and refused-input hunt
+
+- 5d6133c: docs/defaults-review.md now labels the 1,971 figures historical in sections 13.10 and 16.2. They came from run b2e31b7d of 2026-10-11, not from run 01406e66 as the lead's message said; the label names the real run.
+- Hunt (engine-wide, read-only, one Sonnet subagent, results spot-checked here): it looked for any run.log line, manifest field, county or state line, export or calibration.json entry that prints a value from an input the code marks refused, NOT FOUND, undated, later than the origin or out of window. It found no new real case.
+  - Checked: ceiling.py; runs.py summary_lines, run.log and lock_dates; calibrate.py and backtest.py; vintage.py and vintage_build.py, whose later inputs are named in later_inputs, inputs[].later and the pseudo-out-of-sample label; fit_inputs.py and fit_write.py; pipeline.py sales and acquisition reports; sales.py; hazard_run.py notes; hardcost.py; figure.py uncapped_line; evidence.py priors.
+  - Not read in full: the baseline NOT FOUND flags in scenario.py, eligibility.py, proforma.py, baseline_build.py, fees.py, insurance.py, options.py and setaside.py. Those are value flags, not refused vintage inputs.
+- cf0ad16 fixes two LOWs of the same class in ceiling.py, each with a test:
+  - CeilingBasis.record() now writes bebr_annual None when the bulletin is refused. It has no caller today, so no output changes.
+  - The refused-ACS note now says "(1 - v) and (1 - GQ share) taken as 1".
+- Seen, not this class, left alone:
+  - fit_write.py:237 turns a NaN share to 0 without a stamp. It feeds only the fit file's nb_k.
+  - figure.py uncapped_line would crash on a None median (crash class).
+  - runs.origin_ceiling_bases has no caller until V26 WP2 is built.
+
 ## Real Alachua (run 01406e66, fl-2026q3.yaml, 1,000 draws, seed 42; calibrate on copies of manifest.json and counties.json)
 
 | | before (main 9bd3ace) | after (this branch) |
