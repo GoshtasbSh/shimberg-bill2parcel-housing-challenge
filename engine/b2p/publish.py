@@ -6,10 +6,12 @@ run goes out as runs/<run_id>/run.json, the run part of the export (methods map,
 Figures, Variants run ledger) built from the job's own Figures, so the site serves
 byte for byte what the job computed, with the run's fit notes (V21: classes that add
 0 units in some draws) beside them; a 2.x run without its beta sweep is refused (V21
-lead condition 2). `make publish` calls the b2p publish CLI."""
+lead condition 2) and a 2.x run's sweep goes out as beta_sweep.json, the run's bytes,
+sha checked (lead decision 2026-11-22). `make publish` calls the b2p publish CLI."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import secrets
@@ -107,13 +109,21 @@ def select_published(workspace: Path) -> list[Published]:
 def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
     """Return one published run's files: source.json and run.json, the run bundle
     (grid_export.run_bundle) of the job's Figures read by answers_from_run, dumped
-    unchanged, plus the manifest's fit_notes (an empty list when every class fits).
-    A 2.x run without its whole beta sweep (runs.require_sweep), a damaged run folder
-    or a payload over RUN_BYTES_MAX is refused."""
+    unchanged, plus the manifest's fit_notes (an empty list when every class fits),
+    and for a 2.x run its beta_sweep.json, the sweep's bytes read once and checked
+    against sweep.json's sha. A 2.x run without its whole beta sweep
+    (runs.require_sweep), a damaged run folder or a payload over RUN_BYTES_MAX is
+    refused."""
     del k  # the Figures carry no cell counts; the lever grids that do use it later
     from b2p.figure import answers_from_run  # lazy: keeps the CLI start light
     from b2p.manifests import load_run_manifest
-    from b2p.runs import require_sweep
+    from b2p.runs import (
+        BETA_SWEEP_FILE,
+        SWEEP_MANIFEST,
+        is_2x_run,
+        require_sweep,
+        sweep_folder,
+    )
 
     try:
         answers = answers_from_run(folder)
@@ -127,6 +137,24 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
         require_sweep(folder)
     except ValueError as err:
         raise ExportRefused(str(err)) from None
+    sweep: bytes | None = None
+    if is_2x_run(folder):
+        # Read the body once and check it against sweep.json here too, so the bytes
+        # published are the bytes whose sha was checked (no gap after require_sweep).
+        where = sweep_folder(folder)
+        try:
+            meta = json.loads((where / SWEEP_MANIFEST).read_bytes())
+            sweep = (where / BETA_SWEEP_FILE).read_bytes()
+        except (OSError, ValueError) as err:
+            raise ExportRefused(
+                f"refused: the beta sweep of run {folder.name!r} is unreadable: "
+                f"{type(err).__name__}"
+            ) from None
+        if meta.get("beta_sweep_sha256") != hashlib.sha256(sweep).hexdigest():
+            raise ExportRefused(
+                f"refused: the beta sweep of run {folder.name!r} does not match its "
+                "sha; run `b2p run sweep` again"
+            )
     figures = [f.model_dump(mode="json") for f in answers.figures]
     bundle = run_bundle(answers.run_hash, answers.methods, figures, [], [])
     bundle["fit_notes"] = notes  # V21: shown beside the headline, never dropped
@@ -134,6 +162,8 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
         SOURCE_FILE: dumps({"project_id": project_id}),
         RUN_FILE: dumps(bundle),
     }
+    if sweep is not None:
+        files[BETA_SWEEP_FILE] = sweep
     size = sum(len(b) for b in files.values())
     if size > RUN_BYTES_MAX:
         raise ExportRefused(

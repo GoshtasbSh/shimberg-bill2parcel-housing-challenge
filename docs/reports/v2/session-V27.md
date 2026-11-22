@@ -289,4 +289,17 @@ Bench: off the simulate path; one manifest read per published run. Not timed.
 FOR THE TEAM LEAD
 - Question: should the static site also carry the run's beta sweep rows (beta_sweep.json, the "Sensitivity to beta" table the workbench shows)? Publish now requires the sweep but does not export it. Recommended: yes, as runs/<run_id>/beta_sweep.json copied unchanged. It is small and keeps the static site equal to the workbench.
 
+## beta_sweep.json in the export (lead DECISION 2026-11-22: yes)
+
+- run_payload adds runs/<run_id>/beta_sweep.json for a 2.x run: the sweep folder's bytes, unchanged, read once and checked against sweep.json's `beta_sweep_sha256` in publish itself. So the bytes that go out are the bytes whose sha was checked, with no gap after `runs.require_sweep`. A mismatch or unreadable sweep is refused and nothing is written. A 1.x run has no sweep file (its payload stays source.json + run.json). The file counts toward the 25 MB per-run cap.
+- Tests first, in test_v21_run_v2.py:
+  - the published bytes equal the run's sweep bytes and its sha;
+  - a tampered sweep is refused by the guard;
+  - bytes changed after the guard are refused by the second sha check (guard planted to pass).
+- Mutants (each failed, then reverted): sweep file not written; second sha check removed.
+- Checks: test_v21_run_v2, test_publish_run, test_publish, test_grid_export, test_cli 210 passed, 1 skipped, plus the new guard test; ruff and mypy clean; `make lint` rc 0. No full suite.
+- Bench: one extra file read and one sha256 per published 2.x run; off the simulate path; not timed.
+
+Per the lead: stop here. Merge after main's suite, with the V25 carryovers later.
+
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead -> V27 (resume)

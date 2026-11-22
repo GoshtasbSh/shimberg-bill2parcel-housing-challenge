@@ -827,3 +827,57 @@ def test_publish_refuses_a_2x_run_without_its_beta_sweep(
     with pytest.raises(ExportRefused, match="b2p run sweep"):
         publish_site(ws, out, cfg)
     assert not out.exists()
+
+
+def test_a_published_2x_run_carries_its_beta_sweep_bytes_unchanged(
+    unfit_run: Path, tmp_path: Path
+) -> None:
+    # Lead decision 2026-11-22: the static site carries the "Sensitivity to beta"
+    # table as runs/<run_id>/beta_sweep.json, the run's bytes, sha checked.
+    import hashlib
+
+    from b2p.publish import RUNS_DIR, publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=True)
+    out = tmp_path / "site"
+    publish_site(ws, out, cfg)
+    sweep = runs.sweep_folder(unfit_run)
+    want = (sweep / runs.BETA_SWEEP_FILE).read_bytes()
+    got = (out / RUNS_DIR / unfit_run.name / runs.BETA_SWEEP_FILE).read_bytes()
+    assert got == want
+    meta = json.loads((sweep / runs.SWEEP_MANIFEST).read_text(encoding="utf-8"))
+    assert hashlib.sha256(got).hexdigest() == meta["beta_sweep_sha256"]
+
+
+def test_a_tampered_beta_sweep_is_refused(unfit_run: Path, tmp_path: Path) -> None:
+    from b2p.grid_export import ExportRefused
+    from b2p.publish import publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=True)
+    copy = runs.sweep_folder(ws / "projects" / "a-bill" / "runs" / unfit_run.name)
+    body = copy / runs.BETA_SWEEP_FILE
+    body.write_bytes(body.read_bytes().replace(b"0", b"1", 1))
+    out = tmp_path / "site"
+    with pytest.raises(ExportRefused, match="b2p run sweep"):
+        publish_site(ws, out, cfg)
+    assert not out.exists()
+
+
+def test_sweep_bytes_changed_after_the_guard_are_refused(
+    unfit_run: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The body is read once and its sha checked again, so bytes that change after
+    # runs.require_sweep passed never go out (planted: the guard passes, then the
+    # body differs from sweep.json's sha).
+    from b2p.grid_export import ExportRefused
+    from b2p.publish import publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=True)
+    copy = runs.sweep_folder(ws / "projects" / "a-bill" / "runs" / unfit_run.name)
+    body = copy / runs.BETA_SWEEP_FILE
+    body.write_bytes(body.read_bytes().replace(b"0", b"1", 1))
+    monkeypatch.setattr(runs, "require_sweep", lambda run: None)
+    out = tmp_path / "site"
+    with pytest.raises(ExportRefused, match="does not match its sha"):
+        publish_site(ws, out, cfg)
+    assert not out.exists()
