@@ -233,7 +233,11 @@ def smooth_max(
     d, m, k = g.shape
     with np.errstate(invalid="ignore"):  # 0 x -inf in an invalid slot: masked below
         v = g * beta[:, None, None]
-    v += alpha[np.arange(d)[:, None, None], county[None, :, None], cls[None, :, :]]
+    # V20-hazperf (A): one flat gather of alpha[draw, county, class] per slot, the
+    # same elements as the 3D fancy index (about 6x faster, the same bytes)
+    n_cls = alpha.shape[2]
+    flat = np.ascontiguousarray(alpha).reshape(d, -1)
+    v += flat[:, np.asarray(county, np.int64)[:, None] * n_cls + cls]
     z, share = lse_shares(v, valid)
     z += shock[:, county]
     p = expit(z, out=z)
