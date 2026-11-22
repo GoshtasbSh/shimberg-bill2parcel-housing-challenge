@@ -56,6 +56,66 @@ def test_reproduce_from_atoms_figures_byte_equal(
     assert got == want
 
 
+def _demand(folder: Path) -> list[list[Any]]:
+    from b2p.aggregate import DEMAND_FIELDS
+
+    rows = json.loads((folder / "state.json").read_text(encoding="utf-8"))
+    assert rows and all(set(DEMAND_FIELDS) <= set(r) for r in rows)
+    return [[r[k] for k in DEMAND_FIELDS] for r in rows]
+
+
+def test_from_atoms_remakes_the_demand_limited_fields_byte_equal(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """V21's demand-limited fields (team lead decision 2026-11-22: binding share,
+    flag, label, uncapped supply potential) are in the run's state and SE rows and
+    the from-atoms remake writes them byte-equal."""
+    _no_parcels(monkeypatch)
+    out = tmp_path / "again"
+    assert runs.reproduce_from_atoms(run, data, out=out).matches
+    want = _demand(run)
+    assert any(v[3] is not None for v in want)  # uncapped_today is set
+    assert _demand(out) == want
+    for name in ("state.json", "se.json"):
+        assert (out / name).read_bytes() == (run / name).read_bytes(), name
+
+
+def test_from_atoms_uses_the_runs_demand_threshold_not_the_default(
+    data: Path,  # noqa: F811
+    assumptions: Path,  # noqa: F811
+    sha: str,  # noqa: F811
+    reg: dict[str, Path],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A run whose set gives another demand-limited threshold (planted 0.3 here)
+    is remade with that threshold: both paths hand it to the shared results helper.
+    (The synthetic sample makes no unit, so no ceiling binds; the threshold is
+    checked where it is used.)"""
+    from test_v21_run_v2 import go
+
+    monkeypatch.setattr(runs, "FITTED_DIR", reg["dir"])
+    monkeypatch.setattr(runs, "FITTED_PROTOCOL", (reg["protocol"], reg["sha"]))
+    monkeypatch.setattr(runs, "demand_limited_share", lambda s: (0.3, None))
+    seen: list[float] = []
+    real = runs._v2_results
+
+    def spy(*a: Any, **k: Any) -> Any:
+        seen.append(a[10] if len(a) > 10 else k["demand_threshold"])
+        return real(*a, **k)
+
+    monkeypatch.setattr(runs, "_v2_results", spy)
+    low = go(tmp_path / "runs", data, assumptions, sha)
+    _no_parcels(monkeypatch)
+    report = runs.reproduce_from_atoms(low, data, out=tmp_path / "again")
+    assert report.matches, report.mismatched
+    assert seen == [0.3, 0.3]
+    assert _demand(tmp_path / "again") == _demand(low)
+
+
 @pytest.mark.parametrize("target", ["atoms/12001.parquet", atomstore.REPLAY_FILE])
 def test_from_atoms_refuses_a_changed_sha(
     run: Path,  # noqa: F811
