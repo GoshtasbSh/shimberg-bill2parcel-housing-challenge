@@ -561,6 +561,31 @@ Still not built (V25 scope):
   - The small cities cite FAR 0.75 to 1.0 for some districts, but those values come from the hand table and were not re-opened.
   - The engine envelope has no FAR term at all, today or bill side, so wiring FAR would also cap today's units in those cities.
   - That is a model change with a det bench, and it waits for the lead's word.
+
+## FAR decision (a), statute (7)(c) verbatim, and quiet-window bench prep (lead 2026-11-22)
+- FAR (2c26d7b): not wired.
+  - A Figure of a bill with a recorded (not simulated) floor_area_ratio rule carries the FAR line.
+  - A county Figure of 12001, and a state Figure over 12001 alone, get the lead's researched words (figure.FAR_LINES): "The Live Local floor-area-ratio floor is not modelled. Gainesville and unincorporated Alachua County zoning set no floor-area ratio (intensity is by density and height, both modelled); a few smaller cities set one, and it is not in the model."
+  - Every other Figure gets the plain line: "The Live Local floor-area-ratio floor is not modelled. Local floor-area ratios are not in the model, so the bill's effect may be understated where one binds."
+  - Tested in engine/tests/test_setaside_lines.py. The NOT FOUND rows of the research table stay as they are.
+- Statute (7)(c), verbatim from the official 2026 Florida Statutes text kept in the repo (engine/tests/fixtures/compiler/statutes/166.04151-2026.txt line 14 and 125.01055-2026.txt line 14, captured from https://www.flsenate.gov/Laws/Statutes/2026/166.04151 and /125.01055, committed 2026-10-03; the live pages were re-opened 2026-11-22 and match the opening words and the definition sentence):
+  - s.166.04151(7)(c): "A municipality may not restrict the floor area ratio of a proposed development authorized under this subsection below 150 percent of the highest currently allowed, or allowed on July 1, 2023, floor area ratio on any land in the municipality where development is allowed under the municipality's land development regulations. For purposes of this paragraph, the term "highest currently allowed floor area ratio" does not include the floor area ratio of any building that met the requirements of this subsection or the floor area ratio of any building that has received any bonus, variance, or other special exception for floor area ratio provided in the municipality's land development regulations as an incentive for development. For purposes of this subsection, the term "floor area ratio" includes floor lot ratio and lot coverage."
+  - s.125.01055(7)(c) is parallel, reading "A county", "on any unincorporated land in the county" and "the county's land development regulations".
+
+### Quiet-window bench prep (for the lead; none judged here)
+- Store: worktrees/V25-scratch/data (real Alachua). Fitted file: validation/fitted 12001-f3349e13... (real; 1,024 draws, seed 42). Run these only in a quiet window (load at or below 4; bench run refuses above that).
+- Context: Alachua has about 109,000 parcels, under both the old chunk (434,521 parcels; 434,176 in whole blocks) and the new one (352,426; 352,256 in whole blocks). So the chunk A/B on Alachua is expected neutral; the change bites only on counties above 352,256 parcels (statewide server).
+
+| Target | What it checks | Command |
+|---|---|---|
+| Chunk change a10c35f (352,426 parcels per chunk) | alachua_simulate_1024, alachua_reproduce and alachua_simulate_v2 at the tip against a10c35f^ (old chunk), each in its own detached copy | in worktrees/V25-ab-new at the tip and worktrees/V25-ab-old at a10c35f^: `B2P_DATA_DIR=<data> uv run python -m bench run --cases alachua_simulate_1024,alachua_reproduce,alachua_simulate_v2 --session V25 --results-dir <dir>`, then `uv run python -m bench compare <old results json> <new results json>` |
+| Live worker memory (D-2.5, FI-34) | peak decoded RSS while serving every point of a 2.x run, against LIVE_BYTES 1,280 MiB, and the 8e9 B sum | `B2P_DATA_DIR=<data> uv run python -m bench.live_rss --run <2.x run folder> --data <data>` |
+| Live p95 (D-4.6, 150 ms) and pre-bake wall (180 s, `estimate`) | live evaluate p50/p95 per point, saved-point read p95 and bake wall, on a real 2.x Alachua run | `B2P_DATA_DIR=<data> uv run python -m bench.live_p95 --run <2.x run folder> --data <data> --bake` |
+| Live p95 by scope (TL6) | county / RPC / state on the synthetic replica, stamped synthetic | `uv run python -m bench.live_scope --scope county --work <scratch>` (repeat with rpc and state) |
+| Amendment wall (Q5, `estimate`) | one level <= 1.25 x the warm base wall; full pre-bake <= 4 x n_levers x the base wall | `B2P_DATA_DIR=<data> uv run python -m bench.amend_wall --bill livelocal --work <scratch> --data <data>` (full pre-bake of livelocal: 10 levers, 28 levels); `--one` times only the first lever |
+
+- The 2.x run folder the live benches read: `B2P_DATA_DIR=<data> uv run b2p run simulate --counties 11 --scenarios livelocal --draws 1024 --seed 42 --assumptions assumptions/fl-2026q3-v2.yaml --fitted 12001=<sha> --out <scratch>/runs`.
+- Builder smoke of amend_wall (load 74.5, not judged; transit-benchmark --one, cold base): base 11.4 s, level median 0.79 x, max 0.93 x. Since then the base is timed warm (f687eb1), so the ratios will rise. amend_wall's tests were written in the same step as the code, not run failing first (noted honestly).
 ## NEXT
 - Lead: run the checker. Then, in a quiet window, judge the WP2 chunk A/B (alachua_simulate_1024, reproduce, live_p95) and the Q5 walls.
 - V27 WP1c: export the clause levels from the amendments file contract in WP3 part 6.
