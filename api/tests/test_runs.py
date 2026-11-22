@@ -966,7 +966,10 @@ def test_a_run_job_in_a_child_process_gives_the_same_run_and_steps_as_in_process
     assert all(s["state"] == "done" for s in done["steps"])
     proc = done["process"]
     assert proc["pid"] == proc["pgid"] > 0
-    assert proc["token"] == f"--b2p-job={job['id']}"
+    # V25 BN-2: the job ran in the standby prepared at submit (no argv token; its
+    # leader start time proves the group at restore) or in a fresh tokened child.
+    assert proc["token"] in ("", f"--b2p-job={job['id']}")
+    assert proc["start"]
     out = store.project_dir(settings, run_project) / "runs"
     assert proc["out"] == str(out)
     assert proc["scratch"] == str(out / f".tmp-{run_id}-{job['id']}")
@@ -1468,3 +1471,330 @@ def test_a_watchdog_kill_after_the_result_line_keeps_the_published_run_done(
     assert done["state"] == "done", done
     assert done["result"]["run_id"] == FAKE_HASH
     assert gone(done["process"]["pgid"])
+
+
+# -- Session V25 BN-2: the pre-imported standby run child (V08 CARRYOVER) ------------
+
+# A standby-safe planted child: it reads its arguments before any work, then reports
+# its own pid as a step and fails, so a test sees which child ran the job.
+PLANTED_STANDBY = (
+    runs.STANDBY_SAFE
+    + "import json, os, sys\n"
+    + "args = json.loads(sys.stdin.buffer.read())\n"
+    + "step = {'step': str(os.getpid()), 'elapsed_s': 0}\n"
+    + "sys.stdout.write(json.dumps(step) + '\\n')\n"
+    + "sys.stdout.write(json.dumps({'error': 'planted'}) + '\\n')\n"
+)
+
+
+def _gone(pgid: int, timeout_s: float = 10.0) -> bool:
+    end = time.monotonic() + timeout_s
+    while time.monotonic() < end:
+        try:
+            os.killpg(pgid, 0)
+        except ProcessLookupError:
+            return True
+        except PermissionError:
+            return False
+        time.sleep(0.02)
+    return False
+
+
+def _ran_in(done: dict[str, Any]) -> int:
+    return int(done["steps"][0]["name"])
+
+
+def test_a_run_takes_the_standby_child_prepared_before_it(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_STANDBY)
+    runs.prepare_standby(settings)
+    ready = runs.standby_pid()
+    assert ready is not None
+    done = wait_job(client, start_run(client, run_project)["id"])
+    assert done["error"]["reason"] == "Planted."
+    assert _ran_in(done) == ready
+    # A standby has no job token on its argv; its leader start time proves it.
+    assert done["process"]["pid"] == ready
+    assert done["process"]["token"] == ""
+    assert done["process"]["start"]
+
+
+def test_the_standby_is_single_use_and_a_new_one_waits_for_the_next_run(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_STANDBY)
+    first = wait_job(client, start_run(client, run_project)["id"])
+    second = wait_job(client, start_run(client, run_project, seed=8)["id"])
+    assert _ran_in(first) != _ran_in(second)
+    assert _gone(_ran_in(first))
+
+
+def test_a_stale_standby_is_stopped_and_never_runs_a_job(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_STANDBY)
+    runs.prepare_standby(settings)
+    stale = runs.standby_pid()
+    assert stale is not None
+    monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_STANDBY + "# another child\n")
+    done = wait_job(client, start_run(client, run_project)["id"])
+    assert _ran_in(done) != stale
+    assert _gone(stale)
+
+
+def test_a_dead_standby_is_replaced_by_a_fresh_child(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_STANDBY)
+    runs.prepare_standby(settings)
+    dead = runs.standby_pid()
+    assert dead is not None
+    os.killpg(dead, signal.SIGKILL)
+    assert _gone(dead)
+    end = time.monotonic() + 5
+    while (child := runs.standby_child()) is not None and child.returncode is None:
+        assert time.monotonic() < end  # the reaper sees the exit
+        time.sleep(0.01)
+    done = wait_job(client, start_run(client, run_project)["id"])
+    assert done["error"]["reason"] == "Planted."
+    assert _ran_in(done) != dead
+
+
+def test_a_child_not_marked_standby_safe_never_waits_as_a_standby(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_ENV)
+    runs.prepare_standby(settings)
+    assert runs.standby_pid() is None
+    job = start_run(client, run_project)
+    done = wait_job(client, job["id"])
+    assert done["process"]["token"] == f"--b2p-job={job['id']}"
+    assert runs.standby_pid() is None
+
+
+def test_the_default_run_child_is_standby_safe_and_imports_before_it_reads() -> None:
+    code = runs.RUN_CHILD
+    assert code.startswith(runs.STANDBY_SAFE)
+    assert code.index("from b2p.public import run_simulation") < code.index(
+        "sys.stdin.buffer.read()"
+    )
+
+
+def test_an_idle_standby_exits_when_the_api_goes_away(settings: Settings) -> None:
+    runs.prepare_standby(settings)
+    child = runs.standby_child()
+    assert child is not None and child.stdin is not None
+    try:
+        os.close(child.stdin)  # what a dead API leaves: stdin at EOF
+        child.stdin = None
+        assert child.wait(30) is not None
+        assert _gone(child.pgid)
+    finally:
+        runs.close_standby()
+
+
+def test_close_standby_empties_its_group(settings: Settings) -> None:
+    runs.prepare_standby(settings)
+    pid = runs.standby_pid()
+    assert pid is not None
+    runs.close_standby()
+    assert runs.standby_pid() is None
+    assert _gone(pid)
+
+
+def test_taking_a_standby_checks_its_code_env_and_cap_itself(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_STANDBY)
+    runs.prepare_standby(settings)
+    stale = runs.standby_pid()
+    assert stale is not None
+    monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_STANDBY + "# another child\n")
+    code, env = runs._child_spec(settings)
+    try:
+        assert runs._take_standby(code, env, settings.run_mem_mb) is None
+        assert _gone(stale)
+        monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_STANDBY)
+        runs.prepare_standby(settings)
+        code, env = runs._child_spec(settings)
+        assert runs._take_standby(code, env, settings.run_mem_mb + 1) is None
+        runs.prepare_standby(settings)
+        taken = runs._take_standby(code, env, settings.run_mem_mb)
+        assert taken is not None and taken.pid == taken.pgid
+        assert runs.standby_pid() is None  # single use
+        runs._discard(taken)
+    finally:
+        runs.close_standby()
+
+
+# -- V25 BN FIX 1 and 5 --------------------------------------------------------------
+
+
+def _spawn_fails_for_standby(monkeypatch: pytest.MonkeyPatch) -> None:
+    real = runs.supervisor.spawn
+
+    def spawn(*args: Any, **kw: Any) -> Any:
+        if kw.get("job") is None:
+            raise OSError(35, "Resource temporarily unavailable")
+        return real(*args, **kw)
+
+    monkeypatch.setattr(runs.supervisor, "spawn", spawn)
+
+
+def test_a_standby_that_cannot_spawn_never_fails_the_submit_or_the_run(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_STANDBY)
+    _spawn_fails_for_standby(monkeypatch)
+    runs.prepare_standby(settings)  # logged, never raised
+    assert runs.standby_pid() is None
+    job = start_run(client, run_project)  # 202, not a 500
+    done = wait_job(client, job["id"])
+    assert done["error"]["reason"] == "Planted."  # ran in a fresh tokened child
+    assert done["process"]["token"] == f"--b2p-job={job['id']}"
+
+
+def test_a_published_run_stays_done_when_the_next_standby_cannot_spawn(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = {"n": 0}
+    real = runs.prepare_standby
+
+    def flaky(s: Settings) -> None:
+        calls["n"] += 1
+        if calls["n"] > 1:  # the one after the run is published
+            _spawn_fails_for_standby(monkeypatch)
+        real(s)
+
+    monkeypatch.setattr(runs, "prepare_standby", flaky)
+    job = wait_job(client, start_run(client, run_project)["id"])
+    assert job["state"] == "done", job
+    assert calls["n"] == 2
+
+
+def test_a_standby_killed_before_it_took_the_args_retries_on_a_fresh_child(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_STANDBY)
+    real = runs._take_standby
+    killed: list[int] = []
+
+    def take(code: str, env: dict[str, str], cap: int) -> Any:
+        child = real(code, env, cap)
+        if child is not None:  # what the idle watchdog does over the cap
+            child.mem_over = (cap + 1) << 20
+            os.killpg(child.pgid, signal.SIGKILL)
+            assert child.wait(10) is not None
+            killed.append(child.pid)
+        return child
+
+    monkeypatch.setattr(runs, "_take_standby", take)
+    runs.prepare_standby(settings)
+    done = wait_job(client, start_run(client, run_project)["id"])
+    assert killed
+    assert done["error"]["reason"] == "Planted.", done
+    assert _ran_in(done) not in killed
+
+
+def test_a_standby_that_dies_after_it_took_the_args_is_not_retried(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dies = (
+        runs.STANDBY_SAFE
+        + "import json, os, signal, sys\n"
+        + "args = json.loads(sys.stdin.buffer.read())\n"
+        + "sys.stdout.write(json.dumps({'took': True}) + '\\n'); sys.stdout.flush()\n"
+        + "os.kill(os.getpid(), signal.SIGKILL)\n"
+    )
+    monkeypatch.setattr(runs, "RUN_CHILD", dies)
+    spawned: list[Any] = []
+    real = runs.supervisor.spawn
+
+    def spawn(*args: Any, **kw: Any) -> Any:
+        child = real(*args, **kw)
+        spawned.append(kw.get("job"))
+        return child
+
+    monkeypatch.setattr(runs.supervisor, "spawn", spawn)
+    runs.prepare_standby(settings)
+    done = wait_job(client, start_run(client, run_project)["id"])
+    assert done["state"] == "failed"
+    assert done["error"]["code"] == "internal"
+    assert all(job is None for job in spawned)  # never a fresh retry child
+
+
+def test_a_standby_whose_spawn_setup_fails_never_fails_the_submit(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # V25 lead item A: a RuntimeError from spawn's setup after posix_spawn (a thread
+    # that cannot start) on the standby path is logged, never raised; the run then
+    # uses a fresh tokened child. spawn's own cleanup is tested in test_supervisor.
+    monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_STANDBY)
+    real_spawn = runs.supervisor.spawn
+    _failing_reaper = {"on": True}
+
+    def spawn(*args: Any, **kw: Any) -> Any:
+        if kw.get("job") is None and _failing_reaper["on"]:
+            raise RuntimeError("can't start new thread")
+        return real_spawn(*args, **kw)
+
+    monkeypatch.setattr(runs.supervisor, "spawn", spawn)
+    runs.prepare_standby(settings)  # logged, never raised
+    assert runs.standby_pid() is None
+    job = start_run(client, run_project)  # 202, not a 500
+    done = wait_job(client, job["id"])
+    assert done["error"]["reason"] == "Planted."
+    assert done["process"]["token"] == f"--b2p-job={job['id']}"
+
+
+def test_a_published_run_stays_done_when_the_next_standby_setup_fails(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    real_spawn = runs.supervisor.spawn
+    calls = {"n": 0}
+
+    def spawn(*args: Any, **kw: Any) -> Any:
+        if kw.get("job") is None:
+            calls["n"] += 1
+            if calls["n"] > 1:  # the standby prepared after the run is published
+                raise RuntimeError("can't start new thread")
+        return real_spawn(*args, **kw)
+
+    monkeypatch.setattr(runs.supervisor, "spawn", spawn)
+    job = wait_job(client, start_run(client, run_project)["id"])
+    assert job["state"] == "done", job
+    assert calls["n"] == 2

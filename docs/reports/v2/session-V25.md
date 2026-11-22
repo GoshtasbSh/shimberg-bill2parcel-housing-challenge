@@ -1,0 +1,228 @@
+# Session V25: live worker, run lane, amendment jobs
+
+## PREP plan
+
+Written 2026-11-16 00:35 EST on the lead's PREP prompt. Read only: no code, test, rule, data or store change; no make test lint, bench or run. Branch v3/V25 from main fe636472.
+
+### The fence (RUNBOOK-v2 "### V25", line 587; v2 §3 row line 864; A4)
+- V25 = B10 + B10b. Implements ARCH-16 (run lane), ARCH-11, ARCH-12; D-4.5, D-4.2, D-4.6, D-3.1; FI-4, FI-34. Unblocks V27, V25b.
+- A4 (STATUS "A4 Alachua app first"): depends on V23 and V08 only, runs on the REAL Alachua store (CO_NO 11) V23 builds. A 67-county synthetic fixture only where tests need many counties. The statewide grid re-bake moves to Phase S (V35, RM9).
+- WP1 live worker + `evaluate` endpoint over the mapped store. Gate: slider == job byte-equal; p95 <= 150 ms or the request becomes a job. Builder Software Architect, checker Model QA Specialist.
+- WP2 run lane + API p95 during a run and during a statewide evaluate. Builder Workflow Architect, checker AI-Generated Code Security Auditor.
+- WP3 B10b: affected-county and statewide amendment jobs, clause-lever levels (3-5 each), 5 lever grids (hard-cost scale, fee multiplier, r_dev, rent premium, beta quantile; D-4.12 line 164), cache keyed by run_hash. Builder Software Architect, checker Reality Checker (wall vs a target declared before measuring, N7; cache bytes).
+- Every grid/cache entry records the data.lock lock_sha; any output built on a synthetic store carries `synthetic: true`, with a failing test if missing.
+- D-3.1: the API reads the engine's per-draw diff; the API `_minus` percentile subtraction is removed.
+- Bench: live p95 Alachua / RPC / synthetic statewide; decoded RSS of the live worker counted in the 8 GB sum (D-2.5, FI-34). Gate `make test lint bench`.
+
+### File:line map (main fe636472; graphify query ran, but the graph is stale and hit only compiler `evaluate`, so this map is from grep)
+- Run lane already on posix_spawn (V08): `api/b2p_api/runs.py:485-571` `simulate` spawns `RUN_CHILD` (runs.py:82) through `supervisor.spawn` (supervisor.py:266). The fence's "runs.py:420 in-process" and "projects.py:282-298" are stale. Left for V25: the pre-imported standby run child (V08 CARRYOVER, STATUS line 224, about +0.6 s per job).
+- `api/b2p_api/jobs.py:224` `JobRunner`: one worker thread, FIFO. The live lane must never queue behind it (D-4.2): a separate path, not `runner.submit`.
+- `api/b2p_api/supervisor.py:331` `watch_memory`: "the live worker (not built yet) is meant to use this alone, without RLIMIT_AS". `child_env` (supervisor.py:172) already passes the live-worker engine settings (STATUS line 223).
+- `api/b2p_api/app.py:92-108`: D-2.5 caps. `RUN_MEM_MB` = 7,466 MB for the run child alone. A live-worker share must be added and the sum kept at 8 GB.
+- `api/b2p_api/runs.py:232` `cached`: the pattern V23 plans to reuse for `livestore.py` (LRU by mapped bytes).
+- `api/b2p_api/runs.py:736-822` `_minus` and `_county_delta`/`diff_runs`: percentile subtraction to remove (D-3.1). Replaced by the engine per-draw diff (`engine/b2p/aggregate.py:124` `_diff`, edited by V21).
+- `engine/b2p/hazard.py:1192` `evaluate(atoms, u, overrides, *, ceiling, methods, settle, chunk_blocks)`; `hazard.py:394` `Overrides` has cost_scale, rent_scale, fee_per_unit, fee_multiplier only. r_dev and beta quantile levers are missing; adding them edits hazard.py (V21 edits it now).
+- New files planned: `api/b2p_api/live.py` (worker spawn, respawn, per-request time limit, framed stdin/stdout protocol), `api/b2p_api/evaluate.py` (route), `engine/b2p/levers.py` (clause levels, grids, cache), `bench/live_p95.py`, `bench/api_p95.py`.
+
+### Failing tests first
+WP1 (`api/tests/test_live.py`, `engine/tests/test_levers.py`):
+1. `test_slider_equals_job_byte_equal`: Alachua store, fee / cost / rent x 3 points; slider Figure bytes == job Figure bytes (D-4.5).
+2. `test_live_worker_not_in_api_process`: evaluate runs in a child pid != API pid.
+3. `test_live_request_over_limit_becomes_job`: planted slow evaluate past the time limit returns a job id, never a partial answer.
+4. `test_live_never_queues_behind_run`: evaluate answers while a run job holds the runner.
+5. `test_live_worker_respawns_after_kill`: SIGKILL the worker; next request succeeds; no foreign store read.
+6. `test_evaluate_refuses_unknown_or_unfinished_run`: wrong run_hash, partial store.
+7. `test_slider_figure_has_cannot_say_line` (D-3.2, G142).
+8. `test_synthetic_store_output_is_stamped` and `test_entry_records_lock_sha`.
+WP2 (`api/tests/test_runs.py`, `api/tests/test_supervisor.py`):
+1. `test_standby_child_is_preimported_and_single_use`.
+2. `test_api_read_p95_during_run_within_1_25x_idle` (N7 threshold, `estimate`; bench, not a unit gate on the shared Mac).
+3. `test_diff_reads_engine_per_draw_band` (D-3.1): API band == engine band; `_minus` gone.
+4. `test_live_memory_share_in_8gb_sum`: run + API + live caps <= 8e9 B.
+WP3 (`engine/tests/test_levers.py`, `api/tests/test_amend.py`):
+1. `test_grid_point_equals_job_figure` per lever.
+2. `test_clause_lever_has_3_to_5_levels`.
+3. `test_amended_job_runs_only_affected_counties` (67-county synthetic fixture).
+4. `test_cache_key_is_run_hash_and_purged_on_lock_change`.
+
+### Interfaces assumed from unmerged sessions
+- V23 (prep 2f68bdd; lead answers STATUS line 420): live store = Arrow IPC mmap per run_hash under the run folder, one file under 256 MB or per-county shards; schema version in file metadata and manifest; `api/b2p_api/livestore.py` with LRU 1,024 MB mapped bytes; stored U + draw-frame hash, shocks, parameter draws; split cost terms (fees, parking, review). Over-cap shard -> job lane. I assume V23 owns livestore.py and V25 only calls it; if V23 lands without it, V25 builds it.
+- V21 (unmerged, worktree V21 e3dabbe8): `hazard.evaluate` signature as on main plus the 2.0.0 assumption set; draws R=16 x m=64 (TL4); aggregate per-draw diff for D-3.1. Names are mapped at the full GO.
+- V08 merged: supervisor, ENGINE_ENV, cancel route.
+
+### BUILDABLE NOW
+No active session (V20, V11e, V21, V34) edits `api/b2p_api/` or `bench/` (checked `git diff --name-only main...HEAD` in each worktree; V34 edits Makefile, V21 and V11e edit app/src/api/openapi.json). Candidates that need no unmerged dependency:
+- BN-1 live-worker process shell in new `api/b2p_api/live.py`: spawn through supervisor, watchdog-only cap, respawn, per-request time limit, request framing, job fallback; tested with a stub evaluate (no store). No route yet (a route changes openapi.json, which V21 and V11e edit).
+- BN-2 pre-imported standby run child (V08 CARRYOVER) in `supervisor.py` / `runs.py`, with its wall before/after on the existing run bench.
+- BN-3 `bench/api_p95.py`: API read p95 idle vs during a run (harness only, not judged).
+Not buildable now: evaluate over the store (V23), r_dev and beta levers (hazard.py, V21), D-3.1 diff (aggregate.py, V21), grids and amendment jobs (V23 + V21).
+
+### Risks
+- Memory: RUN_MEM_MB 7,466 already fills the 8 GB sum (V08: 8.27e9 B over). A live share forces a lower run cap or a TL decision; footprint at the full chunk is unmeasured (STATUS line 225).
+- p95: D-4.6 estimate 8.8 ns per atom-draw; Alachua atoms now 46,258 (STATUS line 431) x 1,024 draws is about 0.42 s dense per side, before settling. 150 ms likely needs the settled share or becomes a job. Measured, never assumed.
+- Byte equality needs the same atom order, 4096 blocks, fixed threads (V21 now evaluates on 4 threads, e3dabbe8) in both lanes.
+- Real Alachua store depends on V11e, V20 e0 and V21 merging first; numbers move until then.
+- Shared Mac: builder timings carry uptime load, "not judged".
+
+### TEAM LEAD questions (recommended answer first)
+1. TL5 (Alachua case, A4): (a, rec.) V25 runs on V23's real Alachua store; only the D-4.6 statewide p95 bench uses a synthetic store (Alachua atoms replicated to 658k, no download), stamped `synthetic: true`; (b) no synthetic statewide bench until Phase S.
+2. TL6 live scope: (a, rec.) county and RPC live while measured p95 <= 150 ms at that scope; otherwise that scope is a job; statewide sliders always jobs plus pre-baked grids (D-4.6). On the Alachua store, RPC = the Alachua members present, labelled; (b) county only.
+3. N7 amendment wall target, declared before WP3 measures: (a, rec.) affected-county (Alachua) amendment job wall <= the measured full Alachua run wall at the same draws, `estimate`; statewide target deferred to Phase S; (b) a fixed seconds value from you.
+4. Live memory share: (a, rec.) live worker cap = V23 LRU 1,024 MB + worker margin, run cap lowered by the same amount so the sum stays 8 GB, measured footprint reported; (b) keep the run cap and record the sum over 8 GB as known.
+5. Lever set: (a, rec.) add r_dev and beta quantile to `Overrides` after V21 merges (5 grids as D-4.12 line 164), 5 levels each, `estimate` ranges from the assumption set bounds; (b) 3 grids now (cost, fee, rent) and the rest CARRYOVER -> V25b.
+6. BUILDABLE NOW: (a, rec.) GO BN-1 to BN-3 before V23 merges; (b) wait for V23.
+
+OTHER-TEAM (lead does not act): any push; Phase S statewide re-bake and real statewide p95 (server, TL10, v3-g); counsel on exporting grids for the public site (B10c, V27).
+
+
+## BN BUILT (BUILDABLE NOW, lead GO 2026-11-16, STATUS "A-wave prep answers")
+
+Lead answers Q1-Q6 all (a). Main merged first (593a3d17). Only BN-1 to BN-3 built; the rest waits for V23 and the full "GO V25". No checker agent run (prompt rule). Builder timings carry uptime load and are not judged.
+
+### Commits
+- 1ea78417 BN-1: `api/b2p_api/live.py` `LiveWorker`, `api/tests/test_live.py`.
+- 735b3b11 BN-1 fix: `close()` waited for a busy request up to its time limit (found writing BN-3; red test first, then fixed: kill the group first, close pipes under the lock).
+- 9f2c87d8 BN-2: standby run child in `api/b2p_api/runs.py`, close at API stop in `api/b2p_api/app.py`, tests in `api/tests/test_runs.py`.
+- 2831a09f BN-3: `bench/api_p95.py`, `bench/tests/test_api_p95.py`.
+
+### BN-1 live worker shell (no route, stub evaluate)
+- One child per `LiveWorker`, started by `supervisor.spawn` (posix_spawn, own group, engine allowlist env), watchdog-only memory cap (no RLIMIT_AS), kept between requests.
+- Protocol: one JSON line per request (`id`, `op`, `args`), one JSON line per reply (`ok` or `error`). The child sends `ready` after start.
+- `LiveFallback` (caller turns it into a job), never a partial answer: `time_limit`, `busy`, `memory_cap`, `crashed`, `bad_reply` (reply over its byte cap or not JSON), `start_failed`, `closed`. The worker is killed on each and respawned on the next request.
+- `LiveError` for a refusal; the worker stays up.
+- Defaults, each `estimate`: time limit 1.0 s (about 6.7 x the 150 ms p95 target); start 30 s; cap `LIVE_MEM_MB` = 1,024 + 256 MB (lead Q4); reply cap 64 MiB.
+- Default handlers: `ping`; `evaluate` refuses "not built yet: it waits for the V23 store".
+- Tests: 14 pass. Mutants: 5 of 5 killed (no kill on stop, reply cap check off, memory reason lost, restart count, close wait).
+
+### BN-2 standby run child (V08 CARRYOVER)
+- One pre-imported run child waits for the next run. It is spawned at run submit and after each finished run, so the engine import (about 0.6 s, V08) overlaps the wait.
+- Single use. Taken only when its code, memory cap and environment equal the run's; otherwise it is stopped and a fresh tokened child is spawned.
+- Only for a child whose code starts with `STANDBY_SAFE`: it reads its arguments before any work. `RUN_CHILD` now imports `b2p.public.run_simulation` before it reads stdin. Planted test children without the marker never wait as standby.
+- An idle standby exits when the API goes away (stdin EOF), and `close_standby()` runs at API stop.
+- Behaviour change (TEAM NOTE): a run in a standby has no `--b2p-job=<id>` argv token, so its job record shows `token ""`. At restore only the leader start time proves the group. A standby is kept only when its start time is known. The V08 test that asserted the token now accepts "" with a start time.
+- Tests: 9 new pass. Mutants: 2 of 2 killed once a direct take test was added (the first survivor was the take-side key check).
+- Targeted suites test_runs, test_orphans, test_jobs, test_memcap: 122 passed, 1 skipped.
+
+### BENCH (BN-2, pre-outage, not rerun after rebuild; `uv run python -m bench.api_jobs`, synthetic sample, 8 queued runs x 256 draws, not judged)
+| | load (1 min) | run_mean_s, 3 reps | median |
+|---|---|---|---|
+| before (593a3d17) | 26.1 / 37.5 / 44.1 | 6.42 / 3.79 / 4.43 | 4.43 s |
+| after (9f2c87d8 tree) | 67.0 / 59.1 / 57.6 | 2.72 / 2.92 / 3.14 | 2.92 s |
+- (pre-outage, not rerun after rebuild) About 1.5 s less per run job (median) at a higher load: kept. The shared Mac makes the size of the gain noisy; a judged measure belongs on the quiet window.
+- (pre-outage, not rerun after rebuild) Idle standby footprint: about 90 MB (phys_footprint, one sample). It exists only between runs: a run takes it at its start and the next one is spawned after the run ends.
+
+### BN-3 `bench/api_p95.py` (synthetic temp sample, never the data folder)
+- Phases: idle, during 8 queued runs, during a live worker running a stub evaluate that spins one core. Each busy p95 is compared with idle against `RATIO_MAX` 1.25 (N7, `estimate`). Output stamped `label: synthetic`, `judged: false`, with the load.
+- (pre-outage, not rerun after rebuild) One run 2026-11-16 01:05 EST, load 16.0, 200 reads each: idle p95 1.757 ms; run p95 4.637 ms (2.64 x); live stub p95 15.545 ms (8.85 x). Both over 1.25 here. That is a shared Mac at load 16, not a verdict. The live phase is a separate process, so its effect on API reads is CPU contention. The real check needs the judged machine and the real evaluate (WP2).
+- Tests: 9 pass (percentile, ratio, within flag, refusals of empty or bad samples, stub label).
+
+### CHECKS (pre-outage, not rerun after rebuild)
+- `make test lint` once, under the fulltest lock, 02:05-02:23 EST at 2831a09f, scratch exports set, load 7.9 at start. Exit 0.
+  - (pre-outage, not rerun after rebuild) pytest: 6027 passed, 18 skipped.
+  - (pre-outage, not rerun after rebuild) vitest: 57 files, 765 passed, 20 skipped.
+  - (pre-outage, not rerun after rebuild) playwright: 158 passed.
+  - ruff: all checks passed. mypy: no issues in 122 files.
+
+### NOT DONE (waits for V23 and the full GO)
+- evaluate over the mapped store and its route (openapi.json is edited by V21 and V11e).
+- Lower run cap so run + API + live stay at 8 GB (Q4 a), measured with the store.
+- D-3.1 `_minus` removal (V21 aggregate).
+- r_dev and beta levers (V21 hazard), grids, amendment jobs.
+
+### LOW
+- A restore of a standby-run job logs the existing "record names token ''" warning before it proves the group by start time (jobs.py unchanged on purpose: V08 checker BUG-1 logic).
+- If a standby dies between take and the args write, that run fails as `internal` (the next submit spawns fresh). Rare: only an external kill.
+- BN-3 code was drafted together with its tests, not strictly test first.
+
+BN BUILT
+
+## BN FIX (lead checker PASS on BN-1 to BN-3, six items, 2026-11-16)
+
+Commit 8b473305. Every item started from a failing test. The two that already passed were made to kill their mutant.
+1. `prepare_standby` catches OSError on spawn, logs it and goes on without a standby. A submit stays 202 and a published run stays done. Tests: `test_a_standby_that_cannot_spawn_never_fails_the_submit_or_the_run`, `test_a_published_run_stays_done_when_the_next_standby_cannot_spawn`.
+2. Reply-id check: `test_a_reply_to_another_request_id_is_never_taken_as_the_answer`. The handler sends a stale id first; the mutant `if False` now fails.
+3. The allowlist test ignores LC_CTYPE (PEP 538 coercion) as well as __CF_USER_TEXT_ENCODING.
+4. Restore: a record with token "", a start time and pgid == pid takes a quiet info path ("standby run child, proved by start time only"), not the "forged or corrupt" warning. A tokenless record with no start time is still never signalled. Tests in `api/tests/test_orphans.py`.
+5. `RUN_CHILD` sends `{"took": true}` right after it reads its arguments. A standby that ends before that line (watchdog kill while idle, external signal) raises `_StandbyLost`, and the job retries once on a fresh tokened child. A standby that ends after `took` is not retried: the job fails as before. Tests: `test_a_standby_killed_before_it_took_the_args_retries_on_a_fresh_child`, `test_a_standby_that_dies_after_it_took_the_args_is_not_retried`.
+6. Live `close()` repeats the group kill while it waits for the lock, at most `LIVE_CLOSE_S` 5.0 s (`estimate`). `_ensure` checks `_closed` right after the spawn and stops the new child. Tests: `test_close_during_a_worker_start_is_bounded_and_leaves_no_child`, `test_a_close_that_lands_during_the_spawn_stops_the_new_child`.
+
+Mutants: 7 of 8 killed. The survivor is equivalent: dropping the start-time condition in item 4 changes only the log line, because with no start time no proof exists and the group is never signalled either way.
+
+Targeted: test_live, test_orphans, test_runs, test_jobs, test_memcap: 146 passed, 1 skipped.
+
+### CHECKS (BN FIX, pre-outage, not rerun after rebuild)
+- `make test lint` under the fulltest lock, 02:42-02:55 EST at 8b473305, load 10.6.
+  - (pre-outage, not rerun after rebuild) pytest: 6036 passed, 18 skipped. vitest: 765 passed, 20 skipped.
+  - (pre-outage, not rerun after rebuild) playwright: 157 passed, 1 failed, so make stopped before lint (EXIT 2). The failure is `[phone-390x844] e2e/results.spec.ts:171` "M2 build condition: the map fits the 390 px frame": `box` was null, so the map was not laid out yet.
+- No file under `app/` changed since the green full run at 2831a09f.
+- The spec run alone 3 times at load 9.7-11.9: 3 passed. A load flake, not this change.
+- `make lint` alone after it: exit 0 (ruff all checks passed, mypy no issues in 122 files).
+- Not re-run: the full suite as one green pass at 8b473305. Ask if you want it before merge.
+
+BN FIX BUILT
+
+## Lead items A and B (after checker PASS on 8b473305)
+
+Commit 6b969cd1, test first. No hot-path change, so no bench.
+- **A.** `supervisor.spawn` now guards its setup after `posix_spawn`: the start-time read, the reaper thread and the memory watchdog thread.
+  - On any failure it SIGKILLs the group and reaps the child: it joins the reaper if one started, otherwise it calls `waitpid` itself.
+  - It closes the parent's pipe ends and re-raises, so no orphan waits on stdin and no fd leaks.
+  - `prepare_standby` catches `Exception` on the standby spawn only, logs it and goes on.
+  - Tests: `test_a_thread_start_failure_after_spawn_kills_the_child_and_closes_its_fds` (reaper and watchdog cases: child gone, no zombie, fd count unchanged), `test_a_standby_whose_spawn_setup_fails_never_fails_the_submit` (202, fresh tokened child), `test_a_published_run_stays_done_when_the_next_standby_setup_fails`.
+- **B.** Chose the true bound: `stop_child` takes `gone_s`. `close()` passes the time it has left into every kill wait and into `_stop` (empty group, leader reaped). Close now returns within about `LIVE_CLOSE_S` (5.0 s, `estimate`) plus one 50 ms lock try, not the up-to-10 s `GONE_WAIT_S` per kill.
+  - Tests: `test_close_is_bounded_even_when_the_group_never_empties` (busy worker) and `test_close_of_an_idle_worker_is_bounded_when_its_group_never_empties` (idle worker; group never empties, a non-leader member stays): both under 2 s with the bound at 0.5 s.
+- Mutants: 6 of 6 caught.
+  - No killpg: the test hangs on `waitpid`, stopped by hand.
+  - No waitpid, no fd close, and catching only OSError on the standby path all fail.
+  - Unbounded first kill: 10.8 s, fail. Unbounded `_stop`: 11.0 s, fail.
+- Targeted: test_live, test_supervisor, test_orphans, test_runs, test_jobs, test_memcap: 170 passed, 1 skipped. `make lint` exit 0 (mypy found one fd variable type clash, fixed before the commit).
+- Full suite: not run here; it runs at the gate after V23 (lead).
+
+LEAD ITEMS A B BUILT
+
+## Bounded reap after a failed spawn setup (lead item, 2026-11-16)
+
+Original commit 88a664ef, now e16bc62.
+- `supervisor.spawn` reaps a child whose setup failed with a WNOHANG loop of at most `GONE_WAIT_S` (`_reap_within`). At the deadline it logs "outlived SIGKILL" and goes on, so it never blocks the API.
+- The spawn-failure test lowers `GONE_WAIT_S` to 0.5 s and uses a child that only a kill can end. It fails with a clear message, and its finally block kills any survivor.
+- The no-killpg mutant now fails in 5.5 s instead of hanging. Targeted (supervisor, live, orphans): 50 passed.
+
+## RECOVERY after the UF Dropbox outage (2026-11-22 02:23 EST)
+
+Dropbox wiped `.git`, `data/` and `worktrees/`. The lead's replay rebuilt v3/V25 with 5 of 10 commits, and those were not sound:
+- 3d274af overwrote `api/b2p_api/supervisor.py` with the content of `live.py`.
+- BN-1 fix and BN FIX lost most of their tests.
+That tip is kept as tag `v25-replay-broken-3d274af`.
+
+Rebuilt by this session:
+- Reset to the PREP commit d80f908 (byte-identical to the old 46d18914 report) and merged main 9bcf58b (de70c52).
+- Replayed this session's own transcript in order:
+  - exact Write and Edit inputs;
+  - the Bash python edits, `cat >>` appends and ruff format and fix runs;
+  - mutant `sed`/`cp` steps and errored calls skipped;
+  - one commit at each original point with its original subject. Hooks ran; none skipped.
+- One manual step: main's `app.py` lifespan has new V27 lines after `runner.stop()`. So the BN-2 `runs.close_standby()` line went in by hand at the same place, with the same text.
+
+| old | new | subject |
+|---|---|---|
+| 46d18914 | d80f908 | V25 PREP plan (read only) |
+| 1ea78417 | 3477125 | BN-1 live worker shell |
+| 735b3b11 | 281c789 | BN-1 fix |
+| 9f2c87d8 | eb87e8d | BN-2 standby run child |
+| 2831a09f | 384931a | BN-3 bench/api_p95.py |
+| 01bfcd9d | 7aa822e | BN BUILT report |
+| 8b473305 | 7304cfe | BN FIX (6 files +315/-15, same as the original) |
+| c54b5aa8 | 85a31ae | BN FIX BUILT report |
+| 6b969cd1 | 1fcd226 | lead items A and B |
+| 33857361 | 018b952 | report: lead items A and B |
+| 88a664ef | e16bc62 | bounded reap after a failed spawn setup |
+
+Checks after the rebuild (load 79 to 162, Proxima busy, not judged):
+- Targeted pytest (test_live, test_supervisor, test_orphans, test_runs, test_jobs, test_memcap, bench test_api_p95): 185 passed, 1 skipped.
+  - The original was 179 plus 1 skip. The 6 extra tests come from main's restored test files: test_runs has 56 tests on main, against 71 now with V25's 15 added.
+- `make lint`: ruff clean, mypy no issues in 141 files, import and call lint pass.
+- `make lint` stops at `NOTICE is stale; run b2p data notice`. NOTICE and data.lock equal main's, so this comes from main's data change 9bcf58b, not from V25. Left to the lead (data rule).
+- Not run, per the lead: full suite, e2e, bench. The full suite runs at the gate after V23.
+- Unrecoverable: none. Every file change and commit came back from the transcript.
+
+RECOVERED

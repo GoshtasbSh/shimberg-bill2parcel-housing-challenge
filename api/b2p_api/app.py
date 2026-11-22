@@ -852,6 +852,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 yield
             finally:
                 runner.stop()
+                runs.close_standby()  # V25 BN-2: no idle run child outlives the API
 
     # Session V27 (ARCH-24): refuse an unsafe exposure before anything starts.
     exposure.check_exposure(s)

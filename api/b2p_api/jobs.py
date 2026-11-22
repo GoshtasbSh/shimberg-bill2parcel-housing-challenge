@@ -194,7 +194,11 @@ def _stop_left_child(job: Job) -> None:
     # record whose stored token or group differs is suspect (forged or corrupt): its
     # token is never matched, so only the leader's start time can prove the group.
     token = f"{supervisor.JOB_FLAG}{job.id}"
-    if process.token != token or process.pgid != process.pid:
+    if process.token == "" and process.start and process.pgid == process.pid:
+        # V25 BN FIX 4: a run that took the pre-imported standby child has no argv
+        # token; its leader start time alone proves the group (valid, quiet path).
+        log.info("job %s: standby run child, proved by start time only", job.id)
+    elif process.token != token or process.pgid != process.pid:
         log.warning(
             "job %s: its record names token %r and group %d for pid %d; only the "
             "start time is trusted",
