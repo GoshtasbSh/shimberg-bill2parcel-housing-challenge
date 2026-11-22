@@ -123,6 +123,138 @@ def _leaf(base: Path, name: str, what: str, run: str) -> bytes:
     return p.read_bytes()
 
 
+# WP1c (D-4.12, V25 WP3 part 6 file contract): the slider points of the judged site.
+LEVERS_INDEX = "levers.json"
+CLAUSES_INDEX = "clauses.json"
+AMEND_DIR = "amendments"  # api/b2p_api/amend.AMEND_DIR (V25 file contract)
+AMEND_RECORD = "amendment.json"  # written last: a level without it is unfinished
+AMEND_FIGURE = "figure.json"
+AMEND_SCHEMA = "b2p.amendment/1"
+POINTS_NOTE = "exact pre-computed points; other values need the workbench"
+
+
+def _json_of(base: Path, name: str, what: str, run: str) -> tuple[bytes, Any]:
+    body = _leaf(base, name, what, run)
+    try:
+        return body, json.loads(body)
+    except ValueError:
+        raise ExportRefused(
+            f"refused: the {what} {base.name}/{name} of run {run!r} is not JSON"
+        ) from None
+
+
+def _lever_files(folder: Path, run_hash: str) -> dict[str, bytes]:
+    """The run's baked lever points (V25 levers.bake, <run>/levers/points/<lever>/
+    <level>.json), each unchanged, plus levers.json: per lever its registered levels
+    that are baked, in levers.yaml order, and its default. Only a registered lever at a
+    registered level of this run goes out; anything else is refused."""
+    from b2p import levers  # lazy: keeps the CLI start light
+
+    root = folder / levers.POINTS_DIR
+    if not root.is_dir():
+        return {}
+    run = folder.name
+    table = levers.load_levers()
+    out: dict[str, bytes] = {}
+    index = []
+    for lever_dir in sorted(root.iterdir()):
+        lever = table.get(lever_dir.name)
+        if lever is None or lever_dir.is_symlink() or not lever_dir.is_dir():
+            raise ExportRefused(
+                f"refused: the lever point folder {lever_dir.name!r} of run {run!r} "
+                "is not a registered lever"
+            )
+        names = {f"{float(level)!r}.json": float(level) for level in lever.levels}
+        have: set[float] = set()
+        for p in sorted(lever_dir.iterdir()):
+            if p.name not in names:
+                raise ExportRefused(
+                    f"refused: the lever point {lever_dir.name}/{p.name} of run "
+                    f"{run!r} is not a registered level"
+                )
+            body, point = _json_of(lever_dir, p.name, "lever point", run)
+            if not (
+                isinstance(point, dict)
+                and point.get("schema") == levers.POINT_SCHEMA
+                and point.get("run_hash") == run_hash
+                and point.get("lever") == lever_dir.name
+                and point.get("level") == names[p.name]
+            ):
+                raise ExportRefused(
+                    f"refused: the lever point {lever_dir.name}/{p.name} is not a "
+                    f"point of run {run!r}"
+                )
+            out[f"{levers.GRID_DIR}/{lever_dir.name}/{p.name}"] = body
+            have.add(names[p.name])
+        index.append(
+            {
+                "lever": lever_dir.name,
+                "levels": [float(x) for x in lever.levels if float(x) in have],
+                "default": lever.default,
+            }
+        )
+    if out:
+        out[LEVERS_INDEX] = dumps(
+            {"run_hash": run_hash, "note": POINTS_NOTE, "levers": index}
+        )
+    return out
+
+
+def _clause_files(folder: Path, run_hash: str) -> dict[str, bytes]:
+    """The run's finished clause levels (V25 amend: <run>/amendments/<rule>/<level>/
+    with amendment.json written last), each figure.json unchanged as
+    clauses/<rule>/<level>.json, plus clauses.json: per clause its field, the bill's
+    own value, the finished levels and the affected counties. A level folder without
+    amendment.json is unfinished and skipped; a level of another run, a figure that
+    does not match its record or is not an amended Figure is refused."""
+    from b2p.clauses import AmendedFigure  # lazy: keeps the CLI start light
+
+    root = folder / AMEND_DIR
+    if not root.is_dir():
+        return {}
+    run = folder.name
+    out: dict[str, bytes] = {}
+    index: dict[str, dict[str, Any]] = {}
+    for record_path in sorted(root.glob(f"*/*/{AMEND_RECORD}")):
+        level_dir = record_path.parent
+        rule = _checked_id(level_dir.parent.name, "clause rule id", level_dir)
+        what = "clause level"
+        _, rec = _json_of(level_dir, AMEND_RECORD, what, run)
+        body, _ = _json_of(level_dir, AMEND_FIGURE, what, run)
+        try:
+            fig = AmendedFigure.model_validate_json(body)
+        except ValueError:
+            raise ExportRefused(
+                f"refused: the clause level {rule}/{level_dir.name} of run {run!r} "
+                "has no amended Figure"
+            ) from None
+        ok = (
+            isinstance(rec, dict)
+            and rec.get("schema") == AMEND_SCHEMA
+            and rec.get("base_run_hash") == run_hash == fig.base_run_hash
+            and rec.get("rule_id") == rule == fig.rule_id
+            and isinstance(rec.get("level"), (int, float))
+            and float(rec["level"]) == fig.level
+            and f"{fig.level!r}" == level_dir.name
+        )
+        if not ok:
+            raise ExportRefused(
+                f"refused: the clause level {rule}/{level_dir.name} is not a level "
+                f"of run {run!r}"
+            )
+        out[f"clauses/{rule}/{level_dir.name}.json"] = body
+        entry = index.setdefault(
+            rule,
+            {"rule_id": rule, "field": fig.field, "default": fig.default,
+             "levels": [], "affected": list(fig.affected)},
+        )  # fmt: skip
+        entry["levels"].append(fig.level)
+    if out:
+        rows = [{**e, "levels": sorted(e["levels"])} for _, e in sorted(index.items())]
+        out[CLAUSES_INDEX] = dumps({"run_hash": run_hash, "clauses": rows})
+    return out
+
+
 def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
     """Return one published run's files: source.json and run.json, the run bundle
     (grid_export.run_bundle) of the job's Figures read by answers_from_run, dumped
@@ -220,6 +352,8 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
         files[BETA_SWEEP_FILE] = sweep
     if unit is not None:
         files[PLACES_UNIT_FILE] = unit
+    files.update(_lever_files(folder, answers.run_hash))
+    files.update(_clause_files(folder, answers.run_hash))
     size = sum(len(b) for b in files.values())
     if size > RUN_BYTES_MAX:
         raise ExportRefused(
