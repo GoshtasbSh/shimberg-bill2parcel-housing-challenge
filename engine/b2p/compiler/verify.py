@@ -344,6 +344,9 @@ class EvalResult(BaseModel):
     # Gold rules ("<field> at <clause>") in clauses with no proposal at all: no draft
     # rule of any status and no log rejection cites the clause (AMENDMENT-A2 A2-1).
     gold_without_proposal: list[str] = []
+    # (confidence, matched) for every kept proposal, in draft order: the input of the
+    # compiler-eval confidence-vs-match table (AMENDMENT-A2 A2-11 Y7b, Session V34).
+    confidence_matched: list[tuple[float, bool]] = []
 
 
 def load_gold(path: Path) -> GoldSet:
@@ -468,8 +471,10 @@ def evaluate(
     open_gold = list(gold.rules)
     matched: Counter[str] = Counter()
     cited = 0
+    pairs: list[tuple[float, bool]] = []
     for r in kept:
         hit = _match(r, open_gold)
+        pairs.append((r.confidence, hit is not None))
         if hit is not None:
             open_gold.remove(hit)
             matched[r.field] += 1
@@ -487,6 +492,7 @@ def evaluate(
         citation_accuracy=_ratio(cited, hits),
         rejected_hallucinations=_hallucinations(rules, rejected or []),
         gold_without_proposal=_unproposed(gold, rules, rejected or []),
+        confidence_matched=pairs,
     )
 
 

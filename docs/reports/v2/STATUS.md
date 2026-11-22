@@ -162,6 +162,7 @@ Protocol (RUNBOOK-v2 §1, STATUS.md PROTOCOL). Both tables are append-only. A st
 | V27a | READY | docs/reports/v2/session-V27a.md | merged: pending (WP1 BUILT 7b3b3a4c; gate pending: independent check judge-land-use-planner, judged bench in quiet window) | 2026-11-15 |
 | V27a | READY | docs/reports/v2/session-V27a.md | merged: pending (WP1 CHECK PASS 7b3b3a4c; WP1b BUILT: 48 du/ac reference_arm sensitivity, guard mutant killed, generator fork crash fixed, overlap-only share text; gate pending: judged bench + app suite in quiet window) | 2026-11-15 |
 | V27a | READY | docs/reports/v2/session-V27a.md | merged: c45064c6 2026-11-16 (V27a-FIX BUILT on v3/V27a-fix: scope.options allow-list triplex_fourplex, small_apartments, transit_multifamily (FBC R101.2); benchmarks byte-identical; gate pending: lead checker, gate) | 2026-11-16 |
+| V34 | IN-PROGRESS | docs/reports/v2/session-V34.md | merged: pending | 2026-11-15 |
 
 ## Decisions
 
