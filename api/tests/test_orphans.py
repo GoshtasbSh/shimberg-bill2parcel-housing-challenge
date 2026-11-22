@@ -47,7 +47,7 @@ from b2p_api import supervisor
 from b2p_api.jobs import JobRunner
 CHILD = {CHILD!r}
 workspace, out = Path(sys.argv[1]), sys.argv[2]
-runner = JobRunner(types.SimpleNamespace(workspace=workspace, job_records_max=500))
+runner = JobRunner(types.SimpleNamespace(workspace=workspace, job_records_max=500, jobs_per_user=1))
 runner.start()
 def work(ctx):
     child = supervisor.spawn(["-I", "-c", supervisor.child_code(CHILD), out],
