@@ -227,3 +227,24 @@ Evidence (2026-11-15). The design fixtures were present (34 files) and the scrat
   - An earlier run at load 68 missed 4 workbench tests the same way; they passed alone at load 7 (56 passed).
 - e2e: 158 passed, 44 skipped, exit 0.
 - V34 has not touched any of the timed-out files or the workbench pages.
+
+## Rebuild after the Dropbox outage (2026-11-22)
+
+The lead rebuilt v3/V34 by replay on restored main 39df4e8. The replay brought back the WP2 FIX commit (ada2e13) and the WP2 BUILT report (2a60c8e). It did not bring back these, and the recovery list did not mark them missing:
+- the WP2 code commit (old 39c7eb5): the confidence table in verify.py and evaluation.py, the method.md and README markers, ADDING-A-METHOD.md, compiler-accuracy.json, the FRAME_WORDING copy, the final features.test.ts asserts and the STATUS row;
+- the two report commits (old 85d8874 and 06cd1f2).
+
+I re-applied all of them from this session's recorded edits, using the original subjects. app/src/fixtures/dist.test.ts already equals main's copy, so FIX2 here is the report section only.
+
+One new bug came to light after the restore. In assumption set 1.13.1, distribution is optional (the default is Fixed), but make docs read `entry["distribution"]` directly. I fixed it test-first (WP2 FIX3). A test that hard-coded the old set version 1.11.0 now reads the version from the YAML.
+
+Then I merged main 9bcf58b (6115c13).
+
+Targeted checks after the merge, with the default data dir (not the scratch exports):
+- `make docs` then `git diff`: empty.
+- pytest: 696 passed (test_make_docs, compiler_accuracy, how_sources, methods, yaml_guarded_sites, clause_ledger, calibrate).
+- vitest: content and dist, 28 passed, 1 skipped (design fixtures absent).
+- tsc: clean. ruff, format, mypy, import lint and call lint: clean.
+- No full suite or e2e, per the lead.
+
+Nothing was lost for good.
