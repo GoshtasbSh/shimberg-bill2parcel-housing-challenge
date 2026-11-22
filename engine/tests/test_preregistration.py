@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 import yaml
-from b2p import fit, hazard, methods, protocol
+from b2p import fit, hazard, protocol
 from b2p.evidence import CASE_ESTIMATE, CASE_MIXTURE, load_evidence, screen_reforms
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,17 +27,23 @@ def data() -> dict[str, Any]:
     return out
 
 
+# The default option rule id of the registered protocol (smooth_max@2.0.0 since the
+# team lead's smooth-rule decision 2026-11-19); register_e0 writes under it.
+SMOOTH = "smooth_max@2.0.0"
+
+
 def floor_of() -> fit.Floor:
     return fit.Floor(
         e0=0.0123, capacity_bound=0.01, option_switch=0.0023,
         by_class={c: 0.01 for c in hazard.CLASSES}, u0=100.0, u1=101.2,
-        method=fit.DEFAULT_RULE, numerator="flow", change=0.1, shock_sd=0.0,
+        method=SMOOTH, numerator="flow", change=0.1, shock_sd=0.0,
         unfit=[], emptied=[],
     )  # fmt: skip
 
 
 UNMEASURED = (
-    'beta_floor:\n  max_g@1.0.0:\n    status: "NOT FOUND: not measured (test copy)"\n'
+    "beta_floor:\n  smooth_max@2.0.0:\n"
+    '    status: "NOT FOUND: not measured (test copy)"\n'
     "    e0: null\n"
 )
 
@@ -112,14 +118,25 @@ def test_beta_source_is_a_label_over_cases_c_and_d_and_matches_the_screen() -> N
 
 
 def test_beta_floor_is_keyed_by_the_default_option_rule_id() -> None:
+    """One e0 per option-rule id (A2-M6): max_g@1.0.0 and smooth_max@2.0.0 (the default
+    since 2026-11-19), both re-measured on the FGIO parcels 2026-11-18 vintage (team
+    lead 2026-11-22); max_g's V20 value of the earlier vintage stays superseded."""
     bf = data()["beta_floor"]
-    assert list(bf) == [methods.default_methods()["option_rule"]]
+    assert list(bf) == [fit.DEFAULT_RULE, SMOOTH]
+    assert data()["methods_default"]["option_rule"] == SMOOTH
     row = bf[fit.DEFAULT_RULE]
-    # V20 registration (lead confirmed the input shas, 2026-11-16)
-    assert row["status"] == "measured" and row["e0"] == 0.28407194708753136
+    assert row["status"] == "measured" and row["e0"] == 0.28605669910642284
     assert row["numerator"] == "stock_floor_area"
     assert row["fit_years"] == [2016, 2017, 2018, 2019]
-    assert "b4a2a451" in row["atoms"] and "8ba2a623" in row["atoms"]
+    assert row["remeasure"] == WHY and "208313ab" in row["atoms"]
+    (old,) = row["superseded"]
+    # V20 registration on the earlier vintage (lead confirmed its input shas 2026-11-16)
+    assert old["e0"] == 0.28407194708753136 and old["date"] == ON
+    assert old["label"] == OLD and old["reason"] == WHY
+    assert "b4a2a451" in old["atoms"] and "8ba2a623" in old["atoms"]
+    sm = bf[SMOOTH]
+    assert sm["status"] == "measured" and sm["e0"] > 0.4741  # above the e prior high
+    assert sm["option_switch"] > 0 and "208313ab" in sm["atoms"]
 
 
 def test_no_beta_sweep_is_registered_before_e0() -> None:
@@ -181,7 +198,7 @@ def test_canonical_normalises_only_the_version_token() -> None:
 
 @pytest.mark.parametrize(
     ("old", "new"),
-    [("d_max: 64", "d_max: 65"), ("max_g@1.0.0\n", "mnl@1.0.0\n"),
+    [("d_max: 64", "d_max: 65"), ("smooth_max@2.0.0\n", "mnl@1.0.0\n"),
      ("value: 0.5\n", "value: 0.6\n")],
 )  # fmt: skip
 def test_any_edit_breaks_the_sha(tmp_path: Path, old: str, new: str) -> None:
@@ -199,7 +216,7 @@ def test_register_e0_writes_e0_inside_the_sha(tmp_path: Path) -> None:
     sha = protocol.register_e0(
         floor_of(), fit_years=[2015, 2019], atoms="synthetic", path=p, sha_path=s
     )
-    row = yaml.safe_load(p.read_text(encoding="utf-8"))["beta_floor"][fit.DEFAULT_RULE]
+    row = yaml.safe_load(p.read_text(encoding="utf-8"))["beta_floor"][SMOOTH]
     assert row["e0"] == 0.0123
     assert row["capacity_bound"] == 0.01 and row["option_switch"] == 0.0023
     assert row["numerator"] == "flow" and row["change"] == 0.1
@@ -245,7 +262,98 @@ def test_an_emptied_class_is_written_by_name(tmp_path: Path) -> None:
     by["1-unit"] = float("nan")
     f = dataclasses.replace(floor_of(), by_class=by, emptied=["3-4 units"])
     protocol.register_e0(f, fit_years=[2015], atoms="x", path=p, sha_path=s)
-    row = yaml.safe_load(p.read_text(encoding="utf-8"))["beta_floor"][fit.DEFAULT_RULE]
+    row = yaml.safe_load(p.read_text(encoding="utf-8"))["beta_floor"][SMOOTH]
     assert row["by_class"]["3-4 units"] == "class emptied"
     assert row["by_class"]["1-unit"] is None
     assert row["emptied_classes"] == ["3-4 units"]
+
+
+# --- re-measure after a data change (team lead decision 2026-11-22: every e0 is
+# re-measured on the FGIO parcels 2026-11-18 vintage after the Dropbox outage) -------
+
+WHY = (
+    "re-measured on FGIO parcels 2026-11-18 after the Dropbox outage, team lead "
+    "decision 2026-11-22"
+)
+
+
+OLD = (
+    "superseded (FGIO parcels 2025 vintage, no longer served; Dropbox outage "
+    "2026-11-21)"
+)
+ON = "2026-11-22"
+REM = {"remeasure": WHY, "superseded": OLD, "on": ON}
+
+
+def _measured(tmp_path: Path) -> tuple[Path, Path]:
+    p, s = copy(tmp_path)
+    protocol.register_e0(
+        floor_of(), fit_years=[2015, 2019], atoms="old", path=p, sha_path=s
+    )
+    return p, s
+
+
+def test_a_remeasure_keeps_the_old_value_as_superseded(tmp_path: Path) -> None:
+    import dataclasses
+
+    p, s = _measured(tmp_path)
+    new = dataclasses.replace(
+        floor_of(), e0=0.0456, capacity_bound=0.02, option_switch=0.0256
+    )
+    sha = protocol.register_e0(new, fit_years=[2016, 2019], atoms="new", path=p,
+                               sha_path=s, **REM)  # fmt: skip
+    row = yaml.safe_load(p.read_text(encoding="utf-8"))["beta_floor"][SMOOTH]
+    assert row["e0"] == 0.0456 and row["atoms"] == "new" and row["remeasure"] == WHY
+    old = row["superseded"]
+    assert old == [{"label": OLD, "date": ON, "reason": WHY, "e0": 0.0123,
+                    "capacity_bound": 0.01, "option_switch": 0.0023,
+                    "fit_years": [2015, 2019], "atoms": "old"}]  # fmt: skip
+    assert protocol.check(p, s) == sha
+
+
+def test_a_remeasure_needs_a_reason(tmp_path: Path) -> None:
+    p, s = _measured(tmp_path)
+    for why in (None, "", "  "):
+        with pytest.raises(ValueError, match="already measured"):
+            protocol.register_e0(floor_of(), fit_years=[2015, 2019], atoms="x", path=p,
+                                 sha_path=s, remeasure=why)  # fmt: skip
+
+
+def test_a_remeasure_needs_a_measured_row(tmp_path: Path) -> None:
+    p, s = copy(tmp_path)
+    with pytest.raises(ValueError, match="nothing to re-measure"):
+        protocol.register_e0(floor_of(), fit_years=[2015, 2019], atoms="x", path=p,
+                             sha_path=s, **REM)  # fmt: skip
+
+
+def test_a_former_default_with_a_row_can_be_remeasured(tmp_path: Path) -> None:
+    """max_g@1.0.0 left methods_default (smooth_max@2.0.0 since 2026-11-19) but keeps
+    its beta_floor row (A2-M6); it may be re-measured, never newly added."""
+    import dataclasses
+
+    p, s = _measured(tmp_path)
+    text = p.read_text(encoding="utf-8").replace(
+        "beta_floor:\n", f"beta_floor:\n  {fit.DEFAULT_RULE}:\n    status: measured\n"
+        "    e0: 0.28\n    atoms: old max-g\n", 1)  # fmt: skip
+    p.write_text(text, encoding="utf-8")
+    s.write_text(f"{protocol.sha(p)}  protocol.yaml\n", encoding="utf-8")
+    mg = dataclasses.replace(floor_of(), method=fit.DEFAULT_RULE, e0=0.3)
+    protocol.register_e0(mg, fit_years=[2016, 2019], atoms="new max-g", path=p,
+                         sha_path=s, **REM)  # fmt: skip
+    bf = yaml.safe_load(p.read_text(encoding="utf-8"))["beta_floor"]
+    assert bf[fit.DEFAULT_RULE]["e0"] == 0.3
+    assert bf[fit.DEFAULT_RULE]["superseded"][0]["e0"] == 0.28
+    assert bf[SMOOTH]["e0"] == 0.0123  # the other row untouched
+    other = dataclasses.replace(floor_of(), method="mnl@1.0.0")
+    with pytest.raises(ValueError, match="methods_default"):
+        protocol.register_e0(other, fit_years=[2016, 2019], atoms="x", path=p,
+                             sha_path=s, **REM)  # fmt: skip
+
+
+def test_a_remeasure_needs_a_superseded_label_and_an_iso_date(tmp_path: Path) -> None:
+    p, s = _measured(tmp_path)
+    for kw in ({"superseded": "", "on": ON}, {"superseded": OLD, "on": ""},
+               {"superseded": OLD, "on": "22 Nov"}, {}):  # fmt: skip
+        with pytest.raises(ValueError, match="superseded label and an ISO date"):
+            protocol.register_e0(floor_of(), fit_years=[2015, 2019], atoms="x", path=p,
+                                 sha_path=s, remeasure=WHY, **kw)  # fmt: skip
