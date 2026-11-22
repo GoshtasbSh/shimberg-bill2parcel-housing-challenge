@@ -173,11 +173,12 @@ def bases(
             unknown = True
         else:
             # V20-vac: a year counts only when every row of it comes from an annual
-            # file (period 'annual'); a year-to-date or monthly row makes it partial
+            # file (period 'annual'); a year-to-date, monthly or NULL row makes it
+            # partial (bool_and skips NULL, so coalesce reads it as false)
             for c, y, u in con.execute(
                 "SELECT county_fips, year, sum(units) FROM permits WHERE units IS NOT "
                 "NULL AND county_fips IN (SELECT unnest(?)) GROUP BY 1, 2 "
-                "HAVING bool_and(period = ?)",
+                "HAVING bool_and(coalesce(period = ?, false))",
                 [[str(r[0]) for r in rows], ANNUAL],
             ).fetchall():
                 years.setdefault(str(c), {})[int(y)] = float(u)

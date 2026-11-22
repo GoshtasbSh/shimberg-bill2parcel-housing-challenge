@@ -31,6 +31,7 @@ def _store(
     est: int | None = 2025,
     medium: int | None = 2030,
     partial: dict[int, int] | None = None,
+    unknown: dict[int, int] | None = None,
     period: bool = True,
 ) -> duckdb.DuckDBPyConnection:
     """A synthetic store: per_year rows from annual files (period 'annual'), partial
@@ -58,6 +59,7 @@ def _store(
     )
     rows = [[y, FIPS, n, n, n, n, "annual"] for y, n in per_year.items()]
     rows += [[y, FIPS, n, n, n, n, "year_to_date"] for y, n in (partial or {}).items()]
+    rows += [[y, FIPS, n, n, n, n, None] for y, n in (unknown or {}).items()]
     if rows:  # executemany refuses an empty list (checker LOW, V20-check)
         con.executemany(
             "INSERT INTO p VALUES (?, ?, 'Alachua County', '1-unit', ?, ?, ?, ?, ?)",
@@ -241,3 +243,11 @@ def test_a_store_without_the_period_column_applies_no_floor() -> None:
 def test_an_empty_permits_table_applies_no_floor() -> None:
     b = _bases(_store({}))
     assert b.annual == ANNUAL_BEBR and b.note is not None and "NOT FOUND" in b.note
+
+
+def test_a_null_period_row_makes_its_year_incomplete() -> None:
+    # V20-vac checker LOW: bool_and skips NULL, so 2025 annual 500 plus a NULL-period
+    # row of 100 must not count as a complete year
+    b = _bases(_store({y: 500 for y in range(2015, 2026)}, unknown={2025: 100}))
+    assert b.origin == 2025 and b.window == (2020, 2024)
+    assert b.observed_total == pytest.approx(2500.0)

@@ -174,7 +174,10 @@ def write_manifest(path: Path, manifest: LayerManifest) -> None:
     header = f"# Layer manifest for {name}, written by the b2p layer registry.\n" + (
         "# Session 02 made the registry; edit by hand or with the b2p data commands.\n"
     )
-    _write_yaml(path, manifest.model_dump(mode="json"), header)
+    body = manifest.model_dump(mode="json")
+    if not body.get("source_files"):  # V20-vac: an empty list stays out of the YAML
+        body.pop("source_files", None)
+    _write_yaml(path, body, header)
 
 
 def _write_index(layers: Path, entries: list[IndexEntry]) -> None:
