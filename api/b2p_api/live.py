@@ -229,9 +229,16 @@ class LiveWorker:
             self._child = None
 
     def close(self) -> None:
-        """Stop the worker for good; later requests get LiveFallback("closed")."""
+        """Stop the worker for good; later requests get LiveFallback("closed").
+
+        Never waits for a busy request: the group is killed first (no fd is closed
+        here), so that request reads EOF, falls back as crashed and releases the
+        lock; then the pipes are closed under the lock."""
+        self._closed = True
+        child = self._child
+        if child is not None:
+            supervisor.stop_child(child, grace_s=0.0)
         with self._lock:
-            self._closed = True
             if self._child is not None:
                 self._stop(self._child)
 

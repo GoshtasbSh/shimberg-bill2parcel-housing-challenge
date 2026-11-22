@@ -256,3 +256,26 @@ def test_an_endless_reply_line_stops_at_the_size_cap_not_the_time_limit() -> Non
         assert time.monotonic() - start < 5.0
     finally:
         w.close()
+
+
+def test_close_never_waits_for_a_busy_request() -> None:
+    w = worker(SLOW, time_limit_s=60.0)
+    pid = w.pid
+    got: list[str] = []
+
+    def busy() -> None:
+        try:
+            w.evaluate({"sleep": 60})
+        except live.LiveFallback as exc:
+            got.append(exc.reason)
+
+    t = threading.Thread(target=busy)
+    t.start()
+    time.sleep(0.3)
+    start = time.monotonic()
+    w.close()
+    assert time.monotonic() - start < 5.0
+    t.join(5.0)
+    assert not t.is_alive()
+    assert got == ["crashed"]
+    assert group_gone(pid)
