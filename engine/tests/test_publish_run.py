@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
 from b2p import publish
 from b2p.figure import answers_from_run
 from b2p.grid_export import ExportRefused, dumps
+from b2p.io import spawn
 from b2p.publish import RUN_FILE, RUNS_DIR, SOURCE_FILE, publish_site
 from b2p.runs import run_simulation
 from synth_store import build_sample, write_illustrative_assumptions
@@ -124,19 +124,14 @@ def test_a_damaged_run_folder_is_refused_not_a_traceback(
 # make publish (WP1b): the target calls the b2p publish CLI, so the k refusal holds ---
 
 
-def _make(*args: str) -> subprocess.CompletedProcess[str]:
-    make = shutil.which("make")
-    assert make is not None
-    return subprocess.run(  # noqa: S603 (fixed argument list)
-        [make, "--no-print-directory", "-C", str(ROOT), "publish", *args],
-        capture_output=True,
-        text=True,
-        check=False,
+def _make(*args: str) -> tuple[int, str, str]:
+    # b2p.io.spawn (posix_spawn, never fork): after the in-process run fixture a
+    # forked child segfaults before exec on macOS (seen: make -v exit -11).
+    r = spawn(
+        ["make", "--no-print-directory", "-C", str(ROOT), "publish", *args],
         timeout=300,
-        # close_fds=False lets CPython use posix_spawn: after the in-process run
-        # fixture a forked child segfaults before exec on macOS (seen: make -v -11).
-        close_fds=False,
     )
+    return r.returncode, r.stdout.decode(), r.stderr.decode()
 
 
 def test_make_publish_has_a_target_that_calls_the_cli() -> None:
@@ -157,9 +152,9 @@ def test_make_publish_refuses_while_k_is_null(tmp_path: Path, job: Path) -> None
     # lead sets k with counsel; make publish must refuse and write nothing.
     ws = _workspace(tmp_path, job)
     out = tmp_path / "site"
-    r = _make(f"PUBLISH_WORKSPACE={ws}", f"PUBLISH_OUT={out}")
-    assert r.returncode != 0
-    assert "NOT FOUND" in r.stderr
+    code, _, err = _make(f"PUBLISH_WORKSPACE={ws}", f"PUBLISH_OUT={out}")
+    assert code != 0
+    assert "NOT FOUND" in err
     assert not out.exists()
     assert not list(tmp_path.glob(".site.tmp-*"))
 
@@ -170,7 +165,9 @@ def test_make_publish_with_a_fixture_k_writes_the_site(
     ws = _workspace(tmp_path, job)
     out = tmp_path / "site"
     cfg = _config(tmp_path, FIXTURE_K)
-    r = _make(f"PUBLISH_WORKSPACE={ws}", f"PUBLISH_OUT={out}", f"PUBLISH_CONFIG={cfg}")
-    assert r.returncode == 0, r.stderr
-    assert "1 published runs" in r.stdout
+    code, text, err = _make(
+        f"PUBLISH_WORKSPACE={ws}", f"PUBLISH_OUT={out}", f"PUBLISH_CONFIG={cfg}"
+    )
+    assert code == 0, err
+    assert "1 published runs" in text
     assert (out / RUNS_DIR / job.name / RUN_FILE).is_file()

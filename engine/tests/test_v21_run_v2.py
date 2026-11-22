@@ -766,3 +766,64 @@ def test_the_state_figure_carries_the_demand_label_and_the_uncapped_band(
     )
     assert line in f.cannot_say
     assert line.startswith("uncapped supply potential (before the demand ceiling): ")
+
+
+# V27 (fit_notes label in the static export, after V21's merge): a published 2.x run
+# carries its fit notes in run.json, and publish refuses a 2.x run without its beta
+# sweep (V21 lead condition 2). Planted runs only, never real.
+
+
+def _published(tmp: Path, run: Path, with_sweep: bool) -> tuple[Path, Path]:
+    ws = tmp / "workspace"
+    folder = ws / "projects" / "a-bill"
+    shutil.copytree(run, folder / "runs" / run.name)
+    if with_sweep:
+        shutil.copytree(
+            runs.sweep_folder(run), runs.sweep_folder(folder / "runs" / run.name)
+        )
+    project = {"id": "a-bill", "title": "Planted", "label": "planted, never real",
+               "published_run_id": run.name, "archived_run_ids": []}  # fmt: skip
+    (folder / "project.json").write_text(json.dumps(project), encoding="utf-8")
+    cfg = tmp / "publish.yaml"
+    cfg.write_text("k: 5\n", encoding="utf-8")  # fixture k only
+    return ws, cfg
+
+
+def test_a_published_2x_run_carries_its_fit_notes(
+    unfit_run: Path, tmp_path: Path
+) -> None:
+    from b2p.publish import RUN_FILE, RUNS_DIR, publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=True)
+    out = tmp_path / "site"
+    publish_site(ws, out, cfg)
+    payload = json.loads((out / RUNS_DIR / unfit_run.name / RUN_FILE).read_bytes())
+    want = "12001 3-4 units: no fit-year starts, adds 0 units in 63 of 64 draws"
+    assert payload["fit_notes"] == [want]
+    assert load_run_manifest(unfit_run / "manifest.json").fit_notes == [want]
+
+
+def test_a_fully_fit_run_publishes_an_empty_fit_notes_list(
+    swept: Path, run: Path, tmp_path: Path
+) -> None:
+    from b2p.publish import RUN_FILE, RUNS_DIR, publish_site
+
+    del swept  # the fixture writes run's sweep beside it
+    ws, cfg = _published(tmp_path, run, with_sweep=True)
+    out = tmp_path / "site"
+    publish_site(ws, out, cfg)
+    payload = json.loads((out / RUNS_DIR / run.name / RUN_FILE).read_bytes())
+    assert payload["fit_notes"] == []
+
+
+def test_publish_refuses_a_2x_run_without_its_beta_sweep(
+    unfit_run: Path, tmp_path: Path
+) -> None:
+    from b2p.grid_export import ExportRefused
+    from b2p.publish import publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=False)
+    out = tmp_path / "site"
+    with pytest.raises(ExportRefused, match="b2p run sweep"):
+        publish_site(ws, out, cfg)
+    assert not out.exists()

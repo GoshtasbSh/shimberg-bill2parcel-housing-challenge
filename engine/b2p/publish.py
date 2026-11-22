@@ -4,7 +4,9 @@ assumptions/publish.yaml every publish is refused before anything is read or
 written. Session V27 (WP1b core) made it; WP1c adds the run payload: each published
 run goes out as runs/<run_id>/run.json, the run part of the export (methods map,
 Figures, Variants run ledger) built from the job's own Figures, so the site serves
-byte for byte what the job computed. `make publish` calls the b2p publish CLI."""
+byte for byte what the job computed, with the run's fit notes (V21: classes that add
+0 units in some draws) beside them; a 2.x run without its beta sweep is refused (V21
+lead condition 2). `make publish` calls the b2p publish CLI."""
 
 from __future__ import annotations
 
@@ -105,19 +107,29 @@ def select_published(workspace: Path) -> list[Published]:
 def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
     """Return one published run's files: source.json and run.json, the run bundle
     (grid_export.run_bundle) of the job's Figures read by answers_from_run, dumped
-    unchanged. A damaged run folder or a payload over RUN_BYTES_MAX is refused."""
+    unchanged, plus the manifest's fit_notes (an empty list when every class fits).
+    A 2.x run without its whole beta sweep (runs.require_sweep), a damaged run folder
+    or a payload over RUN_BYTES_MAX is refused."""
     del k  # the Figures carry no cell counts; the lever grids that do use it later
     from b2p.figure import answers_from_run  # lazy: keeps the CLI start light
+    from b2p.manifests import load_run_manifest
+    from b2p.runs import require_sweep
 
     try:
         answers = answers_from_run(folder)
+        notes = list(load_run_manifest(folder / "manifest.json").fit_notes)
     except (OSError, ValueError) as err:
         raise ExportRefused(
             f"refused: run {folder.name!r} of project {project_id!r} is unreadable: "
             f"{type(err).__name__}"
         ) from None
+    try:  # after the read, so a damaged manifest is refused as unreadable above
+        require_sweep(folder)
+    except ValueError as err:
+        raise ExportRefused(str(err)) from None
     figures = [f.model_dump(mode="json") for f in answers.figures]
     bundle = run_bundle(answers.run_hash, answers.methods, figures, [], [])
+    bundle["fit_notes"] = notes  # V21: shown beside the headline, never dropped
     files = {
         SOURCE_FILE: dumps({"project_id": project_id}),
         RUN_FILE: dumps(bundle),

@@ -266,4 +266,27 @@ FOR THE TEAM LEAD
 - Statewide-job 403 (WP2b) still waits: no statewide-job route is on main (exposure.EXPOSED_403 holds compile only).
 - k stays null (OTHER-TEAM, counsel). `make publish` on the real repo refuses until then.
 
-CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), fit_notes label (after V21), publish bench judged by the lead -> V27 (resume)
+## fit_notes label in the export (lead GO 2026-11-22, after V21 merged 9d49a68)
+
+Merged main 9d49a68 at 2994fb9 first. Tests first.
+
+What is built (engine/b2p/publish.py run_payload):
+- run.json carries `fit_notes`: the run manifest's list, unchanged (V21: "<fips> <class>: no fit-year starts, adds 0 units in K of N draws"). The list is empty when every class fits; it is never dropped. The Figures stay byte-equal to the job's (the notes sit beside them, not inside, so the Figure schema is unchanged).
+- Publish now calls V21's `runs.require_sweep` (V21 lead condition 2: static export and publish refuse a 2.x run without its whole beta sweep). The refusal names `b2p run sweep`, and nothing is written. The check runs after the run folder is read, so a damaged manifest is still refused as unreadable.
+
+Tests (in engine/tests/test_v21_run_v2.py, beside V21's planted 2.x fixtures):
+- a published unfit run carries its one fit note;
+- a fully fit run publishes `fit_notes: []`;
+- a 2.x run without its sweep is refused.
+Mutants (each failed, then reverted): notes dropped; sweep guard removed.
+
+Lint fix: `make lint` call_lint flagged `subprocess.run` in test_publish_run.py from d26dcb7. That lint run had passed only because the file was untracked then. The make tests now start make through `b2p.io.spawn` (posix_spawn, V21's one door), which also explains the -11 seen before.
+
+Checks: test_v21_run_v2, test_publish_run, test_publish, test_grid_export, test_cli 208 passed, 1 skipped; bench test_publish_site 6 passed; ruff and mypy clean; `make lint` rc 0; `make guard` rc 0. No full suite.
+
+Bench: off the simulate path; one manifest read per published run. Not timed.
+
+FOR THE TEAM LEAD
+- Question: should the static site also carry the run's beta sweep rows (beta_sweep.json, the "Sensitivity to beta" table the workbench shows)? Publish now requires the sweep but does not export it. Recommended: yes, as runs/<run_id>/beta_sweep.json copied unchanged. It is small and keeps the static site equal to the workbench.
+
+CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead -> V27 (resume)
