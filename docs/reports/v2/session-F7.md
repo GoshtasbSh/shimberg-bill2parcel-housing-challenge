@@ -125,6 +125,10 @@ Not findings (checked): the 390 px "Menu" button is 1x1 px until keyboard focus 
 - No published run folder exists: V27-static `make publish` ships runs/<id>/run.json (Figures and bundle, not the run folder or atoms) and is refused while k is null in `assumptions/publish.yaml`; the V34 release withholds parcel, NAL, SDF and "atom" layers (`engine/b2p/release.py` withheld prefixes, SHIPPABLE_LAYERS has 13 layers, no parcels).
 - So "clone, cd, make setup, make fetch-sample, make reproduce RUN=" cannot match a real run on a fresh clone without a lead decision on data. Question sent to the lead; repro_one_command stays off.
 
+### F7-12 (C) (lead decision 2026-11-22, copy approved)
+- D7/M12 (production copy): the terminal lists clone, cd, `make setup`, `make reproduce-sample` (new feature repro_sample, check: the Makefile target), then `make reproduce RUN=<id>` with its three output lines. Under it two lines: the sample works on a fresh clone, downloads nothing and its numbers are synthetic, not this run's; the RUN command needs the run folder and the Alachua data, fetched first, and a live-service layer can change upstream, so the command then refuses and names each changed input. repro_one_command stays off. Test first: `app/src/pages/public/pages.test.tsx` (red, then green).
+- TEAM LEAD (open, licence): (A) shipping a published run's derived atom tables, replay file and manifest (about 29 MB for the Alachua 2.x run) as a release asset, so `b2p reproduce --from-atoms` works on a fresh clone. The atoms derive from parcel and NAL data that the V34 release withholds; the call is the team lead's with counsel. Also on the release checklist.
+
 ### Masks (item 9)
 masks.json on main: 330 entries, 155 large_area; none PENDING. Every entry has an approver and date (team lead 2026-11-02, -06, -08, -09, -14; project lead 2026-11-08, -09 rulings). Per frame: d1 14, d2 76, d2-loading 41, d2-zoom200 2, d2b 6, d2c 54, d3 2, d5 2, d8 12, m2 2, m3 16, m8 1, m10 12, m12 10, m13 14, m16 11, spec-focus-states 4, w2 1, w3 8, w3c 2, w3d 2, w3e 2, w6 2, components 34. The full table (frame, theme, area_pct, large_area, reason, approver, date) is below.
 

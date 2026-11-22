@@ -7,6 +7,7 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { vocabLabel } from "../../api/vocab";
 import { METHOD_ROWS, MODEL_EQUATIONS } from "../../content/model-sources";
+import { REPRO } from "../../content/reproduce";
 import App from "../../App";
 import { DataSourceProvider } from "../../data/context";
 import { FixtureSource, SYNTHETIC_RUNS } from "../../data/fixtureSource";
@@ -40,12 +41,20 @@ describe("D7 Reproduce (production copy)", () => {
       "$ git clone https://github.com/GoshtasbSh/shimberg-bill2parcel-housing-challenge",
       "$ cd shimberg-bill2parcel-housing-challenge",
       "$ make setup",
+      "$ make reproduce-sample",
       "$ make reproduce RUN=synthetic-run",
       "data.lock 5e5e5e5 verified",
       "512 simulated futures, seed 0",
       "outputs match published run_hash cafe…cafe",
     ]);
     expect(c.textContent).not.toContain("answers.json matches");
+    // F7-12 (C), lead decision 2026-11-22: the fresh-clone command is the synthetic sample, labelled so; the real RUN command says it
+    // needs the Alachua data and that live-service layers can change upstream.
+    expect(screen.getByText(REPRO.sampleNote as string)).toBeInTheDocument();
+    expect(screen.getByText(REPRO.realNote as string)).toBeInTheDocument();
+    expect(REPRO.sampleNote).toContain("synthetic");
+    expect(REPRO.realNote).toMatch(/Alachua data/);
+    expect(REPRO.realNote).toMatch(/change upstream/);
     expect(screen.getByText("synthetic-run")).toBeInTheDocument();
     expect(screen.getByText("0.0.0-synthetic")).toBeInTheDocument();
     expect(screen.getByText("512 · seed 0")).toBeInTheDocument();
@@ -61,7 +70,7 @@ describe("D7 Reproduce (production copy)", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     open(`/fl/hb9999/9999/reproduce?run_hash=${OK}`);
     fireEvent.click(await screen.findByRole("button", { name: "Copy" }));
-    expect(writeText).toHaveBeenCalledWith("git clone https://github.com/GoshtasbSh/shimberg-bill2parcel-housing-challenge\ncd shimberg-bill2parcel-housing-challenge\nmake setup\nmake reproduce RUN=synthetic-run");
+    expect(writeText).toHaveBeenCalledWith("git clone https://github.com/GoshtasbSh/shimberg-bill2parcel-housing-challenge\ncd shimberg-bill2parcel-housing-challenge\nmake setup\nmake reproduce-sample\nmake reproduce RUN=synthetic-run");
   });
 });
 

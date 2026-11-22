@@ -59,7 +59,7 @@ function Terminal({ slug, shell, info, phone }: { slug: Slug; shell: ShellUnit; 
   const head = headline(shell);
   const c = REPRO.commands;
   const o = REPRO.output;
-  const commands = [c.clone, c.cd, c.setup, c.run?.(info.run_id) ?? null].filter((x): x is string => x !== null);
+  const commands = [c.clone, c.cd, c.setup, c.sample, c.run?.(info.run_id) ?? null].filter((x): x is string => x !== null);
   const output = o
     ? [info.lock_sha ? o.lock(info.lock_sha.slice(0, 7)) : null, head ? o.futures(count(head.n_draws), String(info.seed)) : null, o.match(short(info.run_hash, 4, 4))].filter((x): x is string => x !== null)
     : [];
@@ -144,6 +144,13 @@ function Body({ slug, shell, info, methods, readOnly, phone }: { slug: Slug; she
           </Card>
         ) : null}
         <Terminal slug={slug} shell={shell} info={info} phone={phone} />
+        {/* F7-12 (C): what each command needs; production copy only (the frame has no such lines). */}
+        {!FIGMA && (REPRO.sampleNote || REPRO.realNote) ? (
+          <div className="pg-repro-notes">
+            {REPRO.sampleNote ? <p className="t-body-small pg-note">{REPRO.sampleNote}</p> : null}
+            {REPRO.realNote ? <p className="t-body-small pg-note">{REPRO.realNote}</p> : null}
+          </div>
+        ) : null}
         <ol className="pg-steps" {...key(L("Frame[0]"))}>
           {REPRO.steps.map((s, i) =>
             s ? (
