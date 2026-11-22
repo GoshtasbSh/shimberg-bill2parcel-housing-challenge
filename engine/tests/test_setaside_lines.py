@@ -82,3 +82,37 @@ def test_the_cap_rent_line_words() -> None:
         "The 120% AMI cap rent is below market rent on 1 of 4 set-aside parcels "
         "here; on the rest it does not lower rent."
     )
+
+
+ALACHUA_FAR = (
+    "The Live Local floor-area-ratio floor is not modelled. Gainesville and "
+    "unincorporated Alachua County zoning set no floor-area ratio (intensity is by "
+    "density and height, both modelled); a few smaller cities set one, and it is not "
+    "in the model."
+)
+
+
+def test_the_far_floor_line_is_specific_where_researched_and_plain_elsewhere(
+    run: Path,
+) -> None:
+    """Lead FAR decision (2026-11-22): the FAR floor is not wired; a Figure of a bill
+    with a recorded floor_area_ratio rule says so, in the researched words for
+    Alachua (V25 report, FAR research) and in plain words elsewhere."""
+    assert figure.far_line(["12001"]) == ALACHUA_FAR
+    other = figure.far_line(["12003"])
+    assert other.startswith("The Live Local floor-area-ratio floor is not modelled.")
+    assert "Gainesville" not in other
+    assert figure.far_line(["12001", "12003"]) == other
+    seen = 0
+    for fig in answers_from_run(run).figures:
+        f = fig.root
+        if f.scenario != BILL:
+            continue
+        level = getattr(f, "level", None)
+        if level == "county":
+            assert figure.far_line([f.county_fips]) in f.cannot_say
+            seen += 1
+        elif level == "state":
+            assert other in f.cannot_say, "a two-county state Figure: plain words"
+            seen += 1
+    assert seen >= 3

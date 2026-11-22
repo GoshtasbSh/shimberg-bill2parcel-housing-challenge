@@ -360,6 +360,39 @@ BY_RIGHT_LINE = (
 )
 
 
+# V25 (lead FAR decision 2026-11-22): the Live Local FAR floor (s.166.04151(7)(c) and
+# s.125.01055(7)(c), F.S. 2026) is not wired. Researched words per county; the V25
+# report's FAR research table holds the sources (Gainesville LDC Sec. 30-4.20 Table
+# V-8 and Sec. 30-4.13 Table V-2, 2017 adopted text; Alachua County ULDC Sec. 403.12
+# Table 403.12.1; smaller cities from the V11a hand table), accessed 2026-11-22.
+FAR_LINES: dict[str, str] = {
+    "12001": (
+        "The Live Local floor-area-ratio floor is not modelled. Gainesville and "
+        "unincorporated Alachua County zoning set no floor-area ratio (intensity is "
+        "by density and height, both modelled); a few smaller cities set one, and it "
+        "is not in the model."
+    ),
+}
+FAR_LINE = (
+    "The Live Local floor-area-ratio floor is not modelled. Local floor-area ratios "
+    "are not in the model, so the bill's effect may be understated where one binds."
+)
+FAR_FIELD = "floor_area_ratio"
+
+
+def far_line(counties: Sequence[str]) -> str:
+    """The FAR floor line of a Figure over counties: the researched words when the
+    Figure covers one researched county only, else the plain line."""
+    if len(counties) == 1 and counties[0] in FAR_LINES:
+        return FAR_LINES[counties[0]]
+    return FAR_LINE
+
+
+def _far_recorded(m: RunManifest, scenario: str) -> bool:
+    rules = (m.rules_simulated or {}).get(scenario)
+    return rules is not None and any(r.field == FAR_FIELD for r in rules.not_simulated)
+
+
 def term_line(years: float) -> str:
     """V25 (lead decision 2026-11-22): the affordability term no number reads."""
     return (
@@ -579,6 +612,8 @@ def county_figure(
         )
     if row.backtest_pass is None:
         lines.append(NOT_BACKTESTED_LINE)
+    if _far_recorded(m, row.scenario):
+        lines.append(far_line([row.county_fips]))
     rent = (m.set_aside_rent or {}).get(row.scenario, {}).get(row.county_fips)
     if rent is not None:
         lines.append(set_aside_rent_line(rent.parcels, rent.cap_below_market))
@@ -634,6 +669,8 @@ def state_figure(
     fields.update(_stats(draws, (row.scenario, STATE), effect, False, m, lines))
     if not row.pooled_gate_passed:
         lines.append(NO_POOLED_GATE_LINE)
+    if _far_recorded(m, row.scenario):
+        lines.append(far_line([c.county_fips for c in counties]))
     rents = (m.set_aside_rent or {}).get(row.scenario)
     if rents:
         lines.append(state_set_aside_rent_line(rents))
