@@ -28,6 +28,7 @@ from b2p.public import (
     clause_levers,
     edited_rules,
     load_rules,
+    place_counties_of,
     rules_hash,
     serialize_draft,
 )
@@ -106,11 +107,16 @@ def _bill(s: Settings, project: store.Project, folder: Path) -> RulesFile:
     raise Refusal(409, "no_bill", "This run used no committed bill of the project.")
 
 
-def _counties(rf: RulesFile, run_counties: list[int]) -> list[int]:
+def _counties(rf: RulesFile, folder: Path, run_counties: list[int]) -> list[int]:
+    """The run counties the bill's scope reaches; a municipality scope reads the
+    run's place table (lead Q2, 2026-11-22), which only a 2.x run has (409 else)."""
     fips = [COUNTY_FIPS[c] for c in run_counties]
     try:
-        reached = affected_counties(rf, fips)
-    except ValueError as exc:  # a municipality scope (no place map here yet)
+        places = (
+            place_counties_of(folder) if rf.scope.applies_to == "municipality" else None
+        )
+        reached = affected_counties(rf, fips, places)
+    except ValueError as exc:
         raise Refusal(409, "clause_scope_not_here", str(exc)) from None
     return [_FIPS_TO_NO[f] for f in reached]
 
@@ -127,7 +133,7 @@ def _levers(
             409, "run_not_finished", "This run has no finished results to amend."
         ) from None
     rf = _bill(s, project, folder)
-    counties = _counties(rf, list(m.counties))
+    counties = _counties(rf, folder, list(m.counties))
     out = [
         ClauseLeverOut(
             rule_id=lv.rule_id, field=lv.field, unit=lv.unit, default=lv.default,

@@ -19,6 +19,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
+
+from b2p.places import PLACE_FILE
 from b2p.rules import RulesFile, read_yaml, value_problems
 
 CLAUSES_FILE = (
@@ -229,3 +232,20 @@ def affected_counties(
         raise ValueError("a municipality scope needs the place to county map")
     reached = {c for p in scope.jurisdictions for c in place_counties.get(p, ())}
     return [c for c in counties if c in reached]
+
+
+def place_counties_of(run: Path) -> dict[str, set[str]]:
+    """Return place_geoid -> the run counties (FIPS) holding it, from a 2.x run's
+    places.parquet (V23 place table; the unincorporated '' is left out). Raise
+    ValueError when the run has no place table (a 1.x run)."""
+    path = Path(run) / PLACE_FILE
+    if not path.is_file():
+        raise ValueError(f"{run} has no {PLACE_FILE} (places come with a 2.x run)")
+    t = pq.read_table(path, columns=["county_fips", "place"])
+    out: dict[str, set[str]] = {}
+    for county, place in zip(
+        t["county_fips"].to_pylist(), t["place"].to_pylist(), strict=True
+    ):
+        if place:
+            out.setdefault(str(place), set()).add(str(county))
+    return out

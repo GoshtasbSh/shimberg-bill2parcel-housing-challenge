@@ -242,3 +242,31 @@ def test_a_finished_2x_run_queues_sweep_levers_then_clauses(
     for j in jobs:
         assert job_waiter(client, j["id"])["state"] == "done"
     assert seen == ["levers", "clauses"], "one job of each, in queue order"
+
+
+def test_a_municipality_bill_reaches_the_counties_of_its_places(
+    client: TestClient, base_run: tuple[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lead Q2: a municipality scope maps its places to run counties through the
+    run's place table (engine test_clauses checks the real table); a run without
+    one is refused 409 with the engine's reason."""
+    from b2p_api import amend
+
+    pid, rid = base_run
+    real = amend._bill
+
+    def town(s: Any, project: Any, folder: Path) -> Any:
+        rf = real(s, project, folder)
+        scope = rf.scope.model_copy(
+            update={"applies_to": "municipality", "jurisdictions": ["1225175"]}
+        )
+        return rf.model_copy(update={"scope": scope})
+
+    monkeypatch.setattr(amend, "_bill", town)
+    r = client.get(f"/api/projects/{pid}/runs/{rid}/clauses")
+    assert r.status_code == 409 and "places" in r.json()["reason"], r.text
+    monkeypatch.setattr(
+        amend, "place_counties_of", lambda folder: {"1225175": {"12001"}}
+    )
+    levers = _clauses(client, pid, rid)
+    assert levers and all(lv["counties"] == [11] for lv in levers)

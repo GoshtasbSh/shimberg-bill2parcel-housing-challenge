@@ -39,6 +39,7 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "affected_counties",
         "clause_levers",
         "edited_rules",
+        "place_counties_of",
     ),
     "b2p.levers": (
         "LEVER_IDS",
@@ -215,6 +216,7 @@ if TYPE_CHECKING:
         affected_counties,
         clause_levers,
         edited_rules,
+        place_counties_of,
     )
     from b2p.cli import PASTE_CODES
     from b2p.compiler import ingest as ingest
@@ -396,6 +398,7 @@ __all__ = [
     "affected_counties",
     "clause_levers",
     "edited_rules",
+    "place_counties_of",
     "bake",
     "evaluate_point",
     "grid",

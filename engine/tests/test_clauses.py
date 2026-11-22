@@ -9,6 +9,15 @@ from pathlib import Path
 import pytest
 from b2p import clauses
 from b2p.rules import RulesFile, load_rules, rules_hash, runnable_problems
+from test_v21_run_v2 import (  # noqa: F401 (pytest fixtures)
+    _class_baseline,
+    _fitted_paths,
+    assumptions,
+    data,
+    reg,
+    run,
+    sha,
+)
 
 BILL = Path(__file__).resolve().parents[2] / "rules" / "livelocal-sb1730-2025.yaml"
 
@@ -101,3 +110,24 @@ def test_levels_are_clamped_to_the_fields_bounds() -> None:
 def test_the_bounds_file_cites_a_source_for_every_bound() -> None:
     for entry in clauses.load_bounds().entries:
         assert entry.source.strip(), entry
+
+
+def test_a_municipality_scope_reaches_the_counties_of_its_places_in_the_run(
+    run: Path,  # noqa: F811
+) -> None:
+    """Lead Q2 (2026-11-22): a 2.x run's places.parquet maps each place_geoid to the
+    run counties holding it (V23 place table); a 1.x run without it is refused."""
+    places = clauses.place_counties_of(run)
+    assert places, "the planted run has places"
+    assert all(v and all(c.startswith("12") for c in v) for v in places.values())
+    place, counties = next(iter(sorted(places.items())))
+    rf = load_rules(BILL)
+    town = rf.model_copy(
+        update={"scope": rf.scope.model_copy(
+            update={"applies_to": "municipality", "jurisdictions": [place]})}
+    )  # fmt: skip
+    assert clauses.affected_counties(town, ["12001"], places) == sorted(
+        set(counties) & {"12001"}
+    )
+    with pytest.raises(ValueError, match="places"):
+        clauses.place_counties_of(run.parent / "no-such-run")
