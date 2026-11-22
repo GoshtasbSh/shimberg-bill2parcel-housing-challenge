@@ -426,7 +426,7 @@ Branch v3/V27-wp1c = v3/V27-static plus a merge of v3/V25 26a1917 (c6543a9, no c
 ## Static point units over the WP1c exports (lead order 2026-11-22, branch v3/V27-wp1c)
 - f6ea287 merges v3/V27-static into v3/V27-wp1c (publish keeps the lever, clause, rules and ledger exports; engine publish tests 69 passed).
 - 133c55e: `DataSource.points(run_hash, req)` with req levers, lever_point, clauses or clause_level. The static adapter fetches only listed files: levers.json, `levers/<lever>/<repr(level)>.json`, clauses.json, `clauses/<rule>/<repr(level)>.json`, sha checked. A lever point's answers go through the V09 validator; a point or level of another run, lever, rule, level or schema is refused. An id that is no slug, or a level whose Python repr name JS cannot match exactly (below 1e-4, from 1e16), fetches nothing. One method for the four keeps the lazy first-route delegate to one line: the four-method form cost +47 B and left 1 B under the cap.
-- gz first route on this branch: default 92,112 to 92,125 B, static 92,111 B (cap 92,160). Tests first: 31 new in src/data/points.test.ts; src/data, compare and static-build 310 passed. make lint rc 0.
+- gz first route on this branch: default 92,112 to 92,125 B, static 92,111 B (cap 92,160). Tests first: 30 new in src/data/points.test.ts; src/data, compare and static-build 310 passed. make lint rc 0.
 - No page reads them yet: the D2d slider card is F6 (Q3 (a)).
 
 CARRYOVER: publish bench judged by the lead, sliders over the exported points (F6, D2d) -> V27 (resume)
