@@ -22,7 +22,12 @@ def _case(seed: int, beta: float, unfit: bool = False) -> tuple[Any, Any, Any, A
         a = np.array(u.alpha, dtype=np.float64)
         a[:, :, 2] = -np.inf
         u = dataclasses.replace(u, alpha=a)
-    cap = methods.resolve(methods.default_methods())
+    cap = methods.resolve(  # the max_g fast path (V21)
+        {
+            **methods.default_methods(),
+            "option_rule": methods.ref("option_rule", "max_g"),
+        }
+    )
     lim = np.full(atoms.n_rows, 40.0)
     return atoms, u, cap, lim
 
@@ -77,14 +82,15 @@ def test_at_beta_0_only_atoms_with_two_or_more_valid_options_are_priced(
     assert sum(s.size for s in seen) == int((nv >= 2).sum()) * tiles
 
 
-def test_above_beta_0_single_option_atoms_are_priced_but_empty_ones_never(
+def test_above_beta_0_only_empty_atoms_are_free_and_single_ones_are_priced(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     atoms, u, cap, lim = _case(41, 0.3)
     nv = np.asarray(atoms.valid).sum(axis=1)
+    free = hazard.g_free(atoms, u, None, cap.option_rule)
+    assert free is not None and (free == (nv == 0)).all()
     seen = _priced(monkeypatch)
     hazard.evaluate(atoms, u, ceiling=lim, methods=cap, settle=False)
-    assert all((s >= 1).all() for s in seen)
     assert any((s == 1).any() for s in seen)
 
 
@@ -111,3 +117,68 @@ def test_an_uncertified_single_option_is_priced(
 def test_another_option_rule_gets_no_fast_path() -> None:
     atoms, u, _, _ = _case(41, 0.0)
     assert hazard.g_free(atoms, u, None, methods.mnl) is None
+
+
+# --- checker items on e9922e90 (lead, 2026-11-19) -----------------------------------
+
+from test_v21_rdev import _r_draws, _terms, _with  # noqa: E402
+
+
+def test_unfit_pooled_draws_give_no_2_to_4_units_on_both_paths() -> None:
+    """A pooled 2-4 alpha that is NaN (unfit, read as -inf by with_alpha) or -inf
+    in a draw adds 0 units to the 2-units and 3-4 units classes in that draw, and
+    the fast path keeps the bytes."""
+    from b2p import hazard_draws
+
+    atoms, u, cap, lim = _case(45, 0.0)
+    a = np.array(u.alpha, dtype=np.float64)
+    pooled = [hazard.CLASSES.index("2-units"), hazard.CLASSES.index("3-4 units")]
+    for c in pooled:
+        a[0, :, c] = np.nan
+        a[1, :, c] = -np.inf
+        a[2:, :, c] = 3.0  # a strong hazard elsewhere, so the zeros are not chance
+    u = hazard_draws.with_alpha(u, a)
+    fast = hazard.evaluate(atoms, u, ceiling=lim, methods=cap)
+    _same(fast, hazard.evaluate(atoms, u, ceiling=lim, methods=cap, fast=False))
+    for c in pooled:
+        assert (fast.units[:, c, :2] == 0.0).all()
+        assert (fast.units[:, c, 2:] > 0.0).any()
+    assert np.isfinite(fast.units).all()
+
+
+def test_an_r_dev_atom_with_one_option_at_beta_0_is_priced_not_skipped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from test_hazard import _parcels
+
+    base = _parcels(7, 1500, 3, 4, 2)
+    terms = _terms(base, 7, 0.5)
+    atoms = _with(base, terms)
+    u = _r_draws(dataclasses.replace(_draws(7, N, 2), beta=np.zeros(N)), 7)
+    cap = methods.resolve(
+        {**methods.default_methods(),
+         "option_rule": methods.ref("option_rule", "max_g"),
+         "demand_ceiling": methods.ref("demand_ceiling", "none")}
+    )  # fmt: skip
+    nv = np.asarray(atoms.valid).sum(axis=1)
+    dep = terms.dependent()
+    assert ((nv == 1) & dep).any() and ((nv == 1) & ~dep).any()
+    free = hazard.g_free(atoms, u, None, cap.option_rule)
+    assert free is not None
+    assert not free[(nv == 1) & dep].any()
+    assert free[(nv == 1) & ~dep].any()
+    seen = _priced(monkeypatch)
+    fast = hazard.evaluate(atoms, u, methods=cap)
+    monkeypatch.undo()
+    assert sum(int((s == 1).sum()) for s in seen) > 0  # one-option r_dev atoms priced
+    _same(fast, hazard.evaluate(atoms, u, methods=cap, fast=False))
+
+
+def test_a_free_mask_is_refused_under_any_rule_but_the_settled_max_g() -> None:
+    atoms, u, _, lim = _case(41, 0.0)
+    # mnl is not registered (A2-M10): the default methods with its rule swapped in
+    mnl = methods.resolve(methods.default_methods())._replace(option_rule=methods.mnl)
+    mask = np.asarray(atoms.valid).sum(axis=1) == 0
+    with pytest.raises(ValueError, match="free"):
+        hazard.block_sums(atoms, u, methods=mnl, settle=False, free=mask)
+    hazard.block_sums(atoms, u, methods=mnl, settle=False)  # computes none: fine
