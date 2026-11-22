@@ -12,7 +12,7 @@ import { context } from "./map/flContextData";
 const APP = join(__dirname, "..");
 const budget = JSON.parse(readFileSync(join(APP, "perf-budget.json"), "utf8"));
 let m: ReturnType<typeof measureDist>;
-let ms: ReturnType<typeof measureDist>;
+let ms: ReturnType<typeof measureDist> & { dir: string };
 let out = "";
 
 // one production build per mode: "production" (the live app) and "static" (the judged static site, V27)
@@ -25,7 +25,8 @@ function build(mode: string): string {
 beforeAll(() => {
   out = build("production");
   m = measureDist(out);
-  ms = measureDist(build("static"));
+  const sdir = build("static");
+  ms = { ...measureDist(sdir), dir: sdir };
 }, 300_000);
 
 describe("perf budget (ARCH-18, interim pre-V28)", () => {
@@ -41,6 +42,13 @@ describe("perf budget (ARCH-18, interim pre-V28)", () => {
   it("the static site's first-route JS is at most 90 KB gzip too (ARCH-18 cap, V27)", () => {
     expect(ms.firstRouteJs.files.length).toBeGreaterThan(0);
     expect(ms.firstRouteJs.gzipBytes).toBeLessThanOrEqual(budget.caps.firstRouteJsGzipBytes);
+  });
+  it("the lazy pages' marks and the lazy validator runtime are not in the first-route JS (V27)", () => {
+    for (const [dir, mm] of [[out, m], [ms.dir, ms]] as const) {
+      const first = mm.firstRouteJs.files.map((f) => readFileSync(join(dir, f), "utf8")).join("\n");
+      expect(first).toContain("brand-dots"); // the probe is real: Brand is first-route
+      for (const probe of ["seal-disc", "tierchip", "srcmark", ">=55296&&"]) expect(first).not.toContain(probe);
+    }
   });
   it("the gallery is not in the first-route JS (lazy route)", () => {
     expect(m.firstRouteJs.files.some((f) => /Gallery/.test(f))).toBe(false);

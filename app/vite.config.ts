@@ -44,8 +44,10 @@ function fontPreload(): Plugin {
   };
 }
 
-/** Modules the first route loads that lazy pages share: node_modules, figmaKey and the icons of the D1/M1 bars (F5 follow-up 1). */
-const ENTRY_SHARED = /node_modules|src\/kit\/figmaKey|src\/kit\/figma-icons\/(circle-slash|chevron-down|command|file-text|grid|map|menu|moon|search)\.tsx/;
+/** Modules the first route loads that lazy pages share: node_modules, figmaKey and the icons of the D1/M1 bars (F5 follow-up 1).
+ * Session V27 (first-route bytes): only the runtime packages the first route needs (react, react-dom, react-router, scheduler), so
+ * a package only a lazy chunk imports (the ajv runtime of the lazy V09 validator) no longer lands in the first route (-157 B gz). */
+const ENTRY_SHARED = /node_modules\/(react|react-dom|react-router|scheduler)\/|src\/kit\/figmaKey|src\/kit\/figma-icons\/(circle-slash|chevron-down|command|file-text|grid|map|menu|moon|search)\.tsx/;
 
 // Session V28 (BN-3, ARCH-18 / D-4.12): the static judged build (`vite build --mode static`) loads an empty workbench registry in
 // place of src/routes/workbench.tsx, so no workbench page, no API client and no "/api" string reaches dist-static/.
@@ -76,7 +78,9 @@ export default defineConfig(({ mode }) => {
     preview: { proxy, ...(figma ? { port: 4393, strictPort: true } : {}) },
     // F3 run 10: the 2.3 KB U+2192 Inter file is never inlined into the CSS as a data URI (it would load on every page instead of on demand
     // by unicode-range); every other asset keeps the default 4 KB inline limit.
-    build: { outDir: figma ? "dist-figma" : mode === "static" ? "dist-static" : "dist", assetsInlineLimit: (file: string) => (file.endsWith("inter-arrow-wght-normal.woff2") ? false : undefined), rolldownOptions: { output: { codeSplitting: { groups: [{ name: "shared", test: ENTRY_SHARED, priority: 10 }] } } } },
+    // Session V27 (first-route bytes): no modulepreload polyfill (-265 B gz). Every browser with native modulepreload is unchanged;
+    // one without it (Safari before 17) fetches each chunk when it is imported, the same code and pages.
+    build: { modulePreload: { polyfill: false }, outDir: figma ? "dist-figma" : mode === "static" ? "dist-static" : "dist", assetsInlineLimit: (file: string) => (file.endsWith("inter-arrow-wght-normal.woff2") ? false : undefined), rolldownOptions: { output: { codeSplitting: { groups: [{ name: "shared", test: ENTRY_SHARED, priority: 10 }] } } } },
     test: {
       environment: "jsdom",
       setupFiles: ["./src/test-setup.ts"],

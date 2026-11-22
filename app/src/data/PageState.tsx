@@ -16,7 +16,7 @@ import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState
 import { Link, useLocation } from "react-router";
 import { REFUSAL_TITLE } from "../gate/refusalTitle";
 import { Card } from "../kit/Card";
-import { FixtureBanner } from "../kit/Panel";
+import { FixtureBanner } from "../kit/FixtureBanner";
 import type { Result } from "./source";
 
 /** ARCH-18 unknown-run page title (11-ARCHITECTURE.md ARCH-18 quote). */
