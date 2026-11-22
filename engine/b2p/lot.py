@@ -396,3 +396,106 @@ def lot_changes(
         ]
         out.append(LotChanges(scenario, bool(np.asarray(scope)[0]), changes, limits))
     return out
+
+
+@dataclass(frozen=True)
+class OptionFacts:
+    """One option of the lot on one side, as the deterministic run priced it (USD;
+    None where the run has no number): allowed, units, the value, the cost lines and
+    their total, the residual (value minus every cost, the margin the hazard reads
+    as g x acquisition), the PROXY flag and the missing inputs."""
+
+    scenario: str
+    side: str
+    option: str
+    allowed: bool | None
+    units: float | None
+    value: float | None
+    cost_hard_soft: float | None
+    cost_fees: float | None
+    cost_parking: float | None
+    cost_review: float | None
+    cost_total: float | None
+    residual: float | None
+    proxy: bool
+    missing: str | None
+
+
+_FACT_COLUMNS = (
+    "allowed", "units", "value", "cost_hard_soft", "cost_fees", "cost_parking",
+    "cost_review", "cost_total", "residual",
+)  # fmt: skip
+
+
+def _num(x: Any) -> float | None:
+    if x is None:
+        return None
+    v = float(x)
+    return v if np.isfinite(v) else None
+
+
+def lot_facts(ctx: LotRun, co_no: int, parcel_id: str) -> list[OptionFacts] | None:
+    """Return the lot's priced options per side (today, then each scenario's bill
+    side and its own today), or None when the lot is not in the run."""
+    import json
+
+    import pyarrow.parquet as pq
+
+    from b2p.atoms import lot_rows, run_sides
+    from b2p.pipeline import RUN_OPTIONS
+
+    det = _det_of(ctx, co_no)
+    if det is None:
+        return None
+    rows = lot_rows(det, int(co_no), str(parcel_id))
+    if rows is None:
+        return None
+    run = json.loads((det / "run.json").read_text(encoding="utf-8"))
+    out: list[OptionFacts] = []
+    for scenario, side, path in run_sides(det, run):
+        schema = set(pq.read_schema(path).names)
+        today_file = path.name == "today.parquet"
+        names = {}
+        for c in _FACT_COLUMNS:
+            if today_file:
+                names[c] = f"{c}_today"
+            elif c == "allowed":
+                names[c] = "allowed_under_bill"
+            elif c == "units":
+                names[c] = "units_bill"
+            else:
+                names[c] = c
+        names["missing"] = "missing_today" if today_file else "missing"
+        names["proxy"] = "proxy_flag"
+        cols = [v for v in names.values() if v in schema]
+        t = pq.read_table(path, columns=cols).take(rows).to_pydict()
+
+        def val(
+            key: str, i: int, t: dict[str, list[Any]] = t, names: dict[str, str] = names
+        ) -> Any:
+            col = names[key]
+            return t[col][i] if col in t else None
+
+        for i, option in enumerate(RUN_OPTIONS):
+            allowed = val("allowed", i)
+            out.append(
+                OptionFacts(
+                    scenario=scenario,
+                    side=side,
+                    option=option,
+                    allowed=None if allowed is None else bool(allowed),
+                    units=_num(val("units", i)),
+                    value=_num(val("value", i)),
+                    cost_hard_soft=_num(val("cost_hard_soft", i)),
+                    cost_fees=_num(val("cost_fees", i)),
+                    cost_parking=_num(val("cost_parking", i)),
+                    cost_review=_num(val("cost_review", i)),
+                    cost_total=_num(val("cost_total", i)),
+                    residual=_num(val("residual", i)),
+                    proxy=bool(val("proxy", i) or False),
+                    missing=(str(val("missing", i)) or None)
+                    if val("missing", i) is not None
+                    else None,
+                )  # fmt: skip
+            )
+    return out

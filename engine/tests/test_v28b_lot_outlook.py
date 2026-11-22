@@ -132,3 +132,24 @@ def test_every_changed_field_has_a_clause_or_a_source_label(
             assert c.direction is None  # A1-1: rules carry no direction yet
     assert seen > 0
     assert lot.lot_changes(ctx, 11, "no-such-parcel", data) is None
+
+
+def test_the_priced_options_of_one_lot(
+    ctx: lot.LotRun,
+    run: Path,  # noqa: F811
+) -> None:
+    from b2p.pipeline import RUN_OPTIONS
+
+    facts = lot.lot_facts(ctx, 11, lots_of(run)[0])
+    assert facts is not None
+    keys = {(f.scenario, f.side) for f in facts}
+    outlook = lot.lot_outlook(ctx, 11, lots_of(run)[0])
+    assert outlook is not None and keys == set(outlook.sides)
+    assert {("today", "today"), (SCENARIOS[0], "bill")} <= keys
+    for key in keys:
+        assert [f.option for f in facts if (f.scenario, f.side) == key] == list(
+            RUN_OPTIONS
+        )
+    priced = [f for f in facts if f.value is not None and f.cost_total is not None]
+    assert priced and all(f.cost_total >= 0 for f in priced)  # type: ignore[operator]
+    assert lot.lot_facts(ctx, 11, "no-such-parcel") is None
