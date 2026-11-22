@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: docs geo-context setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample publish
+.PHONY: docs geo-context setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval release api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample publish
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -185,6 +185,12 @@ publish:
 # commit the file after any change to the gold, the recordings or the compiler.
 compiler-eval:
 	uv run b2p compiler-accuracy
+# Session V34 WP1 (D-4.9): the release folder (data.lock, NOTICE, release.json,
+# SHA256SUMS, one tar per shippable source and county) in OUT, which must not exist.
+# Nothing is uploaded; counsel-held, fetch-only and public-record rows never ship.
+OUT ?= workspace/release
+release:
+	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p release build --out "$(OUT)"
 # Session 08: the API on 127.0.0.1:8000. Without B2P_WORKSPACE, make api first seeds the
 # synthetic sample workspace (workspace/sample, labeled "synthetic sample (illustrative)")
 # when workspace/sample/projects is absent; with B2P_WORKSPACE set it serves that
