@@ -272,6 +272,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/amendments/statewide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Statewide Amendment
+         * @description Queue one supervised run of the project's committed rules over every county of
+         *     the state (B10b); refuse 409 with the missing counties on a machine without them.
+         *     An exposed server answers 403 before this (exposure.EXPOSED_403).
+         */
+        post: operations["statewide_amendment_api_projects__project_id__amendments_statewide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/bill": {
         parameters: {
             query?: never;
@@ -518,6 +540,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/runs/{run_id}/amendments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Amendments
+         * @description The saved amendments of a finished run, by rule id then level.
+         */
+        get: operations["list_amendments_api_projects__project_id__runs__run_id__amendments_get"];
+        put?: never;
+        /**
+         * Amend
+         * @description Answer one amendment: a saved one (200), else 202 with the run job making it.
+         *     An unknown clause or level is refused 400 before any job is queued.
+         */
+        post: operations["amend_api_projects__project_id__runs__run_id__amendments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/runs/{run_id}/amendments/figure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Amendment Figure
+         * @description The amended Figure of a saved amendment (404 no_amendment when none).
+         */
+        get: operations["amendment_figure_api_projects__project_id__runs__run_id__amendments_figure_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/runs/{run_id}/archive": {
         parameters: {
             query?: never;
@@ -598,6 +665,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/runs/{run_id}/clauses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Clauses
+         * @description The clause levers of a finished run's bill, with levels and affected counties.
+         */
+        get: operations["list_clauses_api_projects__project_id__runs__run_id__clauses_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/runs/{run_id}/counties": {
         parameters: {
             query?: never;
@@ -632,6 +719,27 @@ export interface paths {
         get: operations["diff_runs_api_projects__project_id__runs__run_id__diff_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/runs/{run_id}/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Evaluate Point
+         * @description Answer one slider point of a finished run: a saved point, else the live
+         *     worker within LIVE_TIME_S, else 202 with the job that makes it.
+         */
+        post: operations["evaluate_point_api_projects__project_id__runs__run_id__evaluate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -742,6 +850,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/runs/{run_id}/points/{lever}/{level}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Point
+         * @description Return a saved point of a finished run; 404 when it was not made yet.
+         */
+        get: operations["read_point_api_projects__project_id__runs__run_id__points__lever___level__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/runs/{run_id}/publish": {
         parameters: {
             query?: never;
@@ -787,6 +915,107 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AmendRequest
+         * @description One amendment: a clause lever's rule id and one of its levels.
+         */
+        AmendRequest: {
+            /** Level */
+            level: number;
+            /** Rule Id */
+            rule_id: string;
+        };
+        /**
+         * AmendedFigure
+         * @description The amended Figure of a base run's bill with one clause at one level.
+         */
+        AmendedFigure: {
+            /** Affected */
+            affected: string[];
+            /** Base Run Hash */
+            base_run_hash: string;
+            /** Base Run Id */
+            base_run_id: string;
+            /** Change Basis */
+            change_basis: string;
+            /** Default */
+            default: number;
+            /** Field */
+            field: string;
+            /** Labels */
+            labels: string[];
+            /** Level */
+            level: number;
+            /** N Draws */
+            n_draws: number;
+            /** Reran */
+            reran: string[];
+            /**
+             * Reviewer
+             * @default clause-lever
+             */
+            reviewer: string;
+            /** Rows */
+            rows: components["schemas"]["AmendedRow"][];
+            /** Rule Id */
+            rule_id: string;
+            /** Rules Hash */
+            rules_hash: string;
+            /** Scenario */
+            scenario: string;
+            /**
+             * Schema
+             * @default b2p.amended_figure/1
+             * @constant
+             */
+            schema: "b2p.amended_figure/1";
+            /**
+             * Status
+             * @default edited
+             * @constant
+             */
+            status: "edited";
+            /** Units Basis */
+            units_basis: string;
+        };
+        /**
+         * AmendedRow
+         * @description One row of the amended Figure: the state (county_fips "") or a county.
+         */
+        AmendedRow: {
+            amended: components["schemas"]["Band"];
+            amended_change: components["schemas"]["Band"];
+            amended_vs_bill: components["schemas"]["Band"];
+            bill: components["schemas"]["Band"];
+            bill_change: components["schemas"]["Band"];
+            /** County Fips */
+            county_fips: string;
+            today: components["schemas"]["Band"];
+        };
+        /**
+         * Amendment
+         * @description A saved amendment of a run (amendment.json).
+         */
+        Amendment: {
+            /** Affected */
+            affected: number[];
+            /** Base Run Hash */
+            base_run_hash: string;
+            /** Base Run Id */
+            base_run_id: string;
+            /** Counties */
+            counties: number[];
+            /** Level */
+            level: number;
+            /** Rule Id */
+            rule_id: string;
+            /** Rules Hash */
+            rules_hash: string;
+            /** Run Id */
+            run_id: string;
+            /** Schema */
+            schema: string;
+        };
+        /**
          * AnswersFile
          * @description answers.json: the run's methods map once, then every Figure (A2-M2).
          */
@@ -813,6 +1042,22 @@ export interface components {
             items: string[];
             /** Reason */
             reason: string;
+        };
+        /**
+         * Band
+         * @description The median, p10, p90 and mean of draws; p_gt0 on a change only.
+         */
+        Band: {
+            /** Mean */
+            mean: number;
+            /** Median */
+            median: number;
+            /** P10 */
+            p10: number;
+            /** P90 */
+            p90: number;
+            /** P Gt0 */
+            p_gt0?: number | null;
         };
         /**
          * BetaRow
@@ -1024,6 +1269,26 @@ export interface components {
             line_end?: number | null;
             /** Line Start */
             line_start?: number | null;
+        };
+        /**
+         * ClauseLeverOut
+         * @description One clause lever of a run's bill: the rule, its own value and its levels.
+         */
+        ClauseLeverOut: {
+            /** Affected */
+            affected: number[];
+            /** Counties */
+            counties: number[];
+            /** Default */
+            default: number;
+            /** Field */
+            field: string;
+            /** Levels */
+            levels: number[];
+            /** Rule Id */
+            rule_id: string;
+            /** Unit */
+            unit: string;
         };
         /**
          * CommitRequest
@@ -1354,6 +1619,16 @@ export interface components {
             /** Runnable */
             runnable: boolean;
         };
+        /**
+         * EvaluateRequest
+         * @description One slider point: a lever id and one of its registered levels.
+         */
+        EvaluateRequest: {
+            /** Level */
+            level: number;
+            /** Lever */
+            lever: string;
+        };
         /** EvidenceLibrary */
         EvidenceLibrary: {
             /** Limitations */
@@ -1446,7 +1721,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "compile" | "run" | "refresh" | "calibrate" | "sweep";
+            kind: "compile" | "run" | "refresh" | "calibrate" | "sweep" | "levers" | "clauses";
             /**
              * Pins
              * @default []
@@ -2494,6 +2769,32 @@ export interface components {
             uncapped_today?: components["schemas"]["Level"] | null;
         };
         /**
+         * StatewideRequest
+         * @description The body of POST /amendments/statewide: a run request whose counties are every
+         *     county of the state, so it names none.
+         */
+        StatewideRequest: {
+            /**
+             * Benchmarks
+             * @default []
+             */
+            benchmarks: string[];
+            /** Counties */
+            counties?: number[] | null;
+            /** Draws */
+            draws?: number | null;
+            /**
+             * Metric
+             * @default permits_authorized
+             * @enum {string}
+             */
+            metric: "permits_authorized" | "completions" | "stock";
+            /** Rules Version */
+            rules_version?: string | null;
+            /** Seed */
+            seed?: number | null;
+        };
+        /**
          * StepLog
          * @description One compile step as the Compile screen shows it.
          */
@@ -3452,6 +3753,68 @@ export interface operations {
             };
         };
     };
+    statewide_amendment_api_projects__project_id__amendments_statewide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatewideRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     upload_bill_api_projects__project_id__bill_post: {
         parameters: {
             query?: never;
@@ -4327,6 +4690,199 @@ export interface operations {
             };
         };
     };
+    list_amendments_api_projects__project_id__runs__run_id__amendments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Amendment"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    amend_api_projects__project_id__runs__run_id__amendments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AmendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    amendment_figure_api_projects__project_id__runs__run_id__amendments_figure_get: {
+        parameters: {
+            query: {
+                rule_id: string;
+                level: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AmendedFigure"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     archive_run_api_projects__project_id__runs__run_id__archive_post: {
         parameters: {
             query?: never;
@@ -4565,6 +5121,65 @@ export interface operations {
             };
         };
     };
+    list_clauses_api_projects__project_id__runs__run_id__clauses_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClauseLeverOut"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     get_counties_api_projects__project_id__runs__run_id__counties_get: {
         parameters: {
             query: {
@@ -4647,6 +5262,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunDiff"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    evaluate_point_api_projects__project_id__runs__run_id__evaluate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
                 };
             };
             /** @description Bad Request */
@@ -4962,6 +5649,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlacesUnit"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    read_point_api_projects__project_id__runs__run_id__points__lever___level__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+                lever: string;
+                level: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Bad Request */

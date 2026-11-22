@@ -51,8 +51,11 @@ CURRENT_USER: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "b2p_user", default=None
 )
 # ARCH-24 (f): on a non-loopback bind these routes answer 403. Compile reads statutes
-# and runs the language model; V25's statewide-job routes join this list (WP2b).
-EXPOSED_403 = (re.compile(r"^/api/projects/[^/]+/compile(/|$)"),)
+# and runs the language model; V25 WP3 added the statewide amendment-job route.
+EXPOSED_403 = (
+    re.compile(r"^/api/projects/[^/]+/compile(/|$)"),
+    re.compile(r"^/api/projects/[^/]+/amendments/statewide(/|$)"),
+)
 EVALUATE = re.compile(r"/evaluate$")
 # R1 (lead checker 2026-11-16): the weakest argon2id cost a stored hash may have, the
 # OWASP Password Storage Cheat Sheet minimum (m=19456 KiB, t=2, p=1;

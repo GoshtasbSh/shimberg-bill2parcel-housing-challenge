@@ -254,6 +254,23 @@ def test_exposed_compile_routes_return_403(
         assert c.get("/api/projects/p1/compile/log").status_code == 403
 
 
+def test_exposed_statewide_job_route_returns_403(
+    settings: Settings, creds: Path, tls: tuple[Path, Path]
+) -> None:
+    """V25 WP3 (ARCH-24 (f), AM4'): statewide jobs are off on an exposed server."""
+    with _client(_exposed(settings, creds, tls), host="bill2parcel.example.org") as c:
+        assert _login(c) == 204
+        r = c.post("/api/projects/p1/amendments/statewide", json={})
+        assert r.status_code == 403
+        assert r.json()["code"] == "not_on_exposed_server"
+
+
+def test_loopback_statewide_job_route_is_not_blocked(settings: Settings) -> None:
+    with _client(settings) as c:
+        r = c.post("/api/projects/p1/amendments/statewide", json={})
+        assert r.status_code != 403
+
+
 def test_loopback_compile_route_is_not_blocked(settings: Settings) -> None:
     with _client(settings) as c:
         assert c.post("/api/projects/p1/compile", json={}).status_code != 403

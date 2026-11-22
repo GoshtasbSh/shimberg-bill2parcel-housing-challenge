@@ -41,7 +41,12 @@ STOPPED = "The server stopped while this job was running."
 CRASHED = "Something went wrong on the server; the log has details."
 UNREADABLE = "job record unreadable"
 ENDED = "This job has already ended."
-NOT_CANCELLABLE = "Only a queued job or a running run can be cancelled."
+NOT_CANCELLABLE = (
+    "Only a queued job, a running run or a running clauses pre-bake can be cancelled."
+)
+# A running job of these kinds can be cancelled: a run kills its child; a clauses
+# pre-bake (V25 WP3) also stops before its next level.
+CANCELLABLE: frozenset[str] = frozenset({"run", "clauses"})
 CANCEL_WAIT_S = 30.0  # after the group is killed, the worker ends the job well within
 # stop(): once a run's group is dead the worker ends the job (done when the result
 # line came) within milliseconds. estimate: 5 s, the same as KILL_GRACE_S; past it
@@ -52,7 +57,7 @@ _SCRATCH_RE = re.compile(r"\.tmp-[0-9a-f]{64}-([0-9a-f]{32})")
 
 log = logging.getLogger("b2p_api.jobs")
 
-Kind = Literal["compile", "run", "refresh", "calibrate", "sweep"]
+Kind = Literal["compile", "run", "refresh", "calibrate", "sweep", "levers", "clauses"]
 
 
 class JobStep(BaseModel):
@@ -590,7 +595,7 @@ class JobRunner:
                 return
             if job.state != "running":
                 raise Refusal(409, "job_ended", ENDED)
-            if job.kind != "run":
+            if job.kind not in CANCELLABLE:
                 raise Refusal(409, "not_cancellable", NOT_CANCELLABLE)
             self._cancel.add(job.id)
             child = self._children.get(job.id)

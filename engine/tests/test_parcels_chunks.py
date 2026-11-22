@@ -167,19 +167,22 @@ def test_counts_record_distinct_ids_no_geometry_and_excluded_co_no_0_rows(
 
 # Team lead L-1 (2026-11-07): the measured run child fixed memory (two runs, 0.418 and
 # 0.456 GB), the two measured slopes (15,821 and 16,349 bytes per parcel) and the API
-# process (about 0.44 GB) must fit the D-2.5 cap of 8 GB at the default chunk.
+# process (about 0.44 GB) and the live worker's cap (1,280 MiB, V25 WP2) must fit
+# the D-2.5 cap of 8 GB at the default chunk.
 MEASURED_FIXED = (418_000_000, 456_000_000)
 MEASURED_SLOPES = (15_821, 16_349)
 MEASURED_API = 440_000_000
+LIVE_CAP = 1280 * 2**20
 
 
 def test_default_chunk_stays_under_the_cap_with_the_measured_fixed_memory() -> None:
     chunk = store.chunk_parcels({})
     assert chunk % store.CHUNK_BLOCK == 0
-    assert abs(store.DEFAULT_PARCELS_PER_CHUNK - 436_000) <= 4_360  # about 436,000
+    assert abs(store.DEFAULT_PARCELS_PER_CHUNK - 352_000) <= 3_520  # about 352,000
     for fixed in MEASURED_FIXED:
         for slope in MEASURED_SLOPES:
-            assert fixed + slope * chunk + MEASURED_API <= 8 * 10**9, (fixed, slope)
+            peak = fixed + slope * chunk + MEASURED_API + LIVE_CAP
+            assert peak <= 8 * 10**9, (fixed, slope)
 
 
 def test_chunk_env_override_rounds_to_whole_blocks_and_refuses_bad_values() -> None:

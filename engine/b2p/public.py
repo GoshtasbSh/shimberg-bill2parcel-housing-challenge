@@ -27,9 +27,31 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "BYTES_PER_PARCEL",
         "CHUNK_BLOCK",
         "DEFAULT_PARCELS_PER_CHUNK",
+        "LIVE_BYTES",
         "MEMORY_CAP_BYTES",
         "RUN_FIXED_BYTES",
         "RUN_SHARE_BYTES",
+    ),
+    # V25 WP1, WP3 (D-4.5, D-4.12): lever points and grids, one path for both lanes
+    # V25 WP3 (D-3.1, B10b): the clause levers of a bill file
+    "b2p.clauses": (
+        "AmendedFigure",
+        "ClauseLever",
+        "affected_counties",
+        "amended_figure",
+        "amendment_counties",
+        "clause_levers",
+        "edited_rules",
+        "place_counties_of",
+        "pooled_adu_counties",
+    ),
+    "b2p.levers": (
+        "LEVER_IDS",
+        "bake",
+        "evaluate_point",
+        "grid",
+        "load_levers",
+        "point_file",
     ),
     "b2p.livestore": (  # V23 WP2 (ARCH-15): the live worker's mapped run store
         "LiveStore",
@@ -181,6 +203,7 @@ if TYPE_CHECKING:
         BYTES_PER_PARCEL,
         CHUNK_BLOCK,
         DEFAULT_PARCELS_PER_CHUNK,
+        LIVE_BYTES,
         MEMORY_CAP_BYTES,
         RUN_FIXED_BYTES,
         RUN_SHARE_BYTES,
@@ -191,6 +214,17 @@ if TYPE_CHECKING:
         calibrate,
         read_compiler_accuracy,
         run_label,
+    )
+    from b2p.clauses import (
+        AmendedFigure,
+        ClauseLever,
+        affected_counties,
+        amended_figure,
+        amendment_counties,
+        clause_levers,
+        edited_rules,
+        place_counties_of,
+        pooled_adu_counties,
     )
     from b2p.cli import PASTE_CODES
     from b2p.compiler import ingest as ingest
@@ -239,6 +273,14 @@ if TYPE_CHECKING:
     from b2p.hazard import inspect_lot
     from b2p.histograms import FinanceTerms
     from b2p.io import atomic_path, atomic_write, move_dir, move_file, write_once
+    from b2p.levers import (
+        LEVER_IDS,
+        bake,
+        evaluate_point,
+        grid,
+        load_levers,
+        point_file,
+    )
     from b2p.livestore import LiveStore, budget_bytes, county_band
     from b2p.manifests import (
         BetaSweepRow,
@@ -323,6 +365,7 @@ __all__ = [
     "BYTES_PER_PARCEL",
     "CHUNK_BLOCK",
     "DEFAULT_PARCELS_PER_CHUNK",
+    "LIVE_BYTES",
     "MEMORY_CAP_BYTES",
     "RUN_FIXED_BYTES",
     "RUN_SHARE_BYTES",
@@ -358,6 +401,21 @@ __all__ = [
     "BillText",
     "CalibrateError",
     "LiveStore",  # V23 WP2: the live mapped run store (b2p.livestore)
+    "LEVER_IDS",  # V25: the lever points and grids (b2p.levers)
+    "AmendedFigure",  # V25 WP3: the amended Figure of one clause level (b2p.clauses)
+    "ClauseLever",  # V25 WP3: the clause levers of a bill file (b2p.clauses)
+    "affected_counties",
+    "amended_figure",
+    "amendment_counties",
+    "clause_levers",
+    "edited_rules",
+    "place_counties_of",
+    "pooled_adu_counties",
+    "bake",
+    "evaluate_point",
+    "grid",
+    "load_levers",
+    "point_file",
     "ChangelogEntry",
     "ChatRequest",
     "Comparison",
