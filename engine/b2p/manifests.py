@@ -935,6 +935,9 @@ class LayerManifest(BaseModel):
     coverage: str
     snapshot: Snapshot | None
     known_limits: list[str]
+    # V20-vac: every file the fetch reads when it is more than source_url (NOTICE
+    # lists them); left out of the YAML when empty
+    source_files: list[HttpsUrl] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _status_fits(self) -> "LayerManifest":

@@ -110,3 +110,34 @@ def test_cli_check_and_write(
     assert main(["data", "notice"]) == 0
     assert (tmp_path / "NOTICE").read_bytes() == render_notice(synthetic_lock())
     assert main(["data", "notice", "--check"]) == 0
+
+
+def test_a_layer_with_several_source_files_lists_them_all(tmp_path: Path) -> None:
+    # V20-vac checker LOW: rents-acs reads six summary files; the lock row keeps the
+    # manifest's one source_url, so NOTICE lists the manifest's source_files too
+    layer = tmp_path / "syn-a"
+    layer.mkdir()
+    real = (REPO / "layers" / "rents-acs" / "manifest.yaml").read_text()
+    real = real.split("\nsource_files:\n")[0] + "\n"  # the real list, replaced below
+    files = ["https://example.org/synthetic-a", "https://example.org/synthetic-a2"]
+    text = (
+        real.replace("id: rents-acs", "id: syn-a", 1)
+        + "source_files:\n"
+        + "".join(f"- {u}\n" for u in files)
+    )
+    (layer / "manifest.yaml").write_text(text)
+    out = render_notice(synthetic_lock(), layers=tmp_path).decode()
+    part = out[out.index("Source: syn-a") :].split("\n\n")[0]
+    assert (
+        "Files:\n- https://example.org/synthetic-a\n- https://example.org/synthetic-a2"
+        in part
+    )
+    other = out[out.index("Source: syn-e") :].split("\n\n")[0]
+    assert "Files:" not in other
+
+
+def test_the_committed_notice_lists_every_rents_acs_file() -> None:
+    text = (REPO / "NOTICE").read_text()
+    part = text[text.index("Source: rents-acs") :].split("\n\n")[0]
+    for table in ("b25031", "b25111", "b25002", "b25004", "b26001", "b01003"):
+        assert f"acsdt5y2024-{table}.dat" in part, table
