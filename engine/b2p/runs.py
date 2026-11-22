@@ -775,6 +775,7 @@ def _run_simulation(
         # in the next stage.
         cap_fix = cap_fix_report(h, frame, sim)
         chosen = cast(Metric, metric)
+        notes: list[str] = []  # V21: fit notes (2.x only)
         county = county_results(sim, h, flags, chosen)
         tornadoes = {
             sc: tornado(
