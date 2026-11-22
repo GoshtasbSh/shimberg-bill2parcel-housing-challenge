@@ -3,6 +3,7 @@
 # (fit-year mean BPS x (1 - s_exist) per class), 5 x that added to both sides' parcel
 # model units, its own line with bill minus today 0, and the refusals. Session V21
 # made them; every number is random or planted, never real.
+import dataclasses
 import math
 from types import SimpleNamespace
 from typing import Any
