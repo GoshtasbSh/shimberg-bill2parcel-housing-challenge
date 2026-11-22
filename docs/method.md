@@ -23,7 +23,7 @@ The five benchmark rules files run when `--scenarios` is left out.
   9 table below is the retired Session 04 per-class table, kept as history.
 <!-- make docs: versions begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
 - Assumption set: `assumptions/fl-2026q3.yaml` (version 1.13.1). Every number the engine uses that is not a parcel value, a baseline value or a rule value is a key there (section 8). Engine code holds no provisional default: the settings objects (`EligibilitySettings`, `EnvelopeSettings`, `ProFormaSettings`) have no default values and are built with `from_assumptions`, which raises `ValueError` naming every missing key (`b2p.scenario.setting_values`).
-- Methods (AMENDMENT-A2 A2-M1): the default map is demand_ceiling `bebr_identity@1.0.0`, option_rule `smooth_max@2.0.0` (`b2p.methods.DEFAULTS`; section 20).
+- Methods (AMENDMENT-A2 A2-M1): the default map is demand_ceiling `bebr_identity@1.0.0`, option_rule `smooth_max@2.0.0` (`b2p.methods.DEFAULTS`; section 25).
 <!-- make docs: versions end -->
 - UI settings: `b2p.pipeline.RunSettings` may replace any settings object or baseline
   value for one run; replaced baseline values are marked `user` with the old value in
@@ -584,7 +584,7 @@ afterwards works on those.
 <!-- make docs: take-up begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
 ## 13. Draws and the legacy take-up path
 
-The model in force is the hazard model of section 20 (D-1.1; the take-up rates and the local veto are retired by D-4.10, since they double-count what the hazard fits). Until the V21 assumption-set major version, `b2p run simulate` still runs the legacy run path (`b2p.histograms`, `b2p.draws`, `b2p.simulate`): it reads the keys below, and its formulas are the docstrings of those modules. They are listed so the docs match the code; they are not the model the public pages describe.
+The model in force is the hazard model of section 25 (D-1.1; the take-up rates and the local veto are retired by D-4.10, since they double-count what the hazard fits). Until the V21 assumption-set major version, `b2p run simulate` still runs the legacy run path (`b2p.histograms`, `b2p.draws`, `b2p.simulate`): it reads the keys below, and its formulas are the docstrings of those modules. They are listed so the docs match the code; they are not the model the public pages describe.
 
 | key | value | unit | source kind |
 |---|---|---|---|
@@ -1038,7 +1038,7 @@ would understate beta by about that factor.
 **What this is not.** It is not a study mixture: one reform cannot carry one (D-1.4 (c)). It is
 not a measured Florida elasticity, and every Figure that uses beta says so (D-1.4 labels).
 
-## 20. The 2.x hazard run: draw columns, ADU class and new-plat line (Session V21)
+## 21. The 2.x hazard run: draw columns, ADU class and new-plat line (Session V21)
 
 Session V21 added this section (WP2). It describes the 2.x path (assumption set major version 2, the fitted logistic hazard of D-1.1); the 1.x sections above are unchanged.
 
@@ -1069,7 +1069,7 @@ Column 27 is a code constant (`b2p.hazard_draws.ADU_RATE_COLUMN`), like e and th
 - A real fitted file without the field is refused. A planted file without it gets 0 per class, labelled "planted new-plat line: 0 per class, never real".
 - Where 5 x new_plat alone is above the ceiling, the parcel part is 0, the ceiling binds in every draw (also where the uncapped parcel part is 0) and the row reads "new plats alone exceed the demand ceiling; parcel part 0 (D-1.14)".
 
-## 21. County checkpoints and resume (Session V21 WP3, ARCH-14)
+## 22. County checkpoints and resume (Session V21 WP3, ARCH-14)
 
 A simulation run keeps one checkpoint per county chunk, so a run killed part way (a statewide run is many chunks) resumes without building the finished chunks again, to the same bytes as a fresh run.
 - **Where:** `<runs folder>/.ckpt-<run_id>/`. The name is not a run id, so run listings skip it. Each chunk's deterministic folder is written into `.ckpt-<run_id>/deterministic/` and hard-linked into the run folder at publish. The checkpoint folder is removed once the run is published.
@@ -1078,12 +1078,12 @@ A simulation run keeps one checkpoint per county chunk, so a run killed part way
 - **Safety:** the body is a NumPy .npz read with `allow_pickle=False` and a JSON tree whose classes come from an allowlist, so a checkpoint cannot run code. Floats keep their exact bits. Mostly-zero arrays (the histogram bins) are stored as positions and values of their nonzero bit patterns; compression was measured and rejected (0.44 to 0.54 s against 0.05 s, lead decision (c)).
 - **Sweep:** at each run start, checkpoint folders in the same runs folder whose newest file is older than `B2P_CHECKPOINT_SWEEP_DAYS` days (default 7, a positive number) are removed.
 
-## 22. One county set, the fail rule and the partial stamp (Session V21 WP3 part 2, D-2.6)
+## 23. One county set, the fail rule and the partial stamp (Session V21 WP3 part 2, D-2.6)
 - **One county set per run.** A county with no estimate in any scenario (at least no_estimate_county_share of its in-scope parcels are no_estimate under the bill) is left out of every scenario. Its rows in the other scenarios read "left out of every scenario: no estimate in <scenario> (<reason>); one county set per run (D-2.6)". Every state total, county row, ADU, new-plat and SE row uses that one set.
 - **Fail rule.** A county with no data (no parcels in the store) fails the whole run; no partial statewide number is written. A model reason (no_estimate) only excludes the county, as above.
 - **Partial stamp.** When the excluded counties hold more than partial_state_excluded_parcel_share of the run's residential parcels (5%, a "design choice, estimate" in D-2.6), every state result is stamped partial (StateResult.partial with its label). A partial state Figure must carry source_status "partial". The app starts every headline sentence of a partial result with "partial" and draws the stamp; the API's run diff marks a delta partial when either run is. The key is in assumptions/fl-2026q3.yaml (0.05, estimate; Session V30, 2026-11-22); a set without it falls back to 0.05 with the label "estimate, not registered".
 
-## 23. Demand-limited 2.x headlines (Session V21, team lead decision 2026-11-22)
+## 24. Demand-limited 2.x headlines (Session V21, team lead decision 2026-11-22)
 The smooth best-hazard rule and the BEBR demand ceiling stay. Where the ceiling binds in most draws, the 2.x headline is the ceiling minus today, not what the parcels could supply, and every output says so.
 - **Binding share.** `ceiling_binds_share` is the share of draws in which the ceiling caps today or the bill (D-3.5; V20-check, 2026-11-22): a draw counts when the ceiling binds on the bill row or on the scenario's today row (its own, else the shared one) of any estimated county (`Simulated.cap_binds`, the same flags as the new-plat line's share). A county row (beta sweep) gives that county's share.
 - **Flag and label.** `demand_limited` is True when that share is at least `demand_limited_binding_share`; `demand_limited_label` then reads "demand-limited: the BEBR household ceiling binds in N% of draws; the headline is the ceiling minus today, not the parcels' supply", else None.
@@ -1100,7 +1100,7 @@ The smooth best-hazard rule and the BEBR demand ceiling stay. Where the ceiling 
 - Proxy accuracy now (`b2p data proxy-accuracy --county 11`, 1.6 s): 63,746 of 108,795 parcels match (58.6%); verified class not other 63,034 of 85,879 (73.4%); 1,005 verified two_family parcels never match.
 
 <!-- make docs: equations begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
-## 20. Model equations and code map
+## 25. Model equations and code map
 
 Each equation is read from `b2p.hazard.equations()` (EQUATIONS, with equations 2 to 4 from the default option rule's registry entry), with the code that computes it. The How it works page shows the same rows (`app/src/content/model-sources.ts`, written by `tools/how_sources.py`).
 
