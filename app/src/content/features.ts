@@ -12,7 +12,8 @@ export const FEATURES = {
   home_county_table: { session: "F3", check: { route: "/fl/:bill/:run" } },
   // D6 How it works
   how_model_equations: { session: "V17", check: { file: "engine/b2p/hazard.py" } },
-  how_citations: { session: "V17", check: { file: "engine/b2p/citations.yaml" } },
+  // Lead decision "V34 prep answers" 1: the citation rows live in methods.py (CITATIONS); there is no second citations file.
+  how_citations: { session: "V34", check: { file: "engine/b2p/methods.py", contains: "CITATIONS" } },
   how_backtest: { session: "V26", check: { file: "validation/protocol.yaml", contains: "pass_rule" } },
   how_cannot_say: { session: "V09", check: { file: "app/src/api/figure.ts", contains: "cannot_say" } },
   how_data_used: { session: "V28", check: { file: "app/src/data/staticSource.ts" } },

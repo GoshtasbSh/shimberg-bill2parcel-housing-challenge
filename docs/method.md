@@ -920,7 +920,8 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   options make feasible, while the Census counts every new privately owned unit (and
   leaves out ADUs that are not a separate structure, limitation
   `permits_exclude_adus`), so the gap is reported as a coverage gap.
-- Alachua sample (2026-10-11, duckdb on the real store, 2015-2025, 11 years
+- Historical run, not current (assumption set 1.6.0, 2026-10-11; the set is now
+  newer, section 8). Alachua sample (2026-10-11, duckdb on the real store, 2015-2025, 11 years
   observed): observed mean 1,971 units a year (1-unit 779.7, 2-units 4.9, 3-4 units
   1.6, 5+ units 1,184.7). Run `20261011T162426881288Z-8a1d94ab` (assumptions 1.6.0
   before the window keys, seed 42, 1,000 draws, horizon 5): today-side annual median
@@ -986,7 +987,8 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   the take-up keys of section 13, the studies and limitations the library of section
   17; every one is edited in YAML (`docs/defaults-review.md` sections 12, 13.10, 15
   and 16).
-- Alachua sample (2026-10-11, run `20261011T170200205000Z-b2e31b7d`, assumptions
+- Historical run, not current (assumption set 1.6.0, 2026-10-11; the set is now
+  newer, section 8). Alachua sample (2026-10-11, run `20261011T170200205000Z-b2e31b7d`, assumptions
   fl-2026q3 1.6.0 hash f7ac4ab, seed 42, 1,000 draws, horizon 5): backtest 2015-2025,
   today-side annual median 0 (p10 0, p90 9.6) against an observed mean of 1,971 units
   a year, error -1,971, percent error -100, 1 county compared (estimate; the default

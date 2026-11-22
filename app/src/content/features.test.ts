@@ -98,6 +98,15 @@ describe("feature registry", () => {
     for (const id of Object.keys(FEATURES) as FeatureId[]) expect(__B2P_FEATURE__[id], id).toBe(built[id]);
     expect(notDone().map((f) => f.id).sort()).toEqual(Object.keys(built).filter((id) => !built[id]).sort());
   });
+  // Session V34 (WP2): its own claims turn on once make docs and the guide exist; how_citations points at the real
+  // CITATIONS rows in methods.py (lead decision "V34 prep answers" 1), and the D6 copy names methods.py, never a citations.yaml.
+  it("V34 turns on make docs, the adding guide, NOTICE and the citations claim, and nothing it did not build", () => {
+    const built = builtMap(FEATURES, REPO);
+    for (const id of ["how_make_docs", "how_adding_method", "repro_notice", "how_citations"] as FeatureId[]) expect(built[id], id).toBe(true);
+    expect(FEATURES.how_citations.check).toEqual({ file: "engine/b2p/methods.py", contains: "CITATIONS" });
+    expect(COPY[1]).not.toContain("citations.yaml");
+    for (const id of ["repro_run", "repro_download", "how_data_used", "ut_capacity"] as FeatureId[]) expect(FEATURES[id].session, id).not.toBe("V34");
+  });
 });
 
 describe("D7 commands are real in this repository", () => {
