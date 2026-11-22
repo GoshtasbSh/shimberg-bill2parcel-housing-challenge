@@ -1025,10 +1025,10 @@ def _can_settle(
     g0 = b.g(u, t, ov, _rent(u, t, b.millage, ov))[0]  # (m, K), -inf if invalid
     ok = b.valid
     cls = b.cls
-    f_lo = np.where(g0 >= 0.0, b0 * g0, b1 * g0)
-    f_hi = np.where(g0 >= 0.0, b1 * g0, b0 * g0)
-    with np.errstate(invalid="ignore"):
-        up = np.where(ok, az_lo[cls] + f_lo, -np.inf).max(axis=1)
+    with np.errstate(invalid="ignore"):  # beta 0 x g -inf (an invalid slot): masked
+        f_lo = np.where(g0 >= 0.0, b0 * g0, b1 * g0)
+        f_hi = np.where(g0 >= 0.0, b1 * g0, b0 * g0)
+        up =np.where(ok, az_lo[cls] + f_lo, -np.inf).max(axis=1)
         down = np.where(ok, az_hi[cls] + f_hi, np.inf).min(axis=1)
     return np.asarray((up > zs - _GATE_SLACK) | (down < -zs + _GATE_SLACK))
 
