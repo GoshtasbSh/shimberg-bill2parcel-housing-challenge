@@ -78,6 +78,51 @@ def test_lots_differing_only_in_split_costs_never_share_an_atom() -> None:
     assert np.asarray(keep).shape == (grouped.size,)
 
 
+def _split_case(x: dict, slot: np.ndarray, adu: np.ndarray) -> tuple:
+    n = x["key"].shape[0]
+    a = am.Adu(x["adu_fin"], np.zeros(n), np.ones(n), x["adu_valid"])
+    args = (x["key"], x["millage"], x["county"], x["fin"], x["units"], x["sale"],
+            x["valid"], a, None)  # fmt: skip
+    return am.keyed_atoms_split(*args, split=(slot, adu)), am.keyed_atoms_split(
+        *args, group=False, split=(slot, adu)
+    )
+
+
+@pytest.mark.parametrize("case", ["equal", "slot", "empty_slot", "adu", "interleaved"])
+def test_the_split_check_in_lot_order_equals_the_wide_key(case: str) -> None:
+    """V23 WP2 perf: keyed_atoms_split checks the split terms against each group's
+    first lot instead of copying them into atom order; atoms and per-atom terms
+    are byte-equal to grouping on the wide key, and a term in an empty slot or a
+    missing ADU never splits an atom."""
+    x = lots(6)
+    k = x["valid"].shape[1]
+    slot, adu = np.zeros((6, k, 3)), np.zeros((6, 3))
+    if case == "slot":
+        slot[2, 0, 1] = 7.0  # lot 2 pays another parking cost in its valid slot
+    if case == "empty_slot":
+        slot[4, k - 1, 0] = 9.0  # an empty slot: no split
+    if case == "adu":
+        x["adu_valid"][:] = True
+        adu[5, 2] = 3.0
+    if case == "interleaved":  # three row keys, lots out of atom order: each lot
+        # is checked against its own group's first lot, never a position's
+        x["key"][:, 0] = [2, 0, 1, 0, 1, 1]
+        slot[:, 0, 0] = [1.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    (got, _, per), (lot_atoms, _, (s_slot, s_adu)) = _split_case(x, slot, adu)
+    want, keep = hazard.group_atoms_keep(
+        lot_atoms, np.concatenate([s_slot.reshape(6, -1), s_adu], axis=1)
+    )
+    n_want = {"equal": 1, "empty_slot": 1, "interleaved": 5}.get(case, 2)
+    assert got.size == want.size == n_want
+    for name in ("row", "parcels", "fin", "units", "valid"):
+        assert (
+            np.asarray(getattr(got, name)).tobytes()
+            == np.asarray(getattr(want, name)).tobytes()
+        )
+    assert per[0].tobytes() == s_slot[keep].tobytes()
+    assert per[1].tobytes() == s_adu[keep].tobytes()
+
+
 def test_group_atoms_keep_without_extra_is_group_atoms() -> None:
     a = keyed(lots(6), group=False)
     g1 = hazard.group_atoms(a)

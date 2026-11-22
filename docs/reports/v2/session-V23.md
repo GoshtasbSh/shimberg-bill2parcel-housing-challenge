@@ -244,3 +244,88 @@ Items with the GO:
    - Tests: transit siblings merge before evaluate (group units equal within 1e-12) and give the same rollup (1e-9).
    - Builder (load 10 to 19, not judged): evaluate is back to base (3.18 / 3.80 / 3.99 s vs 3.88 / 3.75 / 3.53 s). regroup with the merge: 0.08 s for two calls.
    - Still open: `run_atoms` is about +0.3 to 0.5 s from building the split terms per lot (np.where, gather and the exactness check over 539,670 lot-sides x 18 columns); per-part timings swing 2x at this load. Next: build the split per atom only, or decide at the judged A/B.
+3. Perf, the split terms (lead CONTINUE 2026-11-19 18:05 EST).
+   - `keyed_atoms_split` now checks the split terms in lot order: each lot against its evaluate group's first lot (one gather), masked by the lot's own valid flags (valid is in the evaluate key, so this is exact). The per-atom terms are built from the 25,216 first lots only.
+   - The old path copied the terms of all 539,670 lot-sides into atom order (np.where), concatenated them with the ADU's (21 columns) and compared the copy with its gather. That path is still used, unchanged, only when a group's terms differ (`group_atoms_keep` takes the check as a function of the grouping).
+   - Equality: on the captured Alachua inputs, the atoms and per-atom terms are byte-equal to the old path (25,216 atoms).
+   - Tests (`test_v23_atom_store.py`, 5 new cases): equal terms, a differing slot, a term in an empty slot (no split), a differing ADU, interleaved row keys (lots out of atom order). Each is byte-equal to grouping on the wide key.
+   - Mutants: 3 of 4 killed (the check forced on, the ADU check dropped, the position mapping dropped; the last needed the interleaved case). One survives and is output-equivalent: dropping the valid mask only sends the case to the wide path.
+
+### Merges during WP2
+- v3/V21 cd81e024 (V21 with main 4e25b091 merged), c3ac9f04. One runs.py conflict, kept both sides: V21's outcome_draws output and stochastic_keys import, and V23's place and atom outputs. Main 4e25b091 is now in v3/V23 through V21 (item 1 closed).
+- v3/V21 6b67863d (RunManifest.warnings), clean, e493a7d8.
+
+### WP2 BUILT: the live store (ARCH-15, D-4.4, D-2.5), 78f81879 and f95d4350
+- `engine/b2p/livestore.py` (new), exported through `b2p.public` (LiveStore, budget_bytes, county_band).
+- `LiveStore.open(run)`:
+  - Every release file of the run (`atoms/<fips>.parquet`, `places.parquet`) is checked against its sha in the manifest outputs; a mismatch is refused.
+  - Each gets an uncompressed Arrow IPC twin under `<run>/live/`, written whole (`b2p.io.atomic_write`) and recorded in `live/live.json` (run_hash, release sha, IPC sha, stats).
+  - The twin is memory-mapped and read zero-copy (`pa.memory_map` + `ipc.open_file`).
+  - One map per run_hash per store. An LRU closes the least recently used runs while the mapped bytes pass the budget: `B2P_LIVE_BUDGET_MB`, default 1,024 (prep answer 6, `estimate`).
+- A twin that is missing, cut short, recorded for another run or another release sha, or whose bytes miss its sha is rebuilt from the checked release file, never read.
+- Perf: a file is hashed again only when its (size, mtime_ns, inode) differs from the recorded stat. A warm map then costs no 17.5 MB hash.
+- `county_band(table, fips, scenario)` rebuilds the county's bill minus today band from either store:
+  - places plus the group's new-plat line per draw, the scenario's own today when it has one;
+  - the run's percentiles (10, 50, 90, running maximum) and its rounding-noise snap (`rqmc.sign_tol`).
+- The place table gains `new_plat` (the group's five-year new-plat line, repeated on each place row, counted once per group), so the county is rebuilt from the store alone.
+
+Tests (`test_v23_livestore.py`, 10):
+- zero-copy map (allocated bytes stay below 1 MB) and one map per run_hash;
+- release = live by decoded sha;
+- the band from the live and the release store equals counties.json (p10, median, p90) for each scenario;
+- the LRU evicts the oldest run by mapped bytes;
+- a release file with another sha is refused;
+- a cut-short twin and a foreign live.json are rebuilt;
+- a valid but wrong twin (another table) is never read, with either a stale or a forged record;
+- the band snaps 1e-13 noise to 0.
+
+Mutants: 6 of 6 killed. Two needed added tests: the release-sha check, the IPC-sha check and the snap first survived and were fixed by the wrong-twin and snap tests; the stat skip was killed by the wrong-twin test.
+
+### BENCH WP2 (builder; planted Alachua 2.x, fees + parking, 1,024 draws; load 12 to 16; NOT judged)
+
+| measure | release Parquet | live IPC |
+|---|---|---|
+| open + county band, warm (median of 5) | 8.5 / 10.0 ms | 2.1 / 3.2 ms |
+| first open (twins built, one time per run) | n/a | 37 / 52 ms |
+| mapped bytes | n/a | 17,550,132 |
+| RSS rise, cold build included | n/a | 37 MB |
+
+- Before the stat skip, a warm open was 18.8 / 19.2 ms (the hash of every twin and release file).
+- Design estimate (synthetic statewide, 11-ARCHITECTURE ARCH-15): parquet +170 MB, 75-150 ms vs IPC +81 MB, 7-11 ms. These are now replaced by the measured Alachua values above.
+- Summed RSS counts resident mapped pages: macOS psutil has no memory_maps, so the RSS rise is the measure; the resident share of the mapped file is not split out (NOT MEASURED on macOS).
+
+### FOR THE LEAD (WP2)
+- Found (V21, pre-existing on its tip 6b67863d, sent to V21): after any 2.x run in a pytest process, a later subprocess `python -I -c "import b2p.public ..."` dies with SIGSEGV.
+  - `make test` hides it, because test_public sorts before test_v21_* and test_v23_*.
+  - No engine code writes os.environ. A fork after the run's worker threads (evaluate tiles, pyarrow, Accelerate) on macOS is the likely cause.
+- The transit-key perf item: the evaluate share is recovered (WP2 item 2 above). `run_atoms` +0.3 to 0.5 s (split terms per lot) goes to the judged A/B at the gate, as the lead allowed.
+- V21 files touched in WP2: hazard_run.py only (the regroup merge, cell_keys, the cache); additive.
+- Counsel (b): live twins sit in run folders only, never committed.
+
+### BENCH WP2 perf item (builder; load 14 to 41 throughout, NOT judged)
+`make bench` (`alachua_simulate_1024`, 5 warm): not usable for this item.
+- Before (f95d4350 files) total 11.5 s, after 31.4 s. The load rose from 7 to 41 during the second run, and the stage spreads are 28 to 118%.
+- Both runs "regress" equally against `bench/baseline.json` (total 1.6 s, recorded on another setup). Neither is a measure of this change.
+
+| measure | before f95d4350 | after | note |
+|---|---|---|---|
+| split check, CPU, pieces at Alachua shape (min of 7) | 0.25 s | 0.115 s | where+concat+gather+compare vs gather+compare |
+| `keyed_atoms_split` split cost, CPU, captured inputs (min of 11) | 0.41 s | 0.08 s | minus the same call without split |
+| same, median of 11 | 0.31 s | 0.30 s | load 14 to 23, inconclusive |
+| planted 2.x whole run, wall, 5 alternating pairs (median) | 22.2 s | 20.7 s | load 21 to 24, pairs swing -5.8 to +4.3 s |
+
+- What is left of the V23 cost: about 0.1 s in the split check and about 0.1 s reading the three split columns (`_side_lots`). That is about 2% of a 10.4 s quiet run. The transit-key share of evaluate was already recovered (item 2).
+- The judged A/B (whole run, `run_atoms`, `keyed_atoms`, evaluate) is still owed in a quiet window at the gate.
+
+### CHECKS (WP2)
+- The lead asked for pytest only, no full `make test lint` (2026-11-19).
+- `pytest tests/test_v23_*.py tests/test_atoms.py tests/test_hazard.py tests/test_v21_*.py`: `382 passed, 1 skipped in 85.57s` (18:30 EST).
+- ruff check, ruff format --check and mypy on the changed files: clean.
+- The full suite runs at the merge gate.
+- The v3/V21 fit-notes tip is not merged here, per the lead ("do not merge"). Its `_hazard_sim` change (5 return values, notes last) will conflict with V23's 7. Resolve it at the V21-first merge.
+
+WP2 BUILT
+
+### NEXT
+- Lead check of WP2, then GO WP3 (B15b reproduce --from-atoms, byte-equal Figures).
+- The judged bench at the gate. V23 merges to main only after V21.
