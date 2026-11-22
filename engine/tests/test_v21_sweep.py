@@ -132,5 +132,5 @@ def test_sweep_rows_give_each_betas_band_per_county_and_state() -> None:
 
 
 def test_the_sweep_cap_mirrors_v20s_registered_value() -> None:
-    assert hazard_run.PLANTED_SWEEP_CAP == pytest.approx(0.080924)
+    assert pytest.approx(0.080924) == hazard_run.PLANTED_SWEEP_CAP
     assert methods  # noqa: S101 (keeps the import for the run tests)

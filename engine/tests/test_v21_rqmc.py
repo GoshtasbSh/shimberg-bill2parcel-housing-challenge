@@ -4,7 +4,6 @@
 # by the same formula labelled approximate, and "< 1 in N" when the P(>0) SE is 0.
 # Session V21 made them; every number is random.
 import math
-from typing import Any
 
 import numpy as np
 import pytest
