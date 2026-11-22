@@ -269,6 +269,18 @@ def test_wilson_interval_known_values() -> None:
     assert hi == 1.0
 
 
+def test_confidence_outside_0_1_is_clamped_and_nan_is_refused() -> None:
+    """A confidence below 0 goes to the lowest bin and above 1 to the highest (it
+    once fell through to the top bin); NaN has no bin and is refused (checker LOW)."""
+    from b2p.compiler.evaluation import confidence_bins
+
+    rows = confidence_bins([(-0.2, False), (1.7, True)])
+    assert (rows[0]["n"], rows[0]["unmatched"]) == (1, 1)
+    assert (rows[-1]["n"], rows[-1]["matched"]) == (1, 1)
+    with pytest.raises(ValueError, match="NaN"):
+        confidence_bins([(float("nan"), True)])
+
+
 def test_confidence_bins_count_matched_and_unmatched() -> None:
     from b2p.compiler.evaluation import CONFIDENCE_BINS, confidence_bins
 

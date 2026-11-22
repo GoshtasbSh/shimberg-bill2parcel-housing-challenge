@@ -145,7 +145,7 @@ Files: Makefile, README.md, app/src/content/features.ts, app/src/content/feature
 - The planted registry entries that fail the gate: empty citation, unknown citation row, empty contract, no test, a missing test function, empty bench row, an unknown bench case, an id `take_up_rate_adu`, and a formula naming the veto.
 - app/src/content/features.test.ts covers PREP test 8 (V34 claims on, how_citations path, no "citations.yaml" in the shipped copy). It was red first and is green now.
 
-### Evidence (final, at 39c7eb5, scratch exports)
+### Evidence (final, at 39c7eb5, scratch exports; pre-outage, not rerun)
 
 - `make test`: exit 0. pytest 5980 passed, 18 skipped (638.65 s). vitest 57 files, 766 passed, 20 skipped. e2e 158 passed.
 - `make lint`: exit 0 (ruff, format, mypy 121 files, import, call and case lint, NOTICE check, types gate, docs gate, typecheck, lint-hex). `git status` was clean afterwards.
@@ -194,7 +194,7 @@ The lead's WP2 check returned PASS with 4 LOWs. I wrote the tests first and saw 
 4. **Old assumption versions in docs/method.md.** The two Session 06 sample paragraphs that cite assumptions 1.6.0 now open with "Historical run, not current (assumption set 1.6.0, 2026-10-11; the set is now newer, section 8)".
    - Test: `test_an_older_assumption_version_appears_only_in_a_dated_historical_run` checks every paragraph that cites an older set version.
 
-### Test evidence at the original FIX commit (2026-11-15, scratch exports)
+### Test evidence at the original FIX commit (2026-11-15, scratch exports; pre-outage, not rerun)
 
 - `make lint`: exit 0. `git status` was clean afterwards, apart from this report.
 - `make test`: exit 2. pytest: 5990 passed, 18 skipped. vitest: 783 passed, 2 skipped, 1 failed. e2e did not run, because the vitest step stops the target first.
@@ -216,7 +216,7 @@ Tests were written first and run red (3 failed), then green:
 - "still fails on a planted non-year fixture number next to a cited year": a planted 4242 still fails.
 - "passes a real cited year that equals a fixture value": "Casey et al. 2022" and "2026-11-11" pass after the filter and failed before it.
 
-Evidence (2026-11-15). The design fixtures were present (34 files) and the scratch exports were set. The Mac was shared, at load 7 to 68, and two quiet-window SIGSTOP pauses fell during the pytest run.
+Evidence (2026-11-15; pre-outage, not rerun). The design fixtures were present (34 files) and the scratch exports were set. The Mac was shared, at load 7 to 68, and two quiet-window SIGSTOP pauses fell during the pytest run.
 - `make lint`: exit 0.
 - Full pytest run under worktrees/.fulltest.lock: 5988 passed, 2 failed, 18 skipped.
   - Both failures timed out during the pauses and the load: `test_layer_zoning_proxy::test_fetch_writes_the_alachua_partition_with_classes_from_the_lookup` and `test_layer_rents_acs::test_a_file_sent_without_a_last_modified_date_is_refused`.

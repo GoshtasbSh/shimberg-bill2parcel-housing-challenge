@@ -158,6 +158,11 @@ def wilson(k: int, n: int, z: float = WILSON_Z) -> tuple[float | None, float | N
 
 
 def _bin_index(confidence: float) -> int:
+    """The CONFIDENCE_BINS index of a confidence, clamped to [0, 1]; NaN is refused
+    (it has no bin)."""
+    if math.isnan(confidence):
+        raise ValueError("refused: a proposal confidence is NaN; it has no bin")
+    confidence = min(max(confidence, 0.0), 1.0)
     for i, (lo, hi, _) in enumerate(CONFIDENCE_BINS):
         if lo <= confidence < hi:
             return i
