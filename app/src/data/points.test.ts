@@ -12,7 +12,9 @@ const H = answers.run_hash;
 const enc = (v: unknown): Uint8Array<ArrayBuffer> => new TextEncoder().encode(JSON.stringify(v));
 const sha = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
 const LEVERS = { run_hash: H, note: "exact pre-computed points; other values need the workbench", levers: [{ lever: "fee_multiplier", levels: [0, 0.5, 1, 1.5, 2], default: 1 }] };
-const point = (level: number, over: Record<string, unknown> = {}) => ({ schema: "b2p.lever_point/1", run_hash: H, lock_sha: null, lever: "fee_multiplier", level, answers, adu: [], ...over });
+const point = (level: number, over: Record<string, unknown> = {}) => ({ schema: "b2p.lever_point/2", run_hash: H, lock_sha: null, levers_sha: "d".repeat(64), lever: "fee_multiplier", level, answers, adu: [], ...over });
+// a whole answers file of another run (its figures agree with it), so only the point's own run_hash check refuses it (checker J10)
+const other = { ...answers, run_hash: "b".repeat(64), figures: answers.figures.map((f) => ({ ...f, run_hash: "b".repeat(64) })) };
 const CLAUSES = { run_hash: H, clauses: [{ rule_id: "fee-cut", field: "fee_share", default: 0.5, levels: [0.25, 0.75], affected: ["12001"] }] };
 const amended = (level: number, over: Record<string, unknown> = {}) => ({ schema: "b2p.amended_figure/1", base_run_id: H, base_run_hash: H, scenario: "s", rule_id: "fee-cut",
   field: "fee_share", level, default: 0.5, rules_hash: "c".repeat(64), status: "edited", reviewer: "r", affected: ["12001"], reran: ["12001"], n_draws: 64,
@@ -56,7 +58,8 @@ describe("lever units", () => {
     ["another run", point(0.5, { run_hash: "b".repeat(64) })],
     ["another lever", point(0.5, { lever: "rent_scale" })],
     ["another level", point(1.5)],
-    ["another schema", point(0.5, { schema: "b2p.lever_point/2" })],
+    ["another schema (the V25 /1 point, before levers_sha)", point(0.5, { schema: "b2p.lever_point/1" })],
+    ["answers of another run (checker J10)", point(0.5, { answers: other })],
     ["answers of an unknown major", point(0.5, { answers: { ...answers, schema_version: "9.0.0" } })],
   ])("leverPoint refuses %s", async (_n, body) => {
     expect((await staticSource(site({ "levers/fee_multiplier/0.5.json": body })).points(H, { unit: "lever_point", lever: "fee_multiplier", level: 0.5 })).status).toBe("refused");

@@ -1,5 +1,5 @@
 // The exact pre-computed point units of the judged static site (D-4.12, D-3.1; V25 WP3 part 6 file contract as V27 WP1c publishes it):
-// the lever index (levers.json), one baked lever point (levers/<lever>/<level>.json, schema b2p.lever_point/1, its answers through the
+// the lever index (levers.json), one baked lever point (levers/<lever>/<level>.json, schema b2p.lever_point/2, its answers through the
 // V09 validator), the clause index (clauses.json) and one finished clause level (clauses/<rule>/<level>.json, b2p.amended_figure/1).
 // Session V27 made it; createSource loads it on the first point call, so no first route carries it. Nothing here computes a number.
 import type { AnswersFile } from "../api/figure";
@@ -48,7 +48,7 @@ export function parseLevers(d: unknown, run_hash: string): LeversUnit | null {
 }
 
 export function parseLeverPoint(v: Validate, d: unknown, run_hash: string, lever: string, level: number): LeverPointUnit | null {
-  if (!isObj(d) || d.schema !== "b2p.lever_point/1" || d.run_hash !== run_hash || d.lever !== lever || d.level !== level) return null;
+  if (!isObj(d) || d.schema !== "b2p.lever_point/2" || d.run_hash !== run_hash || d.lever !== lever || d.level !== level) return null;
   const a = v.parseAnswers(d.answers);
   if (!a.ok || a.answers.run_hash !== run_hash) return null;
   return { run_hash, lever, level, answers: a.answers };
