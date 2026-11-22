@@ -400,6 +400,20 @@ Tests: test_clause_assembly 5, test_clauses 7, test_amend 12. The targeted set (
 - Targeted tests: 365 passed, 2 skipped. The set: engine clauses, clause assembly, public, import lint, cli imports, levers, v30 config keys, v30 perf guard, parcels chunks; api amend, jobs, evaluate, openapi, memcap; bench tests. The full suite was not run because the lead holds the lock.
 - Lead items 1 to 3 are in WP3 part 6 (a0664df, dd820ce). Item 4: the Q5 targets were written in WP3 part 5, before any measure.
 
+
+## Live worker memory bench (lead item 2026-11-22, while the checkers run on 8dda51c)
+- New files only: bench/live_rss.py and bench/tests/test_live_rss.py (7028cbb). No file checked at 8dda51c changed.
+- The bench starts the API's own live worker (LIVE_HANDLER, live cap). It reads the worker's idle memory after the ready line. Then it serves every registered lever point of a 2.x run while a thread samples supervisor.process_rss (the number the watchdog kills on) every 20 ms.
+- It prints the peak against LIVE_BYTES (1280 MiB, `estimate`) and the D-2.5 sum: run share + API + measured peak against 8e9 B. Numbers are labelled not judged, with the uptime load.
+- It refuses a run where the worker answered no point, so an all-refused run cannot pass as a reading.
+- Run it: `uv run python -m bench.live_rss --run <2.x run> [--data] [--repeats] [--every]`.
+- Tests: 5 (summary and sum, bad samples refused, the sampler sees a planted handler allocate 64 MB, a refused request is not counted). Bench tests: 193 passed.
+- Not measured: a real reading needs a real 2.x Alachua run in the lead's quiet window. On the planted fixtures the child cannot see the tests' fitted-file folder, so it would answer no point.
+
+Still not built (V25 scope):
+- Live p95 at RPC scope and on a synthetic statewide store. This needs a multi-county synthetic fixture; it can be built as new files.
+- amendment.json and figure.json carry no lock_sha and no `synthetic: true` stamp, which the RUNBOOK rule requires of every cache entry. The fix goes in amend.py after the checkers end.
+- The real statewide grid re-bake, statewide p95 and statewide amendment runs are server work (A3, OTHER-TEAM).
 ## NEXT
 - Lead: run the checker. Then, in a quiet window, judge the WP2 chunk A/B (alachua_simulate_1024, reproduce, live_p95) and the Q5 walls.
 - V27 WP1c: export the clause levels from the amendments file contract in WP3 part 6.
