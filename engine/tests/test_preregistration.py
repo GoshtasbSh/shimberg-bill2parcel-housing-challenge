@@ -118,20 +118,25 @@ def test_beta_source_is_a_label_over_cases_c_and_d_and_matches_the_screen() -> N
 
 
 def test_beta_floor_is_keyed_by_the_default_option_rule_id() -> None:
-    """One e0 per option-rule id (A2-M6): max_g@1.0.0 as measured by V20 on the earlier
-    parcel vintage, and smooth_max@2.0.0, the default since 2026-11-19, NOT FOUND
-    until both are re-measured on the 2026-11-18 vintage (team lead 2026-11-22)."""
+    """One e0 per option-rule id (A2-M6): max_g@1.0.0 and smooth_max@2.0.0 (the default
+    since 2026-11-19), both re-measured on the FGIO parcels 2026-11-18 vintage (team
+    lead 2026-11-22); max_g's V20 value of the earlier vintage stays superseded."""
     bf = data()["beta_floor"]
     assert list(bf) == [fit.DEFAULT_RULE, SMOOTH]
     assert data()["methods_default"]["option_rule"] == SMOOTH
-    sm = bf[SMOOTH]
-    assert sm["e0"] is None and sm["status"].startswith("NOT FOUND")
     row = bf[fit.DEFAULT_RULE]
-    # V20 registration (lead confirmed the input shas, 2026-11-16)
-    assert row["status"] == "measured" and row["e0"] == 0.28407194708753136
+    assert row["status"] == "measured" and row["e0"] == 0.28605669910642284
     assert row["numerator"] == "stock_floor_area"
     assert row["fit_years"] == [2016, 2017, 2018, 2019]
-    assert "b4a2a451" in row["atoms"] and "8ba2a623" in row["atoms"]
+    assert row["remeasure"] == WHY and "208313ab" in row["atoms"]
+    (old,) = row["superseded"]
+    # V20 registration on the earlier vintage (lead confirmed its input shas 2026-11-16)
+    assert old["e0"] == 0.28407194708753136 and old["date"] == ON
+    assert old["label"] == OLD and old["reason"] == WHY
+    assert "b4a2a451" in old["atoms"] and "8ba2a623" in old["atoms"]
+    sm = bf[SMOOTH]
+    assert sm["status"] == "measured" and sm["e0"] > 0.4741  # above the e prior high
+    assert sm["option_switch"] > 0 and "208313ab" in sm["atoms"]
 
 
 def test_no_beta_sweep_is_registered_before_e0() -> None:

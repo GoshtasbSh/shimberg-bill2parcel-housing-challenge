@@ -517,9 +517,9 @@ option_class_rule:
 beta_floor:
   max_g@1.0.0:
     status: measured
-    e0: 0.28407194708753136
-    capacity_bound: 0.08103475535015722
-    option_switch: 0.20303719173737414
+    e0: 0.28605669910642284
+    capacity_bound: 0.0810399485174988
+    option_switch: 0.20501675058892405
     by_class:
       1-unit: null
       2-units: null
@@ -527,9 +527,9 @@ beta_floor:
       5+ units: null
     numerator: stock_floor_area
     change: 0.1
-    shock_sd: 0.7875953235936219
-    u0_five_year_units: 1400.3844793492908
-    u1_five_year_units: 1601.8972609382497
+    shock_sd: 0.787397159735705
+    u0_five_year_units: 1402.6593361487976
+    u1_five_year_units: 1605.4459529232818
     unfit_cells: []
     emptied_classes: []
     fit_years:
@@ -538,9 +538,49 @@ beta_floor:
     - 2018
     - 2019
     atoms: fit-year vintage atoms 2016-2019 (b2p.fit_year, rollback >= y-1), stacked 1/4; denominator
-      e0_treated_area (residential living area of the treated 100 m cells, H0 5,942,090 sq ft); replicate
-      SE 5.1e-5; code b4a2a451, data.lock 05c4d881, fl-2026q3.yaml c8970a9c, baseline-zoning.yaml a3d232f2,
-      protocol 8ba2a623
+      e0_treated_area (residential living area of the treated 100 m cells); re-measured on FGIO parcels
+      2026-11-18 after the Dropbox outage, team lead decision 2026-11-22; code 5ee7ad9f, data.lock 208313ab
+    remeasure: re-measured on FGIO parcels 2026-11-18 after the Dropbox outage, team lead decision 2026-11-22
+    superseded:
+    - label: superseded (FGIO parcels 2025 vintage, no longer served; Dropbox outage 2026-11-21)
+      date: '2026-11-22'
+      reason: re-measured on FGIO parcels 2026-11-18 after the Dropbox outage, team lead decision 2026-11-22
+      e0: 0.28407194708753136
+      capacity_bound: 0.08103475535015722
+      option_switch: 0.20303719173737414
+      fit_years:
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      atoms: fit-year vintage atoms 2016-2019 (b2p.fit_year, rollback >= y-1), stacked 1/4; denominator
+        e0_treated_area (residential living area of the treated 100 m cells, H0 5,942,090 sq ft); replicate
+        SE 5.1e-5; code b4a2a451, data.lock 05c4d881, fl-2026q3.yaml c8970a9c, baseline-zoning.yaml a3d232f2,
+        protocol 8ba2a623
   smooth_max@2.0.0:
-    status: "NOT FOUND: to be re-measured on the FGIO parcels 2026-11-18 vintage (team lead decision 2026-11-22)"
-    e0: null
+    status: measured
+    e0: 0.5125928328488318
+    capacity_bound: 0.30543484501709034
+    option_switch: 0.2071579878317415
+    by_class:
+      1-unit: null
+      2-units: null
+      3-4 units: null
+      5+ units: null
+    numerator: stock_floor_area
+    change: 0.1
+    shock_sd: 0.787397159735705
+    u0_five_year_units: 4182.727832971832
+    u1_five_year_units: 4689.269634937538
+    unfit_cells: []
+    emptied_classes: []
+    fit_years:
+    - 2016
+    - 2017
+    - 2018
+    - 2019
+    atoms: smooth best-hazard rule (option_class_rule 2.0.0), pooled 2-4 class; fit-year vintage atoms
+      2016-2019 (b2p.fit_year, rollback >= y-1), stacked 1/4; alpha solved jointly at beta 0 per draw
+      (b2p.smooth, 1024 draws); denominator e0_treated_area as max_g@1.0.0; capacity bound holds the base
+      softmax shares (b2p.smooth.held); re-measured on FGIO parcels 2026-11-18 after the Dropbox outage,
+      team lead decision 2026-11-22; code 5ee7ad9f, data.lock 208313ab

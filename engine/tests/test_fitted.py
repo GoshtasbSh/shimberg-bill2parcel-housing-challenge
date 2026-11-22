@@ -405,7 +405,9 @@ def test_the_e0_record_shas_are_provenance_only(tmp_path: Path) -> None:
     from b2p.pipeline import ASSUMPTIONS
 
     row = yaml.safe_load(protocol.PROTOCOL.read_text("utf-8"))["beta_floor"][METHOD]
-    assert "fl-2026q3.yaml c8970a9c" in " ".join(row["atoms"].split())
+    # the V20 record of the earlier parcel vintage, superseded 2026-11-22
+    old = row["superseded"][0]["atoms"]
+    assert "fl-2026q3.yaml c8970a9c" in " ".join(old.split())
     live = hashlib.sha256(ASSUMPTIONS.read_bytes()).hexdigest()
     assert not live.startswith("c8970a9c")  # the set changed since the record
     path = fitted.write(planted(), tmp_path / "fitted")  # live protocol, measured e0

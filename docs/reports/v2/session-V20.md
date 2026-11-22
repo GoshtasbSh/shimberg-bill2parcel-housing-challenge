@@ -1002,3 +1002,56 @@ READY: unblocks V21
 - Not done: e0 under the pooled rule (diagnostic only) was not run.
 
 READY: unblocks V21
+
+## V20-fit after the Dropbox outage (2026-11-21): rebuild and re-measure on FGIO parcels 2026-11-18 (team lead decision 2026-11-22)
+
+### Rebuilt (old hashes lost)
+- The replayed 4dfc00ec was partial: it held only early drafts of smooth.py and test_smooth.py. Rebuilt from the session record:
+  - Solver fix (was 0cc6bf94): saturated-class test first, 22/22 green.
+  - Rule 2.0.0 text with the formula line, method id, beta notes and floor note; smooth_max@2.0.0 in methods_default and the pass_rule copy; protocol.option_rule; fitted schema 4; fit_write smooth fit and smooth e0 (was 4dfc00ec and 7d8279eb).
+- Merged main 9bcf58b.
+- New: register_e0(remeasure=<reason>, superseded=<label>, on=<ISO date>), tests first.
+  - It replaces a measured e0 only with a reason, a label and a date. The old numbers stay under superseded with label, date and reason.
+  - A method that left methods_default but has a row (max_g@1.0.0) may be re-measured, never newly added.
+- Scratch: V20-scratch's Parcels.gdb was an 11 GB directory copy, identical to main's. It is moved aside to V20-scratch/Parcels.gdb.copy-20261122 (not deleted) and replaced by a symlink to bill2parcel/data/Parcels.gdb. Lock = main 9bcf58b data.lock; verify ok, 191 rows.
+
+### Re-measure (1,024 draws, seed 42, fit years 2016-2019)
+- nal-prior-dor 2023F (no longer served) is not read: fit_year builds atoms from Map Data 2015F-2018F PINs plus current NAL rolled back. Only the V26 backtest origin 2024 reads it.
+- Not byte-identical to the old vintage: atoms kept 23,793 (old 23,801), and H0 moved, so the inputs changed.
+- One protocol change, sha 1dfb8d4781ffb63713444acbfbfe9936439dbf33a99c463ca32d30e311946038 (awaiting lead approval; APPROVED_SHA unchanged).
+  - max_g@1.0.0 re-measured, the old value kept as "superseded (FGIO parcels 2025 vintage, no longer served; Dropbox outage 2026-11-21)", 2026-11-22.
+  - smooth_max@2.0.0 measured.
+
+| value | old (FGIO 2025 vintage) | new (FGIO 2026-11-18) |
+|---|---|---|
+| max_g e0 | 0.28407194708753136 | 0.28605669910642284 (SE 5.1e-5) |
+| max_g capacity_bound / option_switch | 0.08103 / 0.20304 | 0.08104 / 0.20502 |
+| max_g U0 / U1 five-year units | 1,400.38 / 1,601.90 | 1,402.66 / 1,605.45 |
+| H0 (sq ft, mean of years) | 5,942,090 | 5,934,266 |
+| smooth e0 | 0.511822858841108 | 0.51259 (capacity_bound 0.30543, option_switch 0.20716) |
+| beta_cap | 0.080924 | 0.082005 |
+| shock sd | 0.78760 | 0.78740 |
+| atoms kept | 23,801 | 23,793 |
+
+Alpha means at beta 0, old / new:
+- max_g: 1-unit -1.1268 / -1.1304; 2-units -8.2592 / -8.2532; 5+ -1.4839 / -1.4862; 3-4 units unfit in 1,023 of 1,024 draws in both.
+- pooled 2-4: -7.9442 / -7.9388.
+- smooth: 1-unit -4.2659 / -4.2634; pooled 2-4 -8.5836 / -8.5777; 5+ -2.8076 / -2.8024.
+
+At the top sweep beta, old 0.080924 / new 0.082005:
+- smooth: 1-unit -3.2224 / -3.2103; pooled -44.018 / -44.198; 5+ -2.4932 / -2.4841.
+- Unfit draws: 0 in every smooth class at every beta.
+
+- The smooth e0 (0.513) is still above the whole e prior (high 0.4741), so the floor label and caveat stay on every headline. option_switch is positive at every beta.
+- Fitted file: validation/fitted/12001-5fcd8628b1574be9d28c0f1b6bcbe6e2cd6ff59acc52cabde8fe26d4667c689c.json.
+  - Schema 4, protocol 1dfb8d47, data.lock 208313ab, 1,024 draws. It loads as a real file.
+  - code_sha 5ee7ad9f: the fit ran on 4164ccc; 5ee7ad9 changes only register_e0.
+  - The stale 08bf6800 file is removed.
+- Bench (builder timing, not judged; load 160 to 17): 3,634 s wall. max_g e0 2,044 s; build: prepare 86, 4-class sweep 448, pooled 184, smooth sweep 651, smooth e0 213 s. Peak RSS 2.4 GB.
+
+### Open
+- Red until others act: test_methods_default_equals_the_registry_defaults (V21 REGISTRY default) and the 2 approved-sha tests (lead approval of 1dfb8d47).
+- The full make test lint has not run (the lead holds the lock).
+- One-rule check at V21's merge: b2p.smooth agrees with methods.lse_shares within 1e-12 on planted data, then smooth.py imports lse_shares.
+
+READY: unblocks V21
