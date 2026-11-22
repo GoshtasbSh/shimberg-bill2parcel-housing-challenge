@@ -34,6 +34,29 @@ describe("PlaceRollup", () => {
   });
 });
 
+describe("PlaceRollup keys", () => {
+  it("two places with the same name are two rows, keyed by place id", () => {
+    const same = structuredClone(PLACES);
+    same.counties[0].places.push({ ...same.counties[0].places[0], place: "1200002" });
+    render(<PlaceRollup unit={same} fips="12001" scenario="bill1" countyName="X" />);
+    const rows = within(screen.getByRole("table", { name: /cities and towns/i })).getAllByRole("row");
+    expect(rows.filter((r) => r.textContent?.includes("Alpha (synthetic)"))).toHaveLength(2);
+  });
+});
+
+describe("the default synthetic run's place unit", () => {
+  it("loads from the fixture and renders for its county and bill scenario", async () => {
+    const { FixtureSource } = await import("../../data/fixtureSource");
+    const bill = (await import("../../fixtures/synthetic/public/bill.json")).default as { latest_run_of_bill: string };
+    const r = await FixtureSource().places(bill.latest_run_of_bill);
+    expect(r.status).toBe("ok");
+    if (r.status !== "ok") return;
+    const c = r.figure.counties[0];
+    render(<PlaceRollup unit={r.figure} fips={c.county_fips} scenario={c.scenario} countyName="Example County A (synthetic)" />);
+    expect(screen.getByRole("table", { name: /cities and towns/i })).toBeInTheDocument();
+  });
+});
+
 describe("CountyPlaces", () => {
   it("loads the run's place unit from the data source; a refused unit shows not computed and never blocks the page", async () => {
     const { MemoryRouter } = await import("react-router");

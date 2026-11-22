@@ -13,11 +13,12 @@ const range = (b: PlaceBand): string => `${signed(b.p10)} to ${signed(b.p90)}`;
 export function PlaceRollup({ unit, fips, scenario, countyName }: { unit: PlacesUnit | null; fips: string; scenario: string; countyName: string }): React.JSX.Element {
   const c = unit?.counties.find((x) => x.county_fips === fips && x.scenario === scenario);
   if (!c) return <p className="t-body-small cy-sec" data-page-state="empty">{RESULTS_COUNTY.placesNotComputed()}</p>;
-  const rows: Array<{ label: string; band: PlaceBand; total?: boolean }> = [
-    ...c.places.map((p) => ({ label: p.name ?? RESULTS_COUNTY.placesUnnamed(p.place), band: p })),
-    { label: RESULTS_COUNTY.placesUnincorporated(countyName), band: c.unincorporated },
-    { label: RESULTS_COUNTY.placesNewPlats, band: c.new_plat },
-    { label: RESULTS_COUNTY.placesCounty, band: c.county, total: true },
+  // Rows are keyed by place id (two places may share a name); the three county lines take fixed keys no GEOID can take.
+  const rows: Array<{ id: string; label: string; band: PlaceBand; total?: boolean }> = [
+    ...c.places.map((p) => ({ id: `place:${p.place}`, label: p.name ?? RESULTS_COUNTY.placesUnnamed(p.place), band: p })),
+    { id: "unincorporated", label: RESULTS_COUNTY.placesUnincorporated(countyName), band: c.unincorporated },
+    { id: "new_plat", label: RESULTS_COUNTY.placesNewPlats, band: c.new_plat },
+    { id: "county", label: RESULTS_COUNTY.placesCounty, band: c.county, total: true },
   ];
   return (
     <section className="cy-places" aria-labelledby="cy-places-h">
@@ -33,7 +34,7 @@ export function PlaceRollup({ unit, fips, scenario, countyName }: { unit: Places
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.label}>
+            <tr key={r.id}>
               <th scope="row">{r.total ? <strong>{r.label}</strong> : r.label}</th>
               <td className="num">{signed(r.band.median)}</td>
               <td className="num">{range(r.band)}</td>

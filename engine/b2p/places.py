@@ -15,6 +15,7 @@ from __future__ import annotations
 import io
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -35,6 +36,10 @@ UNINCORPORATED = ""
 # below one unit at any county size (design choice, `estimate`).
 GATE_REL = 1e-9
 PLACE_FILE = "places.parquet"
+# V30 (checker 2026-11-22): the place rollup unit the app reads, written by every 2.x
+# run next to PLACE_FILE (place_unit).
+PLACE_UNIT_FILE = "places_unit.json"
+PLACE_LAYER = "places-census"
 TABLE_COLUMNS: tuple[str, ...] = (
     "county_fips", "scenario", "side", "place", "units", "adu", "new_plat",
 )  # fmt: skip
@@ -263,7 +268,12 @@ def place_unit(
         )
         units[key] = np.asarray(rows["units"][i], np.float64)
         plat[key[:3]] = float(rows["new_plat"][i])
-    draws = next((len(v) for v in units.values()), 0)
+    sizes = sorted({len(v) for v in units.values()})
+    if len(sizes) > 1:
+        raise ValueError(
+            f"every place row needs the same number of draws; the table has {sizes}"
+        )
+    draws = sizes[0] if sizes else 0
     zero = np.zeros(draws)
     groups = sorted({(c, s) for (c, s, side, _) in units if side == "bill"})
     out = []
@@ -284,6 +294,11 @@ def place_unit(
         matches: bool | None = None
         if county_diff is not None and (s, c) in county_diff:
             run = np.asarray(county_diff[(s, c)], np.float64)
+            if run.shape != total.shape:
+                raise ValueError(
+                    f"the county outcome of {c} {s} has {run.size} draws; the place "
+                    f"table has {total.size}"
+                )
             gap = np.abs(total - run) / np.maximum(np.abs(run), 1.0)
             matches = bool(
                 run.shape == total.shape and float(gap.max(initial=0)) <= GATE_REL
@@ -304,7 +319,32 @@ def place_unit(
     return {"run_hash": run_hash, "unit": "places", "counties": out}
 
 
+def place_names(data: Path | None) -> dict[str, str]:
+    """Return place GEOID -> Census name from the places-census layer under data
+    (the run's data folder), or {} when there is no such layer (the unit then names
+    a place by its code); the names come from the layer, never written here."""
+    if data is None:
+        return {}
+    from b2p.datalock import layer_dir
+
+    try:
+        folder = layer_dir(PLACE_LAYER, data)
+    except (OSError, ValueError, KeyError):
+        return {}
+    out: dict[str, str] = {}
+    for f in sorted(folder.rglob("*.parquet")) if folder.is_dir() else []:
+        t = pq.read_table(f, columns=["place_geoid", "name"])
+        for g, n in zip(
+            t["place_geoid"].to_pylist(), t["name"].to_pylist(), strict=True
+        ):
+            if isinstance(g, str) and isinstance(n, str):
+                out[g] = n
+    return out
+
+
 __all__ = [
+    "PLACE_UNIT_FILE",
+    "place_names",
     "place_unit",
     "GATE_REL",
     "PLACE_FILE",

@@ -264,6 +264,16 @@ def _canonical(value: Any) -> Any:
     return value
 
 
+def _place_unit_bytes(rolled: Any, per_draw: Any, data: Path, run_hash: str) -> bytes:
+    """The place rollup unit of a 2.x run (places.place_unit) as canonical JSON: the
+    rollup's place table, the place names of the run's data folder and the run's
+    per-draw county outcomes, so every county total is checked against the run."""
+    unit = places.place_unit(
+        places.place_table(rolled), places.place_names(data), run_hash, per_draw.diff
+    )
+    return canonical_bytes(unit)
+
+
 def canonical_bytes(value: Any) -> bytes:
     """Return value as canonical JSON: sorted keys, fixed floats, two-space indent."""
     text = json.dumps(
@@ -1290,6 +1300,12 @@ def _run_simulation(
         if v2:  # A2-10 (V23): the per-place per-draw table, hashed like the others
             (scratch / places.PLACE_FILE).write_bytes(place_body)
             outputs[places.PLACE_FILE] = hashlib.sha256(place_body).hexdigest()
+            # V30 (checker 2026-11-22): the unit the app reads, from the same rollup
+            # and the run's own outcome draws, hashed and fingerprinted like the others
+            unit_body = _place_unit_bytes(rolled, per_draw, root, run_id)
+            (scratch / places.PLACE_UNIT_FILE).write_bytes(unit_body)
+            outputs[places.PLACE_UNIT_FILE] = hashlib.sha256(unit_body).hexdigest()
+            prints[places.PLACE_UNIT_FILE] = numprint.json_print(json.loads(unit_body))
             (scratch / atomstore.ATOM_DIR).mkdir(exist_ok=True)
             for fp, body in sorted(atom_bodies.items()):  # D-4.9: sha in the manifest
                 name = (
@@ -1619,6 +1635,9 @@ def reproduce_from_atoms(
         )
         draws_path = write_outcome_draws(scratch, per_draw, outcome_table(per_draw))
         made[OUTCOME_DRAWS_FILE] = draws_path.read_bytes()
+        made[places.PLACE_UNIT_FILE] = _place_unit_bytes(
+            rolled, per_draw, root, str(m.run_hash)
+        )
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     keys = sorted(made)

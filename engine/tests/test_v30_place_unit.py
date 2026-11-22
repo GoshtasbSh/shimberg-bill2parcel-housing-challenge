@@ -105,3 +105,24 @@ def test_a_scenario_with_its_own_today_pairs_with_that_today() -> None:
 def test_the_unit_refuses_a_table_without_the_place_columns() -> None:
     with pytest.raises(ValueError, match="columns"):
         places.place_unit(pa.table({"x": [1]}), {}, "h" * 64)
+
+
+def test_rows_with_different_draw_counts_are_refused_with_a_clear_message() -> None:
+    t = table(ROWS)
+    short = pa.FixedSizeListArray.from_arrays(pa.array([1.0, 2.0]), 2)
+    bad = pa.table(
+        {
+            "county_fips": ["12001"], "scenario": ["bill1"], "side": ["bill"],
+            "place": ["Z"], "units": short, "adu": short, "new_plat": [0.0],
+        }
+    )  # fmt: skip
+    mixed = pa.concat_tables([t, bad], promote_options="permissive")
+    with pytest.raises(ValueError, match="draws"):
+        places.place_unit(mixed, NAMES, "h" * 64)
+
+
+def test_a_county_outcome_of_another_length_is_refused() -> None:
+    with pytest.raises(ValueError, match="draws"):
+        places.place_unit(
+            table(ROWS), NAMES, "h" * 64, county_diff={("bill1", "12001"): np.zeros(3)}
+        )

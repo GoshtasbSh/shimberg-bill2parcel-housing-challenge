@@ -720,6 +720,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/runs/{run_id}/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Places
+         * @description Return the run's place rollup unit (V30, A2-10 UI): 404 no_places for a run
+         *     that wrote none (1.x, or before V30), 409 bad_places for a file that is not the
+         *     run's well formed unit.
+         */
+        get: operations["get_places_api_projects__project_id__runs__run_id__places_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/runs/{run_id}/publish": {
         parameters: {
             query?: never;
@@ -1672,6 +1694,51 @@ export interface components {
             high: number;
             /** Low */
             low: number;
+        };
+        /** PlaceUnitCounty */
+        PlaceUnitCounty: {
+            county: components["schemas"]["Level"];
+            /** County Fips */
+            county_fips: string;
+            /** Matches County */
+            matches_county: boolean | null;
+            new_plat: components["schemas"]["Level"];
+            /** Places */
+            places: components["schemas"]["PlaceUnitRow"][];
+            /** Scenario */
+            scenario: string;
+            unincorporated: components["schemas"]["Level"];
+        };
+        /**
+         * PlaceUnitRow
+         * @description One place of the unit: its GEOID, its Census name (or None) and its band.
+         */
+        PlaceUnitRow: {
+            /** Median */
+            median: number;
+            /** Name */
+            name: string | null;
+            /** P10 */
+            p10: number;
+            /** P90 */
+            p90: number;
+            /** Place */
+            place: string;
+        };
+        /**
+         * PlacesUnit
+         * @description The place rollup unit a 2.x run writes (b2p.places.place_unit, A2-10 UI).
+         */
+        PlacesUnit: {
+            /** Counties */
+            counties: components["schemas"]["PlaceUnitCounty"][];
+            /** Run Hash */
+            run_hash: string;
+            /**
+             * Unit
+             * @constant
+             */
+            unit: "places";
         };
         /**
          * Project
@@ -4817,6 +4884,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ParcelPayload"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    get_places_api_projects__project_id__runs__run_id__places_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacesUnit"];
                 };
             };
             /** @description Bad Request */

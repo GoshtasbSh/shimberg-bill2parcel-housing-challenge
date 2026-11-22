@@ -14,6 +14,14 @@ describe("demand-limited headline lines", () => {
     expect(demandLines(fig)).toEqual({ label: LABEL, uncapped: UNCAPPED });
   });
 
+  it("keeps the uncapped supply potential on every 2.x headline, also when the ceiling does not bind (team lead 2026-11-22)", () => {
+    const loose = { ...fig, ceiling_binding: false };
+    expect(demandLines(loose)).toEqual({ label: null, uncapped: UNCAPPED });
+    const { container } = render(<DemandNote figure={loose} />);
+    expect(container.textContent).toContain(UNCAPPED);
+    expect(container.textContent).not.toContain(LABEL);
+  });
+
   it("shows no label unless the ceiling binds, and no uncapped line off the 2.x path", () => {
     expect(demandLines({ ...fig, ceiling_binding: false }).label).toBeNull();
     expect(demandLines({ ceiling_binding: null, labels: [], cannot_say: ["x"] })).toEqual({ label: null, uncapped: null });

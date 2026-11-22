@@ -43,5 +43,10 @@ describe("places unit", () => {
     delete gone.counties[0].new_plat;
     expect((await src(gone)).status).toBe("refused");
     expect((await src(undefined)).status).toBe("refused");
+    // Checker 2026-11-22: the unit names itself, and a place appears once per county and scenario.
+    expect((await src({ ...PLACES, unit: "ledger" })).status).toBe("refused");
+    const twice = structuredClone(PLACES);
+    twice.counties[0].places.push({ ...twice.counties[0].places[0] });
+    expect((await src(twice)).status).toBe("refused");
   });
 });

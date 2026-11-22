@@ -27,7 +27,7 @@ function band(v: unknown): PlaceBand | null {
 
 /** The unit, or null when anything is missing or out of order (the source then refuses it). */
 export function parsePlaces(d: unknown, run_hash: string): PlacesUnit | null {
-  if (!obj(d) || d.run_hash !== run_hash || !Array.isArray(d.counties)) return null;
+  if (!obj(d) || d.run_hash !== run_hash || d.unit !== "places" || !Array.isArray(d.counties)) return null;
   const counties: PlaceCounty[] = [];
   for (const c of d.counties) {
     if (!obj(c) || !str(c.county_fips) || !/^\d{5}$/.test(c.county_fips) || !str(c.scenario) || !Array.isArray(c.places)) return null;
@@ -40,6 +40,7 @@ export function parsePlaces(d: unknown, run_hash: string): PlacesUnit | null {
       if (!obj(p) || !str(p.place) || !p.place || !(p.name === null || str(p.name)) || !b) return null;
       places.push({ place: p.place, name: p.name as string | null, ...b });
     }
+    if (new Set(places.map((p) => p.place)).size !== places.length) return null; // a place appears once per county and scenario
     counties.push({ county_fips: c.county_fips, scenario: c.scenario, places, unincorporated, new_plat, county, matches_county: c.matches_county });
   }
   return { run_hash, counties };
