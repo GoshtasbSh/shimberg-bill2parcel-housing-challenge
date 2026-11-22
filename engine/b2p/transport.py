@@ -390,12 +390,33 @@ def _opener(
 
 # V32 F4 (lead decision Q2 (a)): a fetcher follows a redirect only within the domain
 # of the URL it asked for and, while a layer fetch runs, the domain of its manifest's
-# source_url. A domain is the last two labels of the host, or three under ".us" or a
-# two-letter country code with a short second label (gainesville.fl.us,
+# source_url. A domain is the last two labels of the host, or three under a ".us" state
+# code or a country code's known second-level label (gainesville.fl.us,
 # example.co.uk); an IP literal or "localhost" is its own domain. The rule is an
 # `estimate`: no public suffix list is shipped.
 _LAYER_HOSTS: contextvars.ContextVar[tuple[str, ...]] = contextvars.ContextVar(
     "b2p_layer_hosts", default=()
+)
+
+
+# Second-level labels under which a country-code domain registers its names (`estimate`:
+# the common ones of the Public Suffix List, not the list itself).
+_COUNTRY_SECOND_LEVEL = frozenset(
+    {
+        "ac",
+        "co",
+        "com",
+        "edu",
+        "gob",
+        "go",
+        "gov",
+        "mil",
+        "ne",
+        "net",
+        "nic",
+        "or",
+        "org",
+    }
 )
 
 
@@ -411,7 +432,13 @@ def redirect_domain(host: str) -> str:
     if len(labels) <= 2:
         return name
     tld, second = labels[-1], labels[-2]
-    three = tld == "us" or (len(tld) == 2 and len(second) <= 3)
+    # V32 checker LOW: three labels only under a state code of .us (gainesville.fl.us)
+    # or a known second-level label of a country code (example.co.uk); a two-label
+    # domain behind www (www.alachuacounty.us, www.abc.de) is its two labels.
+    if tld == "us":
+        three = len(second) == 2
+    else:
+        three = len(tld) == 2 and second in _COUNTRY_SECOND_LEVEL
     return ".".join(labels[-3:] if three else labels[-2:])
 
 

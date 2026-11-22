@@ -77,6 +77,12 @@ def _fetch(tmp_path: Path, url: str) -> Path:
         ("127.0.0.1", "127.0.0.1"),
         ("localhost", "localhost"),
         ("WWW.Census.GOV.", "census.gov"),
+        # V32 checker LOW: a two-label .us or country-code domain behind www.
+        ("www.alachuacounty.us", "alachuacounty.us"),
+        ("alachuacounty.us", "alachuacounty.us"),
+        ("gis.alachuacounty.us", "alachuacounty.us"),
+        ("www.abc.de", "abc.de"),
+        ("www.city.fl.us", "city.fl.us"),
     ],
 )
 def test_the_redirect_domain_of_a_host(host: str, domain: str) -> None:
@@ -169,3 +175,12 @@ def test_fetch_layer_runs_the_fetch_under_its_manifest_source_host(
     assert seen == [("https://floir.gov/docs-sf/default-source/property-and-casualty/"
                      "stability-unit-reports/july-2026-isu-report.pdf",)]  # fmt: skip
     assert transport.current_layer_hosts() == ()
+
+
+def test_a_www_us_host_may_redirect_to_its_bare_domain_and_back() -> None:
+    """V32 checker LOW: www.alachuacounty.us and alachuacounty.us are one domain."""
+    policy = transport.redirect_policy("https://www.alachuacounty.us/a")
+    policy("https://alachuacounty.us/b")
+    policy("https://gis.alachuacounty.us/c")
+    with pytest.raises(RedirectRefused, match="another host"):
+        policy("https://othercounty.us/d")
