@@ -231,3 +231,16 @@ WP1 BUILT
 ### NEXT
 - Lead check of WP1, then GO WP2 (IPC live store, mmap per run_hash, LRU 1,024 MB mapped bytes, band = oracle on both stores).
 - V23 merges to main only after V21.
+
+## WP2 (GO WP2, lead 2026-11-16)
+
+Items with the GO:
+1. Main merge. Merging main 4e25b091 gives 7 conflicted files (engine runs.py x5, manifests.py, api runs.py x2, app ResultsPage, Desk, HomeBody, validateFigure.gen.js x9). All are V21 vs main, from V26 and V28 on main touching V21's files. The merge was aborted; resolving them belongs to V21's own main merge (lead told).
+   - Taken instead: main's V28 flake fix 0e761134 (cherry-pick without its report, 22707051). `app/src/test-timeouts.ts` (LOADED_FIND_MS) is now used by the W3 review-page and W5 run-pages tests; 59 of 59 pass. The lines are identical, so the later merge is clean.
+2. Perf (transit key, +2.9% atoms), commit after 22707051.
+   - Rows that differ only in the transit class (an atom-table key evaluate never reads) now have their atoms merged before evaluate in `hazard_run.regroup`. The merge is exact (`group_atoms_keep` with a transit-free cell id) and skipped when no row has transit siblings, so V21 fixtures are unchanged.
+   - The cell sums and the place rollup key on transit-free cells (`hazard_run.cell_keys`).
+   - `_regrouped` is cached for the last atom set, since regroup and cell_rows share it.
+   - Tests: transit siblings merge before evaluate (group units equal within 1e-12) and give the same rollup (1e-9).
+   - Builder (load 10 to 19, not judged): evaluate is back to base (3.18 / 3.80 / 3.99 s vs 3.88 / 3.75 / 3.53 s). regroup with the merge: 0.08 s for two calls.
+   - Still open: `run_atoms` is about +0.3 to 0.5 s from building the split terms per lot (np.where, gather and the exactness check over 539,670 lot-sides x 18 columns); per-part timings swing 2x at this load. Next: build the split per atom only, or decide at the judged A/B.
