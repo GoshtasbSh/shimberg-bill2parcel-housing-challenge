@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: docs geo-context setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval release api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample
+.PHONY: docs geo-context setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval release api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample publish
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -170,6 +170,15 @@ fingerprint-sample:
 	uv run python engine/tests/synth_store.py "$$tmp/data" "$$tmp/data/illustrative.yaml" && \
 	B2P_DATA_DIR="$$tmp/data" uv run b2p run simulate --counties 11 --out "$(FP_OUT)" \
 		--assumptions "$$tmp/data/illustrative.yaml"
+# Session V27 (WP1b, WD-4, ARCH-19): the static judged site. It calls the b2p publish CLI,
+# so k: null in assumptions/publish.yaml refuses before anything is read or written.
+# Only each project's published_run_id goes out (run.json with the job's Figures), plus
+# bills.json and publish.json, swapped in whole. PUBLISH_WORKSPACE (default workspace),
+# PUBLISH_OUT (default publish) and PUBLISH_CONFIG (default the repo publish.yaml).
+PUBLISH_WORKSPACE ?= workspace
+PUBLISH_OUT ?= publish
+publish:
+	uv run b2p publish --workspace "$(PUBLISH_WORKSPACE)" --out "$(PUBLISH_OUT)" $(if $(PUBLISH_CONFIG),--config "$(PUBLISH_CONFIG)",)
 # Session 07 recheck: compile every compiler gold fixture offline (fake provider replaying
 # the committed recordings), score it and write evidence/compiler-accuracy.json, which
 # calibrate reads after checking its gold, recordings and sources hashes. Rerun and

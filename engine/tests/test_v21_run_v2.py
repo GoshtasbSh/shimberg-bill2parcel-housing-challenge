@@ -704,7 +704,7 @@ def test_a_2x_run_says_whether_its_headline_is_demand_limited(run: Path) -> None
     (state,) = _state(run)
     share = state["ceiling_binds_share"]
     assert 0.0 <= share <= 1.0
-    limited = share >= aggregate.DEMAND_LIMITED_DEFAULT  # the planted threshold
+    limited = share >= aggregate.DEMAND_LIMITED_DEFAULT  # the set's threshold (V30)
     assert state["demand_limited"] is limited
     assert (state["demand_limited_label"] is not None) is limited
     for k in ("uncapped_today", "uncapped_bill", "uncapped_delta"):
@@ -716,9 +716,11 @@ def test_a_2x_run_says_whether_its_headline_is_demand_limited(run: Path) -> None
     assert summary.ceiling_binds_share == share
     assert summary.demand_limited is limited
     assert summary.threshold == aggregate.DEMAND_LIMITED_DEFAULT
-    assert summary.threshold_label == aggregate.DEMAND_LIMITED_PLANTED
+    # V30 config: the shipped set holds demand_limited_binding_share, so the run
+    # reads it and prints no planted label (the fallback: test_v30_config_keys).
+    assert summary.threshold_label is None
     log = (run / "run.log").read_text(encoding="utf-8")
-    assert f"label: {aggregate.DEMAND_LIMITED_PLANTED}" in log
+    assert aggregate.DEMAND_LIMITED_PLANTED not in log
     se = json.loads((run / runs.SE_FILE).read_text(encoding="utf-8"))
     (se_state,) = [r for r in se if r["level"] == "state"]
     for k in aggregate.DEMAND_FIELDS:
@@ -767,3 +769,191 @@ def test_the_state_figure_carries_the_demand_label_and_the_uncapped_band(
     )
     assert line in f.cannot_say
     assert line.startswith("uncapped supply potential (before the demand ceiling): ")
+
+
+# V27 (fit_notes label in the static export, after V21's merge): a published 2.x run
+# carries its fit notes in run.json, and publish refuses a 2.x run without its beta
+# sweep (V21 lead condition 2). Planted runs only, never real.
+
+
+def _published(tmp: Path, run: Path, with_sweep: bool) -> tuple[Path, Path]:
+    ws = tmp / "workspace"
+    folder = ws / "projects" / "a-bill"
+    shutil.copytree(run, folder / "runs" / run.name)
+    if with_sweep:
+        shutil.copytree(
+            runs.sweep_folder(run), runs.sweep_folder(folder / "runs" / run.name)
+        )
+    project = {"id": "a-bill", "title": "Planted", "label": "planted, never real",
+               "published_run_id": run.name, "archived_run_ids": []}  # fmt: skip
+    (folder / "project.json").write_text(json.dumps(project), encoding="utf-8")
+    cfg = tmp / "publish.yaml"
+    cfg.write_text("k: 5\n", encoding="utf-8")  # fixture k only
+    return ws, cfg
+
+
+def test_a_published_2x_run_carries_its_fit_notes(
+    unfit_run: Path, tmp_path: Path
+) -> None:
+    from b2p.publish import RUN_FILE, RUNS_DIR, publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=True)
+    out = tmp_path / "site"
+    publish_site(ws, out, cfg)
+    payload = json.loads((out / RUNS_DIR / unfit_run.name / RUN_FILE).read_bytes())
+    want = "12001 3-4 units: no fit-year starts, adds 0 units in 63 of 64 draws"
+    assert payload["fit_notes"] == [want]
+    assert load_run_manifest(unfit_run / "manifest.json").fit_notes == [want]
+
+
+def test_a_fully_fit_run_publishes_an_empty_fit_notes_list(
+    swept: Path, run: Path, tmp_path: Path
+) -> None:
+    from b2p.publish import RUN_FILE, RUNS_DIR, publish_site
+
+    del swept  # the fixture writes run's sweep beside it
+    ws, cfg = _published(tmp_path, run, with_sweep=True)
+    out = tmp_path / "site"
+    publish_site(ws, out, cfg)
+    payload = json.loads((out / RUNS_DIR / run.name / RUN_FILE).read_bytes())
+    assert payload["fit_notes"] == []
+
+
+def test_publish_refuses_a_2x_run_without_its_beta_sweep(
+    unfit_run: Path, tmp_path: Path
+) -> None:
+    from b2p.grid_export import ExportRefused
+    from b2p.publish import publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=False)
+    out = tmp_path / "site"
+    with pytest.raises(ExportRefused, match="b2p run sweep"):
+        publish_site(ws, out, cfg)
+    assert not out.exists()
+
+
+def test_a_published_2x_run_carries_its_beta_sweep_bytes_unchanged(
+    unfit_run: Path, tmp_path: Path
+) -> None:
+    # Lead decision 2026-11-22: the static site carries the "Sensitivity to beta"
+    # table as runs/<run_id>/beta_sweep.json, the run's bytes, sha checked.
+    import hashlib
+
+    from b2p.publish import RUNS_DIR, publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=True)
+    out = tmp_path / "site"
+    publish_site(ws, out, cfg)
+    sweep = runs.sweep_folder(unfit_run)
+    want = (sweep / runs.BETA_SWEEP_FILE).read_bytes()
+    got = (out / RUNS_DIR / unfit_run.name / runs.BETA_SWEEP_FILE).read_bytes()
+    assert got == want
+    meta = json.loads((sweep / runs.SWEEP_MANIFEST).read_text(encoding="utf-8"))
+    assert hashlib.sha256(got).hexdigest() == meta["beta_sweep_sha256"]
+
+
+def test_a_tampered_beta_sweep_is_refused(unfit_run: Path, tmp_path: Path) -> None:
+    from b2p.grid_export import ExportRefused
+    from b2p.publish import publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=True)
+    copy = runs.sweep_folder(ws / "projects" / "a-bill" / "runs" / unfit_run.name)
+    body = copy / runs.BETA_SWEEP_FILE
+    body.write_bytes(body.read_bytes().replace(b"0", b"1", 1))
+    out = tmp_path / "site"
+    with pytest.raises(ExportRefused, match="b2p run sweep"):
+        publish_site(ws, out, cfg)
+    assert not out.exists()
+
+
+def test_sweep_bytes_changed_after_the_guard_are_refused(
+    unfit_run: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The body is read once and its sha checked again, so bytes that change after
+    # runs.require_sweep passed never go out (planted: the guard passes, then the
+    # body differs from sweep.json's sha).
+    from b2p.grid_export import ExportRefused
+    from b2p.publish import publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=True)
+    copy = runs.sweep_folder(ws / "projects" / "a-bill" / "runs" / unfit_run.name)
+    body = copy / runs.BETA_SWEEP_FILE
+    body.write_bytes(body.read_bytes().replace(b"0", b"1", 1))
+    monkeypatch.setattr(runs, "require_sweep", lambda run: None)
+    out = tmp_path / "site"
+    with pytest.raises(ExportRefused, match="does not match its sha"):
+        publish_site(ws, out, cfg)
+    assert not out.exists()
+
+
+# Lead checker H1 on 8027c02: the beta sweep file must be a plain file inside its
+# sweep folder; a linked sweep folder (as the publish bench makes) still publishes.
+
+
+def test_a_beta_sweep_that_is_a_link_out_of_its_folder_is_refused(
+    unfit_run: Path, tmp_path: Path
+) -> None:
+    from b2p.grid_export import ExportRefused
+    from b2p.publish import publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=True)
+    copy = runs.sweep_folder(ws / "projects" / "a-bill" / "runs" / unfit_run.name)
+    body = copy / runs.BETA_SWEEP_FILE
+    outside = tmp_path / "outside-sweep.json"
+    outside.write_bytes(body.read_bytes())  # same bytes: only the link check refuses
+    body.unlink()
+    body.symlink_to(outside)
+    out = tmp_path / "site"
+    with pytest.raises(ExportRefused, match="link or leaves"):
+        publish_site(ws, out, cfg)
+    assert not out.exists()
+
+
+def test_a_linked_run_and_sweep_folder_still_publish(
+    unfit_run: Path, tmp_path: Path
+) -> None:
+    from b2p.publish import RUNS_DIR, publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=False)
+    runs_dir = ws / "projects" / "a-bill" / "runs"
+    shutil.rmtree(runs_dir / unfit_run.name)
+    (runs_dir / unfit_run.name).symlink_to(unfit_run, target_is_directory=True)
+    sweep = runs.sweep_folder(unfit_run)
+    (runs_dir / sweep.name).symlink_to(sweep, target_is_directory=True)
+    out = tmp_path / "site"
+    publish_site(ws, out, cfg)
+    sent = out / RUNS_DIR / unfit_run.name / runs.BETA_SWEEP_FILE
+    assert sent.read_bytes() == (sweep / runs.BETA_SWEEP_FILE).read_bytes()
+
+
+# V27 after V30's merge (lead H3): every 2.x run writes places_unit.json; publish ships
+# it unchanged and refuses a 2.x run whose manifest does not list one.
+
+
+def test_a_published_2x_run_carries_its_place_unit(
+    unfit_run: Path, tmp_path: Path
+) -> None:
+    from b2p.publish import PLACES_UNIT_FILE, RUNS_DIR, publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=True)
+    out = tmp_path / "site"
+    publish_site(ws, out, cfg)
+    sent = (out / RUNS_DIR / unfit_run.name / PLACES_UNIT_FILE).read_bytes()
+    assert sent == (unfit_run / PLACES_UNIT_FILE).read_bytes()
+
+
+def test_a_2x_run_without_its_place_unit_is_refused(
+    unfit_run: Path, tmp_path: Path
+) -> None:
+    from b2p.grid_export import ExportRefused
+    from b2p.publish import PLACES_UNIT_FILE, publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=True)
+    path = ws / "projects" / "a-bill" / "runs" / unfit_run.name / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    del manifest["outputs"][PLACES_UNIT_FILE]
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    out = tmp_path / "site"
+    with pytest.raises(ExportRefused, match="no place unit"):
+        publish_site(ws, out, cfg)
+    assert not out.exists()

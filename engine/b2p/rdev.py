@@ -213,18 +213,36 @@ class _Priced(NamedTuple):
     other: Any = None
 
 
+class _Total(NamedTuple):
+    """The total cost alone of a re-priced line (V30 perf): what _add reads of a
+    financed path's fixed option, so the fixed loop skips the residual and ratios."""
+
+    total: Array
+
+
+# The terms _other_total reads (V30 perf), gathered alone for a _Total.
+_TOTAL_TERMS = ("computed", "units", "base", "fees", "review", "hard")
+
+
+def _other_total(t: dict[str, Array], r: Array) -> tuple[Array, Array]:
+    """The other cost (fees + parking + review) and total cost of the parking line
+    at r spaces per unit, b2p.proforma's operations element for element; _price and
+    the financed fixed loop both read it, so their totals are the same bits."""
+    u = np.where(t["computed"], t["units"], 0.0).astype(np.float64)
+    per_unit = np.maximum(t["base"], r)
+    spaces = u * np.maximum(per_unit, 0.0)
+    parking = spaces * t["cps"]
+    other = t["fees"] + parking + t["review"]
+    return other, t["hard"] + other
+
+
 def _price(t: dict[str, Array], r: Array, k: float, lo: float, hi: float) -> _Priced:
     """Re-price the parking line at r spaces per unit with b2p.proforma's operations,
     element for element, so the numbers equal the pipeline's at that r bit for bit.
     t holds the terms (any shape r broadcasts with); with "alpha" and "cap" (V14b)
     it re-prices the financed residual through b2p.proforma.financed."""
     ok = t["computed"]
-    u = np.where(ok, t["units"], 0.0).astype(np.float64)
-    per_unit = np.maximum(t["base"], r)
-    spaces = u * np.maximum(per_unit, 0.0)
-    parking = spaces * t["cps"]
-    other = t["fees"] + parking + t["review"]
-    total = t["hard"] + other
+    other, total = _other_total(t, r)
     value, floor, hard = t["value"], t["floor"], t["hard"]
     cut = t["ins_flood"] + t["w0"] * t["ins_wind"]  # V14b WP2 (D-1.18)
     with_cut = bool(np.any(cut))
@@ -262,10 +280,15 @@ def _price(t: dict[str, Array], r: Array, k: float, lo: float, hi: float) -> _Pr
     return _Priced(residual, total, bc, fc, br, fr, other)
 
 
-def _terms(p: RDevPath, opt: Array, rows: Array) -> dict[str, Array]:
-    """Gather the terms of options opt at parcels rows (opt and rows broadcast)."""
+def _terms(
+    p: RDevPath, opt: Array, rows: Array, names: tuple[str, ...] | None = None
+) -> dict[str, Array]:
+    """Gather the terms of options opt at parcels rows (opt and rows broadcast);
+    names, when given, limits the per-option fields gathered (V30 perf)."""
     out = {
-        name: getattr(p, name)[opt, rows] for name in _PER_OPTION if name != "stratum"
+        name: getattr(p, name)[opt, rows]
+        for name in (_PER_OPTION if names is None else names)
+        if name != "stratum"
     }
     out["cps"] = p.cps[opt]
     out["w0"] = np.float64(p.fin_w0)
@@ -659,8 +682,13 @@ def sums(
     for lo in range(0, fixed.size, step):
         rows_ = fixed[lo : lo + step]
         o = fixed_opt[lo : lo + step]
-        t = _terms(p, o[None, :], rows_[None, :])
-        pr = _price(t, _r(p, o[None, :], uu[:, None]), p.k, p.lo, p.hi)
+        pr: _Priced | _Total
+        if p.financed:  # V30 perf: _add reads only the total of a financed path
+            t = _terms(p, o[None, :], rows_[None, :], _TOTAL_TERMS)
+            pr = _Total(_other_total(t, _r(p, o[None, :], uu[:, None]))[1])
+        else:
+            t = _terms(p, o[None, :], rows_[None, :])
+            pr = _price(t, _r(p, o[None, :], uu[:, None]), p.k, p.lo, p.hi)
         _add(units, parcels, p, row_of, n, o[None, :], rows_, pr, ccol, rent, fd,
              mult, sale_fs)  # fmt: skip
     for lo in range(0, varies.size, step):
@@ -683,6 +711,37 @@ def sums(
     )
 
 
+# The odd 64-bit multiplier of the parcel row hash (the golden-ratio constant); any
+# odd value groups the same, since every hash group is checked bit for bit.
+_HASH_MUL = np.uint64(0x9E3779B97F4A7C15)
+_HASH_SHIFT = np.uint64(31)
+
+
+def _identical_groups(parts: list[Array], n_p: int) -> tuple[Array, Array]:
+    """Return, as np.unique over whole parcel rows does (rows compared as bytes), the
+    first parcel of each set of identical parcels and each parcel's set index, for
+    parts of float64 rows (r, n_p). V30 perf: a 64-bit hash per parcel is grouped
+    instead of sorting the whole rows; every parcel of a hash group is then checked
+    bit for bit against the group's first parcel, and any collision falls back to the
+    row sort, so the sets (and the kept parcels, row map and counts made from them)
+    are exactly the row sort's."""
+    bits = [np.ascontiguousarray(a, dtype=np.float64).view(np.uint64) for a in parts]
+    h = np.zeros(n_p, dtype=np.uint64)
+    for b in bits:
+        for row in b:
+            h ^= row
+            h *= _HASH_MUL
+            h ^= h >> _HASH_SHIFT
+    _, first, inverse = np.unique(h, return_index=True, return_inverse=True)
+    rep = first[inverse.reshape(-1)]
+    if all(np.array_equal(b, b[:, rep]) for b in bits):
+        return first, inverse
+    keys = np.ascontiguousarray(np.concatenate(parts, axis=0).T)
+    void = keys.view(np.dtype((np.void, keys.dtype.itemsize * keys.shape[1]))).ravel()
+    _, first, inverse = np.unique(void, return_index=True, return_inverse=True)
+    return first, inverse
+
+
 def _merge_identical(
     p: RDevPath, row_of: Array
 ) -> tuple[RDevPath, Array, Array] | None:
@@ -702,9 +761,7 @@ def _merge_identical(
         if name != "stratum"
     ]
     parts += [p.sale_mask().astype(np.float64), p.millage[None, :].astype(np.float64)]
-    keys = np.ascontiguousarray(np.concatenate(parts, axis=0).T)
-    void = keys.view(np.dtype((np.void, keys.dtype.itemsize * keys.shape[1]))).ravel()
-    _, first, inverse = np.unique(void, return_index=True, return_inverse=True)
+    first, inverse = _identical_groups(parts, n_p)
     if first.size == n_p:
         return None
     order = np.argsort(first)  # keep the parcels in their original order
@@ -753,49 +810,62 @@ def _cost_cols(c: Array) -> Callable[[Array], Array]:
 
 def _add(
     units: Array, parcels: Array, p: RDevPath, row_of: Array, n: int,
-    o: Array, rows: Array, pr: _Priced, ccol: Callable[[Array], Array], rent: Any,
+    o: Array, rows: Array, pr: "_Priced | _Total", ccol: Callable[[Array], Array],
+    rent: Any,
     fd: Any = None, mult: Array | None = None,
     sale_fs: tuple[Callable[[Array], Array], float] | None = None,
 ) -> None:  # fmt: skip
     """Add the feasible units and parcels of option o (per draw or fixed) at rows;
     a financed path (V14b) reads histograms.financed_g at the drawn finance fd.
     sale_fs (V21 WP2) gives the for-sale options their fixed cost stack."""
-    from b2p.histograms import feasible_rule, financed_g
+    from b2p.histograms import feasible_rule, financed_cols
 
     o = np.broadcast_to(o, (n, rows.size))
     has = o >= 0
     oc = np.where(has, o, 0)
-    comp = p.computed[oc, rows[None, :]] & has
+    # V30 perf: one flat index of (option, parcel) per draw and row; each per-option
+    # field (K, P) is read through it once (the same elements as [oc, rows]).
+    idx = rows[None, :] * p.units.shape[0] + oc
+
+    def at(a: Any) -> Array:
+        return np.asarray(np.take(np.asarray(a).T.reshape(-1), idx))
+
+    # "& has" never removes a point today: box_status drops a parcel with no option
+    # that has units, so every option sums gives _add is >= 0 (pinned by
+    # test_every_option_add_receives_is_a_real_option); kept so a caller passing -1
+    # for no option still sums nothing at it.
+    comp = at(p.computed) & has
     cost = ccol(p.group[oc])
+    sale = at(p.sale_mask()) if p.for_sale is not None else None
     sold = None
     if sale_fs is not None:
-        sold = p.sale_mask()[oc, rows[None, :]]
+        sold = sale if sale is not None else np.zeros(idx.shape, dtype=bool)
         cost = np.where(sold, sale_fs[0](p.group[oc]), cost)
     rr = _rent_at(rent, p.millage[rows])
-    if p.for_sale is not None:  # V14a: for-sale options read value multiplier 1
-        rr = np.where(p.sale_mask()[oc, rows[None, :]], 1.0, rr)
+    if sale is not None:  # V14a: for-sale options read value multiplier 1
+        rr = np.where(sale, 1.0, rr)
     if p.financed:
         assert p.fin_alpha is not None and p.fin_cap is not None  # noqa: S101
-        hard = p.hard[oc, rows[None, :]]
+        hard = at(p.hard)
         total = np.broadcast_to(pr.total, oc.shape)
-        i_f = p.ins_flood[oc, rows[None, :]]
-        i_w = p.ins_wind[oc, rows[None, :]]
-        gross = p.value[oc, rows[None, :]] + (i_f + p.fin_w0 * i_w)
-        fin = np.stack(
-            [gross, hard, np.maximum(total - hard, 0.0),
-             p.floor[oc, rows[None, :]], i_f, i_w], axis=-1,
-        )  # fmt: skip
+        i_f = at(p.ins_flood)
+        i_w = at(p.ins_wind)
+        gross = at(p.value) + (i_f + p.fin_w0 * i_w)
         k_, rate, ltc = (np.asarray(x, dtype=np.float64)[:, None] for x in fd[:3])
         if sold is not None and sale_fs is not None:
             k_ = np.where(sold, sale_fs[1], k_)
         q = _q_at(rent, p.millage[rows])
-        if p.for_sale is not None:
-            q = np.where(p.sale_mask()[oc, rows[None, :]], 1.0, q)
+        if sale is not None:
+            q = np.where(sale, 1.0, q)
         wind = _wind_of(p, fd, n)[:, None]
-        g = financed_g(fin, p.fin_alpha[oc], p.fin_cap[oc], p.fin_tau, cost, rr,
-                       k_, rate, ltc, q, wind)  # fmt: skip
+        g = financed_cols(
+            gross, hard, np.maximum(total - hard, 0.0), at(p.floor), i_f, i_w,
+            p.fin_alpha[oc], p.fin_cap[oc], p.fin_tau, cost, rr, k_, rate, ltc, q,
+            wind,
+        )  # fmt: skip
         ok = (g >= 0.0) & comp
     else:
+        assert isinstance(pr, _Priced)  # noqa: S101 (only a financed path sums a _Total)
         ok = feasible_rule(pr.bc, pr.br, cost, rr) & comp
     if not ok.any():
         return
