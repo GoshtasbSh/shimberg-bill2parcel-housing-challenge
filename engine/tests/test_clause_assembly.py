@@ -152,8 +152,10 @@ def test_the_assembly_adds_each_reran_countys_change() -> None:
     assert np.array_equal(got[("diff", "12001")], a + 0.5)
     assert np.array_equal(got[("diff", "12003")], b), "an unaffected county is kept"
     assert np.array_equal(got[("diff", "")], s + 0.5), "state = base + the change"
-    with pytest.raises(ValueError, match="re-ran"):
+    with pytest.raises(ValueError, match="estimated"):
         clauses.assemble_draws(base, amended, ["12001", "12003"])
+    with pytest.raises(ValueError, match="did not re-run"):
+        clauses.assemble_draws(base, {**amended, ("diff", "12003"): b}, ["12001"])
     with pytest.raises(ValueError, match="draws"):
         clauses.assemble_draws(base, {("diff", "12001"): a[:1]}, ["12001"])
 
@@ -202,6 +204,45 @@ def test_the_amended_figure_has_today_bill_and_amended_columns() -> None:
     with pytest.raises(ValueError, match="common random numbers"):
         clauses.amended_figure(
             base, other, scenario="bill", rule_id="r1", field="f", level=2.0,
+            default=1.0, rules_hash="a" * 64, affected=["12001"], reran=["12001"],
+            base_run_id="run-1", base_run_hash="b" * 64, horizon_years=5,
+        )  # fmt: skip
+
+
+def test_a_reran_county_missing_a_row_is_refused() -> None:
+    """Checker A5 (2026-11-22): a re-run county the amendment holds no today (or
+    diff) row of is refused, never dropped."""
+    a, s = np.array([1.0, 2.0]), np.array([3.0, 4.0])
+    base = {("diff", "12001"): a, ("today", "12001"): a, ("diff", ""): s,
+            ("today", ""): s}  # fmt: skip
+    amended = {("diff", "12001"): a + 1, ("diff", ""): s + 1}
+    with pytest.raises(ValueError, match="today"):
+        clauses.assemble_draws(base, amended, ["12001"])
+
+
+def test_an_amendment_that_changes_the_estimated_counties_is_refused() -> None:
+    """Checker A6 (2026-11-22): the state row sums the estimated counties, so an
+    amendment that estimates a county the base run left out, or leaves out one the
+    base run estimated, is refused."""
+    a, s = np.array([1.0, 2.0]), np.array([3.0, 4.0])
+    base = {("diff", "12001"): a, ("diff", ""): s}
+    more = {("diff", "12001"): a, ("diff", "12003"): a, ("diff", ""): s}
+    with pytest.raises(ValueError, match="estimated"):
+        clauses.assemble_draws(base, more, ["12001", "12003"])
+    with pytest.raises(ValueError, match="estimated"):
+        clauses.assemble_draws(more, {("diff", ""): s}, ["12001"])
+
+
+def test_an_amendment_that_changed_today_is_refused() -> None:
+    """Checker M9 (2026-11-22): the edit reaches the bill side only; a re-run county
+    whose today differs from the base run's is refused."""
+    today = {"12001": [10.0, 20.0, 30.0], "": [10.0, 20.0, 30.0]}
+    base = _od("f" * 64, {"12001": [1.0, 2.0, 3.0], "": [1.0, 2.0, 3.0]}, today)
+    moved = _od("f" * 64, {"12001": [1.0, 2.0, 3.0], "": [1.0, 2.0, 3.0]},
+                {"12001": [11.0, 20.0, 30.0], "": [11.0, 20.0, 30.0]})  # fmt: skip
+    with pytest.raises(ValueError, match="changed today"):
+        clauses.amended_figure(
+            base, moved, scenario="bill", rule_id="r1", field="f", level=2.0,
             default=1.0, rules_hash="a" * 64, affected=["12001"], reran=["12001"],
             base_run_id="run-1", base_run_hash="b" * 64, horizon_years=5,
         )  # fmt: skip

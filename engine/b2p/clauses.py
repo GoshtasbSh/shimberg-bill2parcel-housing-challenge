@@ -173,8 +173,9 @@ def clause_levers(
         if (lo is not None and base < lo) or (hi is not None and base > hi):
             continue  # the bill's own value is already outside the bounds
         for m in mults:
-            # 12 decimals: 0.8 x 0.75 is 0.6, not 0.6000000000000001
-            raw = _clamp(round(base * m, 12), lo, hi)
+            # 12 decimals: 0.8 x 0.75 is 0.6, not 0.6000000000000001; the 1.0 level
+            # is the bill's exact value (checker A2: a value with more decimals)
+            raw = base if m == 1.0 else _clamp(round(base * m, 12), lo, hi)
             value: int | float = int(round(raw)) if isinstance(value0, int) else raw
             if value_problems(rule.model_copy(update={"value": value})):
                 continue
@@ -307,22 +308,36 @@ def assemble_draws(base: Draws, amended: Draws, reran: Iterable[str]) -> dict[
 ]:  # fmt: skip
     """(kind, county) -> draws: the amendment's for the re-run counties, the base
     run's for the others, and the state row (county "") as the base run's plus each
-    re-run county's change, draw by draw. Raise ValueError when the amendment's
-    counties are not the re-run ones or its draws do not match the base run's."""
+    re-run county's change, draw by draw. Raise ValueError when the amendment does
+    not hold exactly the base run's rows of the re-run counties: a county the
+    amendment estimates and the base run does not, or the other way (the state row
+    sums the estimated counties, checker A6), a missing row of a re-run county
+    (checker A5), or a draw count that differs."""
     again = set(reran)
     have = {c for _, c in amended if c != STATE_ROW}
-    if have != again:
+    if not have <= again:
         raise ValueError(
-            f"the amendment holds counties {sorted(have)}, it re-ran {sorted(again)}"
+            f"the amendment holds counties {sorted(have - again)} it did not re-run"
+        )
+    want = {k for k in base if k[1] in again}
+    got = {k for k in amended if k[1] in again}
+    if want != got:
+        gained = sorted({c for _, c in got - want})
+        lost = sorted({c for _, c in want - got})
+        if {c for _, c in want} != {c for _, c in got}:
+            raise ValueError(
+                "the amendment changes which counties are estimated: "
+                f"estimated now {gained}, no longer {lost}"
+            )
+        raise ValueError(
+            f"the amendment lacks rows of a re-run county: {sorted(want - got)} "
+            "(today or diff); it would be dropped from the state row"
         )
     out = {k: v for k, v in base.items() if k[1] not in again}
-    for k, v in amended.items():
-        if k not in base:
-            raise ValueError(f"the base run has no draws for {k}")
+    for k in sorted(got):
+        v = amended[k]
         if v.shape != base[k].shape:
             raise ValueError(f"{k}: {v.shape} draws, the base run has {base[k].shape}")
-        if k[1] == STATE_ROW:
-            continue
         out[k] = v
         state = (k[0], STATE_ROW)
         if state in out:

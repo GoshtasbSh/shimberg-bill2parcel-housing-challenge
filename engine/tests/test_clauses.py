@@ -131,3 +131,25 @@ def test_a_municipality_scope_reaches_the_counties_of_its_places_in_the_run(
     )
     with pytest.raises(ValueError, match="places"):
         clauses.place_counties_of(run.parent / "no-such-run")
+
+
+def test_a_base_with_more_than_12_decimals_keeps_its_own_level() -> None:
+    """Checker A2 (2026-11-22): the 1.0 level is the bill's exact value, so a value
+    with more than 12 decimals is still a lever with its default among the levels."""
+    base = 0.1234567890123456
+    rf = _with_value("d003", base)
+    lever = next(lv for lv in clauses.clause_levers(rf) if lv.rule_id == "d003")
+    assert lever.default == base and base in lever.levels
+
+
+@pytest.mark.parametrize(
+    ("value", "want"),
+    [(1, (0.0, 1.0, 2.0)), (3, (2.0, 3.0, 4.0)), (5, (2.0, 4.0, 5.0, 6.0, 8.0))],
+)
+def test_int_levels_round_half_to_even(value: int, want: tuple[float, ...]) -> None:
+    """Checker M13 (2026-11-22): an int rule's levels are value x multiplier rounded
+    half to even (Python round: 0.5 -> 0, 1.5 -> 2, 4.5 -> 4, 2.5 -> 2), repeats
+    dropped; pinned so a change of rounding is a visible change of levels."""
+    rf = _with_value("d009", value)
+    lever = next(lv for lv in clauses.clause_levers(rf) if lv.rule_id == "d009")
+    assert lever.levels == want
