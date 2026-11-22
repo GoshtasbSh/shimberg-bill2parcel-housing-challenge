@@ -14,6 +14,7 @@ year (D-1.14 applies the ceiling to the five-year sum), an `estimate` reading.
 from __future__ import annotations
 
 import dataclasses
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any

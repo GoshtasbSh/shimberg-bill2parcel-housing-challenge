@@ -1569,6 +1569,39 @@ def git_commit(repo: Path = REPO) -> str | None:
     return None
 
 
+def git_dirty(repo: Path = REPO) -> bool | None:
+    """Return True when the checkout differs from its commit (a changed tracked file,
+    or an untracked file outside docs/, which never feeds a run), False when clean,
+    None when unknown (V21 WP2: a checker proves an evidence run came from committed
+    code; metadata only, never part of run_hash).
+
+    git runs by posix_spawn (absolute executable, close_fds=False, no cwd), never by
+    fork, which can crash on macOS once pyarrow and DuckDB have started threads.
+    """
+    if _git_dir(repo) is None:
+        return None
+    exe = shutil.which("git")
+    if exe is None:
+        return None
+    import subprocess
+
+    try:
+        out = subprocess.run(  # noqa: S603 - fixed git argv, no user input
+            [exe, "-C", str(repo), "status", "--porcelain=v1", "-z",
+             "--untracked-files=all"],
+            capture_output=True, check=True, close_fds=False, timeout=60,
+        ).stdout  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for entry in out.split(b"\0"):
+        if not entry:
+            continue
+        if entry.startswith(b"?? ") and entry[3:].startswith(b"docs/"):
+            continue
+        return True
+    return False
+
+
 def _plain(value: Any) -> Any:
     """Return value as JSON-safe data: mappings to dicts, inf and NaN to text."""
     if isinstance(value, Mapping):
