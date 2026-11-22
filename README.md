@@ -34,6 +34,9 @@ make test    # runs the engine, api, app and end-to-end tests
 | `make api` | Serves the API on 127.0.0.1:8000; without `B2P_WORKSPACE` it first seeds the synthetic sample when `workspace/sample/projects` is absent |
 | `make api-sample` | Builds the synthetic sample workspace in `workspace/sample` (refused when `B2P_WORKSPACE` or `B2P_DATA_DIR` is set) |
 | `make types` | Regenerates `app/src/api/types.ts` from the API schema; `make lint` fails when the committed file is stale |
+| `make docs` | Writes the parts of `docs/method.md`, this README and `docs/method/ADDING-A-METHOD.md` that come from code (after the methods registry gate) and `app/src/content/model-sources.ts`; `make lint` fails when they are stale |
+| `make release` | Builds the release folder in `OUT` (default `workspace/release`, which must not exist): `data.lock`, `NOTICE`, `release.json`, `SHA256SUMS` and one tar per shippable source and county. Nothing is uploaded; counsel-held, fetch-only, public-record and lock-only rows never ship |
+| `make publish` | Writes the static judged site to `PUBLISH_OUT` (default `publish`) from `PUBLISH_WORKSPACE` (default `workspace`): each project's published run, `bills.json` and `publish.json`; refused while `k` is null in `assumptions/publish.yaml` |
 
 ## Publishing the judged site
 
@@ -76,7 +79,7 @@ The API (Session 08) is a FastAPI server over the engine, bound to 127.0.0.1 onl
 - The recorded model: the committed recordings and `evidence/compiler-accuracy.json` come from `gemma-4-31b-it` on UF NaviGator, which the UF NaviGator models page (https://docs.ai.it.ufl.edu/docs/navigator_models/) lists as a LOCAL model deployed on HiPerGator, UF's supercomputer. A compiler test score is shown only for that host and model; any other model prints "not measured for this model".
 - Role of the model: it only proposes rules together with verbatim quotes from the bill, and a human approves each rule. The model never computes a number or a result.
 - Tests: tests use a fake provider replaying recorded UF NaviGator answers (plus 4 hand-planted test answers), so they need no key and make no network calls to a model.
-- External services: GitHub Actions, Dependabot, CodeQL once the repository is public, the model hosts in the table above (only the one you choose is called), and public data sources that scripts will fetch in later sessions.
+- External services: GitHub Actions, Dependabot, CodeQL once the repository is public, the model hosts in the table above (only the one you choose is called), and the public data sources that `b2p data fetch` (`make fetch-sample`, `make fetch`) downloads from their own URLs (listed in `NOTICE` and `docs/data.md`).
 - Fonts: Albert Sans and JetBrains Mono are bundled with the app through the @fontsource packages, so no Google Fonts call or other font request is made at runtime.
 - AI coding assistants: Claude Code was used to write code in this repository, under human review.
 
