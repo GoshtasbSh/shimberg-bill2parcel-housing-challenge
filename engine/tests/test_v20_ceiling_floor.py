@@ -26,8 +26,17 @@ ANNUAL_BEBR = 100.0
 
 
 def _store(
-    per_year: dict[int, int], *, est: int | None = 2025, medium: int | None = 2030
+    per_year: dict[int, int],
+    *,
+    est: int | None = 2025,
+    medium: int | None = 2030,
+    partial: dict[int, int] | None = None,
+    unknown: dict[int, int] | None = None,
+    period: bool = True,
 ) -> duckdb.DuckDBPyConnection:
+    """A synthetic store: per_year rows from annual files (period 'annual'), partial
+    rows from a year-to-date file (period 'year_to_date'); period False leaves the
+    column out (a store whose completeness is unknown)."""
     con = duckdb.connect(":memory:")
     cols = ["county_fips VARCHAR"]
     vals: list[object] = [FIPS]
@@ -46,13 +55,18 @@ def _store(
     con.execute(
         "CREATE TABLE p (year SMALLINT, county_fips VARCHAR, county_name VARCHAR, "
         "structure VARCHAR, bldgs BIGINT, units BIGINT, bldgs_reported BIGINT, "
-        "units_reported BIGINT)"
+        "units_reported BIGINT, period VARCHAR)"
     )
-    con.executemany(
-        "INSERT INTO p VALUES (?, ?, 'Alachua County', '1-unit', ?, ?, ?, ?)",
-        [[y, FIPS, n, n, n, n] for y, n in per_year.items()],
-    )
-    con.execute("CREATE VIEW permits AS SELECT * FROM p")
+    rows = [[y, FIPS, n, n, n, n, "annual"] for y, n in per_year.items()]
+    rows += [[y, FIPS, n, n, n, n, "year_to_date"] for y, n in (partial or {}).items()]
+    rows += [[y, FIPS, n, n, n, n, None] for y, n in (unknown or {}).items()]
+    if rows:  # executemany refuses an empty list (checker LOW, V20-check)
+        con.executemany(
+            "INSERT INTO p VALUES (?, ?, 'Alachua County', '1-unit', ?, ?, ?, ?, ?)",
+            rows,
+        )
+    view = "SELECT * FROM p" if period else "SELECT * EXCLUDE (period) FROM p"
+    con.execute(f"CREATE VIEW permits AS {view}")  # noqa: S608
     return con
 
 
@@ -154,3 +168,86 @@ def test_vacancy_columns_in_the_store_divide_by_one_minus_v() -> None:
     assert b.bebr_annual == pytest.approx(ANNUAL_BEBR / (1 - v))
     assert b.terms_note is not None and "group quarters" in b.terms_note
     assert "B25004" not in b.terms_note
+
+
+# V20-vac (team lead approval 2026-11-22): the store now has B25002/B25004 and the
+# group quarters cells (B26001 GQ population over B01003 total population).
+
+
+def _rents(con: duckdb.DuckDBPyConnection, *, gq: bool = True, v008: int = 0) -> None:
+    con.execute(
+        "CREATE TABLE r (county_fips VARCHAR, b25002_e001 DOUBLE, b25002_e002 DOUBLE, "
+        "b25002_e003 DOUBLE, b25004_e002 DOUBLE, b25004_e003 DOUBLE, "
+        "b25004_e004 DOUBLE, b25004_e005 DOUBLE, b25004_e008 DOUBLE, "
+        "b26001_e001 DOUBLE, b01003_e001 DOUBLE)"
+    )
+    con.execute(
+        "INSERT INTO r VALUES (?, 1000, 900, 100, 40, 10, 20, 5, ?, ?, ?)",
+        [FIPS, v008, 300 if gq else None, 3000 if gq else None],
+    )
+    con.execute("CREATE VIEW rents AS SELECT * FROM r")
+
+
+def test_both_terms_from_the_store_and_no_not_found_stamp() -> None:
+    con = _store({y: 50 for y in range(2015, 2026)})
+    _rents(con)
+    b = _bases(con)
+    v = (40 + 10 + 20 + 5) / (900 + 75)
+    assert b.bebr_annual == pytest.approx(ANNUAL_BEBR * (1 - 0.1) / (1 - v))
+    assert b.terms_note is None
+    assert b.vacancy == pytest.approx(v) and b.gq_share == pytest.approx(0.1)
+
+
+def test_the_d114_vacancy_sensitivities() -> None:
+    con = _store({y: 50 for y in range(2015, 2026)})
+    _rents(con, v008=30)
+    b = _bases(con)
+    assert b.vacancy_variants == pytest.approx(
+        {
+            "base_002_005": 75 / 975,
+            "without_003_005": 60 / 960,
+            "with_008": 105 / 1005,
+            "all_vacant_b25002": 100 / 1000,
+        }
+    )
+
+
+def test_a_null_gq_cell_keeps_the_gq_stamp_only() -> None:
+    con = _store({y: 50 for y in range(2015, 2026)})
+    _rents(con, gq=False)
+    b = _bases(con)
+    assert b.gq_share is None and b.terms_note is not None
+    assert "group quarters" in b.terms_note and "B25004" not in b.terms_note
+
+
+# V20-vac (checker of V20-check, 2026-11-22): only complete permit years enter the
+# origin and the window. permits-bps rows carry period 'annual' (they come from the
+# Census BPS annual county files co{YYYY}a.txt); a year with any other row is not
+# complete. A store without the column cannot say, so no floor (NOT FOUND).
+
+
+def test_a_partial_latest_year_never_enters_the_window() -> None:
+    # the checker's case: 3 units of 2026 so far must not shift the window
+    b = _bases(_store({y: 200 for y in range(2015, 2026)}, partial={2026: 3}))
+    assert b.origin == 2026 and b.window == (2021, 2025)
+    assert b.observed_total == pytest.approx(1000.0)
+    assert 5 * b.annual == pytest.approx(1000.0)
+
+
+def test_a_store_without_the_period_column_applies_no_floor() -> None:
+    b = _bases(_store({y: 200 for y in range(2015, 2026)}, period=False))
+    assert b.annual == ANNUAL_BEBR and b.window is None
+    assert b.note is not None and "NOT FOUND" in b.note and "complete" in b.note
+
+
+def test_an_empty_permits_table_applies_no_floor() -> None:
+    b = _bases(_store({}))
+    assert b.annual == ANNUAL_BEBR and b.note is not None and "NOT FOUND" in b.note
+
+
+def test_a_null_period_row_makes_its_year_incomplete() -> None:
+    # V20-vac checker LOW: bool_and skips NULL, so 2025 annual 500 plus a NULL-period
+    # row of 100 must not count as a complete year
+    b = _bases(_store({y: 500 for y in range(2015, 2026)}, unknown={2025: 100}))
+    assert b.origin == 2025 and b.window == (2020, 2024)
+    assert b.observed_total == pytest.approx(2500.0)

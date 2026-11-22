@@ -351,8 +351,18 @@ def adu_size(fields: Mapping[str, Array], params: Mapping[str, float]) -> Array 
     for key in ADU_SIZE_CAPS:
         cap = fields.get(key)
         if cap is not None:
-            size = np.fmin(np.asarray(cap, dtype=np.float64), size)
+            size = np.fmin(adu_cap(key, cap), size)
     return size
+
+
+def adu_cap(key: str, cap: Array) -> Array:
+    """One ADU size cap as read for pricing (V20-vac): today's cap at or below 0 sq ft
+    builds nothing today, so it caps no bill (NaN); the side's own cap is read as it
+    is, and a priced size of 0 is no ADU (adu_fits)."""
+    c = np.asarray(cap, dtype=np.float64)
+    if key == "adu_size_cap_today_sqft":
+        return np.where(c > 0.0, c, np.nan)
+    return c
 
 
 def adu_fits(
@@ -374,7 +384,8 @@ def adu_fits(
     lot = _column(parcels, "lot_sqft")
     house = existing_living_area(parcels) if living is None else living
     room = lot * _coverage(fields, cfg) - house / cfg.existing_stories
-    ok = np.isfinite(lot) & (lot > 0) & (room >= need * (1.0 - _EPS))
+    # V20-vac: a priced size <= 0 sq ft (a cap of 0) is no ADU, never a free one
+    ok = np.isfinite(lot) & (lot > 0) & (need > 0) & (room >= need * (1.0 - _EPS))
     return np.asarray(ok, dtype=bool)
 
 

@@ -97,3 +97,24 @@ def test_the_bill_cap_rises_to_the_cap_floor_and_no_cap_stays_no_cap() -> None:
     scenario._cap_floor(bill)  # noqa: SLF001
     got = bill["adu_max_size_sqft"].tolist()
     assert got[:3] == [600.0, 900.0, 400.0] and np.isnan(got[3])
+
+
+# V20-vac (checker of V20-check, LOW): a cap of 0 sq ft. No source sets one (the
+# baseline's caps are 800 to 1,700 sq ft, or a share of the living area); a share of
+# a 0 sq ft living area computes to 0. A priced size <= 0 is no ADU, explicitly: it
+# never fits. Today's cap <= 0 builds nothing, so it is not carried onto the bill.
+
+
+def test_a_zero_cap_is_no_adu_even_on_a_large_lot() -> None:
+    f = env_fields(1) | {"adu_max_size_sqft": np.array([0.0])}
+    assert np.asarray(adu_size(f, PARAMS)).tolist() == [0.0]
+    assert not adu_fits(f, parcels([30000.0]), PARAMS)[0]
+
+
+def test_a_lifted_zero_cap_prices_the_modeled_size() -> None:
+    f = env_fields(1) | {
+        "adu_max_size_sqft": np.array([np.nan]),
+        "adu_size_cap_today_sqft": np.array([0.0]),
+    }
+    assert np.asarray(adu_size(f, PARAMS)).tolist() == [600.0]
+    assert adu_fits(f, parcels([30000.0]), PARAMS)[0]

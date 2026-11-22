@@ -99,8 +99,16 @@ def test_fetch_writes_one_row_per_year_county_and_structure(
         "units",
         "bldgs_reported",
         "units_reported",
+        "period",
     ]
     assert table.num_rows == 11 * 67 * 4
+
+
+def test_every_row_says_it_comes_from_an_annual_file(
+    routes: dict[str, bytes], run: Callable[[], pa.Table]
+) -> None:
+    # V20-vac: the demand ceiling's floor counts only complete years (b2p.ceiling)
+    assert set(run()["period"].to_pylist()) == {"annual"}
 
 
 def test_fetch_keeps_florida_rows_only(
@@ -259,9 +267,10 @@ def test_failed_fetch_keeps_the_old_data_and_manifest(
     assert (parquet.read_bytes(), manifest.read_text(encoding="utf-8")) == before
 
 
-def test_manifest_is_stale_and_feeds_calibration_only(layers: Path) -> None:
+def test_manifest_is_stale_and_feeds_calibration_and_the_ceiling(layers: Path) -> None:
+    # V20-vac: the demand ceiling (take_up) reads the permits for its D-1.14 floor
     state = {s.id: s for s in scan(layers)}[LAYER]
-    assert (state.status, state.steps) == ("stale", ("calibration",))
+    assert (state.status, state.steps) == ("stale", ("calibration", "take_up"))
 
 
 def test_manifest_license_quotes_the_census_terms_with_the_check_date() -> None:

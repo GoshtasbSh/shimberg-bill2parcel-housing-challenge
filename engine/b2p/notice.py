@@ -51,9 +51,30 @@ def _county(row: LockRow) -> str:
     return row.county_fips or "statewide"
 
 
-def render_notice(lock: DataLock) -> bytes:
-    """Return NOTICE's bytes for lock: deterministic, UTF-8, one final newline."""
+def source_files(layers: Path | None = None) -> dict[str, list[str]]:
+    """Each layer's source_files from its manifest (V20-vac), by layer id; a layer
+    without them, or a manifest that does not load, is left out."""
+    from b2p.manifests import load_layer
+    from b2p.registry import layers_dir
+
+    root = layers_dir() if layers is None else layers
+    out: dict[str, list[str]] = {}
+    for path in sorted(root.glob("*/manifest.yaml")):
+        try:
+            manifest = load_layer(path)
+        except (OSError, ValueError):
+            continue
+        if manifest.source_files:
+            out[manifest.id] = [str(u) for u in manifest.source_files]
+    return out
+
+
+def render_notice(lock: DataLock, layers: Path | None = None) -> bytes:
+    """Return NOTICE's bytes for lock: deterministic, UTF-8, one final newline.
+    layers is the layer folder whose manifests' source_files are listed under a
+    source's URL (None: the repo's layers folder)."""
     lines = HEADER.split("\n")[:-1]
+    files = source_files(layers)
     rows = list(current_rows(lock).values())
     if not rows:
         return ("\n".join([*lines, "", EMPTY_LINE]) + "\n").encode("utf-8")
@@ -70,6 +91,11 @@ def render_notice(lock: DataLock) -> bytes:
                 f"Source: {source}",
                 f"Licence class: {cls} ({shipped})",
                 f"URL: {url}",
+                *(
+                    ["Files:", *(f"- {u}" for u in files[source])]
+                    if source in files
+                    else []
+                ),
                 f"Last edit date: {edited}",
                 f"Fetched: {fetched}",
                 f"Counties: {', '.join(sorted(by_source[source][key]))}",

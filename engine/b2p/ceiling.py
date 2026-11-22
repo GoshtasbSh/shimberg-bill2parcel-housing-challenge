@@ -7,8 +7,10 @@ the five-year ceiling is max(L x BEBR annual, observed window total) when L is 5
 the BEBR projection step, read from the projection columns (est_YYYY to the first
 medium_YYYY after it), never hard-coded. The forward origin is the year after the
 county's latest permit year in the store; a backtest passes its origin t, and the
-window then holds years <= t - 1 only. Where L or a full window is not in the store,
-no floor is applied and the basis says why (NOT FOUND).
+window then holds years <= t - 1 only. Only complete years count: a year whose rows
+are not all from an annual BPS file (period 'annual') is left out (V20-vac). Where L
+or a full window is not in the store, no floor is applied and the basis says why
+(NOT FOUND).
 """
 
 from __future__ import annotations
@@ -27,6 +29,16 @@ NO_STEP = (
     "floor NOT FOUND: the BEBR projection step (est_YYYY to medium_YYYY) is not in the "
     "store; the BEBR identity alone is the ceiling"
 )
+# V20-vac (checker of V20-check): only complete permit years enter the origin and
+# the window. permits-bps rows carry period 'annual' when they come from the Census
+# BPS annual county file co{YYYY}a.txt (layers/permits-bps); any other period (a
+# monthly or year-to-date file) leaves that year out.
+PERIOD_COLUMN = "period"
+ANNUAL = "annual"
+NO_COMPLETENESS = (
+    "floor NOT FOUND: the store's permits do not say which years are complete (no "
+    "period column); the BEBR identity alone is the ceiling"
+)
 NO_PERMITS = (
     "floor NOT FOUND: no BPS permits for the county in the store; the BEBR identity "
     "alone is the ceiling"
@@ -38,6 +50,12 @@ NO_PERMITS = (
 # whose source is not in the store is 1, stamped NOT FOUND (no download).
 VACANCY_COLUMNS: tuple[str, ...] = (
     "b25002_e002", "b25004_e002", "b25004_e003", "b25004_e004", "b25004_e005",
+)  # fmt: skip
+# V20-vac: the D-1.14 sensitivities read these too (v with and without B25004_003 and
+# _005, with B25004_008 "Other vacant", and all vacant units over all units, B25002),
+# and the GQ share B26001_001 (group quarters population) / B01003_001 (population).
+OPTIONAL_COLUMNS: tuple[str, ...] = (
+    "b25002_e001", "b25002_e003", "b25004_e008", "b26001_e001", "b01003_e001",
 )  # fmt: skip
 NO_VACANCY = (
     "vacancy v NOT FOUND: ACS B25002/B25004 are not in the store; (1 - v) taken as 1"
@@ -68,6 +86,9 @@ class CeilingBasis:
     binding: Binding
     note: str | None
     terms_note: str | None = None
+    vacancy: float | None = None
+    gq_share: float | None = None
+    vacancy_variants: Mapping[str, float] | None = None
 
     def record(self) -> dict[str, Any]:
         """The basis as plain JSON values (replay context, run.log)."""
@@ -82,6 +103,11 @@ class CeilingBasis:
             "binding": self.binding,
             "note": self.note,
             "terms_note": self.terms_note,
+            "vacancy": self.vacancy,
+            "gq_share": self.gq_share,
+            "vacancy_variants": None
+            if self.vacancy_variants is None
+            else dict(self.vacancy_variants),
         }
 
     def line(self) -> str:
@@ -138,45 +164,118 @@ def bases(
         return {}
     cols = [str(r[0]) for r in con.execute("DESCRIBE bebr_projections").fetchall()]
     step = step_years(cols)
-    vac = _vacancy(con, views, [str(r[0]) for r in rows])
+    acs = _acs(con, views, [str(r[0]) for r in rows])
     years: dict[str, dict[int, float]] = {}
+    unknown = False
     if "permits" in views:
-        for c, y, u in con.execute(
-            "SELECT county_fips, year, sum(units) FROM permits WHERE units IS NOT NULL "
-            "AND county_fips IN (SELECT unnest(?)) GROUP BY 1, 2",
-            [[str(r[0]) for r in rows]],
-        ).fetchall():
-            years.setdefault(str(c), {})[int(y)] = float(u)
+        pcols = {str(r[0]) for r in con.execute("DESCRIBE permits").fetchall()}
+        if PERIOD_COLUMN not in pcols:
+            unknown = True
+        else:
+            # V20-vac: a year counts only when every row of it comes from an annual
+            # file (period 'annual'); a year-to-date, monthly or NULL row makes it
+            # partial (bool_and skips NULL, so coalesce reads it as false)
+            for c, y, u in con.execute(
+                "SELECT county_fips, year, sum(units) FROM permits WHERE units IS NOT "
+                "NULL AND county_fips IN (SELECT unnest(?)) GROUP BY 1, 2 "
+                "HAVING bool_and(coalesce(period = ?, false))",
+                [[str(r[0]) for r in rows], ANNUAL],
+            ).fetchall():
+                years.setdefault(str(c), {})[int(y)] = float(u)
     out: dict[str, CeilingBasis] = {}
     for c, v in rows:
         f = str(c)
-        share = vac.get(f)
-        bebr = float(v) if share is None else float(v) / (1.0 - share)
-        terms = NO_GQ if share is not None else f"{NO_VACANCY}; {NO_GQ}"
-        b = _basis(f, bebr, step, years.get(f, {}), origin)
-        out[f] = dataclasses.replace(b, terms_note=terms)
+        cells = acs.get(f, {})
+        variants = vacancy_variants(cells)
+        vac = None if variants is None else variants["base_002_005"]
+        gq = gq_share(cells)
+        bebr = float(v)
+        if vac is not None:
+            bebr /= 1.0 - vac
+        if gq is not None:
+            bebr *= 1.0 - gq
+        missing = [n for n, x in ((NO_VACANCY, vac), (NO_GQ, gq)) if x is None]
+        b = (
+            _no_floor(f, bebr, step, origin, NO_COMPLETENESS)
+            if unknown
+            else _basis(f, bebr, step, years.get(f, {}), origin)
+        )
+        out[f] = dataclasses.replace(
+            b, terms_note="; ".join(missing) or None, vacancy=vac, gq_share=gq,
+            vacancy_variants=variants,
+        )  # fmt: skip
     return out
 
 
-def _vacancy(con: Any, views: set[str], fips: Sequence[str]) -> dict[str, float]:
-    """v per county from the first store view with the ACS B25002/B25004 columns
-    (summed over the county's rows); {} when no view has them."""
+def _ratio(num: float | None, den: float | None) -> float | None:
+    if num is None or den is None or den <= 0:
+        return None
+    return num / den
+
+
+def vacancy_variants(cells: Mapping[str, float | None]) -> dict[str, float] | None:
+    """The D-1.14 v and its sensitivities from one county's ACS cells; None without
+    the base cells. base_002_005 = sum B25004_002..005 / (B25002_002 + that sum)
+    (the v the ceiling uses); without_003_005 drops "Rented, not occupied" and "Sold,
+    not occupied"; with_008 adds "Other vacant"; all_vacant_b25002 = B25002_003 /
+    B25002_001 (every vacant unit over all units)."""
+    get = cells.get
+    occ = get("b25002_e002")
+    parts = [get(f"b25004_e{i:03d}") for i in (2, 3, 4, 5)]
+    if occ is None or any(x is None for x in parts):
+        return None
+    base = float(sum(x for x in parts if x is not None))
+    narrow = float((get("b25004_e002") or 0.0) + (get("b25004_e004") or 0.0))
+    out = {
+        "base_002_005": base / (occ + base),
+        "without_003_005": narrow / (occ + narrow),
+    }
+    other = get("b25004_e008")
+    if other is not None:
+        out["with_008"] = (base + other) / (occ + base + other)
+    total = _ratio(get("b25002_e003"), get("b25002_e001"))
+    if total is not None:
+        out["all_vacant_b25002"] = total
+    return out
+
+
+def gq_share(cells: Mapping[str, float | None]) -> float | None:
+    """B26001_001 group quarters population / B01003_001 total population, None
+    when either cell is missing (D-1.14 GQ share)."""
+    return _ratio(cells.get("b26001_e001"), cells.get("b01003_e001"))
+
+
+def _acs(
+    con: Any, views: set[str], fips: Sequence[str]
+) -> dict[str, dict[str, float | None]]:
+    """The ACS cells per county from the first store view with the B25002/B25004
+    columns (summed over the county's rows; an all-NULL cell stays None); {} when no
+    view has them."""
     for view in sorted(views):
         have = {str(r[0]).lower() for r in con.execute(f'DESCRIBE "{view}"').fetchall()}
         if "county_fips" not in have or not set(VACANCY_COLUMNS) <= have:
             continue
+        cols = [c for c in (*VACANCY_COLUMNS, *OPTIONAL_COLUMNS) if c in have]
+        sums = ", ".join(f"sum({c})" for c in cols)
         rows = con.execute(
-            f"SELECT county_fips, sum(b25002_e002), sum(b25004_e002 + b25004_e003 + "  # noqa: S608
-            f'b25004_e004 + b25004_e005) FROM "{view}" WHERE county_fips IN '
+            f'SELECT county_fips, {sums} FROM "{view}" WHERE county_fips IN '  # noqa: S608
             "(SELECT unnest(?)) GROUP BY 1",
             [list(fips)],
         ).fetchall()
         return {
-            str(c): float(vac) / (float(occ) + float(vac))
-            for c, occ, vac in rows
-            if occ is not None and vac is not None and float(occ) + float(vac) > 0
+            str(r[0]): {
+                c: None if x is None else float(x)
+                for c, x in zip(cols, r[1:], strict=True)
+            }
+            for r in rows
         }
     return {}
+
+
+def _no_floor(
+    fips: str, bebr: float, step: int | None, origin: int | None, note: str
+) -> CeilingBasis:
+    return CeilingBasis(fips, bebr, step, origin, None, None, bebr, "bebr", note)
 
 
 def _basis(
