@@ -401,11 +401,24 @@ def term_line(years: float) -> str:
     )
 
 
-def set_aside_rent_line(parcels: int, below: int, measured: int) -> str:
+NOT_MEASURED_RENT_LINE = (
+    "This run was recorded before the cap rent and market rent were checked per "
+    "parcel, so whether the 120% AMI cap rent lowers rent here is not measured."
+)
+NOT_MEASURED_STATE_RENT_LINE = (
+    "This run was recorded before the cap rent and market rent were checked per "
+    "parcel, so whether the 120% AMI cap rent lowers rent is not measured."
+)
+
+
+def set_aside_rent_line(parcels: int, below: int, measured: int | None) -> str:
     """V25 (lead decision 2026-11-22, D-3.10; re-check 915b61d): whether the 120% AMI
     cap rent lowers rent in this county, from the run's per-county count (never
     asserted). Only parcels with both a cap rent and a market rent are measured; the
-    rest are NOT FOUND and never said to be at or above market."""
+    rest are NOT FOUND and never said to be at or above market. measured None (a run
+    recorded before the count) is not measured."""
+    if measured is None:
+        return NOT_MEASURED_RENT_LINE
     if measured == 0:
         return (
             "The 120% AMI cap rent or market rent is NOT FOUND for this county, so "
@@ -437,8 +450,11 @@ def set_aside_rent_line(parcels: int, below: int, measured: int) -> str:
 
 def state_set_aside_rent_line(rows: Mapping[str, Any]) -> str:
     """The state Figure's summary of set_aside_rent_line over the run's counties;
-    only counties with a measured parcel are counted, the rest named NOT FOUND."""
-    measured = [r for r in rows.values() if r.measured > 0]
+    only counties with a measured parcel are counted, the rest named NOT FOUND; a run
+    recorded before the measured count says nothing is measured."""
+    if any(r.measured is None for r in rows.values()):
+        return NOT_MEASURED_STATE_RENT_LINE
+    measured = [r for r in rows.values() if r.measured]
     if not measured:
         return (
             "The 120% AMI cap rent or market rent is NOT FOUND in every county with a "

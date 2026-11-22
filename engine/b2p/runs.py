@@ -1196,7 +1196,7 @@ def _run_simulation(
         ties = numprint.Ties()  # V04 ARCH-5: option, settle and verdict near ties
         store_prints: list[Any] = []
         rules_simulated: dict[str, ScenarioRules] = {}
-        set_aside_rent: dict[str, dict[str, dict[str, int]]] = {}  # V25 (D-3.10)
+        set_aside_rent: dict[str, dict[str, dict[str, int | None]]] = {}  # V25
         hard_cells: list[dict[str, Any]] = []
         hard_year: Any = None
         found_parts: list[AtomSet] = []
@@ -1238,8 +1238,9 @@ def _run_simulation(
                     have = set_aside_rent.setdefault(str(info["id"]), {}).setdefault(
                         f, {"parcels": 0, "measured": 0, "cap_below_market": 0}
                     )
-                    for k in have:
-                        have[k] += int(r[k])
+                    for k, v in have.items():  # a chunk without measured: None
+                        got = r.get(k)
+                        have[k] = None if v is None or got is None else v + int(got)
             if run.get("lock_sha") != lock_sha:
                 raise ValueError(REBUILT)
             found: AtomSet | None = None

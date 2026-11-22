@@ -606,4 +606,6 @@ Fix:
 
 Perf: one more boolean mask over the parcels in `_set_aside_rent`, inside the deterministic run (bench case alachua_simulate_1024 covers it; builder did not judge it).
 
+Old records (lead, after cdb2cbd): no committed run JSON, fixture (app/src/fixtures) or app dist file carries set_aside_rent (grep for cap_below_market: none; the field exists only on v3/V25 since 0828eec), and V25-scratch has none either. A run made locally between 0828eec and cdb2cbd would have failed the strict load, so `measured` is now optional: None loads, the county and state Figures say "This run was recorded before the cap rent and market rent were checked per parcel, so whether the 120% AMI cap rent lowers rent ... is not measured", never at or above market. A chunk without measured makes the county None. Test: test_a_run_recorded_before_the_measured_count_loads_and_says_not_measured.
+
 READY: unblocks V27, V25b

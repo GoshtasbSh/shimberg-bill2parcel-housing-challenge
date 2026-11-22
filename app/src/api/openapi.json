@@ -5012,9 +5012,16 @@
             "type": "integer"
           },
           "measured": {
-            "minimum": 0.0,
-            "title": "Measured",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured"
           },
           "parcels": {
             "minimum": 0.0,
@@ -5024,7 +5031,6 @@
         },
         "required": [
           "parcels",
-          "measured",
           "cap_below_market"
         ],
         "title": "SetAsideRent",

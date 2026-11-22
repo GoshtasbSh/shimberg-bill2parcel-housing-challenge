@@ -2606,7 +2606,7 @@ export interface components {
             /** Cap Below Market */
             cap_below_market: number;
             /** Measured */
-            measured: number;
+            measured?: number | null;
             /** Parcels */
             parcels: number;
         };

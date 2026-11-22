@@ -1121,12 +1121,15 @@ class SetAsideRent(BaseModel):
     model_config = _STRICT
 
     parcels: int = Field(ge=0)
-    measured: int = Field(ge=0)
+    # None: a run recorded before the measured count (0828eec to cdb2cbd); its
+    # cap_below_market counted a NOT FOUND rent as not below, so nothing is measured.
+    measured: int | None = Field(default=None, ge=0)
     cap_below_market: int = Field(ge=0)
 
     @model_validator(mode="after")
     def _subsets(self) -> "SetAsideRent":
-        if not self.cap_below_market <= self.measured <= self.parcels:
+        top = self.parcels if self.measured is None else self.measured
+        if not self.cap_below_market <= top <= self.parcels:
             raise ValueError(
                 "cap_below_market <= measured <= parcels must hold: "
                 f"{self.cap_below_market}, {self.measured}, {self.parcels}"

@@ -208,3 +208,34 @@ def test_the_far_floor_line_is_specific_where_researched_and_plain_elsewhere(
             assert other in f.cannot_say, "a two-county state Figure: plain words"
             seen += 1
     assert seen >= 3
+
+
+def test_a_run_recorded_before_the_measured_count_loads_and_says_not_measured(
+    run: Path, tmp_path: Path
+) -> None:
+    """Lead (2026-11-22, after cdb2cbd): a manifest written between 0828eec and
+    cdb2cbd has set_aside_rent rows without measured. It loads, and its Figures say
+    the cap rent was not measured, never at or above market."""
+    import json
+    import shutil
+
+    old = tmp_path / "old-run"
+    shutil.copytree(run, old)
+    path = old / "manifest.json"
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    for rows in raw["set_aside_rent"].values():
+        for r in rows.values():
+            del r["measured"]
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    m = load_run_manifest(path)
+    r = m.set_aside_rent[BILL]["12001"]  # type: ignore[index]
+    assert r.measured is None
+    line = figure.set_aside_rent_line(r.parcels, r.cap_below_market, r.measured)
+    assert line == figure.NOT_MEASURED_RENT_LINE
+    assert "not measured" in line and "at or above" not in line
+    state = figure.state_set_aside_rent_line(m.set_aside_rent[BILL])  # type: ignore[index]
+    assert "at or above" not in state and "not measured" in state
+    for fig in answers_from_run(old).figures:
+        f = fig.root
+        if f.scenario == BILL:
+            assert not any("cap rent is at or above" in x for x in f.cannot_say)
