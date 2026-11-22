@@ -1183,12 +1183,13 @@ def _simulate(args: argparse.Namespace) -> int:
         print(f"b2p run simulate: {exc}", file=sys.stderr)
         return 1
     print(f"run written to {folder}")
-    for row in json.loads((folder / "state.json").read_text(encoding="utf-8")):
-        print(
-            f"{row['scenario']}: {args.metric} median {row['median']:,.1f} "
-            f"(80% interval {row['p10']:,.1f} to {row['p90']:,.1f})"
-        )
-    print((folder / "run.log").read_text(encoding="utf-8").splitlines()[-1])
+    log = (folder / "run.log").read_text(encoding="utf-8").splitlines()
+    # V30 fresh e2e F4, F13: the summary run.log records (headline, demand-limited,
+    # uncapped, ADU and floor lines), then the footer.
+    for line in log:
+        if line.startswith("summary: "):
+            print(line[len("summary: ") :])
+    print(log[-1])
     return 0
 
 

@@ -174,6 +174,50 @@ class ReproduceError(ValueError):
 OPTIONAL_OUTPUTS = frozenset({places.PLACE_UNIT_FILE})
 
 
+def summary_lines(
+    state: Sequence[Mapping[str, Any]],
+    adu: Sequence[Mapping[str, Any]] | None,
+    floor: str | None,
+    metric: str,
+) -> list[str]:
+    """The run's headline summary (V30 fresh e2e F4, F13): per state row its median
+    and 80% interval; when the row is demand-limited, its label and the uncapped
+    supply line (b2p.figure.uncapped_line); each county's ADU line of that scenario;
+    and once, the builder-response floor label every 2.x headline carries. A 1.x row
+    gives the first line only. b2p run simulate prints these and run.log records
+    them."""
+    from b2p.figure import uncapped_line
+
+    def band(r: Mapping[str, Any]) -> str:
+        if r.get("median") is None:
+            return f"no estimate ({r.get('no_estimate_reason') or 'no value'})"
+        return (
+            f"median {r['median']:,.1f} "
+            f"(80% interval {r['p10']:,.1f} to {r['p90']:,.1f})"
+        )
+
+    out: list[str] = []
+    for row in state:
+        out.append(f"{row['scenario']}: {metric} {band(row)}")
+        if row.get("demand_limited") and row.get("demand_limited_label"):
+            out.append(f"  {row['demand_limited_label']}")
+            sides = [
+                row.get(k)
+                for k in ("uncapped_delta", "uncapped_bill", "uncapped_today")
+            ]
+            if all(sides):
+                out.append("  " + uncapped_line(*sides))
+        for a in adu or []:
+            if a.get("scenario") == row["scenario"]:
+                out.append(
+                    f"  county {a['county_fips']} {a['units_basis']}: {band(a)}; "
+                    f"{a['label']}"
+                )
+    if floor:
+        out.append(f"every headline: {floor}")
+    return out
+
+
 @dataclass(frozen=True)
 class ReproduceReport:
     """What reproduce compared: matches is True when every output hash is equal."""
@@ -1405,6 +1449,17 @@ def _run_simulation(
         }
         (scratch / "manifest.json").write_bytes(
             canonical_bytes(manifest.model_dump(mode="json", exclude=left_out or None))
+        )
+        # V30 fresh e2e F4, F13: the headline summary b2p run simulate prints, with
+        # the demand-limited, ADU and floor lines, recorded before the footer.
+        lines.extend(
+            f"summary: {x}"
+            for x in summary_lines(
+                [r.model_dump(mode="json") for r in state],
+                [r.model_dump(mode="json") for r in adu_rows] if v2 else None,
+                None if builder_floor is None else builder_floor.label,
+                chosen,
+            )
         )
         lines.append(f"total: {manifest.duration_s:.3f} s")
         lines.append(footer_line(manifest))
