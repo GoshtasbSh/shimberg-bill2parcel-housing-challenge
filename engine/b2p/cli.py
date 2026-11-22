@@ -960,6 +960,22 @@ def _publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def _publish_run(args: argparse.Namespace) -> int:
+    """Run b2p publish-run: add a run folder to a project as its published run."""
+    from b2p.grid_export import ExportRefused
+    from b2p.publish import add_published_run
+
+    try:
+        pid, rid = add_published_run(
+            args.workspace, args.run, args.project, args.title, args.label
+        )
+    except ExportRefused as err:
+        print(err, file=sys.stderr)
+        return 1
+    print(f"publish-run: project {pid} publishes run {rid} in {args.workspace}")
+    return 0
+
+
 def _data(action: str, args: argparse.Namespace) -> int:
     """Run one b2p data action and turn refusals into exit code 1."""
     from b2p.registry import add_layer, error_lines, layers_dir, scan, status_table
@@ -1389,6 +1405,15 @@ def build_parser() -> argparse.ArgumentParser:
     pub.add_argument(
         "--config", type=Path, default=None, help="default assumptions/publish.yaml"
     )
+    pub_run = sub.add_parser(
+        "publish-run",
+        help="mark a run folder as a project's published run (b2p publish ships it)",
+    )
+    pub_run.add_argument("run", type=Path, help="a finished run folder")
+    pub_run.add_argument("--workspace", type=Path, default=Path("workspace"))
+    pub_run.add_argument("--project", default=None, help="an existing project id")
+    pub_run.add_argument("--title", default=None, help="title of a new project")
+    pub_run.add_argument("--label", default=None, help="label of a new project")
     geo = sub.add_parser("geo", help="state boundary commands (ARCH-8)")
     geo_sub = geo.add_subparsers(dest="action", required=True)
     geo_build = geo_sub.add_parser(
@@ -1493,6 +1518,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run(args)
     if args.command == "runs":
         return _runs(args)
+    if args.command == "publish-run":
+        return _publish_run(args)
     if args.command == "publish":
         return _publish(args)
     if args.command == "reproduce":

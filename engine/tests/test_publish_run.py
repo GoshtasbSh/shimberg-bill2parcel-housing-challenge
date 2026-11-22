@@ -346,3 +346,103 @@ def test_a_county_outside_the_state_pack_is_refused(
     ws = _workspace(tmp_path, job)
     with pytest.raises(ExportRefused, match="12001"):
         publish_site(ws, tmp_path / "site", _config(tmp_path, FIXTURE_K))
+
+
+# V30 fresh-e2e finding (lead 2026-11-22): a CLI run could not be published (no way to
+# set published_run_id outside the API). `b2p publish-run` adds a run folder to a
+# workspace project and marks it the bill's published run; `b2p publish` then ships it.
+# k stays counsel-gated: the refusal holds, and these tests use the test-only k.
+
+
+def test_publish_run_then_publish_ships_a_cli_run(
+    tmp_path: Path, job: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from b2p.cli import main
+
+    ws, out = tmp_path / "workspace", tmp_path / "site"
+    code = main(["publish-run", str(job), "--workspace", str(ws), "--title", "A bill"])
+    assert code == 0, capsys.readouterr().err
+    said = capsys.readouterr().out
+    (project,) = (ws / "projects").iterdir()
+    data = json.loads((project / "project.json").read_bytes())
+    assert data["published_run_id"] == job.name and data["title"] == "A bill"
+    assert data["id"] == project.name and project.name in said
+    assert (project / "runs" / job.name / "manifest.json").read_bytes() == (
+        job / "manifest.json"
+    ).read_bytes()
+    # k null (the repo file) still refuses and writes nothing
+    assert main(["publish", "--workspace", str(ws), "--out", str(out)]) == 1
+    assert "NOT FOUND" in capsys.readouterr().err and not out.exists()
+    args = ["--workspace", str(ws), "--out", str(out)]
+    cfg = str(_config(tmp_path, FIXTURE_K))
+    assert main(["publish", *args, "--config", cfg]) == 0
+    assert "1 published runs" in capsys.readouterr().out
+    bills = json.loads((out / "bills.json").read_bytes())["bills"]
+    assert [b["run_id"] for b in bills] == [job.name]
+    assert (out / RUNS_DIR / job.name / RUN_FILE).is_file()
+
+
+def test_publish_run_into_an_existing_project_replaces_its_published_run(
+    tmp_path: Path, job: Path
+) -> None:
+    from b2p.cli import main
+
+    ws = _workspace(tmp_path, job)  # project a-bill already publishes job.name
+    path = ws / "projects" / PID / "project.json"
+    data = json.loads(path.read_bytes())
+    data["published_run_id"] = None
+    data["extra_field_kept"] = {"x": 1}  # fields the API owns are kept as they are
+    path.write_text(json.dumps(data), encoding="utf-8")
+    shutil.rmtree(ws / "projects" / PID / "runs")
+    assert (
+        main(["publish-run", str(job), "--workspace", str(ws), "--project", PID]) == 0
+    )
+    after = json.loads(path.read_bytes())
+    assert after["published_run_id"] == job.name
+    assert after["extra_field_kept"] == {"x": 1} and after["title"] == data["title"]
+
+
+@pytest.mark.parametrize("damage", ["no-run", "no-manifest", "archived", "no-title"])
+def test_publish_run_refusals_change_nothing(
+    tmp_path: Path, job: Path, damage: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from b2p.cli import main
+
+    ws = tmp_path / "workspace"
+    run = job
+    extra: list[str] = ["--title", "A bill"]
+    if damage == "no-run":
+        run = tmp_path / "missing"
+    elif damage == "no-manifest":
+        run = tmp_path / job.name
+        shutil.copytree(job, run)
+        (run / "manifest.json").unlink()
+    elif damage == "archived":
+        ws = _workspace(tmp_path, job)
+        path = ws / "projects" / PID / "project.json"
+        data = json.loads(path.read_bytes())
+        data.update(published_run_id=None, archived_run_ids=[job.name])
+        path.write_text(json.dumps(data), encoding="utf-8")
+        extra = ["--project", PID]
+    elif damage == "no-title":
+        extra = []
+    before = sorted(p for p in tmp_path.rglob("*")) if ws.exists() else []
+    code = main(["publish-run", str(run), "--workspace", str(ws), *extra])
+    assert code != 0
+    assert "refused" in capsys.readouterr().err
+    assert (sorted(p for p in tmp_path.rglob("*")) if ws.exists() else []) == before
+
+
+def test_publish_run_never_overwrites_another_run_under_the_same_id(
+    tmp_path: Path, job: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from b2p.cli import main
+
+    ws = _workspace(tmp_path, job)
+    kept = ws / "projects" / PID / "runs" / job.name / "manifest.json"
+    kept.write_text('{"another": "run"}', encoding="utf-8")
+    assert (
+        main(["publish-run", str(job), "--workspace", str(ws), "--project", PID]) == 1
+    )
+    assert "holds another run" in capsys.readouterr().err
+    assert kept.read_text(encoding="utf-8") == '{"another": "run"}'

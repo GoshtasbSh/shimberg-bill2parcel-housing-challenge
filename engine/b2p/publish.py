@@ -13,6 +13,7 @@ no API loader. `make publish` calls the b2p publish CLI."""
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import re
@@ -31,7 +32,7 @@ from b2p.grid_export import (
     load_config,
     run_bundle,
 )
-from b2p.io import swap_dir
+from b2p.io import atomic_write, move_dir_new, swap_dir
 
 # Site layout (lead decision Q5, one constant set shared with V28's static adapter).
 BILLS_FILE = "bills.json"
@@ -226,6 +227,89 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
             "bytes per run cap (ARCH-19, 25 MB)"
         )
     return files
+
+
+CLI_LABEL = "published with b2p publish-run"
+
+
+def _slug_id(title: str) -> str:
+    """<slug>-<6 hex> from the title's ASCII letters and digits (the API's project id
+    rule, api/b2p_api/store.new_project_id), or p-<6 hex>."""
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40].strip("-")
+    return f"{slug or 'p'}-{secrets.token_hex(3)}"
+
+
+def add_published_run(
+    workspace: Path,
+    run: Path,
+    project_id: str | None = None,
+    title: str | None = None,
+    label: str | None = None,
+) -> tuple[str, str]:
+    """Add a finished run folder (a CLI run or another workspace's) to a workspace
+    project and mark it the project's published run, the way the API's publish route
+    does; return (project id, run id). The run is checked as publish checks it (Figures
+    readable, a 2.x run's sweep present and sha checked, listed files whole) before
+    anything is written; it and its sweep folder are copied in, and project.json is
+    replaced in one step. An archived run, a missing title for a new project or a
+    different run already under the same id is refused. Every field the API owns is
+    kept as it is."""
+    from b2p.runs import SWEEP_MANIFEST, sweep_folder  # lazy: keeps the CLI start light
+
+    if not run.is_dir():
+        raise ExportRefused(f"refused: {run} is not a run folder")
+    rid = _checked_id(run.name, "run id", run)
+    run_payload(project_id or "check", run, 2)  # every publish check, nothing written
+    root = workspace / "projects"
+    if project_id is not None:
+        pid = _checked_id(project_id, "project id", root)
+        path = root / pid / "project.json"
+        try:
+            data = json.loads(path.read_bytes())
+        except (OSError, ValueError) as err:
+            raise ExportRefused(f"refused: unreadable {path}: {err}") from None
+        if not isinstance(data, dict) or data.get("id") != pid:
+            raise ExportRefused(f"refused: {path} is not project {pid!r}")
+        if rid in data.get("archived_run_ids", []):
+            raise ExportRefused(f"refused: run {rid!r} is archived in {pid!r}")
+    else:
+        if not title or not title.strip():
+            raise ExportRefused("refused: a new project needs --title")
+        pid = _slug_id(title)
+        data = {
+            "id": pid,
+            "title": title.strip(),
+            "created_at": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "label": label or CLI_LABEL,
+            "published_run_id": None,
+            "archived_run_ids": [],
+        }
+    runs_dir = root / pid / "runs"
+    # (source, destination, the file that names its contents)
+    copies = [(run, runs_dir / rid, "manifest.json")]
+    if sweep_folder(run).is_dir():
+        copies.append(
+            (sweep_folder(run), runs_dir / sweep_folder(run).name, SWEEP_MANIFEST)
+        )
+    for src, dst, ident in copies:
+        if dst.exists():
+            same = (dst / ident).is_file() and (dst / ident).read_bytes() == (
+                src / ident
+            ).read_bytes()
+            if not same:
+                raise ExportRefused(f"refused: {dst} holds another run")
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    for src, dst, _ in copies:
+        if not dst.exists():
+            tmp = dst.parent / f".{dst.name}.tmp-{secrets.token_hex(6)}"
+            try:
+                shutil.copytree(src, tmp, symlinks=False)
+                move_dir_new(tmp, dst)
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+    data["published_run_id"] = rid
+    atomic_write(root / pid / "project.json", json.dumps(data, indent=2) + "\n")
+    return pid, rid
 
 
 def _county_places(figures: list[dict[str, Any]], run: str) -> list[dict[str, str]]:
