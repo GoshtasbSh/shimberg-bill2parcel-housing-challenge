@@ -17,6 +17,7 @@ import logging
 import os
 import re
 import stat
+import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -86,8 +87,22 @@ log = logging.getLogger("b2p_api.runs")
 # on its main thread on b2p.runs or b2p.pipeline (as log_capture did in process),
 # then {"result": run folder name} or {"error": text} for an OSError or ValueError.
 # Anything else the engine prints goes to stderr. Tests swap it for a planted child.
-RUN_CHILD = f"""\
+# Session V25 BN-2 (V08 CARRYOVER, STATUS "V08 run-job wall"): one pre-imported
+# standby run child. It is spawned ahead of a run (at submit and after each finished
+# run), imports the engine while it waits, and then reads that run's arguments; a run
+# takes it instead of paying the engine import (about 0.6 s, V08). It is single use, is
+# used only while its code, memory cap and environment equal the run's (else stopped),
+# and only for a child marked STANDBY_SAFE (it does no work before reading its stdin,
+# so a waiting standby never acts). An idle standby whose API is gone reads EOF and
+# exits. Its argv has no job token: at restore the leader's start time proves it, so a
+# standby is kept only when its start time is known.
+STANDBY_SAFE = "# b2p: standby-safe (reads its arguments before any work)\n"
+RUN_CHILD = (
+    STANDBY_SAFE
+    + f"""\
 import json, logging, os, sys, threading
+from pathlib import Path
+from b2p.public import run_simulation
 events = os.fdopen(os.dup(1), "w", encoding="utf-8")
 os.dup2(2, 1)
 def send(event):
@@ -107,8 +122,7 @@ for name in ("b2p.runs", "b2p.pipeline"):
     logger.addHandler(steps)
     logger.setLevel(logging.INFO)
 args = json.loads(sys.stdin.buffer.read())
-from pathlib import Path
-from b2p.public import run_simulation
+send({{"took": True}})
 try:
     folder = run_simulation(
         args["counties"],
@@ -126,6 +140,96 @@ except (OSError, ValueError) as exc:
     sys.exit(3)
 send({{"result": folder.name}})
 """
+)
+_standby_lock = threading.Lock()
+_standby: tuple[tuple[str, int, tuple[tuple[str, str], ...]], supervisor.Child] | None
+_standby = None
+
+
+def _child_spec(s: Settings) -> tuple[str, dict[str, str]]:
+    code = supervisor.child_code(RUN_CHILD, s.run_mem_mb)
+    return code, supervisor.child_env(s.data_dir, s.layers_dir, engine=True)
+
+
+def _standby_key(
+    code: str, env: dict[str, str], cap: int
+) -> tuple[str, int, tuple[tuple[str, str], ...]]:
+    return code, cap, tuple(sorted(env.items()))
+
+
+def _discard(child: supervisor.Child) -> None:
+    supervisor.stop_child(child, grace_s=0.0)
+    child.close()
+
+
+def prepare_standby(s: Settings) -> None:
+    """Have one standby run child waiting for the next run (no-op when a matching
+    live one already waits, or when RUN_CHILD is not marked STANDBY_SAFE)."""
+    global _standby
+    if not RUN_CHILD.startswith(STANDBY_SAFE):
+        return
+    code, env = _child_spec(s)
+    key = _standby_key(code, env, s.run_mem_mb)
+    with _standby_lock:
+        old = _standby
+        if old is not None and old[0] == key and old[1].returncode is None:
+            return
+        _standby = None
+    if old is not None:
+        _discard(old[1])
+    try:
+        child = supervisor.spawn(
+            ["-I", "-c", code], env=env, stdin=True, mem_cap_mb=s.run_mem_mb
+        )
+    except Exception as exc:
+        # BN FIX 1 and lead item A: a standby is only a speed-up. A failed spawn
+        # (EAGAIN, ENOMEM, too many open files, a thread that cannot start: spawn
+        # has already killed that child and closed its fds) never fails a submit or
+        # a published run; the next run spawns its own child. Standby path only.
+        log.warning("no standby run child: %r", exc)
+        return
+    if child.start is None:  # no start-time proof for restore: never keep it
+        _discard(child)
+        return
+    with _standby_lock:
+        if _standby is None:
+            _standby = (key, child)
+            return
+    _discard(child)  # another thread prepared one first
+
+
+def _take_standby(code: str, env: dict[str, str], cap: int) -> supervisor.Child | None:
+    global _standby
+    with _standby_lock:
+        entry, _standby = _standby, None
+    if entry is None:
+        return None
+    if entry[0] == _standby_key(code, env, cap) and entry[1].returncode is None:
+        return entry[1]
+    _discard(entry[1])
+    return None
+
+
+def standby_child() -> supervisor.Child | None:
+    """The waiting standby child, if any (tests and the API shutdown read it)."""
+    with _standby_lock:
+        return None if _standby is None else _standby[1]
+
+
+def standby_pid() -> int | None:
+    """The waiting standby's pid while it is alive, else None."""
+    child = standby_child()
+    return None if child is None or child.returncode is not None else child.pid
+
+
+def close_standby() -> None:
+    """Stop the waiting standby (API shutdown)."""
+    global _standby
+    with _standby_lock:
+        entry, _standby = _standby, None
+    if entry is not None:
+        _discard(entry[1])
+
 
 router = APIRouter(
     responses={
@@ -518,18 +622,43 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
     """
     if ctx.cancelled:
         raise JobCancelled
+    code, env = _child_spec(s)
+    # V25 BN-2: the waiting standby (engine already imported) when it matches.
+    standby = _take_standby(code, env, s.run_mem_mb)
+    if standby is not None:
+        try:
+            return _simulate_in(ctx, args, standby, standby=True)
+        except _StandbyLost:
+            # BN FIX 5: it died (an idle watchdog kill, an external signal) before
+            # it said it took the arguments, so no run began: retry once, fresh.
+            log.warning("standby run child %d ended before its run", standby.pid)
+        if ctx.cancelled:
+            raise JobCancelled
     child = supervisor.spawn(
-        ["-I", "-c", supervisor.child_code(RUN_CHILD, s.run_mem_mb)],
-        env=supervisor.child_env(s.data_dir, s.layers_dir, engine=True),
+        ["-I", "-c", code],
+        env=env,
         stdin=True,
         job=ctx.job_id,
         mem_cap_mb=s.run_mem_mb,
     )
+    return _simulate_in(ctx, args, child, standby=False)
+
+
+class _StandbyLost(Exception):
+    """A standby run child ended before it took its run's arguments."""
+
+
+def _simulate_in(
+    ctx: JobContext, args: dict[str, Any], child: supervisor.Child, *, standby: bool
+) -> str:
+    """simulate's body for one child. Raise _StandbyLost for a standby that ended
+    before its took line: only then is a retry safe (no run work began)."""
     result: str | None = None
     error: str | None = None
+    took = False
 
     def on_line(line: bytes) -> None:
-        nonlocal result, error
+        nonlocal result, error, took
         try:
             event = json.loads(line)
         except ValueError:
@@ -537,7 +666,9 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
             return
         if not isinstance(event, dict):
             return
-        if "step" in event:
+        if "took" in event:
+            took = True
+        elif "step" in event:
             # Scratch first: a client that sees the step must find the scratch named.
             ctx.note_scratch()
             ctx.add_step(str(event["step"]), round(float(event["elapsed_s"]), 6))
@@ -563,6 +694,8 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
             return _checked_run_id(out, result)
         if ctx.cancelled:
             raise JobCancelled from None
+        if standby and not took:
+            raise _StandbyLost from None
         ctx.fail("memory_cap", OVER_MEMORY.format(cap=over.cap_mb))
     except BaseException:
         if supervisor.stop_child(child):
@@ -579,6 +712,8 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
         ctx.drop_scratch()
     if ctx.cancelled:
         raise JobCancelled
+    if standby and not took and error is None:
+        raise _StandbyLost
     if error is not None:
         ctx.fail("run_failed", sentence(error))
     if done.returncode != 0 or result is None:
@@ -718,6 +853,7 @@ def _run_work(
     )
     if _is_2x(out / run_id):  # V21 3b (lead decision (c)): the sweep follows
         ctx.queue("sweep", functools.partial(_sweep_work, s=s, folder=out / run_id))
+    prepare_standby(s)  # V25 BN-2: the next run's child imports while none runs
     return {
         "run_id": run_id,
         "rules_version": record.version,
@@ -754,6 +890,7 @@ def create_run(
     work = functools.partial(
         _run_work, s=s, project_id=project_id, req=fixed, record=record
     )
+    prepare_standby(s)  # V25 BN-2: it imports the engine while the job waits
     return runner.submit("run", project_id, work, pins=submit_pins(s))
 
 

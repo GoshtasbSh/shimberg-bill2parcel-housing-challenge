@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 from b2p_api import supervisor
@@ -401,3 +402,67 @@ def test_stop_child_still_kills_members_left_after_the_leader_was_reaped() -> No
     assert supervisor.stop_child(child, 0.5) is True
     assert pid_gone(grandchild)
     assert group_gone(child.pgid)
+
+
+# -- V25 lead item A: a failure after posix_spawn leaves no child and no fd ----------
+
+
+def _failing_thread(monkeypatch: pytest.MonkeyPatch, prefix: str) -> None:
+    real = threading.Thread
+
+    class Failing(real):  # type: ignore[valid-type,misc]
+        def start(self) -> None:
+            if self.name.startswith(prefix):
+                raise RuntimeError("can't start new thread")
+            super().start()
+
+    monkeypatch.setattr(supervisor.threading, "Thread", Failing)
+
+
+def _spawned_pids(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    pids: list[int] = []
+    real = os.posix_spawn
+
+    def spawn(*args: Any, **kw: Any) -> int:
+        pid = real(*args, **kw)
+        pids.append(pid)
+        return pid
+
+    monkeypatch.setattr(supervisor.os, "posix_spawn", spawn)
+    return pids
+
+
+@pytest.mark.parametrize(("prefix", "cap"), [("b2p-reap-", None), ("b2p-mem-", 256)])
+def test_a_thread_start_failure_after_spawn_kills_the_child_and_closes_its_fds(
+    monkeypatch: pytest.MonkeyPatch, prefix: str, cap: int | None
+) -> None:
+    before = fd_count()
+    pids = _spawned_pids(monkeypatch)
+    _failing_thread(monkeypatch, prefix)
+    # Bounded: a regression that skips the kill must fail in seconds, never hang
+    # the suite (the child ignores stdin EOF, so only the kill ends it).
+    monkeypatch.setattr(supervisor, "GONE_WAIT_S", 0.5)
+    try:
+        start = time.monotonic()
+        with pytest.raises(RuntimeError, match="can't start new thread"):
+            supervisor.spawn(
+                ["-I", "-c", "import time; time.sleep(60)"],
+                env=supervisor.child_env(),
+                stdin=True,
+                mem_cap_mb=cap,
+            )
+        assert time.monotonic() - start < 5.0, "spawn's cleanup did not return"
+        monkeypatch.undo()
+        assert len(pids) == 1
+        assert pid_gone(pids[0], timeout_s=2.0), "the child was not killed"
+        assert group_gone(pids[0])
+        with pytest.raises(ChildProcessError):  # reaped: no zombie left behind
+            os.waitpid(pids[0], os.WNOHANG)
+        assert fd_count() == before
+    finally:
+        for pid in pids:  # never leak a child, even when an assert failed
+            try:
+                os.killpg(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+            except (ProcessLookupError, ChildProcessError, PermissionError):
+                pass

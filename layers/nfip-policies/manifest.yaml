@@ -21,8 +21,8 @@ status: partial
 coverage: 1 of 67 counties (11)
 snapshot:
   date: '2026-09-01'
-  sha256: 00705321512aaa826c0fa8f3988863bbfe029eede50de7b818b71e6ac372cfb5
-  rows: 2358
+  sha256: 517bed9f409565f8d1c2068f743fb8efd6d828d9c6c42dddb63a16c8e9885508
+  rows: 2363
 known_limits:
 - 'Required OpenFEMA notice (terms page, read 2026-11-09): "This product uses the Federal Emergency Management Agency''s OpenFEMA API, but is not endorsed by FEMA. The Federal Government or FEMA cannot vouch for the data or analyses derived from these data after the data have been retrieved from the Agency''s website(s)."'
 - Fields from the data dictionary of the NFIP Redacted Policies v3 data page (https://www.fema.gov/openfema-data-page/nfip-redacted-policies-v3, page last updated October 15, 2026, read 2026-11-09). policyCost is "Calculated in dollars by adding together calculated premium, reserve fund assessment, federal policy fee, and HFIAA surcharge"; policyCount is "Insured units in an active status"; censusGeoid is the 12-character block group code (state FIPS, county FIPS, tract, block group). There is no county field, so the fetch filters censusGeoid ge '<county FIPS>' and lt '<county FIPS + 1>'.

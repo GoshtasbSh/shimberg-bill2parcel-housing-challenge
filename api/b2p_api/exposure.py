@@ -12,6 +12,8 @@ start and never logs it. The CrossSiteGuard in app.py stays as a second check.
 from __future__ import annotations
 
 import collections
+import contextlib
+import contextvars
 import hashlib
 import ipaddress
 import json
@@ -20,7 +22,7 @@ import secrets
 import stat
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -42,6 +44,12 @@ LOOPBACK_NAMES = frozenset({"localhost"})
 # Paths that answer without a login when a credential file is set.
 OPEN_PATHS = frozenset({"/api/health", "/api/login"})
 LOGIN_PATH = "/api/login"
+# WP2b (ARCH-24 (e)): the logged-in user of the request being served, read by
+# JobRunner.submit for the per-user job quota. None without login. AuthGuard sets it
+# for the request and resets it after; the threadpool copies it into sync handlers.
+CURRENT_USER: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "b2p_user", default=None
+)
 # ARCH-24 (f): on a non-loopback bind these routes answer 403. Compile reads statutes
 # and runs the language model; V25's statewide-job routes join this list (WP2b).
 EXPOSED_403 = (re.compile(r"^/api/projects/[^/]+/compile(/|$)"),)
@@ -373,7 +381,20 @@ class AuthGuard:
                 )
                 return
             scope.setdefault("state", {})["b2p_user"] = user
+            with acting_user(user):
+                await self.app(scope, receive, send)
+            return
         await self.app(scope, receive, send)
+
+
+@contextlib.contextmanager
+def acting_user(user: str | None) -> Iterator[None]:
+    """Set CURRENT_USER for the block and restore the old value after."""
+    token = CURRENT_USER.set(user)
+    try:
+        yield
+    finally:
+        CURRENT_USER.reset(token)
 
 
 class RateLimit:

@@ -21,12 +21,10 @@ The five benchmark rules files run when `--scenarios` is left out.
   `uv run python -m b2p.baseline_build`. A value NOT FOUND for a jurisdiction runs as
   the class PROXY (labelled), ADUs with no ordinance found run as two arms. The section
   9 table below is the retired Session 04 per-class table, kept as history.
-- Assumption set: `assumptions/fl-2026q3.yaml` (version 1.3.0). Every number the engine
-  uses that is not a parcel value, a baseline value or a rule value is a key there
-  (section 8). Engine code holds no provisional default: the settings objects
-  (`EligibilitySettings`, `EnvelopeSettings`, `ProFormaSettings`) have no default
-  values and are built with `from_assumptions`, which raises `ValueError` naming every
-  missing key (`b2p.scenario.setting_values`).
+<!-- make docs: versions begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
+- Assumption set: `assumptions/fl-2026q3.yaml` (version 1.13.1). Every number the engine uses that is not a parcel value, a baseline value or a rule value is a key there (section 8). Engine code holds no provisional default: the settings objects (`EligibilitySettings`, `EnvelopeSettings`, `ProFormaSettings`) have no default values and are built with `from_assumptions`, which raises `ValueError` naming every missing key (`b2p.scenario.setting_values`).
+- Methods (AMENDMENT-A2 A2-M1): the default map is demand_ceiling `bebr_identity@1.0.0`, option_rule `max_g@1.0.0` (`b2p.methods.DEFAULTS`; section 20).
+<!-- make docs: versions end -->
 - UI settings: `b2p.pipeline.RunSettings` may replace any settings object or baseline
   value for one run; replaced baseline values are marked `user` with the old value in
   the note. The settings used are written to `run.json`.
@@ -249,41 +247,51 @@ infeasible. `by_option` holds the same funnel for each option on its own.
   appears whole or not at all. A rerun with the same inputs writes byte-identical
   Parquet and funnel files (the run id differs: it holds the start time).
 
-## 8. Every assumption key (fl-2026q3 1.6.0)
+<!-- make docs: assumption-keys begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
+## 8. Every assumption key (fl-2026q3 1.13.1)
 
-Generated from `assumptions/fl-2026q3.yaml`; the YAML is the source of truth. A source
-kind `estimate` is an unverified estimate. The take-up keys and the two HUD and Florida
-Housing edition keys are read by later sessions, not by the deterministic engine;
-`interest_rate` is not read (section 10); the Session 05 draws record it but do not
-consume it (section 13).
+Every row is read from `assumptions/fl-2026q3.yaml`, the source of truth. A source kind `estimate` is an unverified estimate. A value with a distribution other than fixed is drawn by the simulation in file order. Keys of step `take_up` belong to the legacy run path (section 13).
 
 | key | value | unit | step | source | reference | note |
 |---|---|---|---|---|---|---|
-| `hard_cost_per_sqft` | 200 | USD per sqft | pro_forma | estimate | none | estimate, calibrate in Session 06 |
-| `soft_cost_share` | 0.25 | ratio | pro_forma | estimate | none | estimate, calibrate in Session 06 |
-| `builder_margin` | 0.15 | ratio | pro_forma | estimate | none | estimate, calibrate in Session 06 |
-| `cap_rate` | 0.055 | ratio | pro_forma | estimate | none | estimate, calibrate in Session 06 |
-| `interest_rate` | 0.07 | ratio | pro_forma | estimate | none | estimate, calibrate in Session 06 |
-| `rent_premium_new_build` | 0.1 | ratio | pro_forma | estimate | none | estimate, calibrate in Session 06 |
-| `market_rent_fmr_fiscal_year` | 2,027 | HUD fiscal year of the Fair Market Rents each parcel takes from the rents-hud layer | pro_forma | citation (verified) | HUD FY2027 Fair Market Rents, county file https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_FMRs.xlsx and Small Area file https://www.huduser.gov/portal/datasets/fmr/fmr2027/FY27_safmrs.xlsx, effective 2026-10-01 (91 FR 56156); opened 2026-10-04 | rents are per parcel in the rents-hud layer (ZIP Small Area FMR, else county FMR); this key names the edition read |
-| `income_rent_limits_year` | 2,026 | year of the Florida Housing income and rent limits each parcel takes from the income-limits-fhfc layer | pro_forma | citation (verified) | Florida Housing Finance Corporation 2026 income and rent limits PDF, header "HUD release: 5/1/2026, Effective: 5/1/2026", https://www.floridahousing.org/docs/default-source/developers-and-property-managers/compliance/limits/florida-housing-rental-programs---2026-income-and-rent-limits-(eff-5-1-2026).pdf?sfvrsn=21bc8923_1; opened 2026-10-04 | limits are per county in the income-limits-fhfc layer; not for public display without Florida Housing written consent |
-| `take_up_rate_adu` | 0.0058 (lognormal_bounds p10 0.0048, p90 0.0070) | share of feasible units per year | take_up | estimate | evidence/studies.yaml: ca_adu_2016_2025, vancouver_laneway_2009, seattle_adu_2019 | Session 06: adu option; bounds = lowest and highest implied rate of the verified ADU studies; edit p10 and p90, keep value near sqrt(p10 x p90) |
-| `take_up_rate_missing_middle` | 0.00055 (lognormal_bounds p10 0.0002, p90 0.0015) | share of feasible units per year | take_up | estimate | evidence/studies.yaml: ca_sb9_2021_2025, edmonton_zbr_2024, portland_rip_2021, minneapolis_2040, houston_lot_size_1998 | Session 06: duplex and triplex_fourplex; bounds = lowest and highest implied rate of the verified missing middle studies |
-| `take_up_rate_multifamily` | 0.01 (lognormal_bounds p10 0.0041, p90 0.0245) | share of feasible units per year | take_up | estimate | evidence/studies.yaml: live_local_2023_2026, auckland_implied_rate | Session 06: small_apartments and transit_multifamily; research prior (median 1%/yr, log sigma 0.7), no verified study carries a multifamily rate; the two studies are context |
-| `take_up_ramp` | [0.2, 0.5, 0.8, 1, 1] | share of plateau | take_up | estimate | research-notes/03-evidence-notes.md, Recommended priors | estimate, calibrate in Session 06; the year-5 value extends the 4-step prior |
+| `hard_cost_per_sqft` | 200 (normal_abs spread 30) | USD per sqft | pro_forma | estimate | none | estimate, calibrate in Session 06; since V13 it prices the ADU only (BPS has no ADU class); every other option takes the BPS county x class value per unit (D-1.11) |
+| `hard_cost_scale_1_to_4_units` | 1.0 (normal_abs spread 0.15) | ratio | pro_forma | estimate | none | estimate (V13, D-1.11): multiplier on the BPS county value per unit of the 1-unit, 2-units and 3-4 units classes (duplex, triplex_fourplex, townhouse); own anchor NOT FOUND; 1.0 is the BPS value unscaled; the spread 0.15 keeps the relative spread the old hard_cost_per_sqft sweep had (30 / 200); team lead to review |
+| `hard_cost_scale_5_plus_units` | 1.0 (uniform low 1.0, high 1.4) | ratio | pro_forma | estimate | Census BPS methodology https://www.census.gov/construction/bps/methodology.html (read 2026-10-04): valuations may frequently differ from the true cost of construction | estimate (V13, D-1.11): the one statewide scale s on the BPS value per unit of the 5+ units class only (small_apartments, transit_multifamily); the deterministic run is at 1.0 (BPS unscaled); the sweep starts at 1.0 because BPS valuation understates cost (D-1.11); the top 1.4 is a design range, no source, about as wide as the old hard_cost_per_sqft p10 to p90 (0.81 to 1.19); s_FHFC is never shipped (counsel item); team lead to review |
+| `soft_cost_share` | 0.25 (uniform low 0.2, high 0.3) | ratio | pro_forma | estimate | none | estimate; soft cost share of hard cost, excluding all financing (D-1.17, G92): construction interest (carry) and loan closing taxes are their own pro forma lines since V14b |
+| `builder_margin` | 0.15 (uniform low 0.1, high 0.2) | ratio | pro_forma | estimate | none | estimate, calibrate in Session 06 |
+| `soft_cost_share_for_sale` | 0.0514 | ratio | pro_forma | citation | NAHB Eye on Housing, Eric Lynch, Cost of Constructing a Home in 2024 (2025-01-23), https://eyeonhousing.org/2025/01/cost-of-constructing-a-home-in-2024/ (read 2026-11-16): "Construction costs account for 64.4% of the average price of a home"; "At 5.7% in 2024, overhead and general expenses rose when compared to 2022 (5.1%)."; "The average builder profit margin was 11.0% in 2024"; "The remainder of the average home sale price consisted of sales commission (2.8%)," "financing costs (1.5%), and marketing costs (0.8%)."; BPS basis: Census BPS https://www.census.gov/construction/bps/methodology.html and https://www.census.gov/construction/bps/definitions.html | derived (V11e WP2d, LEAD DECISION 'For-sale cost stack' 2026-11-16), not read off the page: the soft share of a for-sale option (valuation for_sale) over its BPS hard cost. BPS valuation is the structure contract value, taken as construction plus overhead, so soft covers only the selling costs BPS does not carry: (marketing 0.8 + sales commission 2.8) / (construction 64.4 + overhead 5.7) = 3.6 / 70.1 = 0.05136, rounded 0.0514 (NAHB 2024 shares of the sale price). The match with the 2022 overhead share 5.1% is a coincidence. Financing 1.5% is left out because the construction carry (D-1.17) models it. Fixed (not drawn); for-sale stack not in draws yet (V21 WP2). Sensitivity: the old rent-path soft share 0.25. |
+| `builder_margin_for_sale` | 0.1569 | ratio | pro_forma | citation | NAHB Eye on Housing, Eric Lynch, Cost of Constructing a Home in 2024 (2025-01-23), https://eyeonhousing.org/2025/01/cost-of-constructing-a-home-in-2024/ (read 2026-11-16): "Construction costs account for 64.4% of the average price of a home"; "At 5.7% in 2024, overhead and general expenses rose when compared to 2022 (5.1%)."; "The average builder profit margin was 11.0% in 2024"; "The remainder of the average home sale price consisted of sales commission (2.8%)," "financing costs (1.5%), and marketing costs (0.8%)."; BPS basis: Census BPS https://www.census.gov/construction/bps/methodology.html and https://www.census.gov/construction/bps/definitions.html | derived (V11e WP2d; V11e-fix LEAD DECISION 'review-table fixes' 2026-11-16): one rule for every cost stack: the BPS valuation is read as EXCLUDING builder profit (as in the V11e 5+ class check), so the for-sale margin is the NAHB 2024 profit over the cost rows BPS stands for, from the quoted rows only: profit 11.0 / (construction 64.4 + overhead 5.7) = 11.0 / 70.1 = 0.15692, rounded 0.1569. Sensitivities from quoted numbers: 0.1708 = 11.0 / 64.4 (BPS read as construction only); 0 = profit inside the BPS valuation (the V11e WP2d reading); and the rent-path margin 0.15. Fixed (not drawn); for-sale stack not in draws yet (V21 WP2). |
+| `cap_rate` | 0.055 (normal_abs spread 0.005) | ratio | pro_forma | estimate | none | estimate, calibrate in Session 06 |
+| `prime_rate_h15` | 0.07 | ratio per year | pro_forma | citation (verified) | Board of Governors of the Federal Reserve System, H.15 Selected Interest Rates, Data Download Program, series H15/H15/RIFSPBLP_N.M (Average majority prime rate charged by banks on short-term loans to business, monthly average), 2026-10 = 7.00 percent per year, https://www.federalreserve.gov/datadownload/Output.aspx?rel=H15&series=d7e27b7b09a3a7feae95b9c61781fcd8&lastobs=12&from=&to=&filetype=csv&label=include&layout=seriescolumn&type=package (Monthly Averages package); opened 2026-11-09 | the bank prime loan rate, latest monthly average (October 2026); interest_rate = this + interest_rate_spread (V14b, D-1.17) |
+| `interest_rate_spread` | 0.01 | ratio per year | pro_forma | estimate | none | estimate (V14b): no official construction-loan spread over prime was found (the Federal Reserve Survey of Terms of Business Lending, the last federal series of loan rates by type, ended in 2017); one percentage point is a round pick inside the prime plus 0.5 to 2 points that lenders commonly quote, not a measured value; the interest_rate draw (normal_abs 0.01) spans that band |
+| `interest_rate` | 0.08 (normal_abs spread 0.01) | ratio per year | pro_forma | estimate | prime_rate_h15 (0.07, H.15 bank prime loan rate, monthly average 2026-10, opened 2026-11-09) + interest_rate_spread (0.01, estimate) | construction loan rate = H.15 prime + spread (V14b, D-1.17); consumed by the carry, drawn independently of the cap rate until V21 (copula rho is V21, not this session) |
+| `loan_to_cost` | 0.7 (uniform low 0.6, high 0.8) | ratio of cost_total (hard incl. soft, fees, parking, review; excludes margin, carry and loan taxes) | pro_forma | estimate | 06-DESIGN D-1.17: LTC estimate swept 0.60-0.80 | estimate (V14b): 0.70 is the midpoint of the design's 0.60-0.80 sweep; loan = min(loan_to_cost x cost_total, loan-to-value cap x value) |
+| `loan_to_value_cap_1_to_4_units` | 0.85 | ratio of value | pro_forma | citation (verified) | 12 CFR Part 365 Appendix A, Interagency Guidelines for Real Estate Lending Policies, Supervisory Loan-to-Value Limits table, row Construction: 1- to 4-family residential, 85 percent; eCFR https://www.ecfr.gov/current/title-12/chapter-III/subchapter-B/part-365/appendix-Appendix%20A%20to%20Part%20365 (text read through the eCFR renderer https://www.ecfr.gov/api/renderer/v1/content/enhanced/current/title-12?part=365), opened 2026-11-09 | PROXY (V14b, D-1.17 FI-5): a bank supervisory loan-to-value limit, not a market loan term; applies to every option of 1 to 4 units (ADU, townhouse, 2-unit, 3-4 unit) |
+| `loan_to_value_cap_5_plus_units` | 0.8 | ratio of value | pro_forma | citation (verified) | 12 CFR Part 365 Appendix A, Interagency Guidelines for Real Estate Lending Policies, Supervisory Loan-to-Value Limits table, row Construction: Commercial, multifamily, and other nonresidential, 80 percent (footnote 2: multifamily construction includes condominiums and cooperatives); eCFR https://www.ecfr.gov/current/title-12/chapter-III/subchapter-B/part-365/appendix-Appendix%20A%20to%20Part%20365 (text read through the eCFR renderer https://www.ecfr.gov/api/renderer/v1/content/enhanced/current/title-12?part=365), opened 2026-11-09 | PROXY (V14b, D-1.17 FI-5): a bank supervisory loan-to-value limit, not a market loan term; applies to every 5+ unit option |
+| `construction_months_1_unit` | 6.6 | months from start to completion | pro_forma | citation (verified) | U.S. Census Bureau and HUD, Survey of Construction, Average Length of Time from Start to Completion of New Privately Owned Residential Buildings, sheet South, Annual Data, year 2025, https://www.census.gov/construction/nrc/xls/avg_starttocomp_cust.xlsx (linked from https://www.census.gov/construction/nrc/data/time.html), opened 2026-11-09, column Buildings with 1 unit, Total: 6.6 | construction months of the 1-unit options (ADU, townhouse) in the carry (V14b, A1-5a row 11); the South region holds Florida |
+| `construction_months_2_to_4_units` | 7.8 | months from start to completion | pro_forma | citation (verified) | U.S. Census Bureau and HUD, Survey of Construction, Average Length of Time from Start to Completion of New Privately Owned Residential Buildings, sheet South, Annual Data, year 2025, https://www.census.gov/construction/nrc/xls/avg_starttocomp_cust.xlsx (linked from https://www.census.gov/construction/nrc/data/time.html), opened 2026-11-09, column Buildings with 2 units or more, 2 to 4 units: 7.8 | construction months of the 2-unit and 3-4 unit options in the carry (V14b, A1-5a row 11) |
+| `construction_months_5_plus_units` | 14.7 | months from start to completion | pro_forma | citation (verified) | U.S. Census Bureau and HUD, Survey of Construction, Average Length of Time from Start to Completion of New Privately Owned Residential Buildings, sheet South, Annual Data, year 2025, https://www.census.gov/construction/nrc/xls/avg_starttocomp_cust.xlsx (linked from https://www.census.gov/construction/nrc/data/time.html), opened 2026-11-09, column Buildings with 2 units or more, Total 2: 14.7 (the table has no 5+ total since 1999; its 5 to 9, 10 to 19 and 20+ columns read 13.2, 15.3 and 18.4) | construction months of the 5+ unit options in the carry (V14b, A1-5a row 11); the published 2+ total is used because no 5+ total is published; the 13.2 to 18.4 size columns bracket it (team note: a size-specific pick is open) |
+| `rent_premium_new_build` | 0.3547 (uniform low 0.2329, high 0.4766) | ratio | pro_forma | estimate | Alachua sample, rents-acs layer (ACS 2020-2024 5-year B25111, county 12001, fetched 2026-11-07 by Range from https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25111.dat): E002 built 2020 or later 1,814 (MOE 158) over E001 all 1,339 (MOE 30) minus 1 = 0.3547; the uniform range 0.2329 to 0.4766 is that value minus and plus MOE(R) = sqrt(158^2 + R^2 x 30^2) / 1,339, the ratio formula of the Census handbook 'Understanding and Using American Community Survey Data' (2020) chapter 8, applied to a ratio of medians (an approximation). A ratio of medians mixes age with unit mix and location, so it is an estimate of the new-build premium, not a measured one. | estimate; the pro forma uses each parcel's own county premium from rents-acs (NULL there means a missing input, never this value); the draws scale it by (1 + drawn) / (1 + 0.3547), so for Alachua the drawn value is the premium |
+| `market_rent_acs_vintage` | 2024 | end year of the ACS 5-year period 2020-2024 whose county median gross rents each parcel takes from the rents-acs layer | pro_forma | citation (verified) | U.S. Census Bureau, American Community Survey 2020-2024 5-year estimates, table-based summary files: table B25031 Median Gross Rent by Bedrooms https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25031.dat and table B25111 Median Gross Rent by Year Structure Built https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25111.dat (Last-Modified 2026-01-29); cell labels from https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/documentation/ACS20245YR_Table_Shells.txt; opened 2026-11-07 | rents are per county in the rents-acs layer (B25031 cells 002 to 006 for 0 to 4 bedrooms, with margins of error); this key names the vintage read |
+| `income_rent_limits_year` | 2026 | year of the Florida Housing income and rent limits each parcel takes from the income-limits-fhfc layer | pro_forma | citation (verified) | Florida Housing Finance Corporation 2026 income and rent limits PDF, header "HUD release: 5/1/2026, Effective: 5/1/2026", https://www.floridahousing.org/docs/default-source/developers-and-property-managers/compliance/limits/florida-housing-rental-programs---2026-income-and-rent-limits-(eff-5-1-2026).pdf?sfvrsn=21bc8923_1; opened 2026-10-04 | limits are per county in the income-limits-fhfc layer; not for public display without Florida Housing written consent |
+| `take_up_rate_adu` | 0.0058 (lognormal_bounds p10 0.0048, p90 0.007) | share of feasible units per year | take_up | estimate | evidence/studies.yaml: ca_adu_2016_2025, vancouver_laneway_2009, seattle_adu_2019 | applies to the adu option; p10 and p90 are the lowest and highest implied rate of the verified ADU studies (0.48% to 0.70% of eligible lots per year, measured per lot, applied here to feasible units); edit p10 and p90; value is the deterministic-pass figure, keep it near sqrt(p10 x p90) |
+| `take_up_rate_missing_middle` | 0.00055 (lognormal_bounds p10 0.0002, p90 0.0015) | share of feasible units per year | take_up | estimate | evidence/studies.yaml: ca_sb9_2021_2025, edmonton_zbr_2024, portland_rip_2021, minneapolis_2040, houston_lot_size_1998 | applies to the duplex and triplex_fourplex options; p10 and p90 are the lowest and highest implied rate of the verified missing middle studies (0.02% to 0.15% of eligible lots per year, measured per lot, applied here to feasible units); edit p10 and p90; value is the deterministic-pass figure, keep it near sqrt(p10 x p90) |
+| `take_up_rate_multifamily` | 0.01 (lognormal_bounds p10 0.0041, p90 0.0245) | share of feasible units per year | take_up | estimate | evidence/studies.yaml: live_local_2023_2026, auckland_implied_rate | applies to the small_apartments and transit_multifamily options; no verified study carries a multifamily rate, so this is the research prior (median 1% of feasible units per year, log sigma 0.7, so p10 and p90 = 0.01 x exp(-/+ 1.2816 x 0.7)); the two cited studies are context, not the source of the numbers; edit p10 and p90; value is the deterministic-pass figure, keep it near sqrt(p10 x p90) |
+| `take_up_ramp` | [0.2, 0.5, 0.8, 1.0, 1.0] | share of plateau | take_up | estimate | research-notes/03-evidence-notes.md, Recommended priors | estimate, calibrate in Session 06; the year-5 value extends the 4-step prior |
 | `completion_lag_years_adu` | 1 | years | take_up | estimate | none | estimate, calibrate in Session 06 |
 | `completion_lag_years_missing_middle` | 2 | years | take_up | estimate | none | estimate, calibrate in Session 06 |
 | `completion_lag_years_multifamily` | 3 | years | take_up | estimate | none | estimate, calibrate in Session 06 |
-| `local_veto_probability` | 0.1 | probability | take_up | estimate | none | estimate, calibrate in Session 06 |
+| `local_veto_probability` | 0.1 (uniform low 0.0, high 0.2) | probability | take_up | estimate | none | estimate, calibrate in Session 06 |
 | `demand_ceiling_enabled` | true | switch | take_up | estimate | none | estimate, calibrate in Session 06 |
-| `operating_expense_share` | 0.3 | share of effective gross rent, excluding insurance | pro_forma | estimate | Terner Center Housing Policy Simulator operating expense parameter, per project research notes | excluding insurance (TL9, V14b); whether Terner's 0.30 includes insurance is NOT FOUND (N7); provisional default, user to review (S04); estimate |
+| `operating_expense_share` | 0.3 | share of effective gross rent, excluding insurance | pro_forma | estimate | Terner Center Housing Policy Simulator operating expense parameter, per project research notes | excluding insurance (TL9, V14b): insurance is its own annual cost (D-1.18); whether Terner's 0.30 includes insurance is NOT FOUND (N7); provisional default, user to review (S04); estimate |
+| `wind_insurance_multiplier` | 1.0 (uniform low 0.5, high 1.5) | ratio of the OIR average homeowners premium including wind (per dwelling) | pro_forma | estimate | 06-DESIGN D-1.18: OIR homeowners average premium including wind per dwelling, PROXY for apartments, swept 0.5-1.5x | estimate (V14b): 1.0 is the midpoint of the design's 0.5-1.5 sweep; wind per unit = OIR county average x this multiplier; with no oir-premiums data wind is NOT FOUND and the key moves nothing |
 | `vacancy_rate` | 0.05 | share of gross rent | pro_forma | estimate | Terner Center Housing Policy Simulator vacancy parameter, per project research notes | provisional default, user to review (S04); estimate |
 | `demolition_cost_per_sqft` | 0 | USD per sqft of existing living area | pro_forma | estimate | Session 04 research B: Alachua and Gainesville demolition cost per sqft NOT FOUND (read 2026-10-10) | provisional default, user to review (S04); NOT FOUND for Alachua, so 0 and every teardown row is flagged demolition cost not included; candidates for the UI setting: 10.50 or 4.26665 USD per sqft, Town of Davie ITB RM-22-64 tabulation 2022 (https://www.davie-fl.gov/DocumentCenter/View/18877), Broward 2022 single bid, not Alachua |
-| `parking_cost_surface_per_space` | 6,600 | USD per space | pro_forma | estimate | Terner Center Housing Policy Simulator surface parking cost, per project research notes | provisional default, user to review (S04); estimate; used for adu, duplex and triplex_fourplex |
-| `parking_cost_structured_per_space` | 35,500 | USD per space | pro_forma | estimate | Terner Center Housing Policy Simulator structured parking cost, per project research notes | provisional default, user to review (S04); estimate; used for small_apartments and transit_multifamily |
-| `review_cost_discretionary_usd` | 6,942 | USD per project | pro_forma | estimate | Gainesville Code of Ordinances Appendix A Schedule of Fees, LAND DEVELOPMENT CODE (2) c. Zoning map change $4,514.50 plus d.3 Rapid plan review $2,427.50, https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=APXASCFERACH (read 2026-10-10) | provisional default, user to review (S04); derived estimate, the sum of two cited Gainesville fees for a project that is not by right; alternative for the UI setting: Alachua County rezoning, special use permit or special exception $5,900 (Development Services Fee Schedule FY2027, https://growth-management.alachuacounty.us/Development/DevelopmentServicesFeeSchedule); a 50 percent reduction applies in the Gainesville enterprise zone and County NE and SE urban clusters (not modeled); excludes consultant, survey, advertising and impact fees |
+| `parking_cost_surface_per_space` | 6600 | USD per space | pro_forma | estimate | Terner Center Housing Policy Simulator surface parking cost, per project research notes | provisional default, user to review (S04); estimate; used for adu, duplex and triplex_fourplex |
+| `parking_cost_structured_per_space` | 35500 | USD per space | pro_forma | estimate | Terner Center Housing Policy Simulator structured parking cost, per project research notes | provisional default, user to review (S04); estimate; used for small_apartments and transit_multifamily |
+| `review_cost_discretionary_usd` | 6942 | USD per project | pro_forma | estimate | Gainesville Code of Ordinances Appendix A Schedule of Fees, LAND DEVELOPMENT CODE (2) c. Zoning map change $4,514.50 plus d.3 Rapid plan review $2,427.50, https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=APXASCFERACH (read 2026-10-10) | provisional default, user to review (S04); derived estimate, the sum of two cited Gainesville fees for a project that is not by right; alternative for the UI setting: Alachua County rezoning, special use permit or special exception $5,900 (Development Services Fee Schedule FY2027, https://growth-management.alachuacounty.us/Development/DevelopmentServicesFeeSchedule); a 50 percent reduction applies in the Gainesville enterprise zone and County NE and SE urban clusters (not modeled); excludes consultant, survey, advertising and impact fees |
 | `unit_sqft_adu` | 600 | sqft per unit | pro_forma | citation (verified) | Housing Challenge handbook https://housingchallenge.turnout.rocks/handbook.html (fetched 2026-10-04), Benchmark Policy Scenarios, 1. Accessory Dwelling Units (ADUs): Assume detached and semi-detached ADUs of at least 600 square feet are allowed, and no additional parking is required. | provisional default, user to review (S04); the benchmark minimum size |
-| `unit_sqft_multi` | 1,000 | sqft per unit | pro_forma | estimate | MBTA Communities compliance model unit size convention, per project research notes | provisional default, user to review (S04); estimate |
+| `unit_sqft_multi` | 1000 | sqft per unit | pro_forma | estimate | MBTA Communities compliance model unit size convention, per project research notes | provisional default, user to review (S04); estimate |
 | `bedrooms_adu` | 1 | bedrooms per unit | pro_forma | estimate | none | provisional default, user to review (S04); estimate; picks the 1-bedroom rent |
 | `bedrooms_multi` | 2 | bedrooms per unit | pro_forma | estimate | none | provisional default, user to review (S04); estimate; picks the 2-bedroom rent |
 | `breakeven_multiplier_min` | 0.1 | ratio | pro_forma | estimate | none | provisional default, user to review (S04); estimate; lower clip of the break-even multipliers |
@@ -293,16 +301,23 @@ consume it (section 13).
 | `base_use_codes_triplex_fourplex` | [0, 1, 2] | DOR land use codes | eligibility | estimate | Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml | provisional default, user to review (S04); estimate; triplex_fourplex rebuilds a vacant residential, single family or mobile home lot (000, 001, 002) |
 | `base_use_codes_small_apartments` | [0, 1, 2, 8] | DOR land use codes | eligibility | estimate | Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml | provisional default, user to review (S04); estimate; small_apartments rebuilds a vacant or small residential lot, including multi-family fewer than 10 units (000, 001, 002, 008) |
 | `base_use_codes_transit_multifamily` | [0, 1, 2, 8] | DOR land use codes | eligibility | estimate | Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml | provisional default, user to review (S04); estimate; transit_multifamily rebuilds a vacant or small residential lot, including multi-family fewer than 10 units (000, 001, 002, 008) |
+| `base_use_codes_townhouse` | [0, 1, 2] | DOR land use codes | eligibility | estimate | Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes), as listed in layers/zoning-proxy/lookup.yaml | provisional default, user to review (V13); estimate; townhouse rebuilds a vacant residential, single family or mobile home lot (000, 001, 002), the duplex list; team lead to review |
+| `base_use_codes_single_family_detached` | [0] | DOR land use codes | eligibility | estimate | Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential), as listed in layers/zoning-proxy/lookup.yaml | provisional default, user to review (V11e); V11e WP2b (lead decision "V11e WP2b answers" 2026-11-15); estimate; a new detached house on vacant residential land (000) only; rebuilds on built lots wait for a cited teardown rule |
 | `vacant_use_codes` | [0] | DOR land use codes | eligibility | estimate | Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml | provisional default, user to review (S04); estimate; a NULL living area on these codes means no dwelling (0 sqft), not a missing input; in Alachua the NAL living area is NULL on 8,279 of 8,286 code 000 parcels (S04 count) |
+| `residential_use_codes` | [0, 1, 2, 4, 5, 6, 7, 8, 9] | DOR land use codes | eligibility | citation (verified) | Florida Department of Revenue, Property Tax Oversight, 2026 User's Guide: Department Property Tax Data Files (2026_NAL_SDF_NAP_Users_Guide.pdf, dated 2026-07-24), Field 8 DOR_UC, land use code table, heading Residential, printed p.5 (PDF p.8), https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/User%20Guides/2026%20Users%20guide%20and%20quick%20reference/2026_NAL_SDF_NAP_Users_Guide.pdf; opened 2026-11-16 | denominator of the per-1,000 residential parcel map rate (ARCH-20, V29 AR9, lead decision 2026-11-16, team lead may override); every code under the FDOR Residential heading (000 to 009 except 003, multi-family 10 units or more, which the guide lists under Commercial) |
 | `min_units_duplex` | 2 | units per lot | eligibility | estimate | Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes | provisional default, user to review (S04); estimate; fewest units that make duplex |
 | `min_units_triplex_fourplex` | 3 | units per lot | eligibility | estimate | Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes | provisional default, user to review (S04); estimate; fewest units that make triplex_fourplex |
 | `min_units_small_apartments` | 5 | units per lot | eligibility | estimate | Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes | provisional default, user to review (S04); estimate; fewest units that make small_apartments |
 | `min_units_transit_multifamily` | 5 | units per lot | eligibility | estimate | Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes | provisional default, user to review (S04); estimate; fewest units that make transit_multifamily |
+| `min_units_townhouse` | 2 | units per lot | eligibility | estimate | Census BPS definitions https://www.census.gov/construction/bps/definitions.html (opened 2026-11-08): townhouses separated by a ground-to-roof wall are 1-unit | provisional default, user to review (V13); estimate; fewest units that make a townhouse row: 2 attached units (one unit alone is a detached house); team lead to review |
+| `min_units_single_family_detached` | 1 | units per lot | eligibility | estimate | Census BPS definitions https://www.census.gov/construction/bps/definitions.html (opened 2026-11-08): a single-family detached house is 1-unit | provisional default, user to review (V11e); V11e WP2b (lead decision "V11e WP2b answers" 2026-11-15); estimate; one detached house |
 | `max_units_duplex` | 2 | units per lot | envelope | estimate | Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes | provisional default, user to review (S04); estimate; most units of duplex: Census class 2 units |
 | `max_units_triplex_fourplex` | 4 | units per lot | envelope | estimate | Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes | provisional default, user to review (S04); estimate; most units of triplex_fourplex: Census class 3 and 4 units |
 | `max_units_small_apartments` | 9 | units per lot | envelope | estimate | Census Bureau Building Permits Survey structure classes (1 unit, 2 units, 3 and 4 units, 5 units or more), per project research notes | provisional default, user to review (S04); estimate; most units of small_apartments: DOR use code 008 is multi-family fewer than 10 units; ACS structure class 5 to 9 |
 | `max_units_transit_multifamily` | 0 | units per lot | envelope | estimate | none | provisional default, user to review (S04); estimate; most units of transit_multifamily: 0 means no option maximum (unit caps, density and volume still apply) |
-| `coverage_not_found` | 1 | share of lot area | envelope | estimate | none | provisional default, user to review (S04); estimate; lot coverage used where the baseline or rule lot coverage is NOT FOUND (1.0 is the whole lot) |
+| `max_units_townhouse` | 0 | units per lot | envelope | estimate | none | provisional default, user to review (V13); estimate; most units of townhouse: 0 means no option maximum (unit caps, density and volume still apply); team lead to review |
+| `max_units_single_family_detached` | 1 | units per lot | envelope | estimate | Census BPS definitions https://www.census.gov/construction/bps/definitions.html (opened 2026-11-08): a single-family detached house is 1-unit | provisional default, user to review (V11e); V11e WP2b (lead decision "V11e WP2b answers" 2026-11-15); estimate; one detached house per lot |
+| `coverage_not_found` | 1.0 | share of lot area | envelope | estimate | none | provisional default, user to review (S04); estimate; lot coverage used where the baseline or rule lot coverage is NOT FOUND (1.0 is the whole lot) |
 | `stories_not_found` | 1 | stories | envelope | estimate | none | provisional default, user to review (S04); estimate; story limit used where the baseline or rule height is NOT FOUND (the lowest building) |
 | `existing_stories` | 1 | stories | envelope | estimate | none | provisional default, user to review (S04); estimate; stories of the existing house, turning its living area into a footprint for the ADU fit test |
 | `adu_per_lot` | 1 | ADUs per lot | envelope | estimate | none | provisional default, user to review (S04); estimate; ADUs that one lot holds when an ADU fits |
@@ -312,18 +327,21 @@ consume it (section 13).
 | `structured_parking_triplex_fourplex` | false | switch | pro_forma | estimate | none | provisional default, user to review (S04); estimate; true prices triplex_fourplex parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
 | `structured_parking_small_apartments` | true | switch | pro_forma | estimate | none | provisional default, user to review (S04); estimate; true prices small_apartments parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
 | `structured_parking_transit_multifamily` | true | switch | pro_forma | estimate | none | provisional default, user to review (S04); estimate; true prices transit_multifamily parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
+| `structured_parking_townhouse` | false | switch | pro_forma | estimate | none | provisional default, user to review (V13); estimate; townhouse parking is priced at parking_cost_surface_per_space (false), as the small options; team lead to review |
+| `structured_parking_single_family_detached` | false | switch | pro_forma | estimate | none | provisional default, user to review (V11e); V11e WP2b (lead decision "V11e WP2b answers" 2026-11-15); estimate; a detached house's parking is priced at parking_cost_surface_per_space (false), as the townhouse |
 | `not_found_as_missing_input` | true | switch | eligibility | estimate | none | lead recommendation approved by user 2026-10-10; set false to use the *_not_found fallbacks; provisional default, user to review (S04) |
 | `histogram_bins` | 200 | bins per axis | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; log-spaced bins per axis of the break-even cost and rent histograms over [breakeven_multiplier_min, breakeven_multiplier_max]; 1.0 is always an exact edge |
 | `option_choice_max_surplus` | true | switch | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; true counts each parcel once under the option with the largest surplus at defaults, residual minus the pro forma threshold (0 for an ADU, just value plus any demolition otherwise; ties to fewer units), false under the option with the most units |
-| `simulation_draws` | 1,000 | draws | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; number of Sobol draws per run (the CLI flag --draws overrides it); 1000 is not a power of two, so the engine draws 1024 and keeps the first 1000 |
-| `simulation_draws_max` | 100,000 | draws | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; the most draws a run may ask for (the --draws flag, simulation_draws, or a manifest given to reproduce); a larger count is refused before anything runs, so a crafted manifest cannot exhaust memory |
+| `simulation_draws` | 1000 | draws | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; number of Sobol draws per run (the CLI flag --draws overrides it); 1000 is not a power of two, so the engine draws 1024 and keeps the first 1000 |
+| `simulation_draws_max` | 100000 | draws | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; the most draws a run may ask for (the --draws flag, simulation_draws, or a manifest given to reproduce); a larger count is refused before anything runs, so a crafted manifest cannot exhaust memory |
 | `simulation_seed` | 42 | seed | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; seed of the scrambled Sobol draws (the CLI flag --seed overrides it); the same seed and inputs give the same results |
 | `veto_expected_value` | true | switch | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; true applies the local veto as an expected reduction, permits x (1 - local_veto_probability) per county per draw; false (a yes or no veto draw per county) is reserved and refused until built |
 | `no_estimate_county_share` | 0.5 | share of in-scope parcels | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; a county shows no estimate (its reason instead of numbers, and it is left out of the state totals) when at least this share of its in-scope parcels have the status no_estimate under the bill, such as Monroe under the critical state concern exemption; must lie above 0 and at most 1 |
 | `simulation_horizon_years` | 5 | years | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; years of take-up a simulation run covers (the run manifest allows 5 or 10); lead ruling 7 runs five years, the ten-year horizon is optional and not tested yet |
 | `simulation_counties_per_chunk` | 4 | counties per chunk | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; counties a simulation run reads and runs at once (the CLI flag --chunk overrides it); results do not depend on it, only memory and time do; Session 05 WP6 measures it on the Alachua sample |
-| `backtest_first_year` | 2015 | calendar year | take_up | estimate | none | provisional default, user to review (S06); window of the Census permits backtest: first year whose observed permits are averaged (section 18) |
-| `backtest_last_year` | 2025 | calendar year | take_up | estimate | none | provisional default, user to review (S06); window of the Census permits backtest: last year whose observed permits are averaged; 2025 is the latest annual county file in permits-bps |
+| `backtest_first_year` | 2015 | calendar year | take_up | estimate | none | provisional default, user to review (S06); window of the Census permits backtest: first year whose observed permits (permits-bps layer) are averaged against the engine's today-side annual permits; a whole year, at most backtest_last_year |
+| `backtest_last_year` | 2025 | calendar year | take_up | estimate | none | provisional default, user to review (S06); window of the Census permits backtest: last year whose observed permits are averaged; a whole year, at least backtest_first_year; 2025 is the latest annual county file in the permits-bps layer |
+<!-- make docs: assumption-keys end -->
 
 ## 9. Provisional defaults (provisional default, user to review)
 
@@ -337,54 +355,66 @@ Session V13 removed `adu_fee_per_unit_usd` (the handbook $50,000 charged to ever
 ADU): an ADU's fee is now its impact-fee known_sum, which no Alachua row gives for the
 adu housing type, so every ADU fee is flagged incomplete (`fee_complete` false).
 
-| key | value | consumer | source kind | status |
+<!-- make docs: provisional-defaults begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
+| key | value | step | source kind | status |
 |---|---|---|---|---|
-| `operating_expense_share` | 0.3 | pro_forma | estimate | excluding insurance (TL9); provisional default, user to review |
-| `vacancy_rate` | 0.05 | pro_forma | estimate | provisional default, user to review |
-| `demolition_cost_per_sqft` | 0 | pro_forma | estimate | provisional default, user to review |
-| `parking_cost_surface_per_space` | 6,600 | pro_forma | estimate | provisional default, user to review |
-| `parking_cost_structured_per_space` | 35,500 | pro_forma | estimate | provisional default, user to review |
-| `review_cost_discretionary_usd` | 6,942 | pro_forma | estimate | provisional default, user to review |
-| `unit_sqft_adu` | 600 | pro_forma | citation | provisional default, user to review |
-| `unit_sqft_multi` | 1,000 | pro_forma | estimate | provisional default, user to review |
-| `bedrooms_adu` | 1 | pro_forma | estimate | provisional default, user to review |
-| `bedrooms_multi` | 2 | pro_forma | estimate | provisional default, user to review |
-| `breakeven_multiplier_min` | 0.1 | pro_forma | estimate | provisional default, user to review |
-| `breakeven_multiplier_max` | 10 | pro_forma | estimate | provisional default, user to review |
-| `base_use_codes_adu` | [1] | eligibility | estimate | provisional default, user to review |
-| `base_use_codes_duplex` | [0, 1, 2] | eligibility | estimate | provisional default, user to review |
-| `base_use_codes_triplex_fourplex` | [0, 1, 2] | eligibility | estimate | provisional default, user to review |
-| `base_use_codes_small_apartments` | [0, 1, 2, 8] | eligibility | estimate | provisional default, user to review |
-| `base_use_codes_transit_multifamily` | [0, 1, 2, 8] | eligibility | estimate | provisional default, user to review |
-| `vacant_use_codes` | [0] | eligibility | estimate | provisional default, user to review |
-| `min_units_duplex` | 2 | eligibility | estimate | provisional default, user to review |
-| `min_units_triplex_fourplex` | 3 | eligibility | estimate | provisional default, user to review |
-| `min_units_small_apartments` | 5 | eligibility | estimate | provisional default, user to review |
-| `min_units_transit_multifamily` | 5 | eligibility | estimate | provisional default, user to review |
-| `max_units_duplex` | 2 | envelope | estimate | provisional default, user to review |
-| `max_units_triplex_fourplex` | 4 | envelope | estimate | provisional default, user to review |
-| `max_units_small_apartments` | 9 | envelope | estimate | provisional default, user to review |
-| `max_units_transit_multifamily` | 0 | envelope | estimate | provisional default, user to review |
-| `coverage_not_found` | 1 | envelope | estimate | provisional default, user to review |
-| `stories_not_found` | 1 | envelope | estimate | provisional default, user to review |
-| `existing_stories` | 1 | envelope | estimate | provisional default, user to review |
-| `adu_per_lot` | 1 | envelope | estimate | provisional default, user to review |
-| `parking_not_found` | 0 | pro_forma | estimate | provisional default, user to review |
-| `structured_parking_adu` | false | pro_forma | estimate | provisional default, user to review |
-| `structured_parking_duplex` | false | pro_forma | estimate | provisional default, user to review |
-| `structured_parking_triplex_fourplex` | false | pro_forma | estimate | provisional default, user to review |
-| `structured_parking_small_apartments` | true | pro_forma | estimate | provisional default, user to review |
-| `structured_parking_transit_multifamily` | true | pro_forma | estimate | provisional default, user to review |
-| `not_found_as_missing_input` | true | eligibility | estimate | provisional default, user to review |
-| `histogram_bins` | 200 | simulation (histograms) | estimate | provisional default, user to review (S05) |
-| `option_choice_max_surplus` | true | simulation (histograms) | estimate | provisional default, user to review (S05) |
-| `simulation_draws` | 1,000 | simulation (draws) | estimate | provisional default, user to review (S05) |
-| `simulation_draws_max` | 100,000 | simulation (run and reproduce) | estimate | provisional default, user to review (S05) |
-| `simulation_seed` | 42 | simulation (draws) | estimate | provisional default, user to review (S05) |
-| `veto_expected_value` | true | simulation (take-up) | estimate | provisional default, user to review (S05) |
-| `no_estimate_county_share` | 0.5 | aggregation (county flags) | estimate | provisional default, user to review (S05) |
-| `simulation_horizon_years` | 5 | simulation (take-up horizon) | estimate | provisional default, user to review (S05) |
-| `simulation_counties_per_chunk` | 4 | simulation run (county chunks) | estimate | provisional default, user to review (S05) |
+| `operating_expense_share` | 0.3 | pro_forma | estimate | excluding insurance (TL9, V14b): insurance is its own annual cost (D-1.18); whether Terner's 0.30 includes insurance is NOT FOUND (N7); provisional default, user to review (S04); estimate |
+| `vacancy_rate` | 0.05 | pro_forma | estimate | provisional default, user to review (S04); estimate |
+| `demolition_cost_per_sqft` | 0 | pro_forma | estimate | provisional default, user to review (S04); NOT FOUND for Alachua, so 0 and every teardown row is flagged demolition cost not included; candidates for the UI setting: 10.50 or 4.26665 USD per sqft, Town of Davie ITB RM-22-64 tabulation 2022 (https://www.davie-fl.gov/DocumentCenter/View/18877), Broward 2022 single bid, not Alachua |
+| `parking_cost_surface_per_space` | 6600 | pro_forma | estimate | provisional default, user to review (S04); estimate; used for adu, duplex and triplex_fourplex |
+| `parking_cost_structured_per_space` | 35500 | pro_forma | estimate | provisional default, user to review (S04); estimate; used for small_apartments and transit_multifamily |
+| `review_cost_discretionary_usd` | 6942 | pro_forma | estimate | provisional default, user to review (S04); derived estimate, the sum of two cited Gainesville fees for a project that is not by right; alternative for the UI setting: Alachua County rezoning, special use permit or special exception $5,900 (Development Services Fee Schedule FY2027, https://growth-management.alachuacounty.us/Development/DevelopmentServicesFeeSchedule); a 50 percent reduction applies in the Gainesville enterprise zone and County NE and SE urban clusters (not modeled); excludes consultant, survey, advertising and impact fees |
+| `unit_sqft_adu` | 600 | pro_forma | citation (verified) | provisional default, user to review (S04); the benchmark minimum size |
+| `unit_sqft_multi` | 1000 | pro_forma | estimate | provisional default, user to review (S04); estimate |
+| `bedrooms_adu` | 1 | pro_forma | estimate | provisional default, user to review (S04); estimate; picks the 1-bedroom rent |
+| `bedrooms_multi` | 2 | pro_forma | estimate | provisional default, user to review (S04); estimate; picks the 2-bedroom rent |
+| `breakeven_multiplier_min` | 0.1 | pro_forma | estimate | provisional default, user to review (S04); estimate; lower clip of the break-even multipliers |
+| `breakeven_multiplier_max` | 10 | pro_forma | estimate | provisional default, user to review (S04); estimate; upper clip of the break-even multipliers |
+| `base_use_codes_adu` | [1] | eligibility | estimate | provisional default, user to review (S04); estimate; an ADU goes beside a single family house (001); codes are written as numbers, 1 is 001 |
+| `base_use_codes_duplex` | [0, 1, 2] | eligibility | estimate | provisional default, user to review (S04); estimate; duplex rebuilds a vacant residential, single family or mobile home lot (000, 001, 002) |
+| `base_use_codes_triplex_fourplex` | [0, 1, 2] | eligibility | estimate | provisional default, user to review (S04); estimate; triplex_fourplex rebuilds a vacant residential, single family or mobile home lot (000, 001, 002) |
+| `base_use_codes_small_apartments` | [0, 1, 2, 8] | eligibility | estimate | provisional default, user to review (S04); estimate; small_apartments rebuilds a vacant or small residential lot, including multi-family fewer than 10 units (000, 001, 002, 008) |
+| `base_use_codes_transit_multifamily` | [0, 1, 2, 8] | eligibility | estimate | provisional default, user to review (S04); estimate; transit_multifamily rebuilds a vacant or small residential lot, including multi-family fewer than 10 units (000, 001, 002, 008) |
+| `base_use_codes_townhouse` | [0, 1, 2] | eligibility | estimate | provisional default, user to review (V13); estimate; townhouse rebuilds a vacant residential, single family or mobile home lot (000, 001, 002), the duplex list; team lead to review |
+| `base_use_codes_single_family_detached` | [0] | eligibility | estimate | provisional default, user to review (V11e); V11e WP2b (lead decision "V11e WP2b answers" 2026-11-15); estimate; a new detached house on vacant residential land (000) only; rebuilds on built lots wait for a cited teardown rule |
+| `vacant_use_codes` | [0] | eligibility | estimate | provisional default, user to review (S04); estimate; a NULL living area on these codes means no dwelling (0 sqft), not a missing input; in Alachua the NAL living area is NULL on 8,279 of 8,286 code 000 parcels (S04 count) |
+| `min_units_duplex` | 2 | eligibility | estimate | provisional default, user to review (S04); estimate; fewest units that make duplex |
+| `min_units_triplex_fourplex` | 3 | eligibility | estimate | provisional default, user to review (S04); estimate; fewest units that make triplex_fourplex |
+| `min_units_small_apartments` | 5 | eligibility | estimate | provisional default, user to review (S04); estimate; fewest units that make small_apartments |
+| `min_units_transit_multifamily` | 5 | eligibility | estimate | provisional default, user to review (S04); estimate; fewest units that make transit_multifamily |
+| `min_units_townhouse` | 2 | eligibility | estimate | provisional default, user to review (V13); estimate; fewest units that make a townhouse row: 2 attached units (one unit alone is a detached house); team lead to review |
+| `min_units_single_family_detached` | 1 | eligibility | estimate | provisional default, user to review (V11e); V11e WP2b (lead decision "V11e WP2b answers" 2026-11-15); estimate; one detached house |
+| `max_units_duplex` | 2 | envelope | estimate | provisional default, user to review (S04); estimate; most units of duplex: Census class 2 units |
+| `max_units_triplex_fourplex` | 4 | envelope | estimate | provisional default, user to review (S04); estimate; most units of triplex_fourplex: Census class 3 and 4 units |
+| `max_units_small_apartments` | 9 | envelope | estimate | provisional default, user to review (S04); estimate; most units of small_apartments: DOR use code 008 is multi-family fewer than 10 units; ACS structure class 5 to 9 |
+| `max_units_transit_multifamily` | 0 | envelope | estimate | provisional default, user to review (S04); estimate; most units of transit_multifamily: 0 means no option maximum (unit caps, density and volume still apply) |
+| `max_units_townhouse` | 0 | envelope | estimate | provisional default, user to review (V13); estimate; most units of townhouse: 0 means no option maximum (unit caps, density and volume still apply); team lead to review |
+| `max_units_single_family_detached` | 1 | envelope | estimate | provisional default, user to review (V11e); V11e WP2b (lead decision "V11e WP2b answers" 2026-11-15); estimate; one detached house per lot |
+| `coverage_not_found` | 1.0 | envelope | estimate | provisional default, user to review (S04); estimate; lot coverage used where the baseline or rule lot coverage is NOT FOUND (1.0 is the whole lot) |
+| `stories_not_found` | 1 | envelope | estimate | provisional default, user to review (S04); estimate; story limit used where the baseline or rule height is NOT FOUND (the lowest building) |
+| `existing_stories` | 1 | envelope | estimate | provisional default, user to review (S04); estimate; stories of the existing house, turning its living area into a footprint for the ADU fit test |
+| `adu_per_lot` | 1 | envelope | estimate | provisional default, user to review (S04); estimate; ADUs that one lot holds when an ADU fits |
+| `parking_not_found` | 0 | pro_forma | estimate | provisional default, user to review (S04); estimate; spaces per unit where the parking minimum has no value (no rule and NOT FOUND baseline) |
+| `structured_parking_adu` | false | pro_forma | estimate | provisional default, user to review (S04); estimate; true prices adu parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
+| `structured_parking_duplex` | false | pro_forma | estimate | provisional default, user to review (S04); estimate; true prices duplex parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
+| `structured_parking_triplex_fourplex` | false | pro_forma | estimate | provisional default, user to review (S04); estimate; true prices triplex_fourplex parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
+| `structured_parking_small_apartments` | true | pro_forma | estimate | provisional default, user to review (S04); estimate; true prices small_apartments parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
+| `structured_parking_transit_multifamily` | true | pro_forma | estimate | provisional default, user to review (S04); estimate; true prices transit_multifamily parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
+| `structured_parking_townhouse` | false | pro_forma | estimate | provisional default, user to review (V13); estimate; townhouse parking is priced at parking_cost_surface_per_space (false), as the small options; team lead to review |
+| `structured_parking_single_family_detached` | false | pro_forma | estimate | provisional default, user to review (V11e); V11e WP2b (lead decision "V11e WP2b answers" 2026-11-15); estimate; a detached house's parking is priced at parking_cost_surface_per_space (false), as the townhouse |
+| `not_found_as_missing_input` | true | eligibility | estimate | lead recommendation approved by user 2026-10-10; set false to use the *_not_found fallbacks; provisional default, user to review (S04) |
+| `histogram_bins` | 200 | take_up | estimate | provisional default, user to review (S05); change in the UI settings; log-spaced bins per axis of the break-even cost and rent histograms over [breakeven_multiplier_min, breakeven_multiplier_max]; 1.0 is always an exact edge |
+| `option_choice_max_surplus` | true | take_up | estimate | provisional default, user to review (S05); change in the UI settings; true counts each parcel once under the option with the largest surplus at defaults, residual minus the pro forma threshold (0 for an ADU, just value plus any demolition otherwise; ties to fewer units), false under the option with the most units |
+| `simulation_draws` | 1000 | take_up | estimate | provisional default, user to review (S05); change in the UI settings; number of Sobol draws per run (the CLI flag --draws overrides it); 1000 is not a power of two, so the engine draws 1024 and keeps the first 1000 |
+| `simulation_draws_max` | 100000 | take_up | estimate | provisional default, user to review (S05); change in the UI settings; the most draws a run may ask for (the --draws flag, simulation_draws, or a manifest given to reproduce); a larger count is refused before anything runs, so a crafted manifest cannot exhaust memory |
+| `simulation_seed` | 42 | take_up | estimate | provisional default, user to review (S05); change in the UI settings; seed of the scrambled Sobol draws (the CLI flag --seed overrides it); the same seed and inputs give the same results |
+| `veto_expected_value` | true | take_up | estimate | provisional default, user to review (S05); change in the UI settings; true applies the local veto as an expected reduction, permits x (1 - local_veto_probability) per county per draw; false (a yes or no veto draw per county) is reserved and refused until built |
+| `no_estimate_county_share` | 0.5 | take_up | estimate | provisional default, user to review (S05); change in the UI settings; a county shows no estimate (its reason instead of numbers, and it is left out of the state totals) when at least this share of its in-scope parcels have the status no_estimate under the bill, such as Monroe under the critical state concern exemption; must lie above 0 and at most 1 |
+| `simulation_horizon_years` | 5 | take_up | estimate | provisional default, user to review (S05); change in the UI settings; years of take-up a simulation run covers (the run manifest allows 5 or 10); lead ruling 7 runs five years, the ten-year horizon is optional and not tested yet |
+| `simulation_counties_per_chunk` | 4 | take_up | estimate | provisional default, user to review (S05); change in the UI settings; counties a simulation run reads and runs at once (the CLI flag --chunk overrides it); results do not depend on it, only memory and time do; Session 05 WP6 measures it on the Alachua sample |
+| `backtest_first_year` | 2015 | take_up | estimate | provisional default, user to review (S06); window of the Census permits backtest: first year whose observed permits (permits-bps layer) are averaged against the engine's today-side annual permits; a whole year, at most backtest_last_year |
+| `backtest_last_year` | 2025 | take_up | estimate | provisional default, user to review (S06); window of the Census permits backtest: last year whose observed permits are averaged; a whole year, at least backtest_first_year; 2025 is the latest annual county file in the permits-bps layer |
+<!-- make docs: provisional-defaults end -->
 
 Baseline zoning values (`assumptions/baseline-zoning.yaml` 1.0.0, read 2026-10-10)
 marked `estimate` or `derived` are also provisional defaults, user to review; each
@@ -545,113 +575,34 @@ afterwards works on those.
   strata, 8.3 MB for units and 8.3 MB for parcels at 200 bins. Every step is vector
   work over whole columns; the option choice loops over the five options only.
 
-## 13. Draws and take-up (Session 05; per-option rates Session 06)
+<!-- make docs: take-up begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
+## 13. Draws and the legacy take-up path
 
-`engine/b2p/draws.py` turns the assumption set into draws and the draws into permits
-and completions per year. Every number it uses is a key in `assumptions/fl-2026q3.yaml`.
+The model in force is the hazard model of section 20 (D-1.1; the take-up rates and the local veto are retired by D-4.10, since they double-count what the hazard fits). Until the V21 assumption-set major version, `b2p run simulate` still runs the legacy run path (`b2p.histograms`, `b2p.draws`, `b2p.simulate`): it reads the keys below, and its formulas are the docstrings of those modules. They are listed so the docs match the code; they are not the model the public pages describe.
 
-- Draws: scrambled Sobol points from `scipy.stats.qmc.Sobol` (LMS plus digital shift
-  scrambling), seeded by `simulation_seed`, one column per stochastic assumption in
-  file order (today: `hard_cost_per_sqft`, `soft_cost_share`, `builder_margin`,
-  `cap_rate`, `interest_rate`, `rent_premium_new_build`, `take_up_rate_adu`,
-  `take_up_rate_missing_middle`, `take_up_rate_multifamily`, `local_veto_probability`;
-  ten columns since Session 06, eight before, so the Sobol points of every column
-  differ from Session 05 runs at the same seed). For `simulation_draws` = n the engine draws the next power
-  of two at or above n (1,024 for 1,000) and keeps the first n, so scipy never warns
-  about balance and the first n points do not depend on how many more were drawn. One
-  draw and seed 0 work; any whole seed of at least 0 works, also a very large one.
-- Point to value (z is the standard normal quantile of the point u, which is kept
-  inside (2^-53, 1 - 2^-53) so z is finite): `lognormal_pct` gives value x exp(sigma z)
-  with sigma = spread_pct / 100 (a 20 percent spread puts the 10th and 90th
-  percentiles at 0.774 and 1.292 of the value); `normal_abs` gives value + spread x z,
-  floored at the smallest positive number; `uniform` gives low + u (high - low);
-  `lognormal_bounds` (Session 06) gives exp(m + s z) with m = (ln p10 + ln p90) / 2 and
-  s = (ln p90 - ln p10) / (2 x 1.2816), 1.2816 being the normal 90th percentile, so
-  u = 0.1 maps to p10, u = 0.9 to p90 and the median is sqrt(p10 x p90). Its key's
-  `value` is the deterministic-pass figure and must lie in [p10, p90]; p10 must be
-  above 0 and below p90 (the loader refuses otherwise, naming the key).
-  The three take-up rates and `local_veto_probability` are clipped to [0, 1].
-- Draw to multipliers (lead ruling 3). Cost multiplier = hard x (1 + soft) x (1 +
-  margin) at the draw over the same at defaults. Rent multiplier (Session V13, D-1.36)
-  = (1 + premium) / (1 + premium at default) x (cap0 + m / 1000) / (cap + m / 1000),
-  cap0 the cap rate at default, cap the cap rate at the draw, m the atom's
-  `total_millage` (an exact atom key, so each atom is read at its own factor). Before
-  V13 the factor was cap0 / cap at every parcel; run.json and the simulation manifest
-  log the method (`cap_fix`), and the manifest the old method's median feasible units
-  per group beside the new. The simulation
-  reads feasibility by comparing these with the Session 04 break-even multipliers
-  (section 5, `proforma.py`: cost multiplier = ((value - threshold) / (1 + margin) -
-  other cost) / hard and soft cost; rent multiplier = (threshold + total cost x (1 +
-  margin)) / value, where other cost is fees, parking, review and insurance).
-  - Exact: hard cost and soft share scale `cost_hard_soft` linearly, so a draw that moves
-    only these two is exact. The rent premium scales value linearly, so a draw that
-    moves only the premium is exact. The threshold (acquisition floor) holds no drawn
-    key, so it is exact at every draw. The cap rate moves value by exactly (cap0 + m /
-    1000) / (cap + m / 1000) per atom (V13 D-1.36), so a draw that moves only the cap
-    rate is exact too (test: brute pro forma at the cap's p10, median and p90 against
-    the atom path, relative difference at most 1e-12).
-  - Approximate (documented): the margin multiplies the whole cost (hard and soft plus
-    other cost), but the cost multiplier puts the margin change on hard and soft cost
-    only; at a margin above default the true cost is higher by other cost x (margin at
-    the draw - margin at default). This is exact when the margin is at default or the
-    parcel has no fees, parking or review cost.
-  - Fixed in V13 (D-1.36): before, the rent multiplier used cap0 / cap, which
-    overstates the swing of value where millage is above 0 (Alachua millages, 1000
-    draws: max relative error 0.152, median 0.0167; after, at most 2.2e-16).
-  - `interest_rate` is drawn and recorded in the frame but not consumed: the pro forma
-    has no financing term (section 10).
-- Tornado frames: `frame_at` builds one draw with chosen keys set (for example one key
-  at its 10th or 90th percentile from `percentile_value`) and every other key at its
-  distribution's median (lognormal and normal: the value; uniform: the midpoint).
-- Take-up (lead ruling 1, per option group since Session 06): effective units of a
-  draw = sum over options of feasible units of the option (parcels x units that fit,
-  from the histograms) x the take-up rate of its group; permits in year y = effective
-  units x `take_up_ramp[y]` x (1 - `local_veto_probability`). Years past the ramp keep
-  its last value. Groups (the same as the lag keys, `TAKE_UP_GROUPS` in draws.py): adu
-  takes `take_up_rate_adu`; duplex and triplex_fourplex `take_up_rate_missing_middle`;
-  small_apartments and transit_multifamily `take_up_rate_multifamily`. The draw frame
-  holds the three rates per draw (shape draws x 3). Each unit reads "share of feasible
-  units per year". The bounds of the adu and missing middle keys equal
-  `evidence.derive_prior` of their group (lowest low and highest high implied rate of
-  the verified studies informing it, percent / 100); multifamily has no verified study
-  with a rate, so its key is the research prior (estimate). `evidence.priors_payload`
-  lists for the Evidence screen each key with its value, p10, p90, unit, source tag,
-  evidence bounds and the studies its source ref names. Base mismatch: the studies
-  measure rates per eligible lot or parcel, the engine applies them to feasible units
-  (limitation `base_mismatch`). Session 05 used one `annual_take_up_rate` (0.004,
-  lognormal_pct 60) for every option; a set still holding it is refused with the
-  missing keys named.
-- Veto (lead ruling 4): with `veto_expected_value` true the veto is an expected
-  reduction, permits x (1 - p) per county per draw. False is reserved for a later yes
-  or no veto draw per county; it is not built, and the engine refuses it with an error
-  naming the key.
-- Demand ceiling (lead ruling 5): when `demand_ceiling_enabled` is true the caller
-  passes the county's `ceiling_units_per_year` (parcels view) and permits are at most
-  that ceiling in each year, so five-year permits are at most ceiling x 5. The ceiling
-  applies after the veto.
-- Lags (lead ruling 2): the lag keys stay in years (`completion_lag_years_adu` 1,
-  `_missing_middle` 2, `_multifamily` 3); the engine works in months (years x 12).
-  adu takes the ADU lag; duplex and triplex_fourplex the missing middle lag;
-  small_apartments and transit_multifamily the multifamily lag. A lag of k whole years
-  and a fraction f moves (1 - f) of a year's permits k years on and f of them k + 1
-  years on (six months splits half and half over two years). Completions after the
-  horizon are dropped.
-- Speed (2026-10-11, this machine): 1,000 draws of the default set take about 0.7 ms
-  (Sobol about 0.45 ms of it); take-up plus one lag for 1,000 draws over five years
-  about 0.14 ms. Every step is vector work over the draws; no loop over parcels.
-- Sample figures (default set, 1,000 draws, seed 42; illustrative, provisional
-  defaults): cost multiplier 10th, 50th, 90th percentiles 0.802, 0.997, 1.196; rent
-  multiplier 0.891, 1.000, 1.136; take-up rate 0.0019, 0.0040, 0.0086; veto 0.020,
-  0.100, 0.180. Seed 43 gives a cost multiplier of 0.802, 0.998, 1.198.
-- Session 06 sample figures (fl-2026q3 1.6.0, 1,000 draws, seed 42; ten Sobol
-  columns): take-up rate 10th, 50th, 90th percentiles adu 0.00480, 0.00580, 0.00699;
-  missing middle 0.00020, 0.00055, 0.00149; multifamily 0.00410, 0.01003, 0.02447;
-  cost multiplier 0.803, 0.999, 1.198; rent multiplier 0.891, 1.000, 1.136; veto 0.020,
-  0.100, 0.180. Alachua sample run (`make run`, three runs each): in-run total
-  3.8 to 5.2 s before and 2.9 to 3.5 s after; draws and simulation 0.032 to 0.035 s
-  before, 0.028 to 0.084 s after (0.084 is the first run, 0.028 and 0.029 the others);
-  aggregation and tornado 0.015 to 0.017 s before, 0.020 to 0.024 s after (ten tornado
-  keys instead of eight); peak memory 1.71 to 1.82 GB after, 1.85 to 1.94 GB before.
+| key | value | unit | source kind |
+|---|---|---|---|
+| `take_up_rate_adu` | 0.0058 (lognormal_bounds p10 0.0048, p90 0.007) | share of feasible units per year | estimate |
+| `take_up_rate_missing_middle` | 0.00055 (lognormal_bounds p10 0.0002, p90 0.0015) | share of feasible units per year | estimate |
+| `take_up_rate_multifamily` | 0.01 (lognormal_bounds p10 0.0041, p90 0.0245) | share of feasible units per year | estimate |
+| `take_up_ramp` | [0.2, 0.5, 0.8, 1.0, 1.0] | share of plateau | estimate |
+| `completion_lag_years_adu` | 1 | years | estimate |
+| `completion_lag_years_missing_middle` | 2 | years | estimate |
+| `completion_lag_years_multifamily` | 3 | years | estimate |
+| `local_veto_probability` | 0.1 (uniform low 0.0, high 0.2) | probability | estimate |
+| `demand_ceiling_enabled` | true | switch | estimate |
+| `histogram_bins` | 200 | bins per axis | estimate |
+| `option_choice_max_surplus` | true | switch | estimate |
+| `simulation_draws` | 1000 | draws | estimate |
+| `simulation_draws_max` | 100000 | draws | estimate |
+| `simulation_seed` | 42 | seed | estimate |
+| `veto_expected_value` | true | switch | estimate |
+| `no_estimate_county_share` | 0.5 | share of in-scope parcels | estimate |
+| `simulation_horizon_years` | 5 | years | estimate |
+| `simulation_counties_per_chunk` | 4 | counties per chunk | estimate |
+| `backtest_first_year` | 2015 | calendar year | estimate |
+| `backtest_last_year` | 2025 | calendar year | estimate |
+<!-- make docs: take-up end -->
 
 ## 14. Simulation (Session 05)
 
@@ -920,7 +871,8 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   options make feasible, while the Census counts every new privately owned unit (and
   leaves out ADUs that are not a separate structure, limitation
   `permits_exclude_adus`), so the gap is reported as a coverage gap.
-- Alachua sample (2026-10-11, duckdb on the real store, 2015-2025, 11 years
+- Historical run, not current (assumption set 1.6.0, 2026-10-11; the set is now
+  newer, section 8). Alachua sample (2026-10-11, duckdb on the real store, 2015-2025, 11 years
   observed): observed mean 1,971 units a year (1-unit 779.7, 2-units 4.9, 3-4 units
   1.6, 5+ units 1,184.7). Run `20261011T162426881288Z-8a1d94ab` (assumptions 1.6.0
   before the window keys, seed 42, 1,000 draws, horizon 5): today-side annual median
@@ -986,7 +938,8 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   the take-up keys of section 13, the studies and limitations the library of section
   17; every one is edited in YAML (`docs/defaults-review.md` sections 12, 13.10, 15
   and 16).
-- Alachua sample (2026-10-11, run `20261011T170200205000Z-b2e31b7d`, assumptions
+- Historical run, not current (assumption set 1.6.0, 2026-10-11; the set is now
+  newer, section 8). Alachua sample (2026-10-11, run `20261011T170200205000Z-b2e31b7d`, assumptions
   fl-2026q3 1.6.0 hash f7ac4ab, seed 42, 1,000 draws, horizon 5): backtest 2015-2025,
   today-side annual median 0 (p10 0, p90 9.6) against an observed mean of 1,971 units
   a year, error -1,971, percent error -100, 1 county compared (estimate; the default
@@ -1109,3 +1062,52 @@ A simulation run keeps one checkpoint per county chunk, so a run killed part way
 - **One county set per run.** A county with no estimate in any scenario (at least no_estimate_county_share of its in-scope parcels are no_estimate under the bill) is left out of every scenario. Its rows in the other scenarios read "left out of every scenario: no estimate in <scenario> (<reason>); one county set per run (D-2.6)". Every state total, county row, ADU, new-plat and SE row uses that one set.
 - **Fail rule.** A county with no data (no parcels in the store) fails the whole run; no partial statewide number is written. A model reason (no_estimate) only excludes the county, as above.
 - **Partial stamp.** When the excluded counties hold more than partial_state_excluded_parcel_share of the run's residential parcels (5%, a "design choice, estimate" in D-2.6), every state result is stamped partial (StateResult.partial with its label). A partial state Figure must carry source_status "partial". The app starts every headline sentence of a partial result with "partial" and draws the stamp; the API's run diff marks a delta partial when either run is. Until the key joins the assumption set (the V21 merge to main), the run reads 0.05 and labels it "estimate, not registered".
+
+<!-- make docs: equations begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
+## 20. Model equations and code map
+
+Each equation is read from `b2p.hazard.EQUATIONS`, with the code that computes it. The How it works page shows the same rows (`app/src/content/model-sources.ts`, written by `tools/how_sources.py`).
+
+| equation | formula | code | source |
+|---|---|---|---|
+| Margin of each building option | `g = RLV / acquisition - 1` | `b2p.hazard.margins` | AMENDMENT-A1 A1-5a row 2; Terner Center, Casey et al. 2022, p.12 and fn 24 (team lead, 2026-11-11). ADU margin: g_ADU = RLV / total ADU cost: design choice, no published source (estimate) |
+| One option per lot in each simulated future | `pick = argmax g over the allowed options (first option on ties)` | `b2p.methods.max_g` | D-1.1 option rule (max_g): design choice, no published source |
+| Chance of a permit each year | `P = logistic(alpha[county, class] + shock + beta x g)` | `b2p.methods.max_g` | D-1.1, D-1.39; A1-5a row 3: Train (2009) Discrete Choice Methods with Simulation, eq. 3.6 p.36 |
+| Homes over five years | `units_5 = units x (1 - (1 - P)^5), capped by the demand ceiling` | `b2p.methods.five_year`, `b2p.methods.bebr_identity` | D-1.1, D-1.14, D-1.41; A1-5a row 4: Jenkins (2005) Survival Analysis notes, eq. 2.48 p.20 |
+| The bill's effect | `effect = homes(bill) - homes(today)` | `b2p.hazard.evaluate` | D-1.1 (bill effect on the same model runs), D-4.5 |
+<!-- make docs: equations end -->
+
+<!-- make docs: methods-registry begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
+## Methods registry
+
+One row per entry of `b2p.methods.REGISTRY`; citations are the `b2p.methods.CITATIONS` rows. The registry gate (make docs and `engine/tests/test_make_docs.py`) refuses an entry without a citation, contract, existing test or bench row, and any retired formula (AMENDMENT-A2 A2-M14). How to add one: [`docs/method/ADDING-A-METHOD.md`](method/ADDING-A-METHOD.md).
+
+| slot | method | version | default | callable | monotone_in_z | needs_refit | citation | tests | bench row |
+|---|---|---|---|---|---|---|---|---|---|
+| option_rule | max_g | 1.0.0 | yes | `b2p.methods.max_g` | yes | no | design choice, no published source | `engine/tests/test_hazard.py::test_max_g_matches_the_v16_oracle`; `engine/tests/test_hazard.py::test_atoms_match_brute_force_per_parcel` | hazard_evaluate |
+| option_rule | max_units | 1.0.0 | no | `none` | no | yes | design choice, no published source | `engine/tests/test_methods.py::test_the_legacy_max_units_choice_has_no_hazard_callable` | none |
+| demand_ceiling | bebr_identity | 1.0.0 | yes | `b2p.methods.bebr_identity` | yes | no | A1-5a-6: BEBR Estimates of Population 2025 p.6 (P = H x PPH + GQ); Census HVS definitions p.5; CRS IN12628 (2025) p.1 | `engine/tests/test_hazard.py::test_demand_ceiling_caps_the_sum` | hazard_evaluate |
+| demand_ceiling | none | 1.0.0 | no | `b2p.methods.none` | yes | no | design choice, no published source | `engine/tests/test_hazard.py::test_no_ceiling_passes_the_sum` | hazard_evaluate |
+<!-- make docs: methods-registry end -->
+
+<!-- make docs: clause-ledgers begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
+## Clause ledgers (compiled bills)
+
+Totals per compiled bill, read from its clause ledger (AMENDMENT-A2 A2-1). A modelled clause still needs a human check that its rules capture the whole clause; the ledger is never a claim that all clauses are covered.
+
+- Clause ledger: Live Local Act, ss. 125.01055(7) and 166.04151(7), F.S. 2026 (`rules/livelocal-clause-ledger.md`): 28 of 76 clauses modelled (12 of them with data NOT FOUND for at least one rule: the rule is wired, its input does not exist yet); 34 not modelled with rules; 14 with no rule proposed (human check).
+<!-- make docs: clause-ledgers end -->
+
+<!-- make docs: compiler-confidence begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
+## Compiler confidence and match
+
+Every kept proposal of the compiler gold evaluation (`evidence/compiler-accuracy.json`, written by `make compiler-eval`; 109 proposals, 29 matched to a gold rule), by the confidence the verifier gave it, with the 95% Wilson score interval of the matched share (AMENDMENT-A2 A2-11 Y7b). The bin edges are a design choice, no published source. Published whatever it shows; n per bin is small.
+
+| confidence | n | matched | unmatched | matched share | 95% Wilson |
+|---|---|---|---|---|---|
+| 0.0-0.6 | 9 | 2 | 7 | 0.2222 | 0.0632-0.5474 |
+| 0.6-0.7 | 0 | 0 | 0 | none | none |
+| 0.7-0.8 | 1 | 0 | 1 | 0.0 | 0.0-0.7935 |
+| 0.8-0.9 | 13 | 0 | 13 | 0.0 | 0.0-0.2281 |
+| 0.9-1.0 | 86 | 27 | 59 | 0.314 | 0.2256-0.4182 |
+<!-- make docs: compiler-confidence end -->

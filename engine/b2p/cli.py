@@ -945,6 +945,21 @@ def _runs(args: argparse.Namespace) -> int:
     return 0
 
 
+def _publish(args: argparse.Namespace) -> int:
+    """Run b2p publish (WD-4): refusals, k null first, print to stderr and exit 1."""
+    from b2p.grid_export import CONFIG_PATH, ExportRefused
+    from b2p.publish import publish_site
+
+    try:
+        result = publish_site(args.workspace, args.out, args.config or CONFIG_PATH)
+    except ExportRefused as err:
+        print(err, file=sys.stderr)
+        return 1
+    n = len(result.run_ids)
+    print(f"publish: {n} published runs, k {result.k}, to {result.out}")
+    return 0
+
+
 def _data(action: str, args: argparse.Namespace) -> int:
     """Run one b2p data action and turn refusals into exit code 1."""
     from b2p.registry import add_layer, error_lines, layers_dir, scan, status_table
@@ -1364,6 +1379,14 @@ def build_parser() -> argparse.ArgumentParser:
     sweep = runs_sub.add_parser("sweep", help="remove dead .tmp run folders")
     sweep.add_argument("--out", type=Path, default=Path("workspace/runs"))
     sweep.add_argument("--dry-run", action="store_true", help="list, remove nothing")
+    pub = sub.add_parser(
+        "publish", help="write the static judged site (refused while k is null)"
+    )
+    pub.add_argument("--workspace", type=Path, default=Path("workspace"))
+    pub.add_argument("--out", type=Path, default=Path("publish"))
+    pub.add_argument(
+        "--config", type=Path, default=None, help="default assumptions/publish.yaml"
+    )
     geo = sub.add_parser("geo", help="state boundary commands (ARCH-8)")
     geo_sub = geo.add_subparsers(dest="action", required=True)
     geo_build = geo_sub.add_parser(
@@ -1454,6 +1477,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run(args)
     if args.command == "runs":
         return _runs(args)
+    if args.command == "publish":
+        return _publish(args)
     if args.command == "reproduce":
         return _reproduce(args.folder)
     if args.command == "calibrate":

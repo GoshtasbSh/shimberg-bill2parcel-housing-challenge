@@ -185,4 +185,51 @@ Each item was fixed test first; the lead's re-check on f28fd8c1 and 17a80113 was
 
 - Merged main ed85038b (V29) at c641dfff, no conflicts. `pnpm -C app e2e` alone (12:25 to 12:27 EST, port 4391 and 8000 free, load about 22): 157 passed, 44 skipped, 1 failed. The failure was results.spec.ts D2b (desktop-1440x900): the county table rows were not visible within 5 s. Re-run alone: 1 passed. No 403 and no `proxied_without_login` in the log. The vite proxy (`changeOrigin: false`, no `xfwd`) sends no X-Forwarded headers and keeps Host 127.0.0.1:4391, which the guard reads as loopback. So Q3 does not block the preview flow, and no change was needed.
 
-CARRYOVER: WP1b, WP1c, WP2b -> V27 (resume)
+## WP2b rate-limits carryover BUILT (2026-11-19, lead CONTINUE 20:25 EST)
+
+Merged main 963d038f at c787a713 first. The fit_notes label in the export waits for V21's merge and is not in this commit.
+
+- Per-user job quota (ARCH-24 (e), ARCH-16). With login on, a user holds at most `jobs_per_user` queued or running jobs. The next submit is refused 429 `job_quota` before anything is saved or queued. Default 1 (`estimate`, no source, matches the single FIFO worker), set by B2P_API_JOBS_PER_USER (at least 1). Without login there is no user and no quota, so the local single-user flow is unchanged.
+- How: AuthGuard sets `exposure.CURRENT_USER` (a context variable) for the request and resets it after; the threadpool copies it into sync handlers. `JobRunner.submit` reads it and reserves a slot under the runner lock (`_reserve`), so two parallel submits cannot both pass. Slots live in memory only: a restart already ends every queued or running job. A failed save gives the slot back. One check covers every job route (run, compile, calibrate, layer refresh). The global layer refresh has no project and counts against the user who submitted it.
+- Tests first (api/tests/test_job_quota.py, 8): the default is 1 and the config value is read, 0 refused; the second job of a user is refused 429 job_quota while another user still queues; an ended job frees the slot; a queued job counts and cancelling it frees the slot; a refused job is neither queued nor saved; a quota of 2 allows 2; no user, no quota (3 jobs queue); a logged-in HTTP request carries its user to the quota and nothing leaks after the request. Before the code: collection failed (no JOBS_PER_USER). Mutants: `>=` to `>` fails 5 tests; dropping the AuthGuard context fails the HTTP test.
+- Not built: the statewide-job 403 (ARCH-24 (f)). No statewide-job route exists on main yet; it joins `EXPOSED_403` in exposure.py when V25's routes merge.
+- Checks: test_job_quota, test_jobs, test_exposure, test_runs, test_layers, test_exports: 222 passed (load 25 to 63). `make lint` rc 0. No full suite (targeted only, per the lead).
+- Bench: API only, off the simulate path, no engine stage touched. Without login a submit adds one context-variable read; with login, `_reserve` walks the live job map (at most the queued and running jobs) under the lock. Not timed.
+- The four `estimate` limits are now all in config: login 5 per minute, live evaluate 60 per minute, 1 job per user, session 8 hours.
+
+## WP1b core BUILT (2026-11-19, lead GO: Makefile-free part)
+
+- `engine/b2p/publish.py` (new): `publish_site(workspace, out, config, run_files)` writes the static site: `bills.json` (the published-bills list, WD-4: project_id, title, label, run_id), `runs/<run_id>/` for each project's `published_run_id` only, and `publish.json` (site_version, k, runs) written last as the complete-site mark. Layout names are module constants (lead decision Q5) for V28's static adapter.
+- Refusal order (Q2 binding): k first. While `assumptions/publish.yaml` has `k: null`, or k < 2, it refuses before the workspace is read and before anything is written. Then it refuses an out folder that is not a publish folder, a bad project or run id (path escape), a published run whose folder is missing, and a run id published twice. The site is built in a sibling temp folder and swapped in with `b2p.io.swap_dir`, so a refusal or crash never leaves half a site and never touches the previous one.
+- `b2p publish --workspace --out [--config]` (engine/b2p/cli.py): refusals go to stderr with exit 1; the default config is the repo file.
+- Q2 paths: CLI and module refuse (tested). No API route writes the site: runs.py POST publish only sets `published_run_id`, it exports nothing. `make publish` waits for V34; it must call this CLI so the same refusal holds, with its own refusal test then.
+- Not in this core: the run payload (grids and Figures, WP1c, after V25). Until then each run folder holds only `source.json`. `run_files` is the hook WP1c fills. The `make publish` target and its bench (wall, static bytes, first load) wait for V34.
+- Tests first (engine/tests/test_publish.py, 12): k null refuses with and without a workspace, out not created; CLI exit 1 with the reason; default repo config refuses; a refusal leaves the previous site byte-identical; k = 1 refused; only published runs go out; the bills list; missing run folder refused; path-escape run id refused; a foreign out folder never replaced; two publishes byte-identical with no temp leftovers; CLI success with a fixture k (5, fixture only). Before the code: collection failed (no b2p.publish). Mutant: k check moved after the selection fails 1 test.
+- Checks: test_publish, test_cli, test_grid_export: 147 passed; all test_cli files plus these: 255 passed. `make lint` rc 0 (call_lint made me use b2p.io.swap_dir instead of raw renames). No full suite.
+- Bench: new code, off the simulate path, no engine stage touched. Not timed; the `make publish` bench waits for V34.
+
+## WP2b checker fix (2026-11-19, lead checker PASS on 83b3ce5d, 127 tests, one fix)
+
+- Lockout at a small B2P_JOB_RECORDS_MAX: `_prune` dropped an ended job's record but left its `_owner` entry, and `_reserve` read the missing record as a job still being saved, so the user stayed at quota. `_prune` now pops `_owner` for each pruned id under the same lock. Test first: `test_a_pruned_record_never_locks_its_user_out` (records max 1, ana's job then ben's end with no submit between, ana's record is pruned, ana submits again) failed with 429 job_quota before the fix and passes after.
+
+## WP1b core checker edges (2026-11-19, lead checker PASS on 37a20076, four edges)
+
+Each one had a failing test first (7 cases red, then 19 of 19 in test_publish.py pass):
+- (1) Out and workspace may not nest (the same folder, out inside the workspace, or the workspace inside out), because the swap replaces out whole and could remove the workspace. `_no_nesting` checks the resolved paths after k and before anything else.
+- (2) Ids use `fullmatch`, so `run-f1` followed by a newline is refused as a bad run id (`match` with `$` accepted a trailing newline).
+- (3) A malformed project.json (bad JSON, empty, a list, a string) is refused with ExportRefused naming the file, not a traceback.
+- (4) The duplicate run id check uses casefold: Run-X and run-x are one folder on a case-insensitive disk (the macOS default).
+Checks: test_publish, test_cli, test_grid_export 154 passed; `make lint` rc 0.
+
+## Dropbox outage restore (2026-11-22)
+
+The 2026-11-21 Dropbox outage wiped .git and the worktrees. The replay rebuilt this branch's four commits from Write calls only, so it brought back the new files in their first versions and the STATUS rows, but none of the edits to existing files: the quota code in app.py, exposure.py and jobs.py, the publish CLI in cli.py, swap_dir and the four edges in publish.py, the later test edits, and these report sections. I re-applied each edit from this session's transcript, in the original order, as one restore commit per lost commit. The prune test and the edge tests failed again before their fixes (429 job_quota; 7 red), as the first time. The missing commit c01e4057 (merge of main ed85038b and the e2e run) needs nothing: its report line is already in main's copy of this file.
+
+## Checker on 884331c (2026-11-22): two tests added
+
+The lead's checker found the code complete with no real bugs, and two code paths untested. Both tests now exist; each passed on the current code and fails under a mutant:
+- `test_a_failed_save_gives_the_slot_back` (api): `_save` raises OSError (full disk); the same user's next submit is not 429 and runs. Mutant: dropping the except-pop in `JobRunner.submit` fails it.
+- `test_a_crash_mid_build_leaves_the_previous_site_and_no_temp_folder` (engine): `run_files` raises on the second run; the previous site is byte-identical, and no `.site.tmp-*` or `-old` sibling is left. Mutants: dropping the temp-folder cleanup fails it; building straight into out (no temp folder) fails it.
+Checks: test_job_quota 10 + test_jobs 36 = 46 passed; test_publish 20 passed; ruff and mypy clean on both files. NOTICE stale is a main issue (the lead regenerates it on main).
+
+CARRYOVER: WP1b make publish and bench (after V34), WP1c (after V25), WP2b statewide-job 403 (after V25), fit_notes label (after V21) -> V27 (resume)

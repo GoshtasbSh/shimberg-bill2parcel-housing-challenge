@@ -30,7 +30,7 @@ from typing import Annotated, Literal, NoReturn, cast
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
-from b2p_api import supervisor
+from b2p_api import exposure, supervisor
 from b2p_api.app import ApiError, Refusal, Settings, add_redaction
 from b2p_api.store import write_json
 
@@ -194,7 +194,11 @@ def _stop_left_child(job: Job) -> None:
     # record whose stored token or group differs is suspect (forged or corrupt): its
     # token is never matched, so only the leader's start time can prove the group.
     token = f"{supervisor.JOB_FLAG}{job.id}"
-    if process.token != token or process.pgid != process.pid:
+    if process.token == "" and process.start and process.pgid == process.pid:
+        # V25 BN FIX 4: a run that took the pre-imported standby child has no argv
+        # token; its leader start time alone proves the group (valid, quiet path).
+        log.info("job %s: standby run child, proved by start time only", job.id)
+    elif process.token != token or process.pgid != process.pid:
         log.warning(
             "job %s: its record names token %r and group %d for pid %d; only the "
             "start time is trusted",
@@ -227,6 +231,13 @@ class JobRunner:
     def __init__(self, settings: Settings) -> None:
         self.dir = settings.workspace / "jobs"
         self.keep = settings.job_records_max  # finished records kept (bounded)
+        # WP2b (ARCH-24 (e)): a logged-in user holds at most this many queued or
+        # running jobs (estimate, JOBS_PER_USER). _owner maps a job id to its user,
+        # memory only: a restart ends every queued or running job, so none carry over.
+        # Every job kind counts, including the global layer refresh (kind "refresh",
+        # no project): it counts against the user who submitted it.
+        self.per_user = settings.jobs_per_user
+        self._owner: dict[str, str] = {}
         self._lock = threading.Lock()
         # Held from snapshot to disk, so an older snapshot never overwrites a newer one.
         self._save_lock = threading.Lock()
@@ -344,6 +355,9 @@ class JobRunner:
                 for job_id in doomed:
                     del self._jobs[job_id]
                     self._unsaved.discard(job_id)
+                    # A pruned job is ended; left here, _reserve would read its
+                    # missing record as a job still being saved (lead checker).
+                    self._owner.pop(job_id, None)
             for job_id in doomed:
                 self._unlink(job_id)
 
@@ -470,7 +484,10 @@ class JobRunner:
         pins: Sequence[str] = (),
     ) -> Job:
         """Queue work as a new job and return it with its position; pins are the data
-        generations it will read (gc keeps them while it is queued or running)."""
+        generations it will read (gc keeps them while it is queued or running). With
+        login on, a user already holding per_user queued or running jobs is refused
+        429 job_quota before anything is saved or queued."""
+        user = exposure.CURRENT_USER.get()
         job = Job(
             id=secrets.token_hex(16),
             kind=kind,
@@ -479,14 +496,43 @@ class JobRunner:
             submitted_at=_now(),
             pins=list(pins),
         )
+        if user is not None:
+            self._reserve(user, job.id)
         self.dir.mkdir(parents=True, exist_ok=True)
-        self._save(job)
+        try:
+            self._save(job)
+        except BaseException:
+            with self._lock:
+                self._owner.pop(job.id, None)
+            raise
         with self._lock:
             # One lock for append and put keeps list order equal to run order.
             self._jobs[job.id] = job
             self._queued.append(job.id)
             self._queue.put((job.id, work))
             return self._read(job)
+
+    def _reserve(self, user: str, job_id: str) -> None:
+        """Hold one of user's quota slots for job_id, or refuse 429 job_quota. A slot
+        is live while its job is being saved (not yet in _jobs), queued or running;
+        ended jobs' entries are dropped here, so the map stays as small as the live
+        jobs."""
+        with self._lock:
+            live = 0
+            for held, owner in list(self._owner.items()):
+                job = self._jobs.get(held)
+                if job is not None and job.state not in ("queued", "running"):
+                    del self._owner[held]
+                elif owner == user:
+                    live += 1
+            if live >= self.per_user:
+                raise Refusal(
+                    429,
+                    "job_quota",
+                    f"You already have {live} job(s) queued or running; wait for one"
+                    " to end or cancel it, then try again.",
+                )
+            self._owner[job_id] = user
 
     def _read(self, job: Job) -> Job:
         """Copy a job and fill its position; the caller holds the lock."""

@@ -10,6 +10,7 @@ Session 07 recheck made it (Session 07 Task 6.5); since the NaviGator-only chang
 
 import hashlib
 import json
+import math
 import tempfile
 from collections import Counter
 from pathlib import Path
@@ -127,6 +128,76 @@ def _ratio(top: int, bottom: int) -> float | None:
     return round(top / bottom, 4) if bottom else None
 
 
+# The confidence-vs-match table (AMENDMENT-A2 A2-11 Y7b, Session V34): every kept
+# proposal by the confidence the verifier gave it, matched or not to a gold rule,
+# with the Wilson score interval of the matched share. The bin edges are a design
+# choice (no published source): tenths from 0.6, one bin below. Each bin is
+# [lo, hi) except the last, which holds 1.0. Published whatever it shows; the n
+# per bin is small, so do not over-read it.
+CONFIDENCE_BINS: tuple[tuple[float, float, str], ...] = (
+    (0.0, 0.6, "0.0-0.6"),
+    (0.6, 0.7, "0.6-0.7"),
+    (0.7, 0.8, "0.7-0.8"),
+    (0.8, 0.9, "0.8-0.9"),
+    (0.9, 1.0, "0.9-1.0"),
+)
+# z for a two-sided 95% interval (standard normal quantile 0.975).
+WILSON_Z = 1.959964
+
+
+def wilson(k: int, n: int, z: float = WILSON_Z) -> tuple[float | None, float | None]:
+    """The Wilson score interval of k successes in n trials (Wilson 1927, JASA
+    22:209-212, eq. for the score interval), rounded to 4 decimals; (None, None)
+    when n is 0."""
+    if n == 0:
+        return None, None
+    p, z2 = k / n, z * z
+    centre = (p + z2 / (2 * n)) / (1 + z2 / n)
+    half = z * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)) / (1 + z2 / n)
+    return round(max(0.0, centre - half), 4), round(min(1.0, centre + half), 4)
+
+
+def _bin_index(confidence: float) -> int:
+    """The CONFIDENCE_BINS index of a confidence, clamped to [0, 1]; NaN is refused
+    (it has no bin)."""
+    if math.isnan(confidence):
+        raise ValueError("refused: a proposal confidence is NaN; it has no bin")
+    confidence = min(max(confidence, 0.0), 1.0)
+    for i, (lo, hi, _) in enumerate(CONFIDENCE_BINS):
+        if lo <= confidence < hi:
+            return i
+    return len(CONFIDENCE_BINS) - 1
+
+
+def _bin_rows(counts: list[tuple[int, int]]) -> list[dict[str, Any]]:
+    rows = []
+    for (_, _, label), (n, k) in zip(CONFIDENCE_BINS, counts, strict=True):
+        lo, hi = wilson(k, n)
+        rows.append(
+            {
+                "bin": label,
+                "n": n,
+                "matched": k,
+                "unmatched": n - k,
+                "match_share": _ratio(k, n),
+                "wilson_low": lo,
+                "wilson_high": hi,
+            }
+        )
+    return rows
+
+
+def confidence_bins(pairs: list[tuple[float, bool]]) -> list[dict[str, Any]]:
+    """One row per CONFIDENCE_BINS bin: n proposals, matched, unmatched, the matched
+    share and its 95% Wilson interval."""
+    counts = [[0, 0] for _ in CONFIDENCE_BINS]
+    for confidence, hit in pairs:
+        c = counts[_bin_index(confidence)]
+        c[0] += 1
+        c[1] += 1 if hit else 0
+    return _bin_rows([(n, k) for n, k in counts])
+
+
 def _score(
     gold_id: str,
     inputs: tuple[str, ...],
@@ -173,6 +244,7 @@ def _row(result: EvalResult) -> dict[str, Any]:
         "gold_without_proposal": len(result.gold_without_proposal),
         "gold_without_proposal_rules": result.gold_without_proposal,
         "per_field": [f.model_dump() for f in result.per_field],
+        "confidence_vs_match": confidence_bins(result.confidence_matched),
     }
 
 
@@ -205,9 +277,17 @@ def _total(rows: list[dict[str, Any]]) -> dict[str, Any]:
         }
         for name, c in sorted(fields.items())
     ]
+    bins = [
+        (
+            sum(r["confidence_vs_match"][i]["n"] for r in rows),
+            sum(r["confidence_vs_match"][i]["matched"] for r in rows),
+        )
+        for i in range(len(CONFIDENCE_BINS))
+    ]
     return {
         **sums,
         "inputs": len(rows),
+        "confidence_vs_match": _bin_rows(bins),
         "precision": _ratio(sums["matched"], sums["proposed"]),
         "recall": _ratio(sums["matched"], sums["gold"]),
         "citation_accuracy": _ratio(cited, sums["matched"]),

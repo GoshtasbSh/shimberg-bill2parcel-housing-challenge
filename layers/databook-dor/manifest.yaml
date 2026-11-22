@@ -26,7 +26,7 @@ status: partial
 coverage: 1 of 67 counties (11)
 snapshot:
   date: '2025-09-22'
-  sha256: 962d79f8e6d1ee6cf850f0b6e04d95863991a58454e65329ae36eac3f8ce84d0
+  sha256: acb7c188aab0cf89ef83e27ff4545e38faa875280a2ac35d74dd8553bb19cf1e
   rows: 1298
 known_limits:
 - Three workbooks per year folder are read, matched by name (just value, millage taxes levied, new construction; .xls or .xlsx; the names differ by year, so each data.lock row keeps the exact URL). A year without one is listed as skipped, NOT FOUND; two matches stop the fetch.
