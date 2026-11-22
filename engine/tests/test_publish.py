@@ -1,0 +1,184 @@
+"""Tests for the static-site publish core (WD-4, ARCH-19, lead Q2 binding note): k null
+refuses every publish path before anything is read or written; only each project's
+published_run_id goes out, with the published-bills list. Session V27 (WP1b core)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from b2p.cli import main
+from b2p.grid_export import CONFIG_PATH, ExportRefused
+from b2p.publish import BILLS_FILE, MANIFEST_FILE, RUNS_DIR, publish_site
+
+FIXTURE_K = 5  # fixture value only; the real k is NOT FOUND until counsel
+
+
+def _config(tmp: Path, k: int | None) -> Path:
+    path = tmp / "publish.yaml"
+    path.write_text("k: null\n" if k is None else f"k: {k}\n", encoding="utf-8")
+    return path
+
+
+def _project(ws: Path, pid: str, published: str | None, runs: list[str]) -> None:
+    folder = ws / "projects" / pid
+    for run_id in runs:
+        (folder / "runs" / run_id).mkdir(parents=True)
+        (folder / "runs" / run_id / "manifest.json").write_text("{}", encoding="utf-8")
+    folder.mkdir(parents=True, exist_ok=True)
+    project = {
+        "id": pid,
+        "title": f"Title {pid}",
+        "created_at": "2026-11-19T00:00:00Z",
+        "label": f"label-{pid}",
+        "published_run_id": published,
+        "archived_run_ids": [r for r in runs if r != published],
+    }
+    (folder / "project.json").write_text(json.dumps(project), encoding="utf-8")
+
+
+@pytest.fixture
+def ws(tmp_path: Path) -> Path:
+    w = tmp_path / "workspace"
+    _project(w, "b-bill", "run-b2", ["run-b1", "run-b2"])
+    _project(w, "a-bill", "run-a1", ["run-a1"])
+    _project(w, "c-draft", None, ["run-c1"])
+    return w
+
+
+# Q2 binding: k null refuses every path, nothing written ------------------------------
+
+
+def test_k_null_refuses_before_reading_or_writing(tmp_path: Path, ws: Path) -> None:
+    out = tmp_path / "site"
+    with pytest.raises(ExportRefused, match="NOT FOUND"):
+        publish_site(ws, out, _config(tmp_path, None))
+    assert not out.exists()
+    with pytest.raises(ExportRefused, match="NOT FOUND"):  # refused before any read
+        publish_site(tmp_path / "no-such-workspace", out, _config(tmp_path, None))
+    assert not out.exists()
+
+
+def test_cli_refuses_while_k_is_null(
+    tmp_path: Path, ws: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "site"
+    args = ["publish", "--workspace", str(ws), "--out", str(out)]
+    code = main([*args, "--config", str(_config(tmp_path, None))])
+    assert code == 1
+    assert "refused: k" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_cli_default_config_is_the_repo_file_and_it_refuses(
+    tmp_path: Path, ws: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The repo file holds k: null until the team lead sets k with counsel; when that
+    # happens this test must change with it (never a default k in code).
+    assert CONFIG_PATH.name == "publish.yaml"
+    out = tmp_path / "site"
+    assert main(["publish", "--workspace", str(ws), "--out", str(out)]) == 1
+    assert "NOT FOUND" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_a_refusal_leaves_the_previous_publish_untouched(
+    tmp_path: Path, ws: Path
+) -> None:
+    out = tmp_path / "site"
+    publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    before = {p.relative_to(out): p.read_bytes() for p in out.rglob("*") if p.is_file()}
+    with pytest.raises(ExportRefused):
+        publish_site(ws, out, _config(tmp_path, None))
+    after = {p.relative_to(out): p.read_bytes() for p in out.rglob("*") if p.is_file()}
+    assert after == before
+
+
+def test_k_below_two_is_refused(tmp_path: Path, ws: Path) -> None:
+    with pytest.raises(ExportRefused, match=">= 2"):
+        publish_site(ws, tmp_path / "site", _config(tmp_path, 1))
+
+
+# WD-4: published_run_id only, plus the published-bills list ---------------------------
+
+
+def test_only_each_projects_published_run_goes_out(tmp_path: Path, ws: Path) -> None:
+    out = tmp_path / "site"
+    result = publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    assert result.run_ids == ("run-a1", "run-b2")
+    assert sorted(p.name for p in (out / RUNS_DIR).iterdir()) == ["run-a1", "run-b2"]
+    manifest = json.loads((out / MANIFEST_FILE).read_bytes())
+    assert manifest["k"] == FIXTURE_K
+    assert [r["run_id"] for r in manifest["runs"]] == ["run-a1", "run-b2"]
+
+
+def test_published_bills_list(tmp_path: Path, ws: Path) -> None:
+    out = tmp_path / "site"
+    publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    bills = json.loads((out / BILLS_FILE).read_bytes())
+    assert bills == {
+        "bills": [
+            {
+                "project_id": "a-bill",
+                "title": "Title a-bill",
+                "label": "label-a-bill",
+                "run_id": "run-a1",
+            },
+            {
+                "project_id": "b-bill",
+                "title": "Title b-bill",
+                "label": "label-b-bill",
+                "run_id": "run-b2",
+            },
+        ]
+    }
+
+
+def test_a_published_run_without_its_folder_is_refused(
+    tmp_path: Path, ws: Path
+) -> None:
+    _project(ws, "d-gone", "run-d9", [])
+    out = tmp_path / "site"
+    with pytest.raises(ExportRefused, match="run-d9"):
+        publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    assert not out.exists()
+
+
+def test_a_run_id_that_leaves_its_folder_is_refused(tmp_path: Path, ws: Path) -> None:
+    _project(ws, "e-bad", "../../a-bill/runs/run-a1", [])
+    with pytest.raises(ExportRefused, match="run id"):
+        publish_site(ws, tmp_path / "site", _config(tmp_path, FIXTURE_K))
+
+
+def test_an_out_folder_that_is_not_a_publish_is_never_replaced(
+    tmp_path: Path, ws: Path
+) -> None:
+    out = tmp_path / "site"
+    out.mkdir()
+    (out / "notes.txt").write_text("keep me", encoding="utf-8")
+    with pytest.raises(ExportRefused, match="not a publish folder"):
+        publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    assert (out / "notes.txt").read_text(encoding="utf-8") == "keep me"
+
+
+def test_publish_is_deterministic_and_replaces_the_old_site(
+    tmp_path: Path, ws: Path
+) -> None:
+    out = tmp_path / "site"
+    publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    first = {p.relative_to(out): p.read_bytes() for p in out.rglob("*") if p.is_file()}
+    publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    second = {p.relative_to(out): p.read_bytes() for p in out.rglob("*") if p.is_file()}
+    assert first == second
+    assert not [p for p in tmp_path.iterdir() if p.name.startswith(".")]
+
+
+def test_cli_publishes_with_a_fixture_k(
+    tmp_path: Path, ws: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "site"
+    args = ["publish", "--workspace", str(ws), "--out", str(out)]
+    assert main([*args, "--config", str(_config(tmp_path, FIXTURE_K))]) == 0
+    assert "2 published runs" in capsys.readouterr().out
+    assert (out / BILLS_FILE).is_file()
