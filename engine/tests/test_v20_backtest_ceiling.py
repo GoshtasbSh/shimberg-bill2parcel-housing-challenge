@@ -163,3 +163,13 @@ def test_runs_origin_ceilings_take_the_latest_date_of_a_source(tmp_path: Path) -
         lock=path,  # type: ignore[arg-type]
     )[FIPS]
     assert got.annual == pytest.approx(40.0)
+
+
+def test_a_refused_bulletin_prints_not_found_not_its_value() -> None:
+    # checker LOW (V20-backtest): run.log printed the raw identity beside NOT FOUND
+    got = _origin(_store({**EARLY, **LATE}), 2024, ASOF_LATE)[FIPS]
+    line = got.line()
+    assert "BEBR identity NOT FOUND" in line
+    assert f"{ANNUAL_BEBR:,.1f}" not in line
+    kept = _origin(_store(EARLY), 2020, ASOF_OLD)[FIPS].line()
+    assert f"BEBR identity {ANNUAL_BEBR:,.1f}" in kept

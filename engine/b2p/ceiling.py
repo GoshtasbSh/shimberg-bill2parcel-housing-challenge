@@ -119,9 +119,12 @@ class CeilingBasis:
 
     def line(self) -> str:
         """One run.log line: the ceiling, its side and the floor's window."""
+        # V20-backtest checker LOW: a refused bulletin (bebr_note) prints NOT FOUND,
+        # never the value of a bulletin dated after the origin
+        bebr = "NOT FOUND" if self.bebr_note else f"{self.bebr_annual:,.1f}"
         head = (
             f"demand ceiling {self.county_fips}: {self.annual:,.1f} units per year "
-            f"(binding: {self.binding}; BEBR identity {self.bebr_annual:,.1f}"
+            f"(binding: {self.binding}; BEBR identity {bebr}"
         )
         tail = "".join(f"; {n}" for n in (self.terms_note, self.bebr_note) if n)
         if self.window is None or self.observed_total is None:
