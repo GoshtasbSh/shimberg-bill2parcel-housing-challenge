@@ -24,7 +24,7 @@ status: connected
 coverage: statewide
 snapshot:
   date: '2026-05-14'
-  sha256: 98a289705c388619e9ded015c2fb66a7917af4b6b8a943a6a54559127e6d29a9
+  sha256: 74cae23eb56242d4e02e81669e5dce07acb08e6353ad7f72cca2ac8fbc16edca
   rows: 2948
 known_limits:
 - Source files are https://www2.census.gov/econ/bps/County/co2015a.txt to co2025a.txt (11 files, 366,773 to 375,314 bytes each, every one HTTP 200 with 67 Florida county rows of 30 fields when read on 2026-10-04); they are deleted after conversion.
