@@ -11,7 +11,8 @@ restriction rule of classify_licence, and in review round 3 its positive allowli
 added the gate fields of the result rows (coverage_tier, backtest_pass,
 pooled_gate_passed, residential_parcels, excluded counties and their parcel share) and
 the run manifest's methods_ref and the approved rules each scenario records but does
-not simulate (A2-2).
+not simulate (A2-2). Session V21 added the demand-limited fields of the 2.x headline
+rows and the manifest's per-scenario summary (team lead decision 2026-11-22).
 """
 
 import datetime as dt
@@ -1198,6 +1199,9 @@ class RunManifest(BaseModel):
     # V30 (WP1): where this run's per-draw outcomes may pair with another run's draw
     # by draw (b2p.outcome_draws.frame_hash); None before V30.
     frame_hash: Hex64 | None = None
+    # V21 (team lead decision 2026-11-22): per scenario, whether the 2.x state
+    # headline is demand-limited; None (left out of the file) on a 1.x run.
+    demand_limited: dict[str, "DemandLimitedSummary"] | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -1255,6 +1259,50 @@ class Level(BaseModel):
     def _ordered(self) -> "Level":
         _check_interval(self.p10, self.median, self.p90)
         return self
+
+
+class DemandFields(BaseModel):
+    """The demand-limited fields of a 2.x headline row (team lead decision
+    2026-11-22): the share of draws where the BEBR demand ceiling binds on the bill
+    side, demand_limited when that share is at least demand_limited_binding_share
+    (an estimate) with its label, and the uncapped supply potential: each side's
+    five-year units before the ceiling and bill minus today paired by draw. Every
+    field is None on a 1.x row and on a row with no estimate."""
+
+    model_config = _STRICT
+
+    ceiling_binds_share: float | None = Field(default=None, ge=0.0, le=1.0)
+    demand_limited: bool | None = None
+    demand_limited_label: str | None = None
+    uncapped_today: Level | None = None
+    uncapped_bill: Level | None = None
+    uncapped_delta: Level | None = None
+
+    @model_validator(mode="after")
+    def _label_fits_flag(self) -> "DemandFields":
+        if (self.demand_limited is True) != (self.demand_limited_label is not None):
+            raise ValueError("a demand-limited row has its label, any other row none")
+        if (self.demand_limited is None) != (self.ceiling_binds_share is None):
+            raise ValueError("demand_limited and ceiling_binds_share come together")
+        return self
+
+
+class DemandLimitedSummary(BaseModel):
+    """One scenario's demand-limited summary in a 2.x run manifest (team lead
+    decision 2026-11-22): the state share of draws where the ceiling binds, the flag
+    and its label, the threshold read and the threshold's label (None when the
+    assumption set registers demand_limited_binding_share)."""
+
+    model_config = _STRICT
+
+    ceiling_binds_share: float = Field(ge=0.0, le=1.0)
+    demand_limited: bool
+    demand_limited_label: str | None
+    threshold: float = Field(gt=0.0, le=1.0)
+    threshold_label: str | None
+
+
+RunManifest.model_rebuild()  # its demand_limited names DemandLimitedSummary
 
 
 class CountyResult(BaseModel):
@@ -1384,7 +1432,7 @@ class NewPlatResult(BaseModel):
         return self
 
 
-class BetaSweepRow(BaseModel):
+class BetaSweepRow(DemandFields):
     """One sweep beta's bill minus today five-year permits band of a county or the
     state on the 2.x path (V21 3b; team lead "e0 denominator and beta"): the median,
     p10 and p90 over the draws with every draw at that beta and alpha refitted at it.
@@ -1417,7 +1465,7 @@ class BetaSweepRow(BaseModel):
         return self
 
 
-class SeResult(BaseModel):
+class SeResult(DemandFields):
     """RQMC standard errors of one outcome on the 2.x path (V21 WP2, D-4.7, FI-26):
     the bill minus today five-year permits of a county or the state, pooled over
     every draw, with each SE the SD across the 16 replicate estimates / 4. Quantile
@@ -1490,7 +1538,7 @@ class TornadoBar(BaseModel):
     high: float
 
 
-class StateResult(BaseModel):
+class StateResult(DemandFields):
     model_config = _STRICT
 
     scenario: str

@@ -212,8 +212,9 @@ def simulate(
     every group of the county, today and bill alike (so its bill minus today is 0),
     and kept as Simulated.new_plat (groups, classes); the ceiling covers the total,
     so the parcel part is capped at max(0, ceiling - 5 x new_plat) (lead decision
-    "Ceiling covers new plats"), and Simulated.cap_binds (groups, draws) says where
-    the cap bound. Raise
+    "Ceiling covers new plats"), Simulated.cap_binds (groups, draws) says where
+    the cap bound and Simulated.uncapped (groups, draws) holds the units before it,
+    new plats included (team lead decision 2026-11-22). Raise
     ValueError when the ceiling method runs and a county has no ceiling."""
     atoms, groups = regroup(found) if regrouped is None else regrouped
     limit, plat, over = _limits(groups, annual, run, new_plat)
@@ -272,8 +273,10 @@ def _simulated(
         # the new plats alone exceed the ceiling: it binds in every draw, also
         # where the uncapped parcel part is exactly 0 (lead, WP2 check)
         binds = binds | over[:, None]
+    uncapped = ev.uncapped  # evaluate's own sum before the cap: no extra pass
     if plat is not None:
         total += plat.sum(axis=1)[:, None]
+        uncapped = uncapped + plat.sum(axis=1)[:, None]
     n = total.shape[1]
     nan = np.full((len(groups), n, 1), np.nan)
     return Simulated(
@@ -288,6 +291,7 @@ def _simulated(
         new_plat=plat,
         cap_binds=binds,
         plat_over_ceiling=over,
+        uncapped=np.ascontiguousarray(uncapped, dtype=np.float64),
     )
 
 

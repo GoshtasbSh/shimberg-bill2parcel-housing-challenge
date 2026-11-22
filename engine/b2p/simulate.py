@@ -99,6 +99,10 @@ class Simulated:
     plat_over_ceiling: Array | None = None
     # V21 WP2 (D-4.7): the RQMC replicate of each draw, (draws,), on the 2.x path
     replicate: Array | None = None
+    # V21 (team lead decision 2026-11-22): the five-year units per group and draw
+    # before the demand ceiling, new plats included, (groups, draws), on the 2.x
+    # path only; the uncapped supply potential beside a demand-limited headline.
+    uncapped: Array | None = None
 
     def index(self, county_fips: str, scenario: str, side: str) -> int:
         """Return the position of a group; raise ValueError when it is not there."""

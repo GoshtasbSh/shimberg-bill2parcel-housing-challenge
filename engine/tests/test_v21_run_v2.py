@@ -693,3 +693,76 @@ def test_no_nan_in_any_run_output(unfit_run: Path, run: Path) -> None:
                 col = t.column(name).to_numpy(zero_copy_only=False)
                 if col.dtype.kind == "f":
                     assert not np.isnan(col).any(), (p.name, name)
+
+
+# --- team lead decision 2026-11-22: demand-limited 2.x headlines ---------------------
+
+
+def test_a_2x_run_says_whether_its_headline_is_demand_limited(run: Path) -> None:
+    from b2p import aggregate
+
+    (state,) = _state(run)
+    share = state["ceiling_binds_share"]
+    assert 0.0 <= share <= 1.0
+    limited = share >= aggregate.DEMAND_LIMITED_DEFAULT  # the planted threshold
+    assert state["demand_limited"] is limited
+    assert (state["demand_limited_label"] is not None) is limited
+    for k in ("uncapped_today", "uncapped_bill", "uncapped_delta"):
+        band = state[k]
+        assert band["p10"] <= band["median"] <= band["p90"], k
+    m = load_run_manifest(run / "manifest.json")
+    assert m.demand_limited is not None
+    summary = m.demand_limited[SCENARIOS[0]]
+    assert summary.ceiling_binds_share == share
+    assert summary.demand_limited is limited
+    assert summary.threshold == aggregate.DEMAND_LIMITED_DEFAULT
+    assert summary.threshold_label == aggregate.DEMAND_LIMITED_PLANTED
+    log = (run / "run.log").read_text(encoding="utf-8")
+    assert f"label: {aggregate.DEMAND_LIMITED_PLANTED}" in log
+    se = json.loads((run / runs.SE_FILE).read_text(encoding="utf-8"))
+    (se_state,) = [r for r in se if r["level"] == "state"]
+    for k in aggregate.DEMAND_FIELDS:
+        assert se_state[k] == state[k], k
+
+
+def test_the_sweep_rows_carry_the_demand_fields(swept: Path) -> None:
+    from b2p import aggregate
+
+    rows = json.loads((swept / runs.BETA_SWEEP_FILE).read_text(encoding="utf-8"))
+    for r in rows:
+        assert r["ceiling_binds_share"] is not None
+        assert r["uncapped_delta"] is not None
+        assert set(aggregate.DEMAND_FIELDS) <= set(r)
+
+
+def test_a_1x_run_writes_no_demand_field(tmp_path: Path, data: Path) -> None:
+    from b2p import aggregate
+    from synth_store import write_illustrative_assumptions
+
+    (data / "test-inputs").mkdir(exist_ok=True)
+    s1 = write_illustrative_assumptions(data / "test-inputs" / "one-d.yaml")
+    one = runs.run_simulation([11], SCENARIOS, tmp_path, draws=8, seed=1, data=data,
+                              assumptions=s1)  # fmt: skip
+    for row in _state(one):
+        assert not set(aggregate.DEMAND_FIELDS) & set(row)
+    manifest = json.loads((one / "manifest.json").read_text(encoding="utf-8"))
+    assert "demand_limited" not in manifest
+    assert aggregate.DEMAND_LIMITED_PLANTED not in (one / "run.log").read_text()
+
+
+def test_the_state_figure_carries_the_demand_label_and_the_uncapped_band(
+    run: Path,
+) -> None:
+    from b2p import figure
+
+    (state,) = _state(run)
+    got = figure.answers_from_run(run)
+    (f,) = [x.root for x in got.figures
+            if x.root.level == "state" and x.root.scenario == SCENARIOS[0]]  # fmt: skip
+    assert f.ceiling_binding is state["demand_limited"]
+    assert (state["demand_limited_label"] in f.labels) is state["demand_limited"]
+    line = figure.uncapped_line(
+        state["uncapped_delta"], state["uncapped_bill"], state["uncapped_today"]
+    )
+    assert line in f.cannot_say
+    assert line.startswith("uncapped supply potential (before the demand ceiling): ")

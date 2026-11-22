@@ -14,6 +14,9 @@ version, the tree hash and the methods map; never a path or a time). Its WP2 reu
 an existing run folder of the same run_hash after b2p.reuse verifies it, builds in
 .tmp-<run_hash>-<nonce> and publishes without ever replacing a folder. Session V09
 adds methods_ref and the per-scenario approved and not simulated rules to the manifest.
+Session V21 writes the demand-limited fields of a 2.x run's state, SE and sweep rows
+and the manifest's per-scenario summary (team lead decision 2026-11-22); a 1.x run's
+files leave them out, so its bytes are unchanged.
 """
 
 import dataclasses
@@ -50,12 +53,14 @@ from b2p import fitted as fitted_files
 from b2p import io as b2p_io
 from b2p import methods as registry
 from b2p.aggregate import (
+    DEMAND_FIELDS,
     METRICS,
     CountyFlags,
     Metric,
     adu_results,
     beta_sweep_results,
     county_results,
+    demand_limited_share,
     new_plat_results,
     no_estimate_share,
     one_county_set,
@@ -81,6 +86,7 @@ from b2p.draws import RQMC_REPLICATES, check_draws, draw_frame, simulation_setti
 from b2p.hardcost import run_fallback_shares
 from b2p.histograms import Histograms, HistogramSettings, build, merge
 from b2p.manifests import (
+    DemandLimitedSummary,
     FunnelStage,
     InputHash,
     InputRef,
@@ -865,6 +871,8 @@ def _run_simulation(
         place_key = True
         share = no_estimate_share(s)
         stamp_share, stamp_label = partial_share(s)  # V21 WP3 part 2 (D-2.6)
+        # team lead decision 2026-11-22: the demand-limited threshold (2.x only)
+        limit_share, limit_label = demand_limited_share(s)
         files = _file_inputs(rule_paths, ids, assumptions_path, root)
         layers, snapshots = _layer_inputs()
         methods = resolve_methods(s)
@@ -1065,6 +1073,8 @@ def _run_simulation(
             )  # fmt: skip
             lines.extend(f"label: {x}" for x in labels)
             lines.extend(f"note: {x}" for x in notes)
+            if limit_label is not None:
+                lines.append(f"label: {limit_label}")
             mark = tick("hazard draws and simulation", mark)
             cap_fix = None
             county = county_results(sim, h, flags, chosen)
@@ -1077,8 +1087,9 @@ def _run_simulation(
             lines.append(f"label: {hazard_run.TORNADO_LABEL}")
             funnels = {sc: _merged_funnel(funnel_parts[sc], sc) for sc in ids}
             state = state_results(
-                sim, flags, funnels, tornadoes, chosen, partial_share=stamp_share
-            )
+                sim, flags, funnels, tornadoes, chosen, partial_share=stamp_share,
+                demand_threshold=limit_share,
+            )  # fmt: skip
             adu_rows = adu_results(sim, ids, refused=adu_refused, flags=flags)
             excluded: dict[str, str] = {}
             for (c, _), f in sorted(flags.items()):
@@ -1086,8 +1097,9 @@ def _run_simulation(
                     excluded.setdefault(c, f.no_estimate_reason)
             plat_rows = new_plat_results(sim, ids, refused=excluded)
             se_rows = se_results(
-                sim, ids, meaningful=meaningful, refused=excluded, notes=notes
-            )
+                sim, ids, meaningful=meaningful, refused=excluded, notes=notes,
+                demand_threshold=limit_share,
+            )  # fmt: skip
             mark = tick("aggregation", mark)
         else:
             frame = draw_frame(s, n_draws, n_seed, r_dev=h.rdev is not None)
@@ -1124,7 +1136,11 @@ def _run_simulation(
         frame_sha = frame_hash(n_seed, n_draws, stochastic_keys(s))
         per_draw = outcome_draws(sim, flags, chosen, frame_sha)
         content = {
-            "state.json": [r.model_dump(mode="json") for r in state],
+            # a 1.x row has no demand field: left out, so its bytes are unchanged
+            "state.json": [
+                r.model_dump(mode="json", exclude=None if v2 else set(DEMAND_FIELDS))
+                for r in state
+            ],
             "counties.json": [r.model_dump(mode="json") for r in county],
             "funnel.json": {
                 r.scenario: [f.model_dump(mode="json") for f in r.funnel] for r in state
@@ -1198,9 +1214,32 @@ def _run_simulation(
             near_ties=ties.records(),
             near_ties_window_rel=ties.window,
             store_fingerprint=store_print,
+            demand_limited=(
+                {
+                    r.scenario: DemandLimitedSummary(
+                        ceiling_binds_share=r.ceiling_binds_share,
+                        demand_limited=r.demand_limited,
+                        demand_limited_label=r.demand_limited_label,
+                        threshold=limit_share,
+                        threshold_label=limit_label,
+                    )
+                    for r in state
+                    if r.ceiling_binds_share is not None
+                    and r.demand_limited is not None
+                }
+                if v2
+                else None
+            ),
         )
-        (scratch / "manifest.json").write_bytes(
-            canonical_bytes(manifest.model_dump(mode="json"))
+        (scratch / "manifest.json").write_bytes(  # a 1.x manifest has no summary
+            canonical_bytes(
+                manifest.model_dump(
+                    mode="json",
+                    exclude={"demand_limited"}
+                    if manifest.demand_limited is None
+                    else None,
+                )  # fmt: skip
+            )
         )
         lines.append(f"total: {manifest.duration_s:.3f} s")
         lines.append(footer_line(manifest))
@@ -1496,7 +1535,8 @@ def run_sweep(run: Path, data: Path | None = None) -> Path:
         else str(getattr(loaded[fips[0]], "beta_sweep_label", "") or "")
     )
     rows = beta_sweep_results(sweeps, list(m.scenarios), label=label,
-                              refused=excluded)  # fmt: skip
+                              refused=excluded,
+                              demand_threshold=demand_limited_share(s)[0])  # fmt: skip
     body = canonical_bytes([r.model_dump(mode="json") for r in rows])
     meta = {
         "run_id": m.run_id,
