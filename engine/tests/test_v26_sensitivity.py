@@ -279,3 +279,28 @@ def test_the_synthetic_model_gives_shares_and_zero_for_inputs_it_never_reads(
     assert eff["mean"] == pytest.approx(mean, rel=0.5)
     meaningful = got[("x", "meaningful")]
     assert 0.0 <= meaningful["mean"] <= 1.0
+
+
+def test_b2p_sensitivity_writes_the_record_and_prints_its_path(
+    run: Path, data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    from b2p import cli
+
+    monkeypatch.setenv("B2P_DATA_DIR", str(data))
+    add = _small(tmp_path)
+    assert cli.main(["sensitivity", "--run", str(run), "--addendum", str(add)]) == 0
+    out = capsys.readouterr().out
+    assert str(sensitivity.record_path(run)) in out
+    assert "fees-benchmark effect: not computed" in out
+    rec = sensitivity.read_record(run)
+    assert rec is not None and rec.run_id == run.name
+
+
+def test_b2p_sensitivity_refuses_a_missing_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from b2p import cli
+
+    assert cli.main(["sensitivity", "--run", str(tmp_path / "nope")]) == 1
+    assert "b2p sensitivity:" in capsys.readouterr().err

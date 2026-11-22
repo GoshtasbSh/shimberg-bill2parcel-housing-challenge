@@ -106,9 +106,11 @@ Kind = Literal["rules", "assumptions", "layer", "run"]
 
 
 def _schemas() -> dict[str, type[BaseModel]]:
-    """The six input and result models whose JSON Schemas b2p schemas export writes."""
+    """The input and result models whose JSON Schemas b2p schemas export writes
+    (V26-sobol added the sensitivity job's record, sensitivity.v1)."""
     from b2p.assumptions import AssumptionSet
     from b2p.manifests import CountyResult, LayerManifest, RunManifest, StateResult
+    from b2p.sensitivity import SensitivityRecord
 
     return {
         "rules-file.schema.json": RulesFile,
@@ -117,6 +119,7 @@ def _schemas() -> dict[str, type[BaseModel]]:
         "run-manifest.schema.json": RunManifest,
         "state-result.schema.json": StateResult,
         "county-result.schema.json": CountyResult,
+        "sensitivity.v1.json": SensitivityRecord,
     }
 
 
@@ -1276,6 +1279,38 @@ def _calibrate(folder: Path, data: Path | None) -> int:
     return 0
 
 
+def _sensitivity(args: argparse.Namespace) -> int:
+    """Run b2p sensitivity: write the run's Sobol record (b2p.sensitivity); print
+    its path and each output's group indices or why none were computed."""
+    from b2p.sensitivity import ADDENDUM, run_sensitivity
+
+    try:
+        path = run_sensitivity(args.folder, args.data, args.addendum or ADDENDUM)
+    except (ValueError, OSError) as err:
+        print(f"b2p sensitivity: {err}", file=sys.stderr)
+        return 1
+    import json as _json
+
+    rec = _json.loads(path.read_text(encoding="utf-8"))
+    print(path)
+    for label in rec["labels"]:
+        print(f"label: {label}")
+    for o in rec["outputs"]:
+        head = f"{o['scenario']} {o['output']}"
+        if o["indices"] is None:
+            print(f"{head}: {o['not_computed']}")
+            continue
+        stamp = (o["convergence"] or {}).get("stamp")
+        print(f"{head}: mean {o['mean']:.6g}" + (f" ({stamp})" if stamp else ""))
+        for r in o["indices"]:
+            print(
+                f"  {r['group']} {r['name']}: S {r['first']:.3f} "
+                f"[{r['first_ci'][0]:.3f}, {r['first_ci'][1]:.3f}], "
+                f"T {r['total']:.3f} [{r['total_ci'][0]:.3f}, {r['total_ci'][1]:.3f}]"
+            )
+    return 0
+
+
 def _sweep(args: argparse.Namespace) -> int:
     """Run b2p run sweep: write the run's beta sweep beside it; print its folder and
     the state band at each beta."""
@@ -1473,6 +1508,16 @@ def build_parser() -> argparse.ArgumentParser:
     cmp.add_argument(
         "--rule", type=Path, help="rule file; default bench/cross_machine_rule.yaml"
     )
+    # V26-sobol (B14, D-1.25): the Sobol sensitivity job of a 2.x run, its own job
+    sens = sub.add_parser(
+        "sensitivity", help="the group Sobol indices of a 2.x run (its own job)"
+    )
+    sens.add_argument("--run", dest="folder", type=Path, required=True)
+    sens.add_argument("--data", type=Path, help="data folder; default: B2P_DATA_DIR")
+    sens.add_argument(
+        "--addendum", type=Path, default=None,
+        help="groups addendum; default validation/sensitivity-addendum.yaml",
+    )  # fmt: skip
     cal = sub.add_parser("calibrate", help="write calibration.json next to a run")
     cal.add_argument("--run", dest="folder", type=Path, required=True)
     cal.add_argument("--data", type=Path, help="data folder; default: B2P_DATA_DIR")
@@ -1495,6 +1540,8 @@ def main(argv: list[str] | None = None) -> int:
     """Run the b2p command line and return the exit code."""
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "sensitivity":
+        return _sensitivity(args)
     if args.command == "fit":
         from b2p import fit_write
 

@@ -526,6 +526,24 @@ def _index_rows(rows: list[dict[str, Any]] | None, a: Addendum) -> Any:
     ]
 
 
+def record_path(run: Path) -> Path:
+    """The record path of a run folder: <runs>/analyses/<run_hash>/<id>@<version>
+    .json (b2p.analyses cache key); refused for a run with no run_hash."""
+    m = load_run_manifest(run / "manifest.json")
+    if m.run_hash is None:
+        raise ValueError("refused: the run has no run_hash to key its record")
+    key = analyses.cache_key(m.run_hash, ANALYSIS)
+    return run.parent / "analyses" / key[0] / f"{key[1]}.json"
+
+
+def read_record(run: Path) -> SensitivityRecord | None:
+    """The run's sensitivity record, or None while the job has not written one."""
+    path = record_path(run)
+    if not path.is_file():
+        return None
+    return SensitivityRecord.model_validate_json(path.read_bytes())
+
+
 def run_sensitivity(
     run: Path, data: Path | None = None, addendum: Path = ADDENDUM
 ) -> Path:
@@ -544,7 +562,7 @@ def run_sensitivity(
     key = analyses.cache_key(m.run_hash, ANALYSIS)
     root = run.parent
     have = analyses.cached(root, key)
-    path = root / "analyses" / key[0] / f"{key[1]}.json"
+    path = record_path(run)
     if have is not None:
         if have.get("addendum_sha256") != sha:
             raise ValueError(

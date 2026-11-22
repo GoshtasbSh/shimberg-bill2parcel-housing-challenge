@@ -22,6 +22,7 @@ SCHEMA_NAMES = [
     "layer-manifest.schema.json",
     "rules-file.schema.json",
     "run-manifest.schema.json",
+    "sensitivity.v1.json",
     "state-result.schema.json",
 ]
 

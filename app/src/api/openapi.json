@@ -1950,6 +1950,62 @@
         "title": "FunnelStage",
         "type": "object"
       },
+      "Group": {
+        "additionalProperties": false,
+        "description": "One registered input group (D-1.25: dependent inputs form one group).",
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "title": "Columns",
+            "type": "array"
+          },
+          "county_z": {
+            "default": false,
+            "title": "County Z",
+            "type": "boolean"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "inputs": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Inputs",
+            "type": "array"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "inputs",
+          "columns"
+        ],
+        "title": "Group",
+        "type": "object"
+      },
       "InputCheck": {
         "description": "The full input check: every input hashed again and compared.",
         "properties": {
@@ -2083,7 +2139,8 @@
               "run",
               "refresh",
               "calibrate",
-              "sweep"
+              "sweep",
+              "sensitivity"
             ],
             "title": "Kind",
             "type": "string"
@@ -2519,6 +2576,33 @@
           "sha256"
         ],
         "title": "LayerSnapshotRef",
+        "type": "object"
+      },
+      "LeftOut": {
+        "additionalProperties": false,
+        "description": "A dims column left out of the design, with its reason.",
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "integer"
+          },
+          "input": {
+            "minLength": 1,
+            "title": "Input",
+            "type": "string"
+          },
+          "reason": {
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column",
+          "input",
+          "reason"
+        ],
+        "title": "LeftOut",
         "type": "object"
       },
       "Level": {
@@ -4609,6 +4693,342 @@
           "jurisdictions"
         ],
         "title": "Scope",
+        "type": "object"
+      },
+      "SensitivityConvergence": {
+        "additionalProperties": false,
+        "description": "The nested-prefix check (addendum limits are estimates, design choice).",
+        "properties": {
+          "by_prefix": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/SensitivityIndex"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "By Prefix",
+            "type": "object"
+          },
+          "converged": {
+            "title": "Converged",
+            "type": "boolean"
+          },
+          "max_change": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Change"
+          },
+          "max_half_width": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Half Width"
+          },
+          "prefixes": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Prefixes",
+            "type": "array"
+          },
+          "stamp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stamp"
+          }
+        },
+        "required": [
+          "prefixes",
+          "by_prefix",
+          "max_change",
+          "max_half_width",
+          "converged",
+          "stamp"
+        ],
+        "title": "SensitivityConvergence",
+        "type": "object"
+      },
+      "SensitivityIndex": {
+        "additionalProperties": false,
+        "description": "One group's first-order (Saltelli) and total-order (Jansen) index, replicate\nSE and t(R - 1) interval.",
+        "properties": {
+          "first": {
+            "title": "First",
+            "type": "number"
+          },
+          "first_ci": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "First Ci",
+            "type": "array"
+          },
+          "first_se": {
+            "title": "First Se",
+            "type": "number"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          },
+          "total_ci": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Total Ci",
+            "type": "array"
+          },
+          "total_se": {
+            "title": "Total Se",
+            "type": "number"
+          }
+        },
+        "required": [
+          "group",
+          "name",
+          "first",
+          "first_se",
+          "first_ci",
+          "total",
+          "total_se",
+          "total_ci"
+        ],
+        "title": "SensitivityIndex",
+        "type": "object"
+      },
+      "SensitivityOutput": {
+        "additionalProperties": false,
+        "description": "One scenario's output: effect (per-draw state five-year bill minus today) or\nmeaningful (1 when the effect is more than T); its mean and variance over the\nA and B points, the indices, or why none were computed.",
+        "properties": {
+          "convergence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SensitivityConvergence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "indices": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SensitivityIndex"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indices"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "not_computed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Computed"
+          },
+          "output": {
+            "enum": [
+              "effect",
+              "meaningful"
+            ],
+            "title": "Output",
+            "type": "string"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "variance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variance"
+          }
+        },
+        "required": [
+          "scenario",
+          "output",
+          "mean",
+          "variance",
+          "indices",
+          "convergence",
+          "not_computed"
+        ],
+        "title": "SensitivityOutput",
+        "type": "object"
+      },
+      "SensitivityRecord": {
+        "additionalProperties": false,
+        "description": "The sensitivity job's own record of one run (lead decision Q7: the run\nmanifest lists it only when the job ran for that run); Figure-ready.",
+        "properties": {
+          "addendum_sha256": {
+            "title": "Addendum Sha256",
+            "type": "string"
+          },
+          "analysis": {
+            "title": "Analysis",
+            "type": "string"
+          },
+          "beta": {
+            "title": "Beta",
+            "type": "number"
+          },
+          "code_id": {
+            "title": "Code Id",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "left_out": {
+            "items": {
+              "$ref": "#/components/schemas/LeftOut"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "model_runs": {
+            "title": "Model Runs",
+            "type": "integer"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/SensitivityOutput"
+            },
+            "title": "Outputs",
+            "type": "array"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "replicates": {
+            "title": "Replicates",
+            "type": "integer"
+          },
+          "run_hash": {
+            "title": "Run Hash",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "sensitivity.v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "wall_s": {
+            "title": "Wall S",
+            "type": "number"
+          }
+        },
+        "required": [
+          "schema_version",
+          "analysis",
+          "run_id",
+          "run_hash",
+          "addendum_sha256",
+          "beta",
+          "seed",
+          "replicates",
+          "points",
+          "model_runs",
+          "groups",
+          "left_out",
+          "labels",
+          "outputs",
+          "code_id",
+          "wall_s"
+        ],
+        "title": "SensitivityRecord",
         "type": "object"
       },
       "Snapshot": {
@@ -8944,6 +9364,162 @@
           }
         },
         "summary": "Publish Run"
+      }
+    },
+    "/api/projects/{project_id}/runs/{run_id}/sensitivity": {
+      "get": {
+        "description": "Return the run's Sobol record (schema sensitivity.v1): 409 not_a_2x_run for\na 1.x run, 404 no_sensitivity until the job has written it.",
+        "operationId": "get_sensitivity_api_projects__project_id__runs__run_id__sensitivity_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensitivityRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Sensitivity"
+      },
+      "post": {
+        "description": "Queue the Sobol sensitivity job of a 2.x run (V26-sobol, B14, D-1.25); a\n1.x run is refused not_a_2x_run.",
+        "operationId": "create_sensitivity_api_projects__project_id__runs__run_id__sensitivity_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Create Sensitivity"
       }
     },
     "/api/projects/{project_id}/settings": {
