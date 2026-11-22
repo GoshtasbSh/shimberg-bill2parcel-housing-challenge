@@ -725,14 +725,10 @@ def run_sides(run_folder: Path, run: Mapping[str, Any]) -> list[tuple[str, str, 
     return sides
 
 
-def lot_atoms(
-    run_folder: Path, co_no: int, parcel_id: str
-) -> tuple[Atoms, list[tuple[str, str]]] | None:
-    """Return one lot's atoms of a deterministic run folder, one atom and output row
-    per side in run_sides order (county index 0: the caller slices the draws to the
-    lot's county), and those sides; None when the lot is not in the run. Only the
-    lot's k rows of each file are used (b2p.lot, the A1-7 parcel card, V28b WP3):
-    the same numbers run_atoms gives that lot with group False."""
+def lot_rows(run_folder: Path, co_no: int, parcel_id: str) -> Array | None:
+    """Return the lot's k row positions in every side file of a deterministic run
+    folder (option after option: o x n + its place), or None when the lot is not in
+    the run (b2p.lot, V28b)."""
     run = json.loads((run_folder / "run.json").read_text(encoding="utf-8"))
     if int(co_no) not in {int(c) for c in run["counties"]}:
         return None
@@ -747,7 +743,22 @@ def lot_atoms(
     found = np.flatnonzero(hit.to_numpy(zero_copy_only=False))
     if found.size != 1:
         return None
-    rows = np.arange(k, dtype=np.int64) * n + int(found[0])
+    out: Array = np.arange(k, dtype=np.int64) * n + int(found[0])
+    return out
+
+
+def lot_atoms(
+    run_folder: Path, co_no: int, parcel_id: str
+) -> tuple[Atoms, list[tuple[str, str]]] | None:
+    """Return one lot's atoms of a deterministic run folder, one atom and output row
+    per side in run_sides order (county index 0: the caller slices the draws to the
+    lot's county), and those sides; None when the lot is not in the run. Only the
+    lot's k rows of each file are used (b2p.lot, the A1-7 parcel card, V28b WP3):
+    the same numbers run_atoms gives that lot with group False."""
+    run = json.loads((run_folder / "run.json").read_text(encoding="utf-8"))
+    rows = lot_rows(run_folder, co_no, parcel_id)
+    if rows is None:
+        return None
     block = run.get("financing")
     finance = None if block is None else FinanceTerms.from_report(block)
     one = pa.array([str(parcel_id)], pa.string())

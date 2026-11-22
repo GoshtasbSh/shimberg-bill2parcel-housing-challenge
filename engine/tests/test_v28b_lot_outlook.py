@@ -97,3 +97,38 @@ def test_a_lot_outside_the_run_has_no_outlook(
 ) -> None:
     assert lot.lot_outlook(ctx, 11, "no-such-parcel") is None
     assert lot.lot_outlook(ctx, 12, lots_of(run)[0]) is None  # county 12 not run
+
+
+# A2-8 "What changed here and why" (lead decision Q3: read time, measured first).
+def test_every_changed_field_has_a_clause_or_a_source_label(
+    ctx: lot.LotRun,
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+) -> None:
+    from b2p.atoms import RUN_OPTIONS, lot_rows
+
+    det = ctx.dets[0]
+    seen = 0
+    for pid in lots_of(run)[:40]:
+        got = lot.lot_changes(ctx, 11, pid, data)
+        assert got is not None and [c.scenario for c in got] == list(SCENARIOS)
+        (ch,) = got
+        assert len(ch.fit_limits) == len(RUN_OPTIONS)
+        rows = lot_rows(det, 11, pid)
+        assert rows is not None
+        causing = pq.read_table(
+            det / SCENARIOS[0] / "options.parquet", columns=["causing_rules"]
+        ).take(rows)
+        det_rules = {
+            r for x in causing.column(0).to_pylist() if x for r in x.split(", ") if r
+        }
+        rule_ids = {rc.rule_id for c in ch.changes for rc in c.rules}
+        assert det_rules <= rule_ids, pid
+        for c in ch.changes:
+            seen += 1
+            assert c.today != c.bill or c.today_kind is not None, c
+            assert all(rc.clause.strip() for rc in c.rules), c
+            assert c.rules or c.today_kind in ("PROXY", "NOT FOUND"), c
+            assert c.direction is None  # A1-1: rules carry no direction yet
+    assert seen > 0
+    assert lot.lot_changes(ctx, 11, "no-such-parcel", data) is None

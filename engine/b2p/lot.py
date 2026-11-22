@@ -171,3 +171,228 @@ def lot_outlook(ctx: LotRun, co_no: int, parcel_id: str) -> LotOutlook | None:
             options=opts, best=best,
         )  # fmt: skip
     return LotOutlook(int(co_no), str(parcel_id), out)
+
+
+# The "What changed here and why" join (A2-8, project lead decision Q3 2026-11-22):
+# resolved at read time from the run's own rules files and baseline (each checked
+# against its input hash in the manifest), the run's default settings and the lot's
+# one store row; measured 0.5 ms a lot after a per-run, per-county load (Alachua:
+# baseline 0.64 s, county parcels 0.82 s, 21 MB).
+
+
+@dataclass(frozen=True)
+class RuleCite:
+    """A rule that changed a field: its id, the clause it cites and its quote."""
+
+    rule_id: str
+    clause: str
+    quote: str | None
+
+
+@dataclass(frozen=True)
+class Change:
+    """One field the bill changes on this lot: today's value with its source kind
+    (scenario.SOURCE_KINDS: citation, PROXY, NOT FOUND or user) and source text, the
+    bill's value, the rules that changed it, and the direction (None until rules
+    carry one, A1-1)."""
+
+    field: str
+    today: str
+    today_kind: str | None
+    today_source: str | None
+    bill: str
+    rules: list[RuleCite]
+    direction: str | None = None
+
+
+@dataclass(frozen=True)
+class FitLimit:
+    """The binding fit limit of one option today and under the bill (the det
+    files' fit_limit_today and fit_limit_bill)."""
+
+    option: str
+    today: str | None
+    bill: str | None
+
+
+@dataclass(frozen=True)
+class LotChanges:
+    """One bill scenario's changes on the lot, its fit limits and its scope."""
+
+    scenario: str
+    in_scope: bool
+    changes: list[Change]
+    fit_limits: list[FitLimit]
+
+
+@dataclass(frozen=True)
+class _Resolver:
+    rules: dict[str, Any]
+    baseline: Any
+    parcels: Any
+    extra: tuple[str, ...]
+    cfg: Any
+
+
+_RESOLVERS: dict[tuple[str, int, str], _Resolver] = {}
+
+
+def _resolver(ctx: LotRun, co_no: int, data: Path | None) -> _Resolver:
+    """The run's rules files (by scenario id), baseline, default settings and the
+    county's store rows (with every rule parcel column), loaded once per run and
+    county; refuse (ValueError) when a rules or baseline input changed."""
+    from b2p.assumptions import load_assumptions
+    from b2p.download import data_dir
+    from b2p.pipeline import RunSettings, read_parcels_and_lock
+    from b2p.rules import load_rules
+    from b2p.runs import check_inputs, resolve_input
+    from b2p.scenario import load_baseline, rule_parcel_columns
+
+    m = ctx.manifest
+    root = (data or data_dir()).resolve()
+    key = (str(m.run_id), int(co_no), str(root))
+    hit = _RESOLVERS.get(key)
+    if hit is not None:
+        return hit
+    kept = m.model_copy(
+        update={"inputs": [i for i in m.inputs if i.role in ("rules", "baseline")]}
+    )
+    changed = [x for x in check_inputs(kept, root) if not x.startswith("added ")]
+    if changed:
+        raise ValueError(
+            f"refused: run {m.run_id} rules or baseline changed: {changed}"
+        )
+    rules = {}
+    for i in m.inputs:
+        if i.role == "rules":
+            rf = load_rules(resolve_input(i.path, root))
+            rules[str(rf.id)] = rf
+    (base_in,) = [i for i in m.inputs if i.role == "baseline"]
+    (aset_in,) = [i for i in m.inputs if i.role == "assumptions"]
+    cfg = RunSettings().filled(load_assumptions(resolve_input(aset_in.path, root)))
+    baseline = load_baseline(resolve_input(base_in.path, root))
+    if cfg.baseline_overrides:
+        baseline = baseline.with_overrides(cfg.baseline_overrides)
+    extra = tuple(sorted({c for rf in rules.values() for c in rule_parcel_columns(rf)}))
+    parcels, _ = read_parcels_and_lock(root, [int(co_no)], extra=extra)
+    got = _Resolver(rules, baseline, parcels, extra, cfg)
+    if len(_RESOLVERS) >= 4:
+        _RESOLVERS.clear()
+    _RESOLVERS[key] = got
+    return got
+
+
+def _fmt(value: Any, not_found: bool) -> str:
+    """A resolved value as text: NOT FOUND, yes or no, or the number."""
+    if not_found:
+        return "NOT FOUND"
+    v = value.item() if hasattr(value, "item") else value
+    if isinstance(v, bool):
+        return "yes" if v else "no"
+    if isinstance(v, float):
+        if np.isnan(v):
+            return "no value"
+        return f"{v:,.0f}" if float(v).is_integer() else f"{v:,.4g}"
+    return str(v)
+
+
+def _same(a: Any, b: Any) -> bool:
+    x, y = np.asarray(a), np.asarray(b)
+    if x.dtype.kind == "f" and y.dtype.kind == "f":
+        return bool(np.array_equal(x, y, equal_nan=True))
+    return bool(np.array_equal(x, y))
+
+
+def lot_changes(
+    ctx: LotRun, co_no: int, parcel_id: str, data: Path | None = None
+) -> list[LotChanges] | None:
+    """Return, per bill scenario of the run, the fields the bill changes on the lot
+    (today's value and source kind, the bill's value, the rules that changed it),
+    the binding fit limit today and under the bill per option, and the lot's scope;
+    None when the lot is not in the run."""
+    import pyarrow.compute as pc  # type: ignore[import-untyped]
+    import pyarrow.parquet as pq  # type: ignore[import-untyped]
+
+    from b2p.atoms import lot_rows, run_sides
+    from b2p.eligibility import apply_scope, in_scope
+    from b2p.pipeline import RUN_OPTIONS
+    from b2p.reftables import references_for
+    from b2p.scenario import SOURCE_KINDS, resolve
+
+    det = _det_of(ctx, co_no)
+    if det is None:
+        return None
+    rows = lot_rows(det, int(co_no), str(parcel_id))
+    if rows is None:
+        return None
+    r = _resolver(ctx, int(co_no), data)
+    hit = np.flatnonzero(
+        pc.equal(
+            pc.cast(r.parcels.column("parcel_id"), "string"), str(parcel_id)
+        ).to_numpy(zero_copy_only=False)
+    )
+    if hit.size != 1:
+        return None
+    wide = r.parcels.slice(int(hit[0]), 1)
+    plain = wide.drop_columns(list(r.extra)) if r.extra else wide
+    import json
+
+    run = json.loads((det / "run.json").read_text(encoding="utf-8"))
+    sides = run_sides(det, run)
+    today_fit = pq.read_table(det / "today.parquet", columns=["fit_limit_today"])
+    t_fit = today_fit.take(rows).column(0).to_pylist()
+    out: list[LotChanges] = []
+    for scenario, side, path in sides:
+        if side != "bill":
+            continue
+        rf = r.rules.get(scenario)
+        if rf is None:
+            continue
+        from b2p.scenario import rule_parcel_columns
+
+        one = wide if rule_parcel_columns(rf) else plain
+        res = resolve(
+            rf, r.baseline, one, r.cfg.adu_arm, None, r.cfg.utility_arm,
+            references=references_for(rf, arm=r.cfg.reference_arm),
+        )  # fmt: skip
+        scope = in_scope(rf, plain)
+        res = apply_scope(res, scope)
+        by_id = {x.id: x for x in rf.rules}
+        changes = []
+        for name in sorted(res.bill):
+            t_nf = bool(np.asarray(res.today_not_found.get(name, [False]))[0])
+            b_nf = bool(np.asarray(res.bill_not_found.get(name, [False]))[0])
+            tv, bv = res.today[name], res.bill[name]
+            if _same(tv, bv) and t_nf == b_nf:
+                continue
+            kind: str | None = None
+            source: str | None = None
+            if res.sources is not None:
+                try:
+                    kind = SOURCE_KINDS[int(res.sources.kind(name)[0])]
+                    source = res.sources.label(name, 0)
+                except (KeyError, IndexError):
+                    kind, source = None, None
+            cites = [
+                RuleCite(rid, by_id[rid].citation.clause, by_id[rid].evidence_quote)
+                for rid in res.causing_rules.get(name, [])
+                if rid in by_id
+            ]
+            changes.append(
+                Change(
+                    name,
+                    _fmt(np.asarray(tv)[0], t_nf),
+                    kind,
+                    source,
+                    _fmt(np.asarray(bv)[0], b_nf),
+                    cites,
+                )  # fmt: skip
+            )
+        fit = pq.read_table(path, columns=["fit_limit_bill"]).take(rows)
+        b_fit = fit.column(0).to_pylist()
+        limits = [
+            FitLimit(o, None if t is None else str(t), None if b is None else str(b))
+            for o, t, b in zip(RUN_OPTIONS, t_fit, b_fit, strict=True)
+        ]
+        out.append(LotChanges(scenario, bool(np.asarray(scope)[0]), changes, limits))
+    return out
