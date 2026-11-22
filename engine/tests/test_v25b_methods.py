@@ -323,3 +323,17 @@ def test_a_2_x_layer_variant_gives_its_layer_set_to_the_atoms(
     got.clear()
     runs.run_sweep(folder, data)  # the variant's beta sweep reads its layer set too
     assert got and all(x == ("transit-ntad",) for x in got)
+
+
+def test_the_variant_stamps_sit_beside_the_2_x_headline(
+    parent: Path, variant: Path, data: Path
+) -> None:
+    # checker 2026-11-22: the stamps reach the headline through the fit notes
+    from b2p import layerset
+
+    assert methods.METHOD_LABEL in _manifest(variant)["fit_notes"]
+    assert methods.METHOD_LABEL not in _manifest(parent)["fit_notes"]
+    off = run_variant(parent, "-flood-nfhl", data=data)
+    notes = _manifest(off)["fit_notes"]
+    assert layerset.SENSITIVITY_LABEL in notes
+    assert layerset.fallbacks()["flood-nfhl"].text in notes

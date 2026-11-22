@@ -548,3 +548,56 @@ def test_transit_ntad_off_gives_the_atoms_no_stop_class(
     assert {r.transit for r in off.rows} == {am.TRANSIT_NO_DATA}
     other = am.run_atoms(det, data, place_key=True, table=t, layers_off=(ZONING,))
     assert {r.transit for r in other.rows} == {r.transit for r in on.rows}
+
+
+# ---- checker 2026-11-22 on 9a8ce68: tests the mutations survived -----------------
+
+
+def test_transit_ntad_off_reads_its_columns_as_no_stops() -> None:
+    from b2p.parcels_view import CLASS_COLUMNS
+
+    cols: dict[str, Any] = {"co_no": pa.array([11, 11], pa.int16())}
+    for name, sql in CLASS_COLUMNS:
+        if sql == "DOUBLE":
+            cols[name] = pa.array([100.0, 900.0])
+        else:
+            cols[name] = pa.array(["network", "network"])
+    got = layerset.apply(pa.table(cols), ("transit-ntad",))
+    for name, _sql in CLASS_COLUMNS:
+        want = (
+            ["no transit-ntad data"] * 2
+            if name in ("walk_dist_basis", "tod_major_basis")
+            else [None, None]
+        )
+        assert got[name].to_pylist() == want, name
+
+
+def _det_run(folder: Path) -> dict[str, Any]:
+    det = next((folder / runs.DETERMINISTIC).iterdir())
+    body: dict[str, Any] = json.loads((det / "run.json").read_text("utf-8"))
+    return body
+
+
+def test_impact_fees_off_hides_the_fee_rows_from_the_run(
+    parent: Path, data: Path
+) -> None:
+    assert _det_run(parent)["fees"]["rows"] > 0  # the synthetic store has fee rows
+    off = runs.run_variant(parent, "-impact-fees", data=data)
+    assert _det_run(off)["fees"]["rows"] == 0
+
+
+def test_reproduce_of_a_layer_variant_reruns_its_layer_set(
+    variant: Path, data: Path
+) -> None:
+    got = runs.reproduce(variant, data=data)
+    assert got.matches and got.rerun_id == variant.name
+
+
+def test_concurrent_appends_to_the_runs_index_lose_no_row(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    rows = [{"run_id": f"{i:064x}", "variant_kind": "layers"} for i in range(40)]
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        list(pool.map(lambda r: runs._append_variant(tmp_path, r), rows))
+    body = json.loads((tmp_path / runs.VARIANT_INDEX).read_text(encoding="utf-8"))
+    assert sorted(r["run_id"] for r in body["variants"]) == [r["run_id"] for r in rows]
