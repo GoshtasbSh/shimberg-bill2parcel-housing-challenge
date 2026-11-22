@@ -8,7 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 const dir = process.env.B2P_STATIC_E2E_DIR ?? "";
 const index = JSON.parse(readFileSync(join(dir, "site", "publish.json"), "utf8")) as { runs: Array<{ run_id: string; files: Record<string, string> }> };
-const bills = JSON.parse(readFileSync(join(dir, "site", "bills.json"), "utf8")) as { bills: Array<{ run_id: string }> };
+const bills = JSON.parse(readFileSync(join(dir, "site", "bills.json"), "utf8")) as { bills: Array<{ run_id: string; project_id: string }> };
 const RUN = bills.bills[0]?.run_id ?? "";
 const run = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "run.json"), "utf8")) as {
   places: Array<{ fips: string; name: string }>;
@@ -50,6 +50,22 @@ test("home opens the latest published run from data/, with no fixture banner and
   expect(seen.some((p) => p.startsWith("/api"))).toBe(false);
   expect(seen).toContain("/data/publish.json");
   expect(seen).toContain(`/data/runs/${RUN}/run.json`);
+});
+
+test("home links carry the published bill's alias and every one opens a real page (lead fix 1 after 7c9c6ea)", async ({ page }) => {
+  const alias = bills.bills[0]?.project_id ?? "";
+  await page.goto("/");
+  await settle(page);
+  const hrefs = [...new Set(await page.locator("a[href^='/fl/']").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? "")))];
+  expect(hrefs.length).toBeGreaterThan(0);
+  for (const href of hrefs) expect(href.startsWith(`/fl/${alias}/`), href).toBe(true);
+  for (const href of hrefs) {
+    await page.goto(href);
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1 }), href).toHaveCount(1);
+    await expect(page.getByText("This run is not in this workspace"), href).toHaveCount(0);
+    await expect(page.getByText("No numbers are shown from this run"), href).toHaveCount(0);
+  }
 });
 
 test("results: the statewide Figure, its uncapped supply line and builder-response label, from the published run", async ({ page }) => {
