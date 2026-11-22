@@ -261,3 +261,20 @@ def test_a_crash_mid_build_leaves_the_previous_site_and_no_temp_folder(
     assert _files(out) == before
     assert not list(tmp_path.glob(".site.tmp-*"))
     assert not list(tmp_path.glob(".site*-old"))
+
+
+def test_a_run_file_name_that_leaves_its_folder_is_refused(
+    tmp_path: Path, ws: Path
+) -> None:
+    # Lead checker H2 on 8027c02: the run_files containment guard, tested.
+    out = tmp_path / "site"
+
+    def escape(project_id: str, folder: Path, k: int) -> dict[str, bytes]:
+        del project_id, folder, k
+        return {"../x": b"1"}
+
+    with pytest.raises(ExportRefused, match="leaves its folder"):
+        publish_site(ws, out, _config(tmp_path, FIXTURE_K), run_files=escape)
+    assert not out.exists()
+    assert not list(tmp_path.glob(".site.tmp-*"))
+    assert not list(tmp_path.rglob("x"))

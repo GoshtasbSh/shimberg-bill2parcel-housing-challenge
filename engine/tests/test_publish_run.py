@@ -233,3 +233,54 @@ def test_a_tampered_or_missing_listed_place_unit_is_refused(
         publish_site(ws, out, _config(tmp_path, FIXTURE_K))
     assert not out.exists()
     assert not list(tmp_path.glob(".site.tmp-*"))
+
+
+# Lead checker H1 on 8027c02: a leaf file that is a link (or resolves outside its run
+# folder) is refused even when its sha matches; a linked run folder still publishes
+# (the publish bench links the run folder, never the files in it).
+
+
+def test_a_place_unit_that_is_a_link_out_of_the_run_is_refused(
+    tmp_path: Path, job: Path
+) -> None:
+    ws = _workspace(tmp_path, job)
+    run_dir = _with_unit(ws, job, None, UNIT_BODY)
+    outside = tmp_path / "outside.json"
+    outside.write_bytes(UNIT_BODY)  # same bytes, so only the link check can refuse
+    (run_dir / publish.PLACES_UNIT_FILE).symlink_to(outside)
+    out = tmp_path / "site"
+    with pytest.raises(ExportRefused, match="link or leaves"):
+        publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    assert not out.exists()
+    assert not list(tmp_path.glob(".site.tmp-*"))
+
+
+def test_a_linked_run_folder_still_publishes_its_place_unit(
+    tmp_path: Path, job: Path
+) -> None:
+    real = tmp_path / "real"
+    ws_real = _workspace(real, job)
+    _with_unit(ws_real, job, UNIT_BODY, UNIT_BODY)
+    ws = tmp_path / "workspace"
+    folder = ws / "projects" / PID
+    (folder / "runs").mkdir(parents=True)
+    (folder / "runs" / job.name).symlink_to(
+        ws_real / "projects" / PID / "runs" / job.name, target_is_directory=True
+    )
+    shutil.copy(ws_real / "projects" / PID / "project.json", folder / "project.json")
+    out = tmp_path / "site"
+    publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    sent = out / RUNS_DIR / job.name / publish.PLACES_UNIT_FILE
+    assert sent.read_bytes() == UNIT_BODY
+
+
+def test_a_place_unit_linked_to_a_file_inside_the_run_is_refused(
+    tmp_path: Path, job: Path
+) -> None:
+    # A link that stays in the run folder is refused too (the leaf must be a file).
+    ws = _workspace(tmp_path, job)
+    run_dir = _with_unit(ws, job, None, UNIT_BODY)
+    (run_dir / "unit-copy.json").write_bytes(UNIT_BODY)
+    (run_dir / publish.PLACES_UNIT_FILE).symlink_to(run_dir / "unit-copy.json")
+    with pytest.raises(ExportRefused, match="link or leaves"):
+        publish_site(ws, tmp_path / "site", _config(tmp_path, FIXTURE_K))

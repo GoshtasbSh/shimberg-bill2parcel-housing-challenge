@@ -881,3 +881,43 @@ def test_sweep_bytes_changed_after_the_guard_are_refused(
     with pytest.raises(ExportRefused, match="does not match its sha"):
         publish_site(ws, out, cfg)
     assert not out.exists()
+
+
+# Lead checker H1 on 8027c02: the beta sweep file must be a plain file inside its
+# sweep folder; a linked sweep folder (as the publish bench makes) still publishes.
+
+
+def test_a_beta_sweep_that_is_a_link_out_of_its_folder_is_refused(
+    unfit_run: Path, tmp_path: Path
+) -> None:
+    from b2p.grid_export import ExportRefused
+    from b2p.publish import publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=True)
+    copy = runs.sweep_folder(ws / "projects" / "a-bill" / "runs" / unfit_run.name)
+    body = copy / runs.BETA_SWEEP_FILE
+    outside = tmp_path / "outside-sweep.json"
+    outside.write_bytes(body.read_bytes())  # same bytes: only the link check refuses
+    body.unlink()
+    body.symlink_to(outside)
+    out = tmp_path / "site"
+    with pytest.raises(ExportRefused, match="link or leaves"):
+        publish_site(ws, out, cfg)
+    assert not out.exists()
+
+
+def test_a_linked_run_and_sweep_folder_still_publish(
+    unfit_run: Path, tmp_path: Path
+) -> None:
+    from b2p.publish import RUNS_DIR, publish_site
+
+    ws, cfg = _published(tmp_path, unfit_run, with_sweep=False)
+    runs_dir = ws / "projects" / "a-bill" / "runs"
+    shutil.rmtree(runs_dir / unfit_run.name)
+    (runs_dir / unfit_run.name).symlink_to(unfit_run, target_is_directory=True)
+    sweep = runs.sweep_folder(unfit_run)
+    (runs_dir / sweep.name).symlink_to(sweep, target_is_directory=True)
+    out = tmp_path / "site"
+    publish_site(ws, out, cfg)
+    sent = out / RUNS_DIR / unfit_run.name / runs.BETA_SWEEP_FILE
+    assert sent.read_bytes() == (sweep / runs.BETA_SWEEP_FILE).read_bytes()

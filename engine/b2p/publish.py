@@ -110,6 +110,18 @@ def select_published(workspace: Path) -> list[Published]:
     return out
 
 
+def _leaf(base: Path, name: str, what: str, run: str) -> bytes:
+    """Read base/name once, refusing a leaf that is a link or resolves outside base
+    (lead checker H1). Only the leaf is checked, so a linked run or sweep folder (the
+    publish bench links them) still publishes. OSError passes to the caller."""
+    p = base / name
+    if p.is_symlink() or not p.resolve().is_relative_to(base.resolve()):
+        raise ExportRefused(
+            f"refused: the {what} of run {run!r} is a link or leaves its folder"
+        )
+    return p.read_bytes()
+
+
 def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
     """Return one published run's files: source.json and run.json, the run bundle
     (grid_export.run_bundle) of the job's Figures read by answers_from_run, dumped
@@ -150,7 +162,9 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
         where = sweep_folder(folder)
         try:
             meta = json.loads((where / SWEEP_MANIFEST).read_bytes())
-            sweep = (where / BETA_SWEEP_FILE).read_bytes()
+            sweep = _leaf(where, BETA_SWEEP_FILE, "beta sweep", folder.name)
+        except ExportRefused:  # a ValueError too: keep the link refusal's own words
+            raise
         except (OSError, ValueError) as err:
             raise ExportRefused(
                 f"refused: the beta sweep of run {folder.name!r} is unreadable: "
@@ -165,7 +179,7 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
     unit_sha = manifest.outputs.get(PLACES_UNIT_FILE)
     if unit_sha is not None:  # only a file the manifest vouches for goes out
         try:
-            unit = (folder / PLACES_UNIT_FILE).read_bytes()
+            unit = _leaf(folder, PLACES_UNIT_FILE, "place unit", folder.name)
         except OSError as err:
             raise ExportRefused(
                 f"refused: the place unit of run {folder.name!r} is unreadable: "
