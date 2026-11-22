@@ -539,4 +539,9 @@ Carryover: D-4.9's "CI builds the Alachua atom table from a REST fetch at test t
   - from-atoms 3/3: matches True, 10 shas, Figures byte-equal. `state.json` and `se.json` are byte-equal, with every demand field equal. Local Alachua test 1 passed.
   - Timings: run 11.07 s, from-atoms 4.57 / 4.46 / 4.46 s, full reproduce 10.59 s (load about 17).
 
+### Lead check: ceiling-binds share, V23 against V21 run 93cc564d (2026-11-22)
+- The 0.1914 / 0.2852 above come from the from-atoms probe: a planted fit (`planted("12001")`, alpha -2.0, planted protocol), seed 7, fees + parking. That is not V21's input.
+- The V23 tip (34bf73b), run with V21's inputs (registered fit f3349e13, 1,024 draws, seed 42 from the set, the same data), gives missing-middle 0.9668 (True), transit 0.8867 (True), fees, parking and adu 0.4707 (False). This equals V21's 0.967, 0.887 and 0.471.
+- Fees and parking alone give the same 0.4707, so the scenario set does not change the share. No bug on either side.
+
 READY: unblocks V24, V25, V30, V34
