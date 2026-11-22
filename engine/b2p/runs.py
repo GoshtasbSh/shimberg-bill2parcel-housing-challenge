@@ -56,7 +56,7 @@ from b2p.assumptions import (
 )
 from b2p.datalock import lock_sha_of
 from b2p.download import REPO, data_dir
-from b2p.draws import RQMC_REPLICATES, check_draws, draw_frame, simulation_settings
+from b2p.draws import check_draws, draw_frame, simulation_settings
 from b2p.hardcost import run_fallback_shares
 from b2p.histograms import Histograms, HistogramSettings, build, merge
 from b2p.manifests import (

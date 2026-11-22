@@ -448,6 +448,31 @@ def margins(atoms: Atoms, u: Draws, overrides: Overrides | None = None) -> Array
     return out
 
 
+def adu_margins(atoms: Atoms, u: Draws, overrides: Overrides | None = None) -> Array:
+    """Return g_ADU per draw and atom, shape (n, A): the ADU's financed residual
+    over its total cost, exactly as evaluate computes it (_adu_g with the block's
+    rents and r_dev terms); NaN where the lot has no ADU option. The ADU alpha root
+    reads it (V21 WP2, D-1.41)."""
+    ov = _checked(overrides)
+    out = np.full((u.n, atoms.size), np.nan)
+    d = atoms.adu
+    if d is None:
+        return out
+    valid = np.asarray(d.valid, dtype=bool)
+    for lo in range(0, atoms.size, ATOM_CHUNK):
+        at = slice(lo, lo + ATOM_CHUNK)
+        v = valid[at]
+        if not v.any():
+            continue
+        block = _Block(atoms, at, ov)
+        for dlo in range(0, u.n, _TILE_DRAWS):
+            t = slice(dlo, dlo + _TILE_DRAWS)
+            rq = _rent(u, t, block.millage, ov)
+            ga = _adu_g(d, at, v, block.tau, u, t, ov, rq, atoms.rdev)
+            out[t, at] = np.where(v[None], ga, np.nan)
+    return out
+
+
 def _cited(ids: tuple[str, ...] | str) -> str:
     return "; ".join(registry.CITATIONS[c] for c in ids)
 
