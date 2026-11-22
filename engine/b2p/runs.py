@@ -79,6 +79,7 @@ from b2p.aggregate import (
     state_results,
     tornado,
 )
+from b2p.analyses import ref as analysis_ref
 from b2p.assumptions import (
     AssumptionSet,
     assumptions_hash,
@@ -1394,6 +1395,8 @@ def _run_simulation(
             git_dirty=dirty.result(),
             warnings=fit_warnings,
             fit_notes=notes,
+            # F7 (Q2): a 1.x run computes the one-at-a-time tornado; a 2.x run none.
+            analyses=[] if v2 else [analysis_ref("tornado_oat")],
             rules=[
                 InputRef(id=r.id, version=r.version, hash=rules_hash(r)) for r in loaded
             ],

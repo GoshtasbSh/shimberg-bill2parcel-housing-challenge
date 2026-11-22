@@ -2088,6 +2088,8 @@ export interface components {
         };
         /** RunManifest */
         RunManifest: {
+            /** Analyses */
+            analyses?: string[];
             assumptions: components["schemas"]["InputRef"];
             builder_floor?: components["schemas"]["BuilderFloor"] | null;
             /** Cap Fix */

@@ -126,3 +126,17 @@ def test_reproduce_compares_the_data_lock_sha(
     m["lock_sha"] = "0" * 64
     (folder / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
     assert "lock_sha" in reproduce(folder).mismatched
+
+
+def test_a_1x_run_records_the_tornado_analysis_it_computed(
+    data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Session F7 (Q2): a 1.x run computes the one-at-a-time tornado, so its manifest
+    # lists the registered analysis tornado_oat at its registry version.
+    from b2p.analyses import REGISTRY
+
+    out = tmp_path / "runs"
+    assert run_cli(out, data, monkeypatch) == 0
+    (folder,) = list(out.iterdir())
+    m = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    assert m["analyses"] == [f"tornado_oat@{REGISTRY['tornado_oat'].version}"]

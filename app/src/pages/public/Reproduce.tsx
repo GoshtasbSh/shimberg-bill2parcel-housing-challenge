@@ -125,11 +125,12 @@ function Body({ slug, shell, info, methods, readOnly, phone }: { slug: Slug; she
         return { title: REPRO.slots[slot] ?? slot, chip: null, method: ver ? `${id} v${ver}` : id };
       });
   const license = vals(`${P.right}/Frame[0]`)[0];
-  // Variant and analysis rows have no source outside the Vite mode figma yet (V25b, V26): a built check with no rows stays under NOT DONE.
+  // Variant rows have no source outside the Vite mode figma yet (V25b); analysis rows come from the run's manifest (F7 Q2), and a
+  // run that computed none keeps repro_analyses under NOT DONE.
   const variants = __B2P_FEATURE__.repro_variants ? (FRAME_REPRO?.variants ?? null) : null;
   const missing = [
     __B2P_FEATURE__.repro_variants && !variants ? "repro_variants" : null,
-    REPRO.analyses && !FRAME_REPRO ? "repro_analyses" : null,
+    REPRO.analyses && !FIGMA && info.analyses.length === 0 ? "repro_analyses" : null,
   ].filter((x): x is FeatureId => x !== null);
   return (
     <main className={`pg-main pg-repro${phone ? " phone" : ""}`} id="main" {...key(k(P.body))}>
@@ -231,7 +232,17 @@ function Body({ slug, shell, info, methods, readOnly, phone }: { slug: Slug; she
             <T cls="t-label-caption pg-tert" k={R(`Variants run[0]/${variants.note}[0]`)}>{variants.note}</T>
           </Card>
         ) : null}
-        {REPRO.analyses && FRAME_REPRO ? (
+        {/* Session F7 (Q2): outside figma mode the list is the run's own (run manifest analyses), never the frame's rows. */}
+        {REPRO.analyses && !FIGMA && info.analyses.length > 0 ? (
+          <Card as="section" className="pg-panel pg-pad19">
+            <h2 className="t-heading-h3">{REPRO.analyses}</h2>
+            {info.analyses.map((a) => {
+              const [id, ver] = a.split("@");
+              return <p key={a} className="t-label-default pg-note">{`${id} v${ver}`}</p>;
+            })}
+          </Card>
+        ) : null}
+        {REPRO.analyses && FIGMA && FRAME_REPRO ? (
           <Card as="section" className="pg-panel pg-pad19" figmaKey={R("Analyses computed[0]")}>
             <T as="h2" cls="t-heading-h3" k={R(`Analyses computed[0]/${REPRO.analyses}[0]`)}>{REPRO.analyses}</T>
             {FRAME_REPRO.analyses.map((t) => <T key={t} cls="t-label-default pg-note" k={R(`Analyses computed[0]/${t}[0]`)}>{t}</T>)}

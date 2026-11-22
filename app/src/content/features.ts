@@ -30,7 +30,8 @@ export const FEATURES = {
   repro_no_ai: { session: "S05", check: { cli: "reproduce" } },
   repro_methods: { session: "V09", check: { file: "app/src/api/figure.ts", contains: "methods_ref" } },
   repro_variants: { session: "V25b", check: { cli: "run variant" } },
-  repro_analyses: { session: "V26", check: { file: "validation/protocol.yaml", contains: "sobol_saltelli_jansen" } },
+  // Session F7 (Q2, lead decision 2026-11-22): built once the run manifest records the analyses a run computed; D7 lists only those.
+  repro_analyses: { session: "V26", check: { file: "engine/b2p/manifests.py", contains: "analyses: list[AnalysisRef]" } },
   repro_download: { session: "V28", check: { file: "app/src/data/staticSource.ts" } },
   repro_notice: { session: "V34", check: { make: "docs" } },
   repro_route: { session: "F2", check: { route: "/fl/:bill/:run/reproduce" } },

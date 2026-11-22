@@ -63,6 +63,36 @@ describe("D7 Reproduce (production copy)", () => {
   });
 });
 
+describe("D7 analyses come from the run only (Session F7, Q2)", () => {
+  it("a run that computed no analysis lists none and keeps repro_analyses under NOT DONE", async () => {
+    const c = open(`/fl/hb9999/9999/reproduce?run_hash=${OK}`);
+    await screen.findByRole("heading", { level: 1 });
+    expect(c.textContent).not.toContain("Analyses computed");
+    expect(screen.getByText("repro_analyses (V26)")).toBeInTheDocument();
+  });
+  it("a run's own analyses list shows each as id and version, never the frame's rows", async () => {
+    const base = FixtureSource();
+    const source = {
+      ...base,
+      run: async (h: string) => {
+        const r = await base.run(h);
+        return r.status === "ok" ? { ...r, figure: { ...r.figure, analyses: ["tornado_oat@1.0.0"] } } : r;
+      },
+    };
+    const c = render(
+      <DataSourceProvider source={source}>
+        <MemoryRouter initialEntries={[`/fl/hb9999/9999/reproduce?run_hash=${OK}`]}>
+          <App />
+        </MemoryRouter>
+      </DataSourceProvider>,
+    ).container;
+    expect(await screen.findByRole("heading", { level: 2, name: "Analyses computed" })).toBeInTheDocument();
+    expect(screen.getByText("tornado_oat v1.0.0")).toBeInTheDocument();
+    expect(c.textContent).not.toContain("Sobol");
+    expect(screen.queryByText("repro_analyses (V26)")).toBeNull();
+  });
+});
+
 describe("D6 How it works (production copy)", () => {
   it("shows the engine's equations and registry rows, the Figure's cannot_say list, the vocab glossary and NOT DONE, and no unbuilt claim", async () => {
     const c = open("/how-it-works");
