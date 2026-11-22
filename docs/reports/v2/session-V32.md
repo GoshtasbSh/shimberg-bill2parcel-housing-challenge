@@ -1,6 +1,6 @@
 # Session V32 report: security parity sweep
 
-Session V32 (Lane S; ARCH-6, ARCH-16, ARCH-24, ARCH-3 verification; drift NG4) proves that every guard reaches every path: HTTP clients, PDF readers, child processes and the exposed workbench. This report holds the PREP plan for now. Worktree ROOT/worktrees/V32, branch v3/V32, base main 5f36a99.
+Session V32 (Lane S; ARCH-6, ARCH-16, ARCH-24, ARCH-3 verification; drift NG4) proves that every guard reaches every path: HTTP clients, PDF readers, child processes and the exposed workbench. The PREP plan is below, then the build (lead GO 2026-11-22 on Q1-Q4, F1 to F10). Worktree ROOT/worktrees/V32, branch v3/V32, base main 5f36a99.
 
 ## PREP plan
 
@@ -89,4 +89,67 @@ Existing tests already cover: the SEC-1 nested forms (`engine/tests/test_compile
 - FOR THE TEAM LEAD and NEXT of V05b (unblocks V32) and V08 (unblocks V32). The V27 report has no V32 line.
 - RUNBOOK-v2 "### V32" (760) and §3 (874), RUNBOOK-v3 lines 99-139 and 562.
 
-BLOCKED: PREP only; waiting for the lead's answers to Q1-Q4 before the build
+
+## TEAM LEAD REVIEW (lead decisions 2026-11-22, recorded here)
+
+| Item | Decision | Value | Label |
+| --- | --- | --- | --- |
+| Q1 V28b dependency | Build V32 now on main; the V28b Settings key-in-memory part is checked when V28b lands | follow-up item V32-FU1 below | decision |
+| Q2 layer fetch redirects | (a) per-layer host allowlist from the manifest source host; refuse others; test each fetcher | domain rule: last two labels, or three under `.us` or a two-letter country code with a short second label | `estimate` (no public suffix list) |
+| Q3 OIR caps | the FHFC caps, plus %PDF- and a per-operator check | pages 100, content 5,000,000, page fonts 200, text 1,000,000, form calls 1,000, PDF_SECONDS 120 | `estimate` |
+| Q4 bill ingest | under guarded_decoding, existing too_large code, every committed bill fixture re-read | MAX_FILTERS 4, MAX_DECODED 20,000,000 (pdf_forms, measured on the FHFC and TACD files) | as cited in pdf_forms.py |
+| ID regexes | fullmatch everywhere, a test per id | n/a | decision |
+
+## DONE (build)
+
+Each finding: failing test first (red count before the fix), the fix, then green. Commits on v3/V32 in order.
+
+| # | Finding | Severity | Red before | Fix | Commit |
+| --- | --- | --- | --- | --- | --- |
+| F5 | API ids (project, job, layer, rules version, rule, stored bill, code) used `^...$` with `.match`; a trailing newline passed and was echoed into the refusal text | low | 4 of 12 | `fullmatch` at 15 call sites (jobs, layers, projects, review, store) | ef6c9d4 |
+| F1 | OIR premiums reader had only the decoding guard: no page, content, font, form-call or text cap, no %PDF- check, no per-operator deadline; a planted 60-page PDF sharing one 200 KB stream ran 16.2 s unbounded | medium | 8 of 9 | one shared layer reader `pdf_forms.capped_page_texts` (lifted from FHFC, same messages); FHFC and OIR call it with their caps | 1f1ae4d |
+| F2 | bill PDF reader decoded a whole stream (up to pypdf's 75 MB) before its 512 KiB page check, and read filter chains past MAX_FILTERS; a planted 60 MB content bomb peaked at 135 MB held | medium | 4 of 7 | `compiler/pdf.py` reads under `pdf_forms.guarded_decoding` (pdf_text, pdf_bill_text, ocr_pdf); a refusal is `too_large`; peak now about 52 MB | 0fc29b8 |
+| F3 | font building before the first operator in the bill reader | none found | n/a | probe: 20,000 font names read in 0.92 s, a 2,000-font shared cmap in 0.48 s; the between-page budget bounds it; no change | n/a |
+| F4 | `download.py` and `arcgis_pbf.py` followed a redirect to any public https host | medium | 5 behaviour tests of 7 | `transport.redirect_policy`: every hop stays inside the domain of the asked URL or, while `registry.fetch_layer` runs, of the manifest source_url (`transport.layer_hosts`); acs_summary keeps its same-host rule, ingest its bill hosts, provider no redirects; another scheme still goes to check_url's refusal | 9f1b0ec |
+| F6 | OCR tools (pdftoppm, tesseract) got the caller's whole environment (a CLI compile passed model keys and proxies); API children were already allowlisted | low | 1 of 1 | `compiler/pdf.OCR_ENV` allowlist (PATH, HOME, LANG, LC_ALL, TMPDIR, TESSDATA_PREFIX) | e88f8fe |
+| F7 | non-loopback bind shapes (0.0.0.0, ::, private IPs, "localhost.", "127.1", a name) | none found | 0 of 12 | parity tests only: each refused without login and TLS; loopback shapes start | 8a9b3a9 |
+| F8 | orphaned children after an API kill | none found | n/a | covered by api/tests/test_orphans.py (10 tests, SIGKILL restart, reused pid, token, start time) and test_supervisor.py kill-group tests; no new test | n/a |
+| F9 | path traversal on run, job, layer, project ids and bill names | none found | n/a | covered by test_runs.py:760 and :811, test_jobs.py:231 and :241, test_layers.py:156 and :161, test_projects.py:96 and :115, test_bills.py:163, test_exports.py:107 and :220, test_parcels.py:804; F5 closes the newline case | n/a |
+| F10 | CrossSiteGuard exempted GET; a web page can make the browser GET the parcel inspector (an img tag, no Origin), which may call the summary model and write its cache | low | 4 of 11 | CrossSiteGuard also refuses a request marked `Sec-Fetch-Site: cross-site` without an allowed Origin; same-origin, proxied and non-browser requests are served; no app change | 8a9b3a9 |
+
+Files: api/b2p_api/{app,jobs,layers,projects,review,store}.py; engine/b2p/{pdf_forms,transport,download,arcgis_pbf,registry}.py, engine/b2p/compiler/pdf.py; layers/{oir-premiums,income-limits-fhfc}/fetch.py; tests api/tests/test_v32_{ids,workbench}.py, engine/tests/test_v32_{oir_pdf,bill_pdf,redirects,ocr_env}.py; four existing FHFC tests point their patches at pdf_forms (the shared reader now holds pypdf, time and page_cost).
+
+## FOR THE TEAM LEAD
+- Checker per RUNBOOK: WP1 Codebase Archaeologist, WP2 AI-Generated Code Security Auditor, at tip on worktrees/V32-check.
+- Risk to watch at the next real Alachua fetch: F4 refuses a redirect off the asked URL's domain and the manifest's. A real source that redirects to a third domain now fails closed, with a message naming the allowed domains. No real fetch was run in V32.
+- F10 changes what a browser cross-site GET gets (403 cross_site). The app's own requests are same-origin or proxied, so no app change was made. A deployment that serves the app from another origin must list it in B2P_API_ORIGINS, as for writes today.
+
+## NOT DONE
+- V32-FU1 (lead Q1): the V28b Settings key-in-memory check (key never stored, logged or sent to the API store) runs when V28b lands (V30 builds it). Not a blocker.
+- millage-dor `pages_of` keeps its own reader on the shared `guarded_decoding` and `page_cost` with its stricter font caps (MAX_FONTS, MAX_FONT_ENTRIES); it was not moved onto `capped_page_texts`, since its caps differ. It already has every bound F1 added to OIR.
+- Not changed: the gzip stored raw when a server ignores `identity` (no decompression bomb). And layer readers that read a file placed by hand re-check no byte cap (the download cap only).
+
+## BUGS
+- F1, F2, F4, F5, F6, F10 above (cause, fix and test in each row). Test names: `test_v32_oir_pdf.py` (9), `test_v32_bill_pdf.py` (7), `test_v32_redirects.py` (16), `test_v32_ids.py` (12), `test_v32_ocr_env.py` (1), `test_v32_workbench.py` (23).
+
+## BENCH (builder timings, not judged; this Mac, synthetic files)
+- Bill reader on the committed bills, before -> after F2 and F6 (`pdf_text`, s): hb1389 0.792 -> 0.304, sb1730 0.770 -> 0.461, sb962 0.240 -> 0.080 (the first run was cold; not a speed claim, only no regression). Text sha equal on all 5 fixtures, OCR fallback of scanned-page.pdf included.
+- Hostile shapes: the OIR shared-stream PDF 16.2 s unbounded -> refused in under 0.3 s; the 60 MB bill bomb 135 MB peak -> 52 MB peak.
+- Judged bench: none run (the lead's quiet window).
+
+## CHECKS
+- New V32 tests: 68, all pass (engine 33: oir_pdf 9, bill_pdf 7, redirects 16, ocr_env 1; api 35: ids 12, workbench 23).
+- Regression, targeted (not the full suite):
+  - engine fetcher, registry, layer and transport tests (`-k` download, transport, arcgis, registry, layer, fetch, acs, provider, geo, gtfs, dor, insurance, millage, income, census, nal, vintage, permits, zoning, transit): 1,815 passed, 10 skipped, 3 failed before the F4 follow-ups. The 2 scheme tests now go to check_url's refusal again; the redirect-hop timing test allows localhost through `layer_hosts`. After the follow-ups, the 4 affected files give 57 passed.
+  - compiler and bills: 708 passed.
+  - FHFC, millage and pdf_forms: 52 and 74 passed.
+  - API jobs, layers, review, projects and compile: 151 passed. API exposure and smoke: 108 passed. API layers, seed and bills: 76 passed.
+- `mypy engine api tools bench`: no issues. import_lint and call_lint: RC 0. Ruff check and format clean.
+- `make test lint` not run (lead: no full suite, no lock). It is the gate item left for the checker or lead run.
+- Fetches in tests: none reach the network (loopback servers and planted files only).
+- Lint on changed files: ruff check and format clean; mypy on changed engine files clean.
+
+## NEXT
+- Checker on the tip; then `make test lint` under the lock when the lead allows; V32-FU1 when V28b lands.
+
+READY: unblocks TL-1
