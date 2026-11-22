@@ -2,6 +2,7 @@
 # wrapper that evaluates a 2.x run's state five-year bill minus today total on any
 # uniform matrix, at the registered beta 0 with the run's own fitted alpha. Session
 # V26-sobol made them; every number is planted on the synthetic sample, never real.
+# ruff: noqa: F811 (pytest fixtures imported from test_v21_run_v2 are parameters)
 import dataclasses
 import hashlib
 from collections.abc import Iterator
@@ -52,16 +53,16 @@ def paths0(reg0: dict[str, Path]) -> Iterator[None]:
 
 @pytest.fixture(scope="module")
 def run(
-    paths0: None, reg0: dict[str, Path], data: Path, assumptions: Path,  # noqa: F811
+    paths0: None, reg0: dict[str, Path], data: Path, assumptions: Path,
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Path:  # fmt: skip
     f = fitted.write(planted("12001"), reg0["dir"], reg0["protocol"], reg0["sha"])
-    return go(tmp_path_factory.mktemp("runs0"), data, assumptions,
-              f.stem.split("-")[1])  # fmt: skip
+    out = go(tmp_path_factory.mktemp("runs0"), data, assumptions, f.stem.split("-")[1])
+    return Path(out)
 
 
 @pytest.fixture(scope="module")
-def model(run: Path, data: Path) -> sensitivity.Model:  # noqa: F811
+def model(run: Path, data: Path) -> sensitivity.Model:
     return sensitivity.model_of(run, data)
 
 
@@ -189,3 +190,92 @@ def test_a_bad_uniform_matrix_is_refused(model: sensitivity.Model) -> None:
         model.outcome(u[:, :10], z)
     with pytest.raises(ValueError, match="county z"):
         model.outcome(u, z[:5])
+
+
+# ---- the job (WP-B, WP-D) ----------------------------------------------------------
+
+
+def _small(tmp: Path, **over: Any) -> Path:
+    """The registered addendum with a small design (16 points), for test speed."""
+    import yaml
+
+    raw = yaml.safe_load(sensitivity.ADDENDUM.read_text(encoding="utf-8"))
+    raw.update(points=16, **over)
+    raw["convergence"]["prefixes"] = [4, 8, 16]
+    p = tmp / "addendum.yaml"
+    p.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+    return p
+
+
+def test_the_job_writes_its_record_next_to_the_runs(
+    run: Path, data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from b2p.manifests import load_run_manifest
+
+    add = _small(tmp_path)
+    out = sensitivity.run_sensitivity(run, data, addendum=add)
+    m = load_run_manifest(run / "manifest.json")
+    assert out == run.parent / "analyses" / str(m.run_hash) / (
+        "sobol_saltelli_jansen@1.0.0.json"
+    )
+    rec = sensitivity.SensitivityRecord.model_validate_json(out.read_text("utf-8"))
+    assert rec.schema_version == "sensitivity.v1"
+    assert (rec.run_id, rec.run_hash) == (m.run_id, m.run_hash)
+    assert rec.addendum_sha256 == hashlib.sha256(add.read_bytes()).hexdigest()
+    assert (rec.points, rec.replicates, rec.seed, rec.beta) == (16, 8, 20261122, 0.0)
+    assert rec.model_runs == 16 * 8 * (2 + 7)
+    assert sensitivity.BETA0_LABEL in rec.labels
+    assert sensitivity.SHARES_LABEL in rec.labels
+    assert sensitivity.PLANTED_LABEL in rec.labels
+    assert BETA0 == sensitivity.BETA0_LABEL
+    assert {x.input for x in rec.left_out} >= {"local_veto_probability"}
+    assert [g.id for g in rec.groups] == [f"G{i}" for i in range(1, 8)]
+    assert {(o.scenario, o.output) for o in rec.outputs} == {
+        ("fees-benchmark", "effect"),
+        ("fees-benchmark", "meaningful"),
+    }
+    # the sample has no valid option: every output is 0, so none has shares
+    assert all(o.not_computed == sensitivity.ZERO_VARIANCE for o in rec.outputs)
+    # a second call reads the record, never the model again
+    monkeypatch.setattr(sensitivity, "model_of", _never)
+    assert sensitivity.run_sensitivity(run, data, addendum=add) == out
+
+
+BETA0 = (
+    "at the registered beta 0, cost and finance inputs do not enter the start rate; "
+    "sensitivity at beta > 0 needs a refit per point and is not computed"
+)
+
+
+def _never(*a: Any, **k: Any) -> Any:
+    raise AssertionError("the cached record was not used")
+
+
+def test_another_addendum_under_the_same_version_is_refused(
+    run: Path, data: Path, tmp_path: Path
+) -> None:
+    sensitivity.run_sensitivity(run, data, addendum=_small(tmp_path))
+    other = tmp_path / "other"
+    other.mkdir()
+    with pytest.raises(ValueError, match="addendum"):
+        sensitivity.run_sensitivity(run, data, addendum=_small(other, seed=7))
+
+
+def test_the_synthetic_model_gives_shares_and_zero_for_inputs_it_never_reads(
+    syn: Any,
+) -> None:
+    model = syn[0]
+    a, _ = sensitivity.load_addendum(sensitivity.ADDENDUM)
+    a = a.model_copy(update={"points": 64})
+    got = sensitivity.outputs_of(model, a, share=0.01)
+    eff = got[("x", "effect")]
+    assert eff["not_computed"] is None
+    by = {a.groups[r["group"]].id: r for r in eff["indices"]}
+    # the shock group carries the variance; ADU and parking inputs never reach it
+    assert by["G5"]["total"] > 0.5
+    for gid in ("G6", "G7"):
+        assert by[gid]["first"] == 0.0 and by[gid]["total"] == 0.0
+    mean = model.outcome(*model.run_inputs())["x"][0].mean()
+    assert eff["mean"] == pytest.approx(mean, rel=0.5)
+    meaningful = got[("x", "meaningful")]
+    assert 0.0 <= meaningful["mean"] <= 1.0
