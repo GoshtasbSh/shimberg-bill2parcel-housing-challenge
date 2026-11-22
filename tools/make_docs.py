@@ -92,7 +92,8 @@ def _distribution(dist: Mapping[str, Any]) -> str:
 
 
 def _value(entry: Mapping[str, Any]) -> str:
-    dist = entry["distribution"]
+    # distribution is optional in b2p.assumptions (default Fixed).
+    dist = entry.get("distribution") or {"kind": "fixed"}
     shown = _cell(entry["value"])
     return shown if dist["kind"] == "fixed" else f"{shown} ({_distribution(dist)})"
 

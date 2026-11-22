@@ -62,7 +62,10 @@ def test_check_mode_reports_a_hand_edit(tmp_path: Path) -> None:
     assert t.check(tmp_path, source_root=ROOT) == []
     edited = tmp_path / "docs" / "method.md"
     edited.write_text(
-        edited.read_text(encoding="utf-8").replace("1.11.0", "1.3.0"), "utf-8"
+        edited.read_text(encoding="utf-8").replace(
+            f"version {_assumption_set()['version']})", "version 1.3.0)"
+        ),
+        "utf-8",
     )
     assert t.check(tmp_path, source_root=ROOT) == ["docs/method.md"]
 
@@ -96,6 +99,17 @@ def test_an_older_assumption_version_appears_only_in_a_dated_historical_run() ->
     for para in text.split("\n- "):
         for found in set(re_versions.findall(para)) - {current}:
             assert "Historical run" in para, (found, para[:120])
+
+
+def test_an_entry_without_a_distribution_renders_as_fixed() -> None:
+    """distribution is optional in b2p.assumptions (default Fixed); make docs must
+    not need it (found after the 2026-11-21 restore, set 1.13.1)."""
+    t = tool()
+    assert t._value({"key": "k", "value": 0.2}) == "0.2"
+    dist = {"kind": "uniform", "low": 0.1, "high": 0.3}
+    assert t._value({"key": "k", "value": 0.2, "distribution": dist}) == (
+        "0.2 (uniform low 0.1, high 0.3)"
+    )
 
 
 def test_every_assumption_key_has_one_row() -> None:
