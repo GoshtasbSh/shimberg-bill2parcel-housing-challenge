@@ -17,6 +17,7 @@ import pytest
 from b2p import fit, fitted, protocol
 from b2p import fit_write as fw
 from b2p.hazard import CLASSES
+from b2p.options import R_DEV_CLASSES
 from test_fit_floor import neutral, pair, target_of
 from test_fitted import METHOD, _protocol, alpha_rows, planted
 
@@ -345,3 +346,20 @@ def test_a_pooled_plus_inf_is_refused(tmp_path: Path) -> None:
     by["0.02"]["12001"][0] = math.inf
     with pytest.raises(ValueError, match="\\+inf"):
         fitted.write(_real(alpha_pooled_2_4_by_beta=by), tmp_path / "fitted", path, sha)
+
+
+def test_draws_subset_slices_every_per_draw_field() -> None:
+    """V21 merge: draws carry the for-sale cost stack (cost_fs) and r_dev (V21 WP2);
+    a draw subset must slice them with the other per-draw fields."""
+    u = neutral(8)
+    rng = np.random.default_rng(3)
+    u = dataclasses.replace(
+        u, cost_fs=rng.uniform(0.9, 1.2, np.asarray(u.cost).shape), k_fs=1.1,
+        r_dev=rng.uniform(0.0, 1.0, (u.n, len(R_DEV_CLASSES))),
+    )  # fmt: skip
+    idx = np.array([1, 4, 6])
+    sub = fw.draws_subset(u, idx)
+    assert sub.n == 3
+    assert np.array_equal(sub.cost_fs, np.asarray(u.cost_fs)[idx])
+    assert np.array_equal(sub.r_dev, np.asarray(u.r_dev)[idx])
+    assert fw.draws_subset(neutral(8), idx).cost_fs is None

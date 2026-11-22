@@ -16,7 +16,6 @@ import argparse
 import dataclasses
 import json
 import math
-import subprocess
 import time
 from pathlib import Path
 from typing import Any
@@ -30,6 +29,7 @@ from b2p import fit, fitted, hazard, protocol, states
 from b2p import fit_inputs as fi
 from b2p import fit_year as fy
 from b2p import hazard_draws as hd
+from b2p import io as b2p_io
 from b2p.assumptions import load_assumptions
 from b2p.atoms import run_atoms
 from b2p.datalock import current_lock_sha, layer_dir, lock_path
@@ -183,9 +183,11 @@ def _wp3_inputs(cur: Path, tg: fi.Target) -> dict[str, Any]:
 
 
 def _code_sha() -> str:
-    out = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True,  # noqa: S607
-                         text=True, check=True)  # fmt: skip
-    return out.stdout.strip()
+    # V21: through b2p.io.spawn (posix_spawn, make lint's spawn rules); git -C, as
+    # spawn takes no cwd.
+    out = b2p_io.spawn(["git", "-C", str(REPO), "rev-parse", "HEAD"], timeout=60,
+                       check=True)  # fmt: skip
+    return out.stdout.decode().strip()
 
 
 def targets() -> tuple[fi.Target, fi.H0]:
@@ -243,7 +245,12 @@ def keep_live(pair: fit.CapacityPair) -> tuple[fit.CapacityPair, Any]:
 def draws_subset(u: hazard.Draws, idx: Any) -> hazard.Draws:
     names = ("cost", "premium", "cap_rate", "k", "rate", "ltc", "wind", "alpha",
              "shock", "beta", "alpha_adu")  # fmt: skip
-    return dataclasses.replace(u, **{n: np.asarray(getattr(u, n))[idx] for n in names})
+    out = {n: np.asarray(getattr(u, n))[idx] for n in names}
+    # V21 merge: the for-sale cost stack and r_dev (V21 WP2) are per draw too
+    for n in ("cost_fs", "r_dev"):
+        if getattr(u, n) is not None:
+            out[n] = np.asarray(getattr(u, n))[idx]
+    return dataclasses.replace(u, **out)
 
 
 def pooled_shock(pairs: list[fit.CapacityPair], full: fit.CapacityPair, u: hazard.Draws,
