@@ -118,6 +118,13 @@ Not findings (checked): the 390 px "Menu" button is 1x1 px until keyboard focus 
 - `app/src/content/features.ts`: repro_one_command now checks the recorded fresh-clone walk (`docs/reports/v2/fresh-clone-reproduce.md` holding "fresh clone reproduce: matches"), so the D7 "one command" title and the D1 "Run every number yourself" line are off until (a) is proven. repro_run stays built (the RUN command, the three output lines, "Same answer"). `app/src/pages/public/pages.test.tsx` asserts both are off.
 - (a) is the next item: `make fetch-sample` from data.lock URLs with sha checks, `make reproduce RUN=` taking the published run folder, a timed fresh-clone walk under worktrees/, then the record file turns the claim on.
 
+### F7-12 (a): blocked before any download (2026-11-22, facts only, nothing fetched)
+- The real Alachua 2.x run (500f9017..., 26 outputs, 29 MB folder) pins 30 layer snapshots, the parcels table and a store ceiling sha. A fresh `b2p data fetch` must give those same bytes, or `b2p reproduce` refuses ("inputs changed").
+- Statewide downloads in the chain: parcels-fgio reads the FGIO statewide Parcels.gdb (10 GB in the data folder); nal-prior-dor is the statewide 2023F zip (872,655,425 bytes, a one-time written OK of 2026-11-09, `layers/nal-prior-dor/manifest.yaml:37`). Both are over 100 MB and statewide.
+- Live services re-served on each fetch (parcels-fgio-rest, zoning-verified, flood-nfhl, transit-ntad, zoning-proxy, NFIP API): their bytes change with every edit upstream, so a later fetch is not expected to match the run's shas.
+- No published run folder exists: V27-static `make publish` ships runs/<id>/run.json (Figures and bundle, not the run folder or atoms) and is refused while k is null in `assumptions/publish.yaml`; the V34 release withholds parcel, NAL, SDF and "atom" layers (`engine/b2p/release.py` withheld prefixes, SHIPPABLE_LAYERS has 13 layers, no parcels).
+- So "clone, cd, make setup, make fetch-sample, make reproduce RUN=" cannot match a real run on a fresh clone without a lead decision on data. Question sent to the lead; repro_one_command stays off.
+
 ### Masks (item 9)
 masks.json on main: 330 entries, 155 large_area; none PENDING. Every entry has an approver and date (team lead 2026-11-02, -06, -08, -09, -14; project lead 2026-11-08, -09 rulings). Per frame: d1 14, d2 76, d2-loading 41, d2-zoom200 2, d2b 6, d2c 54, d3 2, d5 2, d8 12, m2 2, m3 16, m8 1, m10 12, m12 10, m13 14, m16 11, spec-focus-states 4, w2 1, w3 8, w3c 2, w3d 2, w3e 2, w6 2, components 34. The full table (frame, theme, area_pct, large_area, reason, approver, date) is below.
 
