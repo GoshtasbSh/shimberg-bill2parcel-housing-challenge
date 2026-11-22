@@ -64,6 +64,13 @@ describe("D6 How it works (production copy)", () => {
     expect(screen.getByText(vocabLabel("terms", "method_sensitivity"))).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(expect.arrayContaining(MODEL_EQUATIONS.map((e) => e.title)));
     for (const e of MODEL_EQUATIONS) expect(screen.getByText(e.formula)).toBeInTheDocument();
+    // V30 fresh e2e F5: the equations are the default option rule's (smooth_max@2.0.0), never the max_g pick.
+    const formulas = MODEL_EQUATIONS.map((e) => e.formula).join(" ");
+    expect(formulas).toContain("z = log sum_i exp(v_i)");
+    expect(formulas).toContain("P = logistic(z + shock)");
+    expect(formulas).toContain("softmax(v)");
+    expect(formulas).not.toContain("argmax");
+    expect(METHOD_ROWS.find((r) => r.slot === "option_rule" && r.default)?.method).toBe("smooth_max");
     const reg = screen.getByRole("region", { name: "Methods registry" });
     const rows = within(reg).getAllByRole("row");
     expect(rows).toHaveLength(METHOD_ROWS.length + 1);

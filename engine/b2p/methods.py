@@ -90,6 +90,10 @@ class MethodSpec:
     bench_row: str
     gloss: str
     fn: Callable[..., Any] | None
+    # V30 fresh e2e F5: an option rule's own How it works equations 2 to 4 (choice,
+    # yearly chance, five-year homes), each {title, formula, body, source}; empty
+    # means the max_g equations of b2p.hazard.EQUATIONS.
+    how: tuple[dict[str, str], ...] = ()
 
 
 def five_year(p: Array) -> tuple[Array, Array]:
@@ -306,6 +310,54 @@ _OPTION_RULES: dict[str, MethodSpec] = {
             "ones more; its homes are shared across those options."
         ),
         fn=smooth_max,
+        how=(
+            {
+                "title": "Every allowed option weighs in",
+                "formula": (
+                    "v_i = alpha[class of i] + beta x g_i over the allowed options; "
+                    "z = log sum_i exp(v_i)"
+                ),
+                "body": (
+                    "Each lot weighs every option it may build, the better margins "
+                    "more (choice scale 1); z, the log-sum of those weights, is the "
+                    "lot's overall pull to build."
+                ),
+                "source": (
+                    "D-1.1 option rule smooth_max@2.0.0 (validation/protocol.yaml "
+                    f"methods_default): {DESIGN_CHOICE}"
+                ),
+            },
+            {
+                "title": "Chance of a permit each year, over all options",
+                "formula": "P = logistic(z + shock)",
+                "body": (
+                    "A yearly hazard per lot. alpha is fitted per draw to Census "
+                    "Building Permits Survey counts by class; beta is the registered "
+                    "point 0 with a labelled sweep, and never below 0."
+                ),
+                "source": (
+                    "D-1.1, D-1.39; smooth_max@2.0.0; A1-5a row 3: Train (2009) "
+                    "Discrete Choice Methods with Simulation, eq. 3.6 p.36"
+                ),
+            },
+            {
+                "title": "Homes over five years, shared across options",
+                "formula": (
+                    "units_5 = (1 - (1 - P)^5) x sum_i share_i units_i, share = "
+                    "softmax(v), capped by the demand ceiling"
+                ),
+                "body": (
+                    "A lot develops at most once at a constant yearly chance; its "
+                    "expected homes are shared across its options by their weights, "
+                    "each share to its option's class. ADUs are their own class and "
+                    "never enter the permit sum or the ceiling."
+                ),
+                "source": (
+                    "D-1.1, D-1.14, D-1.41; smooth_max@2.0.0; A1-5a row 4: Jenkins "
+                    "(2005) Survival Analysis notes, eq. 2.48 p.20"
+                ),
+            },
+        ),
     ),
     # The V04 id of option_choice_max_surplus false. It names the option choice of
     # the pre-hazard run path (b2p.histograms.choose_option by most units at default

@@ -139,7 +139,7 @@ def test_take_up_keys_still_in_the_set_are_labelled_as_the_legacy_path() -> None
 # 4. equations and the methods registry from code
 def test_every_equation_and_registry_entry_is_in_the_method_doc() -> None:
     text = METHOD.read_text(encoding="utf-8")
-    for eq in hazard.EQUATIONS:
+    for eq in hazard.equations():  # V30 F5: the default option rule's equations
         assert eq["formula"] in text, eq["title"]
     assert "## Methods registry" in text
     for slot, entries in methods.REGISTRY.items():
