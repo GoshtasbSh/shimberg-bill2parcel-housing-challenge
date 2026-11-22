@@ -61,6 +61,10 @@
 # 1.13.0 (Session V29 AR9, 2026-11-16) adds the cited key residential_use_codes, the FDOR NAL User's
 # Guide Residential codes; the engine's residential_parcels (the per-1,000 map denominator) counts them.
 # No drawn key, so the Sobol draws are unchanged.
+# 1.13.1 (Session V30 config, 2026-11-22, version unchanged) adds partial_state_excluded_parcel_share
+# (0.05, D-2.6) and demand_limited_binding_share (0.5, read by 2.x runs only) as editable estimate
+# keys: the engine planted the same two values until now, so every output is unchanged. No drawn key,
+# so the Sobol draws are unchanged.
 # 2.0.0 (Session V21 WP1, 2026-11-15, D-4.10, D-4.7, TL4 and TL7 approved 2026-11-15) is the
 # fitted-hazard set: the run path is P = logistic(alpha + shock + beta x g) per atom (D-1.1), with
 # alpha and beta read from the fitted-parameter file validation/fitted/<fips>-<sha>.json. It retires
@@ -72,7 +76,7 @@
 # file is derived from the latest 1.x by b2p.assumptions.derive_v2 (a test keeps them equal).
 id: fl-2026q3
 version: 2.0.0
-derived_from: "fl-2026q3 1.13.1 sha256 a0f3d75378cea41828825f9fb981e65cd42a0a681463433481af51d4261ac254"
+derived_from: "fl-2026q3 1.13.1 sha256 ee5d55bf50c0ffc9ec471f976296cd6eb72f96c142ae57b0af7f07803cca7e18"
 title: Florida default assumptions, 2026 Q3
 assumptions:
   - key: hard_cost_per_sqft
@@ -956,3 +960,25 @@ assumptions:
     distribution:
       kind: fixed
     note: "provisional default, user to review (S06); window of the Census permits backtest: last year whose observed permits are averaged; a whole year, at least backtest_first_year; 2025 is the latest annual county file in the permits-bps layer"
+  - key: partial_state_excluded_parcel_share
+    value: 0.05
+    unit: share of the run's residential parcels
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "estimate (06-DESIGN D-2.6: if excluded parcels > 5% of the state, design choice, estimate); a state result is stamped partial when the counties left out of the run's one county set hold more than this share of its residential parcels; must lie above 0 and at most 1; the engine planted 0.05 before this key (b2p.aggregate.partial_share)"
+  - key: demand_limited_binding_share
+    value: 0.5
+    unit: share of draws
+    step: take_up
+    source:
+      kind: estimate
+      ref: null
+      verified: false
+    distribution:
+      kind: fixed
+    note: "estimate (design choice, no published source; team lead decision 2026-11-22); read by 2.x runs only (a 1.x run ignores it): a 2.x state headline is demand-limited when the BEBR demand ceiling binds in at least this share of draws; must lie above 0 and at most 1; the engine planted 0.5 before this key (b2p.aggregate.demand_limited_share)"

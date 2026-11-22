@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 import yaml
+from b2p import aggregate
 from b2p.assumptions import (
     CALIBRATION_KEYS,
     CORE_KEYS,
@@ -91,6 +92,9 @@ def test_default_set_loads_with_every_core_key() -> None:
     assert missing_core_keys(s) == []
     keys = set(CORE_KEYS) | CITED | set(PRO_FORMA_KEYS) | set(SETTING_KEYS)
     keys |= set(SIMULATION_KEYS) | set(CALIBRATION_KEYS) | RATE_PARTS
+    # V30 config: the two aggregation shares the engine planted are keys now
+    # (optional, b2p.aggregate reads them; still 1.13.1).
+    keys |= {aggregate.PARTIAL_SHARE_KEY, aggregate.DEMAND_LIMITED_KEY}
     assert {a.key for a in s.assumptions} == keys
 
 
