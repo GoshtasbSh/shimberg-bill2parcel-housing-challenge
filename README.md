@@ -133,7 +133,9 @@ The judged site is static and read-only (06-DESIGN D-4.12). It shows each projec
 2. Mark one run as a bill's published run:
    - CLI: `uv run b2p publish-run <run folder> --workspace workspace --title "<bill title>"`. This makes a new project. Use `--project <id>` to use an existing one. The run is checked as publish checks it. The run and its beta sweep folder are copied into `workspace/projects/<id>/runs/`, and `published_run_id` is set in `project.json`.
    - API: `POST /api/projects/{project_id}/runs/{run_id}/publish`. The project's previous published run is unpublished.
-3. Write the site: `make publish` (`PUBLISH_WORKSPACE`, `PUBLISH_OUT`, `PUBLISH_CONFIG`). It refuses, and writes nothing, while `k` in `assumptions/publish.yaml` is null. The team lead sets k with counsel. Tests use a test-only k through `PUBLISH_CONFIG`.
+3. Write the site: `make publish` (`PUBLISH_WORKSPACE`, `PUBLISH_OUT`, `PUBLISH_CONFIG`, `PUBLISH_ALLOW_SYNTHETIC`). It refuses, and writes nothing:
+   - while `k` in `assumptions/publish.yaml` is null. k is the minimum number of residential parcels a published 1 km grid cell must hold; smaller cells are suppressed (11-ARCHITECTURE ARCH-19, 06-DESIGN D-2.3). No official source gives it: the team lead sets it with counsel. A deployer never picks k. A test-only k through `PUBLISH_CONFIG` checks the pipeline and is never used for a public site.
+   - for a synthetic run, unless `PUBLISH_ALLOW_SYNTHETIC=1` (CLI `--allow-synthetic`). A run is real only when its store was built from a `data.lock` (its manifest names the lock sha); every other run, the synthetic sample included, is synthetic. `publish.json`, `source.json` and `run.json` state each run's `data_kind`, and the static site shows "Synthetic data, not real." on every page when a run is not stated as real. The judged site publishes real runs only.
 4. Build the pages with `pnpm -C app build:static` and put the `make publish` output under `app/dist-static/data/`. The static pages read only those files, and check each against the sha256 that `publish.json` lists.
 
 ## API

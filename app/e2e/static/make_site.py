@@ -79,7 +79,8 @@ def main(out: Path) -> str:
                           label="synthetic sample (illustrative)")  # fmt: skip
         cfg = tmp / "publish.yaml"
         cfg.write_text(f"k: {FIXTURE_K}\n", encoding="utf-8")
-        publish_site(ws, out, cfg)
+        # V23: a synthetic run; publish.json states it and the site labels it
+        publish_site(ws, out, cfg, allow_synthetic=True)
         return run.name
 
 

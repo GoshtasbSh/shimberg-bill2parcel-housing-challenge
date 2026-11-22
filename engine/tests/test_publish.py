@@ -22,7 +22,8 @@ def _source_only(monkeypatch: pytest.MonkeyPatch) -> None:
     # job's Figures, WP1c) is tested on a real run in test_publish_run.py.
     def files(project_id: str, folder: Path, k: int) -> dict[str, bytes]:
         del folder, k
-        return {SOURCE_FILE: dumps({"project_id": project_id})}
+        # V23: the stubs stand for real runs, so the no-flag path is what is tested
+        return {SOURCE_FILE: dumps({"project_id": project_id, "data_kind": "real"})}
 
     monkeypatch.setattr(publish, "run_payload", files)
 
@@ -256,7 +257,7 @@ def test_a_crash_mid_build_leaves_the_previous_site_and_no_temp_folder(
         return {"source.json": b"{}"}
 
     with pytest.raises(OSError):
-        publish_site(ws, out, cfg, run_files=crash)
+        publish_site(ws, out, cfg, run_files=crash, allow_synthetic=True)
     assert calls == 2
     assert _files(out) == before
     assert not list(tmp_path.glob(".site.tmp-*"))
@@ -274,7 +275,13 @@ def test_a_run_file_name_that_leaves_its_folder_is_refused(
         return {"../x": b"1"}
 
     with pytest.raises(ExportRefused, match="leaves its folder"):
-        publish_site(ws, out, _config(tmp_path, FIXTURE_K), run_files=escape)
+        publish_site(
+            ws,
+            out,
+            _config(tmp_path, FIXTURE_K),
+            run_files=escape,
+            allow_synthetic=True,
+        )
     assert not out.exists()
     assert not list(tmp_path.glob(".site.tmp-*"))
     assert not list(tmp_path.rglob("x"))

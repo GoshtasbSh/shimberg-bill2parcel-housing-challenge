@@ -951,7 +951,12 @@ def _publish(args: argparse.Namespace) -> int:
     from b2p.publish import publish_site
 
     try:
-        result = publish_site(args.workspace, args.out, args.config or CONFIG_PATH)
+        result = publish_site(
+            args.workspace,
+            args.out,
+            args.config or CONFIG_PATH,
+            allow_synthetic=args.allow_synthetic,
+        )
     except ExportRefused as err:
         print(err, file=sys.stderr)
         return 1
@@ -1405,6 +1410,11 @@ def build_parser() -> argparse.ArgumentParser:
     pub.add_argument("--out", type=Path, default=Path("publish"))
     pub.add_argument(
         "--config", type=Path, default=None, help="default assumptions/publish.yaml"
+    )
+    pub.add_argument(
+        "--allow-synthetic",
+        action="store_true",
+        help="publish a synthetic run (no data.lock); never for the judged site",
     )
     pub_run = sub.add_parser(
         "publish-run",

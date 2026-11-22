@@ -57,7 +57,9 @@ def _row(clause: str, ids: str) -> dict[str, str]:
 
 def _publish(tmp: Path, job: Path) -> Path:  # noqa: F811
     out = tmp / "site"
-    publish_site(_workspace(tmp, job), out, _config(tmp, FIXTURE_K))
+    publish_site(
+        _workspace(tmp, job), out, _config(tmp, FIXTURE_K), allow_synthetic=True
+    )
     return out / RUNS_DIR / job.name
 
 
