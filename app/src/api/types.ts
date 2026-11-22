@@ -837,18 +837,6 @@ export interface components {
             reason: string;
         };
         /**
-         * BandOut
-         * @description The median and the 80% interval (p10 to p90) over the run's draws.
-         */
-        BandOut: {
-            /** Median */
-            median: number;
-            /** P10 */
-            p10: number;
-            /** P90 */
-            p90: number;
-        };
-        /**
          * BetaRow
          * @description What one study says about the builder response (D-1.4(a)); a field the opened
          *     source does not show is the text NOT FOUND, never a guess.
@@ -1756,17 +1744,17 @@ export interface components {
          *     before the county demand ceiling, the best option and every option slot.
          */
         LotSideOut: {
-            adu_5y: components["schemas"]["BandOut"];
+            adu_5y: components["schemas"]["Level"];
             /** Best */
             best: string | null;
-            homes_5y: components["schemas"]["BandOut"];
+            homes_5y: components["schemas"]["Level"];
             /** Options */
             options: components["schemas"]["LotOptionOut"][];
             /** Scenario */
             scenario: string;
             /** Side */
             side: string;
-            yearly_chance: components["schemas"]["BandOut"];
+            yearly_chance: components["schemas"]["Level"];
         };
         /**
          * MeasuredScore

@@ -68,30 +68,6 @@
         "title": "ApiError",
         "type": "object"
       },
-      "BandOut": {
-        "description": "The median and the 80% interval (p10 to p90) over the run's draws.",
-        "properties": {
-          "median": {
-            "title": "Median",
-            "type": "number"
-          },
-          "p10": {
-            "title": "P10",
-            "type": "number"
-          },
-          "p90": {
-            "title": "P90",
-            "type": "number"
-          }
-        },
-        "required": [
-          "median",
-          "p10",
-          "p90"
-        ],
-        "title": "BandOut",
-        "type": "object"
-      },
       "BetaRow": {
         "additionalProperties": false,
         "description": "What one study says about the builder response (D-1.4(a)); a field the opened\nsource does not show is the text NOT FOUND, never a guess.",
@@ -2897,7 +2873,7 @@
         "description": "One side of the lot: yearly chance, five-year homes and ADU homes, each\nbefore the county demand ceiling, the best option and every option slot.",
         "properties": {
           "adu_5y": {
-            "$ref": "#/components/schemas/BandOut"
+            "$ref": "#/components/schemas/Level"
           },
           "best": {
             "anyOf": [
@@ -2911,7 +2887,7 @@
             "title": "Best"
           },
           "homes_5y": {
-            "$ref": "#/components/schemas/BandOut"
+            "$ref": "#/components/schemas/Level"
           },
           "options": {
             "items": {
@@ -2929,7 +2905,7 @@
             "type": "string"
           },
           "yearly_chance": {
-            "$ref": "#/components/schemas/BandOut"
+            "$ref": "#/components/schemas/Level"
           }
         },
         "required": [

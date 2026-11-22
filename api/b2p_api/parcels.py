@@ -49,6 +49,7 @@ from b2p.public import (
     ChatRequest,
     DrawFrame,
     FinanceTerms,
+    Level,
     ParcelResult,
     ProviderError,
     RunManifest,
@@ -172,14 +173,6 @@ class Summary(BaseModel):
     reason: str | None
 
 
-class BandOut(BaseModel):
-    """The median and the 80% interval (p10 to p90) over the run's draws."""
-
-    median: float
-    p10: float
-    p90: float
-
-
 class LotOptionOut(BaseModel):
     """One option slot on one side: units, whether valid, share of draws g >= 0."""
 
@@ -195,9 +188,9 @@ class LotSideOut(BaseModel):
 
     scenario: str
     side: str
-    yearly_chance: BandOut
-    homes_5y: BandOut
-    adu_5y: BandOut
+    yearly_chance: Level
+    homes_5y: Level
+    adu_5y: Level
     best: str | None
     options: list[LotOptionOut]
 
@@ -1234,8 +1227,9 @@ def _lot_ctx(s: Settings, folder: Path) -> Any:
     return ctx
 
 
-def _band(b: Any) -> BandOut:
-    return BandOut(median=b.median, p10=b.p10, p90=b.p90)
+def _band(b: Any) -> Level:
+    """A band as the engine's Level (median, p10, p90; one model, ARCH-17)."""
+    return Level(median=b.median, p10=b.p10, p90=b.p90)
 
 
 def lot_card(s: Settings, folder: Path, co_no: int, parcel_id: str) -> LotCard | None:
