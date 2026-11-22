@@ -110,4 +110,18 @@ Scratch store `worktrees/V26-sobol-scratch/data` (store files, 185 MB; Parcels.g
 - Full `make test lint` (only under the lock). Ran: ruff, format, mypy engine api tools bench, import and call lints, the V26 engine and API tests, test_cli, test_public, test_v21_run_v2, api test_runs and test_jobs: all pass except the main drift test above.
 - Scratch store and `worktrees/V26-sobol-scratch` stay for the lead's re-bench; removed at merge.
 
-BLOCKED: waiting for the lead's re-check of 239e163 and V34's answer on the RunManifest.analyses shape
+## Perf WP proposal (lead GO 2026-11-22: profile, then propose with a before/after bench; no code yet)
+Profile (DIAGNOSTIC: load 52 to 107; one thread, `hazard.EVAL_THREADS = 1`, 256 rows of the scratch Alachua run, 62,445 atoms x 6 option slots, 38% valid): 9.4 s in all. Shares of the time:
+- `methods.smooth_max` 64% cumulative, of it `lse_shares` 23% and the alpha gather plus the share x units x five products and class sums about 24%;
+- numpy reductions 15%; `block.g` with `histograms.financed_cols` and `_rent` about 19%; `_adu_g` 6% (the ADU g, priced even where alpha_ADU is -inf, as in the Sobol job).
+
+Fact: at beta 0 `smooth_max` computes v = g x 0 + alpha[class]. For a finite g, g x 0 is +0 or -0 and v equals alpha exactly, so v, the lse and the softmax shares depend on the lot only, never on the draw, while alpha is the same in every draw (the registered fit; fact 2). Today every draw re-prices g and recomputes the lse and the shares.
+
+Proposal (P1, bit-identical): in `hazard._block_sum`, when every draw of a tile has beta 0 and the tile's alpha rows are equal, skip g and compute the lse and shares once per block (lots x slots), then per draw only P = logistic(lse + shock), five_year, and the same share x units x five products and class sums in the same order. The same per-element operations, so the same bytes; the beta sweep (beta > 0) and any draw-varying alpha keep today's path. P2 (bit-identical): skip the ADU g when alpha_ADU is -inf for the whole tile (it adds exactly 0). Estimate: about 40 to 50% less hazard time per draw (the g, lse and ADU-g shares), to be benched. It is on the main run path too: the run's headline is beta 0.
+- One semantic change for the lead: today a valid slot with a non-finite g at beta 0 gives v NaN and the run is refused; with P1 g is not read at beta 0, so that refusal no longer fires there (it still fires at beta > 0). Option: keep a cheap per-block finiteness check of g, at the cost of pricing g once per block (not per draw).
+- Not proposed: factoring five out of the class sums (five x sum(share x units)) is faster but changes the last bits, so it would change run bytes and reproduce.
+- Tests first: P1 and P2 against the current path on random atoms, beta 0, byte-equal (`np.array_equal`), and with beta > 0 or a draw-varying alpha the fast path is not taken; `b2p reproduce` of a run made before the change matches.
+- Bench: base main vs branch, interleaved, quiet window, load gate 6.0 (the V25b ab-quiet script pattern): `alachua_simulate_1024` stage "hazard draws and simulation", plus the Sobol job wall on the scratch store.
+- Branch: lead's choice (asked): v3/V26-sobol or a new branch from main.
+
+BLOCKED: waiting for the lead's GO and branch for the hazard beta-0 fast path (P1, P2), and the OK on the manifest analyses append
