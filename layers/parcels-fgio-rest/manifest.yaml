@@ -16,9 +16,9 @@ refresh_cadence: when FGIO edits the FeatureServer layer (its lastEditDate)
 status: partial
 coverage: 1 of 67 counties (11)
 snapshot:
-  date: '2026-10-23'
-  sha256: 33695fbdcb9238976b57a08f912d931289c0c971cc7d41ce0768f2036b77b142
-  rows: 118535
+  date: '2026-11-16'
+  sha256: 37a22f5c998d72f173643c60ad9640c97965ae7f4ad009cf2b80b698d7eab2fc
+  rows: 118526
 known_limits:
 - The layer is CADASTRAL_DOR of the FGIO item Florida Statewide Parcels (ArcGIS Online item efa909d6b1c841d298b0a649e7f71cf2, owner FloridaGIO), read 2026-11-08; the item page is https://geodata.floridagio.gov/datasets/FGIO::florida-statewide-parcels/about.
 - One row per FeatureServer feature (one source polygon row); rows sharing a PARCEL_ID are not merged here, unlike parcels-fgio. objectid is the layer's OBJECTID.

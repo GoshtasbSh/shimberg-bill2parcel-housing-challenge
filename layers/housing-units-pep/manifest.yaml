@@ -21,7 +21,7 @@ status: partial
 coverage: 1 of 67 counties (11)
 snapshot:
   date: '2025-05-15'
-  sha256: 377f42abe94f871bd9b2a1c883c3e14cfd1113524ab849acefa1a6d3855dfbe8
+  sha256: 38679e8cbf37c725745a769a416a0856d572c7edf8a2bc64a63f3869a31480a4
   rows: 11
 known_limits:
 - 'Licence text: the three Census quotes of the reviewed rents-acs/census-vintages text word for word plus the keyless popest-tables sentence (STATUS Decisions row "V20 WP3 decisions" Q-W3-3, 2026-11-15: Census licence quotes as in census-vintages, permissive).'

@@ -23,9 +23,9 @@ refresh_cadence: yearly, when FGIO publishes a new statewide cadastral File Geod
 status: partial
 coverage: 1 of 67 counties (11)
 snapshot:
-  date: '2025-12-30'
-  sha256: 1a0a644c67fe9f95369c8524a7a679611fedeade87c5d501802f515dc6646981
-  rows: 107934
+  date: '2026-11-16'
+  sha256: 4f3307b0ca6f6b79fe0f046a7ce2f47f711436e4a4ba225519cc638fca6bcfba
+  rows: 108938
 known_limits:
 - Read only from a File Geodatabase downloaded by hand; set B2P_FGIO_GDB to its path and B2P_FGIO_LAYER to the layer name (default CADASTRAL_DOR).
 - The native projection is EPSG:6439 (NAD83(2011) / Florida GDL Albers, metres); lot_area_m2 is computed in that projection, in square metres.
