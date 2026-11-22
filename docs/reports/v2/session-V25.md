@@ -438,7 +438,30 @@ Still not built (V25 scope):
     - state: 639 / 1615 ms.
   - Planted run walls: 0.27 s, 1.34 s, 5.96 s.
   - Read against TL6: the RPC p95 is over 150 ms on planted counties, so RPC would be a job unless the quiet-window measure says otherwise. Statewide is a job in all cases (D-4.6).
-- Tests: test_amend 21; bench tests 195 passed; api amend, openapi and jobs 60 passed. ruff, format, mypy (api, bench) and call_lint are clean; make types was regenerated.
+- Tests: test_amend 19 (corrected from 21); bench tests 195 passed; api amend, openapi and jobs 60 passed. ruff, format, mypy (api, bench) and call_lint are clean; make types was regenerated.
+
+## Checker A fix list (lead 2026-11-22; checker A PASS on 8dda51c)
+- Levers (7c641cb):
+  - A1: a saved point now carries levers_sha (point schema b2p.lever_point/2). `saved_point` returns its bytes only when run_hash, lock_sha, levers_sha and the synthetic stamp all match. bake keeps only such points and makes the others again. The API serves a point only through `saved_point`, in three places: the evaluate route, the point job and the points GET. A stale point is never served.
+  - A3, M15: a refused lever is recorded in levers/points/refused.json with the same key. A re-bake does not retry it and loads no atoms when nothing is missing. Tests count the load_atoms_run calls: 1, then 0.
+  - M16: an r_dev level q puts every draw at lo + q (hi - lo) of each class range. Pinned at q = 0, 0.25 and 1.
+  - Tests: an edited levers.yaml remakes every point and matches evaluate_point; a planted stale point gives 404, and the slider then makes it again. Mutant: serving the file without the key check is killed.
+- Clauses (32705ca):
+  - A2: the 1.0 level is the bill's exact value, so a value with more than 12 decimals stays a lever.
+  - M13: int levels round half to even (Python round). Pinned for values 1, 3 and 5.
+  - A5: a re-run county row that is missing is refused, never dropped.
+  - A6: an amendment that changes which counties are estimated is refused, in both directions.
+  - M9: the refusal when today changed is now tested.
+- A4, M3, figure stamp (09ffadd):
+  - A4: a 2.x manifest records adu_pooled ({fips: "region" or "state"}, {} when none). It is left out of 1.x manifests, so their bytes do not change; run_hash does not change either. `pooled_adu_counties` reads the field first. Only a run written before it falls back to run.log. An unreadable manifest or log gives None, which widens and never raises. The planted zero-history test now asserts manifest adu_pooled == {"12003": "state"}.
+  - M3 (the checker's setup): sb1730 with d007 and d008 as parameter rules at a planted 140 du per acre, planted alpha +2.0, 64 draws, seed 7, counties 12001 and 12003.
+    - Case 1: scoped to 12001 at level 70. Only Alachua is re-run.
+    - Case 2: state scope at level 105.
+    - In both cases, assembled == the full re-run at 1e-9 for every county row and the state row, and the state delta is not zero. In the probe, the Alachua 64-draw diff sum moved from 1644 to 914 at level 70.
+    - Mutant: dropping the state delta is killed.
+  - figure.json now carries lock_sha and synthetic, taken from the amendment record. The API test checks both.
+- B5 (39ff3bf): a rule id is a slug (lower-case letters, digits, '.', '_' and '-'; at most 64 characters; never '..'). It is refused at load. All 177 rule ids in the repo's rules and fixtures pass. Rule and compiler tests: 893 passed.
+- Broad engine set after A4 (manifests, publish, runs, every v21, v23 and v30 test, levers, clauses): 549 passed, 2 skipped.
 ## NEXT
 - Lead: run the checker. Then, in a quiet window, judge the WP2 chunk A/B (alachua_simulate_1024, reproduce, live_p95) and the Q5 walls.
 - V27 WP1c: export the clause levels from the amendments file contract in WP3 part 6.
