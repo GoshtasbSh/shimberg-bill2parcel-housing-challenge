@@ -89,7 +89,7 @@ def test_the_state_share_is_of_draws_where_any_county_bill_row_binds() -> None:
     assert row.ceiling_binds_share == 3 / N  # draws 0, 1, 2: any county's bill binds
     assert row.demand_limited is True
     assert row.demand_limited_label == (
-        "demand-limited: the BEBR household ceiling binds in 38% of draws; the "
+        "demand-limited: the BEBR household ceiling binds in 37.5% of draws; the "
         "headline is the ceiling minus today, not the parcels' supply"
     )
 
@@ -244,3 +244,9 @@ def test_simulate_variants_keeps_the_uncapped_units_too() -> None:
                                 lim, CAP)  # fmt: skip
     assert one.uncapped is not None and dense.uncapped is not None
     assert np.allclose(one.uncapped, dense.uncapped, rtol=1e-12, atol=1e-12)
+
+
+def test_the_label_never_rounds_a_share_below_1_up_to_100_percent() -> None:
+    assert "binds in 99.6% of draws" in aggregate.demand_label(0.996)
+    assert "binds in 96.7% of draws" in aggregate.demand_label(0.967)
+    assert "binds in 100.0% of draws" in aggregate.demand_label(1.0)
