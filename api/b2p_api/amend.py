@@ -38,7 +38,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from b2p_api import store
 from b2p_api.app import ApiError, Refusal, Settings, settings_of
-from b2p_api.jobs import Job, JobContext, RunnerDep
+from b2p_api.jobs import Job, JobCancelled, JobContext, RunnerDep
 from b2p_api.review import committed_path
 from b2p_api.runs import read_manifest, run_dir, simulate, submit_pins
 
@@ -225,7 +225,9 @@ def clauses_work(
     ctx: JobContext, s: Settings, project_id: str, folder: Path
 ) -> dict[str, str]:
     """The "clauses" pre-bake job of a run: every non-default level of every clause
-    lever, one amendment run after another; a saved one is kept."""
+    lever, one amendment run after another; a saved one is kept. A cancel stops it
+    before the next level (and kills a running level's child, whose folder holds no
+    amendment.json, so a later job makes that level again)."""
     _, rf, levers = _levers(s, project_id, folder.name)
     made = kept = 0
     for lever in levers:
@@ -235,6 +237,8 @@ def clauses_work(
             if _saved(folder, lever.rule_id, level) is not None:
                 kept += 1
                 continue
+            if ctx.cancelled:
+                raise JobCancelled
             run_amendment(ctx, s, folder, rf, lever.rule_id, level, lever.counties)
             made += 1
     return {"run_id": folder.name, "made": str(made), "kept": str(kept)}

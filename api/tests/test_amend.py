@@ -270,3 +270,42 @@ def test_a_municipality_bill_reaches_the_counties_of_its_places(
     )
     levers = _clauses(client, pid, rid)
     assert levers and all(lv["counties"] == [11] for lv in levers)
+
+
+def test_a_running_clauses_job_can_be_cancelled_between_levels(
+    client: TestClient,
+    base_run: tuple[str, str],
+    settings: Settings,
+    job_waiter: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Lead (2026-11-22): the clauses pre-bake is cancellable; it stops before the
+    next level (saved levels stay, so a later job resumes)."""
+    import functools
+    import threading
+
+    from b2p_api import amend
+
+    pid, rid = base_run
+    folder = runs.store.project_dir(settings, pid) / "runs" / rid
+    started, gate = threading.Event(), threading.Event()
+    calls: list[tuple[str, float]] = []
+
+    def slow(ctx: Any, s: Any, folder: Path, rf: Any, rule_id: str, level: float,
+             counties: list[int]) -> None:  # fmt: skip
+        calls.append((rule_id, level))
+        started.set()
+        gate.wait(10)
+
+    monkeypatch.setattr(amend, "run_amendment", slow)
+    runner = client.app.state.runner  # type: ignore[attr-defined]
+    work = functools.partial(
+        amend.clauses_work, s=settings, project_id=pid, folder=folder
+    )
+    job = runner.submit("clauses", pid, work)
+    assert started.wait(10)
+    threading.Timer(0.2, gate.set).start()
+    r = client.post(f"/api/jobs/{job.id}/cancel")
+    assert r.status_code == 200, r.text
+    assert job_waiter(client, job.id)["state"] == "cancelled"
+    assert len(calls) == 1, "no level starts after the cancel"
