@@ -439,9 +439,24 @@ def financed_g(
     1, w = w0; with four columns there is no insurance term, with five no wind.
     other, when given, replaces column 2 (the r_dev path re-prices only that column,
     V21 WP2; the same operations, so the same bits as a copy of fin with it)."""
-    v, h, f = fin[..., 0], fin[..., 1], fin[..., 3]
-    o = fin[..., 2] if other is None else other
-    ins = fin.shape[-1] > 4
+    m = fin.shape[-1]
+    return financed_cols(
+        fin[..., 0], fin[..., 1], fin[..., 2] if other is None else other,
+        fin[..., 3], fin[..., 4] if m > 4 else None, fin[..., 5] if m > 5 else None,
+        alpha, cap, tau, c, r, k, rate, ltc, q, w,
+    )  # fmt: skip
+
+
+def financed_cols(
+    v: Any, h: Any, o: Any, f: Any, ins_f: Any, ins_w: Any,
+    alpha: Any, cap: Any, tau: float,
+    c: Any, r: Any, k: Any, rate: Any, ltc: Any, q: Any = 1.0, w: Any = 1.0,
+) -> Array:  # fmt: skip
+    """financed_g on its columns given apart (V30 perf): value v, hard h, other o,
+    floor f, flood insurance ins_f and wind insurance ins_w (None when the atoms carry
+    no such column). The same operations in the same order, so the same bits as
+    financed_g on the stacked columns; the r_dev path calls it to skip the stack."""
+    ins = ins_f is not None
     shape = np.broadcast_shapes(
         *(np.shape(x) for x in (v, o, alpha, cap, c, r, k, rate, ltc)),
         *((np.shape(q), np.shape(w)) if ins else ()),
@@ -455,9 +470,9 @@ def financed_g(
     rv = np.multiply(r, v, out=np.empty(shape))
     a = np.empty(shape)
     if ins:  # rv - (q I_f + (q w) I_w), the pro forma's order of operations
-        cut = np.multiply(q, fin[..., 4], out=np.empty(shape))
-        if fin.shape[-1] > 5:  # five columns: flood only (no wind term)
-            cut += np.multiply(np.multiply(q, w), fin[..., 5], out=a)
+        cut = np.multiply(q, ins_f, out=np.empty(shape))
+        if ins_w is not None:  # five columns: flood only (no wind term)
+            cut += np.multiply(np.multiply(q, w), ins_w, out=a)
         rv -= cut
     np.multiply(phi, ltc, out=a)
     a += k
