@@ -207,3 +207,21 @@ def test_a_pruned_record_never_locks_its_user_out(settings: Settings) -> None:
         wait_state(r, again, "done")
     finally:
         r.stop()
+
+
+def test_a_failed_save_gives_the_slot_back(
+    runner: JobRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Lead checker 2026-11-22: a submit whose record cannot be saved (a full disk)
+    # must not keep the user's slot.
+    real_save = runner._save
+
+    def full_disk(_: Job) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(runner, "_save", full_disk)
+    with pytest.raises(OSError):
+        _submit_as(runner, "ana", done_work)
+    monkeypatch.setattr(runner, "_save", real_save)
+    again = _submit_as(runner, "ana", done_work)  # not 429 job_quota
+    wait_state(runner, again, "done")

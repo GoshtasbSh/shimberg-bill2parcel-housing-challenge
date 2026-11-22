@@ -225,4 +225,11 @@ Checks: test_publish, test_cli, test_grid_export 154 passed; `make lint` rc 0.
 
 The 2026-11-21 Dropbox outage wiped .git and the worktrees. The replay rebuilt this branch's four commits from Write calls only, so it brought back the new files in their first versions and the STATUS rows, but none of the edits to existing files: the quota code in app.py, exposure.py and jobs.py, the publish CLI in cli.py, swap_dir and the four edges in publish.py, the later test edits, and these report sections. I re-applied each edit from this session's transcript, in the original order, as one restore commit per lost commit. The prune test and the edge tests failed again before their fixes (429 job_quota; 7 red), as the first time. The missing commit c01e4057 (merge of main ed85038b and the e2e run) needs nothing: its report line is already in main's copy of this file.
 
+## Checker on 884331c (2026-11-22): two tests added
+
+The lead's checker found the code complete with no real bugs, and two code paths untested. Both tests now exist; each passed on the current code and fails under a mutant:
+- `test_a_failed_save_gives_the_slot_back` (api): `_save` raises OSError (full disk); the same user's next submit is not 429 and runs. Mutant: dropping the except-pop in `JobRunner.submit` fails it.
+- `test_a_crash_mid_build_leaves_the_previous_site_and_no_temp_folder` (engine): `run_files` raises on the second run; the previous site is byte-identical, and no `.site.tmp-*` or `-old` sibling is left. Mutants: dropping the temp-folder cleanup fails it; building straight into out (no temp folder) fails it.
+Checks: test_job_quota 10 + test_jobs 36 = 46 passed; test_publish 20 passed; ruff and mypy clean on both files. NOTICE stale is a main issue (the lead regenerates it on main).
+
 CARRYOVER: WP1b make publish and bench (after V34), WP1c (after V25), WP2b statewide-job 403 (after V25), fit_notes label (after V21) -> V27 (resume)

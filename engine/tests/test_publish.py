@@ -223,3 +223,29 @@ def test_run_ids_differing_only_in_case_are_refused(tmp_path: Path, ws: Path) ->
     _project(ws, "i-two", "run-x", ["run-x"])
     with pytest.raises(ExportRefused, match="published twice"):
         publish_site(ws, tmp_path / "site", _config(tmp_path, FIXTURE_K))
+
+
+def test_a_crash_mid_build_leaves_the_previous_site_and_no_temp_folder(
+    tmp_path: Path, ws: Path
+) -> None:
+    # Lead checker 2026-11-22: a failure while the run files are written must keep
+    # the old site byte-identical and leave no .site.tmp-* sibling.
+    out = tmp_path / "site"
+    cfg = _config(tmp_path, FIXTURE_K)
+    publish_site(ws, out, cfg)
+    before = _files(out)
+    calls = 0
+
+    def crash(project_id: str, folder: Path, k: int) -> dict[str, bytes]:
+        nonlocal calls
+        calls += 1
+        if calls == 2:  # the first run's files are written, then the build dies
+            raise OSError(28, "No space left on device")
+        return {"source.json": b"{}"}
+
+    with pytest.raises(OSError):
+        publish_site(ws, out, cfg, run_files=crash)
+    assert calls == 2
+    assert _files(out) == before
+    assert not list(tmp_path.glob(".site.tmp-*"))
+    assert not list(tmp_path.glob(".site*-old"))
