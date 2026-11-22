@@ -470,4 +470,41 @@ Carryover: D-4.9's "CI builds the Alachua atom table from a REST fetch at test t
 - Stale: every real-data number above (Alachua byte-equal shas, the 4.5 s vs 11.9 s reproduce, bench rows, atom counts, store bytes) was measured on the old FGIO vintage. Re-measure them on the 2026-11-18 vintage after V21 lands. Real-Alachua local tests cannot run until then.
 - Carryover kept: the D-4.9 CI REST fetch stays local-only.
 
-BLOCKED: V21 rebuild (hazard_run, RDevTerms, 2.x run path) must land in v3/V23 before the V23 shared-file kit applies and the V23 tests run
+### RECOVERY step 2 (lead GO 2026-11-22: v3/V21 complete at f2c6123)
+- Merge: v3/V21 f2c6123 into v3/V23 as `a067fd3`. No file overlap with the V23 commits, so there were no conflicts; V21's side holds every shared file.
+- Kit: a dry run on a067fd3 gave 82 apply and 32 miss. The kit also lacks the edits that V23 made by slicing or index scripts (for example `keyed_atoms_split`, the `group_atoms_keep` return), so it was not used as is.
+- Method instead: every V23 edit (Edit calls and edit scripts, 2026-11-15 to 2026-11-20) was replayed in time order on the merged tree, in a sandbox, with the shared files real. The replay stopped at each edit that no longer matched V21's code. Each one was applied by hand to its intent, then the replay went on. Scripts that failed in the original session are skipped as they were then.
+- Edits fitted by hand to V21's code:
+  - `hazard_run`: `five_year_limit` is called inside V21's `_limits` (V21 already split `simulate` into `_limits` and `_simulated`).
+  - `hazard._block_sum`: the sub-row sums sit next to V21's `free` mask; `block_sums`, `evaluate` take `sub` and `n_sub`; `merge_sub` and `check_sub` added.
+  - `atoms`: split terms and transit bits on V21's `RDevTerms` import.
+  - `runs`: the place rollup, the atom tables, the replay file and the WP3 helpers on V21's run path; the `CAP_BYTES` import.
+- `_hazard_sim` (the 5-vs-7 return): it now returns 8 values: V21's sim, labels, ADU refusal, meaningful thresholds and fit notes, plus V23's place rollup, gate gap and atom tables.
+  - The run path and `reproduce_from_atoms` unpack all 8.
+  - `_v2_results` takes the fit notes and passes them to `se_results`, so a from-atoms remake writes the same `se.json`. The notes come from the fitted params that both paths read, so the replay file needs no copy of them.
+  - `run_sweep` calls `_hazard_setup` only and needs no change.
+- Test fix: `test_the_county_ceiling_share_reaches_every_place_per_draw`. V21 pins `NO_CAP` to `max_g`, while `CEILING` uses the default `smooth_max`. The uncapped twin now keeps CEILING's option rule (`UNCAPPED`) and drops only the demand ceiling. The engine code is unchanged.
+- Scratch store: `V23-scratch/data/Parcels.gdb` was a 10 GB copy (byte-identical, its own inodes). It is now a symlink to `bill2parcel/data/Parcels.gdb`. `V23-scratch/NOTICE` was missing after the outage and is written from the scratch `data.lock`.
+- Commit `61aaa5b` (9 files, +840 -108).
+
+### CHECKS (recovery step 2, 2026-11-22)
+- Collection: `uv run --offline pytest --co -q engine api`: 7,169 tests collected, 0 errors.
+- V23 tests (`engine/tests/test_v23_*.py`): 64 passed, 1 skipped (the Alachua case without its env).
+- 43 neighbour files (test_v23, v21, runs, hazard, atoms, aggregate, reproduce, places, cli, public, checkpoint, sweep, reuse, simulate): 759 passed, 3 failed, 2 skipped at load 32 to 52.
+  - The 3 fails are the CLI subprocess tests (`test_cli_imports` x2, `test_cli` validate): the child `python -c` died with SIGSEGV.
+  - They pass alone, with the V23 files and in the full suite below. Read as a load effect, not a code fault.
+- Real Alachua, the 2026-11-18 FGIO vintage (planted fit, fees + parking, 1,024 draws, seed 7; builder, NOT judged):
+  - Run: 24,687 atoms; place rollup 50 rows, gate gap 7.255e-16 (<= 1e-09); atom store 24,753,730 IPC bytes + 823,554 place bytes, cap 256,000,000, one file; place rollup and atom store 0.054 s.
+  - `reproduce --from-atoms` (3 runs): matches True, 10 output shas compared, Figures byte-equal True, mismatched [].
+  - Local test with its env: `test_alachua_atoms_reproduce_byte_equal` 1 passed.
+- Builder timings on the new vintage (load 32 to 52, NOT judged): run 13.92 s; from-atoms 5.73 / 5.21 / 5.05 s; full reproduce 13.18 s. The old-vintage numbers above are stale.
+- Full `make test lint` under `worktrees/.fulltest.lock` (05:27 to 05:52 EST, lock released):
+  - Python: 7,406 passed, 21 skipped. vitest: 78 files, 1,077 passed, 28 skipped. e2e: 516 passed.
+  - lint: the first pass failed only on `b2p data notice --check` (no NOTICE beside the scratch data.lock). After writing it, `make lint` RC 0: ruff, format (650 files), mypy (151 files), import_lint, call_lint, uv lock digest, NOTICE, hex lint.
+- Bench: not run. The judged bench waits for the lead's quiet window.
+
+### NEXT
+- Lead check of `61aaa5b` (a checker in a detached copy), then the judged bench in the quiet window.
+- Carryover kept: the D-4.9 CI REST fetch stays local-only.
+
+READY: unblocks V24, V25, V30, V34
