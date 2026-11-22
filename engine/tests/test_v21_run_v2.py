@@ -747,6 +747,7 @@ def test_a_1x_run_writes_no_demand_field(tmp_path: Path, data: Path) -> None:
         assert not set(aggregate.DEMAND_FIELDS) & set(row)
     manifest = json.loads((one / "manifest.json").read_text(encoding="utf-8"))
     assert "demand_limited" not in manifest
+    assert "builder_floor" not in manifest  # V30 G2: 1.x manifest bytes unchanged
     assert aggregate.DEMAND_LIMITED_PLANTED not in (one / "run.log").read_text()
 
 

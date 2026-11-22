@@ -1202,6 +1202,10 @@ class RunManifest(BaseModel):
     # V21 (team lead decision 2026-11-22): per scenario, whether the 2.x state
     # headline is demand-limited; None (left out of the file) on a 1.x run.
     demand_limited: dict[str, "DemandLimitedSummary"] | None = None
+    # V30 (lead F1, 2026-11-22, D-1.39 (d)): the builder-response floor of a 2.x run
+    # whose option rule's registered e0 is above the fitted e range; every state and
+    # county difference Figure then carries its badge and label. None otherwise.
+    builder_floor: "BuilderFloor | None" = None
 
     @model_validator(mode="before")
     @classmethod
@@ -1302,7 +1306,28 @@ class DemandLimitedSummary(BaseModel):
     threshold_label: str | None
 
 
-RunManifest.model_rebuild()  # its demand_limited names DemandLimitedSummary
+class BuilderFloor(BaseModel):
+    """The builder-response floor of a 2.x run (lead F1, 2026-11-22, D-1.39 (d)): the
+    run's option rule, its registered mechanical response e0 (protocol.yaml
+    beta_floor), the top of the fitted file's e range (its e_to_beta, written from the
+    e prior high) and the floor label; e0 is above that top, so every study value
+    sits below the floor."""
+
+    model_config = _STRICT
+
+    option_rule: str = Field(min_length=1)
+    e0: float
+    e_high: float
+    label: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _above(self) -> "BuilderFloor":
+        if not self.e0 > self.e_high:
+            raise ValueError("a builder floor needs e0 above the top of the e range")
+        return self
+
+
+RunManifest.model_rebuild()  # demand_limited and builder_floor name later models
 
 
 class CountyResult(BaseModel):

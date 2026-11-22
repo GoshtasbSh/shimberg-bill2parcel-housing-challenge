@@ -153,5 +153,48 @@
    "clause_id": "synthetic-clause-1",
    "text": "Synthetic clause for tests only (synthetic)."
   }
- ]
+ ],
+ "place_rollup": {
+  "_about": "V30 (A2-10 UI): a synthetic place rollup unit in the shape b2p.places.place_unit writes; every number and name is made up, and matches_county is null because nothing was checked.",
+  "run_hash": "cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe",
+  "unit": "places",
+  "counties": [
+   {
+    "county_fips": "12001",
+    "scenario": "synthetic_scenario",
+    "places": [
+     {
+      "place": "1299901",
+      "name": "Example Town A (synthetic)",
+      "median": 900,
+      "p10": 400,
+      "p90": 1600
+     },
+     {
+      "place": "1299902",
+      "name": "Example Town B (synthetic)",
+      "median": 500,
+      "p10": 200,
+      "p90": 900
+     }
+    ],
+    "unincorporated": {
+     "median": 300,
+     "p10": 150,
+     "p90": 520
+    },
+    "new_plat": {
+     "median": 0,
+     "p10": 0,
+     "p90": 0
+    },
+    "county": {
+     "median": 1729,
+     "p10": 806,
+     "p90": 2954
+    },
+    "matches_county": null
+   }
+  ]
+ }
 }

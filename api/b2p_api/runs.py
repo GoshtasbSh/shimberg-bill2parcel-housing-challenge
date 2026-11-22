@@ -31,12 +31,14 @@ from b2p.public import (
     BETA_SWEEP_FILE,
     DEFAULT_SCENARIOS,
     OUTCOME_DRAWS_FILE,
+    PLACE_UNIT_FILE,
     RESULT_FILES,
     STORE,
     BetaSweepRow,
     CountyResult,
     FunnelStage,
     LayerManifest,
+    Level,
     Metric,
     RunManifest,
     StateResult,
@@ -984,6 +986,63 @@ def get_counties(
     return [
         r for r in _results(folder, "counties.json", _COUNTIES) if r.scenario == name
     ]
+
+
+class PlaceUnitRow(Level):
+    """One place of the unit: its GEOID, its Census name (or None) and its band."""
+
+    place: str = Field(min_length=1)
+    name: str | None
+
+
+class PlaceUnitCounty(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    county_fips: str = Field(pattern=r"^\d{5}$")
+    scenario: str = Field(min_length=1)
+    places: list[PlaceUnitRow]
+    unincorporated: Level
+    new_plat: Level
+    county: Level
+    matches_county: bool | None
+
+    @field_validator("places")
+    @classmethod
+    def _unique(cls, value: list[PlaceUnitRow]) -> list[PlaceUnitRow]:
+        ids = [p.place for p in value]
+        if len(ids) != len(set(ids)):
+            raise ValueError("place ids repeat")
+        return value
+
+
+class PlacesUnit(BaseModel):
+    """The place rollup unit a 2.x run writes (b2p.places.place_unit, A2-10 UI)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_hash: str
+    unit: Literal["places"]
+    counties: list[PlaceUnitCounty]
+
+
+@router.get("/projects/{project_id}/runs/{run_id}/places")
+def get_places(project_id: str, run_id: str, s: SettingsDep) -> PlacesUnit:
+    """Return the run's place rollup unit (V30, A2-10 UI): 404 no_places for a run
+    that wrote none (1.x, or before V30), 409 bad_places for a file that is not the
+    run's well formed unit."""
+    _, folder, m = project_run(s, project_id, run_id)
+    path = folder / PLACE_UNIT_FILE
+    if not path.is_file():
+        raise Refusal(404, "no_places", "This run has no place rollup.")
+    try:
+        unit = PlacesUnit.model_validate_json(path.read_bytes())
+    except ValueError as exc:
+        raise Refusal(
+            409, "bad_places", "This run's place rollup is not readable."
+        ) from exc
+    if unit.run_hash != m.run_hash:
+        raise Refusal(409, "bad_places", "This place rollup belongs to another run.")
+    return unit
 
 
 @router.get("/projects/{project_id}/runs/{run_id}/funnel")
