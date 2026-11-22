@@ -264,6 +264,95 @@ class AlachuaSweepV2(Case):
         return Sample({"process wall": wall})
 
 
+# V27 (lead GO 2026-11-22): publish of the real Alachua 2.x run the sweep case swept.
+PUBLISH_FIXTURE_K = 5  # fixture value only, never the published k (NOT FOUND)
+
+
+def publish_bytes(out: Path, run_id: str) -> dict[str, float]:
+    """Return the byte counts of one published run's site: its run.json, beta sweep
+    and place unit (0 when absent), the whole site and the first load (bills.json,
+    publish.json and run.json)."""
+    from b2p.publish import (
+        BILLS_FILE,
+        MANIFEST_FILE,
+        PLACES_UNIT_FILE,
+        RUN_FILE,
+        RUNS_DIR,
+    )
+    from b2p.runs import BETA_SWEEP_FILE
+
+    def size(p: Path) -> float:
+        return float(p.stat().st_size) if p.is_file() else 0.0
+
+    run = out / RUNS_DIR / run_id
+    head = size(out / BILLS_FILE) + size(out / MANIFEST_FILE)
+    return {
+        "run_json_bytes": size(run / RUN_FILE),
+        "beta_sweep_bytes": size(run / BETA_SWEEP_FILE),
+        "places_unit_bytes": size(run / PLACES_UNIT_FILE),
+        "site_bytes": float(
+            sum(p.stat().st_size for p in out.rglob("*") if p.is_file())
+        ),
+        "first_load_bytes": head + size(run / RUN_FILE),
+    }
+
+
+class AlachuaPublishV2(Case):
+    """b2p publish of the last run the Alachua 2.x case wrote and the sweep case
+    swept: the publish wall and the static bytes (RUNBOOK-v2 V27 Bench). The run and
+    its sweep are linked into a temp workspace, never copied; k is a fixture."""
+
+    name = "alachua_publish_v2"
+    needs = ("alachua_simulate_v2", "alachua_sweep_v2")
+
+    def __init__(self, sim: AlachuaSimulateV2) -> None:
+        self.sim = sim
+
+    def skip_reason(self) -> str | None:
+        reason = self.sim.skip_reason()
+        if reason is not None:
+            return reason
+        run = self.sim.last_run
+        if run is None:
+            return f"SKIPPED: {self.sim.name} produced no run to publish"
+        if not (run.parent / f"{run.name}-sweep").is_dir():
+            return f"SKIPPED: run {run.name} has no beta sweep (run alachua_sweep_v2)"
+        return None
+
+    def setup(self, work: Path) -> None:
+        assert self.sim.last_run is not None  # noqa: S101 (skip_reason checked it)
+        import json
+
+        run = self.sim.last_run
+        project = work / "workspace" / "projects" / "bench"
+        runs = project / "runs"
+        runs.mkdir(parents=True)
+        (runs / run.name).symlink_to(run.resolve(), target_is_directory=True)
+        sweep = run.parent / f"{run.name}-sweep"
+        (runs / sweep.name).symlink_to(sweep.resolve(), target_is_directory=True)
+        body = {
+            "id": "bench",
+            "title": "Bench: real Alachua 2.x run",
+            "label": "bench only, fixture k",
+            "published_run_id": run.name,
+            "archived_run_ids": [],
+        }
+        (project / "project.json").write_text(json.dumps(body), encoding="utf-8")
+        (work / "publish.yaml").write_text(
+            f"k: {PUBLISH_FIXTURE_K}\n", encoding="utf-8"
+        )
+
+    def run(self, work: Path) -> Sample:
+        assert self.sim.last_run is not None  # noqa: S101 (skip_reason checked it)
+        out = work / "site"
+        cmd = [_b2p(), "publish", "--workspace", str(work / "workspace"),
+               "--out", str(out), "--config", str(work / "publish.yaml")]  # fmt: skip
+        wall, _ = _call(cmd, REPO)
+        return Sample(
+            {"process wall": wall}, publish_bytes(out, self.sim.last_run.name)
+        )
+
+
 class SampleSimulate(_Simulate):
     """The synthetic store of make reproduce-sample, simulated with default draws."""
 
@@ -468,6 +557,7 @@ def default_cases() -> list[Case]:
         AlachuaReproduce(sim),
         v2 := AlachuaSimulateV2(),
         AlachuaSweepV2(v2),
+        AlachuaPublishV2(v2),
         SampleSimulate(),
         AlachuaWalknet(),
         HazardEvaluate(),

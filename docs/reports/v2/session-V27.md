@@ -314,4 +314,16 @@ Main d981053 merged into v3/V27 (one conflict, the Makefile .PHONY line: main's 
 - Targeted engine tests 197 passed, 2 skipped; bench tests 6 passed. No full suite (lock rule).
 - Bench: publish adds one read and one sha256 of a small JSON per run; no engine path changes. The publish bench case is unchanged and waits for the lead's quiet window.
 
+## Publish bench case on a real Alachua 2.x run (lead GO 2026-11-22)
+
+Target declared before any measure of this case (lead rule). The lead runs the judged A/B in a quiet window; this session does not judge it.
+
+- Case: `alachua_publish_v2` in bench/cases, after `alachua_sweep_v2`. It publishes the run that case just swept (real Alachua, county 11, the real fitted 12001 file, 1,024 draws). It runs `b2p publish` with a fixture k (5, never the published k) over a temp workspace that links the run folder and its sweep folder, with no copies.
+- Recorded per sample: process wall (s); bytes of run.json, beta_sweep.json, places_unit.json (0 while the run's manifest does not list one, that is until V30 merges), the whole site, and the first load (bills.json, publish.json, run.json).
+- Wall target (`estimate`, declared 2026-11-22): median warm process wall <= 2.0 s for one published run, CLI start included. Basis: the synthetic smoke publish took 7.2 ms in process for 5,328 bytes. The process wall adds the b2p CLI start plus one answers_from_run read and one sha256 of the sweep and place unit. NOT MEASURED on the real run before this line was written.
+- Hard limit (ARCH-19): every run folder <= 25 MB; publish itself refuses above that.
+- Regression rule: a later change that moves the judged median above the target, or by more than the case's noise band against the lead's baseline, is reverted.
+- Tests first (3 new in bench/tests/test_cases.py, all failed before the code): order after the sweep case and shared skip; skip without a run or its sweep; the run and sweep are symlinks (no copy), project and fixture k written, wall and the five byte counts recorded, the run folder untouched.
+- Smoke after the target was written (one sample each, in process, NOT judged, load 20.3, 2026-11-22): simulate_v2 15.7 s, sweep_v2 28.9 s, publish_v2 process wall 1.365 s; run.json 18,055 B, beta_sweep.json 48,131 B, places_unit.json 0 B (V30 not merged), site 66,520 B, first load 18,367 B. This is a smoke run to show the case works, not a result.
+
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead -> V27 (resume)
