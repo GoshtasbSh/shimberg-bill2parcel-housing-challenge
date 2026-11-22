@@ -1,0 +1,258 @@
+"""Tests for the live worker shell: one bounded child that answers slider requests
+outside the API process, with a per-request time limit, a watchdog-only memory cap,
+respawn after a kill, and a job fallback instead of any partial answer.
+
+Session V25 made them (BN-1, D-4.2, D-4.5, ARCH-16). The evaluate handler is a planted
+stub: the real evaluate over the mapped store waits for V23.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import signal
+import threading
+import time
+
+import pytest
+from b2p_api import live, supervisor
+
+ECHO = """
+def h_evaluate(args):
+    return {"echo": args, "pid": os.getpid()}
+HANDLERS["evaluate"] = h_evaluate
+"""
+SLOW = """
+import time
+def h_evaluate(args):
+    time.sleep(args.get("sleep", 0))
+    return {"pid": os.getpid()}
+HANDLERS["evaluate"] = h_evaluate
+"""
+REFUSE = """
+def h_evaluate(args):
+    raise ValueError("no such run")
+HANDLERS["evaluate"] = h_evaluate
+"""
+HOG = """
+def h_evaluate(args):
+    keep = []
+    for _ in range(200):
+        keep.append(bytearray(8 << 20))
+        for i in range(0, len(keep[-1]), 4096):
+            keep[-1][i] = 1
+    return {"n": len(keep)}
+HANDLERS["evaluate"] = h_evaluate
+"""
+HUGE = """
+def h_evaluate(args):
+    return {"blob": "x" * (args["n"])}
+HANDLERS["evaluate"] = h_evaluate
+"""
+ENV = """
+def h_evaluate(args):
+    return {"env": sorted(os.environ)}
+HANDLERS["evaluate"] = h_evaluate
+"""
+
+
+def group_gone(pgid: int, timeout_s: float = 5.0) -> bool:
+    end = time.monotonic() + timeout_s
+    while time.monotonic() < end:
+        if not supervisor.group_alive(pgid):
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def worker(handlers: str, **kw: object) -> live.LiveWorker:
+    env = supervisor.child_env(engine=True)
+    return live.LiveWorker(env, handlers=handlers, **kw)  # type: ignore[arg-type]
+
+
+def test_evaluate_runs_in_a_child_never_in_the_api_process() -> None:
+    w = worker(ECHO)
+    try:
+        out = w.evaluate({"fee": 1000})
+        assert out["echo"] == {"fee": 1000}
+        assert out["pid"] != os.getpid()
+        assert out["pid"] == w.pid
+    finally:
+        w.close()
+
+
+def test_the_worker_is_kept_between_requests() -> None:
+    w = worker(ECHO)
+    try:
+        first = w.evaluate({})["pid"]
+        assert all(w.evaluate({"i": i})["pid"] == first for i in range(20))
+    finally:
+        w.close()
+
+
+def test_a_request_over_the_time_limit_falls_back_to_a_job_and_kills_the_worker() -> (
+    None
+):
+    w = worker(SLOW, time_limit_s=0.3)
+    try:
+        pid = w.evaluate({})["pid"]
+        start = time.monotonic()
+        with pytest.raises(live.LiveFallback) as hit:
+            w.evaluate({"sleep": 30})
+        assert hit.value.reason == "time_limit"
+        assert time.monotonic() - start < 3.0
+        assert group_gone(pid)
+        # The next request gets a fresh worker and a whole answer.
+        assert w.evaluate({})["pid"] != pid
+    finally:
+        w.close()
+
+
+def test_a_killed_worker_is_respawned_on_the_next_request() -> None:
+    w = worker(ECHO)
+    try:
+        pid = w.evaluate({})["pid"]
+        os.killpg(pid, signal.SIGKILL)
+        assert group_gone(pid)
+        out = w.evaluate({"after": 1})
+        assert out["pid"] != pid
+        assert out["echo"] == {"after": 1}
+        assert w.restarts == 1
+    finally:
+        w.close()
+
+
+def test_a_refusal_in_the_child_is_an_error_and_keeps_the_worker() -> None:
+    w = worker(REFUSE)
+    try:
+        pid = w.pid
+        with pytest.raises(live.LiveError, match="no such run"):
+            w.evaluate({})
+        assert w.pid == pid
+        assert supervisor.group_alive(pid)
+    finally:
+        w.close()
+
+
+def test_the_memory_watchdog_kills_a_worker_over_its_cap_and_falls_back() -> None:
+    w = worker(HOG, mem_cap_mb=256, time_limit_s=20.0)
+    try:
+        pid = w.pid
+        with pytest.raises(live.LiveFallback) as hit:
+            w.evaluate({})
+        assert hit.value.reason == "memory_cap"
+        assert group_gone(pid)
+    finally:
+        w.close()
+
+
+def test_a_reply_over_the_size_cap_is_never_read_whole_and_falls_back() -> None:
+    w = worker(HUGE, reply_max_bytes=1 << 16)
+    try:
+        pid = w.pid
+        assert w.evaluate({"n": 10})["blob"] == "x" * 10
+        with pytest.raises(live.LiveFallback) as hit:
+            w.evaluate({"n": 1 << 20})
+        assert hit.value.reason == "bad_reply"
+        assert group_gone(pid)
+        assert w.evaluate({"n": 3})["blob"] == "xxx"
+    finally:
+        w.close()
+
+
+def test_a_second_request_waits_and_falls_back_when_the_worker_stays_busy() -> None:
+    w = worker(SLOW, time_limit_s=1.0)
+    w.evaluate({})
+    errors: list[str] = []
+
+    def slow() -> None:
+        try:
+            w.evaluate({"sleep": 0.8})
+        except live.LiveFallback as exc:
+            errors.append(exc.reason)
+
+    try:
+        t = threading.Thread(target=slow)
+        t.start()
+        time.sleep(0.1)
+        with pytest.raises(live.LiveFallback) as hit:
+            w.evaluate({}, time_limit_s=0.2)
+        assert hit.value.reason == "busy"
+        t.join()
+        assert errors == []
+    finally:
+        w.close()
+
+
+def test_the_worker_sees_only_the_engine_allowlist(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("B2P_LLM_API_KEY", "planted-not-a-key")
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.invalid:1")
+    w = worker(ENV)
+    try:
+        names = set(w.evaluate({})["env"]) - {"__CF_USER_TEXT_ENCODING"}
+        assert names <= set(supervisor.BASE_ENV + supervisor.ENGINE_ENV)
+        assert "B2P_LLM_API_KEY" not in names
+    finally:
+        w.close()
+
+
+def test_close_empties_the_group_and_leaks_no_fds() -> None:
+    before = len(os.listdir("/dev/fd"))
+    w = worker(SLOW, time_limit_s=0.2)
+    pids = [w.pid]
+    for _ in range(3):
+        with pytest.raises(live.LiveFallback):
+            w.evaluate({"sleep": 5})
+        pids.append(w.evaluate({})["pid"])
+    w.close()
+    assert all(group_gone(p) for p in pids)
+    assert len(os.listdir("/dev/fd")) <= before
+    with pytest.raises(live.LiveFallback) as hit:
+        w.evaluate({})
+    assert hit.value.reason == "closed"
+
+
+def test_the_default_worker_answers_ping_and_says_evaluate_is_not_built() -> None:
+    w = live.LiveWorker(supervisor.child_env(engine=True))
+    try:
+        assert w.request("ping", {})["pid"] == w.pid
+        with pytest.raises(live.LiveError, match="not built"):
+            w.evaluate({})
+    finally:
+        w.close()
+
+
+def test_a_request_is_one_json_line_and_args_must_serialise() -> None:
+    w = worker(ECHO)
+    try:
+        with pytest.raises(TypeError):
+            w.evaluate({"bad": object()})
+        # A newline inside a string never splits the frame.
+        assert w.evaluate({"s": "a\nb"})["echo"] == {"s": "a\nb"}
+        assert json.dumps(w.evaluate({"x": 0.1})["echo"]) == '{"x": 0.1}'
+    finally:
+        w.close()
+
+
+ENDLESS = """
+import time
+def h_evaluate(args):
+    _b2p_out.write("x" * (1 << 20))
+    _b2p_out.flush()
+    time.sleep(30)
+HANDLERS["evaluate"] = h_evaluate
+"""
+
+
+def test_an_endless_reply_line_stops_at_the_size_cap_not_the_time_limit() -> None:
+    w = worker(ENDLESS, reply_max_bytes=1 << 16, time_limit_s=10.0)
+    try:
+        start = time.monotonic()
+        with pytest.raises(live.LiveFallback) as hit:
+            w.evaluate({})
+        assert hit.value.reason == "bad_reply"
+        assert time.monotonic() - start < 5.0
+    finally:
+        w.close()
