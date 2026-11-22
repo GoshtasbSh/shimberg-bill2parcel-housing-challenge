@@ -1710,6 +1710,7 @@ export interface components {
             label: string;
             /** Line */
             line: string;
+            place: components["schemas"]["LotPlaceOut"] | null;
             /** Sides */
             sides: components["schemas"]["LotSideOut"][];
         };
@@ -1737,6 +1738,25 @@ export interface components {
             units: number;
             /** Valid */
             valid: boolean;
+        };
+        /**
+         * LotPlaceOut
+         * @description The lot's store facts: zoning class and source, zoning code, acres, DOR use
+         *     code; never an owner field.
+         */
+        LotPlaceOut: {
+            /** Acres */
+            acres: number | null;
+            /** County Fips */
+            county_fips: string;
+            /** Use Code */
+            use_code: string | null;
+            /** Zoning Class */
+            zoning_class: string | null;
+            /** Zoning Code */
+            zoning_code: string | null;
+            /** Zoning Source */
+            zoning_source: string | null;
         };
         /**
          * LotSideOut

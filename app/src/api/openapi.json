@@ -2788,6 +2788,16 @@
             "title": "Line",
             "type": "string"
           },
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LotPlaceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sides": {
             "items": {
               "$ref": "#/components/schemas/LotSideOut"
@@ -2799,6 +2809,7 @@
         "required": [
           "line",
           "label",
+          "place",
           "sides",
           "facts",
           "changes"
@@ -2867,6 +2878,80 @@
           "g_positive_share"
         ],
         "title": "LotOptionOut",
+        "type": "object"
+      },
+      "LotPlaceOut": {
+        "description": "The lot's store facts: zoning class and source, zoning code, acres, DOR use\ncode; never an owner field.",
+        "properties": {
+          "acres": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acres"
+          },
+          "county_fips": {
+            "title": "County Fips",
+            "type": "string"
+          },
+          "use_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Use Code"
+          },
+          "zoning_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zoning Class"
+          },
+          "zoning_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zoning Code"
+          },
+          "zoning_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zoning Source"
+          }
+        },
+        "required": [
+          "county_fips",
+          "zoning_class",
+          "zoning_source",
+          "zoning_code",
+          "acres",
+          "use_code"
+        ],
+        "title": "LotPlaceOut",
         "type": "object"
       },
       "LotSideOut": {

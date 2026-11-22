@@ -89,6 +89,7 @@ def test_the_2x_parcel_card(
     card = body["card"]
     assert card["line"] == A17_LINE
     assert card["label"] == UNCAPPED_LABEL
+    assert card["place"]["county_fips"] == "12001"
     sides = {(s["scenario"], s["side"]) for s in card["sides"]}
     assert ("today", "today") in sides and any(s[1] == "bill" for s in sides)
     for s in card["sides"]:

@@ -61,6 +61,7 @@ from b2p.public import (
     lot_changes,
     lot_facts,
     lot_outlook,
+    lot_place,
     lot_run,
     navigator_provider,
 )
@@ -245,12 +246,25 @@ class LotChangesOut(BaseModel):
     fit_limits: list[FitLimitOut]
 
 
+class LotPlaceOut(BaseModel):
+    """The lot's store facts: zoning class and source, zoning code, acres, DOR use
+    code; never an owner field."""
+
+    county_fips: str
+    zoning_class: str | None
+    zoning_source: str | None
+    zoning_code: str | None
+    acres: float | None
+    use_code: str | None
+
+
 class LotCard(BaseModel):
     """The A1-7 card of a 2.x run (V28b WP3): the A1-7 line, the uncapped label,
     every side's chance, the priced options and What changed here and why."""
 
     line: str
     label: str
+    place: LotPlaceOut | None
     sides: list[LotSideOut]
     facts: list[OptionFactsOut]
     changes: list[LotChangesOut]
@@ -1244,6 +1258,7 @@ def lot_card(s: Settings, folder: Path, co_no: int, parcel_id: str) -> LotCard |
             return None
         facts = lot_facts(ctx, co_no, parcel_id) or []
         changes = lot_changes(ctx, co_no, parcel_id, s.data_dir) or []
+        place = lot_place(ctx, co_no, parcel_id, s.data_dir)
     except (OSError, ValueError) as exc:
         raise Refusal(409, "card_refused", _sentence_of(exc)) from None
     sides = [
@@ -1261,6 +1276,7 @@ def lot_card(s: Settings, folder: Path, co_no: int, parcel_id: str) -> LotCard |
     return LotCard(
         line=A17_LINE,
         label=UNCAPPED_LABEL,
+        place=None if place is None else LotPlaceOut(**dataclasses.asdict(place)),
         sides=sides,
         facts=[OptionFactsOut(**dataclasses.asdict(f)) for f in facts],
         changes=[LotChangesOut.model_validate(dataclasses.asdict(c)) for c in changes],
