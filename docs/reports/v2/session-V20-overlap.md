@@ -44,6 +44,30 @@ A refused bulletin no longer prints its value. Before, CeilingBasis.line printed
   - figure.py uncapped_line would crash on a None median (crash class).
   - runs.origin_ceiling_bases has no caller until V26 WP2 is built.
 
+## Lead follow-up 2: the two outside-the-class items and the 8 modules (2026-11-22)
+
+Main fecd521 was merged into the branch as d017787, with no conflicts.
+
+- (a) fit_write.py `_wp3_inputs` (92f9ea8). It turned a NaN s_exist share into 0 (nan_to_num), a NaN NB k into 0, and a NaN rho_y class into 0, with no stamp, into the fitted file's nb_k and rho_y.
+  - Reachable on real Alachua: no. The used fit years 2016 to 2019 have 0 NaN share cells at lag 1, and every class has 4 cells.
+  - nb_k class 3 (3-4 units) = 0.0 is the documented Poisson rule (k <= 0; poisson True), not a NaN.
+  - Reachable on other inputs: yes. A class with no fit-year cells gives NaN k, and a class with zero residual variance gives NaN rho.
+  - Fix: `wp3_checked` refuses (ValueError) a non-finite share, k or rho. It keeps the Poisson clamp.
+  - Real Alachua nb_k [0.02536, 0.70737, 0.0, 0.36489] and rho_y by class [-0.2076, 0.1164, -0.4167, 0.0316] are unchanged.
+  - Tests: engine/tests/test_v20_refused_values.py (5).
+- (b) figure.py `uncapped_line` with a None median. Reachable: no.
+  - Level is strict (`allow_inf_nan=False`, median a required float), so None or NaN raises when the Level is built (aggregate._level, demand_fields) and never reaches the line.
+  - runs.summary_lines already checks `all(sides)` first.
+  - Draws are always 1 or more; an empty county set sums to 0.
+  - A regression test pins this (Level refuses a None or NaN median; the line formats a valid Level).
+- 8 modules (scenario, eligibility, proforma, baseline_build, fees, insurance, options, setaside): read by a Sonnet subagent, and the key item was checked here on the scratch store.
+  1. insurance.py:222 `_finite` turns a NaN flood or wind part into 0 with no per-parcel found flag. Reachable on real Alachua: no. NFIP as of 2026-09-01 has single_family 1,828 rows ($820 per unit) and multi_unit 129 rows (644 units, $300 per unit); OIR wind is $2,525. Only a parcel with a NULL county_fips could get 0. LATENT, not fixed. Fix idea: per-parcel insurance_flood_found and insurance_wind_found columns.
+  2. proforma.py:693 fills NOT FOUND parking with cfg.parking_not_found. Reachable: no with the default `not_found_as_missing_input` on (the option goes to missing_inputs, not computed); yes only if a user turns it off. LATENT.
+  3. pipeline.py sale_ratio and just_over_market NaN become 1.0. This is labelled in the run's sales and acquisition reports ("a parcel whose cell is NOT FOUND keeps just value (ratio 1)"), so it is not this class.
+  4. scenario.py:1862-1870 `_bound` at_most clears the NOT FOUND flag when the current value is NaN. Reachable: no; no shipped rules file uses `op: at_most`. LATENT.
+  5. scenario.py `_parking` skips a null-valued rule silently. It prints no value, so it is not this class.
+  - Checked and not bugs: fees (fee_complete and fee_missing travel with the partial sum), set-aside (utility allowance 0 labelled), proforma NaN costs (ok False, not computed), baseline_build (kinds and notes), eligibility (not_found and proxy_flag set).
+
 ## Real Alachua (run 01406e66, fl-2026q3.yaml, 1,000 draws, seed 42; calibrate on copies of manifest.json and counties.json)
 
 | | before (main 9bd3ace) | after (this branch) |
