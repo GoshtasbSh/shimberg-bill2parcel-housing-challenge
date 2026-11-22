@@ -145,8 +145,9 @@ def apply(
 
     zoning-verified off: zoning_class is the parcel's proxy class (proxy_class, read
     from parcel_joins row for row), zoning_source "proxy" where that class is set
-    else NULL, zoning_code NULL, as b2p.parcels._zoning writes with no verified
-    polygon. Refuse zoning-verified off without proxy_class. Other columns keep."""
+    else NULL, zoning_code and compat_dist_m NULL, as b2p.parcels writes with no
+    verified polygon. Refuse zoning-verified off without proxy_class. Other columns
+    keep."""
     if not off:
         return table
     names = [c for lid in off for c in COLUMNS.get(lid, ())]
@@ -166,5 +167,7 @@ def apply(
             ("zoning_source", source),
         ):
             table = table.set_column(table.schema.get_field_index(name), name, col)
-        table = _nulls(table, ["zoning_code"])
+        # V25b (checker B3): the compatibility distance is built from the verified
+        # zoning codes (b2p.parcels), so without them it is NULL, as the build writes
+        table = _nulls(table, ["zoning_code", "compat_dist_m"])
     return table

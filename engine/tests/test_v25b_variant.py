@@ -106,6 +106,17 @@ def test_zoning_verified_off_takes_the_proxy_class() -> None:
     assert got["just_value"].equals(_table()["just_value"])
 
 
+def test_zoning_verified_off_drops_the_compatibility_distance() -> None:
+    # checker 2026-11-22 (B3): compat_dist_m comes from the verified zoning codes, so
+    # a build without verified zoning has none and no compatibility rule applies
+    t = _table().append_column("compat_dist_m", pa.array([10.0, 50.0, None]))
+    got = layerset.apply(t, (ZONING,), proxy_class=pa.array(["a", "b", None]))
+    assert got["compat_dist_m"].to_pylist() == [None, None, None]
+    assert got.schema.field("compat_dist_m").type == pa.float64()
+    kept = layerset.apply(t, ("flood-nfhl",))
+    assert kept["compat_dist_m"].to_pylist() == [10.0, 50.0, None]
+
+
 def test_zoning_verified_off_without_the_proxy_column_is_refused() -> None:
     with pytest.raises(ValueError, match="refused"):
         layerset.apply(_table(), (ZONING,))
