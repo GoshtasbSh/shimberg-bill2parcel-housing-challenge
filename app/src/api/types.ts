@@ -228,6 +228,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/llm/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Providers
+         * @description The allowlisted hosts (llm_hosts.yaml) with the base url a compile sends, local
+         *     mode, the default model and the measured compiler score (V05d compiler_score).
+         *     The env file's key is read by load_config into a SecretStr and dropped here.
+         */
+        get: operations["list_providers_api_llm_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects": {
         parameters: {
             query?: never;
@@ -1253,6 +1275,25 @@ export interface components {
             today?: components["schemas"]["Level"] | null;
         };
         /**
+         * DefaultModel
+         * @description The model a compile uses with no provider choice: the env file's (kind
+         *     navigator, whatever allowlisted host it names) or the recorded replay of the
+         *     fixture bills. server_key says only whether the env file holds a key.
+         */
+        DefaultModel: {
+            /** Host */
+            host: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "navigator" | "replay";
+            /** Model */
+            model: string | null;
+            /** Server Key */
+            server_key: boolean;
+        };
+        /**
          * DemandLimitedSummary
          * @description One scenario's demand-limited summary in a 2.x run manifest (team lead
          *     decision 2026-11-22): the state share of draws where the ceiling binds, the flag
@@ -1610,6 +1651,42 @@ export interface components {
             /** Text */
             text: string;
         };
+        /**
+         * LlmHostOut
+         * @description One allowlisted model host as the Settings screen lists it (V28b).
+         */
+        LlmHostOut: {
+            /** Adapter */
+            adapter: string;
+            /** Base Url */
+            base_url: string;
+            /** Host */
+            host: string;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+        };
+        /**
+         * MeasuredScore
+         * @description The committed compiler evaluation totals of the one measured host and model.
+         */
+        MeasuredScore: {
+            /** Gold */
+            gold: number;
+            /** Host */
+            host: string;
+            /** Inputs */
+            inputs: number;
+            /** Matched */
+            matched: number;
+            /** Model */
+            model: string;
+            /** Precision */
+            precision: number;
+            /** Recall */
+            recall: number;
+        };
         /** Narrowing */
         Narrowing: {
             /** Use Codes */
@@ -1850,6 +1927,19 @@ export interface components {
             base_url: string;
             /** Model */
             model: string;
+        };
+        /**
+         * Providers
+         * @description GET /llm/providers: everything the provider picker needs, never a key.
+         */
+        Providers: {
+            default: components["schemas"]["DefaultModel"];
+            /** Hosts */
+            hosts: components["schemas"]["LlmHostOut"][];
+            /** Local Mode */
+            local_mode: boolean;
+            /** Scores */
+            scores: components["schemas"]["MeasuredScore"][];
         };
         /**
          * RecordedRule
@@ -3233,6 +3323,71 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    list_providers_api_llm_providers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Providers"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

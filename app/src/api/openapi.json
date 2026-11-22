@@ -1627,6 +1627,53 @@
         "title": "CountyResult",
         "type": "object"
       },
+      "DefaultModel": {
+        "description": "The model a compile uses with no provider choice: the env file's (kind\nnavigator, whatever allowlisted host it names) or the recorded replay of the\nfixture bills. server_key says only whether the env file holds a key.",
+        "properties": {
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "kind": {
+            "enum": [
+              "navigator",
+              "replay"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "server_key": {
+            "title": "Server Key",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "host",
+          "model",
+          "server_key"
+        ],
+        "title": "DefaultModel",
+        "type": "object"
+      },
       "DemandLimitedSummary": {
         "additionalProperties": false,
         "description": "One scenario's demand-limited summary in a 2.x run manifest (team lead\ndecision 2026-11-22): the state share of draws where the ceiling binds, the flag\nand its label, the threshold read and the threshold's label (None when the\nassumption set registers demand_limited_binding_share).",
@@ -2577,6 +2624,84 @@
         "title": "Limitation",
         "type": "object"
       },
+      "LlmHostOut": {
+        "description": "One allowlisted model host as the Settings screen lists it (V28b).",
+        "properties": {
+          "adapter": {
+            "title": "Adapter",
+            "type": "string"
+          },
+          "base_url": {
+            "title": "Base Url",
+            "type": "string"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "host",
+          "base_url",
+          "adapter"
+        ],
+        "title": "LlmHostOut",
+        "type": "object"
+      },
+      "MeasuredScore": {
+        "description": "The committed compiler evaluation totals of the one measured host and model.",
+        "properties": {
+          "gold": {
+            "title": "Gold",
+            "type": "integer"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "inputs": {
+            "title": "Inputs",
+            "type": "integer"
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "precision": {
+            "title": "Precision",
+            "type": "number"
+          },
+          "recall": {
+            "title": "Recall",
+            "type": "number"
+          }
+        },
+        "required": [
+          "host",
+          "model",
+          "precision",
+          "recall",
+          "matched",
+          "gold",
+          "inputs"
+        ],
+        "title": "MeasuredScore",
+        "type": "object"
+      },
       "Narrowing": {
         "additionalProperties": false,
         "properties": {
@@ -3192,6 +3317,40 @@
           "model"
         ],
         "title": "ProviderChoice",
+        "type": "object"
+      },
+      "Providers": {
+        "description": "GET /llm/providers: everything the provider picker needs, never a key.",
+        "properties": {
+          "default": {
+            "$ref": "#/components/schemas/DefaultModel"
+          },
+          "hosts": {
+            "items": {
+              "$ref": "#/components/schemas/LlmHostOut"
+            },
+            "title": "Hosts",
+            "type": "array"
+          },
+          "local_mode": {
+            "title": "Local Mode",
+            "type": "boolean"
+          },
+          "scores": {
+            "items": {
+              "$ref": "#/components/schemas/MeasuredScore"
+            },
+            "title": "Scores",
+            "type": "array"
+          }
+        },
+        "required": [
+          "hosts",
+          "local_mode",
+          "default",
+          "scores"
+        ],
+        "title": "Providers",
         "type": "object"
       },
       "RecordedRule": {
@@ -6524,6 +6683,75 @@
           }
         },
         "summary": "Refresh Layer"
+      }
+    },
+    "/api/llm/providers": {
+      "get": {
+        "description": "The allowlisted hosts (llm_hosts.yaml) with the base url a compile sends, local\nmode, the default model and the measured compiler score (V05d compiler_score).\nThe env file's key is read by load_config into a SecretStr and dropped here.",
+        "operationId": "list_providers_api_llm_providers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Providers"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Providers"
       }
     },
     "/api/projects": {

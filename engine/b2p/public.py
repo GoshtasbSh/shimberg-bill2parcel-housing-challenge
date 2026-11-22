@@ -76,6 +76,8 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "default_sampling",
         "fake_provider",
         "load_config",
+        "llm_hosts",  # V28b: the Settings screen lists the allowlist
+        "local_mode",  # V28b: and whether a loopback model is allowed
         "navigator_provider",
         "read_env_file",
     ),
@@ -226,7 +228,9 @@ if TYPE_CHECKING:
         check_base_url,
         default_sampling,
         fake_provider,
+        llm_hosts,
         load_config,
+        local_mode,
         navigator_provider,
         read_env_file,
     )
@@ -423,6 +427,8 @@ __all__ = [
     "layer_dir",
     "license_problem",
     "load_assumptions",
+    "llm_hosts",
+    "local_mode",
     "load_config",
     "load_evidence",
     "load_layer",
