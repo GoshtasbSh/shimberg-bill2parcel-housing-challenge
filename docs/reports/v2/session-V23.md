@@ -520,4 +520,23 @@ Carryover: D-4.9's "CI builds the Alachua atom table from a REST fetch at test t
    - Removed work: `hazard_run.merge` on Alachua, 0.0103 s CPU (median of 9, builder, NOT judged).
 - Checks: V23 tests plus test_v21_run_v2, v21_checkpoint, atoms, v21_sweep: 174 passed, 2 skipped. ruff, format (650 files), mypy (151 files), import_lint 0, call_lint 0. No full suite (targeted only).
 
+### V21 demand-limited merge (lead GO 2026-11-22: v3/V21 e5bd15e, then f3d858c)
+- `ccb9092` merges v3/V21 e5bd15e on a752e84. Conflicts were in simulate.py, hazard_run.py and runs.py, all resolved to keep both sides:
+  - `Simulated` keeps V23's `cell_units` and `cell_adu` and V21's `uncapped`; `simulate` returns all three.
+  - The run path's 2.x results go through `_v2_results`, which now takes V21's demand threshold and passes it to `state_results` and `se_results`. `_content` leaves the demand fields out of a 1.x `state.json`, as V21 does.
+  - `reproduce_from_atoms` passes `demand_limited_share` of the run's assumption set (an input it checks by hash), so the replay file needs no copy of it.
+  - The `_hazard_sim` 8-tuple is unchanged. `uncapped` rides on `Simulated`, which from-atoms remakes with the same code.
+- `1599bee` merges v3/V21 f3d858c on top (test-only: the run-to-end tests start their processes with `b2p.io.spawn`).
+- `736221d`, tests:
+  - `test_from_atoms_remakes_the_demand_limited_fields_byte_equal`: the run's state rows carry every DEMAND_FIELDS key, and the remade `state.json` and `se.json` are byte-equal.
+  - `test_from_atoms_uses_the_runs_demand_threshold_not_the_default`: a planted threshold of 0.3 reaches `_v2_results` in the run and in from-atoms. A mutant that passes the default in from-atoms fails it. The synthetic sample makes no unit, so no ceiling binds there; the threshold is checked where it is used.
+- Checks (targeted, no full suite):
+  - test_v23_*, test_v21_*, atoms, cli, cli_imports, call_lint, runs, aggregate, api test_runs and test_job_quota: 641 passed, 2 skipped.
+  - Before f3d858c, the same set had 6 fails in test_v21_checkpoint (forked children under load; 25 passed alone). After f3d858c: 0.
+  - ruff, mypy (151 files), import_lint, call_lint clean.
+- Real Alachua (2026-11-18 vintage, planted fit, fees + parking, 1,024 draws, seed 7; builder, NOT judged):
+  - The ceiling binds in 0.1914 (fees) and 0.2852 (parking) of draws; demand_limited False at the planted 0.5 threshold.
+  - from-atoms 3/3: matches True, 10 shas, Figures byte-equal. `state.json` and `se.json` are byte-equal, with every demand field equal. Local Alachua test 1 passed.
+  - Timings: run 11.07 s, from-atoms 4.57 / 4.46 / 4.46 s, full reproduce 10.59 s (load about 17).
+
 READY: unblocks V24, V25, V30, V34
