@@ -808,6 +808,20 @@ def _hazard_sim(
     )
 
 
+def _ledger_shas(rule_paths: Sequence[Path], data: Path) -> dict[str, str] | None:
+    """Return {rules input path: sha256 of the clause ledger beside it} for each rules
+    file with a regular-file ledger (b2p.compiler.ledger.ledger_paths), or None when
+    none has one (V27, lead decision 2026-11-22: a recorded input, not in run_hash)."""
+    from b2p.compiler.ledger import ledger_paths
+
+    out: dict[str, str] = {}
+    for p in rule_paths:
+        ledger = ledger_paths(p)[0]
+        if ledger.is_file() and not ledger.is_symlink():
+            out[_shown_in(p, data)] = _sha256(ledger)
+    return out or None
+
+
 def _file_inputs(
     rule_paths: Sequence[Path],
     rule_ids: Sequence[str],
@@ -1553,12 +1567,20 @@ def _run_simulation(
                 }
                 or None
             ),
+            ledgers=_ledger_shas(rule_paths, root),
         )
         # A 1.x manifest has no demand summary; a run off the floor (every 1.x run)
-        # no builder_floor key (V30 G2), so those manifests' bytes do not change.
+        # no builder_floor key (V30 G2), and a run with no clause ledger no ledgers
+        # key (V27), so those manifests' bytes do not change.
         left_out = {
             k
-            for k in ("demand_limited", "builder_floor", "adu_pooled", "set_aside_rent")
+            for k in (
+                "demand_limited",
+                "builder_floor",
+                "adu_pooled",
+                "set_aside_rent",
+                "ledgers",
+            )
             if getattr(manifest, k) is None
         }
         (scratch / "manifest.json").write_bytes(

@@ -437,4 +437,15 @@ Branch v3/V27-wp1c = v3/V27-static plus a merge of v3/V25 26a1917 (c6543a9, no c
 
 - Checks: vitest src/data, compare, results, charts 435 passed; static e2e 29 passed, 3 skipped; make lint rc 0. Full suite not run (lead lock).
 
+
+## Lead jobs 2026-11-22 evening (v3/V27-fix)
+
+| Job | Commit | What |
+|---|---|---|
+| Static perf budget | df0f9da | src/perf-budget.test.ts also builds `--mode static` and holds its first-route JS gzip to the 92,160 B cap. A cap of 92,000 fails it (92,089 B then). |
+| Headroom | 2e59f66 | Three changes, measured one by one, default / static first-route gz: base 92,104 / 92,089. (1) ENTRY_SHARED takes only react, react-dom, react-router and scheduler from node_modules, so the lazy validator's ajv runtime leaves the first route: 91,947 / 91,925. (2) No modulepreload polyfill: 91,682 / 91,677. Browsers with native modulepreload are unchanged; one without it (Safari before 17) fetches each chunk on import. (3) Brand and FixtureBanner in their own kit files (Marks.tsx and Panel.tsx re-export them), so PublicBars and PageState no longer pull Seal, TierChip, SourceMarker, Headline and Callout into the first route: 90,845 / 90,860. Headroom 1,315 / 1,300 B. A new test pins the marks and the ajv runtime out of both first routes (moving Brand back fails it). |
+| Ledger sha (lead option 1) | 7ba4f24 | RunManifest.ledgers: {rules input path: sha256 of <stem>-clause-ledger.csv} recorded at run time, a recorded input not in run_hash (it changes no number). Publish ships ledger.json only when every ledger it finds has the recorded sha; a ledger with no sha, another sha, or gone since the run leaves ledger.json out, so the page says "not computed". A run with no ledger has no ledgers key (manifest bytes unchanged). Tests: engine/tests/test_publish_rules.py (15, including a real livelocal run and a mixed run that kills the all-or-nothing mutant). Bench (run_simulation, synthetic, adu-benchmark + livelocal, 16 draws, 5 timed each, load 26 to 50, not judged): 0.329 s before, 0.360 s after, noise; _ledger_shas alone 0.233 ms per run. |
+
+- Checks: perf-budget 9 passed; vitest src/kit, src/data, gallery, App 436 passed; engine publish_rules 15, publish_run + manifests + runs + v23 reproduce 100 passed; static e2e 29 passed, 3 skipped; tsc clean.
+
 CARRYOVER: publish bench judged by the lead, sliders over the exported points (F6, D2d) -> V27 (resume)

@@ -1255,6 +1255,13 @@ class RunManifest(BaseModel):
     # the parcels it reaches and those whose 120% AMI cap rent is below market rent;
     # None (left out of the file) on a run without a set-aside.
     set_aside_rent: dict[str, dict[str, "SetAsideRent"]] | None = None
+    # V27 (lead decision 2026-11-22, D-4.12): the sha256 of the clause ledger beside
+    # each rules file of the run (<stem>-clause-ledger.csv), keyed by that rules
+    # input's path. A recorded input, not in run_hash: the ledger changes no number,
+    # it only says which clauses each rule models. publish ships ledger.json only when
+    # every ledger it finds has the sha recorded here. None (left out of the file)
+    # when no rules file of the run has a ledger, and in runs made before V27.
+    ledgers: dict[str, Hex64] | None = None
 
     @model_validator(mode="before")
     @classmethod
