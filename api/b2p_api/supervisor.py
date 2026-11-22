@@ -308,23 +308,44 @@ def spawn(
                 os.close(fd)
         raise
     for fd in child_ends:
-        os.close(fd)
-    from b2p.public import process_start  # lazy: API startup loads no engine module
+        with contextlib.suppress(OSError):
+            os.close(fd)
+    reaper: threading.Thread | None = None
+    try:
+        from b2p.public import process_start  # lazy: API startup loads no engine
 
-    child = Child(
-        pid=pid,
-        pgid=pid,
-        start=process_start(pid),
-        token=token,
-        stdin=parent["stdin"],
-        stdout=parent["stdout"],
-        stderr=parent["stderr"],
-    )
-    threading.Thread(
-        target=_reap, args=(child,), name=f"b2p-reap-{pid}", daemon=True
-    ).start()
-    if mem_cap_mb is not None:
-        watch_memory(child, mem_cap_mb)
+        child = Child(
+            pid=pid,
+            pgid=pid,
+            start=process_start(pid),
+            token=token,
+            stdin=parent["stdin"],
+            stdout=parent["stdout"],
+            stderr=parent["stderr"],
+        )
+        reaper = threading.Thread(
+            target=_reap, args=(child,), name=f"b2p-reap-{pid}", daemon=True
+        )
+        reaper.start()
+        if mem_cap_mb is not None:
+            watch_memory(child, mem_cap_mb)
+    except BaseException:
+        # V25 (lead item A): the child runs but its setup failed (a thread that
+        # cannot start, a failed start-time read). Kill its group, reap it here when
+        # no reaper runs, and close the parent's pipe ends, then re-raise: no orphan
+        # waits on stdin and no fd leaks.
+        with contextlib.suppress(OSError):
+            os.killpg(pid, signal.SIGKILL)
+        if reaper is not None and reaper.is_alive():
+            reaper.join(GONE_WAIT_S)
+        else:
+            with contextlib.suppress(ChildProcessError):
+                os.waitpid(pid, 0)
+        for end in parent.values():
+            if end is not None:
+                with contextlib.suppress(OSError):
+                    os.close(end)
+        raise
     return child
 
 
@@ -422,18 +443,21 @@ def kill_group(
     return False
 
 
-def stop_child(child: Child, grace_s: float = KILL_GRACE_S) -> bool:
+def stop_child(
+    child: Child, grace_s: float = KILL_GRACE_S, gone_s: float = GONE_WAIT_S
+) -> bool:
     """kill_group for a child's group, skipped when it cannot be ours any more.
 
     Once the reaper has seen the leader exit, its pid (the pgid) may be reused. The
     group is then signalled only when members are left and none of them leads the group
     (a member with pid == pgid is a new process that reused the id: never ours). An
-    empty group is already gone (V08 checker LOW: pgid reuse window)."""
+    empty group is already gone (V08 checker LOW: pgid reuse window). gone_s bounds
+    the wait for an empty group after SIGKILL (V25: a bounded live close)."""
     if child.returncode is not None:
         members = group_pids(child.pgid)
         if not members or child.pgid in members:
             return True
-    return kill_group(child.pgid, grace_s)
+    return kill_group(child.pgid, grace_s, gone_s)
 
 
 # -- finding a stopped server's children (ARCH-16 restore) --------------------------

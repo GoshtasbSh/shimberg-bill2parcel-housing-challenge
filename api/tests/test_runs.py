@@ -1749,3 +1749,52 @@ def test_a_standby_that_dies_after_it_took_the_args_is_not_retried(
     assert done["state"] == "failed"
     assert done["error"]["code"] == "internal"
     assert all(job is None for job in spawned)  # never a fresh retry child
+
+
+def test_a_standby_whose_spawn_setup_fails_never_fails_the_submit(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # V25 lead item A: a RuntimeError from spawn's setup after posix_spawn (a thread
+    # that cannot start) on the standby path is logged, never raised; the run then
+    # uses a fresh tokened child. spawn's own cleanup is tested in test_supervisor.
+    monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_STANDBY)
+    real_spawn = runs.supervisor.spawn
+    _failing_reaper = {"on": True}
+
+    def spawn(*args: Any, **kw: Any) -> Any:
+        if kw.get("job") is None and _failing_reaper["on"]:
+            raise RuntimeError("can't start new thread")
+        return real_spawn(*args, **kw)
+
+    monkeypatch.setattr(runs.supervisor, "spawn", spawn)
+    runs.prepare_standby(settings)  # logged, never raised
+    assert runs.standby_pid() is None
+    job = start_run(client, run_project)  # 202, not a 500
+    done = wait_job(client, job["id"])
+    assert done["error"]["reason"] == "Planted."
+    assert done["process"]["token"] == f"--b2p-job={job['id']}"
+
+
+def test_a_published_run_stays_done_when_the_next_standby_setup_fails(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    real_spawn = runs.supervisor.spawn
+    calls = {"n": 0}
+
+    def spawn(*args: Any, **kw: Any) -> Any:
+        if kw.get("job") is None:
+            calls["n"] += 1
+            if calls["n"] > 1:  # the standby prepared after the run is published
+                raise RuntimeError("can't start new thread")
+        return real_spawn(*args, **kw)
+
+    monkeypatch.setattr(runs.supervisor, "spawn", spawn)
+    job = wait_job(client, start_run(client, run_project)["id"])
+    assert job["state"] == "done", job
+    assert calls["n"] == 2

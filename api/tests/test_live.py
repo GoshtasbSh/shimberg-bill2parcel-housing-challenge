@@ -8,6 +8,7 @@ stub: the real evaluate over the mapped store waits for V23.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import signal
@@ -327,6 +328,58 @@ def test_close_during_a_worker_start_is_bounded_and_leaves_no_child() -> None:
     assert not t.is_alive()
     assert got and got[0] in ("start_failed", "closed")
     assert w._child is None
+
+
+def test_close_is_bounded_even_when_the_group_never_empties(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # V25 lead item B: kill_group may wait GONE_WAIT_S (10 s) for an empty group;
+    # close passes its remaining time down, so the whole close stays near its bound.
+    w = worker(SLOW, time_limit_s=60.0)
+    pid = w.pid
+    t = threading.Thread(target=lambda: _quiet(w, {"sleep": 60}))
+    t.start()
+    time.sleep(0.3)
+    monkeypatch.setattr(live, "LIVE_CLOSE_S", 0.5)
+    monkeypatch.setattr(live.supervisor, "group_alive", lambda pgid: True)
+    began = time.monotonic()
+    w.close()
+    took = time.monotonic() - began
+    monkeypatch.undo()
+    assert took < 2.0, took
+    t.join(15.0)
+    assert group_gone(pid)
+
+
+def test_close_of_an_idle_worker_is_bounded_when_its_group_never_empties(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    w = worker(ECHO)
+    pid = w.pid
+    monkeypatch.setattr(live, "LIVE_CLOSE_S", 0.5)
+    monkeypatch.setattr(live.supervisor, "group_alive", lambda pgid: True)
+    # A member left that is not the leader: stop_child still kills and waits.
+    monkeypatch.setattr(live.supervisor, "group_pids", lambda pgid: [pgid + 1])
+    # The leader is already dead, so a real killpg would fail fast: pretend a
+    # member still takes signals, the case where only gone_s bounds the wait.
+    real_signal = live.supervisor._signal_group
+
+    def signal_group(pgid: int, signum: int) -> bool:
+        real_signal(pgid, signum)
+        return True
+
+    monkeypatch.setattr(live.supervisor, "_signal_group", signal_group)
+    began = time.monotonic()
+    w.close()
+    took = time.monotonic() - began
+    monkeypatch.undo()
+    assert took < 2.0, took
+    assert group_gone(pid)
+
+
+def _quiet(w: live.LiveWorker, args: dict[str, Any]) -> None:
+    with contextlib.suppress(live.LiveFallback):
+        w.evaluate(args)
 
 
 def test_a_close_that_lands_during_the_spawn_stops_the_new_child(

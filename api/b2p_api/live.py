@@ -217,11 +217,14 @@ class LiveWorker:
                     if len(self._err) > 2 * LIVE_STDERR_TAIL:
                         del self._err[:-LIVE_STDERR_TAIL]
 
-    def _stop(self, child: supervisor.Child) -> None:
+    def _stop(
+        self, child: supervisor.Child, wait_s: float = supervisor.GONE_WAIT_S
+    ) -> None:
         """Kill the worker's group (SIGKILL at once: a stuck evaluate holds no state
-        worth a grace period) and close its pipes. The caller holds the lock."""
-        supervisor.stop_child(child, grace_s=0.0)
-        child.wait(supervisor.GONE_WAIT_S)
+        worth a grace period) and close its pipes. The caller holds the lock. wait_s
+        bounds each wait (empty group, leader reaped); close passes what is left."""
+        supervisor.stop_child(child, grace_s=0.0, gone_s=wait_s)
+        child.wait(wait_s)
         for name in ("stdin", "stdout"):
             fd = getattr(child, name)
             if fd is not None:
@@ -241,18 +244,24 @@ class LiveWorker:
         here), so that request reads EOF, falls back as crashed and releases the
         lock; then the pipes are closed under the lock. A request inside a worker
         start may hold the lock after its spawn but before it names the child, so the
-        kill is repeated while waiting, at most LIVE_CLOSE_S (BN FIX 6); that request
-        then sees the close itself and stops its child."""
+        kill is repeated while waiting (BN FIX 6); that request then sees the close
+        itself and stops its child. Every wait inside (lock, empty group, reap) gets
+        only the time left, so close returns within about LIVE_CLOSE_S plus one 50 ms
+        lock try (lead item B; kill_group alone could wait GONE_WAIT_S, 10 s)."""
         self._closed = True
         end = time.monotonic() + LIVE_CLOSE_S
+
+        def left() -> float:
+            return max(0.0, end - time.monotonic())
+
         while True:
             child = self._child
             if child is not None:
-                supervisor.stop_child(child, grace_s=0.0)
+                supervisor.stop_child(child, grace_s=0.0, gone_s=left())
             if self._lock.acquire(timeout=0.05):
                 try:
                     if self._child is not None:
-                        self._stop(self._child)
+                        self._stop(self._child, left())
                 finally:
                     self._lock.release()
                 return

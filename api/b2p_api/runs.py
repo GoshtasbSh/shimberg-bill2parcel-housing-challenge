@@ -177,11 +177,12 @@ def prepare_standby(s: Settings) -> None:
         child = supervisor.spawn(
             ["-I", "-c", code], env=env, stdin=True, mem_cap_mb=s.run_mem_mb
         )
-    except OSError as exc:
-        # BN FIX 1: a standby is only a speed-up. A failed spawn (EAGAIN, ENOMEM,
-        # too many open files) never fails a submit or a published run; the next
-        # run spawns its own child.
-        log.warning("no standby run child: %s", exc)
+    except Exception as exc:
+        # BN FIX 1 and lead item A: a standby is only a speed-up. A failed spawn
+        # (EAGAIN, ENOMEM, too many open files, a thread that cannot start: spawn
+        # has already killed that child and closed its fds) never fails a submit or
+        # a published run; the next run spawns its own child. Standby path only.
+        log.warning("no standby run child: %r", exc)
         return
     if child.start is None:  # no start-time proof for restore: never keep it
         _discard(child)
