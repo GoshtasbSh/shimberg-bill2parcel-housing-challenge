@@ -258,3 +258,18 @@ RECOVERED
 | rent_scale | 0.9, 0.95, 1.0, 1.05, 1.1 | 1.0 | plus or minus 10% of the run's rents |
 | r_dev | quantiles 0, 0.25, 0.5, 0.75, 1 of the TL13 range | 0.5 (the run's own drawn r) | D-1.43 range 0.5 to 1.0 spaces per unit, ADU 0 to 1.0 |
 | beta_quantile | sweep positions 0, 0.25, 0.5, 0.75, 1 | 0.0 (the run's own beta) | the fitted beta sweep on [0, beta_cap] |
+
+## WP1 BUILT: live evaluate route (D-4.2, D-4.5, D-4.6)
+- `api/b2p_api/evaluate.py` (new). `POST /api/projects/{id}/runs/{run}/evaluate` with `{lever, level}`. The order:
+  1. Refuse an unknown lever or unregistered level 400 (`unknown_lever`, `not_a_level`, the registered levels listed), a non-finite level 422, an unknown run 404, a run without a readable manifest 409 `run_not_finished`. All before any child is asked.
+  2. A point saved under the run (`levers/points/<lever>/<level>.json`) is returned as it is.
+  3. Else the live worker child (BN-1 `LiveWorker`, its own process, not behind the job runner) runs `b2p.levers.evaluate_point` over the live store's mapped tables within `LIVE_TIME_S` (1.0 s, `estimate`); the answer is saved and returned.
+  4. A `LiveFallback` (time limit, busy, crash, memory cap, bad reply, start failure) becomes a job (202, the Job). The job runs the same handler code in a one-shot supervised worker on the release tables, with a 600 s limit (`estimate`), and saves the point. A worker refusal (`LiveError`) is 409 `evaluate_refused`.
+- `GET .../points/{lever}/{level}` reads a saved point (404 `no_point` before it is made).
+- The live worker pre-imports the engine before it says ready, so the first request does not pay the import. The API lifespan closes it (`evaluate.close_live`), after the standby run child.
+- D-4.5: the slider and the job run one handler. Job bytes = live bytes because the engine point is the same from mapped and release tables (engine test). A synthetic store (the sample label) stamps `synthetic: true` through the handler args.
+- Tests first (`api/tests/test_evaluate.py`, 9), red then green. They plant the handler, because a 1.x sample run has no atoms. They cover: answered by a child pid != API pid; a slow point becomes a job, is saved, the next request reads it (same bytes as GET); live answers while a run holds the runner; a SIGKILLed worker respawns; bad lever, level and NaN refused; unknown or unfinished run refused; the worker dies with the API. Mutant: saved-point read dropped, the slow test fails.
+- openapi.json and types.ts regenerated; the router declares ApiError for 400, 404, 409 and 422.
+- Checks: API pytest (evaluate, exposure, live, openapi, amend, orphans, job_quota) all pass after the ApiError fix (one openapi failure first, fixed); make lint exit 0; mypy clean on 153 files.
+- Not measured: live p95 on real Alachua (needs a real 2.x Alachua run and the lead's quiet window). V23's bench: from-atoms about 4.5 to 5.2 s for planted Alachua. So a full point is far over 150 ms, and on this evidence every Alachua point becomes a job unless it is pre-baked in a grid or saved (TL6: live scope only where measured p95 <= 150 ms). A faster live path (county band only, no full Figures) would need a design call: D-4.5 asks for the same Figure bytes as the job.
+- LOW: a job point's worker is not attached to the job for cancel; it is bounded by its 600 s limit and closed after.

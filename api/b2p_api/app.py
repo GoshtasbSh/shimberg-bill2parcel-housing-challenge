@@ -836,7 +836,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     _set_engine_dirs(s)
     if not s.sample and not s.layers_dir.exists():
         copy_layers(REPO / "layers", s.layers_dir)
-    from b2p_api import exports, jobs, layers, parcels, projects, review, runs
+    from b2p_api import (
+        evaluate,
+        exports,
+        jobs,
+        layers,
+        parcels,
+        projects,
+        review,
+        runs,
+    )
 
     projects.fixture_index(s.recordings_dir.parent)  # built once, at startup
 
@@ -853,6 +862,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             finally:
                 runner.stop()
                 runs.close_standby()  # V25 BN-2: no idle run child outlives the API
+                evaluate.close_live(app)  # V25 WP1: nor the live worker
 
     # Session V27 (ARCH-24): refuse an unsafe exposure before anything starts.
     exposure.check_exposure(s)
@@ -911,6 +921,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(review.router, prefix="/api")
     app.include_router(layers.router, prefix="/api")
     app.include_router(runs.router, prefix="/api")
+    app.include_router(evaluate.router, prefix="/api")
     app.include_router(parcels.router, prefix="/api")
     app.include_router(exports.router, prefix="/api")
     _register_figure_schema(app)

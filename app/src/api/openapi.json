@@ -1801,6 +1801,27 @@
         "title": "DraftView",
         "type": "object"
       },
+      "EvaluateRequest": {
+        "additionalProperties": false,
+        "description": "One slider point: a lever id and one of its registered levels.",
+        "properties": {
+          "level": {
+            "title": "Level",
+            "type": "number"
+          },
+          "lever": {
+            "maxLength": 40,
+            "title": "Lever",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lever",
+          "level"
+        ],
+        "title": "EvaluateRequest",
+        "type": "object"
+      },
       "EvidenceLibrary": {
         "additionalProperties": false,
         "properties": {
@@ -8367,6 +8388,103 @@
         "summary": "Diff Runs"
       }
     },
+    "/api/projects/{project_id}/runs/{run_id}/evaluate": {
+      "post": {
+        "description": "Answer one slider point of a finished run: a saved point, else the live\nworker within LIVE_TIME_S, else 202 with the job that makes it.",
+        "operationId": "evaluate_point_api_projects__project_id__runs__run_id__evaluate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Evaluate Point"
+      }
+    },
     "/api/projects/{project_id}/runs/{run_id}/exports/{kind}": {
       "get": {
         "description": "Answer 501 for every export kind until Session 12; no file is ever served.\nV21 3b (lead condition 2): a 2.x run with no beta sweep answers 409\nsweep_missing first, naming `b2p run sweep`.",
@@ -8779,6 +8897,101 @@
           }
         },
         "summary": "Inspect Parcel"
+      }
+    },
+    "/api/projects/{project_id}/runs/{run_id}/points/{lever}/{level}": {
+      "get": {
+        "description": "Return a saved point of a finished run; 404 when it was not made yet.",
+        "operationId": "read_point_api_projects__project_id__runs__run_id__points__lever___level__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "lever",
+            "required": true,
+            "schema": {
+              "title": "Lever",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "level",
+            "required": true,
+            "schema": {
+              "title": "Level",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Read Point"
       }
     },
     "/api/projects/{project_id}/runs/{run_id}/publish": {

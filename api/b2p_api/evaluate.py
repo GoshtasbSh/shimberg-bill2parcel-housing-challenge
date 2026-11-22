@@ -1,0 +1,245 @@
+"""This module is the live evaluate route: a slider point of a finished run
+(B10, D-4.2, D-4.5, D-4.6, ARCH-16). Session V25 WP1 made it.
+
+POST /projects/{id}/runs/{run}/evaluate takes one lever and one registered level.
+A point already saved under the run (levers/points/) is read back. Otherwise the
+live worker child (b2p_api.live, never the API process, never behind the job
+runner) evaluates it over the live store's mapped tables within LIVE_TIME_S; a
+point past that limit, or a worker that is busy, crashed or over its cap, becomes
+a job that runs the same handler code in a one-shot supervised worker and saves
+the point, so a slider and a job give the same bytes (D-4.5). GET .../points/
+{lever}/{level} reads a saved point. Only lever ids and levels from
+assumptions/levers.yaml are accepted, checked before any child is asked.
+"""
+
+from __future__ import annotations
+
+import functools
+import logging
+import math
+import threading
+from pathlib import Path
+from typing import Annotated, Any
+
+from b2p.public import LEVER_IDS, atomic_write, load_levers
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from b2p_api import live, store, supervisor
+from b2p_api.app import SAMPLE_LABEL, ApiError, Refusal, Settings, settings_of
+from b2p_api.jobs import Job, JobContext, RunnerDep
+from b2p_api.runs import read_manifest, run_dir
+
+log = logging.getLogger("b2p_api.evaluate")
+router = APIRouter(
+    responses={
+        400: {"model": ApiError},
+        404: {"model": ApiError},
+        409: {"model": ApiError},
+        422: {"model": ApiError},
+    }
+)
+SettingsDep = Annotated[Settings, Depends(settings_of)]
+
+POINTS_DIR = Path("levers") / "points"
+# estimate (D-4.2 sets a per-request limit, D-4.6 a 150 ms p95 target): the live
+# limit a slider waits before its point becomes a job. Measured p95 decides TL6.
+LIVE_TIME_S = live.LIVE_TIME_LIMIT_S
+# estimate: a job's one point; the planted Alachua from-atoms reproduce took about
+# 5 s on this Mac (V23 WP3 bench), so 600 s covers a loaded machine.
+JOB_TIME_S = 600.0
+# The evaluate handler both lanes run (tests plant another). The engine is imported
+# before the worker says it is ready, so the first request does not pay for it.
+LIVE_HANDLER = """
+from pathlib import Path as _P
+import b2p.levers as _levers
+import b2p.livestore as _livestore
+import b2p.runs as _runs
+_store = None
+def h_evaluate(args):
+    global _store
+    if _store is None:
+        _store = _livestore.LiveStore()
+    run = _P(args["run"])
+    tables = _store.open(run).tables if args.get("mapped", True) else None
+    return _levers.evaluate_point(
+        run, args["lever"], float(args["level"]), data=_P(args["data"]),
+        tables=tables, synthetic=bool(args["synthetic"]),
+    ).decode("utf-8")
+HANDLERS["evaluate"] = h_evaluate
+"""
+_live_lock = threading.Lock()
+
+
+class EvaluateRequest(BaseModel):
+    """One slider point: a lever id and one of its registered levels."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    lever: str = Field(max_length=40)
+    level: float = Field(allow_inf_nan=False)
+
+
+def level_name(level: float) -> str:
+    """The level as it appears in a point's path and a job result (repr of float)."""
+    return repr(float(level))
+
+
+def _checked(lever: str, level: float) -> float:
+    """Return level when it is a registered level of lever; refuse 400 otherwise."""
+    table = load_levers()
+    if lever not in table:
+        raise Refusal(400, "unknown_lever", "No such lever.", list(LEVER_IDS))
+    if float(level) not in table[lever].levels:
+        raise Refusal(
+            400,
+            "not_a_level",
+            "Only the registered levels of a lever can be evaluated.",
+            [level_name(x) for x in table[lever].levels],
+        )
+    return float(level)
+
+
+def _run_folder(s: Settings, project_id: str, run_id: str) -> Path:
+    """Return the finished run's folder; 404 for an unknown project or run, 409 for
+    a run folder without a readable manifest (not finished, or broken)."""
+    project = store.read_project(s, project_id)
+    folder = run_dir(s, project, run_id)
+    try:
+        read_manifest(folder)
+    except Exception:  # noqa: BLE001 (any unreadable manifest is one refusal)
+        raise Refusal(
+            409, "run_not_finished", "This run has no finished results to evaluate."
+        ) from None
+    return folder
+
+
+def point_path(folder: Path, lever: str, level: float) -> Path:
+    return folder / POINTS_DIR / lever / f"{level_name(level)}.json"
+
+
+def _args(s: Settings, folder: Path, lever: str, level: float) -> dict[str, Any]:
+    return {
+        "run": str(folder),
+        "lever": lever,
+        "level": level,
+        "data": str(s.data_dir),
+        "synthetic": s.label == SAMPLE_LABEL,
+    }
+
+
+def _worker(s: Settings, *, time_limit_s: float) -> live.LiveWorker:
+    return live.LiveWorker(
+        supervisor.child_env(s.data_dir, s.layers_dir, engine=True),
+        handlers=LIVE_HANDLER,
+        time_limit_s=time_limit_s,
+    )
+
+
+def live_worker(request: Request) -> live.LiveWorker:
+    """The app's one live worker, made on first use (spawned on first request)."""
+    with _live_lock:
+        worker = getattr(request.app.state, "live", None)
+        if worker is None:
+            worker = _worker(request.app.state.settings, time_limit_s=LIVE_TIME_S)
+            request.app.state.live = worker
+        return worker
+
+
+def close_live(app: Any) -> None:
+    """Stop the app's live worker (lifespan end); nothing outlives the API."""
+    with _live_lock:
+        worker = getattr(app.state, "live", None)
+        app.state.live = None
+    if worker is not None:
+        worker.close()
+
+
+def _save(path: Path, body: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(path, body)
+
+
+def _point_job(
+    ctx: JobContext, s: Settings, folder: Path, lever: str, level: float
+) -> dict[str, str]:
+    """Evaluate one point in a fresh supervised worker (the live handler code, the
+    release tables) and save it under the run."""
+    path = point_path(folder, lever, level)
+    if not path.is_file():
+        worker = _worker(s, time_limit_s=JOB_TIME_S)
+        try:
+            args = {**_args(s, folder, lever, level), "mapped": False}
+            body = str(worker.evaluate(args, time_limit_s=JOB_TIME_S))
+        except live.LiveError as exc:
+            ctx.fail("evaluate_refused", str(exc), [])
+        except live.LiveFallback as exc:
+            ctx.fail("evaluate_failed", f"the point did not finish: {exc}", [])
+        finally:
+            worker.close()
+        _save(path, body.encode("utf-8"))
+    return {"run_id": folder.name, "lever": lever, "level": level_name(level)}
+
+
+def _json(body: bytes) -> Response:
+    return Response(content=body, media_type="application/json")
+
+
+@router.post(
+    "/projects/{project_id}/runs/{run_id}/evaluate",
+    responses={202: {"model": Job}},
+)
+def evaluate_point(
+    project_id: str,
+    run_id: str,
+    body: EvaluateRequest,
+    request: Request,
+    s: SettingsDep,
+    runner: RunnerDep,
+) -> Response:
+    """Answer one slider point of a finished run: a saved point, else the live
+    worker within LIVE_TIME_S, else 202 with the job that makes it."""
+    level = _checked(body.lever, body.level)
+    folder = _run_folder(s, project_id, run_id)
+    path = point_path(folder, body.lever, level)
+    if path.is_file():
+        return _json(path.read_bytes())
+    try:
+        answer = live_worker(request).evaluate(_args(s, folder, body.lever, level))
+    except live.LiveError as exc:
+        raise Refusal(409, "evaluate_refused", str(exc)) from None
+    except live.LiveFallback as exc:
+        log.info("evaluate %s %s became a job (%s)", body.lever, level, exc.reason)
+        job = runner.submit(
+            "run",
+            project_id,
+            functools.partial(
+                _point_job, s=s, folder=folder, lever=body.lever, level=level
+            ),
+        )
+        return Response(
+            content=job.model_dump_json(), status_code=202,
+            media_type="application/json",
+        )  # fmt: skip
+    data = str(answer).encode("utf-8")
+    _save(path, data)
+    return _json(data)
+
+
+@router.get("/projects/{project_id}/runs/{run_id}/points/{lever}/{level}")
+def read_point(
+    project_id: str, run_id: str, lever: str, level: str, s: SettingsDep
+) -> Response:
+    """Return a saved point of a finished run; 404 when it was not made yet."""
+    try:
+        value = float(level)
+    except ValueError:
+        raise Refusal(400, "not_a_level", "The level is not a number.") from None
+    if not math.isfinite(value):
+        raise Refusal(400, "not_a_level", "The level is not a number.")
+    checked = _checked(lever, value)
+    path = point_path(_run_folder(s, project_id, run_id), lever, checked)
+    if not path.is_file():
+        raise Refusal(404, "no_point", "This point has not been evaluated yet.")
+    return _json(path.read_bytes())
