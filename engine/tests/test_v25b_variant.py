@@ -486,3 +486,34 @@ def test_a_delta_on_other_draws_is_refused(
     monkeypatch.setattr(variant_delta, "read_outcome_draws", other)
     with pytest.raises(ValueError, match="refused: .* common draws"):
         variant_delta.variant_delta(variant)
+
+
+# ---- checker 2026-11-22 on 9a8ce68 (B1): transit-ntad off reaches the atoms --------
+
+
+def _walk_table(data: Path) -> pa.Table:
+    from b2p.pipeline import read_parcels
+
+    t = read_parcels(data, [11])
+    n = t.num_rows
+    walk = [[100.0, 1000.0, None][i % 3] for i in range(n)]  # planted, never real
+    t = t.append_column("walk_dist_basis", pa.array(["network"] * n))
+    t = t.append_column("walk_dist_m", pa.array(walk, pa.float64()))
+    for name in ("hub_dist_m", "hub_listed_dist_m", "tod_major_dist_m"):
+        t = t.append_column(name, pa.array([None] * n, pa.float64()))
+    return t
+
+
+def test_transit_ntad_off_gives_the_atoms_no_stop_class(
+    parent: Path, data: Path
+) -> None:
+    from b2p import atoms as am
+
+    det = next((parent / runs.DETERMINISTIC).iterdir())
+    t = _walk_table(data)
+    on = am.run_atoms(det, data, place_key=True, table=t)
+    off = am.run_atoms(det, data, place_key=True, table=t, layers_off=("transit-ntad",))
+    assert len({r.transit for r in on.rows}) == 3  # the planted stop classes
+    assert {r.transit for r in off.rows} == {am.TRANSIT_NO_DATA}
+    other = am.run_atoms(det, data, place_key=True, table=t, layers_off=(ZONING,))
+    assert {r.transit for r in other.rows} == {r.transit for r in on.rows}

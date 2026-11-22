@@ -1173,7 +1173,9 @@ def _run_simulation(
                 found = (
                     saved["atoms"]
                     if saved is not None
-                    else run_atoms(det, root, place_key=place_key, table=read)
+                    else run_atoms(
+                        det, root, place_key=place_key, table=read, layers_off=off
+                    )
                 )
                 found_parts.append(found)
                 r_ranges = _rdev_ranges(det, r_ranges)
@@ -1897,7 +1899,14 @@ def run_sweep(run: Path, data: Path | None = None) -> Path:
     for chunk in _chunks(numbers, m.counties_per_chunk):
         det = dets[tuple(chunk)]
         # V23 (A2-10): the run's atoms are place-keyed, so the sweep's are too
-        parts.append(run_atoms(det, root, place_key=True))
+        parts.append(
+            run_atoms(
+                det,
+                root,
+                place_key=True,
+                layers_off=m.layer_variant.layers_off if m.layer_variant else (),
+            )  # fmt: skip
+        )  # V25b (checker B1): a variant's sweep reads its own layer set
         r_ranges = _rdev_ranges(det, r_ranges)
         flags.update(read_county_flags(det, list(m.scenarios), share))
     flags = one_county_set(flags)

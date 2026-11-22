@@ -304,3 +304,22 @@ def test_the_method_delta_carries_its_kind_label_and_replicate_se(
         )  # fmt: skip
         assert r.quantile_se_label == rqmc.APPROXIMATE
     assert fig.se_note is None
+
+
+def test_a_2_x_layer_variant_gives_its_layer_set_to_the_atoms(
+    parent: Path, data: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # checker 2026-11-22 (B1): the hazard path read the stop classes with no layer set
+    real = runs.run_atoms
+    got: list[Any] = []
+
+    def spy(*args: Any, **kw: Any) -> Any:
+        got.append(tuple(kw.get("layers_off", ())))
+        return real(*args, **kw)
+
+    monkeypatch.setattr(runs, "run_atoms", spy)
+    folder = run_variant(parent, "-transit-ntad", data=data)
+    assert got and all(x == ("transit-ntad",) for x in got)
+    got.clear()
+    runs.run_sweep(folder, data)  # the variant's beta sweep reads its layer set too
+    assert got and all(x == ("transit-ntad",) for x in got)
