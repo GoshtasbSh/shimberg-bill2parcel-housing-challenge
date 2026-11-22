@@ -459,3 +459,67 @@ def test_stop_kills_a_running_runs_group_after_its_wait_and_fails_it(
     after = r.get(job.id)
     assert after.state == "failed" and after.error is not None
     assert after.error.code == "server_stopped"  # the worker kept stop's end
+
+
+def test_restore_of_a_standby_run_kills_it_by_start_time_without_a_forged_warning(
+    settings: Settings, out: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # V25 BN FIX 4: a run that took the pre-imported standby has no argv token; its
+    # record holds token "" and the leader start time, a quiet and valid path.
+    left = supervisor.spawn(
+        ["-I", "-c", "print('ready', flush=True); import time; time.sleep(60)"],
+        env=supervisor.child_env(),
+    )
+    try:
+        assert left.stdout is not None
+        assert os.read(left.stdout, 16).startswith(b"ready")
+        job_id = "e" * 32
+        _forge_running(
+            settings,
+            job_id,
+            JobProcess(
+                pid=left.pid, pgid=left.pgid, start=left.start, token="", out=str(out)
+            ),
+        )
+        r = JobRunner(settings)
+        with caplog.at_level("WARNING", logger="b2p_api.jobs"):
+            r.start()
+        try:
+            assert r.get(job_id).state == "failed"
+            assert left.wait(10) is not None  # killed by its start time
+            assert not [m for m in caplog.messages if "only the start time" in m]
+        finally:
+            r.stop()
+    finally:
+        supervisor.kill_group(left.pgid, grace_s=1)
+        left.close()
+
+
+def test_a_tokenless_record_without_a_start_time_never_signals(
+    settings: Settings, out: Path
+) -> None:
+    innocent = supervisor.spawn(
+        ["-I", "-c", "print('ready', flush=True); import time; time.sleep(60)"],
+        env=supervisor.child_env(),
+    )
+    try:
+        assert innocent.stdout is not None
+        assert os.read(innocent.stdout, 16).startswith(b"ready")
+        job_id = "f" * 32
+        _forge_running(
+            settings,
+            job_id,
+            JobProcess(
+                pid=innocent.pid, pgid=innocent.pgid, start=None, token="", out=str(out)
+            ),
+        )
+        r = JobRunner(settings)
+        r.start()
+        try:
+            assert r.get(job_id).state == "failed"
+            assert innocent.wait(0.5) is None  # no proof: never signalled
+        finally:
+            r.stop()
+    finally:
+        supervisor.kill_group(innocent.pgid, grace_s=1)
+        innocent.close()

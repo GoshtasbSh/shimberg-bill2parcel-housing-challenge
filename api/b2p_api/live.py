@@ -42,6 +42,9 @@ LIVE_MEM_MB = 1024 + 256
 # broken reply so the API never buffers an unbounded line.
 LIVE_REPLY_MAX = 64 << 20
 LIVE_STDERR_TAIL = 1 << 16  # bytes of the worker's log kept for a crash report
+# estimate: close() waits at most this long for a request that holds the worker
+# (a kill is repeated meanwhile, so the wait normally ends in milliseconds).
+LIVE_CLOSE_S = 5.0
 
 # The worker's -c code, behind the supervisor's SIGTERM prelude. {handlers} adds
 # entries to HANDLERS (op name -> function of the args dict). Anything the handlers
@@ -166,6 +169,9 @@ class LiveWorker:
             mem_cap_mb=self.mem_cap_mb,
         )
         self._child = child
+        if self._closed:  # BN FIX 6: close() came while this spawn ran
+            self._stop(child)
+            raise LiveFallback("closed", "the live worker was closed")
         self._buf = bytearray()
         with self._err_lock:
             self._err = bytearray()
@@ -233,14 +239,26 @@ class LiveWorker:
 
         Never waits for a busy request: the group is killed first (no fd is closed
         here), so that request reads EOF, falls back as crashed and releases the
-        lock; then the pipes are closed under the lock."""
+        lock; then the pipes are closed under the lock. A request inside a worker
+        start may hold the lock after its spawn but before it names the child, so the
+        kill is repeated while waiting, at most LIVE_CLOSE_S (BN FIX 6); that request
+        then sees the close itself and stops its child."""
         self._closed = True
-        child = self._child
-        if child is not None:
-            supervisor.stop_child(child, grace_s=0.0)
-        with self._lock:
-            if self._child is not None:
-                self._stop(self._child)
+        end = time.monotonic() + LIVE_CLOSE_S
+        while True:
+            child = self._child
+            if child is not None:
+                supervisor.stop_child(child, grace_s=0.0)
+            if self._lock.acquire(timeout=0.05):
+                try:
+                    if self._child is not None:
+                        self._stop(self._child)
+                finally:
+                    self._lock.release()
+                return
+            if time.monotonic() >= end:
+                log.warning("live worker close: a request still holds the worker")
+                return
 
     # -- requests ----------------------------------------------------------------
 

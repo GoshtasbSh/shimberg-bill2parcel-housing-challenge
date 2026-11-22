@@ -118,6 +118,7 @@ for name in ("b2p.runs", "b2p.pipeline"):
     logger.addHandler(steps)
     logger.setLevel(logging.INFO)
 args = json.loads(sys.stdin.buffer.read())
+send({{"took": True}})
 try:
     folder = run_simulation(
         args["counties"],
@@ -172,9 +173,16 @@ def prepare_standby(s: Settings) -> None:
         _standby = None
     if old is not None:
         _discard(old[1])
-    child = supervisor.spawn(
-        ["-I", "-c", code], env=env, stdin=True, mem_cap_mb=s.run_mem_mb
-    )
+    try:
+        child = supervisor.spawn(
+            ["-I", "-c", code], env=env, stdin=True, mem_cap_mb=s.run_mem_mb
+        )
+    except OSError as exc:
+        # BN FIX 1: a standby is only a speed-up. A failed spawn (EAGAIN, ENOMEM,
+        # too many open files) never fails a submit or a published run; the next
+        # run spawns its own child.
+        log.warning("no standby run child: %s", exc)
+        return
     if child.start is None:  # no start-time proof for restore: never keep it
         _discard(child)
         return
@@ -599,18 +607,41 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
         raise JobCancelled
     code, env = _child_spec(s)
     # V25 BN-2: the waiting standby (engine already imported) when it matches.
-    child = _take_standby(code, env, s.run_mem_mb) or supervisor.spawn(
+    standby = _take_standby(code, env, s.run_mem_mb)
+    if standby is not None:
+        try:
+            return _simulate_in(ctx, args, standby, standby=True)
+        except _StandbyLost:
+            # BN FIX 5: it died (an idle watchdog kill, an external signal) before
+            # it said it took the arguments, so no run began: retry once, fresh.
+            log.warning("standby run child %d ended before its run", standby.pid)
+        if ctx.cancelled:
+            raise JobCancelled
+    child = supervisor.spawn(
         ["-I", "-c", code],
         env=env,
         stdin=True,
         job=ctx.job_id,
         mem_cap_mb=s.run_mem_mb,
     )
+    return _simulate_in(ctx, args, child, standby=False)
+
+
+class _StandbyLost(Exception):
+    """A standby run child ended before it took its run's arguments."""
+
+
+def _simulate_in(
+    ctx: JobContext, args: dict[str, Any], child: supervisor.Child, *, standby: bool
+) -> str:
+    """simulate's body for one child. Raise _StandbyLost for a standby that ended
+    before its took line: only then is a retry safe (no run work began)."""
     result: str | None = None
     error: str | None = None
+    took = False
 
     def on_line(line: bytes) -> None:
-        nonlocal result, error
+        nonlocal result, error, took
         try:
             event = json.loads(line)
         except ValueError:
@@ -618,7 +649,9 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
             return
         if not isinstance(event, dict):
             return
-        if "step" in event:
+        if "took" in event:
+            took = True
+        elif "step" in event:
             # Scratch first: a client that sees the step must find the scratch named.
             ctx.note_scratch()
             ctx.add_step(str(event["step"]), round(float(event["elapsed_s"]), 6))
@@ -644,6 +677,8 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
             return _checked_run_id(out, result)
         if ctx.cancelled:
             raise JobCancelled from None
+        if standby and not took:
+            raise _StandbyLost from None
         ctx.fail("memory_cap", OVER_MEMORY.format(cap=over.cap_mb))
     except BaseException:
         if supervisor.stop_child(child):
@@ -660,6 +695,8 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
         ctx.drop_scratch()
     if ctx.cancelled:
         raise JobCancelled
+    if standby and not took and error is None:
+        raise _StandbyLost
     if error is not None:
         ctx.fail("run_failed", sentence(error))
     if done.returncode != 0 or result is None:

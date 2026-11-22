@@ -13,6 +13,7 @@ import os
 import signal
 import threading
 import time
+from typing import Any
 
 import pytest
 from b2p_api import live, supervisor
@@ -191,7 +192,8 @@ def test_the_worker_sees_only_the_engine_allowlist(
     monkeypatch.setenv("HTTPS_PROXY", "http://proxy.invalid:1")
     w = worker(ENV)
     try:
-        names = set(w.evaluate({})["env"]) - {"__CF_USER_TEXT_ENCODING"}
+        # macOS adds __CF_USER_TEXT_ENCODING; PEP 538 may add LC_CTYPE (C locale).
+        names = set(w.evaluate({})["env"]) - {"__CF_USER_TEXT_ENCODING", "LC_CTYPE"}
         assert names <= set(supervisor.BASE_ENV + supervisor.ENGINE_ENV)
         assert "B2P_LLM_API_KEY" not in names
     finally:
@@ -279,3 +281,70 @@ def test_close_never_waits_for_a_busy_request() -> None:
     assert not t.is_alive()
     assert got == ["crashed"]
     assert group_gone(pid)
+
+
+STALE_ID = """
+def h_evaluate(args):
+    _b2p_send({"id": -1, "ok": {"stale": True}})
+    return {"fresh": True}
+HANDLERS["evaluate"] = h_evaluate
+"""
+SLOW_START = """
+import time
+time.sleep(20)
+"""
+
+
+def test_a_reply_to_another_request_id_is_never_taken_as_the_answer() -> None:
+    w = worker(STALE_ID)
+    try:
+        pid = w.pid
+        with pytest.raises(live.LiveFallback) as hit:
+            w.evaluate({})
+        assert hit.value.reason == "bad_reply"
+        assert group_gone(pid)
+    finally:
+        w.close()
+
+
+def test_close_during_a_worker_start_is_bounded_and_leaves_no_child() -> None:
+    w = worker(SLOW_START, start_timeout_s=60.0)
+    got: list[str] = []
+
+    def start() -> None:
+        try:
+            w.evaluate({})
+        except live.LiveFallback as exc:
+            got.append(exc.reason)
+
+    t = threading.Thread(target=start)
+    t.start()
+    time.sleep(0.3)  # the request is inside the start, holding the lock
+    began = time.monotonic()
+    w.close()
+    assert time.monotonic() - began < 5.0
+    t.join(10.0)
+    assert not t.is_alive()
+    assert got and got[0] in ("start_failed", "closed")
+    assert w._child is None
+
+
+def test_a_close_that_lands_during_the_spawn_stops_the_new_child(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    w = worker(ECHO)
+    real = live.supervisor.spawn
+    made: list[supervisor.Child] = []
+
+    def spawn(*args: Any, **kw: Any) -> supervisor.Child:
+        child = real(*args, **kw)
+        made.append(child)
+        w._closed = True  # close() ran between the closed check and the spawn
+        return child
+
+    monkeypatch.setattr(live.supervisor, "spawn", spawn)
+    with pytest.raises(live.LiveFallback) as hit:
+        w.evaluate({})
+    assert hit.value.reason == "closed"
+    assert made and group_gone(made[0].pgid)
+    assert w._child is None

@@ -1641,3 +1641,111 @@ def test_taking_a_standby_checks_its_code_env_and_cap_itself(
         runs._discard(taken)
     finally:
         runs.close_standby()
+
+
+# -- V25 BN FIX 1 and 5 --------------------------------------------------------------
+
+
+def _spawn_fails_for_standby(monkeypatch: pytest.MonkeyPatch) -> None:
+    real = runs.supervisor.spawn
+
+    def spawn(*args: Any, **kw: Any) -> Any:
+        if kw.get("job") is None:
+            raise OSError(35, "Resource temporarily unavailable")
+        return real(*args, **kw)
+
+    monkeypatch.setattr(runs.supervisor, "spawn", spawn)
+
+
+def test_a_standby_that_cannot_spawn_never_fails_the_submit_or_the_run(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_STANDBY)
+    _spawn_fails_for_standby(monkeypatch)
+    runs.prepare_standby(settings)  # logged, never raised
+    assert runs.standby_pid() is None
+    job = start_run(client, run_project)  # 202, not a 500
+    done = wait_job(client, job["id"])
+    assert done["error"]["reason"] == "Planted."  # ran in a fresh tokened child
+    assert done["process"]["token"] == f"--b2p-job={job['id']}"
+
+
+def test_a_published_run_stays_done_when_the_next_standby_cannot_spawn(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = {"n": 0}
+    real = runs.prepare_standby
+
+    def flaky(s: Settings) -> None:
+        calls["n"] += 1
+        if calls["n"] > 1:  # the one after the run is published
+            _spawn_fails_for_standby(monkeypatch)
+        real(s)
+
+    monkeypatch.setattr(runs, "prepare_standby", flaky)
+    job = wait_job(client, start_run(client, run_project)["id"])
+    assert job["state"] == "done", job
+    assert calls["n"] == 2
+
+
+def test_a_standby_killed_before_it_took_the_args_retries_on_a_fresh_child(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runs, "RUN_CHILD", PLANTED_STANDBY)
+    real = runs._take_standby
+    killed: list[int] = []
+
+    def take(code: str, env: dict[str, str], cap: int) -> Any:
+        child = real(code, env, cap)
+        if child is not None:  # what the idle watchdog does over the cap
+            child.mem_over = (cap + 1) << 20
+            os.killpg(child.pgid, signal.SIGKILL)
+            assert child.wait(10) is not None
+            killed.append(child.pid)
+        return child
+
+    monkeypatch.setattr(runs, "_take_standby", take)
+    runs.prepare_standby(settings)
+    done = wait_job(client, start_run(client, run_project)["id"])
+    assert killed
+    assert done["error"]["reason"] == "Planted.", done
+    assert _ran_in(done) not in killed
+
+
+def test_a_standby_that_dies_after_it_took_the_args_is_not_retried(
+    client: TestClient,
+    settings: Settings,
+    run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dies = (
+        runs.STANDBY_SAFE
+        + "import json, os, signal, sys\n"
+        + "args = json.loads(sys.stdin.buffer.read())\n"
+        + "sys.stdout.write(json.dumps({'took': True}) + '\\n'); sys.stdout.flush()\n"
+        + "os.kill(os.getpid(), signal.SIGKILL)\n"
+    )
+    monkeypatch.setattr(runs, "RUN_CHILD", dies)
+    spawned: list[Any] = []
+    real = runs.supervisor.spawn
+
+    def spawn(*args: Any, **kw: Any) -> Any:
+        child = real(*args, **kw)
+        spawned.append(kw.get("job"))
+        return child
+
+    monkeypatch.setattr(runs.supervisor, "spawn", spawn)
+    runs.prepare_standby(settings)
+    done = wait_job(client, start_run(client, run_project)["id"])
+    assert done["state"] == "failed"
+    assert done["error"]["code"] == "internal"
+    assert all(job is None for job in spawned)  # never a fresh retry child
