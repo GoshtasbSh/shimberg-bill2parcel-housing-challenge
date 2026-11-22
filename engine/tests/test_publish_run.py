@@ -282,3 +282,67 @@ def test_a_place_unit_linked_to_a_file_inside_the_run_is_refused(
     (run_dir / publish.PLACES_UNIT_FILE).symlink_to(run_dir / "unit-copy.json")
     with pytest.raises(ExportRefused, match="link or leaves"):
         publish_site(ws, tmp_path / "site", _config(tmp_path, FIXTURE_K))
+
+
+# V27 static adapter (lead GO 2026-11-22): run.json carries what the static site's
+# shell and run units need (schema_version, the county place list, the run's identity),
+# and publish.json lists each run file's sha256 so the static loader checks every byte.
+
+
+def test_run_json_carries_the_static_site_fields(tmp_path: Path, job: Path) -> None:
+    from b2p.manifests import load_run_manifest
+
+    ws = _workspace(tmp_path, job)
+    out = tmp_path / "site"
+    publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    payload = json.loads((out / RUNS_DIR / job.name / RUN_FILE).read_bytes())
+    want = answers_from_run(job)
+    m = load_run_manifest(job / "manifest.json")
+    assert payload["schema_version"] == want.schema_version
+    # county 11 is Alachua: the name is states/fl.yaml's Census NAME plus "County"
+    assert payload["places"] == [
+        {"kind": "county", "fips": "12001", "name": "Alachua County"}
+    ]
+    assert payload["run"] == {
+        "run_hash": job.name,
+        "run_id": m.run_id,
+        "lock_sha": m.lock_sha,
+        "seed": 7,
+        "engine_version": m.engine_version,
+    }
+
+
+def test_publish_json_lists_each_run_file_sha(tmp_path: Path, job: Path) -> None:
+    ws = _workspace(tmp_path, job)
+    _with_unit(ws, job, UNIT_BODY, UNIT_BODY)
+    out = tmp_path / "site"
+    publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    site = json.loads((out / publish.MANIFEST_FILE).read_bytes())
+    (entry,) = site["runs"]
+    assert entry["project_id"] == PID and entry["run_id"] == job.name
+    folder = out / RUNS_DIR / job.name
+    on_disk = {
+        p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in folder.iterdir()
+        if p.is_file()
+    }
+    assert entry["files"] == on_disk
+    assert publish.PLACES_UNIT_FILE in on_disk and RUN_FILE in on_disk
+
+
+def test_a_county_outside_the_state_pack_is_refused(
+    tmp_path: Path, job: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from b2p import states
+
+    pack = states.active()
+    monkeypatch.setattr(
+        states,
+        "active",
+        lambda: pack.model_copy(
+            update={"counties": [c for c in pack.counties if c.fips != "12001"]}
+        ),
+    )
+    ws = _workspace(tmp_path, job)
+    with pytest.raises(ExportRefused, match="12001"):
+        publish_site(ws, tmp_path / "site", _config(tmp_path, FIXTURE_K))

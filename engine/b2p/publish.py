@@ -200,6 +200,17 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
     figures = [f.model_dump(mode="json") for f in answers.figures]
     bundle = run_bundle(answers.run_hash, answers.methods, figures, [], [])
     bundle["fit_notes"] = notes  # V21: shown beside the headline, never dropped
+    # The static site's shell and run units (V27 static adapter): the Figure schema
+    # version, the county place list and the run's identity, all from the run itself.
+    bundle["schema_version"] = answers.schema_version
+    bundle["places"] = _county_places(figures, folder.name)
+    bundle["run"] = {
+        "run_hash": answers.run_hash,
+        "run_id": manifest.run_id,
+        "lock_sha": manifest.lock_sha,
+        "seed": manifest.seed,
+        "engine_version": manifest.engine_version,
+    }
     files = {
         SOURCE_FILE: dumps({"project_id": project_id}),
         RUN_FILE: dumps(bundle),
@@ -217,7 +228,29 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
     return files
 
 
-def _site(chosen: list[Published], k: int) -> tuple[bytes, bytes]:
+def _county_places(figures: list[dict[str, Any]], run: str) -> list[dict[str, str]]:
+    """The run's counties as place-search entries, in FIPS order, named from the active
+    state pack (states/fl.yaml: Census cb_2025 NAME, plus "County"). A county the pack
+    does not list is refused, never shown under its code."""
+    from b2p import states  # lazy: keeps the CLI start light
+
+    names = {c.fips: c.name for c in states.active().counties}
+    out = []
+    for fips in sorted(
+        {str(f["county_fips"]) for f in figures if f.get("level") == "county"}
+    ):
+        if fips not in names:
+            raise ExportRefused(
+                f"refused: run {run!r} has county {fips}, which the state pack "
+                "does not list"
+            )
+        out.append({"kind": "county", "fips": fips, "name": f"{names[fips]} County"})
+    return out
+
+
+def _site(
+    chosen: list[Published], k: int, shas: Mapping[str, Mapping[str, str]]
+) -> tuple[bytes, bytes]:
     bills = {
         "bills": [
             {
@@ -232,7 +265,14 @@ def _site(chosen: list[Published], k: int) -> tuple[bytes, bytes]:
     manifest: dict[str, Any] = {
         "site_version": SITE_VERSION,
         "k": k,
-        "runs": [{"project_id": p.project_id, "run_id": p.run_id} for p in chosen],
+        "runs": [
+            {
+                "project_id": p.project_id,
+                "run_id": p.run_id,
+                "files": dict(shas[p.run_id]),
+            }
+            for p in chosen
+        ],
     }
     return dumps(bills), dumps(manifest)
 
@@ -284,17 +324,20 @@ def publish_site(
     tmp = out.parent / f".{out.name}.tmp-{secrets.token_hex(6)}"
     try:
         tmp.mkdir()
-        bills, manifest = _site(chosen, k)
-        (tmp / BILLS_FILE).write_bytes(bills)
+        shas: dict[str, dict[str, str]] = {}
         for p in chosen:
             run_dir = tmp / RUNS_DIR / p.run_id
             run_dir.mkdir(parents=True)
+            shas[p.run_id] = {}
             for name, data in sorted(files_of(p.project_id, p.folder, k).items()):
                 target = (run_dir / name).resolve()
                 if not target.is_relative_to(run_dir.resolve()):
                     raise ExportRefused(f"refused: run file {name!r} leaves its folder")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
+                shas[p.run_id][name] = hashlib.sha256(data).hexdigest()
+        bills, manifest = _site(chosen, k, shas)
+        (tmp / BILLS_FILE).write_bytes(bills)
         (tmp / MANIFEST_FILE).write_bytes(manifest)  # last: marks a complete site
         swap_dir(tmp, out)  # on a failed swap the previous site is put back
     finally:
