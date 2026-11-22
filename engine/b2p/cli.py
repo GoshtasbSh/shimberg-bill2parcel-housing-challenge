@@ -956,7 +956,12 @@ def _publish(args: argparse.Namespace) -> int:
         print(err, file=sys.stderr)
         return 1
     n = len(result.run_ids)
-    print(f"publish: {n} published runs, k {result.k}, to {result.out}")
+    k = (
+        "null (grid not published: small-cell limit not set)"
+        if result.k is None
+        else result.k
+    )
+    print(f"publish: {n} published runs, k {k}, to {result.out}")
     return 0
 
 
