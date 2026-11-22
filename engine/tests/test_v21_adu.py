@@ -119,20 +119,77 @@ def test_a_zero_rate_gives_minus_infinity_and_a_rate_of_one_is_refused() -> None
         hazard_run.fit_alpha_adu(atoms, groups, u, np.full(u.n, 1.0))
 
 
-def test_a_county_with_no_eligible_lot_today_gets_no_adu_and_a_label() -> None:
-    atoms, groups = _two_sides(7)
+def _without_lots(atoms: hazard.Atoms, counties: list[int]) -> hazard.Atoms:
     assert atoms.adu is not None
-    v = np.asarray(atoms.adu.valid, bool) & ~(np.asarray(atoms.county) == 1)
-    atoms = dataclasses.replace(atoms, adu=atoms.adu._replace(valid=v))
-    u = _draws(7, 16, 2)
-    alpha, labels = hazard_run.fit_alpha_adu(atoms, groups, u, np.full(u.n, 0.01))
-    assert (alpha[:, 1] == -np.inf).all() and np.isfinite(alpha[:, 0]).all()
-    assert any(
-        groups[2].county_fips in x and "no ADU-eligible lot" in x for x in labels
+    off = np.isin(np.asarray(atoms.county), counties)
+    v = np.asarray(atoms.adu.valid, bool) & ~off
+    return dataclasses.replace(atoms, adu=atoms.adu._replace(valid=v))
+
+
+def _pool_mean(atoms: Any, groups: Any, u: Any, alpha: Any, on: Any) -> Any:
+    g = hazard.adu_margins(atoms, u)
+    w = np.asarray(atoms.parcels)
+    p = expit(alpha[:, None] + np.asarray(u.beta)[:, None] * g[:, on])
+    return (p * w[on]).sum(axis=1) / w[on].sum()
+
+
+def test_a_county_with_no_eligible_lot_today_takes_the_region_then_state_alpha() -> (
+    None
+):
+    """Lead decision "V21 ADU and new-plat answers" (a): a county with no ADU-
+    eligible lot today takes the pooled alpha_ADU of its region (RPC), else of the
+    state, labelled (D-1.3 zero-history rule); never one calibrated on a bill."""
+    atoms, groups = _two_sides(7, 4)
+    fips = sorted({g.county_fips for g in groups})
+    regions = dict(zip(fips, ["r1", "r1", "r2", "r3"], strict=True))
+    atoms = _without_lots(atoms, [1, 2])
+    u = _draws(7, 16, 4)
+    rate = np.random.default_rng(7).uniform(0.002, 0.02, u.n)
+    alpha, labels = hazard_run.fit_alpha_adu(atoms, groups, u, rate, regions=regions)
+    assert np.isfinite(alpha).all()
+    ok = _eligible(atoms, groups)
+    county = np.asarray(atoms.county)
+    # region r1 pools county 0 only: county 1 takes that alpha
+    assert np.allclose(alpha[:, 1], alpha[:, 0], rtol=1e-13, atol=0.0)
+    # county 2 (alone in r2) takes the state pool over counties 0 and 3
+    state = ok & np.isin(county, [0, 3])
+    got = _pool_mean(atoms, groups, u, alpha[:, 2], state)
+    assert np.allclose(got, rate, rtol=1e-13, atol=0.0)
+    assert any(fips[1] in x and hazard_run.ADU_FROM_REGION in x for x in labels)
+    assert any(fips[2] in x and hazard_run.ADU_FROM_STATE in x for x in labels)
+    assert hazard_run.ADU_FROM_REGION == (
+        "ADU alpha from region (no eligible lots today, D-1.3 zero-history rule)"
     )
 
 
-# --- the ADU series and the BPS sum ------------------------------------------------------
+def test_with_no_eligible_lot_anywhere_today_there_is_no_adu() -> None:
+    atoms, groups = _two_sides(11)
+    atoms = _without_lots(atoms, [0, 1])
+    u = _draws(11, 16, 2)
+    alpha, labels = hazard_run.fit_alpha_adu(atoms, groups, u, np.full(u.n, 0.01))
+    assert (alpha == -np.inf).all()
+    assert len([x for x in labels if "no ADU-eligible lot today" in x]) == 2
+
+
+def test_the_region_pool_never_reads_the_bill_side() -> None:
+    """Only today's lots calibrate: removing every bill-side ADU option leaves the
+    fallback alpha the same bytes."""
+    atoms, groups = _two_sides(12, 2)
+    fips = sorted({g.county_fips for g in groups})
+    regions = dict.fromkeys(fips, "r1")
+    atoms = _without_lots(atoms, [1])
+    u = _draws(12, 16, 2)
+    rate = np.full(u.n, 0.01)
+    a1, _ = hazard_run.fit_alpha_adu(atoms, groups, u, rate, regions=regions)
+    assert atoms.adu is not None
+    today = np.array([g.side == "today" for g in groups])[np.asarray(atoms.row)]
+    v = np.asarray(atoms.adu.valid, bool) & today
+    no_bill = dataclasses.replace(atoms, adu=atoms.adu._replace(valid=v))
+    a2, _ = hazard_run.fit_alpha_adu(no_bill, groups, u, rate, regions=regions)
+    assert a1.tobytes() == a2.tobytes()
+
+
+# --- the ADU series and the BPS sum ---------------------------------------------
 
 
 def test_the_adu_series_is_kept_out_of_the_permits() -> None:
@@ -142,7 +199,8 @@ def test_the_adu_series_is_kept_out_of_the_permits() -> None:
     u = _draws(8, 16, 2)
     run = methods.resolve(methods.default_methods())
     lim = {g.county_fips: 1e9 for g in groups}
-    off = hazard_run.simulate(a, u, lim, run)
+    off_u = dataclasses.replace(u, alpha_adu=np.full((u.n, 2), -np.inf))
+    off = hazard_run.simulate(a, off_u, lim, run)
     on = hazard_run.simulate(
         a, dataclasses.replace(u, alpha_adu=np.full((u.n, 2), -2.0)), lim, run
     )
@@ -182,23 +240,76 @@ def test_a_planted_run_without_adu_rate_uses_the_planted_range(tmp_path: Path) -
     assert any("planted ADU rate" in x and "never real" in x for x in labels)
 
 
-def test_a_registered_adu_rate_is_read_with_its_label(tmp_path: Path) -> None:
-    text = (
-        "adu_rate:\n  kind: uniform\n  low: 0.001\n  high: 0.01\n  point: 0.004\n"
-        "  source: planted test\n  label: estimate, not backtested (D-1.41)\n"
+def _adu(n: str = "20924", per_lot: str | None = None, kind: str = "uniform") -> str:
+    """A V20-schema adu_rate section (b2p.protocol.adu_rate); planted numbers."""
+    if per_lot is None:
+        per_lot = (
+            "NOT FOUND" if n == "NOT FOUND"
+            else f"{{low: {9.333 / int(n)!r}, point: {10.154 / int(n)!r}, "
+            f"high: {19.154 / int(n)!r}}}"
+        )  # fmt: skip
+    return (
+        f"adu_rate:\n  kind: {kind}\n  u_column: 27\n"
+        "  per_year: {low: 9.333, point: 10.154, high: 19.154}\n"
+        f"  n_lots: {n}\n  per_lot: {per_lot}\n"
+        "  denominator: planted lots\n  derived: planted arithmetic\n"
+        "  source: planted test\n  label: estimate, planted, never real\n"
     )
-    prior, labels = hazard_run.adu_rate_of(*_proto(tmp_path, text), planted=False)
-    assert prior is not None and prior["low"] == 0.001
-    assert labels == ["ADU rate: estimate, not backtested (D-1.41)"]
+
+
+def test_a_registered_adu_rate_is_read_per_lot_with_its_label(tmp_path: Path) -> None:
+    """V20's reader (b2p.protocol.adu_rate_per_lot): the drawn rate is uniform on the
+    per-lot low and high, the point kept, the label printed."""
+    prior, labels = hazard_run.adu_rate_of(*_proto(tmp_path, _adu()), planted=False)
+    assert prior is not None
+    assert prior["kind"] == "uniform"
+    assert prior["low"] == pytest.approx(9.333 / 20924, rel=1e-12)
+    assert prior["high"] == pytest.approx(19.154 / 20924, rel=1e-12)
+    assert prior["point"] == pytest.approx(10.154 / 20924, rel=1e-12)
+    assert labels == ["ADU rate: estimate, planted, never real"]
+
+
+def test_a_rate_without_its_lot_count_fits_no_adu_on_a_real_run(tmp_path: Path) -> None:
+    prior, labels = hazard_run.adu_rate_of(
+        *_proto(tmp_path, _adu("NOT FOUND")), planted=False
+    )
+    assert prior is None and labels == [hazard_run.ADU_NO_N]
+    assert "n_lots NOT FOUND" in hazard_run.ADU_NO_N
+    planted, _ = (
+        hazard_run.adu_rate_of(*_proto(tmp_path / "p", _adu("NOT FOUND")), planted=True)
+        if (tmp_path / "p").mkdir() is None
+        else (None, None)
+    )
+    assert planted == hazard_run.PLANTED_ADU_RATE
+
+
+def test_the_registered_protocol_gives_v20s_per_lot_rate() -> None:
+    from b2p import protocol
+
+    prior, labels = hazard_run.adu_rate_of(
+        protocol.PROTOCOL, protocol.SHA_FILE, planted=False
+    )
+    lot = protocol.adu_rate_per_lot()
+    assert prior is not None
+    assert (prior["low"], prior["point"], prior["high"]) == (
+        lot["low"],
+        lot["point"],
+        lot["high"],
+    )
+    assert labels and labels[0].startswith("ADU rate: estimate")
 
 
 @pytest.mark.parametrize(
-    "bad", ["adu_rate: 0.004\n", "adu_rate:\n  kind: beta\n  low: 0\n  high: 1\n",
-            "adu_rate:\n  kind: uniform\n  low: 0.1\n  high: 1.5\n"],
+    "bad", ["adu_rate: 0.004\n", None, "bad per_lot"],
 )  # fmt: skip
-def test_a_bad_adu_rate_is_refused(tmp_path: Path, bad: str) -> None:
+def test_a_bad_adu_rate_is_refused(tmp_path: Path, bad: str | None) -> None:
+    text = (
+        _adu(kind="beta") if bad is None
+        else _adu(per_lot="{low: 0.1, point: 0.2, high: 0.3}") if bad == "bad per_lot"
+        else bad
+    )  # fmt: skip
     with pytest.raises(ValueError, match="adu_rate"):
-        hazard_run.adu_rate_of(*_proto(tmp_path, bad), planted=False)
+        hazard_run.adu_rate_of(*_proto(tmp_path, text), planted=False)
 
 
 def test_an_edited_protocol_is_refused(tmp_path: Path) -> None:
@@ -208,7 +319,7 @@ def test_an_edited_protocol_is_refused(tmp_path: Path) -> None:
         hazard_run.adu_rate_of(path, sha, planted=True)
 
 
-# --- the ADU result rows ----------------------------------------------------------------
+# --- the ADU result rows ---------------------------------------------------------
 
 
 def test_adu_rows_carry_the_units_basis_and_label() -> None:
@@ -231,3 +342,58 @@ def test_adu_rows_carry_the_units_basis_and_label() -> None:
     for r in refused:
         assert r.median is None and r.bill is None
         assert r.no_estimate_reason == hazard_run.ADU_NOT_FITTED
+
+
+def test_the_adu_is_never_in_the_max_g_pick_nor_the_bps_units() -> None:
+    """D-1.41: redevelopment units (what the BPS reproduce test and the alpha fit
+    read) are the same bytes with no ADU option and with a certain ADU."""
+    atoms, groups = _two_sides(10)
+    u = _draws(10, 32, 2)
+    run = NO_CAP
+    plain = hazard.evaluate(dataclasses.replace(atoms, adu=None), u, methods=run)
+    sure = hazard.evaluate(
+        atoms, dataclasses.replace(u, alpha_adu=np.full((u.n, 2), 40.0)), methods=run
+    )
+    assert plain.units.tobytes() == sure.units.tobytes()
+    assert plain.uncapped.tobytes() == sure.uncapped.tobytes()
+    assert sure.adu.any()
+
+
+# --- the registered beta rule (V21 3b; team lead "e0 denominator and beta") -------
+
+
+def test_the_registered_beta_rule_gives_beta_point_in_every_draw() -> None:
+    from b2p import protocol
+
+    beta, labels = hazard_run.beta_of(protocol.PROTOCOL, protocol.SHA_FILE,
+                                      planted=False)  # fmt: skip
+    assert beta == protocol.beta_rule().point == 0.0
+    assert labels == [protocol.BETA_NOTE]
+
+
+def test_without_a_beta_rule_a_planted_run_keeps_the_e_map(tmp_path: Path) -> None:
+    beta, labels = hazard_run.beta_of(*_proto(tmp_path, ""), planted=True)
+    assert beta is None and labels == [hazard_run.BETA_FROM_E_MAP]
+    (tmp_path / "r").mkdir()
+    with pytest.raises(ValueError, match="beta_rule"):
+        hazard_run.beta_of(*_proto(tmp_path / "r", ""), planted=False)
+
+
+def test_draws_for_reads_the_point_beta(tmp_path: Path) -> None:
+    from b2p.assumptions import load_assumptions
+    from b2p.hazard import CLASSES
+
+    root = Path(__file__).resolve().parents[2]
+    s = load_assumptions(root / "assumptions" / "fl-2026q3-v2.yaml")
+    p = hazard_run.Params(
+        alpha=np.zeros((64, len(CLASSES))), e_to_beta=[(0.0, 0.0), (1.0, 2.0)],
+        shock_sd=0.2, shares=(1.0, 0.0, 0.0), labels=[], planted=True,
+    )  # fmt: skip
+    prior = {"kind": "uniform", "low": 0.0, "high": 1.0}
+    mapped = hazard_run.draws_for(s, ["12001"], {"12001": p}, prior, seed=42,
+                                  points=4)  # fmt: skip
+    point = hazard_run.draws_for(s, ["12001"], {"12001": p}, prior, seed=42,
+                                 points=4, beta=0.0)  # fmt: skip
+    assert np.asarray(mapped.u.beta).any()  # the e map gives beta > 0 somewhere
+    assert not np.asarray(point.u.beta).any()  # the registered point: 0 everywhere
+    assert point.uniforms.tobytes() == mapped.uniforms.tobytes()  # same columns
