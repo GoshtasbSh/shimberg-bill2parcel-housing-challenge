@@ -64,6 +64,17 @@
             "title": "Level",
             "type": "number"
           },
+          "lock_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lock Sha"
+          },
           "n_draws": {
             "title": "N Draws",
             "type": "integer"
@@ -111,6 +122,10 @@
             "title": "Status",
             "type": "string"
           },
+          "synthetic": {
+            "title": "Synthetic",
+            "type": "boolean"
+          },
           "units_basis": {
             "title": "Units Basis",
             "type": "string"
@@ -131,7 +146,9 @@
           "units_basis",
           "change_basis",
           "labels",
-          "rows"
+          "rows",
+          "lock_sha",
+          "synthetic"
         ],
         "title": "AmendedFigure",
         "type": "object"
@@ -204,6 +221,17 @@
             "title": "Level",
             "type": "number"
           },
+          "lock_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lock Sha"
+          },
           "rule_id": {
             "title": "Rule Id",
             "type": "string"
@@ -219,6 +247,10 @@
           "schema": {
             "title": "Schema",
             "type": "string"
+          },
+          "synthetic": {
+            "title": "Synthetic",
+            "type": "boolean"
           }
         },
         "required": [
@@ -230,7 +262,9 @@
           "rules_hash",
           "counties",
           "affected",
-          "run_id"
+          "run_id",
+          "lock_sha",
+          "synthetic"
         ],
         "title": "Amendment",
         "type": "object"
@@ -3690,6 +3724,7 @@
             "type": "string"
           },
           "id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
             "title": "Id",
             "type": "string"
           },
@@ -4230,6 +4265,24 @@
       "RunManifest": {
         "additionalProperties": false,
         "properties": {
+          "adu_pooled": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "enum": [
+                    "region",
+                    "state"
+                  ],
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adu Pooled"
+          },
           "assumptions": {
             "$ref": "#/components/schemas/InputRef"
           },
@@ -4538,6 +4591,23 @@
             "title": "Seed",
             "type": "integer"
           },
+          "set_aside_rent": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/SetAsideRent"
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set Aside Rent"
+          },
           "started_at": {
             "format": "date-time",
             "title": "Started At",
@@ -4833,37 +4903,7 @@
         "title": "ScenarioDelta",
         "type": "object"
       },
-      "ScenarioRules": {
-        "additionalProperties": false,
-        "description": "The approved rule ids of one scenario and those recorded but not simulated.",
-        "properties": {
-          "approved": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Approved",
-            "type": "array"
-          },
-          "by_right": {
-            "default": false,
-            "title": "By Right",
-            "type": "boolean"
-          },
-          "not_simulated": {
-            "items": {
-              "$ref": "#/components/schemas/RecordedRule"
-            },
-            "title": "Not Simulated",
-            "type": "array"
-          }
-        },
-        "required": [
-          "approved",
-          "not_simulated"
-        ],
-        "title": "ScenarioRules",
-        "type": "object"
-      },
+      "ScenarioRules": {},
       "Scope": {
         "additionalProperties": false,
         "properties": {
@@ -4960,6 +5000,40 @@
           "jurisdictions"
         ],
         "title": "Scope",
+        "type": "object"
+      },
+      "SetAsideRent": {
+        "additionalProperties": false,
+        "description": "One county of a set-aside: the parcels with a set-aside share, those of them\nwith both a cap rent and a market rent (measured; NOT FOUND on the rest), and\nthose measured whose cap rent is below market rent (elsewhere among the measured\nthe set-aside lowers no rent).",
+        "properties": {
+          "cap_below_market": {
+            "minimum": 0.0,
+            "title": "Cap Below Market",
+            "type": "integer"
+          },
+          "measured": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured"
+          },
+          "parcels": {
+            "minimum": 0.0,
+            "title": "Parcels",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parcels",
+          "cap_below_market"
+        ],
+        "title": "SetAsideRent",
         "type": "object"
       },
       "Snapshot": {
@@ -8567,7 +8641,7 @@
     },
     "/api/projects/{project_id}/runs/{run_id}/amendments/figure": {
       "get": {
-        "description": "The amended Figure of a saved amendment (404 no_amendment when none).",
+        "description": "The amended Figure of a saved amendment: 400 for an unknown clause or level\n(checked before any folder is read), 404 no_amendment when none is saved.",
         "operationId": "amendment_figure_api_projects__project_id__runs__run_id__amendments_figure_get",
         "parameters": [
           {

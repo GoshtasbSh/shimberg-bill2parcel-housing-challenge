@@ -304,10 +304,24 @@ class Citation(BaseModel):
         return self
 
 
+# V25 checker B5 (2026-11-22): a rule id names a folder (amendments/<rule_id>/), so
+# it is a slug: lower-case letters, digits, '.', '_' and '-', at most 64 characters,
+# starting with a letter or digit and never holding '..' (so never '/' or a parent).
+RuleId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9._-]{0,63}$")]
+
+
 class Rule(BaseModel):
     model_config = _STRICT
 
-    id: str
+    id: RuleId
+
+    @field_validator("id")
+    @classmethod
+    def _no_parent_part(cls, value: str) -> str:
+        if ".." in value:
+            raise ValueError("a rule id never holds '..'")
+        return value
+
     kind: Literal["parameter", "exemption", "principle", "scope", "date"]
     field: str
     value: Scalar | None

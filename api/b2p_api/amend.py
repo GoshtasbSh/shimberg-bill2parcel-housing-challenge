@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import functools
 import math
+import threading
 from pathlib import Path
 from typing import Annotated
 
@@ -47,7 +48,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from b2p_api import store
-from b2p_api.app import ApiError, Refusal, Settings, settings_of
+from b2p_api.app import SAMPLE_LABEL, ApiError, Refusal, Settings, settings_of
 from b2p_api.jobs import Job, JobCancelled, JobContext, RunnerDep
 from b2p_api.review import committed_path
 from b2p_api.runs import read_manifest, run_dir, simulate, submit_pins
@@ -68,6 +69,10 @@ FIGURE = "figure.json"
 RULES_NAME = "rules.yaml"
 SCHEMA = "b2p.amendment/1"
 _FIPS_TO_NO = {fips: no for no, fips in COUNTY_FIPS.items()}
+# Checker re-check (2026-11-22): the job making each amendment folder, so a second
+# POST of a level whose job is queued or running answers that job (one writer).
+_making: dict[Path, str] = {}
+_making_lock = threading.Lock()
 
 
 class ClauseLeverOut(BaseModel):
@@ -103,10 +108,38 @@ class Amendment(BaseModel):
     counties: list[int]
     affected: list[int]
     run_id: str
+    # RUNBOOK V25 (TL5, lead 2026-10-18): the data.lock the base run and the amendment
+    # read, and the synthetic-store stamp, as every grid and cache entry carries them
+    lock_sha: str | None
+    synthetic: bool
+
+
+def level_of(level: float) -> float:
+    """The level as a float with -0.0 made 0.0 (checker B4): one folder per level."""
+    return float(level) + 0.0
 
 
 def amend_dir(folder: Path, rule_id: str, level: float) -> Path:
-    return folder / AMEND_DIR / rule_id / f"{float(level)!r}"
+    return folder / AMEND_DIR / rule_id / f"{level_of(level)!r}"
+
+
+def _lever_of(
+    levers: list[ClauseLeverOut], rule_id: str, level: float
+) -> tuple[ClauseLeverOut, float]:
+    """The registered lever of rule_id and the normalised level; refuse 400
+    no_clause_lever or not_a_level before anything reads an amendment folder."""
+    lever = next((lv for lv in levers if lv.rule_id == rule_id), None)
+    if lever is None:
+        raise Refusal(
+            400, "no_clause_lever", "The run's bill has no such clause lever.",
+            [lv.rule_id for lv in levers],
+        )  # fmt: skip
+    if not math.isfinite(level) or float(level) not in lever.levels:
+        raise Refusal(
+            400, "not_a_level", "Only the registered levels of a clause can be run.",
+            [repr(x) for x in lever.levels],
+        )  # fmt: skip
+    return lever, level_of(level)
 
 
 def _bill(s: Settings, project: store.Project, folder: Path) -> RulesFile:
@@ -184,6 +217,7 @@ def _figure(folder: Path, rf: RulesFile, lever: ClauseLeverOut, a: Amendment) ->
             affected=[COUNTY_FIPS[c] for c in a.affected],
             reran=[COUNTY_FIPS[c] for c in a.counties], base_run_id=folder.name,
             base_run_hash=a.base_run_hash, horizon_years=m.horizon_years,
+            lock_sha=a.lock_sha, synthetic=a.synthetic,
         )  # fmt: skip
     except ValueError as exc:
         raise Refusal(409, "amendment_unpaired", str(exc)) from None
@@ -228,17 +262,26 @@ def run_amendment(
             "nonce": ctx.job_id,
         },
     )
+    lock = read_manifest(dest / amended_id).lock_sha
+    if lock != m.lock_sha:
+        raise Refusal(
+            409, "amendment_lock_differs",
+            "The amendment read another data.lock than the base run, so the two do "
+            "not pair draw by draw.", [str(m.lock_sha), str(lock)],
+        )  # fmt: skip
     record = Amendment.model_validate(
         {
             "schema": SCHEMA,
             "base_run_id": folder.name,
             "base_run_hash": m.run_hash,
             "rule_id": rule_id,
-            "level": float(level),
+            "level": level_of(level),
             "rules_hash": rules_hash(edited),
             "counties": counties,
             "affected": lever.affected,
             "run_id": amended_id,
+            "lock_sha": m.lock_sha,
+            "synthetic": s.label == SAMPLE_LABEL,
         }
     )
     # the Figure first: a saved record means a whole amendment (a crash between the
@@ -316,11 +359,12 @@ def amendment_figure(
     rule_id: Annotated[str, Query(max_length=64)],
     level: Annotated[float, Query(allow_inf_nan=False)],
 ) -> AmendedFigure:
-    """The amended Figure of a saved amendment (404 no_amendment when none)."""
+    """The amended Figure of a saved amendment: 400 for an unknown clause or level
+    (checked before any folder is read), 404 no_amendment when none is saved."""
     folder, rf, levers = _levers(s, project_id, run_id)
+    lever, level = _lever_of(levers, rule_id, level)
     saved = _saved(folder, rule_id, level)
-    lever = next((lv for lv in levers if lv.rule_id == rule_id), None)
-    if saved is None or lever is None:
+    if saved is None:
         raise Refusal(404, "no_amendment", "No saved amendment of this clause level.")
     path = amend_dir(folder, rule_id, level) / FIGURE
     try:
@@ -341,26 +385,30 @@ def amend(
     """Answer one amendment: a saved one (200), else 202 with the run job making it.
     An unknown clause or level is refused 400 before any job is queued."""
     folder, rf, levers = _levers(s, project_id, run_id)
-    lever = next((lv for lv in levers if lv.rule_id == body.rule_id), None)
-    if lever is None:
-        raise Refusal(
-            400, "no_clause_lever", "The run's bill has no such clause lever.",
-            [lv.rule_id for lv in levers],
-        )  # fmt: skip
-    if not math.isfinite(body.level) or float(body.level) not in lever.levels:
-        raise Refusal(
-            400, "not_a_level", "Only the registered levels of a clause can be run.",
-            [repr(x) for x in lever.levels],
-        )  # fmt: skip
-    saved = _saved(folder, body.rule_id, body.level)
+    lever, level = _lever_of(levers, body.rule_id, body.level)
+    saved = _saved(folder, body.rule_id, level)
     if saved is not None:
         return Response(
             content=saved.model_dump_json(by_alias=True), media_type="application/json"
         )
     work = functools.partial(
-        _amend_work, s=s, folder=folder, rf=rf, lever=lever, level=float(body.level)
+        _amend_work, s=s, folder=folder, rf=rf, lever=lever, level=level
     )
-    job = runner.submit("run", project_id, work, pins=submit_pins(s))
+    dest = amend_dir(folder, body.rule_id, level)
+    with _making_lock:
+        known = _making.get(dest)
+        if known is not None:
+            try:
+                running = runner.get(known)
+            except Refusal:  # pruned: no such job any more
+                running = None
+            if running is not None and running.state in ("queued", "running"):
+                return Response(
+                    content=running.model_dump_json(), status_code=202,
+                    media_type="application/json",
+                )  # fmt: skip
+        job = runner.submit("run", project_id, work, pins=submit_pins(s))
+        _making[dest] = job.id
     return Response(
         content=job.model_dump_json(), status_code=202, media_type="application/json"
     )

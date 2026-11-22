@@ -6,6 +6,7 @@ county; on an exposed bind it answers 403 (test_exposure.py).
 """
 
 import dataclasses
+import json
 import time
 from pathlib import Path
 from typing import Any
@@ -170,6 +171,13 @@ def test_an_amendment_reruns_the_affected_counties_with_the_clause_edited(
     assert again.status_code == 200, "a saved amendment is read, not run again"
     assert again.json()["run_id"] == amended
     assert again.json()["affected"] == lever["affected"]
+    # RUNBOOK V25 (TL5, lead 2026-10-18): every cache entry records its lock_sha and
+    # a synthetic-store one carries synthetic: true
+    from b2p_api.app import SAMPLE_LABEL
+
+    saved = json.loads(record.read_text(encoding="utf-8"))
+    assert saved["lock_sha"] == base.lock_sha
+    assert saved["synthetic"] is (settings.label == SAMPLE_LABEL)
     # the amended Figure (D-3.1): today, bill and amended columns, amended edited
     assert (record.parent / "figure.json").is_file(), "saved for the static export"
     fig = client.get(CLAUSE_ROUTE.format(pid, rid) + "/figure", params=body)
@@ -181,6 +189,7 @@ def test_an_amendment_reruns_the_affected_counties_with_the_clause_edited(
         level,
     )
     assert f["base_run_id"] == rid and f["rows"][0]["county_fips"] == ""
+    assert (f["lock_sha"], f["synthetic"]) == (base.lock_sha, True), "stamped"
     assert {"today", "bill", "amended", "amended_vs_bill"} <= set(f["rows"][0])
     missing = client.get(
         CLAUSE_ROUTE.format(pid, rid) + "/figure",
@@ -355,3 +364,225 @@ def test_a_pooled_alpha_county_widens_the_amendment_to_every_run_county(
     assert amend._counties(one, folder, [11, 12]) == ([11], [11]), "not affected"
     monkeypatch.setattr(amend, "pooled_adu_counties", lambda run: None)
     assert amend._counties(one, folder, [11, 12]) == ([11, 12], [11])
+
+
+def test_a_failed_figure_leaves_no_amendment_record(
+    client: TestClient,
+    base_run: tuple[str, str],
+    settings: Settings,
+    job_waiter: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Checker B1 (2026-11-22): figure.json is written before amendment.json, so a
+    Figure that fails leaves no record and the level is made again later."""
+    from b2p_api import amend
+    from b2p_api.app import Refusal
+
+    def broken(*a: Any, **k: Any) -> bytes:
+        raise Refusal(409, "amendment_unpaired", "planted failure")
+
+    pid, rid = base_run
+    lever = _clauses(client, pid, rid)[0]
+    level = next(x for x in lever["levels"] if x != lever["default"])
+    monkeypatch.setattr(amend, "_figure", broken)
+    r = client.post(
+        CLAUSE_ROUTE.format(pid, rid),
+        json={"rule_id": lever["rule_id"], "level": level},
+    )
+    job = job_waiter(client, r.json()["id"])
+    assert job["state"] == "failed", job
+    folder = runs.store.project_dir(settings, pid) / "runs" / rid
+    assert not list((folder / "amendments").rglob("amendment.json"))
+    assert client.get(CLAUSE_ROUTE.format(pid, rid)).json() == []
+
+
+def test_an_amendment_counts_in_the_users_job_quota(
+    settings: Settings,
+    tmp_path: Path,
+    project_maker: Any,
+    job_waiter: Any,
+) -> None:
+    """Checker B2 (2026-11-22, ARCH-24 (e)): with login on, a user who holds a job
+    is refused 429 job_quota on POST .../amendments and nothing is queued. One API
+    holds a workspace, so this test builds its own logged-in app."""
+    import json
+    import os
+    import threading
+
+    from argon2 import PasswordHasher
+    from b2p_api.jobs import JobContext, RunnerDep
+
+    creds = tmp_path / "creds" / "users.json"
+    creds.parent.mkdir()
+    hasher = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
+    secret = "fixture-password-not-real"  # noqa: S105 (test fixture)
+    users = {"fixture-user": hasher.hash(secret)}
+    creds.write_text(json.dumps({"users": users}), encoding="utf-8")
+    os.chmod(creds, 0o600)
+    gate = threading.Event()
+    app = create_app(dataclasses.replace(settings, credentials=creds))
+
+    @app.post("/api/quota-probe")
+    def probe(runner: RunnerDep) -> dict[str, str]:
+        def work(_: JobContext) -> dict[str, str]:
+            assert gate.wait(30)
+            return {}
+
+        return {"id": runner.submit("refresh", None, work).id}
+
+    with TestClient(
+        app, base_url="https://127.0.0.1", headers={"X-B2P-Client": "app"}
+    ) as c:
+        body = {"user": "fixture-user", "password": secret}
+        assert c.post("/api/login", json=body).status_code == 204
+        pid = project_maker(c)
+        r = c.post(f"/api/projects/{pid}/runs", json=BODY)
+        assert r.status_code == 202, r.text
+        run = job_waiter(c, r.json()["id"])
+        assert run["state"] == "done", run
+        rid = str(run["result"]["run_id"])
+        for j in _jobs(c):  # the run's follow-on jobs hold no quota; let them end
+            job_waiter(c, j["id"])
+        lever = _clauses(c, pid, rid)[0]
+        level = next(x for x in lever["levels"] if x != lever["default"])
+        assert c.post("/api/quota-probe").status_code == 200
+        before = len(_jobs(c))
+        r = c.post(
+            CLAUSE_ROUTE.format(pid, rid),
+            json={"rule_id": lever["rule_id"], "level": level},
+        )
+        assert r.status_code == 429, r.text
+        assert r.json()["code"] == "job_quota"
+        assert len(_jobs(c)) == before, "nothing queued"
+        gate.set()
+
+
+@pytest.mark.parametrize(
+    ("rule", "level", "code"),
+    [("../x", 1.0, "no_clause_lever"), (None, 0.123, "not_a_level")],
+)
+def test_the_figure_route_checks_the_lever_before_any_folder_read(
+    client: TestClient,
+    base_run: tuple[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    rule: str | None,
+    level: float,
+    code: str,
+) -> None:
+    """Checker B3 (2026-11-22): GET .../amendments/figure refuses an unknown clause
+    or level 400 before it reads any amendment folder (defence in depth)."""
+    from b2p_api import amend
+
+    pid, rid = base_run
+    rule = rule or _clauses(client, pid, rid)[0]["rule_id"]
+    read: list[Any] = []
+    monkeypatch.setattr(amend, "_saved", lambda *a: read.append(a))
+    r = client.get(
+        CLAUSE_ROUTE.format(pid, rid) + "/figure",
+        params={"rule_id": rule, "level": level},
+    )
+    assert r.status_code == 400, r.text
+    assert r.json()["code"] == code
+    assert read == [], "no folder read before the lever check"
+
+
+def test_minus_zero_names_the_same_amendment_folder_as_zero(tmp_path: Path) -> None:
+    """Checker B4 (2026-11-22): an int rule of value 1 has the level 0.0 (round of
+    0.5), and -0.0 must not make a second folder or record."""
+    from b2p_api import amend
+
+    assert amend.amend_dir(tmp_path, "r1", -0.0) == amend.amend_dir(tmp_path, "r1", 0.0)
+    assert amend.amend_dir(tmp_path, "r1", 0.0).name == "0.0"
+    assert repr(amend.level_of(-0.0)) == "0.0"
+
+
+def test_an_amendment_on_another_data_lock_is_refused_and_not_saved(
+    client: TestClient,
+    base_run: tuple[str, str],
+    settings: Settings,
+    job_waiter: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Item 3 (lead 2026-11-22): an amendment whose run read another data.lock than
+    the base run is not comparable draw by draw; the job fails, nothing is saved."""
+    from b2p_api import amend
+
+    pid, rid = base_run
+    real = amend.read_manifest
+
+    def other(folder: Path) -> Any:
+        m = real(folder)
+        if folder.name != rid:
+            return m.model_copy(update={"lock_sha": "e" * 64})
+        return m
+
+    monkeypatch.setattr(amend, "read_manifest", other)
+    lever = _clauses(client, pid, rid)[0]
+    level = next(x for x in lever["levels"] if x != lever["default"])
+    r = client.post(
+        CLAUSE_ROUTE.format(pid, rid),
+        json={"rule_id": lever["rule_id"], "level": level},
+    )
+    job = job_waiter(client, r.json()["id"])
+    assert job["state"] == "failed", job
+    assert job["error"]["code"] == "amendment_lock_differs", job
+    assert client.get(CLAUSE_ROUTE.format(pid, rid)).json() == []
+
+
+def test_a_synthetic_store_amendment_is_stamped_synthetic(
+    client: TestClient,
+    base_run: tuple[str, str],
+    settings: Settings,
+    job_waiter: Any,
+) -> None:
+    """RUNBOOK V25 (TL5): a test fails if a synthetic-store output lacks the stamp."""
+    from b2p_api.app import SAMPLE_LABEL
+
+    pid, rid = base_run
+    lever = _clauses(client, pid, rid)[0]
+    level = next(x for x in lever["levels"] if x != lever["default"])
+    r = client.post(
+        CLAUSE_ROUTE.format(pid, rid),
+        json={"rule_id": lever["rule_id"], "level": level},
+    )
+    assert job_waiter(client, r.json()["id"])["state"] == "done"
+    (saved,) = client.get(CLAUSE_ROUTE.format(pid, rid)).json()
+    synthetic = settings.label == SAMPLE_LABEL or "synthetic" in settings.label
+    assert synthetic, f"the test store is synthetic: {settings.label!r}"
+    assert saved["synthetic"] is True
+
+
+def test_two_posts_of_one_level_share_one_job(
+    client: TestClient,
+    base_run: tuple[str, str],
+    job_waiter: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Checker re-check (2026-11-22): a second POST of a level whose job is queued or
+    running answers that job (202), so two runs never write one folder."""
+    import threading
+
+    from b2p_api import amend
+
+    gate = threading.Event()
+    calls: list[float] = []
+
+    def slow(ctx: Any, s: Any, folder: Path, rf: Any, lever: Any, level: float) -> Any:
+        calls.append(level)
+        assert gate.wait(20)
+        raise amend.Refusal(409, "planted", "planted stop")
+
+    monkeypatch.setattr(amend, "run_amendment", slow)
+    pid, rid = base_run
+    lever = _clauses(client, pid, rid)[0]
+    level = next(x for x in lever["levels"] if x != lever["default"])
+    body = {"rule_id": lever["rule_id"], "level": level}
+    one = client.post(CLAUSE_ROUTE.format(pid, rid), json=body)
+    two = client.post(CLAUSE_ROUTE.format(pid, rid), json=body)
+    assert one.status_code == two.status_code == 202
+    assert one.json()["id"] == two.json()["id"], "the running job is answered"
+    gate.set()
+    assert job_waiter(client, one.json()["id"])["state"] == "failed"
+    assert len(calls) == 1
+    three = client.post(CLAUSE_ROUTE.format(pid, rid), json=body)
+    assert three.json()["id"] != one.json()["id"], "an ended job is not reused"

@@ -574,7 +574,8 @@ export interface paths {
         };
         /**
          * Amendment Figure
-         * @description The amended Figure of a saved amendment (404 no_amendment when none).
+         * @description The amended Figure of a saved amendment: 400 for an unknown clause or level
+         *     (checked before any folder is read), 404 no_amendment when none is saved.
          */
         get: operations["amendment_figure_api_projects__project_id__runs__run_id__amendments_figure_get"];
         put?: never;
@@ -945,6 +946,8 @@ export interface components {
             labels: string[];
             /** Level */
             level: number;
+            /** Lock Sha */
+            lock_sha: string | null;
             /** N Draws */
             n_draws: number;
             /** Reran */
@@ -974,6 +977,8 @@ export interface components {
              * @constant
              */
             status: "edited";
+            /** Synthetic */
+            synthetic: boolean;
             /** Units Basis */
             units_basis: string;
         };
@@ -1006,6 +1011,8 @@ export interface components {
             counties: number[];
             /** Level */
             level: number;
+            /** Lock Sha */
+            lock_sha: string | null;
             /** Rule Id */
             rule_id: string;
             /** Rules Hash */
@@ -1014,6 +1021,8 @@ export interface components {
             run_id: string;
             /** Schema */
             schema: string;
+            /** Synthetic */
+            synthetic: boolean;
         };
         /**
          * AnswersFile
@@ -2363,6 +2372,10 @@ export interface components {
         };
         /** RunManifest */
         RunManifest: {
+            /** Adu Pooled */
+            adu_pooled?: {
+                [key: string]: "region" | "state";
+            } | null;
             assumptions: components["schemas"]["InputRef"];
             builder_floor?: components["schemas"]["BuilderFloor"] | null;
             /** Cap Fix */
@@ -2455,6 +2468,12 @@ export interface components {
             scenarios: string[];
             /** Seed */
             seed: number;
+            /** Set Aside Rent */
+            set_aside_rent?: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["SetAsideRent"];
+                };
+            } | null;
             /**
              * Started At
              * Format: date-time
@@ -2555,21 +2574,7 @@ export interface components {
             /** Scenario */
             scenario: string;
         };
-        /**
-         * ScenarioRules
-         * @description The approved rule ids of one scenario and those recorded but not simulated.
-         */
-        ScenarioRules: {
-            /** Approved */
-            approved: string[];
-            /**
-             * By Right
-             * @default false
-             */
-            by_right: boolean;
-            /** Not Simulated */
-            not_simulated: components["schemas"]["RecordedRule"][];
-        };
+        ScenarioRules: unknown;
         /** Scope */
         Scope: {
             /**
@@ -2589,6 +2594,21 @@ export interface components {
             thresholds?: {
                 [key: string]: boolean | number | string;
             };
+        };
+        /**
+         * SetAsideRent
+         * @description One county of a set-aside: the parcels with a set-aside share, those of them
+         *     with both a cap rent and a market rent (measured; NOT FOUND on the rest), and
+         *     those measured whose cap rent is below market rent (elsewhere among the measured
+         *     the set-aside lowers no rent).
+         */
+        SetAsideRent: {
+            /** Cap Below Market */
+            cap_below_market: number;
+            /** Measured */
+            measured?: number | null;
+            /** Parcels */
+            parcels: number;
         };
         /** Snapshot */
         Snapshot: {

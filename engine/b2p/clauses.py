@@ -22,6 +22,7 @@ column, tagged edited (D-3.1: never auto-approved), its change paired per draw.
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -32,11 +33,12 @@ import numpy as np
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from pydantic import BaseModel, ConfigDict, Field
 
+from b2p.fields import NOT_READ
 from b2p.figure import units_basis
 from b2p.hazard_run import ADU_FROM_REGION, ADU_FROM_STATE
 from b2p.outcome_draws import STATE, OutcomeDraws, paired_band
 from b2p.places import PLACE_FILE
-from b2p.rules import RulesFile, read_yaml, value_problems
+from b2p.rules import RulesFile, read_yaml, unconsumed_fields, value_problems
 
 CLAUSES_FILE = (
     Path(__file__).resolve().parents[2] / "assumptions" / "clause_levers.yaml"
@@ -157,13 +159,17 @@ def clause_levers(
     bounds: Bounds | None = None,
 ) -> list[ClauseLever]:
     """Return the clause levers of rf in rule order (see the module text); every
-    level is clamped to the field's bounds (lead Q1, 2026-11-22)."""
+    level is clamped to the field's bounds (lead Q1, 2026-11-22). A rule on a field
+    the engine does not read (NOT_READ, rules.unconsumed_fields) is no lever."""
     mults = tuple(load_multipliers() if multipliers is None else multipliers)
     table = load_bounds() if bounds is None else bounds
+    unread = set(unconsumed_fields(rf)) | set(NOT_READ)
     out: list[ClauseLever] = []
     for rule in rf.rules:
         if rule.kind != "parameter" or rule.status not in ("approved", "edited"):
             continue
+        if rule.field in unread:
+            continue  # the engine reads no such field: a slider would move nothing
         value0 = rule.value
         if not isinstance(value0, int | float) or isinstance(value0, bool):
             continue
@@ -173,8 +179,9 @@ def clause_levers(
         if (lo is not None and base < lo) or (hi is not None and base > hi):
             continue  # the bill's own value is already outside the bounds
         for m in mults:
-            # 12 decimals: 0.8 x 0.75 is 0.6, not 0.6000000000000001
-            raw = _clamp(round(base * m, 12), lo, hi)
+            # 12 decimals: 0.8 x 0.75 is 0.6, not 0.6000000000000001; the 1.0 level
+            # is the bill's exact value (checker A2: a value with more decimals)
+            raw = base if m == 1.0 else _clamp(round(base * m, 12), lo, hi)
             value: int | float = int(round(raw)) if isinstance(value0, int) else raw
             if value_problems(rule.model_copy(update={"value": value})):
                 continue
@@ -207,7 +214,8 @@ def edited_rules(
     )
     if lever is None:
         raise ValueError(f"rule {rule_id} is no clause lever of this file")
-    if float(level) not in lever.levels:
+    level = float(level) + 0.0  # -0.0 is the 0.0 level: one file, one hash
+    if level not in lever.levels:
         raise ValueError(
             f"{level} is not a level of clause {rule_id} "
             f"({', '.join(str(x) for x in lever.levels)})"
@@ -270,12 +278,21 @@ _POOLED = (ADU_FROM_REGION, ADU_FROM_STATE)
 
 
 def pooled_adu_counties(run: Path) -> frozenset[str] | None:
-    """The FIPS whose ADU alpha the run pooled over other counties (its run.log
-    labels "<fips>: ADU alpha from region|state", b2p.hazard_run.fit_alpha_adu);
-    None when the run has no run.log (unknown, so an amendment re-runs every county)."""
+    """The FIPS whose ADU alpha the run pooled over other counties: the manifest's
+    adu_pooled field (checker A4), else, for a run written before it, its run.log
+    labels "<fips>: ADU alpha from region|state" (b2p.hazard_run.fit_alpha_adu).
+    None when neither can be read (unknown, so an amendment re-runs every county);
+    never an error."""
+    try:
+        manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    pooled = manifest.get("adu_pooled") if isinstance(manifest, dict) else None
+    if isinstance(pooled, dict):
+        return frozenset(str(k) for k in pooled)
     try:
         text = (run / RUN_LOG).read_text(encoding="utf-8")
-    except FileNotFoundError:
+    except (OSError, ValueError):
         return None
     out: set[str] = set()
     for line in text.splitlines():
@@ -307,22 +324,36 @@ def assemble_draws(base: Draws, amended: Draws, reran: Iterable[str]) -> dict[
 ]:  # fmt: skip
     """(kind, county) -> draws: the amendment's for the re-run counties, the base
     run's for the others, and the state row (county "") as the base run's plus each
-    re-run county's change, draw by draw. Raise ValueError when the amendment's
-    counties are not the re-run ones or its draws do not match the base run's."""
+    re-run county's change, draw by draw. Raise ValueError when the amendment does
+    not hold exactly the base run's rows of the re-run counties: a county the
+    amendment estimates and the base run does not, or the other way (the state row
+    sums the estimated counties, checker A6), a missing row of a re-run county
+    (checker A5), or a draw count that differs."""
     again = set(reran)
     have = {c for _, c in amended if c != STATE_ROW}
-    if have != again:
+    if not have <= again:
         raise ValueError(
-            f"the amendment holds counties {sorted(have)}, it re-ran {sorted(again)}"
+            f"the amendment holds counties {sorted(have - again)} it did not re-run"
+        )
+    want = {k for k in base if k[1] in again}
+    got = {k for k in amended if k[1] in again}
+    if want != got:
+        gained = sorted({c for _, c in got - want})
+        lost = sorted({c for _, c in want - got})
+        if {c for _, c in want} != {c for _, c in got}:
+            raise ValueError(
+                "the amendment changes which counties are estimated: "
+                f"estimated now {gained}, no longer {lost}"
+            )
+        raise ValueError(
+            f"the amendment lacks rows of a re-run county: {sorted(want - got)} "
+            "(today or diff); it would be dropped from the state row"
         )
     out = {k: v for k, v in base.items() if k[1] not in again}
-    for k, v in amended.items():
-        if k not in base:
-            raise ValueError(f"the base run has no draws for {k}")
+    for k in sorted(got):
+        v = amended[k]
         if v.shape != base[k].shape:
             raise ValueError(f"{k}: {v.shape} draws, the base run has {base[k].shape}")
-        if k[1] == STATE_ROW:
-            continue
         out[k] = v
         state = (k[0], STATE_ROW)
         if state in out:
@@ -390,6 +421,10 @@ class AmendedFigure(BaseModel):
     change_basis: str  # the three change columns
     labels: list[str]
     rows: list[AmendedRow]
+    # RUNBOOK V25 (TL5, lead 2026-10-18): the data.lock of the base run and the
+    # amendment, and the synthetic-store stamp, as every cache entry carries them
+    lock_sha: str | None
+    synthetic: bool
 
 
 def _band(x: np.ndarray, today: np.ndarray | None = None, sign: bool = False) -> Band:
@@ -410,12 +445,13 @@ def amended_figure(
     base: OutcomeDraws, amended: OutcomeDraws, *, scenario: str, rule_id: str,
     field: str, level: float, default: float, rules_hash: str,
     affected: Sequence[str], reran: Sequence[str], base_run_id: str,
-    base_run_hash: str, horizon_years: int,
+    base_run_hash: str, horizon_years: int, lock_sha: str | None, synthetic: bool,
 ) -> AmendedFigure:  # fmt: skip
     """Return the amended Figure of scenario: the base run's per-draw outcomes with
     the re-run counties' replaced by the amendment's (assemble_draws). Raise
     ValueError when the two runs do not share their draws (frame hash), or when a
     re-run county's today differs (the edit reaches the bill side only)."""
+    level, default = float(level) + 0.0, float(default) + 0.0  # -0.0 is 0.0
     if base.frame_hash != amended.frame_hash:
         raise ValueError(
             "the amendment does not share the base run's draws (common random numbers)"
@@ -452,5 +488,6 @@ def amended_figure(
         n_draws=int(b[("diff", STATE)].size),
         units_basis=units_basis(horizon_years, difference=False),
         change_basis=units_basis(horizon_years, difference=True),
-        labels=[label, LEVEL_LABEL], rows=rows,
+        labels=[label, LEVEL_LABEL], rows=rows, lock_sha=lock_sha,
+        synthetic=bool(synthetic),
     )  # fmt: skip

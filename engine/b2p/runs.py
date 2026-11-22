@@ -104,6 +104,7 @@ from b2p.manifests import (
     LayerSnapshotRef,
     RunManifest,
     ScenarioRules,
+    SetAsideRent,
     footer_line,
     is_active,
     load_layer,
@@ -1239,6 +1240,7 @@ def _run_simulation(
         ties = numprint.Ties()  # V04 ARCH-5: option, settle and verdict near ties
         store_prints: list[Any] = []
         rules_simulated: dict[str, ScenarioRules] = {}
+        set_aside_rent: dict[str, dict[str, dict[str, int | None]]] = {}  # V25
         hard_cells: list[dict[str, Any]] = []
         hard_year: Any = None
         found_parts: list[AtomSet] = []
@@ -1275,6 +1277,14 @@ def _run_simulation(
                     )
                     for info in run["scenarios"]
                 }
+            for info in run["scenarios"]:  # V25: summed over the chunks' counties
+                for f, r in (info.get("set_aside_rent") or {}).items():
+                    have = set_aside_rent.setdefault(str(info["id"]), {}).setdefault(
+                        f, {"parcels": 0, "measured": 0, "cap_below_market": 0}
+                    )
+                    for k, v in have.items():  # a chunk without measured: None
+                        got = r.get(k)
+                        have[k] = None if v is None or got is None else v + int(got)
             if run.get("lock_sha") != lock_sha:
                 raise ValueError(REBUILT)
             found: AtomSet | None = None
@@ -1339,6 +1349,7 @@ def _run_simulation(
         chosen = cast(Metric, metric)
         notes: list[str] = []  # V21: fit notes (2.x only)
         builder_floor: BuilderFloor | None = None  # V30 F1 (2.x only)
+        adu_pooled: dict[str, hazard_run.Pooled] | None = None  # V25 A4 (2.x only)
         place_body = b""
         atom_bodies: dict[str, bytes] = {}
         if v2:
@@ -1350,6 +1361,7 @@ def _run_simulation(
             )  # fmt: skip
             lines.extend(f"label: {x}" for x in labels)
             lines.extend(f"note: {x}" for x in notes)
+            adu_pooled = hazard_run.pooled_of(labels)
             if limit_label is not None:
                 lines.append(f"label: {limit_label}")
             # Lead F1 (2026-11-22, D-1.39 (d)): the option rule's registered e0
@@ -1533,12 +1545,20 @@ def _run_simulation(
                 else None
             ),
             builder_floor=builder_floor,
+            adu_pooled=adu_pooled,
+            set_aside_rent=(
+                {
+                    sc: {f: SetAsideRent.model_validate(r) for f, r in rows.items()}
+                    for sc, rows in set_aside_rent.items()
+                }
+                or None
+            ),
         )
         # A 1.x manifest has no demand summary; a run off the floor (every 1.x run)
         # no builder_floor key (V30 G2), so those manifests' bytes do not change.
         left_out = {
             k
-            for k in ("demand_limited", "builder_floor")
+            for k in ("demand_limited", "builder_floor", "adu_pooled", "set_aside_rent")
             if getattr(manifest, k) is None
         }
         (scratch / "manifest.json").write_bytes(

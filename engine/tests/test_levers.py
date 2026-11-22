@@ -192,3 +192,120 @@ def test_bake_of_every_lever_names_each_point_by_its_level(
     assert path == run / "levers" / "points" / "fee_multiplier" / "2.0.json"
     with pytest.raises(ValueError, match="unknown lever"):
         levers.bake(run, lever_ids=("height",))
+
+
+def _copy(run: Path, tmp: Path) -> Path:  # noqa: F811
+    import shutil
+
+    out = tmp / run.name
+    shutil.copytree(run, out)
+    shutil.rmtree(out / levers.GRID_DIR, ignore_errors=True)
+    return out
+
+
+def test_a_saved_point_of_another_levers_file_is_made_again(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """Checker A1 (2026-11-22): a saved point is keyed on the run, its data.lock and
+    the levers file sha; after an edit of levers.yaml a re-bake makes every point
+    again, so a saved point always equals evaluate_point."""
+    import yaml
+
+    mine = _copy(run, tmp_path)
+    first = levers.bake(mine, data=data, lever_ids=("rent_scale",))
+    n = len(levers.load_levers()["rent_scale"].levels)
+    assert (first["made"], first["kept"]) == (n, 0)
+    raw = yaml.safe_load(levers.LEVERS_FILE.read_text(encoding="utf-8"))
+    raw["levers"]["rent_scale"]["default"] = raw["levers"]["rent_scale"]["levels"][0]
+    edited = tmp_path / "levers.yaml"
+    edited.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+    again = levers.bake(mine, data=data, lever_ids=("rent_scale",), levers_file=edited)
+    assert (again["made"], again["kept"]) == (n, 0), "stale points are made again"
+    for level in levers.load_levers(edited)["rent_scale"].levels:
+        saved = levers.saved_point(mine, "rent_scale", level, levers_file=edited)
+        assert saved == levers.evaluate_point(
+            mine, "rent_scale", level, data=data, levers_file=edited
+        )
+    assert levers.saved_point(mine, "rent_scale", 1.0) is None, "other file: stale"
+    assert levers.saved_point(mine, "rent_scale", 1.0, synthetic=True,
+                              levers_file=edited) is None  # fmt: skip
+
+
+def test_a_rebake_loads_no_atoms_and_keeps_the_recorded_refusals(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Checker A3, M15 (2026-11-22): the atoms are loaded once per bake and only for
+    a missing point; a lever the run lacks is recorded, so a re-bake neither retries
+    its points nor loads the atoms, and still names it."""
+    from b2p import runs
+
+    mine = _copy(run, tmp_path)
+    loads: list[Any] = []
+    real = runs.load_atoms_run
+
+    def counted(*a: Any, **k: Any) -> Any:
+        loads.append(a)
+        return real(*a, **k)
+
+    monkeypatch.setattr(runs, "load_atoms_run", counted)
+    first = levers.bake(mine, data=data, lever_ids=("rent_scale", "r_dev"))
+    assert len(loads) == 1, "one atoms load for every missing point"
+    assert "no developer parking" in first["refused"]["r_dev"]
+    again = levers.bake(mine, data=data, lever_ids=("rent_scale", "r_dev"))
+    assert len(loads) == 1, "nothing missing: no atoms load"
+    assert again["made"] == 0 and again["kept"] == first["made"]
+    assert again["refused"] == first["refused"]
+
+
+def test_the_r_dev_level_is_its_quantile_of_each_class_range() -> None:
+    """Checker M16 (2026-11-22): level q puts every draw at lo + q (hi - lo) of each
+    class's registered r_dev range, so 0 is the low end and 1 the high end."""
+    import dataclasses
+    from types import SimpleNamespace
+
+    import numpy as np
+    from b2p import runs
+    from test_hazard import _draws
+
+    u = _draws(3, 16, 1)
+    lo, hi = [0.5, 0.5, 0.6, 0.7, 0.0], [1.0, 1.0, 0.9, 0.8, 1.0]
+    u = dataclasses.replace(u, r_dev=np.zeros((u.n, len(lo))))
+    hz = SimpleNamespace(hd=SimpleNamespace(u=u))
+    for q in (0.0, 0.25, 1.0):
+        got = runs._point_draws(hz, ["12001"], (lo, hi), runs.LeverPoint(r_dev_q=q))
+        want = np.asarray(lo) + q * (np.asarray(hi) - np.asarray(lo))
+        assert np.array_equal(got.r_dev, np.tile(want, (u.n, 1))), q
+
+
+def test_minus_zero_names_the_zero_point_with_the_same_bytes(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+) -> None:
+    """Checker re-check (2026-11-22): -0.0 and 0.0 are one level: one file, one body."""
+    assert levers.point_file(run, "beta_quantile", -0.0) == levers.point_file(
+        run, "beta_quantile", 0.0
+    )
+    assert levers.evaluate_point(run, "beta_quantile", -0.0, data=data) == (
+        levers.evaluate_point(run, "beta_quantile", 0.0, data=data)
+    )
+
+
+def test_a_saved_point_of_another_data_lock_is_stale(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """Checker re-check M (2026-11-22): a saved point records the run's lock_sha; a
+    run whose data.lock changed reads it as stale."""
+    mine = _copy(run, tmp_path)
+    levers.bake(mine, data=data, lever_ids=("rent_scale",))
+    assert levers.saved_point(mine, "rent_scale", 1.0) is not None
+    manifest = json.loads((mine / "manifest.json").read_text(encoding="utf-8"))
+    manifest["lock_sha"] = "d" * 64
+    (mine / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    assert levers.saved_point(mine, "rent_scale", 1.0) is None

@@ -131,3 +131,58 @@ def test_a_municipality_scope_reaches_the_counties_of_its_places_in_the_run(
     )
     with pytest.raises(ValueError, match="places"):
         clauses.place_counties_of(run.parent / "no-such-run")
+
+
+def test_a_base_with_more_than_12_decimals_keeps_its_own_level() -> None:
+    """Checker A2 (2026-11-22): the 1.0 level is the bill's exact value, so a value
+    with more than 12 decimals is still a lever with its default among the levels."""
+    base = 0.1234567890123456
+    rf = _with_value("d003", base)
+    lever = next(lv for lv in clauses.clause_levers(rf) if lv.rule_id == "d003")
+    assert lever.default == base and base in lever.levels
+
+
+@pytest.mark.parametrize(
+    ("value", "want"),
+    [(1, (0.0, 1.0, 2.0)), (3, (2.0, 3.0, 4.0)), (5, (2.0, 4.0, 5.0, 6.0, 8.0))],
+)
+def test_int_levels_round_half_to_even(value: int, want: tuple[float, ...]) -> None:
+    """Checker M13 (2026-11-22): an int rule's levels are value x multiplier rounded
+    half to even (Python round: 0.5 -> 0, 1.5 -> 2, 4.5 -> 4, 2.5 -> 2), repeats
+    dropped; pinned so a change of rounding is a visible change of levels."""
+    rf = _with_value("d009", value)
+    lever = next(lv for lv in clauses.clause_levers(rf) if lv.rule_id == "d009")
+    assert lever.levels == want
+
+
+def test_a_field_the_engine_does_not_read_is_no_clause_lever() -> None:
+    """V25 sb1730 trace (lead 2026-11-22): a slider on a field the 2.x path never
+    reads cannot move a number, so it is no lever. floor_area_ratio is recorded, not
+    simulated (its reference table livelocal-max-far is NOT FOUND, D-1.26), and
+    affordability_term_years has no consumer (the set-aside is valued as a perpetual
+    rent mix, D-1.21); the consumed fields stay levers."""
+    rf = load_rules(BILL)
+    ids = {lv.rule_id: lv.field for lv in clauses.clause_levers(rf)}
+    assert "floor_area_ratio" not in ids.values()
+    assert "affordability_term_years" not in ids.values()
+    assert {
+        "affordability_share",
+        "height_max_stories",
+        "parking_reduction_share",
+    } <= set(ids.values())
+    assert clauses.NOT_READ["affordability_term_years"].strip()
+
+
+def test_edited_rules_folds_minus_zero_to_the_zero_level() -> None:
+    """Re-check 915b61d (low): edited_rules folds -0.0 itself, so -0.0 and 0.0 give
+    the same file and hash (a 0 multiplier makes 0.0 a level here)."""
+    import math
+
+    rf = load_rules(BILL)
+    mults = (0.0, 1.0, 2.0)
+    lever = next(lv for lv in clauses.clause_levers(rf, mults) if 0.0 in lv.levels)
+    zero = clauses.edited_rules(rf, lever.rule_id, 0.0, mults)
+    minus = clauses.edited_rules(rf, lever.rule_id, -0.0, mults)
+    value = next(r.value for r in minus.rules if r.id == lever.rule_id)
+    assert math.copysign(1.0, float(value)) == 1.0, value
+    assert rules_hash(minus) == rules_hash(zero)
