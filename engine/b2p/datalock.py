@@ -736,13 +736,12 @@ def store_lock_sha(data: Path | None = None) -> str | None:
 
 def _head_lock() -> bytes | None:
     """Return git HEAD's copy of the repo data.lock, or None when there is none."""
+    exe = shutil.which("git")
+    if exe is None:
+        return None
     try:
-        got = subprocess.run(  # noqa: S603 - fixed git arguments
-            ["git", "-C", str(REPO), "show", "HEAD:data.lock"],  # noqa: S607
-            capture_output=True,
-            check=False,
-            timeout=30,
-        )
+        # b2p.io.spawn: posix_spawn, not fork (V21, found by V23)
+        got = spawn([exe, "-C", str(REPO), "show", "HEAD:data.lock"], timeout=30)
     except (OSError, subprocess.SubprocessError):
         return None
     return got.stdout if got.returncode == 0 else None

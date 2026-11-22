@@ -1585,11 +1585,13 @@ def git_dirty(repo: Path = REPO) -> bool | None:
         return None
     import subprocess
 
+    from b2p.io import spawn
+
     try:
-        out = subprocess.run(  # noqa: S603 - fixed git argv, no user input
+        out = spawn(
             [exe, "-C", str(repo), "status", "--porcelain=v1", "-z",
              "--untracked-files=all"],
-            capture_output=True, check=True, close_fds=False, timeout=60,
+            check=True, timeout=60,
         ).stdout  # fmt: skip
     except (OSError, subprocess.SubprocessError):
         return None
@@ -1600,6 +1602,19 @@ def git_dirty(repo: Path = REPO) -> bool | None:
             continue
         return True
     return False
+
+
+def git_dirty_soon(repo: Path = REPO) -> Future[bool | None]:
+    """Start git_dirty on a worker thread and return its future: a run asks at its
+    start and reads the answer for its manifest, so the git call (about 50 ms in a
+    Dropbox checkout) never adds to the run's wall time (V21 WP2, performance).
+    The worker ends once the call returns (shutdown without wait): a thread left
+    alive made a later fork of the process crash on macOS (found by V23)."""
+    jobs = ThreadPoolExecutor(max_workers=1, thread_name_prefix="b2p-git")
+    try:
+        return jobs.submit(git_dirty, repo)
+    finally:
+        jobs.shutdown(wait=False)
 
 
 def _plain(value: Any) -> Any:
@@ -1654,6 +1669,18 @@ REBUILT = (
 )
 
 
+def sorted_tree(x: Any) -> Any:
+    """Return x with every mapping (nested in mappings and lists) in sorted key order
+    (V21 WP1 FIX round 2): run.json dicts that scenario threads fill would otherwise
+    follow the threads' finish order, and run.json bytes would change from run to
+    run."""
+    if isinstance(x, dict):
+        return {k: sorted_tree(x[k]) for k in sorted(x)}
+    if isinstance(x, list):
+        return [sorted_tree(v) for v in x]
+    return x
+
+
 def run_deterministic(
     counties: list[int],
     scenarios: list[str],
@@ -1661,10 +1688,13 @@ def run_deterministic(
     data: Path | None = None,
     settings: RunSettings | None = None,
     assumptions: Path | None = None,
+    timings: dict[str, float] | None = None,
 ) -> Path:
-    """Run every scenario on the counties' parcels and return the new run folder."""
+    """Run every scenario on the counties' parcels and return the new run folder;
+    timings, when given, receives the step timings in run order (the CLI prints
+    them so; run.json keeps them sorted, V21 WP2)."""
     return run_deterministic_with_parcels(
-        counties, scenarios, out, data, settings, assumptions
+        counties, scenarios, out, data, settings, assumptions, timings=timings
     )[0]
 
 
@@ -1679,6 +1709,7 @@ def run_deterministic_with_parcels(
     store_lock: str | None | _Lock = _Lock.UNREAD,
     nonce: str | None = None,
     con: Any = None,
+    timings: dict[str, float] | None = None,
 ) -> tuple[Path, pa.Table]:
     """Run as run_deterministic; also return the parcels table the run read once.
 
@@ -1704,6 +1735,7 @@ def run_deterministic_with_parcels(
     """
     started = dt.datetime.now(dt.UTC)
     clock = _Clock()
+    dirty = git_dirty_soon()  # V21 WP2: off the critical path
     total = time.perf_counter()
     nonce = reuse.check_nonce(nonce)
     numbers = checked_counties(counties)
@@ -2104,6 +2136,8 @@ def run_deterministic_with_parcels(
                     prints[name] = value.result()
         clock.tick("scenarios (threads, wall)")
         clock.timings["total"] = round(time.perf_counter() - total, 6)
+        if timings is not None:  # V21 WP2: run order for the CLI print
+            timings.update(clock.timings)
         manifest = {
             "run_id": run_id,
             "run_hash": run_id,
@@ -2112,6 +2146,7 @@ def run_deterministic_with_parcels(
             "kind": "deterministic",
             "engine_version": __version__,
             "git_commit": git_commit(),
+            "git_dirty": dirty.result(),  # V21 WP2: metadata, not in run_hash
             "started_utc": started.isoformat(),
             "counties": numbers,
             "county_fips": [COUNTY_FIPS[n] for n in numbers],
@@ -2160,7 +2195,7 @@ def run_deterministic_with_parcels(
             "sales": sales_report(sale_stats),
             # V14a FI-31: option-switch share per scenario (benchmark), side, county
             # and valuation path of the chosen option; {} without SDF data.
-            "option_switch": switches,
+            "option_switch": sorted_tree(switches),  # V21: threads fill it
             # V13 D-1.36: how the drawn cap rate moves value (the simulation reads it).
             "cap_fix": cap_fix_det(),
             # V14b D-1.17: the construction loan terms (the simulation reads them).
@@ -2208,7 +2243,7 @@ def run_deterministic_with_parcels(
             "near_ties_window_rel": ties.window,
             "store_fingerprint": store_print,
             "store_stamp": store_stamp,
-            "timings_s": clock.timings,
+            "timings_s": sorted_tree(clock.timings),  # V21: threads fill it
         }
         (scratch / "run.json").write_text(
             json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
