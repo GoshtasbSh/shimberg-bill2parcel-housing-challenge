@@ -144,7 +144,7 @@ def test_an_unfit_cell_is_written_as_null_and_read_back_as_nan(tmp_path: Path) -
     assert raw["alpha_draws"]["12001"][5][0] is None
     assert raw["alpha_draws_by_beta"]["0.0"]["12001"][5][0] is None
     assert raw["alpha_unfit_label"] == fitted.UNFIT_LABEL
-    assert raw["schema"] == fitted.SCHEMA == 3
+    assert raw["schema"] == fitted.SCHEMA == 4
     got = fitted.load("12001", out.stem.split("-")[1], tmp_path / "fitted", path, sha,
                       allow_planted=True)  # fmt: skip
     assert np.array_equal(got.alpha_array(), np.asarray(alpha_rows()), equal_nan=True)
