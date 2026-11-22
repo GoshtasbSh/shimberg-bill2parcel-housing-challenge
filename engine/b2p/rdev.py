@@ -830,6 +830,10 @@ def _add(
     def at(a: Any) -> Array:
         return np.asarray(np.take(np.asarray(a).T.reshape(-1), idx))
 
+    # "& has" never removes a point today: box_status drops a parcel with no option
+    # that has units, so every option sums gives _add is >= 0 (pinned by
+    # test_every_option_add_receives_is_a_real_option); kept so a caller passing -1
+    # for no option still sums nothing at it.
     comp = at(p.computed) & has
     cost = ccol(p.group[oc])
     sale = at(p.sale_mask()) if p.for_sale is not None else None
