@@ -12,6 +12,7 @@ from itertools import islice
 from typing import Any
 
 import pypdf
+import pypdf.errors
 import pypdf.filters
 from pypdf.errors import LimitReachedError
 
@@ -341,3 +342,95 @@ def _walk(
             break
         todo.append(form.get("/Resources"))
     return total
+
+
+class Capped(ValueError):
+    """A reading cap of capped_page_texts was passed; its message names the file."""
+
+
+# Errors pypdf can raise on a broken file; each becomes a clear 'not a readable PDF'.
+_BROKEN = (pypdf.errors.PyPdfError, OSError, KeyError, TypeError, ValueError,
+           IndexError, AttributeError, RecursionError, ZeroDivisionError)  # fmt: skip
+
+
+def capped_page_texts(
+    path: Any,
+    *,
+    max_pages: int,
+    max_content: int,
+    max_page_fonts: int,
+    max_text: int,
+    max_seconds: float,
+    max_form_calls: int,
+) -> list[str]:
+    """Return the text of every page of the PDF at path within the shared bounds: a
+    %PDF- magic check, every decode under guarded_decoding, the page count, page_cost
+    (content, forms and fonts before pypdf parses them), and a per-operator visitor
+    for the deadline, form calls and characters. Session V32 (F1) lifted it from the
+    FHFC reader so every layer PDF reader has one bound; caps raise Capped, a broken
+    file ValueError "... is not a readable PDF". pypdf's plain mode is used."""
+    name = path.name
+    with path.open("rb") as handle:
+        if handle.read(5) != b"%PDF-":
+            raise ValueError(f"{name} is not a PDF; the old data is kept")
+    deadline = time.monotonic() + max_seconds
+    late = f"{name}: reading took longer than {max_seconds} seconds"
+    try:  # every stream pypdf decodes is checked first
+        with guarded_decoding(deadline):
+            reader = pypdf.PdfReader(path)
+            caps = (max_pages, max_content, max_page_fonts, max_text, max_form_calls)
+            return _capped(reader, name, deadline, late, caps)
+    except Capped:
+        raise
+    except Refused as exc:  # TooManyForms and TooManyFonts too
+        raise Capped(f"{name} {exc}") from exc
+    except TooSlow as exc:
+        raise Capped(late) from exc
+    except _BROKEN as exc:
+        raise ValueError(f"{name} is not a readable PDF: {exc}") from exc
+
+
+def _capped(
+    reader: Any, name: str, deadline: float, late: str, caps: tuple[int, ...]
+) -> list[str]:
+    max_pages, max_content, max_page_fonts, max_text, max_form_calls = caps
+    if len(reader.pages) > max_pages:
+        raise Capped(f"{name} has more than {max_pages} pages")
+    content = 0
+    for page in reader.pages:  # forms and fonts too: pypdf builds them before reading
+        left = max_content - content
+        content += page_cost(
+            page, left, max_form_calls, max_page_fonts, deadline=deadline
+        )
+        if content > max_content:
+            raise Capped(
+                f"{name} has more than {max_content} content bytes, fonts included"
+            )
+        if time.monotonic() > deadline:
+            raise Capped(late)
+    state: dict[str, Any] = {"cap": None, "chars": 0, "forms": 0}
+
+    def stop(message: str) -> None:
+        state["cap"] = message
+        raise Capped(message)
+
+    def check(op: bytes, *_: Any) -> None:
+        if state["cap"]:  # pypdf may swallow the error inside a form XObject
+            raise Capped(state["cap"])
+        if time.monotonic() > deadline:
+            stop(late)
+        state["forms"] += op == b"Do"
+        if state["forms"] > max_form_calls:
+            stop(f"{name} draws forms more than {max_form_calls} times")
+
+    def count(text: str, *_: Any) -> None:
+        state["chars"] += len(text)  # a form's text is counted twice: a safe overcount
+        if state["chars"] > max_text:
+            stop(f"{name} holds more than {max_text} characters")
+
+    out = []
+    for page in reader.pages:  # a page with no operators never calls check
+        out.append(page.extract_text(visitor_operand_before=check, visitor_text=count))
+        if state["cap"] or time.monotonic() > deadline:
+            raise Capped(state["cap"] or late)
+    return out

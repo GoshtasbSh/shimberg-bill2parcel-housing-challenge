@@ -88,7 +88,7 @@ from b2p.assumptions import (
 )
 from b2p.atoms import CAP_BYTES, AtomSet, run_atoms
 from b2p.ceiling import CeilingBasis
-from b2p.datalock import lock_sha_of
+from b2p.datalock import lock_path, lock_sha_of, read_lock
 from b2p.download import REPO, data_dir
 from b2p.draws import RQMC_REPLICATES, check_draws, draw_frame, simulation_settings
 from b2p.hardcost import run_fallback_shares
@@ -346,6 +346,43 @@ def ceiling_bases(
         con = connect(data)
     try:
         return ceiling.bases(con, fips, origin)
+    finally:
+        if own:
+            con.close()
+
+
+def lock_dates(lock: Path | None = None) -> dict[str, dt.date | None]:
+    """Return each data.lock source's latest last_edit_date (the vintage the store
+    holds); None when any of its rows is NOT FOUND (fail closed, V20-backtest)."""
+    out: dict[str, dt.date | None] = {}
+    undated: set[str] = set()
+    for row in read_lock(lock or lock_path()).entries:
+        if not isinstance(row.last_edit_date, dt.date):
+            undated.add(row.source)
+            continue
+        have = out.get(row.source)
+        day = row.last_edit_date
+        out[row.source] = day if have is None else max(have, day)
+    return {**out, **dict.fromkeys(undated)}
+
+
+def origin_ceiling_bases(
+    data: Path,
+    fips: Sequence[str],
+    origin: int,
+    con: Any = None,
+    lock: Path | None = None,
+) -> dict[str, CeilingBasis]:
+    """Return each county's demand ceiling as of backtest origin t (ceiling.origin_
+    bases, D-1.14 with the D-1.38 vintage rule): the floor of years <= t - 1, and the
+    BEBR identity and ACS terms only when their data.lock date (lock, default the
+    repo's data.lock) is before January 1 of t. con as in ceiling_bases."""
+    dates = lock_dates(lock)
+    own = con is None
+    if own:
+        con = connect(data)
+    try:
+        return ceiling.origin_bases(con, fips, origin, dates)
     finally:
         if own:
             con.close()

@@ -10,6 +10,7 @@ from typing import Any
 
 import pypdf
 import pytest
+from b2p import pdf_forms
 from b2p.pdf_forms import FONT_UNITS, PYPDF_ENTRY_LIMIT, font_units
 from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NumberObject
 from synth_pdf import one_font_pdf
@@ -125,7 +126,8 @@ def test_the_limits_reader_checks_its_deadline_between_pages(
     # Pages with empty content never call the operator visitor, so only a check
     # between pages can stop them. The clock moves one second on every reading.
     ticks = iter(range(1_000))
-    monkeypatch.setattr(FHFC, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+    clock = SimpleNamespace(monotonic=lambda: next(ticks))
+    monkeypatch.setattr(pdf_forms, "time", clock)  # V32: the shared reader's clock
     monkeypatch.setattr(FHFC, "MAX_SECONDS", 4.5)  # the 3 cost checks pass
     pdf = tmp_path / "pages.pdf"
     pdf.write_bytes(one_font_pdf(1, HELVETICA, b"<< >>", pages=3))

@@ -103,12 +103,12 @@ def projects_root(s: Settings) -> Path:
 
 
 def _no_project(project_id: str) -> Refusal:
-    shown = project_id if ID_RE.match(project_id) else "that id"
+    shown = project_id if ID_RE.fullmatch(project_id) else "that id"
     return Refusal(404, "no_project", f"There is no project {shown}.")
 
 
 def _inside(s: Settings, project_id: str) -> Path:
-    if not ID_RE.match(project_id):
+    if not ID_RE.fullmatch(project_id):
         raise _no_project(project_id)
     root = projects_root(s).resolve()
     path = (root / project_id).resolve()
@@ -203,7 +203,7 @@ def list_projects(s: Settings) -> list[tuple[Project, Path]]:
         return []
     found: list[tuple[Project, Path]] = []
     for entry in entries:
-        if not ID_RE.match(entry.name) or not entry.is_dir(follow_symlinks=False):
+        if not ID_RE.fullmatch(entry.name) or not entry.is_dir(follow_symlinks=False):
             continue
         folder = root / entry.name
         try:
