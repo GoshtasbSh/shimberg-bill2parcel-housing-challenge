@@ -230,6 +230,8 @@ class JobRunner:
         # WP2b (ARCH-24 (e)): a logged-in user holds at most this many queued or
         # running jobs (estimate, JOBS_PER_USER). _owner maps a job id to its user,
         # memory only: a restart ends every queued or running job, so none carry over.
+        # Every job kind counts, including the global layer refresh (kind "refresh",
+        # no project): it counts against the user who submitted it.
         self.per_user = settings.jobs_per_user
         self._owner: dict[str, str] = {}
         self._lock = threading.Lock()
@@ -349,6 +351,9 @@ class JobRunner:
                 for job_id in doomed:
                     del self._jobs[job_id]
                     self._unsaved.discard(job_id)
+                    # A pruned job is ended; left here, _reserve would read its
+                    # missing record as a job still being saved (lead checker).
+                    self._owner.pop(job_id, None)
             for job_id in doomed:
                 self._unlink(job_id)
 

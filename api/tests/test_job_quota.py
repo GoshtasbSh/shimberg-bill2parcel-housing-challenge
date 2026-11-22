@@ -185,3 +185,25 @@ def test_a_logged_in_request_carries_its_user_to_the_quota(
         assert second.json()["code"] == "job_quota"
         gate.set()
     assert exposure.CURRENT_USER.get() is None  # nothing leaks out of the request
+
+
+def test_a_pruned_record_never_locks_its_user_out(settings: Settings) -> None:
+    # Lead checker 2026-11-19: with few records kept, an ended job pruned from memory
+    # before the user's next submit must free the user's slot too.
+    r = JobRunner(replace(settings, job_records_max=1))
+    r.start()
+    try:
+        gate = threading.Event()
+        a = _submit_as(r, "ana", blocked(gate))
+        wait_state(r, a, "running")
+        b = _submit_as(r, "ben", done_work)  # queued behind ana's job
+        gate.set()  # ana's job ends, then ben's: no submit between, so the prune
+        wait_state(r, b, "done")  # (only 1 record kept) drops ana's record
+        end = time.monotonic() + 5
+        while a in {j.id for j in r.list()} and time.monotonic() < end:
+            time.sleep(0.005)
+        assert a not in {j.id for j in r.list()}
+        again = _submit_as(r, "ana", done_work)
+        wait_state(r, again, "done")
+    finally:
+        r.stop()
