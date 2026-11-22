@@ -20,7 +20,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-import yaml
+from b2p.rules import read_yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -216,7 +216,8 @@ def _js_licence(store: Path, name: str, version: str) -> tuple[str, str]:
 
 
 def app_bom(node_modules: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
-    lock = yaml.safe_load((ROOT / "app" / "pnpm-lock.yaml").read_text(encoding="utf-8"))
+    # The one guarded YAML loader (b2p.rules; engine/tests/test_yaml_guarded_sites.py).
+    lock: dict[str, Any] = read_yaml(ROOT / "app" / "pnpm-lock.yaml")
     imp = (lock.get("importers") or {}).get(".", {})
     roots = [
         f"{n}@{_base(str(v['version']))}"
