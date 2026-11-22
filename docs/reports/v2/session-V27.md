@@ -448,4 +448,35 @@ Branch v3/V27-wp1c = v3/V27-static plus a merge of v3/V25 26a1917 (c6543a9, no c
 
 - Checks: perf-budget 9 passed; vitest src/kit, src/data, gallery, App 436 passed; engine publish_rules 15, publish_run + manifests + runs + v23 reproduce 100 passed; static e2e 29 passed, 3 skipped; tsc clean.
 
+
+## wp1c checker fix (8f51579 NEEDS WORK) on v3/V27-wp1c
+
+- a44be3e merges v3/V25 cdb2cbd (lever_point/2 with levers_sha, saved_point). 72d07b2 merges v3/V27-fix 464afe6.
+- d11fd05: the static reader reads lever_point/2. 89be3b5: the exporter (engine/b2p/publish.py _lever_files, _clause_files).
+- A point goes out only when levers.saved_point accepts it. The key is the run_hash, lock_sha, levers file sha and store stamp; the stamp is true only when the project label is the sample label. The key is built once per run; a test pins it equal to levers._key.
+- A stale point is left out and out of the index, and a lever with no point left leaves the index.
+- Bench (baked fixture, 10 points, 20 alternated calls, load 40 to 80): _lever_files 2.8 ms before, 3.9 ms after. Without the once-per-run key it was 5.9 ms.
+
+| Item | Test |
+|---|---|
+| saved_point only (levers.yaml edited after bake, other store stamp, other data.lock) | test_a_point_saved_point_refuses_is_not_exported[levers-yaml, synthetic, lock]; test_a_lever_with_no_point_left_is_not_in_the_index; test_the_exporters_point_key_is_saved_points_key |
+| P2 point level vs file name | test_a_point_that_is_not_the_runs_is_refused[level-vs-name] |
+| P3 lever vs folder | test_a_point_that_is_not_the_runs_is_refused[lever-vs-folder] |
+| P4 lever folder link or file | test_a_point_that_is_not_the_runs_is_refused[lever-dir-link, lever-dir-file] |
+| P6 record and Figure both another run | test_a_clause_level_that_is_not_the_runs_is_refused[both-other-run] |
+| P7 partial bake | test_a_partial_bake_lists_only_its_baked_levels |
+| P9 clause rule id (app slug rule) | test_a_clause_level_that_is_not_the_runs_is_refused[rule-id] |
+| P10 amendment schema | test_a_clause_level_that_is_not_the_runs_is_refused[record-schema] |
+| J10 answers.run_hash in the static reader | app src/data/points.test.ts "leverPoint refuses answers of another run (checker J10)" |
+| Low: .tmp- files, refused.json | test_temp_files_and_the_refusal_record_are_skipped |
+| Low: a directory named <level>.json | test_a_point_that_is_not_the_runs_is_refused[level-dir] |
+| Low: exporter answers.run_hash | test_a_point_that_is_not_the_runs_is_refused[answers-other-run] |
+| Low: clause levels the app cannot name; a clause level on another data.lock | test_a_clause_level_the_site_cannot_serve_is_left_out[unnamed-small, unnamed-big, stale-lock] |
+
+- Mutation sweep over the 14 guards in publish.py: all killed. The only survivor at first, an index keeping a lever with no level, was killed by the no-point-left test. The J10 mutant was killed after its case was made consistent in itself, so the V09 validator no longer caught it first.
+- Checks:
+  - engine: publish_run, publish_rules, publish_levers and levers 90 passed; ruff, mypy and import lint clean;
+  - vitest: src/data and perf 307 passed; static e2e 29 passed, 3 skipped;
+  - first-route gz: default 90,866 B, static 90,904 B.
+
 CARRYOVER: publish bench judged by the lead, sliders over the exported points (F6, D2d) -> V27 (resume)
