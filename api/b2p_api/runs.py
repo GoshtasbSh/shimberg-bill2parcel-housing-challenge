@@ -24,6 +24,9 @@ from typing import Annotated, Any, Literal
 
 import duckdb
 from b2p.public import (
+    BETA_SWEEP_FILE,
+    BetaSweepRow,
+    sweep_of,
     DEFAULT_SCENARIOS,
     OUTCOME_DRAWS_FILE,
     RESULT_FILES,
