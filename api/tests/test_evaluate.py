@@ -309,6 +309,15 @@ def test_a_stale_saved_point_is_never_served(
     assert client.get(url).json() == r.json(), "the new point is saved and read"
 
 
+def test_checked_folds_minus_zero_itself() -> None:
+    """Re-check 915b61d (low): _checked returns +0.0 for -0.0, not only the later
+    file and body folds."""
+    import math
+
+    got = evaluate._checked("fee_multiplier", -0.0)
+    assert got == 0.0 and math.copysign(1.0, got) == 1.0
+
+
 def test_minus_zero_is_the_zero_level_on_both_routes(
     client: TestClient, done_run: tuple[str, str], settings: Settings
 ) -> None:

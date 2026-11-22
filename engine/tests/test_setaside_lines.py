@@ -9,11 +9,17 @@ store is the clearly synthetic sample, every number illustrative.
 
 from pathlib import Path
 
+import numpy as np
+import pyarrow as pa
 import pytest
 from b2p import figure
+from b2p.eligibility import PREMIUM_COLUMN, RENT_COLUMNS
 from b2p.figure import answers_from_run
-from b2p.manifests import load_run_manifest
+from b2p.manifests import SetAsideRent, load_run_manifest
+from b2p.pipeline import _set_aside_rent
 from b2p.runs import run_simulation
+from b2p.setaside import SetAside
+from pydantic import ValidationError
 from synth_store import build_sample, write_illustrative_assumptions
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -54,8 +60,14 @@ def test_each_county_figure_says_whether_the_cap_rent_lowers_rent(run: Path) -> 
     rent = m.set_aside_rent[BILL]  # type: ignore[index]
     assert rent, "the run measures the cap against market rent per county"
     for fips, r in rent.items():
-        assert r.parcels > 0 and 0 <= r.cap_below_market <= r.parcels, (fips, r)
+        assert r.parcels > 0, (fips, r)
+        assert 0 <= r.cap_below_market <= r.measured <= r.parcels, (fips, r)
+    # Re-check 915b61d: only 12001 has a cap-rent row (rules/livelocal-rent-cap.yaml
+    # coverage 1 of 67). The synthetic 12003 has no parcel with a set-aside share, so
+    # the NaN cap case is pinned on hand-built parcels below.
+    assert rent["12001"].measured == rent["12001"].parcels
     state_line = figure.state_set_aside_rent_line(rent)
+    seen = set()
     for fig in answers_from_run(run).figures:
         f = fig.root
         if f.scenario == BILL and getattr(f, "level", None) == "state":
@@ -65,23 +77,103 @@ def test_each_county_figure_says_whether_the_cap_rent_lowers_rent(run: Path) -> 
         r = rent.get(f.county_fips)
         if r is None:
             continue
-        want = figure.set_aside_rent_line(r.parcels, r.cap_below_market)
+        want = figure.set_aside_rent_line(r.parcels, r.cap_below_market, r.measured)
         assert want in f.cannot_say, (f.county_fips, f.cannot_say)
+        if r.measured == 0:
+            assert "NOT FOUND" in want and "at or above" not in want
+        seen.add(f.county_fips)
+    assert "12001" in seen
 
 
 def test_the_cap_rent_line_words() -> None:
-    assert figure.set_aside_rent_line(10, 0) == (
-        "The 120% AMI cap rent is at or above this county's market rent, so the "
-        "set-aside does not lower rent here."
+    assert figure.set_aside_rent_line(10, 0, 10) == (
+        "The 120% AMI cap rent is at or above this county's market rent on every "
+        "parcel with a set-aside share, so the set-aside does not lower rent here."
     )
-    assert figure.set_aside_rent_line(10, 10) == (
-        "The 120% AMI cap rent is below market rent on all set-aside parcels here, "
-        "so the set-aside lowers their rent."
+    assert figure.set_aside_rent_line(10, 10, 10) == (
+        "The 120% AMI cap rent is below market rent on every parcel with a "
+        "set-aside share here, so the set-aside lowers their rent."
     )
-    assert figure.set_aside_rent_line(4, 1) == (
-        "The 120% AMI cap rent is below market rent on 1 of 4 set-aside parcels "
-        "here; on the rest it does not lower rent."
+    assert figure.set_aside_rent_line(4, 1, 4) == (
+        "The 120% AMI cap rent is below market rent on 1 of 4 parcels with a "
+        "set-aside share here; on the rest it does not lower rent."
     )
+    assert figure.set_aside_rent_line(10, 0, 0) == (
+        "The 120% AMI cap rent or market rent is NOT FOUND for this county, so "
+        "whether the set-aside lowers rent here is not measured."
+    )
+    assert figure.set_aside_rent_line(10, 0, 6) == (
+        "The 120% AMI cap rent is below market rent on 0 of 6 measured parcels with "
+        "a set-aside share here; on the other 4 the cap rent or market rent is NOT "
+        "FOUND, so whether the set-aside lowers their rent is not measured."
+    )
+
+
+def test_the_state_line_counts_only_measured_counties() -> None:
+    def row(parcels: int, below: int, measured: int) -> SetAsideRent:
+        return SetAsideRent(parcels=parcels, cap_below_market=below, measured=measured)
+
+    rows = {"12001": row(5, 0, 5), "12003": row(4, 0, 0), "12005": row(3, 2, 3)}
+    assert figure.state_set_aside_rent_line(rows) == (
+        "The 120% AMI cap rent is at or above market rent on every measured parcel "
+        "in 1 of 2 measured counties with a set-aside share, so the set-aside does "
+        "not lower rent there. In 1 more county the cap rent or market rent is NOT "
+        "FOUND, so it is not measured."
+    )
+    two = {"12003": row(4, 0, 0), "12007": row(2, 0, 0)}
+    assert figure.state_set_aside_rent_line(two) == (
+        "The 120% AMI cap rent or market rent is NOT FOUND in every county with a "
+        "set-aside share, so whether the set-aside lowers rent is not measured."
+    )
+    assert "In 2 more counties" in figure.state_set_aside_rent_line(
+        {**two, "12001": row(5, 0, 5)}
+    )
+
+
+def test_a_count_that_is_not_a_subset_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        SetAsideRent(parcels=3, cap_below_market=0, measured=4)
+    with pytest.raises(ValidationError):
+        SetAsideRent(parcels=3, cap_below_market=2, measured=1)
+
+
+def test_the_county_count_from_hand_built_parcels() -> None:
+    """Re-check 915b61d (mutations C, C2, C3 survived): the count is pinned on hand
+    built arrays. rooms is 2; the 0-bedroom cap and market are set so that reading
+    the wrong bedroom count flips a case."""
+    rooms = 2
+    nan = float("nan")
+    #       county   share  cap2   prem  market2
+    rows = [("A",    0.1,   1100., 0.1,  1050.),  # cap/(1+prem) = 1000 < 1050: below
+            ("A",    0.1,   1000., 0.0,  1000.),  # equal: not below (<, not <=)
+            ("A",    0.1,   nan,   0.0,  1000.),  # cap NOT FOUND: not measured
+            ("A",    0.1,   900.,  0.0,  nan),    # market NOT FOUND: not measured
+            ("A",    0.0,   500.,  0.0,  1000.),  # no share: not counted
+            ("A",    nan,   500.,  0.0,  1000.),  # NaN share: not counted
+            ("B",    0.2,   1500., 0.0,  1000.),  # measured, not below
+            ("C",    0.3,   nan,   0.0,  1000.)]  # fmt: skip
+    n = len(rows)
+    cap = np.full((n, 6), 400.0)  # 0-bedroom and other caps: below every market
+    cap[:, rooms] = [r[2] for r in rows]
+    cols: dict[str, list[float]] = {c: [5000.0] * n for c in RENT_COLUMNS}
+    cols[RENT_COLUMNS[rooms]] = [r[4] for r in rows]
+    cols[PREMIUM_COLUMN] = [r[3] for r in rows]
+    got = _set_aside_rent(
+        SetAside(cap=cap), np.array([r[1] for r in rows]), pa.table(cols),
+        np.array([r[0] for r in rows], dtype=object), rooms,
+    )  # fmt: skip
+    assert got == {
+        "A": {"parcels": 4, "measured": 2, "cap_below_market": 1},
+        "B": {"parcels": 1, "measured": 1, "cap_below_market": 0},
+        "C": {"parcels": 1, "measured": 0, "cap_below_market": 0},
+    }
+    no_premium = _set_aside_rent(
+        SetAside(cap=cap[:1]), np.array([0.1]), pa.table(
+            {**{c: [5000.0] for c in RENT_COLUMNS}, RENT_COLUMNS[rooms]: [1050.0],
+             PREMIUM_COLUMN: [0.0]}
+        ), np.array(["A"], dtype=object), rooms,
+    )  # fmt: skip
+    assert no_premium["A"]["cap_below_market"] == 0, "1100 > 1050 with no premium"
 
 
 ALACHUA_FAR = (

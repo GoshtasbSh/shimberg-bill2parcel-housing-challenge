@@ -1236,10 +1236,10 @@ def _run_simulation(
             for info in run["scenarios"]:  # V25: summed over the chunks' counties
                 for f, r in (info.get("set_aside_rent") or {}).items():
                     have = set_aside_rent.setdefault(str(info["id"]), {}).setdefault(
-                        f, {"parcels": 0, "cap_below_market": 0}
+                        f, {"parcels": 0, "measured": 0, "cap_below_market": 0}
                     )
-                    have["parcels"] += int(r["parcels"])
-                    have["cap_below_market"] += int(r["cap_below_market"])
+                    for k in have:
+                        have[k] += int(r[k])
             if run.get("lock_sha") != lock_sha:
                 raise ValueError(REBUILT)
             found: AtomSet | None = None

@@ -591,4 +591,19 @@ Still not built (V25 scope):
 - V27 WP1c: export the clause levels from the amendments file contract in WP3 part 6.
 - A test store where a clause moves numbers in both counties would make the assembly proof stronger.
 
+## Re-check of 915b61d (2026-11-22): cap rent NOT FOUND
+
+Bug: `_set_aside_rent` counted a NaN cap rent or NaN market rent as "not below". A county with no cap-rent row (66 of 67, rules/livelocal-rent-cap.yaml:32) would get the false line "cap rent is at or above market rent".
+
+Fix:
+- `SetAsideRent` gains `measured`: parcels with a set-aside share and a finite cap rent and market rent. A validator checks cap_below_market <= measured <= parcels. Schema, openapi.json and types.ts regenerated.
+- County line: measured 0 says "cap rent or market rent is NOT FOUND for this county ... not measured". Measured < parcels says "of M measured" and names the NOT FOUND rest.
+- State line counts only measured counties and names the unmeasured ones NOT FOUND.
+- Words say "parcels with a set-aside share" (what the count is), not "set-aside parcels".
+- Unit test of `_set_aside_rent` on hand-built arrays pins: premium > 0 flips a case, equal rents are not below (<, not <=), NaN cap, NaN market, NaN or 0 share, rooms 2 (0-bedroom cap and market set to flip).
+- Lows: `_checked` has its own -0.0 test; `edited_rules` and `amended_figure` fold -0.0 themselves, each tested.
+- The synthetic 12003 has no parcel with a set-aside share, so the NaN cap case is pinned on hand-built parcels, not on the run.
+
+Perf: one more boolean mask over the parcels in `_set_aside_rent`, inside the deterministic run (bench case alachua_simulate_1024 covers it; builder did not judge it).
+
 READY: unblocks V27, V25b

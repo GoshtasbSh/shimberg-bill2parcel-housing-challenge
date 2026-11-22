@@ -1458,10 +1458,12 @@ def _set_aside_rent(
     county_fips: Array,
     rooms: int,
 ) -> dict[str, dict[str, int]]:
-    """V25 (lead decision 2026-11-22, D-3.10): per county, the parcels a set-aside
-    share reaches and those whose cap rent (rooms bedrooms, over 1 + the new-build
-    premium, as the pro forma compares it) is below market rent; elsewhere
-    min(market, cap) is market and the set-aside lowers no rent."""
+    """V25 (lead decision 2026-11-22, D-3.10): per county, the parcels with a
+    set-aside share, those of them with a finite cap rent and market rent (measured;
+    a NaN either side is NOT FOUND, never counted as not below), and those measured
+    whose cap rent (rooms bedrooms, over 1 + the new-build premium, as the pro forma
+    compares it) is below market rent; elsewhere among the measured min(market, cap)
+    is market and the set-aside lowers no rent."""
     s = np.asarray(share, dtype=np.float64)
     on = np.isfinite(s) & (s > 0)
     market = np.asarray(
@@ -1476,13 +1478,15 @@ def _set_aside_rent(
     )  # fmt: skip
     with np.errstate(invalid="ignore", divide="ignore"):
         cap = set_aside.for_bedrooms(rooms) / (1.0 + premium)
-        below = on & np.isfinite(cap) & np.isfinite(market) & (cap < market)
+        measured = on & np.isfinite(cap) & np.isfinite(market)
+        below = measured & (cap < market)
     fips = np.asarray(county_fips, dtype=object)
     out: dict[str, dict[str, int]] = {}
     for f in sorted({str(x) for x in fips[on]}):
         here = on & (fips == f)
         out[f] = {
             "parcels": int(here.sum()),
+            "measured": int((measured & here).sum()),
             "cap_below_market": int((below & here).sum()),
         }
     return out

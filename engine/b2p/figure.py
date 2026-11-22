@@ -401,33 +401,62 @@ def term_line(years: float) -> str:
     )
 
 
-def set_aside_rent_line(parcels: int, below: int) -> str:
-    """V25 (lead decision 2026-11-22, D-3.10): whether the 120% AMI cap rent lowers
-    rent in this county, from the run's per-county count (never asserted)."""
+def set_aside_rent_line(parcels: int, below: int, measured: int) -> str:
+    """V25 (lead decision 2026-11-22, D-3.10; re-check 915b61d): whether the 120% AMI
+    cap rent lowers rent in this county, from the run's per-county count (never
+    asserted). Only parcels with both a cap rent and a market rent are measured; the
+    rest are NOT FOUND and never said to be at or above market."""
+    if measured == 0:
+        return (
+            "The 120% AMI cap rent or market rent is NOT FOUND for this county, so "
+            "whether the set-aside lowers rent here is not measured."
+        )
+    rest = parcels - measured
+    if rest:
+        return (
+            f"The 120% AMI cap rent is below market rent on {below} of {measured} "
+            f"measured parcels with a set-aside share here; on the other {rest} the "
+            "cap rent or market rent is NOT FOUND, so whether the set-aside lowers "
+            "their rent is not measured."
+        )
     if below == 0:
         return (
-            "The 120% AMI cap rent is at or above this county's market rent, so the "
-            "set-aside does not lower rent here."
+            "The 120% AMI cap rent is at or above this county's market rent on every "
+            "parcel with a set-aside share, so the set-aside does not lower rent here."
         )
     if below == parcels:
         return (
-            "The 120% AMI cap rent is below market rent on all set-aside parcels "
-            "here, so the set-aside lowers their rent."
+            "The 120% AMI cap rent is below market rent on every parcel with a "
+            "set-aside share here, so the set-aside lowers their rent."
         )
     return (
-        f"The 120% AMI cap rent is below market rent on {below} of {parcels} "
-        "set-aside parcels here; on the rest it does not lower rent."
+        f"The 120% AMI cap rent is below market rent on {below} of {parcels} parcels "
+        "with a set-aside share here; on the rest it does not lower rent."
     )
 
 
 def state_set_aside_rent_line(rows: Mapping[str, Any]) -> str:
-    """The state Figure's summary of set_aside_rent_line over the run's counties."""
-    n = len(rows)
-    none = sum(1 for r in rows.values() if r.cap_below_market == 0)
-    return (
-        f"The 120% AMI cap rent is at or above market rent in {none} of {n} counties "
-        "with set-aside parcels, so the set-aside does not lower rent there."
+    """The state Figure's summary of set_aside_rent_line over the run's counties;
+    only counties with a measured parcel are counted, the rest named NOT FOUND."""
+    measured = [r for r in rows.values() if r.measured > 0]
+    if not measured:
+        return (
+            "The 120% AMI cap rent or market rent is NOT FOUND in every county with a "
+            "set-aside share, so whether the set-aside lowers rent is not measured."
+        )
+    none = sum(1 for r in measured if r.cap_below_market == 0)
+    line = (
+        "The 120% AMI cap rent is at or above market rent on every measured parcel "
+        f"in {none} of {len(measured)} measured counties with a set-aside share, so "
+        "the set-aside does not lower rent there."
     )
+    k = len(rows) - len(measured)
+    if k:
+        line += (
+            f" In {k} more {'county' if k == 1 else 'counties'} the cap rent or "
+            "market rent is NOT FOUND, so it is not measured."
+        )
+    return line
 
 
 BASELINE_NOT_BACKTESTED_LINE = (
@@ -616,7 +645,9 @@ def county_figure(
         lines.append(far_line([row.county_fips]))
     rent = (m.set_aside_rent or {}).get(row.scenario, {}).get(row.county_fips)
     if rent is not None:
-        lines.append(set_aside_rent_line(rent.parcels, rent.cap_below_market))
+        lines.append(
+            set_aside_rent_line(rent.parcels, rent.cap_below_market, rent.measured)
+        )
     _no_backtest_yet(row.backtest_pass)
     return CountyFigure(
         **fields,

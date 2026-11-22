@@ -215,6 +215,24 @@ def test_the_amended_figure_has_today_bill_and_amended_columns() -> None:
         )  # fmt: skip
 
 
+def test_the_amended_figure_folds_minus_zero() -> None:
+    """Re-check 915b61d (low): amended_figure folds -0.0 itself (level, default and
+    the edited label never say -0.0)."""
+    import math
+
+    today = {"12001": [1.0, 2.0], "": [1.0, 2.0]}
+    base = _od("f" * 64, {"12001": [0.0, 1.0], "": [0.0, 1.0]}, today)
+    fig = clauses.amended_figure(
+        base, base, scenario="bill", rule_id="r1", field="f", level=-0.0,
+        default=-0.0, rules_hash="a" * 64, affected=["12001"], reran=["12001"],
+        base_run_id="run-1", base_run_hash="b" * 64, horizon_years=5,
+        lock_sha=None, synthetic=True,
+    )  # fmt: skip
+    assert math.copysign(1.0, fig.level) == 1.0
+    assert math.copysign(1.0, fig.default) == 1.0
+    assert not any("-0.0" in x for x in fig.labels), fig.labels
+
+
 def test_a_reran_county_missing_a_row_is_refused() -> None:
     """Checker A5 (2026-11-22): a re-run county the amendment holds no today (or
     diff) row of is refused, never dropped."""

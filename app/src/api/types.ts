@@ -2597,12 +2597,16 @@ export interface components {
         };
         /**
          * SetAsideRent
-         * @description One county of a set-aside: the parcels it reaches and those whose cap rent is
-         *     below market rent (elsewhere the set-aside lowers no rent).
+         * @description One county of a set-aside: the parcels with a set-aside share, those of them
+         *     with both a cap rent and a market rent (measured; NOT FOUND on the rest), and
+         *     those measured whose cap rent is below market rent (elsewhere among the measured
+         *     the set-aside lowers no rent).
          */
         SetAsideRent: {
             /** Cap Below Market */
             cap_below_market: number;
+            /** Measured */
+            measured: number;
             /** Parcels */
             parcels: number;
         };

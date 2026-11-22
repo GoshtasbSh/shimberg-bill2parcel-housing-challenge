@@ -262,11 +262,16 @@
     },
     "SetAsideRent": {
       "additionalProperties": false,
-      "description": "One county of a set-aside: the parcels it reaches and those whose cap rent is\nbelow market rent (elsewhere the set-aside lowers no rent).",
+      "description": "One county of a set-aside: the parcels with a set-aside share, those of them\nwith both a cap rent and a market rent (measured; NOT FOUND on the rest), and\nthose measured whose cap rent is below market rent (elsewhere among the measured\nthe set-aside lowers no rent).",
       "properties": {
         "cap_below_market": {
           "minimum": 0,
           "title": "Cap Below Market",
+          "type": "integer"
+        },
+        "measured": {
+          "minimum": 0,
+          "title": "Measured",
           "type": "integer"
         },
         "parcels": {
@@ -277,6 +282,7 @@
       },
       "required": [
         "parcels",
+        "measured",
         "cap_below_market"
       ],
       "title": "SetAsideRent",

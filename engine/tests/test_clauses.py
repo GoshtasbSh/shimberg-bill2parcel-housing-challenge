@@ -171,3 +171,18 @@ def test_a_field_the_engine_does_not_read_is_no_clause_lever() -> None:
         "parking_reduction_share",
     } <= set(ids.values())
     assert clauses.NOT_READ["affordability_term_years"].strip()
+
+
+def test_edited_rules_folds_minus_zero_to_the_zero_level() -> None:
+    """Re-check 915b61d (low): edited_rules folds -0.0 itself, so -0.0 and 0.0 give
+    the same file and hash (a 0 multiplier makes 0.0 a level here)."""
+    import math
+
+    rf = load_rules(BILL)
+    mults = (0.0, 1.0, 2.0)
+    lever = next(lv for lv in clauses.clause_levers(rf, mults) if 0.0 in lv.levels)
+    zero = clauses.edited_rules(rf, lever.rule_id, 0.0, mults)
+    minus = clauses.edited_rules(rf, lever.rule_id, -0.0, mults)
+    value = next(r.value for r in minus.rules if r.id == lever.rule_id)
+    assert math.copysign(1.0, float(value)) == 1.0, value
+    assert rules_hash(minus) == rules_hash(zero)

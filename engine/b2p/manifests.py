@@ -1113,13 +1113,25 @@ class RecordedRule(BaseModel):
 
 
 class SetAsideRent(BaseModel):
-    """One county of a set-aside: the parcels it reaches and those whose cap rent is
-    below market rent (elsewhere the set-aside lowers no rent)."""
+    """One county of a set-aside: the parcels with a set-aside share, those of them
+    with both a cap rent and a market rent (measured; NOT FOUND on the rest), and
+    those measured whose cap rent is below market rent (elsewhere among the measured
+    the set-aside lowers no rent)."""
 
     model_config = _STRICT
 
     parcels: int = Field(ge=0)
+    measured: int = Field(ge=0)
     cap_below_market: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _subsets(self) -> "SetAsideRent":
+        if not self.cap_below_market <= self.measured <= self.parcels:
+            raise ValueError(
+                "cap_below_market <= measured <= parcels must hold: "
+                f"{self.cap_below_market}, {self.measured}, {self.parcels}"
+            )
+        return self
 
 
 class ScenarioRules(BaseModel):

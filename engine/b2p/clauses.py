@@ -214,7 +214,8 @@ def edited_rules(
     )
     if lever is None:
         raise ValueError(f"rule {rule_id} is no clause lever of this file")
-    if float(level) not in lever.levels:
+    level = float(level) + 0.0  # -0.0 is the 0.0 level: one file, one hash
+    if level not in lever.levels:
         raise ValueError(
             f"{level} is not a level of clause {rule_id} "
             f"({', '.join(str(x) for x in lever.levels)})"
@@ -450,6 +451,7 @@ def amended_figure(
     the re-run counties' replaced by the amendment's (assemble_draws). Raise
     ValueError when the two runs do not share their draws (frame hash), or when a
     re-run county's today differs (the edit reaches the bill side only)."""
+    level, default = float(level) + 0.0, float(default) + 0.0  # -0.0 is 0.0
     if base.frame_hash != amended.frame_hash:
         raise ValueError(
             "the amendment does not share the base run's draws (common random numbers)"
