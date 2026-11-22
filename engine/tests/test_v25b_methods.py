@@ -356,25 +356,24 @@ def test_from_atoms_reproduces_a_layer_variant(parent: Path, data: Path) -> None
 
 @pytest.fixture(scope="module")
 def plat_parent(
-    data: Path, assumptions: Path, mp: pytest.MonkeyPatch,
+    data: Path, assumptions: Path, sha: str,
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Path:  # fmt: skip
     """A planted parent whose new plats (2,000 a year, planted) exceed the sample's
     BEBR ceiling (1,389.2 a year): the ceiling binds under bebr_identity and not
-    under none, so the method map changes the outputs."""
+    under none, so the method map changes the outputs. Its fitted file goes next to
+    the module's (sha), so every run of the module stays readable."""
     from b2p import fitted
 
-    tmp = tmp_path_factory.mktemp("plat-fitted")
-    path, sha_path = _protocol(tmp, 0.12)
-    mp.setattr(runs, "FITTED_DIR", tmp / "fitted")
-    mp.setattr(runs, "FITTED_PROTOCOL", (path, sha_path))
     f = dataclasses.replace(
         planted("12001"), new_plat_units_per_year=[2000.0, 0.0, 0.0, 0.0]
     )
-    sha = fitted.write(f, tmp / "fitted", path, sha_path).stem.split("-")[1]
+    path, sha_path = runs.FITTED_PROTOCOL
+    plat = fitted.write(f, runs.FITTED_DIR, path, sha_path).stem.split("-")[1]
+    assert plat != sha
     return run_simulation(
         [11], SCENARIOS, tmp_path_factory.mktemp("plat-runs"), draws=DRAWS, seed=7,
-        data=data, assumptions=assumptions, fitted={"12001": sha},
+        data=data, assumptions=assumptions, fitted={"12001": plat},
         allow_planted=True,
     )  # fmt: skip
 
@@ -388,3 +387,68 @@ def test_from_atoms_rebuilds_a_method_variant_with_its_own_map(
     report = runs.reproduce_from_atoms(v, data)
     assert report.mismatched == [] and report.matches
     assert runs.reproduce_from_atoms(plat_parent, data).matches
+
+
+# ---- lead re-check lows -----------------------------------------------------------
+
+
+def test_the_delta_se_path_on_a_non_zero_2_x_delta_pins_its_sign(
+    parent: Path, variant: Path, tmp_path: Path
+) -> None:
+    """The sample's 2.x outcomes are 0, so the variant's per-draw outcomes are
+    replaced by planted positive ones (copies of both folders; never real)."""
+    import shutil
+
+    import numpy as np
+    from b2p import rqmc, variant_delta
+    from b2p.outcome_draws import read_outcome_draws, write_outcome_draws
+
+    p, v = tmp_path / parent.name, tmp_path / variant.name
+    shutil.copytree(parent, p)
+    shutil.copytree(variant, v)
+    d = read_outcome_draws(v)
+    assert d is not None
+    bump = 5.0 + np.arange(DRAWS) % 7  # planted, every draw positive
+    for k in d.diff:
+        d.diff[k] = d.diff[k] + bump
+    write_outcome_draws(v, d)
+    fig = variant_delta.variant_delta(v)
+    rep = np.repeat(np.arange(rqmc.REPLICATES), DRAWS // rqmc.REPLICATES)
+    want = rqmc.summary(bump, rep)
+    assert fig.rows
+    for r in fig.rows:
+        assert r.median > 0 and r.p10 > 0 and r.p90 >= r.median
+        assert r.mean == pytest.approx(float(bump.mean()))
+        assert (r.se_mean, r.se_median) == (want.se_mean, want.se_median)
+        assert r.se_mean is not None and r.se_mean > 0
+
+
+def test_an_unknown_data_action_is_an_error_never_an_unregister(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import argparse
+
+    from b2p import cli
+
+    def boom(*a: Any, **k: Any) -> int:
+        raise AssertionError("an unknown action fell through to unregister")
+
+    monkeypatch.setattr(cli, "_data_unregister", boom)
+    assert cli._data("no-such-action", argparse.Namespace(id="x")) == 1
+    assert "unknown action" in capsys.readouterr().err
+
+
+def test_a_delta_that_restores_a_layer_says_so_in_its_labels(
+    parent: Path, data: Path
+) -> None:
+    from b2p import variant_delta
+
+    # zoning-verified: no other test of this module removes it alone, so the
+    # restored run is not a reused folder with another recorded parent
+
+    both = run_variant(run_variant(parent, "-flood-nfhl", data=data),
+                       "-zoning-verified", data=data)  # fmt: skip
+    back = run_variant(both, "+flood-nfhl", data=data)
+    fig = variant_delta.variant_delta(back, both)
+    assert fig.layers_on == ["flood-nfhl"]
+    assert variant_delta.restored_label("flood-nfhl") in fig.labels

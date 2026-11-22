@@ -993,7 +993,10 @@ def _data(action: str, args: argparse.Namespace) -> int:
             state = add_layer(args.form)
             print(f"added {state.id} as {state.status} in {layers_dir() / state.id}")
             return 0
-        return _data_unregister(args.id)
+        if action == "unregister":
+            return _data_unregister(args.id)
+        # lead re-check (2026-11-22): a new subcommand must never delete by default
+        raise ValueError(f"unknown action {action!r}")
     except ValidationError as err:
         print(f"b2p data {action}: refused", file=sys.stderr)
         for line in error_lines(err):

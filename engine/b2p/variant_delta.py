@@ -85,6 +85,12 @@ def _off(m: RunManifest) -> set[str]:
     return set(m.layer_variant.layers_off) if m.layer_variant else set()
 
 
+def restored_label(layer_id: str) -> str:
+    """The stamp of a layer the variant turns back on (off in its parent): its
+    fallback no longer applies here (lead re-check 2026-11-22)."""
+    return f"layer {layer_id} restored: on in this run, off in the parent"
+
+
 def _title(on: list[str], off: list[str], changed: dict[str, str], base: Any) -> str:
     what = "the bill's change in homes"
     if changed:
@@ -168,6 +174,7 @@ def variant_delta(variant: Path, parent: Path | None = None) -> VariantDelta:
     kind: Literal["layers", "methods"] = "methods" if changed else "layers"
     own = vm.method_variant if changed else vm.layer_variant  # the changed axis
     labels = list(own.labels) if own else []
+    labels += [restored_label(x) for x in on if restored_label(x) not in labels]
     return VariantDelta(
         run_id=vm.run_id,
         parent=pm.run_id,
