@@ -88,6 +88,25 @@ test("why and compare pages read the same published run (drill)", async ({ page 
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
 });
 
+test("compare: the ranking across builder response from the published beta_sweep.json, and the comparison CSV and PDF (V27 items a, b)", async ({ page }, info) => {
+  const seen = track(page);
+  await page.goto(`/fl/published/${RUN.slice(0, 8)}/compare?run_hash=${RUN}`);
+  await settle(page);
+  const listed = index.runs.find((r) => r.run_id === RUN)?.files["beta_sweep.json"];
+  if (listed) {
+    await expect(page.getByRole("table", { name: /Ranking across builder response/ })).toBeVisible();
+    expect(seen).toContain(`/data/runs/${RUN}/beta_sweep.json`);
+  } else await expect(page.getByText(/Ranking across builder response: not computed/)).toBeVisible();
+  test.skip(!desktop(info.project.name), "the download checks run once, on desktop");
+  for (const [label, head] of [["Download the comparison (CSV)", `# run_hash,${RUN}`], ["Download the comparison (PDF)", "%PDF-1.4"]] as const) {
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: label }).click();
+    const text = readFileSync((await (await download).path()) ?? "", "latin1");
+    expect(text.startsWith(head)).toBe(true);
+    expect(text).toContain(RUN);
+  }
+});
+
 test("a run not in publish.json shows the unknown-run page and fetches nothing under runs/", async ({ page }) => {
   const seen = track(page);
   await page.goto(`/fl/published/x?run_hash=${"b".repeat(64)}`);

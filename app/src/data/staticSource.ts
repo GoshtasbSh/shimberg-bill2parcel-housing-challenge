@@ -1,5 +1,5 @@
 // The static adapter (D-4.12 judged site, ARCH-18): a UnitLoader over the files `make publish` writes (engine/b2p/publish.py), served
-// next to the static build under data/: bills.json, publish.json and runs/<run_id>/run.json, places_unit.json. Session V27 made it.
+// next to the static build under data/: bills.json, publish.json and runs/<run_id>/run.json, places_unit.json, beta_sweep.json. Session V27 made it.
 // publish.json is the root: it lists each published run and the sha256 of every file in its folder; a file is fetched only when listed,
 // and its bytes are checked against that sha before they are parsed. createSource (source.ts) then does the run_hash, schema and
 // V09 validator checks. Nothing here is a fixture: every result has fixture false. The chunk loads on the first unit call (context.tsx).
@@ -13,6 +13,7 @@ const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !
 const SHA = /^[0-9a-f]{64}$/;
 const RUN_FILE = "run.json";
 const PLACES_FILE = "places_unit.json";
+const SWEEP_FILE = "beta_sweep.json";
 
 /** One published run as publish.json lists it: its file shas by name. */
 type Index = { runs: Map<string, Record<string, string>>; latest: string | null };
@@ -97,6 +98,7 @@ function unit(r: unknown, req: UnitRequest): unknown {
     case "rules":
     case "ledger":
     case "places":
+    case "sweep":
       return null;
   }
 }
@@ -124,7 +126,11 @@ export function staticLoader(fetchBytes: Fetcher = siteFetcher()): StaticLoader 
       if (!files) return { found: false, latest_run_of_bill: i.latest };
       let data: unknown;
       if (req.unit === "places") data = await readFile(fetchBytes, run_hash, files, PLACES_FILE);
-      else {
+      else if (req.unit === "sweep") {
+        // beta_sweep.json is the engine's bare row list; its sha in publish.json ties it to this run, so the run_hash is the route's.
+        const rows = await readFile(fetchBytes, run_hash, files, SWEEP_FILE);
+        data = rows === null ? null : { run_hash, rows };
+      } else {
         let r = runs.get(run_hash);
         if (!r) {
           r = readFile(fetchBytes, run_hash, files, RUN_FILE);

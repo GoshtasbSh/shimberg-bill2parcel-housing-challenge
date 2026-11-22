@@ -42,9 +42,14 @@ const RUN = {
   run: { run_hash: H, run_id: "synthetic-run", lock_sha: null, seed: 7, engine_version: "0.0.0" },
 };
 
+// The engine's beta_sweep.json: a bare BetaSweepRow list (b2p.manifests), shipped byte-for-byte (V27, D-3.16 e).
+const srow = (scenario: string, beta: number, median: number) => ({ scenario, level: "state", county_fips: null, beta, median, p10: median, p90: median,
+  note: "n", label: "planted beta sweep: never real", no_estimate_reason: null });
+const SWEEP = [srow("bill1", 0, 1), srow("bill1", 0.05, 3)];
+
 /** A published site as path -> bytes, with publish.json listing the sha of each run file (override any file to tamper). */
 function site(over: { files?: Record<string, Uint8Array<ArrayBuffer> | null>; listed?: Record<string, string> } = {}): Record<string, Uint8Array<ArrayBuffer> | null> {
-  const files: Record<string, Uint8Array<ArrayBuffer>> = { "run.json": enc(RUN), "places_unit.json": enc(PLACES), "source.json": enc({ project_id: "p" }) };
+  const files: Record<string, Uint8Array<ArrayBuffer>> = { "run.json": enc(RUN), "places_unit.json": enc(PLACES), "beta_sweep.json": enc(SWEEP), "source.json": enc({ project_id: "p" }) };
   const listed = Object.fromEntries(Object.entries(files).map(([n, b]) => [n, sha(b)]));
   const out: Record<string, Uint8Array<ArrayBuffer> | null> = {
     "bills.json": enc({ bills: [{ project_id: "p", title: "A bill (synthetic)", label: "synthetic", run_id: H }] }),
@@ -88,6 +93,28 @@ describe("static adapter units", () => {
     expect(r.status).toBe("ok");
     if (r.status !== "ok") throw new Error("narrowing");
     expect(r.figure.counties[0]?.county_fips).toBe("12001");
+  });
+
+  it("sweep: the listed beta_sweep.json, sha checked, becomes the BetaSweep of the run (V27, D-3.16 e)", async () => {
+    const f = fetcher(site());
+    const r = await staticSource(f).sweep(H);
+    expect(r.status).toBe("ok");
+    if (r.status !== "ok") throw new Error("narrowing");
+    expect(r.fixture).toBe(false);
+    expect(r.figure.sweep.points.map((p) => [p.beta, p.medians.bill1])).toEqual([[0, 1], [0.05, 3]]);
+    expect(r.figure.sweep.planted).toBe(true);
+    expect(f).toHaveBeenCalledWith(`runs/${H}/beta_sweep.json`);
+  });
+
+  it("sweep: an unlisted or tampered beta_sweep.json is refused", async () => {
+    const tampered = staticSource(fetcher(site({ files: { [`runs/${H}/beta_sweep.json`]: enc([srow("bill1", 0, 9)]) } })));
+    expect((await tampered.sweep(H)).status).toBe("refused");
+    const unlisted = site();
+    const pub = JSON.parse(new TextDecoder().decode(unlisted["publish.json"] ?? new Uint8Array())) as { runs: Array<{ files: Record<string, string> }> };
+    delete pub.runs[0].files["beta_sweep.json"];
+    const f = fetcher({ ...unlisted, "publish.json": enc(pub) });
+    expect((await staticSource(f).sweep(H)).status).toBe("refused");
+    expect(f).not.toHaveBeenCalledWith(`runs/${H}/beta_sweep.json`);
   });
 
   it("a run file not listed in publish.json is never fetched and its unit is refused", async () => {
