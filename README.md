@@ -3,7 +3,18 @@
 
 # Bill2Parcel
 
-Bill2Parcel is an open-source tool that turns a state housing bill into development rules, each tied to a verbatim quote and clause of the bill, and tests those rules on Florida parcels. A statewide view shows what a bill could change across the state, and a parcel view gives the audit trail for any single lot. A person approves every rule before it is used.
+<!-- make docs: scope begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
+Bill2Parcel is an open-source tool that turns a state housing bill into development rules, each tied to a verbatim quote and clause of the bill, and tests those rules on Florida parcels. A person approves every rule before it is used.
+
+Scope today:
+
+- Alachua first; statewide run pending. Real data covers county FIPS 12001 (from data.lock); the statewide run waits for the team lead's written approval.
+- Results by county and place on the public pages; parcel view in the local workbench only, until counsel answers on republishing per-parcel values (AMENDMENT-A1 A1-d).
+- Intended users: legislative and housing-finance staff; also local planning staff, to see how a state bill changes their jurisdiction's lots and to write a local ordinance's rules by hand (AMENDMENT-A2 A2-6).
+- Non-uses: not a permitting, zoning-verification, plan-review or legal-conflict tool. Local values outside opened codes are PROXY.
+- Docs from code: `make docs` writes the generated parts of `docs/method.md`, this scope block and `docs/method/ADDING-A-METHOD.md`; `make lint` fails when they are stale.
+- `make figma-diff` is a maintainer check: it needs the private design pack (`docs/design/figma-v2/`) and skips with a notice in the public repo.
+<!-- make docs: scope end -->
 
 ## Quick start
 

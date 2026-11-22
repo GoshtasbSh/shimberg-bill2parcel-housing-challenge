@@ -24,8 +24,9 @@ Array = npt.NDArray[Any]
 DESIGN_CHOICE = "design choice, no published source"
 
 # Citation rows by id. Each is a VERIFIED row of AMENDMENT-A1 section A1-5a (sources
-# opened and quoted there on 2026-10-18; not opened again in V17). V34 moves these
-# rows to docs/method/citations.yaml and keeps the ids.
+# opened and quoted there on 2026-10-18; not opened again in V17). They stay here
+# (V34 lead decision "V34 prep answers" 1: no second citations file); make docs
+# reads them.
 CITATIONS: Mapping[str, str] = MappingProxyType(
     {
         "A1-5a-3": (
