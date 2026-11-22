@@ -250,10 +250,15 @@ _LIVE = (
     "runs a process to its end"
 )
 _CWD = "runs git or a tool in a folder (cwd); b2p.io.spawn takes no cwd"
+_SERVE = (
+    "keeps the sample API server alive with os.posix_spawn (no fork) while the "
+    "README walkthrough script runs against it from the repo folder (V30 F2)"
+)
 SPAWN_TEST_EXEMPT: dict[str, str] = {
     "api/tests/test_key_handling.py": _POSIX,
     "api/tests/test_orphans.py": _POSIX,
     "api/tests/test_supervisor.py": _POSIX,
+    "api/tests/test_walkthrough.py": _SERVE,
     "bench/tests/test_lock.py": _LIVE,
     "bench/tests/test_scale.py": _LIVE,
     "engine/tests/test_arcgis_pbf.py": _LIVE,
