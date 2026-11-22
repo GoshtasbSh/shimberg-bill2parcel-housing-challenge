@@ -7,7 +7,7 @@
 import { lazy, Suspense, useState } from "react";
 import { SHELL } from "../../content/shell";
 import { useDataSource, useRouteRunHash } from "../../data/context";
-import { defaultRunHash } from "../../data/defaultRun";
+import { defaultBill, defaultRunHash } from "../../data/defaultRun";
 import { combine, PageState, useFocusH1, useUnit, type PageResult } from "../../data/PageState";
 import type { RunUnit, ShellUnit } from "../../data/source";
 import { laterNodes } from "../../fixtures/laterField";
@@ -45,6 +45,14 @@ function useHome(): { result: PageResult<readonly [ShellUnit, RunUnit]>; run_has
 
 const THEME = { label: SHELL.themeLabel, onToggle: toggleTheme };
 
+/** The live links' route aliases (V30 fresh e2e F1): the bill index's :bill and the loaded run's run_id as :run; a link whose alias is
+ * not known yet is left out (links.ts linkTo), so nothing points at a guessed run. */
+const liveParams = (r: PageResult<readonly [ShellUnit, RunUnit]>, run_hash: string) => ({
+  run_hash,
+  bill: defaultBill(),
+  run: "figure" in r ? encodeURIComponent(r.figure[1].run_id) : undefined,
+});
+
 /** The D1 top bar's five sections ("Questions" current); M1's section menu repeats them (Session F2r, WCAG 1.4.10 at 320 px). */
 function deskNav(to: (d: Dest) => string | null) {
   return [
@@ -78,7 +86,7 @@ function PlaceList({ id, open, shell }: { id: string; open: boolean; shell: Shel
 function D1({ result, run_hash }: { result: PageResult<readonly [ShellUnit, RunUnit]>; run_hash: string }): React.JSX.Element {
   const nodes: Later[] = FIGMA ? laterNodes("d1") : [];
   const k = (p: string) => (FIGMA ? `d1/${p}` : undefined);
-  const params = FIGMA ? figmaParams([...laterNodes("d1"), ...laterNodes("m1")], run_hash) : { run_hash };
+  const params = FIGMA ? figmaParams([...laterNodes("d1"), ...laterNodes("m1")], run_hash) : liveParams(result, run_hash);
   const to = (d: Dest) => linkTo(d, params);
   const bill = laterAt(nodes, "d1/Top bar[0]/Frame[3]", "number");
   const runL = laterAt(nodes, "d1/Top bar[0]/Frame[3]", "run_id");
@@ -109,7 +117,7 @@ function D1({ result, run_hash }: { result: PageResult<readonly [ShellUnit, RunU
 function M1({ result, run_hash }: { result: PageResult<readonly [ShellUnit, RunUnit]>; run_hash: string }): React.JSX.Element {
   const nodes: Later[] = FIGMA ? laterNodes("m1") : [];
   const k = (p: string) => (FIGMA ? `m1/${p}` : undefined);
-  const params = FIGMA ? figmaParams([...laterNodes("d1"), ...laterNodes("m1")], run_hash) : { run_hash };
+  const params = FIGMA ? figmaParams([...laterNodes("d1"), ...laterNodes("m1")], run_hash) : liveParams(result, run_hash);
   const to = (d: Dest) => linkTo(d, params);
   const bill = laterAt(nodes, "m1/Phone top bar[0]/Frame[1]", "number");
   const [open, toggle] = useSearchOpen();
