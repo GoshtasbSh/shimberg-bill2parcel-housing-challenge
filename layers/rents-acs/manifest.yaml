@@ -1,7 +1,8 @@
 # Layer manifest for ACS 2020-2024 5-year median gross rents per county, by bedrooms (B25031) and year built (B25111).
+# V20-vac (team lead approval 2026-11-22) adds the D-1.14 demand-ceiling inputs B25002, B25004, B26001 and B01003 (Alachua only).
 # Session V12 made it to replace the retired HUD rents layer; status stays stale until b2p data fetch rents-acs writes a snapshot.
 id: rents-acs
-name: ACS 2020-2024 5-year median gross rent by bedrooms (B25031) and year built (B25111), per county
+name: ACS 2020-2024 5-year median gross rent by bedrooms (B25031) and year built (B25111), occupancy and vacancy status (B25002, B25004), group quarters and total population (B26001, B01003), per county
 source_url: https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25031.dat
 license: 'U.S. Census Bureau Data Stewardship Policy DS027 ''Research Transparency and Public Access'' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps
   (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). Census Data API Terms of Service, Attribution (https://www.census.gov/data/developers/about/terms-of-service.html, read 2026-11-07): "All services, which utilize or access the API, should display the following notice prominently within the application: ''This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.''" This layer reads the keyless ACS table-based summary files on www2.census.gov, not the API, so that notice does not bind it word for word; Bill2Parcel still shows the notice "This product uses Census Bureau data but is not endorsed or certified by the Census Bureau." (06-source-sweep.md row 9). The table-based summary file folder and the ACS Summary File page (https://www.census.gov/programs-surveys/acs/data/summary-file.html, read 2026-11-07) carry no licence
@@ -49,6 +50,32 @@ fields:
 - b25111_m010
 - b25111_e011
 - b25111_m011
+- b25002_e001
+- b25002_m001
+- b25002_e002
+- b25002_m002
+- b25002_e003
+- b25002_m003
+- b25004_e001
+- b25004_m001
+- b25004_e002
+- b25004_m002
+- b25004_e003
+- b25004_m003
+- b25004_e004
+- b25004_m004
+- b25004_e005
+- b25004_m005
+- b25004_e006
+- b25004_m006
+- b25004_e007
+- b25004_m007
+- b25004_e008
+- b25004_m008
+- b26001_e001
+- b26001_m001
+- b01003_e001
+- b01003_m001
 - rent_0br
 - rent_1br
 - rent_2br
@@ -70,6 +97,7 @@ fields:
 - fetch_bytes
 consumer_steps:
 - pro_forma
+- take_up
 refresh_cadence: yearly, when the Census Bureau publishes the next ACS 5-year table-based summary files (acsdt5y2024-b25111.dat had Last-Modified 2026-01-29 when checked on 2026-11-07)
 status: partial
 coverage: 1 of 67 counties (11)
@@ -80,6 +108,7 @@ snapshot:
 known_limits:
 - 'Sources: https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25031.dat (38,058,191 bytes) and https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25111.dat (59,772,844 bytes; Last-Modified 2026-01-29), both nationwide, pipe-delimited, header row first, sorted by GEO_ID, checked 2026-11-07. Only the county lines are read, with HTTP Range requests (b2p.acs_summary binary search); a server that ignores Range is refused, so the whole file is never downloaded (team lead rule A3). fetch_requests and fetch_bytes record the requests and body bytes of the fetch that wrote each row. County line GEO_ID is 0500000US plus the 5-digit county FIPS.'
 - 'Cell labels from the official table shells https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/documentation/ACS20245YR_Table_Shells.txt (Last-Modified 2026-01-22, read 2026-11-07), universe ''Renter-occupied housing units paying cash rent'': B25031 ''Median Gross Rent by Bedrooms'' 001 ''Total:'', 002 ''No bedroom'', 003 ''1 bedroom'', 004 ''2 bedrooms'', 005 ''3 bedrooms'', 006 ''4 bedrooms'', 007 ''5 or more bedrooms''; B25111 ''Median Gross Rent by Year Structure Built'' 001 ''Total:'', 002 ''Built 2020 or later'', 003 ''Built 2010 to 2019'', 004 ''Built 2000 to 2009'', 005 ''Built 1990 to 1999'', 006 ''Built 1980 to 1989'', 007 ''Built 1970 to 1979'', 008 ''Built 1960 to 1969'', 009 ''Built 1950 to 1959'', 010 ''Built 1940 to 1949'', 011 ''Built 1939 or earlier''. Columns bNNNNN_eXXX are estimates and bNNNNN_mXXX margins of error (ACS margins are 90% intervals); whole US dollars per month.'
+- 'V20-vac (D-1.14 demand ceiling, team lead approval 2026-11-22): the same keyless summary-file folder, files acsdt5y2024-b25002.dat (23,400,695 bytes, Last-Modified 2026-01-29), acsdt5y2024-b25004.dat (35,329,608 bytes), acsdt5y2024-b26001.dat (7,328,564 bytes) and acsdt5y2024-b01003.dat (18,313,708 bytes), checked 2026-11-22; county lines only, by HTTP Range. Cell labels from the same table shells (Last-Modified 2026-01-22, read 2026-11-22): B25002 ''Occupancy Status'' (universe Housing units) 001 ''Total:'', 002 ''Occupied'', 003 ''Vacant''; B25004 ''Vacancy Status'' (universe Vacant housing units) 001 ''Total:'', 002 ''For rent'', 003 ''Rented, not occupied'', 004 ''For sale only'', 005 ''Sold, not occupied'', 006 ''For seasonal, recreational, or occasional use'', 007 ''For migrant workers'', 008 ''Other vacant''; B26001 ''Group Quarters Population'' (universe Population in group quarters) 001 ''Total:''; B01003 ''Total Population'' 001 ''Total''. b2p.ceiling reads v = (B25004_002 + 003 + 004 + 005) / (B25002_002 + that sum) and the GQ share B26001_001 / B01003_001 (D-1.14).'
 - 'Bedroom mapping (sourced, A54): rent_0br to rent_4br are B25031 cells 002 to 006 (no bedroom, 1, 2, 3, 4 bedrooms) with their margins in rent_Nbr_moe; rent_source is ''acs_b25031''. No bedroom split is estimated.'
 - 'Jam values are never numbers: -666666666, -999999999, -888888888 (estimates) and -222222222, -333333333, -555555555 (margins) become NULL with the meaning from ''Notes on ACS Estimate and Annotation Values'' (https://www.census.gov/data/developers/data-sets/acs-1year/notes-on-acs-estimate-and-annotation-values.html, read 2026-11-07); any other negative cell is NULL too. An estimate whose margin is -333333333 is an open-ended interval bound (for example 3,500+), not a median, so it is NULL as well. cell_notes lists every NULL cell with its reason; rent_reason lists the NULL bedroom cells; a NULL rent reaches the pro forma as a missing input, never a substitute value.'
 - 'New-build premium (A53): premium_new_build = B25111_E002 / B25111_E001 - 1 (median gross rent of units built 2020 or later over all units). premium_low and premium_high are that value minus and plus MOE(R) = sqrt(M002^2 + R^2 x M001^2) / E001, the ratio formula of ''Understanding and Using American Community Survey Data: What All Data Users Need to Know'' (Census Bureau, 2020), chapter 8 (https://www.census.gov/content/dam/Census/library/publications/2020/acs/acs_general_handbook_2020_ch08.pdf); the formula is for ratios of estimates and is applied to a ratio of medians as an approximation (estimate). A NULL E001 or E002 gives a NULL premium with premium_reason, never a made-up number.'

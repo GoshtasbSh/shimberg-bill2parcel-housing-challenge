@@ -154,3 +154,53 @@ def test_vacancy_columns_in_the_store_divide_by_one_minus_v() -> None:
     assert b.bebr_annual == pytest.approx(ANNUAL_BEBR / (1 - v))
     assert b.terms_note is not None and "group quarters" in b.terms_note
     assert "B25004" not in b.terms_note
+
+
+# V20-vac (team lead approval 2026-11-22): the store now has B25002/B25004 and the
+# group quarters cells (B26001 GQ population over B01003 total population).
+
+
+def _rents(con: duckdb.DuckDBPyConnection, *, gq: bool = True, v008: int = 0) -> None:
+    con.execute(
+        "CREATE TABLE r (county_fips VARCHAR, b25002_e001 DOUBLE, b25002_e002 DOUBLE, "
+        "b25002_e003 DOUBLE, b25004_e002 DOUBLE, b25004_e003 DOUBLE, "
+        "b25004_e004 DOUBLE, b25004_e005 DOUBLE, b25004_e008 DOUBLE, "
+        "b26001_e001 DOUBLE, b01003_e001 DOUBLE)"
+    )
+    con.execute(
+        "INSERT INTO r VALUES (?, 1000, 900, 100, 40, 10, 20, 5, ?, ?, ?)",
+        [FIPS, v008, 300 if gq else None, 3000 if gq else None],
+    )
+    con.execute("CREATE VIEW rents AS SELECT * FROM r")
+
+
+def test_both_terms_from_the_store_and_no_not_found_stamp() -> None:
+    con = _store({y: 50 for y in range(2015, 2026)})
+    _rents(con)
+    b = _bases(con)
+    v = (40 + 10 + 20 + 5) / (900 + 75)
+    assert b.bebr_annual == pytest.approx(ANNUAL_BEBR * (1 - 0.1) / (1 - v))
+    assert b.terms_note is None
+    assert b.vacancy == pytest.approx(v) and b.gq_share == pytest.approx(0.1)
+
+
+def test_the_d114_vacancy_sensitivities() -> None:
+    con = _store({y: 50 for y in range(2015, 2026)})
+    _rents(con, v008=30)
+    b = _bases(con)
+    assert b.vacancy_variants == pytest.approx(
+        {
+            "base_002_005": 75 / 975,
+            "without_003_005": 60 / 960,
+            "with_008": 105 / 1005,
+            "all_vacant_b25002": 100 / 1000,
+        }
+    )
+
+
+def test_a_null_gq_cell_keeps_the_gq_stamp_only() -> None:
+    con = _store({y: 50 for y in range(2015, 2026)})
+    _rents(con, gq=False)
+    b = _bases(con)
+    assert b.gq_share is None and b.terms_note is not None
+    assert "group quarters" in b.terms_note and "B25004" not in b.terms_note
