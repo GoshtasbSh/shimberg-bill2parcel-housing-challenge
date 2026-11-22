@@ -485,6 +485,35 @@ Still not built (V25 scope):
   - missing-middle mm-max-stories.
   - transit transit-max-stories.
 - Read: on real Alachua the clause lever moves permits for missing-middle and transit unit caps and the transit distance. For sb1730, the bill moves Alachua by 286 permits, yet none of its numeric clauses moves at half its value. Those clauses do not bind on Alachua's options here, or the engine does not consume those fields on this path. Finding out which is a follow-up, not done.
+
+## sb1730 clause trace on real Alachua (lead item 2026-11-22)
+- Setup:
+  - Store: the real Alachua scratch store. Fitted file: real 12001 (1,024 draws, seed 42). Assumptions: fl-2026q3-v2.yaml.
+  - Parcels changed: per parcel and option, the base run's deterministic options.parquet is compared with the run at the lever level (allowed_under_bill, status_bill, units_bill, residual, parking_spaces, feasible_under_bill, cost_parking, value).
+  - In the base run, 108,938 parcels are in scope. 107 parcels are newly allowed under the bill and 2 newly feasible (deterministic). The state permit diff mean is +286.2.
+- The two rules of each pair (municipal and county) carry the same field and value, so each pair is one row.
+
+| Field (rules) | Engine use, 2.x path | Level tried (default) | Parcels changed | Permit diff mean change | Why |
+|---|---|---|---|---|---|
+| affordability_share (d003, d004) | CONSUMED: pipeline.py:808 set_aside_of, proforma.py:577, setaside.py:150 blended_rent | 0.2 (0.4) | 0 | 0 | Non-binding. Cap rent (HUD FY26 120% AMI, rent_120: $2,082 0 br to $3,093 3 br) divided by (1 + new-build premium) is above Alachua's market rent (ACS B25031: $1,161 to $1,603) for every bedroom count. So min(market, cap) = market and no share changes rent. |
+| affordability_term_years (d005, d006) | NOT CONSUMED: only the registry (fields.py:144) | 15 (30) | 0 | 0 | The set-aside is valued as a perpetual rent mix in a cap-rate residual; no number reads the term. D-1.21 states "40% ... for 30 years", but no design item says how the term enters value. Design scope is for the lead. |
+| height_max_stories (d009, d010), op at_least | CONSUMED: scenario.py:61-86 (resolve, compat story fields) | 2 (3): 0 parcels, 0 change. 4 (3): 284 parcels, 1 newly feasible, 18 parking changes | see level | 0 at 2; +19.0 at 4 (max 75.8) | A floor "at least 3 stories" binds only where the local height is lower. Every in-scope parcel already allows 3 or more, so a floor of 2 or 3 is the same; 4 binds. |
+| floor_area_ratio (d015, d016), op scale_of_reference | NOT CONSUMED: rules.unconsumed_fields lists it (recorded, not simulated) | 0.75 (1.5) | 0 | 0 | D-1.26 models the 150% FAR floor through the reference op, but the reference table livelocal-max-far is NOT FOUND (the rule's own note). No zoning layer has a FAR column, and the envelope has no FAR term. A data gap, not a silent bug. |
+| parking_reduction_share (d019, d020) | CONSUMED: scenario.py:1948 (folded into parking_min_per_unit) | 0.075 (0.15) | 385 (residual and parking only; option set 0; feasible 0) | 0 | It binds but changes no decision. The moved options are far below their threshold (small_apartments median residual -$469k to -$488k against a +$337k threshold), and none crosses it. |
+
+- ADU class (adu.json, adu-benchmark adu-min-size). envelope.py:363 needs max(rule minimum, ADU size). The ADU size is unit_sqft_adu = 600 sq ft (assumptions/fl-2026q3-v2.yaml).
+  - Bill ADU median: 156.12 at the default 600; 156.12 at 300 (non-binding, below the ADU size); 155.22 at 900 (binds). Today's line is 153.45 in every case.
+- Fix (5ad79dc): a rule on a field the 2.x path never reads is no clause lever, so a slider never moves nothing. Such a field is a registry-unknown one (rules.unconsumed_fields) or one listed in clauses.NOT_READ, which today holds only affordability_term_years, with its reason.
+  - n_levers is now: livelocal.yaml 10 (28 non-default levels, was 29 and 100), sb1730 6 (20), sb328 6 (20), sb102 4 (12), baseline 0 (was 2).
+  - The earlier "0 of 10 sb1730 levers move" used the lowest level only. The height lever does move at its top level.
+
+### TEAM LEAD REVIEW (sb1730 trace)
+| Item | Value | Source |
+|---|---|---|
+| 120% AMI cap rent, Alachua | $2,082 to $3,093 by bedrooms | HUD FY26 MTSP (setaside rent_120), D-1.21 |
+| Alachua market rent | $1,161 to $1,603 by bedrooms | ACS B25031 (rents-acs layer) |
+| ADU size | 600 sq ft | unit_sqft_adu, `estimate` (assumptions/fl-2026q3-v2.yaml) |
+| Local max FAR table | NOT FOUND | rules/livelocal-sb1730-2025.yaml d015 note |
 ## NEXT
 - Lead: run the checker. Then, in a quiet window, judge the WP2 chunk A/B (alachua_simulate_1024, reproduce, live_p95) and the Q5 walls.
 - V27 WP1c: export the clause levels from the amendments file contract in WP3 part 6.
