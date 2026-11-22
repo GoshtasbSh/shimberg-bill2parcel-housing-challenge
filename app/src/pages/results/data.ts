@@ -11,6 +11,8 @@ import type { CountyUnit, DataSource, MethodsUnit, Result, RunUnit, ShellUnit } 
 import { buildBreakSets, classifyOutcome, countyName, fmtCount, pctOfToday, statusPatterns, tierClass, type BreakKey, type BreakSet, type MapRow, type OutcomeClass, type Pattern, type Scope } from "../../map/mapspec";
 import { PATTERN_ORDER } from "../../map/patternGeom";
 
+export { isPartial, partialPrefix } from "../../data/partial";
+
 export type ResultsUnits = readonly [ShellUnit, RunUnit, MethodsUnit, CountyFigure[]];
 
 /** "about" numbers: two significant figures from 100 up, grouped (the frames' 9,400 / 3,100 / 17,000 style). */
