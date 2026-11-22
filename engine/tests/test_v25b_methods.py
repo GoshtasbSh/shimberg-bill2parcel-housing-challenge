@@ -276,3 +276,31 @@ def test_run_variant_cli_takes_one_method_and_refuses_two_axes(
     with pytest.raises(SystemExit):
         main(["run", "variant", "--parent", str(parent), "--method", NONE,
               "--layers=-flood-nfhl"])  # fmt: skip
+
+
+def test_the_method_delta_carries_its_kind_label_and_replicate_se(
+    parent: Path, variant: Path
+) -> None:
+    import numpy as np
+    from b2p import rqmc, variant_delta
+    from b2p.outcome_draws import read_outcome_draws
+
+    fig = variant_delta.variant_delta(variant)
+    assert fig.variant_kind == "methods" and fig.label == methods.METHOD_LABEL
+    assert fig.methods_changed == {"demand_ceiling": "none@1.0.0"}
+    assert fig.title == (
+        "effect of demand_ceiling=none@1.0.0 in place of bebr_identity@1.0.0 on the "
+        "bill's change in homes"
+    )
+    assert methods.NOT_BACKTESTED in fig.labels
+    va, pa_ = read_outcome_draws(variant), read_outcome_draws(parent)
+    assert va is not None and pa_ is not None
+    rep = np.repeat(np.arange(rqmc.REPLICATES), DRAWS // rqmc.REPLICATES)
+    for r in fig.rows:
+        k = (r.scenario, r.county_fips)
+        s = rqmc.summary(va.diff[k] - pa_.diff[k], rep)
+        assert (r.se_mean, r.se_median, r.se_p10, r.se_p90) == (
+            s.se_mean, s.se_median, s.se_p10, s.se_p90,
+        )  # fmt: skip
+        assert r.quantile_se_label == rqmc.APPROXIMATE
+    assert fig.se_note is None

@@ -427,3 +427,62 @@ def test_an_empty_layer_set_reads_no_manifest(monkeypatch: pytest.MonkeyPatch) -
     assert layerset.check(()) == ()
     assert layerset.labels(()) == []
     assert layerset.hidden_views(()) == set()
+
+
+# ---- the delta Figure (WP2): the paired difference on common draws ---------------
+
+
+def test_the_layer_delta_is_the_per_draw_paired_difference(
+    parent: Path, variant: Path
+) -> None:
+    import numpy as np
+    from b2p import variant_delta
+    from b2p.outcome_draws import paired_band, read_outcome_draws
+
+    fig = variant_delta.variant_delta(variant)
+    assert fig.variant_kind == "layers" and fig.parent == parent.name
+    assert fig.run_id == variant.name and fig.label == layerset.SENSITIVITY_LABEL
+    assert fig.title == (
+        "effect of removing layer zoning-verified on the bill's change in homes"
+    )
+    assert fig.layers_off == [ZONING] and fig.methods_changed == {}
+    va, pa_ = read_outcome_draws(variant), read_outcome_draws(parent)
+    assert va is not None and pa_ is not None
+    keys = sorted(k for k in pa_.diff if k[0] != "today")
+    assert [(r.scenario, r.county_fips) for r in fig.rows] == keys
+    for r in fig.rows:
+        k = (r.scenario, r.county_fips)
+        today = np.concatenate([va.today[k], pa_.today[k]])
+        assert (r.median, r.p10, r.p90) == paired_band(va.diff[k], pa_.diff[k], today)
+        assert r.mean == pytest.approx(float(np.mean(va.diff[k] - pa_.diff[k])))
+    # a 1.x run has no RQMC replicates, so no SE (D-4.7 needs 16 blocks)
+    assert all(r.se_mean is None for r in fig.rows) and fig.se_note
+
+
+def test_a_delta_against_a_run_that_is_not_its_parent_is_refused(
+    parent: Path, variant: Path
+) -> None:
+    from b2p import variant_delta
+
+    with pytest.raises(ValueError, match="refused: run .* is not a variant"):
+        variant_delta.variant_delta(parent)
+    with pytest.raises(ValueError, match="refused: .* is not the parent"):
+        variant_delta.variant_delta(variant, parent=variant)
+
+
+def test_a_delta_on_other_draws_is_refused(
+    parent: Path, variant: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from b2p import outcome_draws, variant_delta
+
+    real = outcome_draws.read_outcome_draws
+
+    def other(folder: Path) -> Any:
+        got = real(folder)
+        if folder == parent and got is not None:
+            return outcome_draws.OutcomeDraws("0" * 64, got.diff, got.today)
+        return got
+
+    monkeypatch.setattr(variant_delta, "read_outcome_draws", other)
+    with pytest.raises(ValueError, match="refused: .* common draws"):
+        variant_delta.variant_delta(variant)
