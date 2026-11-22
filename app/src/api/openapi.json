@@ -22,9 +22,169 @@
         "title": "AmendRequest",
         "type": "object"
       },
+      "AmendedFigure": {
+        "additionalProperties": false,
+        "description": "The amended Figure of a base run's bill with one clause at one level.",
+        "properties": {
+          "affected": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected",
+            "type": "array"
+          },
+          "base_run_hash": {
+            "title": "Base Run Hash",
+            "type": "string"
+          },
+          "base_run_id": {
+            "title": "Base Run Id",
+            "type": "string"
+          },
+          "change_basis": {
+            "title": "Change Basis",
+            "type": "string"
+          },
+          "default": {
+            "title": "Default",
+            "type": "number"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "level": {
+            "title": "Level",
+            "type": "number"
+          },
+          "n_draws": {
+            "title": "N Draws",
+            "type": "integer"
+          },
+          "reran": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reran",
+            "type": "array"
+          },
+          "reviewer": {
+            "default": "clause-lever",
+            "title": "Reviewer",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/AmendedRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "string"
+          },
+          "rules_hash": {
+            "title": "Rules Hash",
+            "type": "string"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "schema": {
+            "const": "b2p.amended_figure/1",
+            "default": "b2p.amended_figure/1",
+            "title": "Schema",
+            "type": "string"
+          },
+          "status": {
+            "const": "edited",
+            "default": "edited",
+            "title": "Status",
+            "type": "string"
+          },
+          "units_basis": {
+            "title": "Units Basis",
+            "type": "string"
+          }
+        },
+        "required": [
+          "base_run_id",
+          "base_run_hash",
+          "scenario",
+          "rule_id",
+          "field",
+          "level",
+          "default",
+          "rules_hash",
+          "affected",
+          "reran",
+          "n_draws",
+          "units_basis",
+          "change_basis",
+          "labels",
+          "rows"
+        ],
+        "title": "AmendedFigure",
+        "type": "object"
+      },
+      "AmendedRow": {
+        "additionalProperties": false,
+        "description": "One row of the amended Figure: the state (county_fips \"\") or a county.",
+        "properties": {
+          "amended": {
+            "$ref": "#/components/schemas/Band"
+          },
+          "amended_change": {
+            "$ref": "#/components/schemas/Band"
+          },
+          "amended_vs_bill": {
+            "$ref": "#/components/schemas/Band"
+          },
+          "bill": {
+            "$ref": "#/components/schemas/Band"
+          },
+          "bill_change": {
+            "$ref": "#/components/schemas/Band"
+          },
+          "county_fips": {
+            "title": "County Fips",
+            "type": "string"
+          },
+          "today": {
+            "$ref": "#/components/schemas/Band"
+          }
+        },
+        "required": [
+          "county_fips",
+          "today",
+          "bill",
+          "amended",
+          "bill_change",
+          "amended_change",
+          "amended_vs_bill"
+        ],
+        "title": "AmendedRow",
+        "type": "object"
+      },
       "Amendment": {
         "description": "A saved amendment of a run (amendment.json).",
         "properties": {
+          "affected": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Affected",
+            "type": "array"
+          },
           "base_run_hash": {
             "title": "Base Run Hash",
             "type": "string"
@@ -69,6 +229,7 @@
           "level",
           "rules_hash",
           "counties",
+          "affected",
           "run_id"
         ],
         "title": "Amendment",
@@ -139,6 +300,47 @@
           "reason"
         ],
         "title": "ApiError",
+        "type": "object"
+      },
+      "Band": {
+        "additionalProperties": false,
+        "description": "The median, p10, p90 and mean of draws; p_gt0 on a change only.",
+        "properties": {
+          "mean": {
+            "title": "Mean",
+            "type": "number"
+          },
+          "median": {
+            "title": "Median",
+            "type": "number"
+          },
+          "p10": {
+            "title": "P10",
+            "type": "number"
+          },
+          "p90": {
+            "title": "P90",
+            "type": "number"
+          },
+          "p_gt0": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Gt0"
+          }
+        },
+        "required": [
+          "median",
+          "p10",
+          "p90",
+          "mean"
+        ],
+        "title": "Band",
         "type": "object"
       },
       "BetaRow": {
@@ -833,6 +1035,13 @@
       "ClauseLeverOut": {
         "description": "One clause lever of a run's bill: the rule, its own value and its levels.",
         "properties": {
+          "affected": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Affected",
+            "type": "array"
+          },
           "counties": {
             "items": {
               "type": "integer"
@@ -870,7 +1079,8 @@
           "unit",
           "default",
           "levels",
-          "counties"
+          "counties",
+          "affected"
         ],
         "title": "ClauseLeverOut",
         "type": "object"
@@ -8353,6 +8563,104 @@
           }
         },
         "summary": "Amend"
+      }
+    },
+    "/api/projects/{project_id}/runs/{run_id}/amendments/figure": {
+      "get": {
+        "description": "The amended Figure of a saved amendment (404 no_amendment when none).",
+        "operationId": "amendment_figure_api_projects__project_id__runs__run_id__amendments_figure_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Rule Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "level",
+            "required": true,
+            "schema": {
+              "title": "Level",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmendedFigure"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Amendment Figure"
       }
     },
     "/api/projects/{project_id}/runs/{run_id}/archive": {

@@ -3,12 +3,17 @@ D-3.1, B10b): one clause of the run's bill at one registered level re-runs only 
 counties the bill's scope reaches, as a job. Session V25 WP3 made it.
 
 GET .../runs/{run}/clauses lists the bill's clause levers (b2p.public.clause_levers)
-with their levels and affected run counties. POST .../runs/{run}/amendments takes a
-rule id and a level. A saved amendment is read back (200). Otherwise a run job (the
-run lane, the user's quota) writes the edited bill file (that one rule at the level,
-tagged edited) and runs it alone over the affected counties with the base run's seed,
+with their levels, the run counties the bill's scope reaches (affected) and the ones
+an amendment re-runs (counties): every run county when an affected one took a pooled
+ADU alpha in the base run (b2p.public.amendment_counties, lead WP3 Q3).
+POST .../runs/{run}/amendments takes a rule id and a level. A saved amendment is
+read back (200). Otherwise a run job (the run lane, the user's quota) writes the
+edited bill file (that one rule at the level, tagged edited) and runs it alone over
+the re-run counties with the base run's seed,
 draws and metric (common random numbers), into <run>/amendments/<rule>/<level>/,
-with amendment.json recording what it is. GET .../amendments lists the saved ones.
+with amendment.json recording what it is and figure.json its amended Figure (today,
+bill and amended columns, amended tagged edited; b2p.public.amended_figure). GET
+.../amendments lists the saved ones, GET .../amendments/figure reads one Figure.
 After each 2.x run a "clauses" job (worker thread, no quota) pre-bakes every
 non-default level of every clause lever the same way.
 """
@@ -22,17 +27,22 @@ from typing import Annotated
 
 from b2p.public import (
     COUNTY_FIPS,
+    AmendedFigure,
     RulesFile,
     affected_counties,
+    amended_figure,
+    amendment_counties,
     atomic_write,
     clause_levers,
     edited_rules,
     load_rules,
     place_counties_of,
+    pooled_adu_counties,
+    read_outcome_draws,
     rules_hash,
     serialize_draft,
 )
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -54,6 +64,7 @@ SettingsDep = Annotated[Settings, Depends(settings_of)]
 
 AMEND_DIR = "amendments"
 RECORD = "amendment.json"
+FIGURE = "figure.json"
 RULES_NAME = "rules.yaml"
 SCHEMA = "b2p.amendment/1"
 _FIPS_TO_NO = {fips: no for no, fips in COUNTY_FIPS.items()}
@@ -67,7 +78,8 @@ class ClauseLeverOut(BaseModel):
     unit: str
     default: float
     levels: list[float]
-    counties: list[int]
+    counties: list[int]  # re-run by an amendment
+    affected: list[int]  # reached by the bill's scope
 
 
 class AmendRequest(BaseModel):
@@ -89,6 +101,7 @@ class Amendment(BaseModel):
     level: float
     rules_hash: str
     counties: list[int]
+    affected: list[int]
     run_id: str
 
 
@@ -107,9 +120,13 @@ def _bill(s: Settings, project: store.Project, folder: Path) -> RulesFile:
     raise Refusal(409, "no_bill", "This run used no committed bill of the project.")
 
 
-def _counties(rf: RulesFile, folder: Path, run_counties: list[int]) -> list[int]:
-    """The run counties the bill's scope reaches; a municipality scope reads the
-    run's place table (lead Q2, 2026-11-22), which only a 2.x run has (409 else)."""
+def _counties(
+    rf: RulesFile, folder: Path, run_counties: list[int]
+) -> tuple[list[int], list[int]]:
+    """(re-run, affected): the run counties the bill's scope reaches, and the ones an
+    amendment re-runs (every run county when an affected one pooled its ADU alpha).
+    A municipality scope reads the run's place table (lead Q2, 2026-11-22), which
+    only a 2.x run has (409 else)."""
     fips = [COUNTY_FIPS[c] for c in run_counties]
     try:
         places = (
@@ -118,7 +135,8 @@ def _counties(rf: RulesFile, folder: Path, run_counties: list[int]) -> list[int]
         reached = affected_counties(rf, fips, places)
     except ValueError as exc:
         raise Refusal(409, "clause_scope_not_here", str(exc)) from None
-    return [_FIPS_TO_NO[f] for f in reached]
+    reran = amendment_counties(reached, fips, pooled_adu_counties(folder))
+    return [_FIPS_TO_NO[f] for f in reran], [_FIPS_TO_NO[f] for f in reached]
 
 
 def _levers(
@@ -133,11 +151,11 @@ def _levers(
             409, "run_not_finished", "This run has no finished results to amend."
         ) from None
     rf = _bill(s, project, folder)
-    counties = _counties(rf, folder, list(m.counties))
+    counties, affected = _counties(rf, folder, list(m.counties))
     out = [
         ClauseLeverOut(
             rule_id=lv.rule_id, field=lv.field, unit=lv.unit, default=lv.default,
-            levels=list(lv.levels), counties=counties,
+            levels=list(lv.levels), counties=counties, affected=affected,
         )
         for lv in clause_levers(rf)
     ]  # fmt: skip
@@ -152,19 +170,43 @@ def _saved(folder: Path, rule_id: str, level: float) -> Amendment | None:
         return None
 
 
+def _figure(folder: Path, rf: RulesFile, lever: ClauseLeverOut, a: Amendment) -> bytes:
+    """The amended Figure of a saved amendment (b2p.public.amended_figure)."""
+    m = read_manifest(folder)
+    base = read_outcome_draws(folder)
+    amended = read_outcome_draws(amend_dir(folder, a.rule_id, a.level) / a.run_id)
+    if base is None or amended is None:
+        raise Refusal(409, "no_draws", "The run has no per-draw outcomes to amend.")
+    try:
+        fig = amended_figure(
+            base, amended, scenario=rf.id, rule_id=a.rule_id, field=lever.field,
+            level=a.level, default=lever.default, rules_hash=a.rules_hash,
+            affected=[COUNTY_FIPS[c] for c in a.affected],
+            reran=[COUNTY_FIPS[c] for c in a.counties], base_run_id=folder.name,
+            base_run_hash=a.base_run_hash, horizon_years=m.horizon_years,
+        )  # fmt: skip
+    except ValueError as exc:
+        raise Refusal(409, "amendment_unpaired", str(exc)) from None
+    return fig.model_dump_json(by_alias=True).encode("utf-8")
+
+
 def run_amendment(
     ctx: JobContext,
     s: Settings,
     folder: Path,
     rf: RulesFile,
-    rule_id: str,
+    lever: ClauseLeverOut,
     level: float,
-    counties: list[int],
 ) -> Amendment:
-    """Write the edited bill and run it alone over counties with the base run's
-    seed, draws and metric; save and return the amendment record."""
+    """Write the edited bill and run it alone over the lever's re-run counties with
+    the base run's seed, draws and metric; save the amendment record, then its
+    amended Figure; return the record."""
+    rule_id, counties = lever.rule_id, lever.counties
     done = _saved(folder, rule_id, level)
     if done is not None:
+        if not (amend_dir(folder, rule_id, level) / FIGURE).is_file():
+            path = amend_dir(folder, rule_id, level) / FIGURE
+            atomic_write(path, _figure(folder, rf, lever, done))
         return done
     m = read_manifest(folder)
     edited = edited_rules(rf, rule_id, level)
@@ -195,9 +237,13 @@ def run_amendment(
             "level": float(level),
             "rules_hash": rules_hash(edited),
             "counties": counties,
+            "affected": lever.affected,
             "run_id": amended_id,
         }
     )
+    # the Figure first: a saved record means a whole amendment (a crash between the
+    # two leaves no record, so the level is made again)
+    atomic_write(dest / FIGURE, _figure(folder, rf, lever, record))
     atomic_write(dest / RECORD, record.model_dump_json(by_alias=True).encode("utf-8"))
     return record
 
@@ -207,17 +253,16 @@ def _amend_work(
     s: Settings,
     folder: Path,
     rf: RulesFile,
-    rule_id: str,
+    lever: ClauseLeverOut,
     level: float,
-    counties: list[int],
 ) -> dict[str, str]:
-    record = run_amendment(ctx, s, folder, rf, rule_id, level, counties)
+    record = run_amendment(ctx, s, folder, rf, lever, level)
     return {
         "run_id": folder.name,
-        "rule_id": rule_id,
+        "rule_id": lever.rule_id,
         "level": repr(float(level)),
         "amendment_run_id": record.run_id,
-        "counties": ",".join(str(c) for c in counties),
+        "counties": ",".join(str(c) for c in record.counties),
     }
 
 
@@ -239,7 +284,7 @@ def clauses_work(
                 continue
             if ctx.cancelled:
                 raise JobCancelled
-            run_amendment(ctx, s, folder, rf, lever.rule_id, level, lever.counties)
+            run_amendment(ctx, s, folder, rf, lever, level)
             made += 1
     return {"run_id": folder.name, "made": str(made), "kept": str(kept)}
 
@@ -261,6 +306,29 @@ def list_amendments(project_id: str, run_id: str, s: SettingsDep) -> list[Amendm
         except (OSError, ValueError):
             continue  # an unfinished or damaged amendment folder
     return sorted(out, key=lambda a: (a.rule_id, a.level))
+
+
+@router.get("/projects/{project_id}/runs/{run_id}/amendments/figure")
+def amendment_figure(
+    project_id: str,
+    run_id: str,
+    s: SettingsDep,
+    rule_id: Annotated[str, Query(max_length=64)],
+    level: Annotated[float, Query(allow_inf_nan=False)],
+) -> AmendedFigure:
+    """The amended Figure of a saved amendment (404 no_amendment when none)."""
+    folder, rf, levers = _levers(s, project_id, run_id)
+    saved = _saved(folder, rule_id, level)
+    lever = next((lv for lv in levers if lv.rule_id == rule_id), None)
+    if saved is None or lever is None:
+        raise Refusal(404, "no_amendment", "No saved amendment of this clause level.")
+    path = amend_dir(folder, rule_id, level) / FIGURE
+    try:
+        body = path.read_bytes()
+    except OSError:
+        body = _figure(folder, rf, lever, saved)
+        atomic_write(path, body)
+    return AmendedFigure.model_validate_json(body)
 
 
 @router.post(
@@ -290,9 +358,8 @@ def amend(
             content=saved.model_dump_json(by_alias=True), media_type="application/json"
         )
     work = functools.partial(
-        _amend_work, s=s, folder=folder, rf=rf, rule_id=body.rule_id,
-        level=float(body.level), counties=lever.counties,
-    )  # fmt: skip
+        _amend_work, s=s, folder=folder, rf=rf, lever=lever, level=float(body.level)
+    )
     job = runner.submit("run", project_id, work, pins=submit_pins(s))
     return Response(
         content=job.model_dump_json(), status_code=202, media_type="application/json"

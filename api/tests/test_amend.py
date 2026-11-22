@@ -135,6 +135,7 @@ def test_a_runs_clause_levers_are_listed_with_their_levels(
         assert 3 <= len(lever["levels"]) <= 5
         assert lever["default"] in lever["levels"]
         assert lever["counties"], "every lever reaches a run county"
+        assert set(lever["affected"]) <= set(lever["counties"]), "re-run covers it"
 
 
 def test_an_amendment_reruns_the_affected_counties_with_the_clause_edited(
@@ -168,6 +169,24 @@ def test_an_amendment_reruns_the_affected_counties_with_the_clause_edited(
     again = client.post(CLAUSE_ROUTE.format(pid, rid), json=body)
     assert again.status_code == 200, "a saved amendment is read, not run again"
     assert again.json()["run_id"] == amended
+    assert again.json()["affected"] == lever["affected"]
+    # the amended Figure (D-3.1): today, bill and amended columns, amended edited
+    assert (record.parent / "figure.json").is_file(), "saved for the static export"
+    fig = client.get(CLAUSE_ROUTE.format(pid, rid) + "/figure", params=body)
+    assert fig.status_code == 200, fig.text
+    f = fig.json()
+    assert (f["status"], f["rule_id"], f["level"]) == (
+        "edited",
+        lever["rule_id"],
+        level,
+    )
+    assert f["base_run_id"] == rid and f["rows"][0]["county_fips"] == ""
+    assert {"today", "bill", "amended", "amended_vs_bill"} <= set(f["rows"][0])
+    missing = client.get(
+        CLAUSE_ROUTE.format(pid, rid) + "/figure",
+        params={"rule_id": lever["rule_id"], "level": lever["default"]},
+    )
+    assert missing.status_code == 404 and missing.json()["code"] == "no_amendment"
 
 
 @pytest.mark.parametrize(
@@ -291,9 +310,8 @@ def test_a_running_clauses_job_can_be_cancelled_between_levels(
     started, gate = threading.Event(), threading.Event()
     calls: list[tuple[str, float]] = []
 
-    def slow(ctx: Any, s: Any, folder: Path, rf: Any, rule_id: str, level: float,
-             counties: list[int]) -> None:  # fmt: skip
-        calls.append((rule_id, level))
+    def slow(ctx: Any, s: Any, folder: Path, rf: Any, lever: Any, level: float) -> None:
+        calls.append((lever.rule_id, level))
         started.set()
         gate.wait(10)
 
@@ -309,3 +327,31 @@ def test_a_running_clauses_job_can_be_cancelled_between_levels(
     assert r.status_code == 200, r.text
     assert job_waiter(client, job.id)["state"] == "cancelled"
     assert len(calls) == 1, "no level starts after the cancel"
+
+
+def test_a_pooled_alpha_county_widens_the_amendment_to_every_run_county(
+    client: TestClient, base_run: tuple[str, str], settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Lead WP3 Q3 (2026-11-22): when an affected county took a pooled ADU alpha in
+    the base run, the amendment re-runs every run county (engine proof in
+    test_clause_assembly.py); a run whose pooling is unknown widens too. The sample
+    run has one county, so a county-scoped bill is checked over two run counties."""
+    from b2p_api import amend
+
+    pid, rid = base_run
+    folder = runs.store.project_dir(settings, pid) / "runs" / rid
+    project = runs.store.read_project(settings, pid)
+    rf = amend._bill(settings, project, folder)
+    one = rf.model_copy(
+        update={"scope": rf.scope.model_copy(
+            update={"applies_to": "county", "jurisdictions": ["12001"]})}
+    )  # fmt: skip
+    assert amend.pooled_adu_counties(folder) == frozenset(), "the run pooled none"
+    assert amend._counties(one, folder, [11, 12]) == ([11], [11])
+    monkeypatch.setattr(amend, "pooled_adu_counties", lambda run: frozenset({"12001"}))
+    assert amend._counties(one, folder, [11, 12]) == ([11, 12], [11])
+    monkeypatch.setattr(amend, "pooled_adu_counties", lambda run: frozenset({"12003"}))
+    assert amend._counties(one, folder, [11, 12]) == ([11], [11]), "not affected"
+    monkeypatch.setattr(amend, "pooled_adu_counties", lambda run: None)
+    assert amend._counties(one, folder, [11, 12]) == ([11, 12], [11])

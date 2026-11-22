@@ -10,17 +10,31 @@ own value check refuses is dropped; a rule left with fewer than 3 levels is no l
 edited_rules gives the bill file with that one rule at one level, tagged edited; its
 bytes depend only on the file and the level.
 affected_counties gives the run counties the file's scope reaches.
+amendment_counties widens them to every run county when one of them took a pooled
+(region or state) ADU alpha in the base run (D-1.3 zero-history rule; lead WP3 Q3,
+2026-11-22): that pool is fitted over the run's other counties' lots, so re-running
+the county alone would change it. assemble_draws puts the re-run counties' draws
+over the base run's others; test_clause_assembly.py proves it equals a full re-run.
+amended_figure gives the amended Figure of one clause at one level: per row (the
+state, each affected county) the base run's today and bill columns and the amended
+column, tagged edited (D-3.1: never auto-approved), its change paired per draw.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
+import numpy as np
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
+from pydantic import BaseModel, ConfigDict, Field
 
+from b2p.figure import units_basis
+from b2p.hazard_run import ADU_FROM_REGION, ADU_FROM_STATE
+from b2p.outcome_draws import STATE, OutcomeDraws, paired_band
 from b2p.places import PLACE_FILE
 from b2p.rules import RulesFile, read_yaml, value_problems
 
@@ -249,3 +263,194 @@ def place_counties_of(run: Path) -> dict[str, set[str]]:
         if place:
             out.setdefault(str(place), set()).add(str(county))
     return out
+
+
+RUN_LOG = "run.log"
+_POOLED = (ADU_FROM_REGION, ADU_FROM_STATE)
+
+
+def pooled_adu_counties(run: Path) -> frozenset[str] | None:
+    """The FIPS whose ADU alpha the run pooled over other counties (its run.log
+    labels "<fips>: ADU alpha from region|state", b2p.hazard_run.fit_alpha_adu);
+    None when the run has no run.log (unknown, so an amendment re-runs every county)."""
+    try:
+        text = (run / RUN_LOG).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    out: set[str] = set()
+    for line in text.splitlines():
+        if not line.startswith("label: "):
+            continue
+        fips, _, label = line[len("label: ") :].partition(": ")
+        if label in _POOLED:
+            out.add(fips)
+    return frozenset(out)
+
+
+def amendment_counties(
+    affected: Sequence[str], run_counties: Sequence[str], pooled: frozenset[str] | None
+) -> list[str]:
+    """The counties an amendment re-runs: the affected ones, or every run county
+    when the base run's pooling is unknown or an affected county took a pooled
+    alpha (its pool spans the run's other counties)."""
+    if pooled is None or not pooled.isdisjoint(affected):
+        return list(run_counties)
+    return list(affected)
+
+
+Draws = Mapping[tuple[str, str], np.ndarray]
+STATE_ROW = STATE  # the county_fips of the state row of outcome_draws.parquet
+
+
+def assemble_draws(base: Draws, amended: Draws, reran: Iterable[str]) -> dict[
+    tuple[str, str], np.ndarray
+]:  # fmt: skip
+    """(kind, county) -> draws: the amendment's for the re-run counties, the base
+    run's for the others, and the state row (county "") as the base run's plus each
+    re-run county's change, draw by draw. Raise ValueError when the amendment's
+    counties are not the re-run ones or its draws do not match the base run's."""
+    again = set(reran)
+    have = {c for _, c in amended if c != STATE_ROW}
+    if have != again:
+        raise ValueError(
+            f"the amendment holds counties {sorted(have)}, it re-ran {sorted(again)}"
+        )
+    out = {k: v for k, v in base.items() if k[1] not in again}
+    for k, v in amended.items():
+        if k not in base:
+            raise ValueError(f"the base run has no draws for {k}")
+        if v.shape != base[k].shape:
+            raise ValueError(f"{k}: {v.shape} draws, the base run has {base[k].shape}")
+        if k[1] == STATE_ROW:
+            continue
+        out[k] = v
+        state = (k[0], STATE_ROW)
+        if state in out:
+            out[state] = out[state] + (v - base[k])
+    return out
+
+
+FIGURE_SCHEMA: Literal["b2p.amended_figure/1"] = "b2p.amended_figure/1"
+EDITED_LABEL = (
+    "amended: {rule} ({field}) at {level!r}, the bill's own {default!r}; edited by the "
+    "clause lever, never approved by a reviewer (D-3.1)"
+)
+LEVEL_LABEL = (
+    "estimate: a clause level is the bill's value times a registered multiplier "
+    "(assumptions/clause_levers.yaml), not a value any bill states"
+)
+
+
+class Band(BaseModel):
+    """The median, p10, p90 and mean of draws; p_gt0 on a change only."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    median: float
+    p10: float
+    p90: float
+    mean: float
+    p_gt0: float | None = None
+
+
+class AmendedRow(BaseModel):
+    """One row of the amended Figure: the state (county_fips "") or a county."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    county_fips: str
+    today: Band
+    bill: Band
+    amended: Band
+    bill_change: Band
+    amended_change: Band
+    amended_vs_bill: Band
+
+
+class AmendedFigure(BaseModel):
+    """The amended Figure of a base run's bill with one clause at one level."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    schema_: Literal["b2p.amended_figure/1"] = Field(FIGURE_SCHEMA, alias="schema")
+    base_run_id: str
+    base_run_hash: str
+    scenario: str
+    rule_id: str
+    field: str
+    level: float
+    default: float
+    rules_hash: str
+    status: Literal["edited"] = "edited"
+    reviewer: str = REVIEWER
+    affected: list[str]
+    reran: list[str]
+    n_draws: int
+    units_basis: str  # the today, bill and amended columns (levels)
+    change_basis: str  # the three change columns
+    labels: list[str]
+    rows: list[AmendedRow]
+
+
+def _band(x: np.ndarray, today: np.ndarray | None = None, sign: bool = False) -> Band:
+    median, p10, p90 = paired_band(x, np.zeros_like(x), today)
+    return Band(
+        median=median, p10=p10, p90=p90, mean=float(np.mean(x)) + 0.0,
+        p_gt0=float(np.mean(x > 0)) if sign else None,
+    )  # fmt: skip
+
+
+def _keyed(d: OutcomeDraws, scenario: str) -> dict[tuple[str, str], np.ndarray]:
+    out = {("diff", c): v for (s, c), v in d.diff.items() if s == scenario}
+    out.update({("today", c): v for (s, c), v in d.today.items() if s == scenario})
+    return out
+
+
+def amended_figure(
+    base: OutcomeDraws, amended: OutcomeDraws, *, scenario: str, rule_id: str,
+    field: str, level: float, default: float, rules_hash: str,
+    affected: Sequence[str], reran: Sequence[str], base_run_id: str,
+    base_run_hash: str, horizon_years: int,
+) -> AmendedFigure:  # fmt: skip
+    """Return the amended Figure of scenario: the base run's per-draw outcomes with
+    the re-run counties' replaced by the amendment's (assemble_draws). Raise
+    ValueError when the two runs do not share their draws (frame hash), or when a
+    re-run county's today differs (the edit reaches the bill side only)."""
+    if base.frame_hash != amended.frame_hash:
+        raise ValueError(
+            "the amendment does not share the base run's draws (common random numbers)"
+        )
+    b = _keyed(base, scenario)
+    a = _keyed(amended, scenario)
+    if ("diff", STATE) not in b:
+        raise ValueError(f"the base run has no per-draw state row of {scenario}")
+    for c in reran:
+        key = ("today", c)
+        if key in a and not np.allclose(a[key], b[key], rtol=0, atol=1e-9):
+            raise ValueError(f"{c}: the amendment changed today's outcome")
+    got = assemble_draws(b, a, reran)
+    rows = []
+    for c in [STATE, *sorted(affected)]:
+        today, bill, amend = b[("today", c)], b[("diff", c)], got[("diff", c)]
+        rows.append(
+            AmendedRow(
+                county_fips=c,
+                today=_band(today),
+                bill=_band(today + bill),
+                amended=_band(today + amend),
+                bill_change=_band(bill, today, sign=True),
+                amended_change=_band(amend, today, sign=True),
+                amended_vs_bill=_band(amend - bill, today, sign=True),
+            )
+        )
+    label = EDITED_LABEL.format(rule=rule_id, field=field, level=level, default=default)
+    return AmendedFigure(
+        schema=FIGURE_SCHEMA, base_run_id=base_run_id,
+        base_run_hash=base_run_hash, scenario=scenario,
+        rule_id=rule_id, field=field, level=float(level), default=float(default),
+        rules_hash=rules_hash, affected=list(affected), reran=list(reran),
+        n_draws=int(b[("diff", STATE)].size),
+        units_basis=units_basis(horizon_years, difference=False),
+        change_basis=units_basis(horizon_years, difference=True),
+        labels=[label, LEVEL_LABEL], rows=rows,
+    )  # fmt: skip

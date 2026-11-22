@@ -565,6 +565,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/runs/{run_id}/amendments/figure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Amendment Figure
+         * @description The amended Figure of a saved amendment (404 no_amendment when none).
+         */
+        get: operations["amendment_figure_api_projects__project_id__runs__run_id__amendments_figure_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/runs/{run_id}/archive": {
         parameters: {
             query?: never;
@@ -905,10 +925,79 @@ export interface components {
             rule_id: string;
         };
         /**
+         * AmendedFigure
+         * @description The amended Figure of a base run's bill with one clause at one level.
+         */
+        AmendedFigure: {
+            /** Affected */
+            affected: string[];
+            /** Base Run Hash */
+            base_run_hash: string;
+            /** Base Run Id */
+            base_run_id: string;
+            /** Change Basis */
+            change_basis: string;
+            /** Default */
+            default: number;
+            /** Field */
+            field: string;
+            /** Labels */
+            labels: string[];
+            /** Level */
+            level: number;
+            /** N Draws */
+            n_draws: number;
+            /** Reran */
+            reran: string[];
+            /**
+             * Reviewer
+             * @default clause-lever
+             */
+            reviewer: string;
+            /** Rows */
+            rows: components["schemas"]["AmendedRow"][];
+            /** Rule Id */
+            rule_id: string;
+            /** Rules Hash */
+            rules_hash: string;
+            /** Scenario */
+            scenario: string;
+            /**
+             * Schema
+             * @default b2p.amended_figure/1
+             * @constant
+             */
+            schema: "b2p.amended_figure/1";
+            /**
+             * Status
+             * @default edited
+             * @constant
+             */
+            status: "edited";
+            /** Units Basis */
+            units_basis: string;
+        };
+        /**
+         * AmendedRow
+         * @description One row of the amended Figure: the state (county_fips "") or a county.
+         */
+        AmendedRow: {
+            amended: components["schemas"]["Band"];
+            amended_change: components["schemas"]["Band"];
+            amended_vs_bill: components["schemas"]["Band"];
+            bill: components["schemas"]["Band"];
+            bill_change: components["schemas"]["Band"];
+            /** County Fips */
+            county_fips: string;
+            today: components["schemas"]["Band"];
+        };
+        /**
          * Amendment
          * @description A saved amendment of a run (amendment.json).
          */
         Amendment: {
+            /** Affected */
+            affected: number[];
             /** Base Run Hash */
             base_run_hash: string;
             /** Base Run Id */
@@ -953,6 +1042,22 @@ export interface components {
             items: string[];
             /** Reason */
             reason: string;
+        };
+        /**
+         * Band
+         * @description The median, p10, p90 and mean of draws; p_gt0 on a change only.
+         */
+        Band: {
+            /** Mean */
+            mean: number;
+            /** Median */
+            median: number;
+            /** P10 */
+            p10: number;
+            /** P90 */
+            p90: number;
+            /** P Gt0 */
+            p_gt0?: number | null;
         };
         /**
          * BetaRow
@@ -1170,6 +1275,8 @@ export interface components {
          * @description One clause lever of a run's bill: the rule, its own value and its levels.
          */
         ClauseLeverOut: {
+            /** Affected */
+            affected: number[];
             /** Counties */
             counties: number[];
             /** Default */
@@ -4674,6 +4781,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    amendment_figure_api_projects__project_id__runs__run_id__amendments_figure_get: {
+        parameters: {
+            query: {
+                rule_id: string;
+                level: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AmendedFigure"];
                 };
             };
             /** @description Bad Request */
