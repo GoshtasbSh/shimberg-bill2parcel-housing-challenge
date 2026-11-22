@@ -195,3 +195,27 @@ def test_a_run_refused_midway_closes_the_maps_it_opened(
     with pytest.raises(ValueError, match="sha"):
         livestore.LiveStore(budget_bytes=10**9).open(cp)
     assert opened and all(m.closed for m in opened)
+
+
+def test_a_map_is_closed_on_any_error_while_its_table_is_read(
+    run: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An error other than OSError or ArrowInvalid while the IPC table is read (here
+    a planted RuntimeError) still closes the map just opened, then propagates."""
+    opened: list = []
+    real = pa.memory_map
+
+    def spy(*a: object, **k: object) -> object:
+        m = real(*a, **k)
+        opened.append(m)
+        return m
+
+    def broken(*_a: object, **_k: object) -> object:
+        raise RuntimeError("planted read failure")
+
+    monkeypatch.setattr(livestore.pa, "memory_map", spy)
+    monkeypatch.setattr(livestore.pa.ipc, "open_file", broken)
+    with pytest.raises(RuntimeError, match="planted"):
+        livestore.LiveStore(budget_bytes=10**9).open(run)
+    assert opened and all(m.closed for m in opened)

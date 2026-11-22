@@ -8,6 +8,7 @@ import os
 import shutil
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 from b2p import atomstore, cli, figure, runs
@@ -160,7 +161,7 @@ def _copy_with(
     src: Path,
     dst: Path,
     edit_manifest: Callable[[dict], None],
-    edit_replay: Callable[[dict], None] | None = None,
+    edit_replay: Callable[[dict], Any] | None = None,
 ) -> Path:
     import hashlib
 
@@ -170,7 +171,8 @@ def _copy_with(
     if edit_replay is not None:
         rp = cp / atomstore.REPLAY_FILE
         body = json.loads(rp.read_text(encoding="utf-8"))
-        edit_replay(body)
+        new = edit_replay(body)
+        body = body if new is None else new  # an edit may replace the whole body
         raw = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
         rp.write_bytes(raw)
         m["outputs"][atomstore.REPLAY_FILE] = hashlib.sha256(raw).hexdigest()
@@ -294,6 +296,28 @@ def test_the_cli_reports_a_replay_file_without_a_key_cleanly(
     )
     monkeypatch.setenv("B2P_DATA_DIR", str(data))
     assert "replay" in _cli_err(["reproduce", "--from-atoms", str(cp)], capsys)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        lambda body: [body],  # the top level is a list, not an object
+        lambda body: body.update(run=[body["run"]]),  # the run value is a list
+        # a run value read with .items() given as a list (AttributeError)
+        lambda body: body["run"].update(ceilings=list(body["run"]["ceilings"])),
+        lambda body: body["run"].update(funnels=list(body["run"]["funnels"])),
+    ],
+    ids=["top-level-list", "run-value-list", "ceilings-list", "funnels-list"],
+)
+def test_from_atoms_refuses_a_replay_file_of_the_wrong_shape_by_name(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+    bad: Callable[[dict], Any],
+) -> None:
+    cp = _copy_with(run, tmp_path, lambda m: None, bad)
+    with pytest.raises(runs.ReproduceError, match="replay file cannot be read"):
+        runs.reproduce_from_atoms(cp, data)
 
 
 def test_a_checkpoint_from_code_before_v23_is_never_read_the_chunk_is_rebuilt(

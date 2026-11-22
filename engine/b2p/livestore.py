@@ -223,6 +223,9 @@ def _map_checked(
     except (OSError, pa.ArrowInvalid):
         source.close()
         return None
+    except BaseException:  # any other error: never leak the map just opened
+        source.close()
+        raise
     mapped.maps.append(source)
     mapped.mapped_bytes += buf.size
     return table

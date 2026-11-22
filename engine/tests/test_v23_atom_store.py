@@ -201,3 +201,48 @@ def test_the_layout_follows_the_cap_per_shard() -> None:
     assert over and text == "per-county shards"
     over, text = atomstore.layout({"12001": cap + 1}, 0)
     assert over and "job lane" in text
+
+
+def test_the_atoms_module_exports_each_name_once() -> None:
+    names = list(am.__all__)
+    assert len(names) == len(set(names))
+    assert all(hasattr(am, n) for n in names)
+
+
+def test_transit_bits_follow_the_v22_column_contract_per_basis() -> None:
+    """V22 COLUMN CONTRACT: walk_dist_basis is "network / straight-line: no
+    roads-tiger data / no transit-ntad data / no parcel point", and
+    transit_stop_quarter_mi is walk_dist_m <= 402.336 on any basis (NULL only with
+    no point or no data, where walk_dist_m is NULL too). So a straight-line row keeps
+    its distance bits and adds TRANSIT_NO_DATA; a no-data or no-point row has only
+    TRANSIT_NO_DATA. Planted distances, never real."""
+    basis = [
+        "network",
+        "straight-line: no roads-tiger data",
+        "straight-line: no transit-ntad data",
+        "straight-line: no parcel point",
+        None,
+    ]
+    walk = [300.0, 300.0, None, None, None]
+    t = pa.table(
+        {
+            "walk_dist_basis": pa.array(basis, pa.string()),
+            "walk_dist_m": pa.array(walk, pa.float64()),
+            "hub_dist_m": pa.array([800.0, 805.0, None, None, None], pa.float64()),
+            "hub_listed_dist_m": pa.array([None] * 5, pa.float64()),
+            "tod_major_dist_m": pa.array([None] * 5, pa.float64()),
+        }
+    )
+    near = am.TRANSIT_QUARTER_MI | am.TRANSIT_WITHIN_1MI
+    want = [
+        near | am.TRANSIT_HUB_HALF_MI,
+        near | am.TRANSIT_NO_DATA,  # 805 m > 804.672 m: no hub bit
+        am.TRANSIT_NO_DATA,
+        am.TRANSIT_NO_DATA,
+        am.TRANSIT_NO_DATA,
+    ]
+    assert am.transit_bits(t).tolist() == want
+    # the quarter-mile bit is V22's own transit_stop_quarter_mi rule on every basis
+    quarter = [w is not None and w <= 402.336 for w in walk]
+    got = [bool(b & am.TRANSIT_QUARTER_MI) for b in am.transit_bits(t).tolist()]
+    assert got == quarter

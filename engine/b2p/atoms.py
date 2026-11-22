@@ -95,8 +95,13 @@ TRANSIT_QUARTER_MI = 1  # walk to the nearest NTAD stop <= 1/4 mi
 TRANSIT_HUB_HALF_MI = 2  # statutory hub <= 1/2 mi
 TRANSIT_HUB_LISTED_HALF_MI = 4  # hub or listed bus transfer station <= 1/2 mi
 TRANSIT_TOD_HALF_MI = 8  # benchmark 3 TOD major stop <= 1/2 mi
-TRANSIT_WITHIN_1MI = 16  # any NTAD stop <= 1 mi by the network
-TRANSIT_NO_DATA = 32  # walk_dist_basis is not "network" (no roads, stops or point)
+TRANSIT_WITHIN_1MI = 16  # any NTAD stop <= 1 mi (walk_dist_m, on its basis)
+# walk_dist_basis is not "network". V22 COLUMN CONTRACT: the basis is "network /
+# straight-line: no roads-tiger data / no transit-ntad data / no parcel point", and
+# transit_stop_quarter_mi is walk_dist_m <= 402.336 on any basis, so the distance
+# bits above stay set on a straight-line distance and this bit labels it; with no
+# data or no point the distances are NULL and only this bit is set
+TRANSIT_NO_DATA = 32
 _MI = 1609.344
 TRANSIT_COLUMNS: tuple[str, ...] = (
     "walk_dist_basis", "walk_dist_m", "hub_dist_m", "hub_listed_dist_m",
@@ -823,16 +828,6 @@ def cap_decision(
 
 __all__ = [
     "ADU",
-    "SPLIT_TERMS",
-    "TRANSIT_COLUMNS",
-    "TRANSIT_HUB_HALF_MI",
-    "TRANSIT_HUB_LISTED_HALF_MI",
-    "TRANSIT_NO_DATA",
-    "TRANSIT_QUARTER_MI",
-    "TRANSIT_TOD_HALF_MI",
-    "TRANSIT_WITHIN_1MI",
-    "keyed_atoms_split",
-    "transit_bits",
     "SPLIT_TERMS",
     "TRANSIT_COLUMNS",
     "TRANSIT_HUB_HALF_MI",

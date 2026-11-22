@@ -590,13 +590,14 @@ def _hazard_sim(
     r_ranges: tuple[list[float], list[float]] | None = None,
 ) -> tuple[
     Simulated, list[str], str | None, tuple[float, float] | None, list[str],
-    places.PlaceRollup, float, dict[str, Any],
+    places.PlaceRollup, float, AtomSet,
 ]:  # fmt: skip
     """Return the 2.x simulation (b2p.hazard_run), the labels the run prints, the
     reason no ADU number is published (None when the ADU class is fitted), the
     meaningful-effect thresholds, the fit notes (unfit or zero-target classes), and
     the place rollup (A2-10, V23) with its exactness-gate gap (b2p.places.check
-    raises above the gate), and the atom table of each county (b2p.atomstore,
+    raises above the gate), and the merged atom set the hazard read (V23: the atom
+    tables and the replay file are made from it, so no second merge; b2p.atomstore,
     V23). The beta sweep is its own job (run_sweep)."""
     hz = _hazard_setup(s, fips, loaded, parts, n_draws, seed, r_ranges)
     params, hd, found, regrouped = hz.params, hz.hd, hz.found, hz.regrouped
@@ -636,7 +637,7 @@ def _hazard_sim(
         notes,
         rolled,
         gap,
-        atomstore.county_tables(found),
+        found,
     )
 
 
@@ -1169,7 +1170,7 @@ def _run_simulation(
         atom_bodies: dict[str, bytes] = {}
         if v2:
             (
-                sim, labels, adu_refused, meaningful, notes, rolled, gap, tables,
+                sim, labels, adu_refused, meaningful, notes, rolled, gap, merged,
             ) = _hazard_sim(
                 s, fips, loaded_fitted, found_parts, ceilings, methods, n_draws,
                 n_seed, r_ranges,
@@ -1185,6 +1186,7 @@ def _run_simulation(
             )
             # B9 (V23): the atom tables, release Parquet per county; the cap is on
             # the Arrow IPC bytes of atoms plus places (D-4.4, ARCH-10)
+            tables = atomstore.county_tables(merged)
             atom_bodies = {c: atomstore.parquet_bytes(t) for c, t in tables.items()}
             by_county = {c: len(atomstore.ipc_file(t)) for c, t in tables.items()}
             over, store_layout = atomstore.layout(by_county, place_ipc)
@@ -1205,7 +1207,7 @@ def _run_simulation(
             )  # fmt: skip
             # V23 WP3 (B15b, D-4.9): the rest of reproduce --from-atoms
             atom_bodies[atomstore.REPLAY_FILE] = atomstore.replay_bytes(
-                hazard_run.merge(found_parts, fips), fips,
+                merged, fips,
                 _replay_context(
                     flags, counts, funnels, r_ranges, ceilings, stamp_share, ids,
                     adu_refused, meaningful,
@@ -1525,7 +1527,7 @@ def reproduce_from_atoms(
         }
         ids = list(ctx["ids"])
         stamp_share = ctx["stamp_share"]
-    except (KeyError, IndexError, TypeError, ValueError) as exc:
+    except (AttributeError, KeyError, IndexError, TypeError, ValueError) as exc:
         raise ReproduceError(
             f"run {m.run_id}: the replay file cannot be read ({type(exc).__name__}: "
             f"{exc})"
@@ -1544,7 +1546,7 @@ def reproduce_from_atoms(
         if i.role == "fitted"
     )
     loaded_fitted, _ = _fitted_inputs(m.counties, fitted, planted)
-    sim, _, adu_refused, meaningful, notes, rolled, _, remade = _hazard_sim(
+    sim, _, adu_refused, meaningful, notes, rolled, _, merged = _hazard_sim(
         s, fips, loaded_fitted, [found], ceilings, resolve_methods(s), m.draws,
         m.seed, r_ranges,
     )  # fmt: skip
@@ -1558,7 +1560,7 @@ def reproduce_from_atoms(
         for name, c in _content(state, county, (adu_rows, plat_rows, se_rows)).items()
     }
     made[places.PLACE_FILE] = places.table_bytes(rolled)
-    for fp, t in remade.items():
+    for fp, t in atomstore.county_tables(merged).items():
         made[f"{atomstore.ATOM_DIR}/{fp}.parquet"] = atomstore.parquet_bytes(t)
     made[atomstore.REPLAY_FILE] = atomstore.replay_bytes(
         found, fips,

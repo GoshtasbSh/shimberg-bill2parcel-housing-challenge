@@ -507,4 +507,17 @@ Carryover: D-4.9's "CI builds the Alachua atom table from a REST fetch at test t
 - Lead check of `61aaa5b` (a checker in a detached copy), then the judged bench in the quiet window.
 - Carryover kept: the D-4.9 CI REST fetch stays local-only.
 
+### Lead items after checker PASS on e73c709 (2026-11-22; each test first)
+1. `atoms.__all__` listed 10 names twice (from the recovery replay). Each is now listed once. Test: `test_the_atoms_module_exports_each_name_once` (red, then green).
+2. `reproduce_from_atoms` catches `AttributeError` too, so a replay file of the wrong shape is refused by name ("the replay file cannot be read (...)").
+   - Test: `test_from_atoms_refuses_a_replay_file_of_the_wrong_shape_by_name`, 4 cases. Top-level list and run-value list were already refused (TypeError). `ceilings` and `funnels` as lists raised AttributeError (red), now refused.
+3. `livestore._map_checked` closes the map it just opened on any other error, then raises. Test: `test_a_map_is_closed_on_any_error_while_its_table_is_read` (a planted RuntimeError in the IPC read; red, then green).
+4. `transit_bits` against the V22 COLUMN CONTRACT (session-V22): "walk_dist_basis | VARCHAR | network / straight-line: no roads-tiger data / no transit-ntad data / no parcel point", and "transit_stop_quarter_mi | BOOLEAN | walk_dist_m <= 402.336; NULL when no point or no data".
+   - V22 sets its own class flags from the distance on any basis, so the bits must not be 0 off the network. A straight-line row keeps its distance bits and adds TRANSIT_NO_DATA. A no-data or no-point row has NULL distances, so it gets TRANSIT_NO_DATA only. The code already did this, so no fix.
+   - Pinned by `test_transit_bits_follow_the_v22_column_contract_per_basis` (5 bases; a mutant that zeroes bits off the network fails it). The atoms.py comments now quote the contract.
+5. No second merge: `_hazard_sim` returns the merged atom set it read (8th value, in place of the atom tables). The run makes the atom tables and the replay file from it; `reproduce_from_atoms` makes its tables from it too.
+   - Real Alachua (2026-11-18 vintage, planted fit, 1,024 draws, seed 7): all 19 manifest output shas are equal to the run before the change. from-atoms 3/3 matches, Figures byte-equal; local Alachua test 1 passed.
+   - Removed work: `hazard_run.merge` on Alachua, 0.0103 s CPU (median of 9, builder, NOT judged).
+- Checks: V23 tests plus test_v21_run_v2, v21_checkpoint, atoms, v21_sweep: 174 passed, 2 skipped. ruff, format (650 files), mypy (151 files), import_lint 0, call_lint 0. No full suite (targeted only).
+
 READY: unblocks V24, V25, V30, V34
