@@ -28,7 +28,7 @@ export const REPRO = {
     ? {
         lock: (sha: string) => `data.lock ${sha} verified`,
         futures: (n: string, seed: string) => `${n} ${FUTURES}, seed ${seed}`,
-        match: (hash: string) => `answers.json matches published run_hash ${hash}`,
+        match: (hash: string) => `outputs match published run_hash ${hash}`,
       }
     : null,
   steps: [

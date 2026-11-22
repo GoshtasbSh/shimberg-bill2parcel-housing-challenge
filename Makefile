@@ -174,8 +174,17 @@ geo-context:
 B2P_DATA ?= $${B2P_DATA_DIR:-$(CURDIR)/data}
 run:
 	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p run simulate --counties 11
+# Session F7 (Q1, lead decision 2026-11-22): make reproduce RUN=<id> reproduces the
+# named run, a run id under workspace/runs or a run folder; without RUN, the newest run.
+# b2p reproduce prints the data.lock sha, futures and seed, and run_hash it verified.
+RUN ?=
 reproduce:
-	@latest=$$(ls -t workspace/runs/*/manifest.json 2>/dev/null | head -n 1); \
+	@run="$(RUN)"; \
+	if [ -n "$$run" ]; then \
+		if [ -f "$$run/manifest.json" ]; then latest="$$run/manifest.json"; \
+		elif [ -f "workspace/runs/$$run/manifest.json" ]; then latest="workspace/runs/$$run/manifest.json"; \
+		else echo "reproduce: no run $$run in workspace/runs (RUN takes a run id or a run folder)" >&2; exit 1; fi; \
+	else latest=$$(ls -t workspace/runs/*/manifest.json 2>/dev/null | head -n 1); fi; \
 	if [ -z "$$latest" ]; then echo "reproduce: no simulation run in workspace/runs; run make run first" >&2; exit 1; fi; \
 	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p reproduce "$$latest"
 # Session V34 (fresh-e2e F3): a real Alachua 2.x run, the headline model: the 2.x assumption

@@ -1231,6 +1231,15 @@ def _reproduce(folder: Path, from_atoms: bool = False) -> int:
         for name in report.mismatched:
             print(f"  {name}", file=sys.stderr)
         return 1
+    # Session F7 (Q1, lead decision 2026-11-22): the facts it verified, the same three
+    # lines the Reproduce page (D7, M12) shows; a fact not checked is not printed.
+    from b2p.vocab import label
+
+    if report.lock_sha is not None:
+        print(f"data.lock {report.lock_sha} verified")
+    print(f"{report.draws:,} {label('terms', 'simulated_futures')}, seed {report.seed}")
+    if report.run_hash is not None:
+        print(f"outputs match published run_hash {report.run_hash}")
     print(
         f"reproduce: run {report.run_id} matches "
         f"({len(report.compared)} output hashes compared"

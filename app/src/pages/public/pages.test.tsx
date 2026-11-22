@@ -32,16 +32,26 @@ describe("D7 Reproduce (production copy)", () => {
     const h1 = await screen.findByRole("heading", { level: 1 });
     expect(h1).toHaveAttribute("tabindex", "-1");
     const lines = [...c.querySelectorAll(".pg-term-line")].map((l) => l.textContent);
-    expect(lines).toEqual(["$ git clone https://github.com/GoshtasbSh/shimberg-bill2parcel-housing-challenge", "$ cd shimberg-bill2parcel-housing-challenge", "$ make setup"]);
-    expect(c.textContent).not.toContain("make reproduce RUN=");
+    // Session F7 (Q1, lead decision 2026-11-22): make reproduce takes RUN, so repro_run is built: its command and the three facts
+    // b2p reproduce prints (engine/b2p/cli.py _reproduce) show, with "outputs match" (never "answers.json matches").
+    expect(lines).toEqual([
+      "$ git clone https://github.com/GoshtasbSh/shimberg-bill2parcel-housing-challenge",
+      "$ cd shimberg-bill2parcel-housing-challenge",
+      "$ make setup",
+      "$ make reproduce RUN=synthetic-run",
+      "data.lock 5e5e5e5 verified",
+      "512 simulated futures, seed 0",
+      "outputs match published run_hash cafe…cafe",
+    ]);
+    expect(c.textContent).not.toContain("answers.json matches");
     expect(screen.getByText("synthetic-run")).toBeInTheDocument();
     expect(screen.getByText("0.0.0-synthetic")).toBeInTheDocument();
     expect(screen.getByText("512 · seed 0")).toBeInTheDocument();
     expect(screen.getByText("synthetic_option v0")).toBeInTheDocument();
     expect(c.querySelector("[data-figma-key]")).toBeNull();
-    expect(screen.getByText("repro_run (V23)")).toBeInTheDocument();
-    // B5: "The run hash must match" waits for a reproduce that takes this run; B2: no frame value (chip, citation, variant).
-    expect(c.textContent).not.toContain("Same answer");
+    expect(screen.queryByText("repro_run (V23)")).toBeNull();
+    // B5: "The run hash must match" shows once reproduce takes this run (F7 Q1); B2: no frame value (chip, citation, variant).
+    expect(c.textContent).toContain("Same answer");
     for (const v of ["v<v>", "citation", "bebr_identity", "Variants run", "Tornado"]) expect(c.textContent).not.toContain(v);
   });
   it("Copy writes exactly the commands shown (no prompt, no output)", async () => {
@@ -49,7 +59,7 @@ describe("D7 Reproduce (production copy)", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     open(`/fl/hb9999/9999/reproduce?run_hash=${OK}`);
     fireEvent.click(await screen.findByRole("button", { name: "Copy" }));
-    expect(writeText).toHaveBeenCalledWith("git clone https://github.com/GoshtasbSh/shimberg-bill2parcel-housing-challenge\ncd shimberg-bill2parcel-housing-challenge\nmake setup");
+    expect(writeText).toHaveBeenCalledWith("git clone https://github.com/GoshtasbSh/shimberg-bill2parcel-housing-challenge\ncd shimberg-bill2parcel-housing-challenge\nmake setup\nmake reproduce RUN=synthetic-run");
   });
 });
 
@@ -103,7 +113,8 @@ describe("D1 home (review round 1, B1)", () => {
     await waitFor(() => expect(c.querySelector(".hm-grid")).not.toBeNull());
     // Session F3 (WP1) registered /fl/:bill/:run (features.ts home_county_table), so the D1 Counties card now states it.
     expect(c.textContent).toContain("every county is in the table");
-    expect(c.textContent).not.toContain("Run every number yourself");
+    // Session F7 (Q1): make reproduce takes RUN, so the one-command reproduce claim (repro_one_command) is built and shows.
+    expect(c.textContent).toContain("Run every number yourself");
   });
 });
 

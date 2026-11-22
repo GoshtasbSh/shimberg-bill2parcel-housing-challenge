@@ -72,3 +72,57 @@ def test_cli_reproduce_exit_code_nonzero_on_mismatch(
     err = capsys.readouterr().err
     assert code != 0
     assert "state.json" in err
+
+
+def test_cli_reproduce_prints_the_three_facts_it_verifies(
+    data: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Session F7 (Q1, lead decision 2026-11-22): on a match, b2p reproduce prints what
+    # it checked, the same three lines as the Reproduce page (D7, M12): the data.lock
+    # sha (only when the run recorded one), the simulated futures and seed, and the
+    # published run_hash the re-run's outputs match.
+    out = tmp_path / "runs"
+    assert run_cli(out, data, monkeypatch) == 0
+    (folder,) = list(out.iterdir())
+    m = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    capsys.readouterr()
+    assert main(["reproduce", str(folder)]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    lock = [f"data.lock {m['lock_sha']} verified"] if m["lock_sha"] else []
+    assert lines[: len(lock) + 2] == [
+        *lock,
+        f"{m['draws']:,} simulated futures, seed {m['seed']}",
+        f"outputs match published run_hash {m['run_hash']}",
+    ]
+    assert lines[-1].startswith(f"reproduce: run {m['run_id']} matches (")
+    assert not any("answers.json" in line or "draws" in line for line in lines)
+
+
+def test_reproduce_compares_the_data_lock_sha(
+    data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Session F7 (Q1): "data.lock <sha> verified" is a check, not a copy: the re-run's
+    # lock_sha is compared with the run's and named when it differs.
+    from b2p.runs import reproduce
+
+    out = tmp_path / "runs"
+    assert run_cli(out, data, monkeypatch) == 0
+    (folder,) = list(out.iterdir())
+    report = reproduce(folder)
+    m = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    assert report.matches
+    # The synthetic store has no data.lock (lock_sha None): then nothing is compared
+    # and the CLI prints no data.lock line.
+    assert ("lock_sha" in report.compared) == (m["lock_sha"] is not None)
+    assert (report.lock_sha, report.draws, report.seed, report.run_hash) == (
+        m["lock_sha"],
+        m["draws"],
+        m["seed"],
+        m["run_hash"],
+    )
+    m["lock_sha"] = "0" * 64
+    (folder / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+    assert "lock_sha" in reproduce(folder).mismatched
