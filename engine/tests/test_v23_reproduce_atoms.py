@@ -154,6 +154,29 @@ def test_from_atoms_skips_an_output_an_older_manifest_does_not_record(
     assert {"places.parquet", runs.OUTCOME_DRAWS_FILE} <= set(report.compared)
 
 
+def test_from_atoms_reports_a_dropped_sha_of_any_other_output(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # V30 G1 (lead re-check 2026-11-22): only places_unit.json may be missing from an
+    # older manifest; a manifest that drops the sha of any other output it makes
+    # (here counties.json and state.json, with counties.json emptied) is a mismatch.
+    _no_parcels(monkeypatch)
+    cp = tmp_path / "dropped" / run.name
+    shutil.copytree(run, cp)
+    m = json.loads((cp / "manifest.json").read_text(encoding="utf-8"))
+    for name in ("counties.json", "state.json"):
+        del m["outputs"][name]
+    (cp / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+    (cp / "counties.json").write_text("[]", encoding="utf-8")
+    report = runs.reproduce_from_atoms(cp, data)
+    assert not report.matches
+    assert {"counties.json", "state.json"} <= set(report.mismatched)
+    assert {"counties.json", "state.json"} <= set(report.compared)
+
+
 def test_from_atoms_refuses_a_run_without_atom_tables(
     run: Path,  # noqa: F811
     data: Path,  # noqa: F811

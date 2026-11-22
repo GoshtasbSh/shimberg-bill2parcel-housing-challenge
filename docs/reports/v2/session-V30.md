@@ -287,6 +287,14 @@ Main d981053 (V20-fit, V21, V23, V34 WP1) merged clean as a3fcc67; the lead's So
 - Benchmark: the floor read adds one protocol.yaml parse per 2.x run, median 2.9 ms over 5 repeats of 20 calls on the real protocol (no stage timer moves at that size); nothing else in the run path changed.
 - Evidence: engine and API targeted suites (floor, places, run v2, figures, fitted, hazard run, manifests, release, preregistration, reproduce from atoms, API runs, openapi, exports) 407 passed, 2 skipped (the local-only Alachua atoms run and the synthetic sample's missing benchmark-4 slot); app vitest 1093 passed, 28 skipped; tsc clean; ruff clean; make types regenerated openapi.json, types.ts and run-manifest.schema.json.
 
+### Re-check fixes G1 to G3 (2026-11-22)
+The lead's re-check of bfe3f82 passed F1 and F2 (15 of 15 mutants caught) and found a real hole in F3. Tests first.
+- G1 (bug): F3 skipped any output a manifest dropped, so a manifest without the counties.json and state.json shas, with counties.json emptied, reproduced as a match. Now only outputs on the allow-list runs.OPTIONAL_OUTPUTS (places_unit.json) may be missing from an older manifest; a missing sha of any other output reproduce makes is a mismatch. Tests: dropping counties.json and state.json gives both as mismatched; dropping only places_unit.json still matches.
+- G2: a manifest with no builder floor (every 1.x run and a 2.x run off the floor) writes no builder_floor key, like demand_limited, so those manifests' bytes do not change; the 1.x run test asserts the key is absent.
+- G3: when protocol.yaml measures no e0 for the run's option rule, floor_of returns the reason and the run logs one line "note: no builder-floor label: protocol.yaml beta_floor has no measured e0 for <rule>".
+- Lead decision recorded in review row 26: the floor test stays strict (e0 equal to the study high is not below, so no badge).
+- No app change, so first-route JS gzip stays 92,090 bytes.
+
 ## TEAM LEAD REVIEW: check with others before use
 | # | Value or wording | file:key | Source | official or estimate | What changes |
 |---|---|---|---|---|---|
@@ -315,6 +323,6 @@ Main d981053 (V20-fit, V21, V23, V34 WP1) merged clean as a3fcc67; the lead's So
 | 23 | Cities and towns wording (title, caption, rows, add-up lines, not computed) | app/src/content/results.ts:RESULTS_COUNTY.places* | none (A2-10 names the view) | estimate (wording) | Text only |
 | 24 | A place unit lists every place, however few parcels it holds; small places may need the ARCH-19 k rule once counsel sets k | engine/b2p/places.py:place_unit | ARCH-19 (k for parcel-level aggregation) | open question | Places under k would be grouped or hidden |
 | 25 | Synthetic place rollup in the default fixture (two towns, unincorporated, no new plats; matches_county null) | app/src/fixtures/synthetic/public/run.cafe...json:place_rollup | none (synthetic) | estimate (synthetic data) | Fixture only |
-| 26 | Floor rule: a run is at the floor when its option rule's registered e0 is strictly above the top of the fitted e range (max over its counties); the badge goes on every difference Figure, not on the today baseline | engine/b2p/hazard_run.py:floor_of; engine/b2p/figure.py:FLOOR_BADGE | D-1.39 (d); lead F1 2026-11-22 | estimate (method choice) | At e0 equal to the top, no badge |
+| 26 | Floor rule: a run is at the floor when its option rule's registered e0 is strictly above the top of the fitted e range (max over its counties); the badge goes on every difference Figure, not on the today baseline | engine/b2p/hazard_run.py:floor_of; engine/b2p/figure.py:FLOOR_BADGE | D-1.39 (d); lead F1 2026-11-22 | official (lead decision 2026-11-22: strict > kept; e0 equal to the study high is not below, so no badge) | At e0 equal to the top, no badge |
 
 READY: A2-10 UI wired end to end (run writer, API, app) and the demand-limited headline; publishing into the static site waits for k

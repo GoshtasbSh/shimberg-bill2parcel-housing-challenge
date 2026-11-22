@@ -470,26 +470,38 @@ def beta_of(
     return rule.point, [rule.note]
 
 
+def no_floor_note(path: Any, option_rule: str) -> str:
+    """The run.log note of a 2.x run whose protocol measures no e0 for its option rule
+    (V30 G3): no floor label can be decided, and the note says why."""
+    return (
+        f"no builder-floor label: {Path(path).name} beta_floor has no measured e0 for "
+        f"{option_rule}"
+    )
+
+
 def floor_of(
     path: Any, sha_path: Any, option_rule: str, e_high: float
-) -> BuilderFloor | None:
+) -> tuple[BuilderFloor | None, str | None]:
     """The builder-response floor of a 2.x run (lead F1, 2026-11-22, D-1.39 (d)): the
     option rule's registered mechanical response e0 (protocol.yaml beta_floor) against
     e_high, the top of the fitted file's e range. Above it every study value is below
-    the floor: return the floor with its label (b2p.fit.floor_label); with e0 at or
-    below e_high, or not measured, None. An edited protocol is refused."""
+    the floor: return the floor with its label (b2p.fit.floor_label) and None. With e0
+    at or below e_high (lead decision, strict: e0 equal to the study high is not
+    below) return (None, None); with no measured e0, (None, the note saying why). An
+    edited protocol is refused."""
     protocol.check(path, sha_path)
     data: Any = parse_yaml(Path(path).read_text(encoding="utf-8"), Path(path).name)
     row = ((data or {}).get("beta_floor") or {}).get(option_rule) or {}
     e0 = row.get("e0") if isinstance(row, Mapping) else None
     if not isinstance(e0, (int, float)) or isinstance(e0, bool):
-        return None
+        return None, no_floor_note(path, option_rule)
     if not float(e0) > e_high:
-        return None
-    return BuilderFloor(
+        return None, None
+    floor = BuilderFloor(
         option_rule=option_rule, e0=float(e0), e_high=float(e_high),
         label=fit.floor_label(float(e_high), float(e0)),
     )  # fmt: skip
+    return floor, None
 
 
 def meaningful_of(

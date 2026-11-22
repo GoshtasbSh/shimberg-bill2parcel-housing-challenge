@@ -169,6 +169,11 @@ class ReproduceError(ValueError):
     """An input changed since the run, or the run folder cannot be reproduced."""
 
 
+# Outputs a run written before they existed does not record (V30 F3, G1): reproduce
+# from atoms skips them when the manifest has no sha, never any other output.
+OPTIONAL_OUTPUTS = frozenset({places.PLACE_UNIT_FILE})
+
+
 @dataclass(frozen=True)
 class ReproduceReport:
     """What reproduce compared: matches is True when every output hash is equal."""
@@ -1211,12 +1216,14 @@ def _run_simulation(
                 lines.append(f"label: {limit_label}")
             # Lead F1 (2026-11-22, D-1.39 (d)): the option rule's registered e0
             # against the top of the fitted files' e range (their e_to_beta).
-            builder_floor = hazard_run.floor_of(
+            builder_floor, no_floor = hazard_run.floor_of(
                 *FITTED_PROTOCOL, methods["option_rule"],
                 max(e for c in fips for e, _ in loaded_fitted[c].e_to_beta),
             )  # fmt: skip
             if builder_floor is not None:
                 lines.append(f"label: {builder_floor.label}")
+            if no_floor is not None:
+                lines.append(f"note: {no_floor}")
             mark = tick("hazard draws and simulation", mark)
             place_body = places.table_bytes(rolled)
             place_ipc = places.ipc_bytes(rolled)
@@ -1389,15 +1396,15 @@ def _run_simulation(
             ),
             builder_floor=builder_floor,
         )
-        (scratch / "manifest.json").write_bytes(  # a 1.x manifest has no summary
-            canonical_bytes(
-                manifest.model_dump(
-                    mode="json",
-                    exclude={"demand_limited"}
-                    if manifest.demand_limited is None
-                    else None,
-                )  # fmt: skip
-            )
+        # A 1.x manifest has no demand summary; a run off the floor (every 1.x run)
+        # no builder_floor key (V30 G2), so those manifests' bytes do not change.
+        left_out = {
+            k
+            for k in ("demand_limited", "builder_floor")
+            if getattr(manifest, k) is None
+        }
+        (scratch / "manifest.json").write_bytes(
+            canonical_bytes(manifest.model_dump(mode="json", exclude=left_out or None))
         )
         lines.append(f"total: {manifest.duration_s:.3f} s")
         lines.append(footer_line(manifest))
@@ -1651,10 +1658,10 @@ def reproduce_from_atoms(
         )
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-    # V30 F3: an output the run's manifest does not record (a run written before
-    # that output existed, such as places_unit.json) is not compared, never a
-    # mismatch; every recorded output is.
-    keys = sorted(k for k in made if k in m.outputs)
+    # V30 F3 and G1: only an output on the allow-list (OPTIONAL_OUTPUTS, added after
+    # runs already existed) may be missing from an older manifest and is then not
+    # compared; a missing sha of any other output made here is a mismatch.
+    keys = sorted(k for k in made if k in m.outputs or k not in OPTIONAL_OUTPUTS)
     mismatched = [
         k for k in keys if m.outputs.get(k) != hashlib.sha256(made[k]).hexdigest()
     ]

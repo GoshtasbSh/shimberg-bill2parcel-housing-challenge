@@ -61,24 +61,31 @@ def test_the_registered_alachua_fit_sits_at_the_floor() -> None:
     reg_ = yaml.safe_load(protocol.PROTOCOL.read_text(encoding="utf-8"))
     assert top == reg_["e_prior"]["high"]
     e0 = float(reg_["beta_floor"][RULE]["e0"])
-    floor = hazard_run.floor_of(protocol.PROTOCOL, protocol.SHA_FILE, RULE, top)
+    floor, why = hazard_run.floor_of(protocol.PROTOCOL, protocol.SHA_FILE, RULE, top)
+    assert why is None
     assert floor == BuilderFloor(
         option_rule=RULE, e0=e0, e_high=top, label=fit.floor_label(top, e0)
     )
-    assert floor.e0 > floor.e_high
+    assert floor is not None and floor.e0 > floor.e_high
 
 
 def test_no_floor_when_e0_is_inside_the_range_or_not_measured(tmp_path: Path) -> None:
     (tmp_path / "a").mkdir()
     inside = _protocol(tmp_path / "a", {RULE: {"e0": 0.3}})
-    assert hazard_run.floor_of(*inside, RULE, 0.4) is None
-    assert hazard_run.floor_of(*inside, RULE, 0.3) is None  # at the top, not above
-    above = hazard_run.floor_of(*inside, RULE, 0.25)
+    assert hazard_run.floor_of(*inside, RULE, 0.4) == (None, None)
+    # Lead decision (review row 26): strict >, e0 equal to the study high is not below.
+    assert hazard_run.floor_of(*inside, RULE, 0.3) == (None, None)
+    above, why = hazard_run.floor_of(*inside, RULE, 0.25)
+    assert why is None
     assert above is not None and above.label == fit.floor_label(0.25, 0.3)
     (tmp_path / "b").mkdir()
     unmeasured = _protocol(tmp_path / "b", {RULE: {"e0": None}, METHOD: {"e0": 9.0}})
-    assert hazard_run.floor_of(*unmeasured, RULE, 0.1) is None
-    assert hazard_run.floor_of(*unmeasured, "other@1.0.0", 0.1) is None
+    # V30 G3: no measured e0 gives no floor and the reason, which the run logs.
+    for rule in (RULE, "other@1.0.0"):
+        floor, why = hazard_run.floor_of(*unmeasured, rule, 0.1)
+        assert floor is None
+        assert why == hazard_run.no_floor_note(unmeasured[0], rule)
+        assert rule in why and "no measured e0" in why
 
 
 def test_an_edited_protocol_is_refused(tmp_path: Path) -> None:
@@ -111,7 +118,13 @@ def test_every_difference_figure_carries_the_floor_badge_and_label(
     run: Path,  # noqa: F811
 ) -> None:
     m, state, counties = _parts(run)
-    assert m.builder_floor is None  # the planted e0 sits inside the planted e range
+    # The planted protocol measures no e0 for the run's option rule: no floor, the
+    # manifest has no builder_floor key (V30 G2) and run.log says why (V30 G3).
+    assert m.builder_floor is None
+    raw = json.loads((run / "manifest.json").read_text("utf-8"))
+    assert "builder_floor" not in raw
+    log = (run / "run.log").read_text(encoding="utf-8").splitlines()
+    assert sum(x.startswith("note: no builder-floor label:") for x in log) == 1
     plain = answers(m, state, counties, read_outcome_draws(run))
     assert all(BADGE not in f.root.badges for f in plain.figures)
     floor = BuilderFloor(
