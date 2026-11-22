@@ -25,7 +25,7 @@ import pydantic
 from scipy.special import ndtri  # type: ignore[import-untyped]
 from scipy.stats import t as student_t  # type: ignore[import-untyped]
 
-from b2p import aggregate, analyses, hazard_draws, hazard_run, runs
+from b2p import aggregate, analyses, hazard_draws, hazard_run, rqmc, runs
 from b2p.manifests import load_run_manifest
 from b2p.rules import parse_yaml
 from b2p.runnames import Metric
@@ -57,6 +57,10 @@ NOT_CONVERGED = (
 ZERO_VARIANCE = (
     "not computed: zero variance in a replicate (the output is constant there, so "
     "its variance has no shares)"
+)
+ROUNDING = (
+    "not computed: the effect is 0 within rounding in every point (b2p.rqmc."
+    "sign_tol of today's level, as the run's own results), so it has no shares"
 )
 BLOCK = 1024  # rows per evaluate call: one run's draws (memory bound, not the bytes)
 
@@ -399,12 +403,17 @@ def convergence(
 def analyse(
     design: analyses.SaltelliDesign, f: Mapping[tuple[Any, ...], Array],
     prefixes: Sequence[int], max_change: float, max_half_width: float,
+    tol: float = 0.0,
 ) -> dict[str, Any]:  # fmt: skip
     """Return one output's mean and variance (A and B pooled), its indices and the
-    convergence check, or not_computed (ZERO_VARIANCE) for an output that is
-    constant in a replicate, never a crash."""
+    convergence check, or not_computed: ROUNDING when every point is within tol of
+    0 (the run's own zero rule, bench finding 2026-11-22), ZERO_VARIANCE for an
+    output constant in a replicate; never a crash."""
     ab = np.concatenate([np.asarray(f[("A",)]), np.asarray(f[("B",)])])
     base = {"mean": float(ab.mean()), "variance": float(ab.var())}
+    every = np.concatenate([np.asarray(v) for v in f.values()])
+    if tol > 0 and float(np.abs(every).max()) <= tol:
+        return {**base, "indices": None, "convergence": None, "not_computed": ROUNDING}
     try:
         rows = indices(design, f)
     except ValueError as exc:
@@ -502,7 +511,9 @@ def outputs_of(
     out: dict[tuple[str, str], dict[str, Any]] = {}
     for s, (diff, today) in got.items():
         f = {key: diff[i * rows : (i + 1) * rows] for i, key in enumerate(keys)}
-        out[(s, "effect")] = analyse(design, f, pre, *lim)
+        # the run's zero rule: within rqmc.sign_tol of the largest |today|
+        tol = float(rqmc.sign_tol(float(np.abs(today).max()) if today.size else 0.0))
+        out[(s, "effect")] = analyse(design, f, pre, *lim, tol=tol)
         if share is None:
             out[(s, "meaningful")] = {
                 "mean": None, "variance": None, "indices": None,

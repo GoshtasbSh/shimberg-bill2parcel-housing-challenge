@@ -169,3 +169,21 @@ def test_a_constant_output_is_not_computed_never_a_crash() -> None:
     f = {k: np.zeros(len(v)) for k, v in d.points().items()}
     got = sensitivity.analyse(d, f, [4, 8, 16], 0.05, 0.10)
     assert got["indices"] is None and "zero variance" in got["not_computed"]
+
+
+def test_an_effect_that_is_0_within_rounding_is_not_computed() -> None:
+    """Alachua bench (2026-11-22): the fees, ADU and parking effects were rounding
+    noise (mean about 1e-14 on a today of thousands); the run snaps them to 0
+    (b2p.rqmc.sign_tol), so the job must not decompose their noise."""
+    from b2p import rqmc
+
+    d = analyses.saltelli_design(2, 16, 8, [(0,), (1,)], 5)
+    pts = d.points()
+    noise = {k: 1e-12 * (v[:, 0] - 0.5) for k, v in pts.items()}
+    today = {k: np.full(len(v), 4000.0) for k, v in pts.items()}
+    tol = float(rqmc.sign_tol(4000.0))
+    got = sensitivity.analyse(d, noise, [4, 8, 16], 0.05, 0.10, tol=tol)
+    assert got["indices"] is None and got["not_computed"] == sensitivity.ROUNDING
+    real = {k: v[:, 0] for k, v in pts.items()}
+    assert sensitivity.analyse(d, real, [4, 8, 16], 0.05, 0.10, tol=tol)["indices"]
+    assert today  # the tolerance reads today's level, as the run's own results

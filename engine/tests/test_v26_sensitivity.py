@@ -235,7 +235,8 @@ def test_the_job_writes_its_record_next_to_the_runs(
         ("fees-benchmark", "meaningful"),
     }
     # the sample has no valid option: every output is 0, so none has shares
-    assert all(o.not_computed == sensitivity.ZERO_VARIANCE for o in rec.outputs)
+    want = {"effect": sensitivity.ROUNDING, "meaningful": sensitivity.ZERO_VARIANCE}
+    assert all(o.not_computed == want[o.output] for o in rec.outputs)
     # a second call reads the record, never the model again
     monkeypatch.setattr(sensitivity, "model_of", _never)
     assert sensitivity.run_sensitivity(run, data, addendum=add) == out
