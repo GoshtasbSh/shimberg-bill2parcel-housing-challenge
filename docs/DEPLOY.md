@@ -1,12 +1,12 @@
 # Deploying Bill2Parcel
 
-This file says how to put Bill2Parcel online: the static judged site on any static host, and the API with the workbench on one Linux or macOS host, then the checks to run after. Session V23 wrote it on 2026-11-22 from a fresh clone of main d557aac, doing every step on macOS 15 (Apple silicon). No secret, key or account is in this file; variables are named without values.
+This file says how to put Bill2Parcel online: the static judged site on any static host, and the API with the workbench on one Linux or macOS host, then the checks to run after. Session V23 wrote it on 2026-11-22 from a fresh clone of main d557aac, doing every step on macOS 15 (Apple silicon), and checked the static site again after rebasing on main 9bd3ace (static data reader merged). No secret, key or account is in this file; variables are named without values.
 
 ## 0. Before you start
 
 You need:
-- Node 22.22.2 or newer (`.nvmrc` says 22; `Makefile:7` checks the minimum).
-- pnpm 10.34.6. Run `corepack enable` under Node 22; `app/package.json:7` pins it.
+- Node 22.22.2 or newer (`.nvmrc` says 22; `NODE_MIN` in the `Makefile` checks the minimum).
+- pnpm 10.34.6. Run `corepack enable` under Node 22; `packageManager` in `app/package.json` pins it.
 - uv. It installs Python 3.12 itself.
 - `git`.
 - Optional:
@@ -24,11 +24,11 @@ make test    # engine, api, app and end-to-end tests
 | --- | --- | --- |
 | `git clone` | 1.6 s, 112 MB | |
 | `make setup` | 6.5 s | A first run on a new machine downloads the Python wheels, the npm packages and Chromium (about 150 MB, `estimate`). |
-| `make test` | see section 4 | |
+| `make test` | 1,894 s (31.6 min) | section 4 |
 
 On Linux:
-- `make setup` installs Chromium but not its system libraries. Only CI adds `--with-deps` (`Makefile:19`). On a new Linux host, run `pnpm -C app exec playwright install --with-deps chromium` once (it uses sudo), or run `CI=1 make setup`.
-- CI itself runs `make setup test lint` on ubuntu-latest with Node 22 and uv 0.12.23 (`.github/workflows/ci.yml:26-40`).
+- `make setup` installs Chromium but not its system libraries. Only CI adds `--with-deps` (`PW_DEPS` in the `Makefile`). On a new Linux host, run `pnpm -C app exec playwright install --with-deps chromium` once (it uses sudo), or run `CI=1 make setup`.
+- CI itself runs `make setup test lint` on ubuntu-latest with Node 22 and uv 0.12.23 (`.github/workflows/ci.yml`).
 
 ## 1. The static judged site
 
@@ -40,9 +40,9 @@ Build it:
 pnpm -C app build:static        # writes app/dist-static/
 ```
 
-- Measured: 4.0 s; 86 files, 1.4 MB (the largest JS file, `shared-*.js`, is 265 KB, 84 KB gzip).
-- Upload the whole `app/dist-static/` folder: `index.html` plus `assets/`.
-- Today the public pages read the bundled fixture source (`app/src/data/context.tsx`), so every screen says "Illustrative demo". The published run files (section 1.2) are what the site shows once the static data reader is merged. Rebuild and re-upload then.
+- Measured: 4.0 s on the first build, under 1 s warm; 86 files, 1.4 MB (the largest JS file, `shared-*.js`, is 265 KB, 84 KB gzip).
+- The static build reads no fixture: `app/src/data/staticSource.ts` loads `data/publish.json` under the site's base, then only the run files it lists, and checks each file against its sha256 before use. With no `data/` folder the site is empty.
+- Upload the whole `app/dist-static/` folder after adding the publish output as `app/dist-static/data/` (section 1.2): `index.html`, `assets/` and `data/`.
 
 ### 1.1 Hosting and the base path
 
@@ -51,11 +51,11 @@ The site is a single-page app with real paths (for example `/fl/hb/r/rules`). Th
 | Host | Base path | Fallback to index.html |
 | --- | --- | --- |
 | Netlify, Cloudflare Pages, any host at a domain root | default `/` | Netlify: a `_redirects` file in the upload holding `/* /index.html 200`. Cloudflare Pages does it by default. |
-| GitHub Pages project site (`https://<user>.github.io/<repo>/`) | build with the repository name as base: `pnpm -C app build:static -- --base /<repo>/` | copy `index.html` to `404.html` in the upload |
+| GitHub Pages project site (`https://<user>.github.io/<repo>/`) | build with the repository name as base: `pnpm -C app build:static --base /<repo>/` (no `--` before `--base`: with pnpm 10 it is passed to Vite as is and the build silently uses `/`) | copy `index.html` to `404.html` in the upload |
 | GitHub Pages user site or a custom domain | default `/` | copy `index.html` to `404.html` |
 | nginx or Caddy | the path you serve it under | nginx: `try_files $uri /index.html;`. Caddy: `try_files {path} /index.html` |
 
-A `--base /<path>/` build puts assets, router links and the navigation links under that path. This was checked on a `--base /bill2parcel/` build with `vite preview`: six public routes, deep links included, with no link left outside the base.
+A `--base /<path>/` build puts assets, the font preload, router links, navigation links and the page links under that path, and reads `data/` under it. This was checked on a `--base /bill2parcel/` build holding a published synthetic run, with `vite preview` and headless Chromium: eight public routes (home, results, rules, compare, note, reproduce, why, how it works), loaded directly as deep links, with no link outside the base, no 4xx response and no `/api/` request.
 
 ### 1.2 The publish folder (run results for the site)
 
@@ -66,14 +66,15 @@ make publish PUBLISH_WORKSPACE=<workspace> PUBLISH_OUT=<folder>
 ```
 
 The output:
-- `bills.json` and `publish.json` at the top, plus `runs/<run_id>/run.json` and the run's own files (`engine/b2p/publish.py:37-43`).
+- `bills.json` and `publish.json` at the top, plus `runs/<run_id>/` holding `run.json`, `source.json` and the run's own files such as `rules.json` (`engine/b2p/publish.py`, the `*_FILE` names).
+- Measured on the synthetic sample: `b2p publish-run` 2.6 s, `make publish` 1.7 s; 5 files, 48 KB.
 - `publish.json` names each run with its sha, so the site checks every file it loads.
 
 Two conditions:
 - **k must be set.** `make publish` is refused while `k` is null in `assumptions/publish.yaml`; `k` is the minimum number of residential parcels in a published 1 km grid cell. The team lead sets it with counsel, and until then every publish is refused with a message naming k. Measured on the synthetic sample with a temporary config holding a fixture k: 0.7 s.
-- **Mark a run published first.** In the workbench, use step "Preview and publish", or call `POST /api/projects/{id}/runs/{run_id}/publish`. Only marked runs are written. With none marked, `publish.json` lists no runs.
+- **Mark a run published first.** CLI: `uv run b2p publish-run <run folder> --workspace <workspace> --title "<bill title>"`. API: `POST /api/projects/{id}/runs/{run_id}/publish`. Only marked runs are written. With none marked, `publish.json` lists no runs.
 
-Copy the publish folder next to the static site, at the path the static data reader expects (it states that path once it is merged).
+Copy the publish folder into the static build as `data/`: `cp -R <folder> app/dist-static/data` (README, "Publishing the judged site"). A rebuild empties `app/dist-static/`, so copy again after each build.
 
 ## 2. The API and the workbench on one host
 
@@ -99,7 +100,7 @@ location /     { root /srv/bill2parcel/app/dist; try_files $uri /index.html; }
 | --- | --- | --- |
 | `B2P_WORKSPACE` | The workspace folder the API serves. Unset means the synthetic sample in `workspace/sample`. | unset |
 | `B2P_DATA_DIR`, `B2P_LAYERS_DIR` | Data and layer folders for a real workspace | `<repo>/data` and `<workspace>/layers` (the sample keeps its own) |
-| `B2P_API_HOST` | Bind host. A non-loopback bind is refused unless login, TLS and the public origin are all set (`api/b2p_api/exposure.py:145`). | `127.0.0.1` |
+| `B2P_API_HOST` | Bind host. A non-loopback bind is refused unless login, TLS and the public origin are all set (`check_exposure` in `api/b2p_api/exposure.py`). | `127.0.0.1` |
 | `B2P_API_TRUSTED_HOSTS` | Host names the API answers. List the public name exactly; no `*`. | `127.0.0.1,localhost` |
 | `B2P_API_ORIGINS` | Browser origins allowed for CORS and by CrossSiteGuard; a comma list, no `*` | `http://localhost:5173` |
 | `B2P_API_PUBLIC_ORIGIN` | The one `https://` origin, needed for a non-loopback bind | unset |
@@ -109,7 +110,7 @@ location /     { root /srv/bill2parcel/app/dist; try_files $uri /index.html; }
 | `B2P_API_ENV_FILE` | Path of the model settings file | `<repo>/.env` |
 | `B2P_LLM_BASE_URL`, `B2P_LLM_API_KEY`, `B2P_LLM_MODEL` | The team's UF NaviGator settings, read from that file only | unset (fixture bills only) |
 
-- Make a login hash without writing the password anywhere: `uv run python -c "import getpass; from argon2 import PasswordHasher; print(PasswordHasher().hash(getpass.getpass()))"`. The API refuses a hash weaker than OWASP's argon2id minimum (`exposure.py:61-62`).
+- Make a login hash without writing the password anywhere: `uv run python -c "import getpass; from argon2 import PasswordHasher; print(PasswordHasher().hash(getpass.getpass()))"`. The API refuses a hash weaker than OWASP's argon2id minimum (`ARGON2_MIN_MEMORY_KIB` and `ARGON2_MIN_TIME` in `exposure.py`: m=19456 KiB, t=2).
 - A user's own model key (Anthropic or another allowlisted host) is never set on the server. The browser sends it per request in the `X-B2P-LLM-Key` header, and the API holds it in memory for that job only. It never writes or logs it, and no child process gets it.
 
 ### 2.3 Proxy, login and CrossSiteGuard
@@ -130,11 +131,12 @@ Docker is installed on the build Mac but its daemon was not running on 2026-11-2
 ## 3. Smoke checks after a deploy
 
 Static site:
-- [ ] `https://<site>/` loads, and the browser console shows no 404 for `assets/`.
+- [ ] `https://<site>/` loads, and the browser console shows no 404 for `assets/` or `data/`.
+- [ ] `https://<site>/data/publish.json` answers 200 and lists the runs you published.
 - [ ] A deep link (for example `/<base>/fl/hb/r/rules`) loads directly, not as the host's 404 page.
 - [ ] Every navigation link stays under the base path.
 - [ ] No request goes to `/api/` (the browser network panel is empty for it).
-- [ ] Every screen carries its label: "Illustrative demo" on fixtures, the run's label on published results.
+- [ ] Each results page names its run (run hash, seed, engine version) and shows "Baseline: backtest not run yet" until the backtest has run. A published run shows no "synthetic" marker of its own, so publish only real runs on a judged site.
 
 API and workbench:
 - [ ] `GET /api/health` answers 200 with `{"status":"ok","label":...}`, and the label is the expected workspace ("synthetic sample (illustrative)" or "Alachua sample").
@@ -152,4 +154,5 @@ The walk:
 - **Setup:** `make setup`.
 - **Sample:** `make api-sample`, with every model and data variable unset, as the README's checker line does. It took 89.4 s and wrote 2.6 MB.
 - **API and workbench:** `make api API_PORT=8731`, then the workbench build on 4731 proxied to it. The sample project, its committed rules and its run were listed in the browser.
-- **Tests:** `make test`, on ports 4731 and 8731 (`B2P_E2E_PORT`, `B2P_E2E_API_PORT`) under the shared full-test lock. Result: see the V23 deploy report.
+- **Tests:** `make test` at d557aac, on ports 4731 and 8731 (`B2P_E2E_PORT`, `B2P_E2E_API_PORT`) under the shared full-test lock: exit 0 in 1,894 s wall. Engine and API pytest: 7,585 passed, 21 skipped (1,410 s). App unit tests: 1,100 passed, 28 skipped (77 s). Playwright: 516 passed, 340 skipped (6.3 min). The skips are local-data and Linux-only tests that name their reason.
+- **After the rebase on 9bd3ace:** the static site with a published run, as in section 1.1. Not judged: these are builder timings on one Mac.
