@@ -295,6 +295,15 @@ The lead's re-check of bfe3f82 passed F1 and F2 (15 of 15 mutants caught) and fo
 - Lead decision recorded in review row 26: the floor test stays strict (e0 equal to the study high is not below, so no badge).
 - No app change, so first-route JS gzip stays 92,090 bytes.
 
+### Perf follow-up: the 1.x "draws and simulation" stage (2026-11-22, branch v3/V30-perf)
+The judged A/B (STATUS row "judged A/B 2026-11-22 12:05") found this stage slower on new main than on 4cad5d5. Profiled on alachua_simulate_1024 (real data) and sample_simulate. The Alachua time is not the smooth_max rule (a 2.x method; this stage is the 1.x path): 85% of it is b2p.rdev.sums, the parking r_dev path, which V21 WP2's for-sale stack made read every for-sale option per draw (never settled by the box). The sample's 8 ms is the two scrambled Sobol draws of draw_frame, mostly scipy's one-time direction-number load per process; left alone (replacing scipy's Sobol would change the draws).
+- rdev._merge_identical groups identical parcels by a 64-bit row hash, every group then checked bit for bit against its first parcel, with the old whole-row sort as the fallback on any collision; the kept parcels, row map and counts are exactly the row sort's (85 to 34 ms per call on Alachua).
+- rdev._add reads each per-option field through one flat (option, parcel) index, computes the for-sale mask once instead of three times, and passes the financed columns to the new histograms.financed_cols (financed_g's body, same operations in the same order) instead of building a six-column stack.
+- In the fixed-option loop of a financed path, sums computes only the total cost _add reads (the same lines as _price), not the residual and break-even ratios.
+- Guard tests first (engine/tests/test_v30_perf_guard.py): the merge equals the old row-sort reference on shuffled duplicates, keeps -0.0 apart from 0.0 and NaN payloads together, falls back exactly under forced hash collisions, and sums stay byte-identical with and without the merge.
+- Byte-equal outputs, checked on real runs against bf48ae3: Alachua 1.x 1,024 draws and the synthetic sample have every output sha, the fingerprint and answers (run_hash masked) equal; a real Alachua 2.x run has every output sha equal except places_unit.json, whose only difference is the run_hash it carries (equal with it masked). The manifests differ only in run identity and timing fields (run_hash, run_id, tree_hash, git_dirty, started_at, duration_s).
+- Benchmark (machine loaded, load average 13 to 29, interleaved runs against a bf48ae3 copy): Alachua stage median 1.234 s to 0.837 s (5 pairs, -32%); profiled stage 1.200 s to 0.833 s; rdev.sums alone on the 8 captured calls 2.65 s to about 1.8 s, byte-equal. Sample stage about 0.031 s both. The 2.x "hazard draws and simulation" stage shows no change beyond noise (3 pairs: 8.30/8.46, 6.54/5.86, 5.28/5.14 s, new/base). The lead judges in a quiet window; bench/baseline.json is not changed.
+
 ## TEAM LEAD REVIEW: check with others before use
 | # | Value or wording | file:key | Source | official or estimate | What changes |
 |---|---|---|---|---|---|
