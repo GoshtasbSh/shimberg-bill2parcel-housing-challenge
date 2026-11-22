@@ -336,14 +336,23 @@ def _parking_bound(
     return bound, basis
 
 
+# V20-check (lead decision 2026-11-22): the ADU size caps read, the side's own and
+# today's (the scenario never lifts adu_size_cap_today_sqft). A cap is a maximum, so
+# lifting it only widens the builder's choice; while value is not size-scaled the
+# best allowed size is the smallest one, today's size.
+ADU_SIZE_CAPS: tuple[str, ...] = ("adu_max_size_sqft", "adu_size_cap_today_sqft")
+
+
 def adu_size(fields: Mapping[str, Array], params: Mapping[str, float]) -> Array | float:
-    """Return the ADU floor area: unit_sqft_adu, capped where today's ordinance
-    records a size cap (adu_max_size_sqft, V12 FI-23; NaN or absent: no cap)."""
-    size = _positive(params, "unit_sqft_adu")
-    cap = fields.get("adu_max_size_sqft")
-    if cap is None:
-        return size
-    return np.fmin(np.asarray(cap, dtype=np.float64), size)
+    """Return the ADU floor area priced: unit_sqft_adu, capped by the side's
+    recorded size cap (adu_max_size_sqft, V12 FI-23) and by today's
+    (adu_size_cap_today_sqft, V20-check), NaN or absent: no cap."""
+    size: Array | float = _positive(params, "unit_sqft_adu")
+    for key in ADU_SIZE_CAPS:
+        cap = fields.get(key)
+        if cap is not None:
+            size = np.fmin(np.asarray(cap, dtype=np.float64), size)
+    return size
 
 
 def adu_fits(
@@ -356,11 +365,12 @@ def adu_fits(
     """Return True where an ADU footprint fits within lot coverage beside the house.
 
     Room is lot_sqft x lot_coverage_max - living_area / existing_stories; the ADU
-    needs the larger of the rule's adu_min_size_sqft and the ADU size (adu_size).
+    needs the size it is priced at (adu_size). adu_min_size_sqft is a floor on the
+    cap ("ADUs of at least 600 square feet are allowed"), never a forced build size
+    (V20-check, lead decision 2026-11-22), so it is not read here.
     """
     cfg = settings or default_settings()
-    size = adu_size(fields, params)
-    need = np.fmax(np.asarray(fields["adu_min_size_sqft"], dtype=np.float64), size)
+    need = adu_size(fields, params)
     lot = _column(parcels, "lot_sqft")
     house = existing_living_area(parcels) if living is None else living
     room = lot * _coverage(fields, cfg) - house / cfg.existing_stories

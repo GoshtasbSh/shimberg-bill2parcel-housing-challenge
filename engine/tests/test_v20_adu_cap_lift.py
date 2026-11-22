@@ -20,7 +20,11 @@ from test_proforma import design_bill, one
 
 def test_lifting_the_adu_size_cap_never_lowers_the_adu_residual() -> None:
     capped = design_bill() | {"adu_max_size_sqft": np.array([400.0])}
-    lifted = design_bill() | {"adu_max_size_sqft": np.array([np.nan])}
+    # the scenario keeps today's cap in adu_size_cap_today_sqft (never lifted)
+    lifted = design_bill() | {
+        "adu_max_size_sqft": np.array([np.nan]),
+        "adu_size_cap_today_sqft": np.array([400.0]),
+    }
     pf_capped = one("adu", 1, capped)
     pf_lifted = one("adu", 1, lifted)
     assert pf_lifted.residual[0] >= pf_capped.residual[0], (
