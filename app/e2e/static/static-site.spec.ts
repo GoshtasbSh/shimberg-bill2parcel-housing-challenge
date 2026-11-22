@@ -1,0 +1,118 @@
+// The judged static site end to end (D-4.12, Session V27 static adapter): `vite build --mode static` serving a real `make publish`
+// output (playwright.static.config.ts). Every unit comes from data/ (never /api, never a fixture), the default page opens the latest
+// published bill's run, the results, county (with its place table), why and compare pages render the published Figures, the county CSV
+// downloads from them, and a run file whose bytes do not match publish.json's sha is refused with no number shown.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+
+const dir = process.env.B2P_STATIC_E2E_DIR ?? "";
+const index = JSON.parse(readFileSync(join(dir, "site", "publish.json"), "utf8")) as { runs: Array<{ run_id: string; files: Record<string, string> }> };
+const bills = JSON.parse(readFileSync(join(dir, "site", "bills.json"), "utf8")) as { bills: Array<{ run_id: string }> };
+const RUN = bills.bills[0]?.run_id ?? "";
+const run = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "run.json"), "utf8")) as { places: Array<{ fips: string; name: string }> };
+const COUNTY = run.places[0];
+const RESULTS = `/fl/published/${RUN.slice(0, 8)}?run_hash=${RUN}`;
+const desktop = (name: string) => name.startsWith("static-desktop");
+
+/** Every request the page makes outside the hashed build assets. */
+function track(page: Page): string[] {
+  const seen: string[] = [];
+  page.on("request", (r) => {
+    const p = new URL(r.url()).pathname;
+    if (!p.startsWith("/assets/")) seen.push(p);
+  });
+  return seen;
+}
+
+async function settle(page: Page): Promise<void> {
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("[aria-busy='true']")).toHaveCount(0);
+}
+
+test("the site under test publishes one run with its listed files", () => {
+  expect(RUN).toMatch(/^[0-9a-f]{64}$/);
+  const entry = index.runs.find((r) => r.run_id === RUN);
+  expect(entry && Object.keys(entry.files)).toContain("run.json");
+  expect(COUNTY?.fips).toMatch(/^\d{5}$/);
+});
+
+test("home opens the latest published run from data/, with no fixture banner and no /api request", async ({ page }, info) => {
+  const seen = track(page);
+  await page.goto("/");
+  await settle(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  if (desktop(info.project.name)) await expect(page.getByText(RUN.toUpperCase()).or(page.getByText(RUN)).first()).toBeVisible(); // the phone layout does not print it
+  await expect(page.getByText(/FIXTURE/)).toHaveCount(0);
+  expect(seen.some((p) => p.startsWith("/api"))).toBe(false);
+  expect(seen).toContain("/data/publish.json");
+  expect(seen).toContain(`/data/runs/${RUN}/run.json`);
+});
+
+test("results: the statewide Figure, its uncapped supply line and builder-response label, from the published run", async ({ page }) => {
+  await page.goto(RESULTS);
+  await settle(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.getByText(/homes permitted/).first()).toBeVisible();
+  await expect(page.getByText(/uncapped supply potential \(before the demand ceiling\)/).first()).toBeVisible();
+  await expect(page.getByText(/Builder response/).first()).toBeVisible();
+  await expect(page.getByText(/FIXTURE/)).toHaveCount(0);
+});
+
+test("county page: the county Figure, its place table and the county CSV from the published Figures", async ({ page }, info) => {
+  const seen = track(page);
+  await page.goto(`/fl/published/${RUN.slice(0, 8)}?geo=county:${COUNTY.fips}&run_hash=${RUN}`);
+  await settle(page);
+  await expect(page.getByRole("heading", { level: 1, name: COUNTY.name })).toBeVisible();
+  const places = page.getByRole("table").filter({ hasText: "County total" });
+  if (index.runs.find((r) => r.run_id === RUN)?.files["places_unit.json"]) {
+    await expect(places).toHaveCount(1);
+    expect(seen).toContain(`/data/runs/${RUN}/places_unit.json`);
+  }
+  test.skip(!desktop(info.project.name), "the CSV button check runs once, on desktop");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download county CSV" }).click();
+  const file = await download;
+  const text = readFileSync((await file.path()) ?? "", "utf8");
+  expect(text).toContain(COUNTY.fips);
+  expect(text).toContain(RUN);
+});
+
+test("why and compare pages read the same published run (drill)", async ({ page }) => {
+  await page.goto(`/fl/published/${RUN.slice(0, 8)}/why?run_hash=${RUN}`);
+  await settle(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.getByText(/What this model cannot tell you/)).toBeVisible();
+  await page.goto(`/fl/published/${RUN.slice(0, 8)}/compare?run_hash=${RUN}`);
+  await settle(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+});
+
+test("a run not in publish.json shows the unknown-run page and fetches nothing under runs/", async ({ page }) => {
+  const seen = track(page);
+  await page.goto(`/fl/published/x?run_hash=${"b".repeat(64)}`);
+  await settle(page);
+  await expect(page.getByText("This run is not in this workspace")).toBeVisible();
+  expect(seen.some((p) => p.startsWith("/data/runs/"))).toBe(false);
+});
+
+test("a run.json whose bytes differ from publish.json's sha is refused, and no number is shown", async ({ page }) => {
+  await page.route("**/data/runs/*/run.json", async (route) => {
+    const res = await route.fetch();
+    const body = JSON.parse(await res.text()) as { fit_notes: string[] };
+    body.fit_notes.push("changed after publish"); // still valid JSON with a valid Figure set: only the sha check can refuse it
+    await route.fulfill({ response: res, body: JSON.stringify(body) });
+  });
+  await page.goto(RESULTS);
+  await settle(page);
+  await expect(page.getByText("No numbers are shown from this run")).toBeVisible();
+  await expect(page.getByText(/homes permitted/)).toHaveCount(0);
+});
+
+test("no write route: the static build has no workbench page and makes no request outside data/", async ({ page }) => {
+  const seen = track(page);
+  await page.goto(`/workbench?run_hash=${RUN}`);
+  await settle(page);
+  await expect(page.getByText(/Create project|Upload a bill|Compile/i)).toHaveCount(0);
+  expect(seen.filter((p) => !p.startsWith("/data/") && p !== "/workbench")).toEqual([]);
+});
