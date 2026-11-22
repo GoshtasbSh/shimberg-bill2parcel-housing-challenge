@@ -23,7 +23,7 @@ The five benchmark rules files run when `--scenarios` is left out.
   9 table below is the retired Session 04 per-class table, kept as history.
 <!-- make docs: versions begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
 - Assumption set: `assumptions/fl-2026q3.yaml` (version 1.13.1). Every number the engine uses that is not a parcel value, a baseline value or a rule value is a key there (section 8). Engine code holds no provisional default: the settings objects (`EligibilitySettings`, `EnvelopeSettings`, `ProFormaSettings`) have no default values and are built with `from_assumptions`, which raises `ValueError` naming every missing key (`b2p.scenario.setting_values`).
-- Methods (AMENDMENT-A2 A2-M1): the default map is demand_ceiling `bebr_identity@1.0.0`, option_rule `max_g@1.0.0` (`b2p.methods.DEFAULTS`; section 20).
+- Methods (AMENDMENT-A2 A2-M1): the default map is demand_ceiling `bebr_identity@1.0.0`, option_rule `smooth_max@2.0.0` (`b2p.methods.DEFAULTS`; section 20).
 <!-- make docs: versions end -->
 - UI settings: `b2p.pipeline.RunSettings` may replace any settings object or baseline
   value for one run; replaced baseline values are marked `user` with the old value in
@@ -1026,7 +1026,7 @@ Session V21 added this section (WP2). It describes the 2.x path (assumption set 
 
 | Columns | What | Where it is read |
 |---|---|---|
-| 0 to 13 | the drawn assumption keys of fl-2026q3 1.11.0 in file order (validation/protocol.yaml `dims.columns`) | b2p.draws.values |
+| 0 to 13 | the drawn assumption keys of the 1.x assumption set fl-2026q3 in file order (validation/protocol.yaml `dims.columns`) | b2p.draws.values |
 | 14 | `r_dev_u`, benchmark 4's one comonotone uniform (D-1.43) | b2p.hazard_draws._r_dev |
 | 15 | e, the study elasticity, through the e prior (D-1.4 (c)) | b2p.hazard_draws.build |
 | 16 | the state shock; 17 to 26 one per RPC (D-1.23) | b2p.hazard_draws._shocks |
@@ -1084,7 +1084,8 @@ One row per entry of `b2p.methods.REGISTRY`; citations are the `b2p.methods.CITA
 
 | slot | method | version | default | callable | monotone_in_z | needs_refit | citation | tests | bench row |
 |---|---|---|---|---|---|---|---|---|---|
-| option_rule | max_g | 1.0.0 | yes | `b2p.methods.max_g` | yes | no | design choice, no published source | `engine/tests/test_hazard.py::test_max_g_matches_the_v16_oracle`; `engine/tests/test_hazard.py::test_atoms_match_brute_force_per_parcel` | hazard_evaluate |
+| option_rule | max_g | 1.0.0 | no | `b2p.methods.max_g` | yes | no | design choice, no published source | `engine/tests/test_hazard.py::test_max_g_matches_the_v16_oracle`; `engine/tests/test_hazard.py::test_atoms_match_brute_force_per_parcel` | hazard_evaluate |
+| option_rule | smooth_max | 2.0.0 | yes | `b2p.methods.smooth_max` | no | yes | design choice, no published source | `engine/tests/test_v21_smooth.py::test_the_rule_matches_a_per_atom_oracle_loop`; `engine/tests/test_v21_smooth.py::test_engine_class_units_match_b2p_smooth_with_no_shock` | hazard_evaluate |
 | option_rule | max_units | 1.0.0 | no | `none` | no | yes | design choice, no published source | `engine/tests/test_methods.py::test_the_legacy_max_units_choice_has_no_hazard_callable` | none |
 | demand_ceiling | bebr_identity | 1.0.0 | yes | `b2p.methods.bebr_identity` | yes | no | A1-5a-6: BEBR Estimates of Population 2025 p.6 (P = H x PPH + GQ); Census HVS definitions p.5; CRS IN12628 (2025) p.1 | `engine/tests/test_hazard.py::test_demand_ceiling_caps_the_sum` | hazard_evaluate |
 | demand_ceiling | none | 1.0.0 | no | `b2p.methods.none` | yes | no | design choice, no published source | `engine/tests/test_hazard.py::test_no_ceiling_passes_the_sum` | hazard_evaluate |
