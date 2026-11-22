@@ -116,7 +116,6 @@ b2p run simulate (cli.py:1111)
 - Release: `b2p release build` (`cli.py:1432`, `Makefile:192`) builds data.lock, NOTICE, release.json, SHA256SUMS and one tar per source and county; it never uploads (`release.py:1-9`).
 - Publish is refused while `k` is null in `assumptions/publish.yaml` (`publish.py:1-12`).
 - The static build is checked to make no `/api` request (`app/src/static-build.test.ts:1-3`).
-- NOT FOUND: app code that reads `publish.json` or `bills.json` by name.
 
 ## 4. Job lanes (D-4.2)
 
@@ -129,17 +128,78 @@ b2p run simulate (cli.py:1111)
 - Fallback: a live timeout, over-memory or bad reply raises `LiveFallback` (`live.py:81`), meaning the request runs as a job instead.
 - Child processes: `supervisor.py` enforces memory (`MEM_EXIT = 86`, `:76`; sampling every `MEM_SAMPLE_S = 0.05`, `:94`) and kill grace (`KILL_GRACE_S = 5.0`, `:98`).
 - Memory sum rule (D-2.5): the run child, the API and the live worker share an 8 GB budget (`app.py:102-111`).
-- The default live evaluate handler is still a placeholder (`live.py:61`).
 
 ## 5. AI-assisted code and how it was checked
 
-What the repository records
+### 5.0 What the repository records
 - `README.md:70`: "Claude Code was used to write code in this repository, under human review."
 - `README.md:51-69`: the model used inside the product (bill compiler) only proposes rules with verbatim quotes, a human approves each, and it never computes a number or a result. Tests replay recorded answers with a fake provider and make no model call.
 - `CLAUDE.md:3`: the file that instructs every Claude Code session in this repository.
 - NOT FOUND: a per-file or per-module record of which lines were AI-written. The session reports in `docs/reports/v2/` (61 `session-*.md` files plus `STATUS.md`) name the files each build session changed and how it was checked; they are the nearest record of which code came from which AI-assisted session.
 
-How it was checked
+### 5.1 Per-session map (merged build sessions)
+
+One row per merged build session, from the MERGED rows of `docs/reports/v2/STATUS.md` (line in the last column) and the session reports. Every session was a Claude Code session under human review (`README.md:70`).
+- Modules: the top paths of the merge diff where the merge sha resolves, else the paths the session report names most.
+- Checker: the STATUS wording ("Sonnet checker", "lead checker") or the agent role the report names.
+- Mutation: "yes" when STATUS or the report records a mutation check.
+- Merge shas from before the 2026-11-21 outage are as STATUS records them. Many no longer resolve in this rebuilt history (for example `5aac0053`, `85178b08`). The V01 to V12 shas and the post-outage shas (`61055e7`, `9d49a68`, `129fbc6`, `6e4efed`, `bf48ae3`) do resolve.
+
+| Session | Modules it built (top paths) | Checker | Mutation | Merge | Report | STATUS |
+| --- | --- | --- | --- | --- | --- | --- |
+| V01 | `engine/b2p/compiler/ledger.py`, `engine/b2p/public.py`, `tools/import_lint.py` | Reality Checker, Codebase Archaeologist, Codebase Onboarding Engineer | no | 10c8806 | session-V01.md | :11 |
+| V02 | `bench/cli.py`, `bench/runner.py`, `bench/lock.py` | Model QA Specialist, Statistician, Reality Checker | no | de64292 | session-V02.md | :14 |
+| V16 | `oracle/model.py`, `oracle/tolerances.yaml` | independent checker PASS | no | 0c0297d | session-V16.md | :17 |
+| V02b | `bench/scale.py`, `bench/scale_store.py` | Reality Checker, Statistician, Model QA Specialist | no | cd70e72 | session-V02b.md | :20 |
+| V11a-prep | `.githooks/pre-commit`, `.gitignore` | Legal Compliance Checker | no | a6443ce | session-V11a-prep.md | :23 |
+| V05a | `engine/b2p/io.py`, `engine/b2p/transport.py`, `tools/call_lint.py` | Reality Checker, Codebase Archaeologist, AI-Generated Code Security Auditor | no | 4555415 | session-V05a.md | :29 |
+| V03 | `engine/b2p/retention.py`, `engine/b2p/datalock.py`, `engine/b2p/manifests.py` | Reality Checker | no | 78fd408 | session-V03.md | :30 |
+| F1 | `app/e2e/figma/lib/checks.ts`, `app/src/kit/tokens.gen.css` | checker run 14 PASS | no | bc2b9ed | session-F1.md | :31 |
+| V05b | `engine/b2p/store.py`, `engine/b2p/transport.py`, `engine/b2p/compiler/provider.py` | Reality Checker | no | dc3c8f2 | session-V05b.md | :32 |
+| V04 | `engine/b2p/reuse.py`, `engine/b2p/numprint.py`, `engine/b2p/runs.py` | Reality Checker | no | c03b0ce | session-V04.md | :56 |
+| V06 | `engine/b2p/geo.py`, `engine/b2p/states.py`, `layers/parcels-fgio/fetch.py` | Codebase Archaeologist, Cartography Designer, Model QA Specialist | no | 3e1c2fd | session-V06.md | :60 |
+| V11a | `engine/b2p/gtfs_licences.py`, `layers/zoning-rules/rules.yaml` | Legal Compliance Checker | no | 7ad08dd | session-V11a.md | :66 |
+| V08 | `api/b2p_api/supervisor.py`, `api/b2p_api/jobs.py`, `bench/api_jobs.py` | Reality Checker, Workflow Architect, AI-Generated Code Security Auditor | no | 4842b31 | session-V08.md | :70 |
+| V03b | `engine/b2p/retention.py` | NOT FOUND | no | 4722971 | session-V03b.md | :72 |
+| V07, V07b | `engine/b2p/districts.py`, `engine/b2p/evidence.py`, `bench/b13.py` | Statistician, Spatial Data Scientist | no | 807200b, 2e2952e | session-V07.md | :73-74 |
+| V09 | `engine/b2p/figure.py`, `app/src/api/validateFigure.gen.js` | Reality Checker, Codebase Onboarding Engineer | no | 04024f9 | session-V09.md | :79 |
+| V12 | `engine/b2p/baseline_build.py`, `engine/b2p/scenario.py`, `engine/b2p/acs_summary.py` | Financial Analyst, judge-land-use-planner | no | dab7517 | session-V12.md | :85 |
+| F2 | `app/src/kit/PublicBars.tsx`, `app/src/data/source.ts` | Reality Checker | no | 5aa33bd | session-F2.md | :95 |
+| V11b | `engine/b2p/vintage.py`, `engine/b2p/dor_portal.py` | Reality Checker | no | 70ec743 | session-V11b.md | :99 |
+| F5 | `app/src/workbench/fixtureTransport.ts`, `app/src/workbench/copy.ts` | Reality Checker | no | fe2360c | session-F5.md | :100 |
+| V14a | `engine/b2p/sales.py`, `engine/b2p/rdev.py` | Reality Checker | no | 30d0319 | session-V14a.md | :101 |
+| V15 | `engine/b2p/vintage_build.py`, `rules/livelocal-session-laws.yaml` | Reality Checker | no | 0daf28c | session-V15.md | :105 |
+| V22 | `engine/b2p/walknet.py`, `engine/b2p/transit_classes.py`, `engine/b2p/parcels.py` | Web GIS Developer, judge-land-use-planner | yes | 6a99586 | session-V22.md | :113 |
+| F3 | `app/src/charts/DifferenceFigure.tsx`, `app/src/map/flContextData.ts` | Reality Checker | no | 37ad002 | session-F3.md | :115 |
+| V13 | `engine/b2p/options.py`, `engine/b2p/hardcost.py`, `rules/fees-benchmark.yaml` | 3 checkers | no | e4e5876 | session-V13.md | :118 |
+| V14b | `engine/b2p/insurance.py`, `api/b2p_api/parcels.py` | Reality Checker | no | 311aac7 | session-V14b.md | :122 |
+| F4 | `app/src/pages/compare/Compare.tsx` | NOT FOUND | no | 4a27ac8 | session-F4.md | :129 |
+| V05c | `engine/b2p/compiler/provider.py`, `engine/b2p/compiler/llm_hosts.yaml` | NOT FOUND (security review recorded) | no | c01bd89 | session-V05c.md | :130 |
+| V10 | NOT FOUND | UX Researcher | no | 3e4ed92 | session-V10.md | :131 |
+| FU1 | `engine/b2p/geo.py`, `app/src/data/context.tsx` | checkers (role NOT FOUND) | no | fed787b | session-FU1.md | :134 |
+| V05d | `engine/b2p/transport.py`, `engine/b2p/compiler/user_provider.py` | Reality Checker | no | c80bcba | session-V05d.md | :137 |
+| V11c | `engine/b2p/baseline_build.py`, `layers/zoning-rules/rules.yaml` | gate checks 1 to 3 | no | 5d67440 | session-V11c.md | :142 |
+| V17 | `engine/b2p/methods.py`, `engine/b2p/hazard.py`, `tools/atom_count.py` | Reality Checker | yes | efbb755 | session-V17.md | :143 |
+| V18 | `engine/b2p/hazard.py`, `engine/b2p/atoms.py` | Reality Checker | yes | 65df175 | session-V18.md | :146 |
+| V19 | `rules/livelocal-rent-cap.yaml`, `tools/v19_dated_rules.py` | checker (role NOT FOUND) | no | cd179cb | session-V19.md | :153 |
+| V11d | `engine/b2p/baseline_build.py`, `engine/b2p/scenario.py` | lead checker | no | 6ad7928 | session-V11d.md | :155 |
+| V27a | `engine/b2p/scenario.py`, `rules/livelocal-max-density.yaml` | judge-land-use-planner, lead checker | yes (FIX) | c45064c6 | session-V27a.md | :442, :480 |
+| V11e | `engine/b2p/pipeline.py`, `engine/b2p/envelope.py` | lead checker | yes | a04946c7 | session-V11e.md | :482 |
+| V28 | `app/src/content/titles.ts`, `engine/b2p/manifests.py` | lead checker | no | 92732380 | session-V28.md | :486 |
+| V29 | `app/src/map/mapspec.ts`, `tools/vocab_gen.py` | lead checker | yes | 4b114140, e24d671e | session-V29.md | :490, :495 |
+| V11e-fix | `assumptions/fl-2026q3.yaml` | Sonnet checker | yes | 5aac0053 | session-V11e-fix.md | :499 |
+| V20 | `engine/b2p/fit.py`, `engine/b2p/protocol.py` | lead checker | builder only | e44d6c4c | session-V20.md | :501 |
+| V30 | `engine/b2p/figure.py`, `engine/b2p/outcome_draws.py`, `engine/b2p/places.py` | Sonnet checker, lead re-check | yes | 85178b08, bf48ae3 | session-V30.md | :503, :542 |
+| V26 | `engine/b2p/passrule.py`, `engine/b2p/passrule_sim.py` | Sonnet checker | yes | 4e25b091 | session-V26.md | :507 |
+| V31 | `app/src/pages/results/Phone.tsx`, `app/src/kit/Controls.tsx` | Sonnet checker | no | e439ef3d | session-V31.md | :513 |
+| V27 | `engine/b2p/publish.py`, `engine/b2p/grid_export.py`, `api/b2p_api/exposure.py` | lead checker, Sonnet checker | no | 466b4062, d4e32c2, 6e4efed | session-V27.md | :493, :525, :544 |
+| V34 | `tools/make_docs.py`, `engine/b2p/release.py`, `engine/b2p/compiler/evaluation.py` | Sonnet checker | yes | 129fbc6, 72682be | session-V34.md | :526, :539 |
+| V25 | `api/b2p_api/live.py`, `api/b2p_api/supervisor.py`, `bench/api_p95.py` | Sonnet checker | no | 61055e7 | session-V25.md | :527 |
+| V20-fit, V21, V23 | `engine/b2p/simulate.py`, `engine/b2p/hazard_run.py`, `engine/b2p/runs.py`, `engine/b2p/livestore.py` | Sonnet checker | yes (V21) | 9d49a68 | session-V20.md, session-V21.md, session-V23.md | :511, :538 |
+
+Merged rows with no session report of their own: V28-fix (`STATUS.md:502`) and the V08 race fix (`STATUS.md:250`). The pilot PA report is `docs/reports/v2/pilot-A.md` (`STATUS.md:133`).
+
+### 5.2 How it was checked
 
 | Check | What | Source |
 | --- | --- | --- |
@@ -152,11 +212,3 @@ How it was checked
 | Secrets guard | pre-commit hook refuses private paths and data files and runs gitleaks | `README.md` "Security" section, `.githooks/` |
 
 History: 707 commits from def243c (2026-10-03) to e63a0f8 (2026-11-22) (`git log`).
-
-## TEAM LEAD REVIEW
-
-| Item | Question |
-| --- | --- |
-| 5, per-module AI map | The repository has no per-file AI record. Is "all modules written in Claude Code sessions under human review, see session reports" enough for the rules, or should a table per session be added? |
-| 4, live handler | `live.py:61` default evaluate handler is a placeholder. Say so in the judged docs, or leave it out? |
-| 3, static reads | No app code reads `publish.json` by name. Confirm the public pages read the published files another way before this doc claims a link. |
