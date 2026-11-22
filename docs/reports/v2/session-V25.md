@@ -324,3 +324,33 @@ RECOVERED
   - The amended Figure (base bill column plus the per-county per-draw deltas of the affected counties) is not assembled yet. The amendment runs are the inputs it needs.
   - The N7 amendment wall target waits for the lead's number (Q5) before any measure.
 - Tests: api test_amend.py 9 (6 new, written before the code; the sample ADU bill has 2 levers, 6 non-default levels). Mutants killed: an amendment that ignores the base seed; a pre-bake that ignores saved amendments.
+
+## WP3 part 5: lead decisions Q1 to Q5, clamp, municipality scope, coupling check
+
+Lead decisions (2026-11-22), recorded here:
+- Q1 (a), plus clamp to bounds.
+- Q2 (a), with a municipality scope through the run's place table.
+- Q3 (a) only with proof of no cross-county coupling, else apply it or fall back to (b).
+- Q4 (a), cancellable.
+- Q5 targets (`estimate`, declared before any measure): one Alachua clause level <= 1.25 x the base run wall; the full clause pre-bake <= 4 x n_levers x the base run wall. The lead measures.
+
+Done:
+- Merge of main bf48ae3 (e7104c0). Merge fix 9688d37: reproduce_from_atoms lost the data root that V30's place unit reads.
+- Clamp (615fca2). No statutory minimum or maximum for a clause value is recorded in the repo (b2p.fields.FieldSpec has none: NOT FOUND). The bounds in assumptions/clause_levers.yaml are by definition: every value >= 0, every `_share` field in [0, 1]. A statutory bound goes under `fields` with its citation. Clamped repeats are dropped; under 3 levels means no lever.
+- n_levers, with non-default levels in brackets:
+  - rules/livelocal.yaml: 29 (100)
+  - livelocal-sb1730-2025: 10 (36)
+  - livelocal-sb328-2024: 10 (36)
+  - livelocal-sb102-2023: 6 (20)
+  - livelocal-baseline-2020-2022: 2 (8)
+  - A full pre-bake of livelocal.yaml is 100 runs of the affected counties.
+  - Each municipality/county rule pair (d003/d004, ...) counts as two levers.
+- Municipality scope (fcfd5c4): `place_counties_of(run)` reads a 2.x run's places.parquet (place_geoid to the run counties holding it). A 1.x run has no place table and is refused 409 with that reason.
+
+Coupling check (Q3), read in the code 2026-11-22:
+- Shocks do not depend on the run's county set (hazard_draws._shocks). The state z is a fixed uniform column, the RPC z a fixed column per rpc_index, the county z SeedSequence([seed, fips]).
+- e, beta and the stochastic frame are per draw. The demand ceiling is per county (hazard_run, D-1.14).
+- Coupling found: the ADU alpha of a county with no eligible ADU lot today is pooled over its RPC's eligible lots in the run, else the state's (hazard_run ADU fit, D-1.3 zero-history rule). A subset run can change that pool. Only today's lots calibrate, so a full re-run leaves every pool as in the base run.
+- Planned fix:
+  - The amendment run covers the affected counties plus, when any affected county takes a pooled alpha in the base run, every run county.
+  - The proof test: affected-county assembly == full re-run, 1e-9, on a 2-county planted store, one county with no ADU history.
