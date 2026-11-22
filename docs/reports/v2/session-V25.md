@@ -514,6 +514,53 @@ Still not built (V25 scope):
 | Alachua market rent | $1,161 to $1,603 by bedrooms | ACS B25031 (rents-acs layer) |
 | ADU size | 600 sq ft | unit_sqft_adu, `estimate` (assumptions/fl-2026q3-v2.yaml) |
 | Local max FAR table | NOT FOUND | rules/livelocal-sb1730-2025.yaml d015 note |
+
+## Lead decisions on the sb1730 trace, and the FAR research (2026-11-22)
+- Decision 1 (0828eec): the affordability term stays not modelled.
+  - It is now recorded but not simulated (A2-2), because fields.NOT_READ also feeds pipeline._rules_simulated.
+  - Every Figure of a bill with a term rule carries "The 30-year affordability term is not valued; the set-aside is treated as permanent." (figure.term_line, from the rule's value).
+- Decision 3 (0828eec): the pipeline records per county the set-aside parcels and those whose cap rent (bedrooms_multi, over 1 + new-build premium) is below market rent: run.json set_aside_rent, summed over the chunks into the manifest field set_aside_rent.
+  - Each county Figure says "The 120% AMI cap rent is at or above this county's market rent, so the set-aside does not lower rent here." (or the measured below-market count), and the state Figure says in how many counties that holds.
+  - Measured, never asserted. The tests are engine/tests/test_setaside_lines.py (3).
+  - Regression set (figure, set-aside, manifests, publish, runs, pipeline, v21, v23, v30, levers, clauses, rules, dated rules): 832 passed, 2 skipped.
+- Re-check fixes (a973075):
+  - -0.0 is the 0.0 lever level on POST /evaluate and GET /points, and in point files and bodies (D-4.5 bytes).
+  - A second POST /amendments of a level whose job is queued or running answers that job.
+  - New tests: a stale point on another data.lock; widening when there is no run.log and no adu_pooled field.
+- Re-check item 3 (loaders), with file:line. The four files that fail load_rules each have their own reader:
+  - livelocal-max-density.yaml: reftables.load_reftable (reftables.py:110)
+  - livelocal-rent-cap.yaml: setaside.load_rent_caps (setaside.py:110)
+  - livelocal-session-laws.yaml: dated_rules.segments (dated_rules.py:53)
+  - layers/zoning-rules/rules.yaml: parcels.compat_rules (parcels.py:1033) and baseline_build.py (RULES, line 49)
+  - The load_rules call sites read scenario files (pipeline.py:452) and the dated bill files (dated_rules.py:166). Every one of those loads, so this is not a bug.
+
+### FAR research (decision 2; table before any wiring)
+- Statute: s.166.04151(7)(c) and s.125.01055(7)(c), F.S. 2026 (flsenate.gov, opened 2026-11-22).
+  - The floor is 150% of the highest currently allowed FAR on any land in the jurisdiction where development is allowed, not only residential land.
+  - Bonus, variance and special-exception FAR is excluded.
+  - "floor area ratio" includes floor lot ratio and lot coverage.
+  - The fetch tool paraphrased the long sentence, so re-read paragraph (7)(c) verbatim before citing.
+- Access: Municode (library.municode.com) answered 403 (bot challenge), so the CURRENT text of every Municode-hosted code is NOT FOUND. The values below come from official PDFs on the jurisdictions' own sites, and from the repo's V11a hand table.
+- LL-eligible zoning polygons (zoning-verified, classes commercial, industrial and mixed) by jurisdiction: Gainesville 891, Alachua County 425, City of Alachua 134, High Springs 123, Newberry 103, Hawthorne 59, Waldo 49, Archer 40, LaCrosse 15, Micanopy 11.
+
+| Jurisdiction | Highest base FAR, any district | Districts / note | Source (section; URL; accessed) |
+|---|---|---|---|
+| Gainesville | no FAR limit in zoning (2017 adopted text) | MU-1, MU-2, OR, OF, CP, BUS, BA, BT, W, BI, I-1, I-2: no FAR row (density 20 to 30 du/ac, height 3 to 5 stories). Transects U3 to U9 and DT: no FAR row (DT 150 du/ac by right). Article IV mentions FAR only in the historic-district modification clause. Current Municode text NOT FOUND. | Sec. 30-4.20 Table V-8; Sec. 30-4.13 Table V-2; gainesvillefl.gov/files/assets/public/sustainable-development/documents/article-iv_20170720.pdf; 2026-11-22 |
+| Gainesville (comp plan FLU, not zoning) | 4.0 (Business Industrial FLU); Office and Commercial FLU use height "instead of a maximum floor area ratio" | | FLU Element Policy 4.1.1; gainesvillefl.gov/.../future-land-use-element_240919.pdf; 2026-11-22 |
+| Alachua County (unincorporated) | no FAR limit in the commercial table (2016 text). Industrial and mixed-use tables NOT FOUND. | AP, BP, BR, BH, BA, MB: height 35 to 65 ft, coverage 40% (AP, BP). FAR is defined in the ULDC but not used in that table. A 2024 draft Live Local section 402.195 reportedly says "no maximum floor area ratio"; it was not opened (403), so it is NOT FOUND. | Sec. 403.12 Table 403.12.1; growth-management.alachuacounty.us/formsdocs/Replacement_Pages_03_13_18.pdf; 2026-11-22 |
+| Alachua County (comp plan FLU, not zoning) | 1.0 (Springhills Activity Center; sub-areas 0.25 to 0.50) | | FLU Policy 2.2.1; growth-management.alachuacounty.us/compplan/futurelanduse; 2026-11-22 |
+| City of Alachua | 1.0 (1 acre or less); 0.75 and 0.5 on larger parcels | CBD, CC, CI, ILW, OR | V11a hand table: Sec. 5.1.3 Table 5.1-3 note [2], accessed 2026-11-05 (not re-opened this round) |
+| High Springs | 0.75 | C-1, C-2, C-3 | V11a hand table: Sec. 7.02.01 Table 7.02.01, 2026-11-05 |
+| Newberry | 1.0 (residential and agricultural notes); commercial and industrial NOT FOUND (the city PDF answered 404) | | V11a hand table: Sec. 4.x notes, 2026-11-05 |
+| Archer | 0.75 | C-1, C-2 | V11a hand table: Sec. 19.01, 2026-11-05 |
+| Micanopy | 0.75 | C-1, C-2 | V11a hand table: Sec. 2.02.04 E, 2026-11-05 |
+| Hawthorne, Waldo, LaCrosse | NOT FOUND | Waldo's Article 2 is a scan with no text layer; no official code located for Hawthorne or LaCrosse | waldo-fl.com/land-development-codes/; 2026-11-22 |
+
+- Read:
+  - Gainesville and unincorporated Alachua County cap intensity by density and height, not FAR, in the official zoning text that could be opened (2017 and 2016 versions). Together they hold 1,316 of the 1,850 LL-eligible zoning polygons. So the statutory FAR floor has no local FAR to scale there, and the density and height floors (D-1.26, which are modelled) carry the bill.
+  - The small cities cite FAR 0.75 to 1.0 for some districts, but those values come from the hand table and were not re-opened.
+  - The engine envelope has no FAR term at all, today or bill side, so wiring FAR would also cap today's units in those cities.
+  - That is a model change with a det bench, and it waits for the lead's word.
 ## NEXT
 - Lead: run the checker. Then, in a quiet window, judge the WP2 chunk A/B (alachua_simulate_1024, reproduce, live_p95) and the Q5 walls.
 - V27 WP1c: export the clause levels from the amendments file contract in WP3 part 6.
