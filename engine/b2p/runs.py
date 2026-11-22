@@ -42,6 +42,8 @@ from b2p.aggregate import (
     Metric,
     county_results,
     no_estimate_share,
+    one_county_set,
+    partial_share,
     outcome_draws,
     read_county_flags,
     read_funnel,

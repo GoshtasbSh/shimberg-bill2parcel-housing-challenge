@@ -10,7 +10,7 @@ pooled gate, residential parcels, excluded counties and their parcel share).
 
 import json
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 

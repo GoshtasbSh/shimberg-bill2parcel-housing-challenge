@@ -280,7 +280,7 @@ def test_a_kill_in_the_middle_of_a_checkpoint_write_then_resume_equals_fresh(
     )  # fmt: skip
     child = subprocess.run(
         [sys.executable, "-c", script], capture_output=True, timeout=600,
-        env={**os.environ, "PYTHONPATH": ""},
+        env={**os.environ, "PYTHONPATH": "", "PYTHONFAULTHANDLER": "1"},
     )  # fmt: skip
     assert child.returncode == -signal.SIGKILL, child.stderr.decode()[-2000:]
     ck = next(tmp_path.glob(f"{checkpoint.PREFIX}*"))
